@@ -8,17 +8,19 @@ from __future__ import annotations
 
 import ctypes
 import math
+import os
 import queue
 import threading
 import time
 import tkinter as tk
 
+from . import mark as markart
 from .loop import Bot
 from .modes import DEFAULT_MODE, MODES, get
-from .resources import playstyle_path
+from .resources import asset_path, playstyle_path
 from .sandbox import load
 from .input import SimSource
-from .sim import FIELD_H, FIELD_W, WALLS, SimDetector
+from .sim import BUSHES, FIELD_H, FIELD_W, WALLS, SimDetector
 from .stage import StageManager
 
 BG = "#0B0C0E"
@@ -80,12 +82,14 @@ def hline(parent, color=LINE, **pack):
 
 # ---------------------------------------------------------------- widgets
 class Button(tk.Canvas):
-    def __init__(self, master, text, command, variant="accent", width=168, height=42):
+    def __init__(self, master, text, command, variant="accent", width=168, height=42,
+                 font_size=10):
         super().__init__(master, width=width, height=height, bg=BG,
                          highlightthickness=0, bd=0, cursor="hand2")
         self.text = text
         self.command = command
         self.variant = variant
+        self.font_size = font_size
         self.w, self.h = width, height
         self._hover = 0.0
         self._hover_target = 0.0
@@ -106,7 +110,7 @@ class Button(tk.Canvas):
         rounded(self, 1, 1, self.w - 1, self.h - 1, 8, fill=fill,
                 outline=LINE if self.variant != "accent" else fill)
         self.create_text(self.w / 2, self.h / 2 + 1, text=self.text, fill=ink,
-                         font=(UI, 10, "bold"))
+                         font=(UI, self.font_size, "bold"))
 
     def _enter(self, _):
         self._hover_target = 1.0
@@ -177,8 +181,6 @@ class Sparkline(tk.Canvas):
             x = i * step
             y = self.h - (v - lo) / (hi - lo) * (self.h - 6) - 3
             pts.extend((x, y))
-        area = pts + [(len(self.data) - 1) * step, self.h, 0, self.h]
-        self.create_polygon(*area, fill="#16140C", outline="")
         self.create_line(*pts, fill=ACCENT, width=1.5, smooth=False)
 
 
@@ -231,15 +233,20 @@ class Pitch(tk.Canvas):
             self.create_line(ox + 1, y, ox + w - 1, y, fill="#10141A")
             y += step
 
-        # the two goals, so the pitch reads as a Brawl Ball map
-        for gy in (0, 720 - 56):
+        # the two goals, tinted by side: theirs cold, yours gold
+        for gy, fill, edge in ((0, "#1A1214", "#3A2529"),
+                               (720 - 56, "#191508", "#3C3218")):
             a, b = pt((640 - 100, gy)), pt((640 + 100, gy + 56))
-            self.create_rectangle(a[0], a[1], b[0], b[1], outline="#242B33", fill="#111519")
+            self.create_rectangle(a[0], a[1], b[0], b[1], outline=edge, fill=fill)
 
         self.create_line(*pt((0, 360)), *pt((1280, 360)), fill="#1A1E23")
         cx, cy = pt((640, 360))
         r = 90 * s
         self.create_oval(cx - r, cy - r, cx + r, cy + r, outline="#1A1E23")
+
+        for x1, y1, x2, y2 in BUSHES:
+            a, b = pt((x1, y1)), pt((x2, y2))
+            self.create_rectangle(a[0], a[1], b[0], b[1], fill="#111A14", outline="#1A261D")
 
         for x1, y1, x2, y2 in WALLS:
             a, b = pt((x1, y1)), pt((x2, y2))
@@ -273,6 +280,12 @@ class Pitch(tk.Canvas):
             mx, my = snap.get("move", (0.0, 0.0))
             mag = (mx * mx + my * my) ** 0.5 or 1.0
             self.create_oval(x - 17, y - 17, x + 17, y + 17, fill="#15130B", outline="")
+            ball = snap.get("ball")
+            if ball:
+                px, py = snap["player"]
+                if (px - ball[0]) ** 2 + (py - ball[1]) ** 2 < 3600:
+                    self.create_oval(x - 12, y - 12, x + 12, y + 12,
+                                     outline=mix(ACCENT, "#FFFFFF", 0.45))
             self.create_line(x, y, x + mx / mag * 22, y + my / mag * 22,
                              fill=mix("#0F1114", ACCENT, 0.55), width=1.5)
             self.create_oval(x - 7, y - 7, x + 7, y + 7, fill=ACCENT, outline="")
@@ -290,44 +303,21 @@ class ModeList(tk.Frame):
         super().__init__(master, bg=RAIL)
         self.on_select = on_select
         self.rows = {}
-        self.canvas = tk.Canvas(self, bg=RAIL, highlightthickness=0, bd=0,
-                                yscrollcommand=self._on_scroll)
-        self.canvas.pack(side="left", fill="both", expand=True)
-        self.scroll = tk.Canvas(self, width=4, bg=RAIL, highlightthickness=0, bd=0)
-        self.scroll.pack(side="right", fill="y")
-        self.inner = tk.Frame(self.canvas, bg=RAIL)
-        self.win = self.canvas.create_window((0, 0), window=self.inner, anchor="nw")
-        self.inner.bind("<Configure>", lambda e: self.canvas.configure(
-            scrollregion=self.canvas.bbox("all")))
-        self.canvas.bind("<Configure>", lambda e: self.canvas.itemconfigure(self.win, width=e.width))
-        self.canvas.bind("<Enter>", lambda e: self.canvas.bind_all("<MouseWheel>", self._wheel))
-        self.canvas.bind("<Leave>", lambda e: self.canvas.unbind_all("<MouseWheel>"))
-
         for i in range(2):
-            self.inner.grid_columnconfigure(i, weight=1, uniform="mode")
+            self.grid_columnconfigure(i, weight=1, uniform="mode")
         for i, mode in enumerate(MODES.values()):
             self._add(mode, i)
         self.select(current, notify=False)
 
-    def _on_scroll(self, first, last):
-        self.canvas.yview("moveto", first)
-        self.scroll.delete("all")
-        height = self.scroll.winfo_height()
-        f, l = float(first), float(last)
-        if l - f >= 0.999 or height < 10:
-            return
-        self.scroll.create_rectangle(1, f * height + 2, 3, l * height - 2,
-                                     fill=LINE, outline="")
-
     def _add(self, mode, index):
         r, c = divmod(index, 2)
-        row = tk.Frame(self.inner, bg=RAIL, height=self.ROW, cursor="hand2")
+        row = tk.Frame(self, bg=RAIL, height=self.ROW, cursor="hand2")
         row.grid(row=r, column=c, sticky="ew", padx=(0, 2), pady=1)
         row.grid_propagate(False)
         bar = tk.Frame(row, bg=RAIL, width=2)
         bar.pack(side="left", fill="y")
         label = tk.Label(row, text=mode.name, bg=RAIL, fg=MUTED, anchor="w",
-                         font=(UI, 8), padx=7)
+                         font=(UI, 8), padx=7, cursor="hand2")
         label.pack(side="left", fill="both", expand=True)
         for widget in (row, label):
             widget.bind("<Button-1>", lambda e, m=mode.id: self.select(m))
@@ -365,9 +355,6 @@ class ModeList(tk.Frame):
         row.configure(bg=tint)
         label.configure(bg=tint)
         self.after(30, lambda: self._flash(mode_id, step - 1))
-
-    def _wheel(self, event):
-        self.canvas.yview_scroll(-1 if event.delta > 0 else 1, "units")
 
 
 # ---------------------------------------------------------------- worker
@@ -449,8 +436,8 @@ class App(tk.Tk):
         super().__init__()
         dpi_aware()
         self.title("Brawl Wraith")
-        self.geometry("1120x700")
-        self.minsize(1000, 640)
+        self.geometry("1160x760")
+        self.minsize(1040, 680)
         self.configure(bg=BG)
         dark_title_bar(self)
 
@@ -468,6 +455,14 @@ class App(tk.Tk):
 
         self._build()
         self._apply_mode(self.mode_id, restart=False)
+        icon = asset_path("assets", "icon.png")
+        if os.path.exists(icon):
+            try:
+                self._icon = tk.PhotoImage(file=icon)
+                self.iconphoto(True, self._icon)
+            except Exception:
+                pass
+
         self.protocol("WM_DELETE_WINDOW", self._close)
         self.bind("<space>", lambda e: self._toggle())
         self.after(60, self._poll)
@@ -487,23 +482,37 @@ class App(tk.Tk):
 
         # brand
         brand = tk.Frame(rail, bg=RAIL)
-        brand.pack(fill="x", padx=18, pady=(18, 14))
-        mark = tk.Canvas(brand, width=26, height=26, bg=RAIL, highlightthickness=0)
-        mark.pack(side="left")
-        mark.create_polygon(4, 6, 9, 20, 13, 10, 17, 20, 22, 6, fill=ACCENT, outline="")
-        tk.Label(brand, text="WRAITH", bg=RAIL, fg=TEXT, font=(UI, 11, "bold")).pack(
-            side="left", padx=(9, 0))
+        brand.pack(fill="x", padx=16, pady=(16, 10))
+        mark_cv = tk.Canvas(brand, width=40, height=40, bg=RAIL, highlightthickness=0)
+        mark_cv.pack(side="left")
+        markart.draw(mark_cv, 40)
+        name = tk.Frame(brand, bg=RAIL)
+        name.pack(side="left", padx=(10, 0))
+        tk.Label(name, text="WRAITH", bg=RAIL, fg=TEXT, font=(UI, 12, "bold")).pack(anchor="w")
+        tk.Label(name, text="brawl bot", bg=RAIL, fg=DIM, font=(UI, 7)).pack(anchor="w")
 
         tk.Label(rail, text="MODES", bg=RAIL, fg=DIM, font=(UI, 7, "bold")).pack(
             anchor="w", padx=18, pady=(6, 6))
         self.mode_list = ModeList(rail, self._apply_mode, self.mode_id)
-        self.mode_list.pack(fill="both", expand=True, padx=(8, 4))
+        self.mode_list.pack(fill="x", padx=(8, 4))
 
         bottom = tk.Frame(rail, bg=RAIL)
         bottom.pack(fill="x", side="bottom", padx=18, pady=14)
-        hline(bottom, pady=(0, 10))
+        tk.Label(bottom, text="PLAYSTYLE", bg=RAIL, fg=DIM,
+                 font=(UI, 7, "bold")).pack(anchor="w")
+        tk.Label(bottom, text="universal.pyla", bg=RAIL, fg=TEXT,
+                 font=(MONO, 8)).pack(anchor="w", pady=(3, 0))
+        tk.Label(bottom, text="sandbox · no device", bg=RAIL, fg=DIM,
+                 font=(UI, 7)).pack(anchor="w", pady=(2, 0))
+        hline(bottom, pady=(12, 8))
         tk.Label(bottom, text="v0.2  ·  simulator", bg=RAIL, fg=DIM,
                  font=(MONO, 8)).pack(anchor="w")
+
+        spacer = tk.Frame(rail, bg=RAIL)
+        spacer.pack(fill="both", expand=True)
+        ghost = tk.Canvas(spacer, width=124, height=124, bg=RAIL, highlightthickness=0)
+        ghost.place(relx=0.5, rely=0.45, anchor="center")
+        markart.draw(ghost, 124, color="#161A20")
 
         main = tk.Frame(root, bg=BG)
         main.grid(row=0, column=1, sticky="nsew")
@@ -587,7 +596,12 @@ class App(tk.Tk):
         # log
         log_wrap = tk.Frame(main, bg=BG)
         log_wrap.grid(row=4, column=0, sticky="ew", padx=26, pady=(14, 20))
-        self.log = tk.Text(log_wrap, height=6, bg=SURFACE, fg=MUTED, bd=0, relief="flat",
+        head = tk.Frame(log_wrap, bg=BG)
+        head.pack(fill="x", pady=(0, 6))
+        tk.Label(head, text="LOG", bg=BG, fg=DIM, font=(UI, 7, "bold")).pack(side="left")
+        Button(head, "CLEAR", self._clear_log, variant="ghost", width=62, height=24,
+               font_size=7).pack(side="right")
+        self.log = tk.Text(log_wrap, height=4, bg=SURFACE, fg=MUTED, bd=0, relief="flat",
                            highlightthickness=1, highlightbackground=LINE,
                            font=(MONO, 8), padx=12, pady=8, wrap="none",
                            insertbackground=BG, state="disabled")
@@ -602,7 +616,8 @@ class App(tk.Tk):
         self.mode_id = mode_id
         mode = get(mode_id)
         self.title_lbl.configure(text=mode.name)
-        self.sub_lbl.configure(text=mode.win)
+        self.sub_lbl.configure(text="%s  ·  %s" % (mode.team, mode.win))
+        self._fade_title(8)
         self.rows["mode"].configure(text=mode.id)
         if restart and self.runner:
             self._stop()
@@ -639,6 +654,16 @@ class App(tk.Tk):
         self.btn.set_text("START")
         self.badge.itemconfigure(self.badge_dot, fill=MUTED)
         self.rows["stage"].configure(text="—")
+
+    def _fade_title(self, step):
+        self.title_lbl.configure(fg=mix(ACCENT, TEXT, 1.0 - step / 8.0))
+        if step > 0:
+            self.after(26, lambda: self._fade_title(step - 1))
+
+    def _clear_log(self):
+        self.log.configure(state="normal")
+        self.log.delete("1.0", "end")
+        self.log.configure(state="disabled")
 
     def _open_logs(self):
         import os
@@ -706,13 +731,18 @@ class App(tk.Tk):
             self.rows["goals"].configure(text="%d" % goals)
 
         ball = msg.get("ball")
-        if ball and (not self.trail or
-                     abs(ball[0] - self.trail[-1][0]) + abs(ball[1] - self.trail[-1][1]) > 2):
-            self.trail.append(ball)
-            if len(self.trail) > 14:
-                self.trail.pop(0)
-        elif not ball:
+        if not ball:
             self.trail = []
+        else:
+            jump = 0.0
+            if self.trail:
+                jump = abs(ball[0] - self.trail[-1][0]) + abs(ball[1] - self.trail[-1][1])
+            if jump > 120:
+                self.trail = [ball]          # the ball reset: not a trail
+            elif not self.trail or jump > 10:
+                self.trail.append(ball)
+                if len(self.trail) > 6:
+                    self.trail.pop(0)
 
     # ---------- animation ----------
     def _tick(self):

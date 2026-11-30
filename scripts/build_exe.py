@@ -20,6 +20,7 @@ def main() -> int:
         "--noconfirm", "--clean", "--onefile", "--windowed",
         "--name", NAME,
         "--add-data", os.path.join(ROOT, "playstyles") + os.pathsep + "playstyles",
+        "--add-data", os.path.join(ROOT, "assets") + os.pathsep + "assets",
     ]
     icon = os.path.join(ROOT, "assets", "icon.ico")
     if os.path.exists(icon):

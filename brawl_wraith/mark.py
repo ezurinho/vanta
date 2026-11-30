@@ -1,0 +1,60 @@
+"""The Wraith mark.
+
+One geometry, two renderers: Pillow for the .ico and the window icon, Tk for
+the app rail. A pointed hood with two slanted eye slits; nothing else, so it
+still reads at 16 px.
+"""
+from __future__ import annotations
+
+GOLD = "#E8B93B"
+INK = "#0B0C0E"
+
+# Normalised to a 256 x 256 box.
+BODY = [
+    (54, 170), (58, 126), (72, 94), (94, 70), (116, 56), (128, 50),
+    (140, 56), (162, 70), (184, 94), (198, 126), (202, 170),
+    (200, 208), (185, 199), (169, 223), (145, 204), (128, 221),
+    (111, 204), (87, 223), (71, 199), (56, 208),
+]
+EYES = [
+    [(92, 114), (116, 121), (117, 133), (93, 126)],
+    [(164, 114), (140, 121), (139, 133), (163, 126)],
+]
+
+
+def render(size: int = 256):
+    """RGBA image: rounded dark tile, soft gold glow, hooded body, eye slits."""
+    from PIL import Image, ImageDraw, ImageFilter
+
+    s = size / 256.0
+    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    d.rounded_rectangle([0, 0, size - 1, size - 1], radius=int(56 * s),
+                        fill=(11, 12, 14, 255), outline=(35, 39, 46, 255),
+                        width=max(1, int(3 * s)))
+
+    body = [(x * s, y * s) for x, y in BODY]
+    glow = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    ImageDraw.Draw(glow).polygon(body, fill=(232, 185, 59, 95))
+    glow = glow.filter(ImageFilter.GaussianBlur(max(1, size // 24)))
+    img = Image.alpha_composite(img, glow)
+
+    d = ImageDraw.Draw(img)
+    d.polygon(body, fill=(232, 185, 59, 255))
+    for eye in EYES:
+        d.polygon([(x * s, y * s) for x, y in eye], fill=(11, 12, 14, 255))
+    return img
+
+
+def draw(canvas, size: int, x: int = 0, y: int = 0, color: str = GOLD) -> None:
+    """Draw the mark on a Tk canvas at (x, y) in a `size` box."""
+    s = size / 256.0
+    pts = []
+    for px, py in BODY:
+        pts.extend((x + px * s, y + py * s))
+    canvas.create_polygon(pts, fill=color, outline="")
+    for eye in EYES:
+        flat = []
+        for px, py in eye:
+            flat.extend((x + px * s, y + py * s))
+        canvas.create_polygon(flat, fill=INK, outline="")

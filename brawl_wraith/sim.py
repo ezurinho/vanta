@@ -10,7 +10,7 @@ import math
 
 from .geometry import Rect
 from .modes import get
-from .vision import BALL, ENEMY, GEM, PLAYER, SAFE, WALL, ZONE, Detection
+from .vision import BALL, BUSH, ENEMY, GEM, PLAYER, SAFE, WALL, ZONE, Detection
 
 FIELD_W, FIELD_H = 1280, 720
 WALLS = [
@@ -19,6 +19,11 @@ WALLS = [
     (286, 176, 330, 300),
     (950, 176, 994, 300),
     (596, 236, 684, 280),
+]
+BUSHES = [
+    (150, 300, 250, 380),
+    (1030, 300, 1130, 380),
+    (560, 478, 720, 548),
 ]
 
 
@@ -97,9 +102,8 @@ class SimDetector:
 
     # ---------- detections ----------
     def detect(self, frame=None):
-        dets = [
-            Detection(WALL, Rect(*w)) for w in WALLS
-        ]
+        dets = [Detection(WALL, Rect(*w)) for w in WALLS]
+        dets += [Detection(BUSH, Rect(*b)) for b in BUSHES]
         dets.append(Detection(PLAYER, _box(self.player, 46), 0.99))
         for p in self.enemies:
             dets.append(Detection(ENEMY, _box(p, 44), 0.93))
