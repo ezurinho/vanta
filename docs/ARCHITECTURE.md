@@ -48,7 +48,14 @@ screen ──► capture ──► detector ──► build_world ──► Play
 - `bench.py` — seeded runs per mode on simulated time; a seed plays the same
   on any machine. The match table reports `hit%`, damage dealt and taken;
   `--bench-aim` fires real projectiles at a crossing enemy and scores the
-  lead against aiming at the body, per distance.
+  lead against aiming at the body, per distance. `--solo` removes the ally
+  from the same seed, so the row is the bot's own work and not the team's.
+- `scripts/pyla_lint.py` — runs a real Pyla `.pyla` file against the installed
+  `skeleton.py` API with realistic stubs (boxes to centres, pixels to ground
+  tiles, a 1/60 s clock) over fixed scenarios: idle, one enemy near and far,
+  two enemies, a clump, teammates and poison gas. It catches exceptions the
+  game would swallow into a silent no-op and counts the attacks and supers
+  each scenario fires.
 - `ui.py` — the tkinter app: pitch canvas, runner thread and a selftest that
   builds the widgets in a withdrawn window, plays one session and checks the
   canvas items.

@@ -288,6 +288,10 @@ except:
 if HP is not None and HP < withdraw_at and WEIGHTS.get("survive", 0.0) >= 0.5 and nearest_pos is not None:
     movement = _retreat_from(nearest_pos)
     retreating = True
+    # Backing off is not a ceasefire: the shells do not care which way the
+    # body faces, and a retreat that deals no damage is just dying slower.
+    if nearest_gap is not None and nearest_gap <= engage_px and _has_ammo():
+        _shoot(nearest_pos)
 
 # 2. Objective: the thing that actually wins this mode.
 if not retreating:

@@ -65,9 +65,14 @@ def _vary(sim: SimDetector, seed: int) -> None:
 
 def run_match(mode_id: str, playstyle_path: str, seed: int = 0,
               brawler: str = "bull", max_seconds: float | None = None,
-              lead: bool = True) -> MatchResult:
+              lead: bool = True, ally: bool = True) -> MatchResult:
     sim = SimDetector(mode_id)
     _vary(sim, seed)
+    if not ally:
+        # The ally never respawns: the same seed, the same bot, one body.
+        # Without this a win says nothing about the bot's own contribution.
+        sim.mate_dead = 1e9
+        sim.mate_hp = 0.0
     frames = 0
     # The queue must run on game time, not wall time: otherwise a slower CPU
     # fires fewer attacks and the same seed plays differently.
@@ -155,7 +160,7 @@ def _progress(result: MatchResult) -> float:
 
 
 def run_bench(playstyle_path: str, modes=BENCH_MODES, matches: int = 5,
-              seed: int = 1, lead: bool = True) -> int:
+              seed: int = 1, lead: bool = True, ally: bool = True) -> int:
     unknown = [mode for mode in modes if mode not in BENCH_MODES]
     if unknown:
         print("unknown mode: %s (choose from %s)" %
@@ -166,11 +171,14 @@ def run_bench(playstyle_path: str, modes=BENCH_MODES, matches: int = 5,
     print("done = objective completed before the bell; obj = progress at the end")
     print("brawl_ball is a smoke test: the ball resets at the centre")
     print("aim: %s" % ("the brain's lead point" if lead else "the enemy body (no lead)"))
+    print("ally: %s" % ("one teammate, as in the game" if ally
+                        else "solo (no teammate: this is the bot's own work)"))
     print("%-10s %4s %5s %5s %7s %7s %7s %6s %6s %6s %5s %5s %5s" %
           ("mode", "runs", "done", "done%", "min s", "med s", "max s",
            "deaths", "dealt", "taken", "kills", "hit%", "obj"))
     for mode_id in modes:
-        runs = [run_match(mode_id, playstyle_path, seed=seed + i, lead=lead)
+        runs = [run_match(mode_id, playstyle_path, seed=seed + i, lead=lead,
+                          ally=ally)
                 for i in range(max(1, matches))]
         done = [r for r in runs if r.won]
         if done:

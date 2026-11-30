@@ -200,7 +200,10 @@ class PerModeDecisionsTest(unittest.TestCase):
         song, rec, moves = play(w, "gem_grab", 20)
         self.assertEqual(song.exceptions, 0, song.last_error)
         self.assertGreater(sum(m[1] for m in moves), 0.0, "should back off, not push up")
-        self.assertEqual(rec.attacks, 0, "a nearly dead bot should not start a fight")
+        # It disengages by walking away, not by holding fire: a retreat that
+        # deals no damage is just dying slower (solo Gem Grab went 1/3 to 2/3
+        # and deaths 4.3 to 3.3 with the shots kept).
+        self.assertGreater(rec.attacks, 0, "a retreat still answers with shells")
 
     def test_healthy_bot_fights(self):
         # 3.2 tiles away: inside Bull's effective range (5.68 * 0.85).
@@ -251,7 +254,9 @@ class PerModeDecisionsTest(unittest.TestCase):
         w = world(enemies=close, player_hp=0.40)
         song, rec, moves = play(w, "gem_grab", 20, time_left=20.0)
         self.assertEqual(song.exceptions, 0, song.last_error)
-        self.assertEqual(rec.attacks, 0, "20 s left and 40% health: do not duel")
+        # Last minute and 40%: back off, but the enemy already in reach still
+        # takes the shells on the way out.
+        self.assertGreater(rec.attacks, 0, "20 s left: kite, do not go quiet")
         self.assertGreater(sum(m[1] for m in moves), 0.0)
 
 

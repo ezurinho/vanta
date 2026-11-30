@@ -108,6 +108,8 @@ def main(argv=None) -> int:
     parser.add_argument("--playstyle", default=None)
     parser.add_argument("--no-lead", action="store_true",
                         help="bench only: aim at the body, the baseline for the lead")
+    parser.add_argument("--solo", action="store_true",
+                        help="bench only: no teammate, so the row is the bot's own work")
     parser.add_argument("--frames", type=int, default=300)
     args = parser.parse_args(argv)
     if args.selftest:
@@ -117,7 +119,7 @@ def main(argv=None) -> int:
         modes = BENCH_MODES if args.mode == "all" else tuple(
             m.strip() for m in args.mode.split(",") if m.strip())
         return run_bench(args.playstyle or BENCH_PLAYSTYLE, modes, args.matches,
-                         seed=args.seed, lead=not args.no_lead)
+                         seed=args.seed, lead=not args.no_lead, ally=not args.solo)
     if args.bench_aim:
         from .bench import run_aim_bench
         return run_aim_bench()

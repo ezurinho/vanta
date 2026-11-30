@@ -225,7 +225,9 @@ class RetreatTest(unittest.TestCase):
         self.assertAlmostEqual(bot.api.world.player_hp, 0.12, delta=0.07)
         self.assertGreater(sum(m[1] for m in moves), 0.0,
                            "low health must mean backing away, not pushing up")
-        self.assertEqual(bot.stats.actions, 0, "a nearly dead bot should not start a fight")
+        # The frame says 12%: the bot leaves, and keeps shooting what is in reach
+        # while it leaves (a silent retreat just dies slower).
+        self.assertGreater(bot.stats.actions, 0, "kiting is not a ceasefire")
 
 
 class ClockCacheTest(unittest.TestCase):
