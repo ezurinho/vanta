@@ -97,6 +97,35 @@ class ButtonTest(unittest.TestCase):
                          (bot.origin[0] + 900, bot.origin[1] - 300))
 
 
+class ExplodingDevice(Device):
+    def __init__(self):
+        super().__init__()
+        self.boom = True
+
+    def move(self, origin, movement, radius=100.0):
+        if self.boom:
+            raise OSError("adb: device offline")
+        return super().move(origin, movement, radius)
+
+
+class DeviceErrorTest(unittest.TestCase):
+    def test_a_dead_adb_does_not_kill_the_loop(self):
+        clock = Clock()
+        device = ExplodingDevice()
+        bot = Bot(playstyle(ATTACKER), Source(), Detector(), device,
+                  humanize=False, clock=clock)
+
+        bot.step(now=0.0)                       # must not raise
+        self.assertEqual(bot.stats.device_errors, 1)
+        self.assertIn("offline", bot.stats.last_device_error)
+
+        device.boom = False
+        clock.t = 2.0                # past the attack cooldown, so a fresh shot
+        bot.step(now=clock.t)
+        self.assertEqual(bot.stats.frames, 2)
+        self.assertEqual(bot.device.taps, 1, "the lost tap is not replayed")
+
+
 class StateTest(unittest.TestCase):
     def test_playstyle_memory_survives_frames(self):
         # The API used to be rebuilt every frame, so this counter reset to 1

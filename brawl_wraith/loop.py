@@ -23,6 +23,8 @@ from .vision import build_world
 class LoopStats:
     frames: int = 0
     exceptions: int = 0
+    device_errors: int = 0
+    last_device_error: str | None = None
     actions: int = 0
     supers: int = 0
     fps: float = 0.0
@@ -127,9 +129,15 @@ class Bot:
             movement = self.tremor.apply(movement)
 
         if self.device is not None:
-            self.device.move(self.origin, movement)
-            for action in self.queue.flush():
-                self._dispatch(action)
+            # adb dies mid-match: a dropped pipe must not take the loop with it.
+            try:
+                self.device.move(self.origin, movement)
+                for action in self.queue.flush():
+                    self._dispatch(action)
+            except Exception as error:
+                self.stats.device_errors += 1
+                self.stats.last_device_error = str(error) or type(error).__name__
+                self.queue.flush()      # never replay stale taps later
         else:
             for action in self.queue.flush():
                 self.stats.actions += 1

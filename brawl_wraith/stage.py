@@ -20,8 +20,13 @@ class Stage(str, Enum):
 
 
 class StageManager:
-    def __init__(self, lobby_after: int = 30):
+    def __init__(self, lobby_after: int = 30, leave_after: int | None = None):
+        # `lobby_after` counts frames without a player before the *first*
+        # conclusion (startup). Leaving a running match needs `leave_after`:
+        # a death hides the player for seconds, and treating that as "back to
+        # the lobby" froze the bot for the rest of the match.
         self.lobby_after = lobby_after
+        self.leave_after = leave_after if leave_after is not None else lobby_after * 10
         self.stage = Stage.UNKNOWN
         self._no_player = 0
         self._was_in_match = False
@@ -37,11 +42,11 @@ class StageManager:
         if result_seen and self._was_in_match:
             self.stage = Stage.RESULT
             return self.stage
-        if self._no_player >= self.lobby_after:
+        if self.stage == Stage.UNKNOWN and self._no_player >= self.lobby_after:
+            self.stage = Stage.LOBBY
+        elif self._no_player >= self.leave_after:
             self.stage = Stage.LOBBY
             self._was_in_match = False
-        elif self.stage == Stage.UNKNOWN:
-            self.stage = Stage.LOBBY
         return self.stage
 
     def command(self) -> str | None:

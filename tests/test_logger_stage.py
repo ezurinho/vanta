@@ -56,12 +56,29 @@ class StageTest(unittest.TestCase):
         self.assertEqual(sm.command(), "play_again")
 
     def test_back_to_lobby_after_a_while(self):
-        sm = StageManager(lobby_after=3)
+        sm = StageManager(lobby_after=3, leave_after=3)
         sm.observe(True)
         for _ in range(3):
             stage = sm.observe(False)
         self.assertEqual(stage, Stage.LOBBY)
         self.assertEqual(sm.command(), "queue")
+
+    def test_a_death_does_not_end_the_match(self):
+        # 2.5 s at 60 fps with no player on screen: a respawn, not a lobby.
+        sm = StageManager(lobby_after=30)
+        sm.observe(True)
+        for _ in range(150):
+            stage = sm.observe(False)
+        self.assertEqual(stage, Stage.MATCH)
+        self.assertEqual(sm.observe(True), Stage.MATCH)
+        self.assertIsNone(sm.command())
+
+    def test_a_long_absence_still_returns_to_the_lobby(self):
+        sm = StageManager(lobby_after=30)
+        sm.observe(True)
+        for _ in range(sm.leave_after - 1):
+            self.assertEqual(sm.observe(False), Stage.MATCH)
+        self.assertEqual(sm.observe(False), Stage.LOBBY)
 
     def test_single_missing_frame_is_not_a_lobby(self):
         sm = StageManager(lobby_after=10)
