@@ -1,4 +1,4 @@
-{"name": "WRAITH UNIVERSAL v0.4", "description": "One brain, every mode: reads the mode layer (objective, weights) and plays Gem Grab, Heist, Hot Zone, Bounty, Knockout, Showdown, Brawl Ball and anything else the engine describes. Falls back to Brawl Ball on engines without the mode layer (Pyla). Uses player_hp, ammo, super_charge and time_left when the engine exposes them: disengages on low health, does not shoot an empty magazine, backs off to reload, plays safer when the clock runs out, collects loose gems and breaks the enemy safe in Heist.", "brawlers": ["all"], "gamemodes": ["all"], "author": "ezur", "date": "2026-11-30", "options": [{"key": "aggression", "type": "number", "label": "Aggression", "default": 1.0, "min": 0.5, "max": 2.0, "step": 0.1}]}
+{"name": "WRAITH UNIVERSAL v0.5", "description": "One brain, every mode: reads the mode layer (objective, weights) and plays Gem Grab, Heist, Hot Zone, Bounty, Knockout, Showdown, Brawl Ball and anything else the engine describes. Falls back to Brawl Ball on engines without the mode layer (Pyla). Uses player_hp, ammo, super_charge and time_left when the engine exposes them: disengages on low health, does not shoot an empty magazine, backs off to reload, plays safer when the clock runs out, collects loose gems, breaks the enemy safe in Heist and finishes the weakened enemy when the HUD exposes enemy health.", "brawlers": ["all"], "gamemodes": ["all"], "author": "ezur", "date": "2026-11-30", "options": [{"key": "aggression", "type": "number", "label": "Aggression", "default": 1.0, "min": 0.5, "max": 2.0, "step": 0.1}]}
 
 MAX_JOY = 75.0
 
@@ -41,6 +41,10 @@ try:
     TIME_LEFT = time_left
 except:
     TIME_LEFT = None
+try:
+    ENEMY_HP = enemy_health
+except:
+    ENEMY_HP = []
 
 try:
     AGGRESSION = float(options.get("aggression", 1.0))
@@ -70,6 +74,38 @@ def _nearest_enemy():
             best = p
             best_d = d
     return best, best_d
+
+
+def _focus_target(limit):
+    """The enemy worth shooting now: close ones, lowest health first.
+
+    Enemy bars are only visible when the engine reads them; without that the
+    score is plain distance and this is a no-op.
+    """
+    me = _me()
+    best = None
+    best_score = None
+    index = 0
+    for e in enemy_data:
+        p = get_entity_pos(e)
+        d = _dist(me, p)
+        if d <= limit:
+            hp = ENEMY_HP[index] if index < len(ENEMY_HP) else None
+            # A weakened enemy behind a wall is not a target: focusing it made
+            # the bot stop shooting the one it could actually hit.
+            try:
+                if not is_enemy_hittable(me, p, walls, "attack"):
+                    index += 1
+                    continue
+            except:
+                pass
+            # A bar at 20% is a kill: worth a few extra pixels over a full one.
+            score = d - (0.0 if hp is None else (1.0 - hp) * TILE_SIZE * 1.2)
+            if best_score is None or score < best_score:
+                best = p
+                best_score = score
+        index += 1
+    return best
 
 
 def _me():
@@ -190,17 +226,24 @@ def _kick_at_goal():
 movement = (0.0, 0.0)
 release_hold()
 
-enemy_pos, enemy_gap = _nearest_enemy()
+nearest_pos, nearest_gap = _nearest_enemy()
+enemy_pos, enemy_gap = nearest_pos, nearest_gap
 me = _me()
 attack_range_tiles = get_brawler_range(brawler)[1]
 engage_px = attack_range_tiles * TILE_SIZE * 0.85 * AGGRESSION
+
+# Shoot the weakened enemy when it is in reach, but never retreat from it:
+# the threat is the one closest, not the one about to die.
+focus = _focus_target(engage_px)
+if focus is not None:
+    enemy_pos, enemy_gap = focus, _dist(me, focus)
 
 # 1. Low health: the paid client cannot do this, because it never sees health.
 #    A bot that dies holding the objective hands the game over.
 retreating = False
 withdraw_at = 0.45 if _late() else 0.30
-if HP is not None and HP <= withdraw_at and WEIGHTS.get("survive", 0.0) >= 0.5 and enemy_pos is not None:
-    movement = _retreat_from(enemy_pos)
+if HP is not None and HP <= withdraw_at and WEIGHTS.get("survive", 0.0) >= 0.5 and nearest_pos is not None:
+    movement = _retreat_from(nearest_pos)
     retreating = True
 
 # 2. Objective: the thing that actually wins this mode.
@@ -212,10 +255,11 @@ if not retreating:
     if wants_objective and not can_fight:
         movement = _walk(OBJ_PT)
     elif can_fight:
-        if _reloading() and enemy_gap <= engage_px * 0.8:
+        if _reloading() and nearest_gap <= engage_px * 0.8:
             # An empty magazine at knife range is a free kill for them: make
             # room while it refills instead of standing there tapping air.
-            movement = _retreat_from(enemy_pos)
+            # Back off from the nearest threat, not from the wounded target.
+            movement = _retreat_from(nearest_pos)
         else:
             # Fight only when it buys something: contest, defend, or the mode
             # weights say it is the point (Bounty, Knockout, Wipeout).

@@ -35,6 +35,8 @@ class World:
     player_hp: float | None = None
     ammo: float | None = None
     super_charge: float | None = None
+    # One entry per enemy, same order. None means the bar was not read.
+    enemy_hp: list[float | None] = field(default_factory=list)
 
     # ---------- scale ----------
     @property

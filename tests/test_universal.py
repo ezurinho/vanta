@@ -68,6 +68,65 @@ class EveryModeRunsTest(unittest.TestCase):
                     self.assertEqual(len(mv), 2)
 
 
+class EnemyHealthTest(unittest.TestCase):
+    def test_focuses_the_weakened_enemy_even_when_another_is_closer(self):
+        # Full enemy 140 px up, wounded one 170 px left: the kill is worth
+        # the extra pixels, and only the health bar can say which is which.
+        w = world(enemies=[Rect(600, 460, 680, 540), Rect(430, 600, 510, 680)],
+                  enemy_hp=[1.0, 0.1], player_hp=0.9)
+        shots = []
+        actions = Rec().actions("gem_grab")
+        actions["attack"] = lambda **k: shots.append(k)
+        song = load(UNIVERSAL)
+        api = PlaystyleAPI(w, {"bull": dict(BULL)}, actions, mode="gem_grab")
+        song.run(api.globals())
+
+        self.assertEqual(song.exceptions, 0, song.last_error)
+        self.assertTrue(shots, "a weakened enemy in reach is a kill")
+        self.assertLess(shots[0]["x"], 0.0, "aim at the wounded enemy on the left")
+
+
+class FocusCoverTest(unittest.TestCase):
+    def test_focus_skips_a_weakened_enemy_behind_a_wall(self):
+        # Wounded behind cover on the left, full in the open above: aiming at
+        # the wounded one meant zero shots, because the wall stops them.
+        w = world(enemies=[Rect(600, 460, 680, 540), Rect(430, 600, 510, 680)],
+                  enemy_hp=[1.0, 0.1], player_hp=0.9,
+                  walls=[Rect(560, 600, 576, 680)])
+        shots = []
+        actions = Rec().actions("gem_grab")
+        actions["attack"] = lambda **k: shots.append(k)
+        song = load(UNIVERSAL)
+        api = PlaystyleAPI(w, {"bull": dict(BULL)}, actions, mode="gem_grab")
+        song.run(api.globals())
+
+        self.assertEqual(song.exceptions, 0, song.last_error)
+        self.assertTrue(shots, "the enemy in the open is shootable")
+        self.assertLess(shots[0]["y"], 0.0, "aim at the visible enemy above")
+
+
+class RetreatTargetTest(unittest.TestCase):
+    def test_low_health_retreats_from_the_nearest_not_the_weakest(self):
+        # The full enemy is 140 px up, the wounded one 170 px left. Backing
+        # away from the wounded one walked into the full one.
+        w = world(enemies=[Rect(600, 460, 680, 540), Rect(430, 600, 510, 680)],
+                  enemy_hp=[1.0, 0.1], player_hp=0.2)
+        song, rec, moves = play(w, "gem_grab", 20)
+        self.assertEqual(song.exceptions, 0, song.last_error)
+        self.assertGreater(sum(m[1] for m in moves), 0.0,
+                           "the nearest enemy is up: back off downwards")
+
+    def test_reloading_backs_off_from_the_nearest_not_the_focus(self):
+        # Full enemy 120 px up, wounded one 120 px left, no ammo. Backing
+        # away from the wounded one walked into the full one.
+        w = world(enemies=[Rect(600, 480, 680, 560), Rect(480, 600, 560, 680)],
+                  enemy_hp=[1.0, 0.1], ammo=0.0, player_hp=0.9)
+        song, rec, moves = play(w, "bounty", 10)
+        self.assertEqual(song.exceptions, 0, song.last_error)
+        self.assertGreater(sum(m[1] for m in moves), 0.0,
+                           "the nearest enemy is up: make room downwards")
+
+
 class PerModeDecisionsTest(unittest.TestCase):
     def test_gem_grab_walks_to_the_mine(self):
         w = world()  # no enemies, no ball: the mine is the map centre

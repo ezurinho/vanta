@@ -17,6 +17,17 @@ def api_for(world):
     return PlaystyleAPI(world, {"bull": dict(BULL)}, actions, mode="gem_grab")
 
 
+class EnemyHealthTest(unittest.TestCase):
+    def test_enemy_health_is_aligned_with_enemy_data(self):
+        w = World(width=1280, height=720)
+        w.player = Rect(600, 500, 680, 580)
+        w.enemies = [Rect(700, 400, 744, 444), Rect(900, 400, 944, 444)]
+        w.enemy_hp = [0.25, None]
+        g = api_for(w).globals()
+        self.assertEqual(g["enemy_health"], [0.25, None])
+        self.assertEqual(len(g["enemy_data"]), 2)
+
+
 class SlideTest(unittest.TestCase):
     def test_move_towards_does_not_walk_into_a_wall(self):
         w = World(width=1280, height=720)

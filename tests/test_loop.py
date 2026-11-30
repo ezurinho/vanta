@@ -218,7 +218,7 @@ class HudTest(unittest.TestCase):
         def __init__(self, charge):
             self.charge = charge
 
-        def read(self, frame, player, width, height):
+        def read(self, frame, player, width, height, enemies=None):
             return Hud(hp=0.9, ammo=2.0, super_charge=self.charge, time_left=90.0)
 
     def test_a_charged_ring_arms_the_super(self):

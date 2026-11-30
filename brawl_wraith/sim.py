@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import math
 
-from .geometry import Rect
+from .geometry import Rect, line_of_sight
 from .hud import DEFAULT_LAYOUT, _DIGITS
 from .modes import get
 from .vision import BALL, BUSH, ENEMY, GEM, PLAYER, SAFE, WALL, ZONE, Detection
@@ -44,8 +44,13 @@ class SimDetector:
         self.goal_time = 0.0
         self.t = 0.0
         self.dt = 1.0 / 60.0
-        self.enemy_base = [[420.0, 300.0], [860.0, 330.0]]
+        # 30 px clear of the side walls: with line of sight enforced, an
+        # enemy hugging cover is unkillable and the sim stops exercising
+        # combat at all.
+        self.enemy_base = [[400.0, 300.0], [880.0, 330.0]]
         self.enemies = [list(p) for p in self.enemy_base]
+        self.enemy_hp = [1.0, 1.0]
+        self.enemy_dead = [0.0, 0.0]
         self.goals = 0
         # HUD state, drawn by SimHud and read back by the real HudReader.
         self.gems = [[580.0, 360.0], [640.0, 306.0], [700.0, 360.0]]
@@ -80,8 +85,9 @@ class SimDetector:
             # and the playstyle would fire a super every chance it gets.
             self.super_charge = 0.0
 
-        near = any(math.hypot(self.player[0] - e[0], self.player[1] - e[1]) < 320
-                   for e in self.enemies)
+        near = any(self.enemy_dead[i] <= 0.0
+                   and math.hypot(self.player[0] - e[0], self.player[1] - e[1]) < 320
+                   for i, e in enumerate(self.enemies))
         self.hp = max(0.0, min(1.0, self.hp - 0.09 * self.dt if near else self.hp + 0.10 * self.dt))
         if self.hp <= 0.0:
             # A dead brawler respawns; without this the HUD sat at 0% forever
@@ -93,8 +99,31 @@ class SimDetector:
                 self.player = [640.0, 600.0]
 
         for i, base in enumerate(self.enemy_base):
+            if self.enemy_dead[i] > 0.0:
+                self.enemy_dead[i] = max(0.0, self.enemy_dead[i] - self.dt)
+                if self.enemy_dead[i] == 0.0:
+                    self.enemy_hp[i] = 1.0
+                continue
             self.enemies[i][0] = base[0]
             self.enemies[i][1] = _clamp(base[1] + math.sin(self.t * 0.9 + i) * 46.0, 120, self.height - 80)
+
+        if attacked:
+            # The hit lands on the nearest living enemy in range: the sim has
+            # no aim point, and a real shot at a target does not hit the one
+            # behind it. Three hits kill; a dead enemy respawns three seconds
+            # later, which is what makes its health bar worth reading.
+            live = [(i, e) for i, e in enumerate(self.enemies) if self.enemy_dead[i] <= 0.0]
+            if live:
+                i, e = min(live, key=lambda pair: math.hypot(self.player[0] - pair[1][0],
+                                                             self.player[1] - pair[1][1]))
+                # A kick is an attack too, and a wall stops a bullet: without
+                # both guards the sim handed out kills through cover.
+                if (not self.carrying
+                        and math.hypot(self.player[0] - e[0], self.player[1] - e[1]) <= 300.0
+                        and line_of_sight(self.player, e, WALLS, 2.0)):
+                    self.enemy_hp[i] = max(0.0, self.enemy_hp[i] - 0.34)
+                    if self.enemy_hp[i] <= 0.0:
+                        self.enemy_dead[i] = 3.0
 
         if self.kind in ("ball", "score"):
             self._ball_step(attacked)
@@ -155,8 +184,9 @@ class SimDetector:
         dets = [Detection(WALL, Rect(*w)) for w in WALLS]
         dets += [Detection(BUSH, Rect(*b)) for b in BUSHES]
         dets.append(Detection(PLAYER, _box(self.player, 46), 0.99))
-        for p in self.enemies:
-            dets.append(Detection(ENEMY, _box(p, 44), 0.93))
+        for i, p in enumerate(self.enemies):
+            if self.enemy_dead[i] <= 0.0:
+                dets.append(Detection(ENEMY, _box(p, 44), 0.93))
 
         if self.kind in ("ball", "score"):
             dets.append(Detection(BALL, _box(self.ball, 26), 0.97))
@@ -201,6 +231,7 @@ class SimHud:
         self._ammo(d)
         self._super(d)
         self._clock(d)
+        self._enemy_bars(d)
         return self.buf
 
     # ---------- drawing ----------
@@ -227,6 +258,9 @@ class SimHud:
     def _clear_hud(self, d):
         cx, cy = d.player
         self._clear(cx - 60, cy - 80, cx + 60, cy)
+        for i, e in enumerate(d.enemies):
+            if d.enemy_dead[i] <= 0.0:
+                self._clear(e[0] - 30, e[1] - 44, e[0] + 30, e[1] - 20)
         for zone in (self.layout.ammo or ()):
             self._clear(*zone.pixels(self.width, self.height))
         if self.layout.super:
@@ -240,6 +274,18 @@ class SimHud:
         width = int(full * d.hp)
         color = self.GREEN if d.hp > 0.30 else self.RED
         self._fill(cx - width // 2, cy - 34, cx - width // 2 + width, cy - 29, color)
+
+    def _enemy_bars(self, d):
+        # Enemies get the same thin bar over the head the player has, because
+        # that is what the game draws and what read_overhead looks for.
+        full = int(44 * 0.92)
+        for i, (cx, cy) in enumerate(d.enemies):
+            if d.enemy_dead[i] > 0.0:
+                continue
+            hp = max(0.0, d.enemy_hp[i])
+            width = int(full * hp)
+            color = self.GREEN if hp > 0.30 else self.RED
+            self._fill(cx - width // 2, cy - 32, cx - width // 2 + width, cy - 26, color)
 
     def _ammo(self, d):
         # The game draws the three pips under the health bar, sharing its

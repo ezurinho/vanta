@@ -107,10 +107,12 @@ class Bot:
                 return (0.0, 0.0)
 
         if self.hud is not None:
-            hud = self.hud.read(frame, world.player, width, height)
+            hud = self.hud.read(frame, world.player, width, height,
+                                enemies=world.enemies)
             world.player_hp = hud.hp
             world.ammo = hud.ammo
             world.super_charge = hud.super_charge
+            world.enemy_hp = list(hud.enemy_hp)
             self.api.time_left = hud.time_left
             # Charged means usable: nothing else in the pipeline ever flips
             # this flag, so without the HUD the super was dead code.

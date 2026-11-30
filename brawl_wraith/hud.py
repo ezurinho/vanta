@@ -15,7 +15,7 @@ full health.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from .geometry import Rect
 
@@ -67,6 +67,7 @@ class Hud:
     ammo: float | None = None
     super_charge: float | None = None
     time_left: float | None = None
+    enemy_hp: list[float | None] = field(default_factory=list)
 
 
 class Frame:
@@ -108,7 +109,9 @@ class Frame:
             return []
         d = self.data
         if self._numpy:
-            return [tuple(int(v) for v in px) for px in d[y, x1:x2]]
+            # tolist() converts in C; building a tuple per pixel was 26x
+            # slower and dominated a real 1297x780 frame's HUD read.
+            return d[y, x1:x2].tolist()
         if self._flat:
             i = (y * self.width + x1) * 3
             chunk = d[i:i + (x2 - x1) * 3]
@@ -202,6 +205,64 @@ def _row_runs(frame: Frame, y: int, x1: int, x2: int) -> list[tuple[int, int]]:
     return [run for run in runs if run[1] - run[0] >= 3]
 
 
+def _is_dark_slot(px) -> bool:
+    """An empty ammo slot: dark grey, not the black around the HUD.
+
+    The game draws the three slots even when the magazine is empty, so they
+    are the only way to tell 0/3 from "I cannot see the pips". Requiring
+    some light and almost no colour keeps the map behind the bar from
+    passing as a slot.
+    """
+    b, g, r = px
+    top = max(b, g, r)
+    return 15 <= top < 95 and top - min(b, g, r) < 40
+
+
+def _dark_slots(frame: Frame, x1: int, x2: int, y1: int, y2: int) -> bool:
+    """True when the three empty slots are visible under the health bar.
+
+    Three dark rectangles are not enough: a uniform grey map behind the HUD
+    looks exactly like that. The slots are separated by darker gaps, so the
+    gaps must be darker than the slots themselves.
+    """
+    width = x2 - x1
+    if width < 12:
+        return False
+    slot = width / 3.0
+    for y in range(y1, y2 + 1):
+        pixels = frame.row(y, x1, x2)
+        if len(pixels) < width * 0.9:
+            continue
+        slot_means = []
+        gap_means = []
+        ok = True
+        for i in range(3):
+            a = int(i * slot) + 2
+            b = int((i + 1) * slot) - 2
+            if b <= a:
+                ok = False
+                break
+            chunk = pixels[a:b]
+            # Dark only: a hot row is either a lit pip (already handled) or a
+            # bush, and a bush must never read as an empty magazine.
+            present = sum(1 for px in chunk if _is_dark_slot(px))
+            if present < len(chunk) * 0.6:
+                ok = False
+                break
+            slot_means.append(sum(max(px) for px in chunk) / len(chunk))
+            if i < 2:
+                g1 = int((i + 1) * slot) - 1
+                g2 = int((i + 1) * slot) + 2
+                gap = pixels[g1:g2]
+                if not gap:
+                    ok = False
+                    break
+                gap_means.append(sum(max(px) for px in gap) / len(gap))
+        if ok and gap_means and min(slot_means) - max(gap_means) >= 10.0:
+            return True
+    return False
+
+
 def read_overhead(frame: Frame, box: Rect) -> tuple[float | None, float | None]:
     """Health and ammo from the bar above the brawler's head.
 
@@ -278,6 +339,13 @@ def read_overhead(frame: Frame, box: Rect) -> tuple[float | None, float | None]:
                     yy += step
             if thickness > 6:
                 continue
+            # Only after the bar proved to be a thin strip: a bush with a grey
+            # band below must never read as an empty magazine.
+            if _dark_slots(frame, bar_x1, bar_x2, y + 6, y + 13):
+                # Three dark slots and no lit pip is a real 0/3. Reporting
+                # None there made a real-device bot keep tapping with
+                # nothing to fire.
+                return (hp, 0.0)
         return (hp, len(best) / 3.0 if best else None)
     return (None, None)
 
@@ -445,16 +513,52 @@ def read_clock(frame: Frame, zone: Zone | None) -> float | None:
 
 # ---------------------------------------------------------------- reader
 class HudReader:
-    def __init__(self, layout: HudLayout = DEFAULT_LAYOUT, clock_every: int = 15):
+    def __init__(self, layout: HudLayout = DEFAULT_LAYOUT, clock_every: int = 15,
+                 enemy_every: int = 6):
         self.layout = layout
+        # Enemy bars change once per hit, not per frame. Reading three of them
+        # at 60 Hz doubled the loop; 10 Hz is the same decision, 6x cheaper.
+        self.enemy_every = max(1, int(enemy_every))
+        # Tracked by position, not by list index: the detector sorts by score,
+        # so the same two enemies swap places between frames. [x, y, hp, age]
+        self._enemy_track: list = []
         # The clock shows seconds. Scanning its digits every frame was 4.5 ms
         # of a 16 ms budget for a number that changes once a second.
         self.clock_every = max(1, int(clock_every))
         self._frames = 0
         self._clock: float | None = None
 
+    def _enemy_health(self, frame: Frame, enemies: list) -> list:
+        """Health for up to three enemies, refreshed at `enemy_every` frames.
+
+        Position is the identity: NMS reorders detections, so caching by
+        index would hand one enemy's bar to another.
+        """
+        for entry in self._enemy_track:
+            entry[3] += 1
+        values = []
+        track = []
+        for box in enemies[:3]:
+            cx, cy = box.center
+            match = None
+            best = 80.0 * 80.0
+            for entry in self._enemy_track:
+                gap = (entry[0] - cx) ** 2 + (entry[1] - cy) ** 2
+                if gap <= best:
+                    match, best = entry, gap
+            if match is not None and match[3] < self.enemy_every:
+                hp, age = match[2], match[3]
+            else:
+                hp = read_overhead(frame, box)[0] if box.width >= 14 else None
+                age = 0
+            track.append([cx, cy, hp, age])
+            values.append(hp)
+        self._enemy_track = track
+        return values
+
     def read(self, data, player_box: Rect | None = None,
-             width: int = 1280, height: int = 720) -> Hud:
+             width: int = 1280, height: int = 720,
+             enemies: list | None = None) -> Hud:
         frame = as_frame(data, width, height)
         self._frames += 1
         if self._clock is None or self._frames % self.clock_every == 0:
@@ -471,9 +575,13 @@ class HudReader:
                 # Pyla keeps the pips in a corner; the game puts them above
                 # the head. If neither shows a lit pip, it stays unknown.
                 ammo = read_ammo(frame, self.layout.ammo)
+        # Enemy bars are the same shape as the player's, so the same reader
+        # works. Three is the cap: at ~1 ms each this must not own the frame.
+        enemy_hp = self._enemy_health(frame, enemies) if enemies else []
         return Hud(
             hp=hp,
             ammo=ammo,
             super_charge=read_super(frame, self.layout.super),
             time_left=self._clock,
+            enemy_hp=enemy_hp,
         )

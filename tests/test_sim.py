@@ -1,7 +1,7 @@
 import unittest
 
 from brawl_wraith.sim import SimDetector
-from brawl_wraith.vision import BALL, GEM, SAFE, ZONE, build_world
+from brawl_wraith.vision import BALL, ENEMY, GEM, SAFE, ZONE, build_world
 
 
 def classes(dets):
@@ -51,6 +51,40 @@ class SimTest(unittest.TestCase):
         for _ in range(200):
             sim.advance((0.0, 0.0))
         self.assertEqual(len(sim.gems), 3)
+
+    def test_an_attack_kills_the_nearest_enemy_and_it_respawns(self):
+        sim = SimDetector("gem_grab")
+        sim.player = [sim.enemies[0][0] - 30.0, sim.enemies[0][1] + 80.0]
+        for _ in range(3):
+            sim.advance((0.0, 0.0), attacked=True)
+        self.assertEqual(sim.enemy_hp[0], 0.0)
+        self.assertGreater(sim.enemy_dead[0], 0.0)
+        self.assertEqual(classes(sim.detect()).count(ENEMY), 1,
+                         "a dead enemy must leave the frame")
+        for _ in range(200):                      # more than three seconds
+            sim.advance((0.0, 0.0))
+        self.assertEqual(sim.enemy_hp[0], 1.0)
+        self.assertEqual(classes(sim.detect()).count(ENEMY), 2)
+
+    def test_an_attack_does_not_hit_through_a_wall(self):
+        sim = SimDetector("gem_grab")
+        sim.enemy_base[0] = [480.0, 380.0]
+        sim.enemies[0] = [480.0, 380.0]
+        sim.player = [400.0, 380.0]          # the 430..474 wall is between them
+        for _ in range(3):
+            sim.advance((0.0, 0.0), attacked=True)
+        self.assertEqual(sim.enemy_hp[0], 1.0)
+
+    def test_a_dead_enemy_stops_damaging_by_proximity(self):
+        # A corpse next to the player kept draining health: the sim was
+        # harsher than the game and made the bot look worse than it is.
+        sim = SimDetector("gem_grab")
+        sim.player = [sim.enemies[0][0] - 30.0, sim.enemies[0][1] + 80.0]
+        sim.enemy_hp[0] = 0.0
+        sim.enemy_dead[0] = 3.0
+        for _ in range(60):
+            sim.advance((0.0, 0.0))
+        self.assertGreater(sim.hp, 0.95)
 
     def test_player_stays_inside_the_field(self):
         sim = SimDetector()

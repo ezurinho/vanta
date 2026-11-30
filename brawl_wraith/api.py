@@ -332,6 +332,9 @@ class PlaystyleAPI:
             "player_hp": w.player_hp,
             "ammo": w.ammo,
             "super_charge": w.super_charge,
+            # Aligned with enemy_data. The paid client never shows enemy
+            # health to a playstyle, so it had no way to finish a kill.
+            "enemy_health": list(getattr(w, "enemy_hp", []) or []),
             "time_left": self.time_left,
             # --- functions ---
             "get_entity_pos": entity_pos,
@@ -356,7 +359,6 @@ class PlaystyleAPI:
             "move_towards": move_towards,
             "find_path": find_path,
             "tiles_between": lambda a, b: w.to_tiles(math.hypot(a[0] - b[0], a[1] - b[1])),
-            "point_at_tiles": lambda pt, dx, dy: (pt[0] + dx * w.tile_px, pt[1] + dy * w.tile_px),
             "walk_tiles": lambda target: path_length_tiles(w, w.player_pos, target) if w.player_pos else None,
             "find_ball": ball_point,
             "gems": [g.center for g in w.gems],

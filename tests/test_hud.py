@@ -299,6 +299,26 @@ class OverheadTest(unittest.TestCase):
         self.assertIsNone(hp)
         self.assertIsNone(ammo)
 
+    def test_a_grey_background_is_not_an_empty_magazine(self):
+        # A uniform grey map behind a full bar looks like three dark slots.
+        # The slots are separated by darker gaps; the map is not.
+        img = frame(200, 200)
+        rect(img, 40, 60, 160, 88, (40, 40, 40))
+        rect(img, 65, 60, 135, 66, GREEN)
+        hp, ammo = read_overhead(as_frame(img, 200, 200), self.box)
+        self.assertAlmostEqual(hp, 1.0, delta=0.05)
+        self.assertIsNone(ammo, "a uniform grey band is not three slots")
+
+    def test_a_bush_with_a_dark_band_is_not_a_bar(self):
+        # The early return skipped the thickness guard and read the band as a
+        # magazine. The guard now runs first.
+        img = frame(200, 200)
+        rect(img, 40, 40, 160, 52, GREEN)
+        rect(img, 40, 53, 160, 62, (40, 40, 40))
+        hp, ammo = read_overhead(as_frame(img, 200, 200), self.box)
+        self.assertIsNone(hp)
+        self.assertIsNone(ammo)
+
     def test_the_calibration_capture_reads_full(self):
         try:
             import cv2
@@ -312,6 +332,72 @@ class OverheadTest(unittest.TestCase):
                                  Rect(623, 389, 693, 459))
         self.assertAlmostEqual(hp, 1.0, delta=0.05)
         self.assertAlmostEqual(ammo, 1.0, delta=0.01)
+
+    def test_an_empty_magazine_is_zero_not_unknown(self):
+        # Three dark slots under the bar are the game saying 0/3. Returning
+        # None there made a real-device bot keep tapping with nothing to fire.
+        from brawl_wraith.sim import SimDetector, SimHud
+
+        det = SimDetector("gem_grab")
+        det.ammo = 0.0
+        hud = SimHud(det)
+        buf = hud.grab()
+        cx, cy = det.player
+        read = HudReader().read(buf, Rect(cx - 23, cy - 23, cx + 23, cy + 23),
+                                hud.width, hud.height)
+        self.assertEqual(read.ammo, 0.0)
+        self.assertAlmostEqual(read.hp, 1.0, delta=0.05)
+
+    def test_enemy_bars_follow_the_box_when_the_order_changes(self):
+        # The detector sorts by score, so two enemies swap places between
+        # frames. Caching by index handed one enemy's bar to the other.
+        from brawl_wraith.sim import SimDetector, SimHud
+
+        det = SimDetector("gem_grab")
+        det.enemy_hp = [0.5, 1.0]
+        hud = SimHud(det)
+        buf = hud.grab()
+        boxes = [Rect(e[0] - 22, e[1] - 22, e[0] + 22, e[1] + 22) for e in det.enemies]
+        reader = HudReader()
+        reader.read(buf, None, hud.width, hud.height, enemies=boxes)
+        swapped = reader.read(buf, None, hud.width, hud.height,
+                              enemies=[boxes[1], boxes[0]])
+        self.assertAlmostEqual(swapped.enemy_hp[0], 1.0, delta=0.08)
+        self.assertAlmostEqual(swapped.enemy_hp[1], 0.5, delta=0.08)
+
+    def test_enemy_bars_are_read_in_order(self):
+        from brawl_wraith.sim import SimDetector, SimHud
+
+        det = SimDetector("gem_grab")
+        det.enemy_hp = [0.5, 1.0]
+        hud = SimHud(det)
+        buf = hud.grab()
+        boxes = [Rect(e[0] - 22, e[1] - 22, e[0] + 22, e[1] + 22) for e in det.enemies]
+        read = HudReader().read(buf, None, hud.width, hud.height, enemies=boxes)
+        self.assertEqual(len(read.enemy_hp), 2)
+        self.assertAlmostEqual(read.enemy_hp[0], 0.5, delta=0.08)
+        self.assertAlmostEqual(read.enemy_hp[1], 1.0, delta=0.05)
+
+    def test_numpy_frames_read_the_same_as_a_bytearray(self):
+        # mss hands over numpy; the sim hands over a bytearray. The fast path
+        # must not change a single number.
+        try:
+            import numpy as np
+        except ImportError:
+            self.skipTest("numpy not installed")
+        from brawl_wraith.sim import SimDetector, SimHud
+
+        det = SimDetector("gem_grab")
+        det.hp, det.ammo = 0.6, 1.0
+        hud = SimHud(det)
+        buf = hud.grab()
+        cx, cy = det.player
+        box = Rect(cx - 23, cy - 23, cx + 23, cy + 23)
+        array = np.frombuffer(buf, dtype=np.uint8).reshape(hud.height, hud.width, 3)
+        flat_read = read_overhead(as_frame(buf, hud.width, hud.height), box)
+        numpy_read = read_overhead(as_frame(array, hud.width, hud.height), box)
+        self.assertEqual(flat_read[0], numpy_read[0])
+        self.assertAlmostEqual(flat_read[1], numpy_read[1], delta=0.001)
 
     def test_the_simulator_hud_matches_the_reader(self):
         from brawl_wraith.sim import SimDetector, SimHud
