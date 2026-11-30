@@ -1,16 +1,19 @@
 """The loop: capture -> detect -> decide -> act.
 
-Deliberately small. Everything it needs is injected, so the same loop runs
-against a real emulator, a recorded video or a blank simulator.
+Everything it needs is injected, so the same loop runs against a real
+emulator, a recorded video or a blank simulator.
 """
 from __future__ import annotations
 
 import time
 from dataclasses import dataclass, field
 
+from .actions import ActionQueue
 from .api import PlaystyleAPI
 from .humanize import ReactionBuffer, Tremor
-from .sandbox import Playstyle, load
+from .modes import DEFAULT_MODE
+from .sandbox import Playstyle
+from .stage import Stage
 from .vision import build_world
 
 
@@ -18,6 +21,7 @@ from .vision import build_world
 class LoopStats:
     frames: int = 0
     exceptions: int = 0
+    actions: int = 0
     fps: float = 0.0
     last_error: str | None = None
     history: list[float] = field(default_factory=list)
@@ -27,67 +31,107 @@ class LoopStats:
         self.history.append(dt)
         if len(self.history) > 120:
             self.history.pop(0)
-        self.fps = 1.0 / (sum(self.history) / len(self.history)) if sum(self.history) else 0.0
+        total = sum(self.history)
+        self.fps = len(self.history) / total if total > 0 else 0.0
 
 
 class Bot:
     def __init__(self, playstyle: Playstyle, source, detector, device=None,
                  brawler: str = "bull", brawlers_info: dict | None = None,
                  options: dict | None = None, joystick_origin=(250, 600),
-                 humanize: bool = True):
+                 humanize: bool = True, mode: str = DEFAULT_MODE,
+                 clock=time.monotonic, logger=None, stage=None):
         self.playstyle = playstyle
         self.source = source
         self.detector = detector
         self.device = device
-        self.brawler = brawler
+        self.mode = mode
         self.info = brawlers_info or {}
         self.options = options or {}
         self.origin = joystick_origin
         self.reaction = ReactionBuffer() if humanize else None
         self.tremor = Tremor() if humanize else None
+        self.queue = ActionQueue(clock=clock)
         self.actions = {
             "brawler": brawler,
-            "attack": self._attack,
-            "super": self._ability,
-            "gadget": self._ability,
-            "hypercharge": lambda: None,
+            "attack": lambda *a, **k: self.queue.request("attack"),
+            "super": lambda *a, **k: self.queue.request("super", x=a[0] if a else None),
+            "gadget": lambda *a, **k: self.queue.request("gadget", x=a[0] if a else None),
+            "hypercharge": lambda *a, **k: self.queue.request("hypercharge"),
             "gadget_ready": False,
             "super_ready": False,
             "hypercharge_ready": False,
         }
+        self.api = PlaystyleAPI(build_world([], 1280, 720), self.info, self.actions,
+                                options=self.options, mode=mode)
         self.stats = LoopStats()
+        self.last_movement = (0.0, 0.0)
+        self.logger = logger
+        self.stage = stage
 
-    # ---------- actions ----------
-    def _attack(self, touch_up=True, touch_down=True):
-        self._pending_attack = True
-
-    def _ability(self, x=None, y=None, relative=False):
-        self._pending_ability = (x, y, relative)
-
-    # ---------- loop ----------
-    def step(self, now_ms: float | None = None) -> tuple[float, float]:
-        start = time.time()
+    # ---------- one frame ----------
+    def step(self, now: float | None = None) -> tuple[float, float]:
+        start = now if now is not None else time.monotonic()
         frame = self.source.grab()
         detections = self.detector.detect(frame)
-        world = build_world(detections, world_width(frame, 1280), world_height(frame, 720))
-        api = PlaystyleAPI(world, self.info, self.actions, options=self.options)
-        movement = self.playstyle.run(api.globals())
+        width, height = frame_size(frame)
+        world = build_world(detections, width, height)
+
+        # Outside a match the playstyle must not run: no player, no decision.
+        if self.stage is not None:
+            self.stage.observe(world.player is not None)
+            if self.stage.stage != Stage.MATCH:
+                self.stats.record(time.monotonic() - start)
+                return (0.0, 0.0)
+
+        self.api.set_world(world)
+        movement = self.playstyle.run(self.api.globals())
+        self.last_movement = movement
+        self.api.last_movement = movement
+
         if self.reaction:
-            movement = self.reaction.push(movement, now_ms or start * 1000.0)
+            movement = self.reaction.push(movement, start * 1000.0)
         if self.tremor:
             movement = self.tremor.apply(movement)
+
         if self.device is not None:
             self.device.move(self.origin, movement)
-        self.stats.record(time.time() - start)
-        if self.playstyle.last_error:
-            self.stats.exceptions = self.playstyle.exceptions
-            self.stats.last_error = self.playstyle.last_error
+            for action in self.queue.flush():
+                self._dispatch(action)
+        else:
+            self.stats.actions += len(self.queue.flush())
+
+        if self.logger is not None:
+            current = getattr(self.stage, "stage", None)
+            self.logger.frame(world, movement, self.mode,
+                              extra={"stage": getattr(current, "value", None)})
+
+        self.stats.record(time.monotonic() - start)
+        self.stats.exceptions = self.playstyle.exceptions
+        self.stats.last_error = self.playstyle.last_error
         return movement
 
+    def _dispatch(self, action):
+        self.stats.actions += 1
+        if action.kind == "attack":
+            self.device.tap(self.origin[0] + 900, self.origin[1] - 300)
+        elif action.kind in ("super", "gadget"):
+            self.device.ability((self.origin[0] + 1000, self.origin[1] + 150))
+        elif action.kind == "hypercharge":
+            self.device.tap(self.origin[0] + 1100, self.origin[1] + 150)
 
-def world_width(frame, default):
-    return int(frame.shape[1]) if hasattr(frame, "shape") and len(frame.shape) >= 2 else default
+    def run(self, frames: int | None = None, fps: float = 60.0) -> LoopStats:
+        period = 1.0 / fps
+        count = 0
+        while frames is None or count < frames:
+            self.step()
+            count += 1
+            time.sleep(period)
+        return self.stats
 
 
-def world_height(frame, default):
-    return int(frame.shape[0]) if hasattr(frame, "shape") and len(frame.shape) >= 2 else default
+def frame_size(frame, default=(1280, 720)):
+    shape = getattr(frame, "shape", None)
+    if shape and len(shape) >= 2:
+        return int(shape[1]), int(shape[0])
+    return default

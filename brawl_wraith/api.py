@@ -76,6 +76,19 @@ class PlaystyleAPI:
         self.persistent: dict = {"time_since_holding_attack": None}
         self.last_movement = (0.0, 0.0)
 
+    # ---------- per frame ----------
+    def set_world(self, world: World) -> "PlaystyleAPI":
+        """Swap the frame, keep the memory.
+
+        The API owns `persistent_data`, the ball history and the objective, so
+        reconstructing it every frame resets every cooldown and timer the
+        playstyle relies on. That was a silent amnesia bug: the bot re-decided
+        from zero sixty times a second.
+        """
+        self.world = world
+        self.objective_point, self.objective_urgency = self.objective.target(world, self.actions)
+        return self
+
     # ---------- helpers ----------
     def _name(self) -> str:
         return str(self.actions.get("brawler") or "").lower()

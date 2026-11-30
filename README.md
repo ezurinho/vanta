@@ -27,6 +27,11 @@ Ball and Showdown only.
   game, no GPU and no emulator. Every behaviour is a test, not a claim.
 - **Human hands.** Reaction delay, tremor and curved swipes, so no two frames
   are identical.
+- **The loop keeps its memory.** One playstyle instance for the whole match, so
+  cooldowns, ball history and timers survive frame to frame.
+- **Inputs obey the engine.** `ActionQueue` turns sixty attack calls a second
+  into one real tap per 0.5 s, exactly like the paid client.
+- **Matches are logged** as JSONL: every frame is replayable offline.
 
 ## Quickstart
 
@@ -39,7 +44,8 @@ python -m unittest discover -s tests
 ## Layout
 
 ```
-brawl_wraith/   engine: geometry, nav, world, playstyle API, sandbox, vision, input
+brawl_wraith/   engine: geometry, nav, world, playstyle API, sandbox, vision, input,
+               loop, action queue, stage machine, match logger, mode registry
 playstyles/     playstyles (*.pyla), same format as the paid client
 tests/          offline suite, no game required
 docs/           architecture and the feature audit

@@ -8,6 +8,10 @@ worth. "Today" means this commit, not the roadmap.
 | **Game modes** | Brawl Ball + Showdown only (its `playstyles/` folder: `shinys_ball_mode`, three `showdown_*`, a follower, two universals) | **20 modes as data**: Gem Grab, Brawl Ball, Heist, Bounty, Knockout, Hot Zone, Wipeout, Showdown (solo/duo/trio), Duels, Basket, Volley, Hold the Trophy, Spirit Wars, Robo Rumble, Boss Fight, Big Game, Takedown, 5v5 variant | Same brain, per-mode weights |
 | Mode layer | none | `mode`, `mode_objective`, `mode_weights`, `objective_point`, `objective_urgency` | A playstyle can read what mode it is in |
 | Universal playstyle | `universal_smart_v5` (community) | `playstyles/universal.pyla` | Reads the mode layer, falls back to Brawl Ball without it |
+| Loop state | one instance per session | one instance per session | Same rule now: the API was rebuilt per frame and every playstyle cooldown reset (fixed) |
+| Action pacing | 0.5 s attack / 1.2 s ability | `ActionQueue`, same values, testable clock | A playstyle cannot spam the device |
+| Match logs | JSONL | JSONL (`logger.py`), replayable | Frame, HP, ammo, ball, enemies, movement, stage |
+| Lobby / result | menu automation | `stage.py` state machine + commands | Playstyle is gated to MATCH only |
 | Playstyle format | `.pyla`, JSON header + Python | same | Existing playstyles run unchanged |
 | Playstyle sandbox | exec with `__builtins__ = {}` | same, audited whitelist | `bool` is missing there too; we match it on purpose |
 | Brawl Ball API | `find_ball`, `ball_kick_point`, `is_in_brawlball_goal` | implemented | Kick point only exists while you actually hold the ball |
