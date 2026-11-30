@@ -309,13 +309,22 @@ if OBJECTIVE == "safe" and not retreating and _has_ammo() and OBJ_PT is not None
 
 # 4. Ability: super only when the fight is real and it is ready.
 super_charged = is_super_ready or (SUPER is not None and SUPER >= 0.95)
-if not retreating and enemy_pos is not None and super_charged:
-    if enemy_gap is not None and enemy_gap <= get_brawler_range(brawler)[2] * TILE_SIZE * 0.8:
+if not retreating and super_charged:
+    # In Heist the safe is the win condition: holding the super for an enemy
+    # that never comes is a free 1,000 damage thrown away.
+    super_reach = get_brawler_range(brawler)[2] * TILE_SIZE * 0.8
+    super_target = None
+    if OBJECTIVE == "safe" and OBJ_PT is not None and _dist(me, OBJ_PT) <= super_reach:
+        if is_enemy_hittable(me, OBJ_PT, walls, "super"):
+            super_target = OBJ_PT
+    elif enemy_pos is not None and enemy_gap is not None and enemy_gap <= super_reach:
         if is_enemy_hittable(me, enemy_pos, walls, "super"):
-            try:
-                use_super()
-            except:
-                pass
+            super_target = enemy_pos
+    if super_target is not None:
+        try:
+            use_super()
+        except:
+            pass
 
 # 5. Never freeze.
 if movement == (0.0, 0.0) and OBJ_PT is not None:

@@ -26,6 +26,17 @@ BUSHES = [
     (1030, 300, 1130, 380),
     (560, 478, 720, 548),
 ]
+ZONE_RECT = Rect(540, 260, 740, 460)
+
+# Match rules the bench needs. Lengths and Heist's safe are from the game's
+# own numbers (safe: 40,000 at power 1, +4,000 per average level).
+MODE_SECONDS = {"brawl_ball": 150.0, "gem_grab": 210.0, "heist": 150.0, "hot_zone": 180.0}
+HEIST_SAFE_HP = 40_000.0
+HEIST_HIT = 1_320.0        # three of Bull's five 440 shells
+HEIST_SUPER = 1_000.0
+GEM_TARGET = 10
+GEM_HOLD = 15.0
+ZONE_SECONDS = 60.0        # one zone, one brawler
 
 
 class SimDetector:
@@ -60,7 +71,19 @@ class SimDetector:
         self.dead = 0.0
         self.ammo = 3.0
         self.super_charge = 0.0
-        self.clock = 180.0
+        self.duration = MODE_SECONDS.get(self.mode.id, 180.0)
+        self.clock = self.duration
+        # Outcome, so a match can end and a bench can score it.
+        self.won = False
+        self.finished = False
+        self.deaths = 0
+        self.kills = 0
+        self.damage_taken = 0.0
+        self.safe_hp = HEIST_SAFE_HP if self.kind == "safe" else None
+        self.safe_shields = [0.75, 0.50, 0.25]
+        self.safe_shield = 0.0
+        self.zone_pct = 0.0
+        self.gem_countdown = None
 
     # ---------- simulation ----------
     def advance(self, movement, attacked: bool = False, super_used: bool = False) -> None:
@@ -75,7 +98,7 @@ class SimDetector:
         self.player[1] = _clamp(self.player[1], 96, self.height - 40)
 
         self.t += self.dt
-        self.clock = max(0.0, 180.0 - self.t)
+        self.clock = max(0.0, self.duration - self.t)
         self.ammo = min(3.0, self.ammo + 0.55 * self.dt)
         if attacked:
             self.ammo = max(0.0, self.ammo - 1.0)
@@ -88,10 +111,20 @@ class SimDetector:
         near = any(self.enemy_dead[i] <= 0.0
                    and math.hypot(self.player[0] - e[0], self.player[1] - e[1]) < 320
                    for i, e in enumerate(self.enemies))
-        self.hp = max(0.0, min(1.0, self.hp - 0.09 * self.dt if near else self.hp + 0.10 * self.dt))
+        if near:
+            drain = min(self.hp, 0.09 * self.dt)
+            self.damage_taken += drain
+            self.hp = max(0.0, self.hp - drain)
+        else:
+            self.hp = min(1.0, self.hp + 0.10 * self.dt)
         if self.hp <= 0.0:
             # A dead brawler respawns; without this the HUD sat at 0% forever
             # while the bot kept playing, which looks like a broken reader.
+            if self.dead == 0.0:
+                self.deaths += 1
+                # Dying in Gem Grab drops what you carry and cuts the hold.
+                self.collected = 0
+                self.gem_countdown = None
             self.dead += self.dt
             if self.dead >= 2.5:
                 self.dead = 0.0
@@ -124,13 +157,25 @@ class SimDetector:
                     self.enemy_hp[i] = max(0.0, self.enemy_hp[i] - 0.34)
                     if self.enemy_hp[i] <= 0.0:
                         self.enemy_dead[i] = 3.0
+                        self.kills += 1
 
         if self.kind in ("ball", "score"):
             self._ball_step(attacked)
         if self.kind == "gems":
             self._gem_step()
+            self._gem_outcome()
+        if self.kind == "safe":
+            self._safe_step(attacked, super_used)
+        if self.kind == "zone":
+            self._zone_outcome()
         if self.goal_time > 0:
             self.goal_time = max(0.0, self.goal_time - self.dt)
+
+        if self.goals >= 2 and not self.finished:
+            self.won = self.finished = True
+        if self.clock <= 0.0 and not self.finished:
+            self.finished = True
+            self.won = False
 
     def _ball_step(self, attacked: bool) -> None:
         if self.flight:
@@ -165,6 +210,46 @@ class SimDetector:
         if math.hypot(self.player[0] - self.ball[0], self.player[1] - self.ball[1]) < 52:
             self.carrying = True
 
+    def _safe_step(self, attacked: bool, super_used: bool) -> None:
+        """Heist: the safe takes normal damage, in 25% shields."""
+        if self.safe_shield > 0.0:
+            self.safe_shield = max(0.0, self.safe_shield - self.dt)
+            return
+        if self.carrying or not (attacked or super_used):
+            return
+        target = (640.0, 123.0)
+        # The super reaches much further than a normal shot.
+        reach = 420.0 if super_used else 240.0
+        if math.hypot(self.player[0] - target[0], self.player[1] - target[1]) > reach:
+            return
+        if not line_of_sight(self.player, target, WALLS, 2.0):
+            return
+        damage = (HEIST_HIT if attacked else 0.0) + (HEIST_SUPER if super_used else 0.0)
+        self.safe_hp = max(0.0, self.safe_hp - damage)
+        for mark in list(self.safe_shields):
+            if self.safe_hp <= HEIST_SAFE_HP * mark:
+                self.safe_shields.remove(mark)
+                self.safe_shield = 3.0
+                break
+        if self.safe_hp <= 0.0:
+            self.won = self.finished = True
+
+    def _gem_outcome(self) -> None:
+        if self.collected < GEM_TARGET:
+            self.gem_countdown = None
+            return
+        if self.gem_countdown is None:
+            self.gem_countdown = GEM_HOLD
+        self.gem_countdown -= self.dt
+        if self.gem_countdown <= 0.0:
+            self.won = self.finished = True
+
+    def _zone_outcome(self) -> None:
+        if ZONE_RECT.contains(self.player):
+            self.zone_pct = min(1.0, self.zone_pct + self.dt / ZONE_SECONDS)
+            if self.zone_pct >= 1.0:
+                self.won = self.finished = True
+
     def _gem_step(self) -> None:
         for gem in list(self.gems):
             if math.hypot(self.player[0] - gem[0], self.player[1] - gem[1]) < 40:
@@ -197,7 +282,7 @@ class SimDetector:
             dets.append(Detection(SAFE, Rect(560, 96, 720, 150), 0.95))
             dets.append(Detection(SAFE, Rect(560, 570, 720, 624), 0.95))
         elif self.kind == "zone":
-            dets.append(Detection(ZONE, Rect(540, 260, 740, 460), 0.95))
+            dets.append(Detection(ZONE, ZONE_RECT, 0.95))
         return dets
 
 

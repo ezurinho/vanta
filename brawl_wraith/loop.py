@@ -89,7 +89,9 @@ class Bot:
         self.stage = stage
         self.hud = hud_reader
         self._track = deque(maxlen=6)
+        self._ball = deque(maxlen=6)
         self.actions["enemy_history"] = []
+        self.actions["ball_history"] = []
 
     # ---------- one frame ----------
     def step(self, now: float | None = None) -> tuple[float, float]:
@@ -120,6 +122,7 @@ class Bot:
                 self.actions["super_ready"] = hud.super_charge >= 0.95
 
         self._track_enemy(world, start)
+        self._track_ball(world, start)
         self.api.set_world(world)
         movement = self.playstyle.run(self.api.globals())
         self.last_movement = movement
@@ -176,6 +179,23 @@ class Bot:
                 self._track.clear()   # a different enemy is the closest now
         self._track.append((now, center))
         self.actions["enemy_history"] = list(self._track)
+
+    def _track_ball(self, world, now: float) -> None:
+        """Ball position over time, so the API can expose its velocity.
+
+        The paid client only infers it from frames; the doc claimed we expose
+        it, and a playstyle that leads the ball needs it.
+        """
+        if world.ball is None:
+            self._ball.clear()
+            self.actions["ball_history"] = []
+            return
+        if self._ball:
+            last = self._ball[-1][1]
+            if math.hypot(world.ball[0] - last[0], world.ball[1] - last[1]) > 260.0:
+                self._ball.clear()   # the ball respawned somewhere else
+        self._ball.append((now, world.ball))
+        self.actions["ball_history"] = list(self._ball)
 
     def _dispatch(self, action):
         self.stats.actions += 1

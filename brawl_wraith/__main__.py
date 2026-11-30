@@ -18,6 +18,7 @@ from .world import World
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_PLAYSTYLE = os.path.join(HERE, "..", "playstyles", "ball_hawk.pyla")
+BENCH_PLAYSTYLE = os.path.join(HERE, "..", "playstyles", "universal.pyla")
 
 
 def selftest(path: str, frames: int) -> int:
@@ -97,11 +98,21 @@ def main(argv=None) -> int:
     parser.add_argument("--ui", action="store_true", help="open the desktop app")
     parser.add_argument("--input-bench", action="store_true",
                         help="measure the input channel against a stand-in device")
+    parser.add_argument("--bench", action="store_true",
+                        help="run seeded matches and report per mode")
+    parser.add_argument("--matches", type=int, default=5)
+    parser.add_argument("--mode", default="all")
     parser.add_argument("--playstyle", default=DEFAULT_PLAYSTYLE)
     parser.add_argument("--frames", type=int, default=300)
     args = parser.parse_args(argv)
     if args.selftest:
         return selftest(args.playstyle, args.frames)
+    if args.bench:
+        from .bench import BENCH_MODES, run_bench
+        modes = BENCH_MODES if args.mode == "all" else tuple(
+            m.strip() for m in args.mode.split(",") if m.strip())
+        path = args.playstyle if args.playstyle != DEFAULT_PLAYSTYLE else BENCH_PLAYSTYLE
+        return run_bench(path, modes, args.matches)
     if args.input_bench:
         return input_bench()
     if args.ui:

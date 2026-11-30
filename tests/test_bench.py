@@ -1,0 +1,74 @@
+import os
+import unittest
+
+from brawl_wraith.bench import run_match
+from brawl_wraith.sim import SimDetector
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+UNIVERSAL = os.path.join(HERE, "..", "playstyles", "universal.pyla")
+
+
+class OutcomeTest(unittest.TestCase):
+    def test_two_goals_end_the_match(self):
+        sim = SimDetector("brawl_ball")
+        sim.goals = 2
+        sim.advance((0.0, 0.0))
+        self.assertTrue(sim.won)
+        self.assertTrue(sim.finished)
+
+    def test_gem_grab_needs_the_fifteen_second_hold(self):
+        sim = SimDetector("gem_grab")
+        sim.collected = 10
+        sim.advance((0.0, 0.0))
+        self.assertIsNotNone(sim.gem_countdown)
+        self.assertFalse(sim.finished)
+        sim.gem_countdown = 0.001
+        sim.advance((0.0, 0.0))
+        self.assertTrue(sim.won)
+
+    def test_dying_drops_the_gems_and_the_hold(self):
+        sim = SimDetector("gem_grab")
+        sim.collected = 10
+        sim.gem_countdown = 5.0
+        sim.hp = 0.0
+        sim.player = [sim.enemies[0][0] + 10.0, sim.enemies[0][1]]
+        sim.advance((0.0, 0.0))
+        self.assertEqual(sim.collected, 0)
+        self.assertIsNone(sim.gem_countdown)
+
+    def test_heist_safe_takes_damage_and_shields(self):
+        sim = SimDetector("heist")
+        sim.player = [640.0, 200.0]
+        before = sim.safe_hp
+        sim.advance((0.0, 0.0), attacked=True)
+        self.assertLess(sim.safe_hp, before)
+        sim.safe_hp = 100.0
+        sim.safe_shields = []
+        sim.safe_shield = 0.0
+        sim.advance((0.0, 0.0), attacked=True)
+        self.assertTrue(sim.won)
+        self.assertTrue(sim.finished)
+
+    def test_hot_zone_fills_and_wins(self):
+        sim = SimDetector("hot_zone")
+        sim.player = [640.0, 360.0]
+        sim.zone_pct = 0.9999
+        sim.advance((0.0, 0.0))
+        self.assertTrue(sim.won)
+
+    def test_timeout_ends_without_a_win(self):
+        sim = SimDetector("gem_grab")
+        sim.t = sim.duration
+        sim.advance((0.0, 0.0))
+        self.assertTrue(sim.finished)
+        self.assertFalse(sim.won)
+
+    def test_a_seeded_run_returns_its_result(self):
+        result = run_match("brawl_ball", UNIVERSAL, seed=3, max_seconds=2.0)
+        self.assertEqual(result.mode, "brawl_ball")
+        self.assertEqual(result.seed, 3)
+        self.assertGreater(result.seconds, 0.0)
+
+
+if __name__ == "__main__":
+    unittest.main()

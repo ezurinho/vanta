@@ -280,10 +280,17 @@ class Pitch(tk.Canvas):
             x, y = pt(snap["ball"])
             self.create_oval(x - 7, y - 7, x + 7, y + 7, outline=mix("#0F1114", TEXT, 0.22))
             self.create_oval(x - 3.5, y - 3.5, x + 3.5, y + 3.5, fill=TEXT, outline="")
-        for ex, ey in snap.get("enemies", []):
+        enemy_hp = snap.get("enemy_hp") or []
+        for i, (ex, ey) in enumerate(snap.get("enemies", [])):
             x, y = pt((ex, ey))
             self.create_oval(x - 9, y - 9, x + 9, y + 9, fill=mix("#0F1114", BAD, 0.16), outline="")
             self.create_oval(x - 6, y - 6, x + 6, y + 6, fill=BAD, outline="")
+            if i < len(enemy_hp) and enemy_hp[i] is not None:
+                w = 26 * s
+                fill = w * max(0.0, min(1.0, enemy_hp[i]))
+                self.create_rectangle(x - w / 2, y - 17 * s,
+                                      x - w / 2 + fill, y - 14 * s,
+                                      fill=BAD, outline="")
         if snap.get("player"):
             x, y = pt(snap["player"])
             mx, my = snap.get("move", (0.0, 0.0))
@@ -440,6 +447,7 @@ class Runner(threading.Thread):
                     "stage": bot.stage.stage.value,
                     "player": world.player_pos,
                     "enemies": [e.center for e in world.enemies],
+                    "enemy_hp": list(world.enemy_hp),
                     "ball": world.ball,
                     "gems": [g.center for g in world.gems],
                     "safes": [s.center for s in world.safes],
@@ -448,6 +456,9 @@ class Runner(threading.Thread):
                     "goal": detector.goal_time > 0,
                     "goals": detector.goals,
                     "gem_count": len(detector.gems),
+                    "collected": detector.collected,
+                    "safe_hp": detector.safe_hp,
+                    "zone_pct": detector.zone_pct,
                     "hp": world.player_hp,
                     "ammo": world.ammo,
                     "super": world.super_charge,

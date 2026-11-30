@@ -28,6 +28,23 @@ class EnemyHealthTest(unittest.TestCase):
         self.assertEqual(len(g["enemy_data"]), 2)
 
 
+class BallVelocityTest(unittest.TestCase):
+    def test_velocity_comes_from_two_samples(self):
+        w = World(width=1280, height=720)
+        w.player = Rect(600, 500, 680, 580)
+        w.ball = (110.0, 100.0)
+        api = api_for(w)
+        api.actions["ball_history"] = [(0.0, (100.0, 100.0)), (0.1, (110.0, 100.0))]
+        velocity = api.globals()["ball_velocity"]
+        self.assertAlmostEqual(velocity[0], 100.0, delta=0.5)
+        self.assertAlmostEqual(velocity[1], 0.0, delta=0.5)
+
+    def test_no_history_is_zero_not_an_error(self):
+        w = World(width=1280, height=720)
+        api = api_for(w)
+        self.assertEqual(api.globals()["ball_velocity"], (0.0, 0.0))
+
+
 class SlideTest(unittest.TestCase):
     def test_move_towards_does_not_walk_into_a_wall(self):
         w = World(width=1280, height=720)

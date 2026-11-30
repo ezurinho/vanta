@@ -232,6 +232,14 @@ class PlaystyleAPI:
             return (w.player_pos[0] + ux * w.tile_px * 4.0,
                     w.player_pos[1] + uy * w.tile_px * 4.0)
 
+        def ball_velocity():
+            hist = self.actions.get("ball_history") or self.ball_history or []
+            if len(hist) < 2:
+                return (0.0, 0.0)
+            (t0, p0), (t1, p1) = hist[0], hist[-1]
+            dt = max(1e-3, t1 - t0)
+            return ((p1[0] - p0[0]) / dt, (p1[1] - p0[1]) / dt)
+
         def enemy_movement(enemy_pos, player_pos):
             # Only one frame of history is exposed: report the frame delta.
             hist = self.actions.get("enemy_history") or []
@@ -361,6 +369,8 @@ class PlaystyleAPI:
             "tiles_between": lambda a, b: w.to_tiles(math.hypot(a[0] - b[0], a[1] - b[1])),
             "walk_tiles": lambda target: path_length_tiles(w, w.player_pos, target) if w.player_pos else None,
             "find_ball": ball_point,
+            "ball_history": self.actions.get("ball_history") or [],
+            "ball_velocity": ball_velocity(),
             "gems": [g.center for g in w.gems],
             "find_gem": find_gem,
             "point_at_tiles": point_at_tiles,

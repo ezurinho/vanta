@@ -436,7 +436,7 @@ class ProbeTest(unittest.TestCase):
         self.assertEqual(ammo_text(values["ammo"]), "2/3")
         self.assertAlmostEqual(values["hp"], 0.5, delta=0.08)
         self.assertAlmostEqual(values["super"], 0.5, delta=0.1)
-        self.assertAlmostEqual(values["clock"], 180.0, delta=0.5)
+        self.assertAlmostEqual(values["clock"], 210.0, delta=0.5)  # Gem Grab's 3:30
 
 
 if __name__ == "__main__":
