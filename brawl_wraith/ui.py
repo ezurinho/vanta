@@ -156,6 +156,9 @@ class Stat(tk.Frame):
         if text != self.value.cget("text"):
             self.value.configure(text=text)
 
+    def set_label(self, label):
+        self.caption.configure(text=label.upper())
+
 
 class Sparkline(tk.Canvas):
     def __init__(self, master, width=214, height=46):
@@ -445,10 +448,19 @@ class Runner(threading.Thread):
             if budget > 0:
                 time.sleep(budget)
 
+        uptime = max(1e-6, time.perf_counter() - self.start_time)
+        summary = {
+            "frames": bot.stats.frames,
+            "actions": bot.stats.actions,
+            "errors": bot.stats.exceptions,
+            "goals": detector.goals,
+            "uptime": uptime,
+            "avg_fps": bot.stats.frames / uptime,
+        }
         self.out.put({"type": "log", "level": "dim",
                       "text": "session stopped · %d frames · %d actions"
                               % (bot.stats.frames, bot.stats.actions)})
-        self.out.put({"type": "stopped"})
+        self.out.put({"type": "stopped", "summary": summary})
 
 
 # ---------------------------------------------------------------- app
@@ -474,6 +486,7 @@ class App(tk.Tk):
         self.goal_at = -10.0
         self.goals = 0
         self.draws = 0
+        self._summarized = False
 
         self._build()
         self._apply_mode(self.mode_id, restart=False)
@@ -662,9 +675,14 @@ class App(tk.Tk):
         self.view = {}
         self.shown = {"fps": 0.0, "frames": 0.0, "actions": 0.0}
         self.targets = {"fps": 0.0, "frames": 0.0, "actions": 0.0}
+        self._summarized = False
         self.stat_fps.set("0")
+        self.stat_fps.set_label("frame rate")
         self.stat_frames.set("0")
         self.stat_actions.set("0")
+        self.stat_errors.set("0")
+        self.stat_errors.set_label("errors")
+        self.stat_errors.value.configure(fg=TEXT)
         stop = threading.Event()
         self.runner = Runner(self.mode_id, self.queue, stop)
         self._stop_event = stop
@@ -681,6 +699,32 @@ class App(tk.Tk):
         self.btn.set_text("START")
         self.badge.itemconfigure(self.badge_dot, fill=MUTED)
         self.rows["stage"].configure(text="—")
+
+    def _finish(self, summary):
+        """A session ended: the cards become its summary, not its last numbers."""
+        self.runner = None
+        self.btn.set_text("START")
+        self.badge.itemconfigure(self.badge_dot, fill=MUTED)
+        self.rows["stage"].configure(text="—")
+        if not summary or self._summarized:
+            return
+        self._summarized = True
+
+        frames = summary.get("frames", 0)
+        actions = summary.get("actions", 0)
+        goals = summary.get("goals", 0)
+        avg = summary.get("avg_fps", 0.0)
+
+        self.stat_fps.set("%d" % round(avg))
+        self.stat_fps.set_label("avg fps")
+        self.stat_frames.set("{:,}".format(frames))
+        self.stat_actions.set("{:,}".format(actions))
+        self.stat_errors.set(goals)
+        self.stat_errors.set_label("goals")
+        self.stat_errors.value.configure(fg=TEXT)
+        self._log("summary · %d goal%s · %s frames · %s actions · %d avg fps"
+                  % (goals, "" if goals == 1 else "s", "{:,}".format(frames),
+                     "{:,}".format(actions), round(avg)), "ok")
 
     def _fade_title(self, step):
         self.title_lbl.configure(fg=mix(ACCENT, TEXT, 1.0 - step / 8.0))
@@ -718,10 +762,7 @@ class App(tk.Tk):
                 elif kind == "log":
                     self._log(msg["text"], msg.get("level", "txt"))
                 elif kind == "stopped":
-                    if self.runner:
-                        self.runner = None
-                        self.btn.set_text("START")
-                        self.badge.itemconfigure(self.badge_dot, fill=MUTED)
+                    self._finish(msg.get("summary"))
         except queue.Empty:
             pass
         self.after(60, self._poll)
@@ -870,6 +911,17 @@ def selftest_ui(out_path: str = "ui-selftest.txt") -> int:
             lines.append("FAIL: no frames")
         app._stop()
         lines.append("stop button: %s" % app.btn.text)
+
+        end = time.time() + 0.6
+        while time.time() < end and app.stat_fps.caption.cget("text") != "AVG FPS":
+            app.update()
+            time.sleep(0.01)
+        lines.append("summary: %s fps · %s frames · %s actions · %s goals" % (
+            app.stat_fps.value.cget("text"), app.stat_frames.value.cget("text"),
+            app.stat_actions.value.cget("text"), app.stat_errors.value.cget("text")))
+        if app.stat_fps.caption.cget("text") != "AVG FPS":
+            ok = False
+            lines.append("FAIL: no session summary after stop")
 
         before = app.draws
         end = time.time() + 0.4
