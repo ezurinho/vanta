@@ -5,7 +5,8 @@ import unittest
 
 from brawl_wraith.geometry import Rect
 from brawl_wraith.hud import (DEFAULT_LAYOUT, HudLayout, HudReader, Zone, _DIGITS,
-                              as_frame, read_ammo, read_clock, read_hp, read_super)
+                              as_frame, read_ammo, read_clock, read_hp,
+                              read_overhead, read_super)
 from brawl_wraith.hudprobe import ammo_text, probe
 from brawl_wraith.loop import Bot
 from brawl_wraith.sandbox import Playstyle, load
@@ -223,6 +224,76 @@ class RetreatTest(unittest.TestCase):
         self.assertGreater(sum(m[1] for m in moves), 0.0,
                            "low health must mean backing away, not pushing up")
         self.assertEqual(bot.stats.actions, 0, "a nearly dead bot should not start a fight")
+
+
+class OverheadTest(unittest.TestCase):
+    """The real game draws health and ammo above the brawler's head."""
+
+    def setUp(self):
+        # Geometry taken from a 1297x780 default MuMu capture: a 70 px box, a
+        # 71 px bar 10 px above the box, and three 22 px pips under it.
+        self.img = frame(200, 200)
+        self.box = Rect(65, 70, 135, 140)
+        rect(self.img, 65, 60, 135, 66, GREEN)
+        for i in range(3):
+            left = 66 + i * 23
+            rect(self.img, left, 74, left + 21, 80, GOLD)
+
+    def test_full_bar_and_three_pips(self):
+        hp, ammo = read_overhead(as_frame(self.img, 200, 200), self.box)
+        self.assertAlmostEqual(hp, 1.0, delta=0.05)
+        self.assertAlmostEqual(ammo, 1.0, delta=0.01)
+
+    def test_half_health_is_half_the_bar(self):
+        img = frame(200, 200)
+        rect(img, 65, 60, 97, 66, GREEN)          # 32 px of a 70 px brawler
+        hp, ammo = read_overhead(as_frame(img, 200, 200), self.box)
+        self.assertAlmostEqual(hp, 0.50, delta=0.06)
+        self.assertIsNone(ammo, "no pips, no guess")
+
+    def test_one_dark_pip_is_two_thirds(self):
+        img = frame(200, 200)
+        rect(img, 65, 60, 135, 66, GREEN)
+        for i in range(2):                        # third pip stays dark
+            left = 66 + i * 23
+            rect(img, left, 74, left + 21, 80, GOLD)
+        hp, ammo = read_overhead(as_frame(img, 200, 200), self.box)
+        self.assertAlmostEqual(hp, 1.0, delta=0.05)
+        self.assertAlmostEqual(ammo, 2 / 3, delta=0.01)
+
+    def test_a_bush_above_the_head_is_not_a_bar(self):
+        img = frame(200, 200)
+        rect(img, 40, 40, 160, 52, GREEN)         # wide, but no pips, not thick
+        hp, ammo = read_overhead(as_frame(img, 200, 200), self.box)
+        self.assertIsNone(hp)
+        self.assertIsNone(ammo)
+
+    def test_the_calibration_capture_reads_full(self):
+        try:
+            import cv2
+        except ImportError:
+            self.skipTest("opencv not installed")
+        image = cv2.imread(os.path.join(HERE, "..", "docs", "calibration",
+                                        "mumu-default.webp"), cv2.IMREAD_COLOR)
+        if image is None:
+            self.skipTest("capture not present")
+        hp, ammo = read_overhead(as_frame(image, image.shape[1], image.shape[0]),
+                                 Rect(623, 389, 693, 459))
+        self.assertAlmostEqual(hp, 1.0, delta=0.05)
+        self.assertAlmostEqual(ammo, 1.0, delta=0.01)
+
+    def test_the_simulator_hud_matches_the_reader(self):
+        from brawl_wraith.sim import SimDetector, SimHud
+
+        det = SimDetector("gem_grab")
+        det.hp, det.ammo = 0.5, 2.0
+        hud = SimHud(det)
+        buf = hud.grab()
+        cx, cy = det.player
+        box = Rect(cx - 23, cy - 23, cx + 23, cy + 23)
+        read = HudReader().read(buf, box, hud.width, hud.height)
+        self.assertAlmostEqual(read.hp, 0.5, delta=0.08)
+        self.assertAlmostEqual(read.ammo, 2 / 3, delta=0.05)
 
 
 class ProbeTest(unittest.TestCase):

@@ -48,10 +48,15 @@ class HudLayout:
 # health bar needs none of this, and these three are meant to be checked
 # against one real screenshot before trusting them.
 DEFAULT_LAYOUT = HudLayout(
+    # Legacy: Pyla-style HUDs that draw the pips in a corner. The game itself
+    # draws health and ammo above the brawler, which read_overhead finds.
     ammo=(Zone(0.760, 0.700, 0.026, 0.034),
           Zone(0.812, 0.686, 0.026, 0.034),
           Zone(0.864, 0.700, 0.026, 0.034)),
-    super=Zone(0.735, 0.560, 0.090, 0.145),
+    # Measured on a 1297x780 default MuMu capture: the super button sits at
+    # (1208, 589) with its charge ring at r=65, so the zone is 155 px wide and
+    # 0.42 of it lands on the ring.
+    super=Zone(0.872, 0.656, 0.120, 0.199),
     clock=Zone(0.435, 0.022, 0.130, 0.055),
 )
 
@@ -146,6 +151,106 @@ def read_hp(frame: Frame, box: Rect) -> float | None:
         # the brain would read a dying brawler as healthy.
         return max(0.05, min(0.25, (red_best * 2.0) / (width * 0.92)))
     return None
+
+
+# ------------------------------------------------------- overhead bar
+def _hot(px) -> bool:
+    """Saturated and bright: the health bar and the ammo pips are both this."""
+    b, g, r = px
+    top = max(b, g, r)
+    return top > 140 and top - min(b, g, r) > 55
+
+
+def _row_runs(frame: Frame, y: int, x1: int, x2: int) -> list[tuple[int, int]]:
+    runs: list[tuple[int, int]] = []
+    start = None
+    for x in range(x1, x2 + 1):
+        if _hot(frame.at(x, y)):
+            if start is None:
+                start = x
+        elif start is not None:
+            runs.append((start, x - 1))
+            start = None
+    if start is not None:
+        runs.append((start, x2))
+    return [run for run in runs if run[1] - run[0] >= 3]
+
+
+def read_overhead(frame: Frame, box: Rect) -> tuple[float | None, float | None]:
+    """Health and ammo from the bar above the brawler's head.
+
+    The real game puts both there: a thin health bar as wide as the sprite,
+    and the three ammo pips right under it, sharing its width. That is a
+    distinctive pair, which is what makes it safe to find: a bush or a gem is
+    not followed by a row of three segments of the same width.
+
+    Health is the filled part over the bar's full width, which the sprite
+    gives: measured 71 px of bar on a 70 px brawler in a 1297x780 MuMu
+    capture. Pyla's own HUD draws the pips at fixed zones; this is the other
+    layout, and the one a real phone or emulator uses by default.
+    """
+    width = box.width
+    height = box.height
+    if width < 14 or height < 14:
+        return (None, None)
+    cx = box.center[0]
+    x1 = int(cx - width * 0.85)
+    x2 = int(cx + width * 0.85)
+    # The pips span the full bar, which is wider than the filled part of a
+    # wounded brawler's bar, so they need their own window.
+    bar_x1 = int(cx - width * 0.46)
+    bar_x2 = int(cx + width * 0.46)
+    top = int(box.y1 - max(12.0, height * 1.45))
+    bottom = int(box.y1 - 2)
+    if bottom <= top:
+        return (None, None)
+
+    for y in range(top, bottom + 1):
+        runs = _row_runs(frame, y, x1, x2)
+        if not runs:
+            continue
+        run = max(runs, key=lambda r: r[1] - r[0])
+        length = run[1] - run[0] + 1
+        if length < max(8.0, width * 0.45):
+            continue
+        # A bar is thick: two rows below must show the same run.
+        if not [r for r in _row_runs(frame, y + 3, x1, x2)
+                if abs((r[1] - r[0] + 1) - length) <= length * 0.25]:
+            continue
+
+        hp = max(0.0, min(1.0, length / (width * 0.92)))
+        # The pips' top edge can merge them into two runs; the widest row is
+        # the one that tells the truth.
+        best = None
+        # The pips are sized to the full bar, not to the filled part: a
+        # wounded brawler still shows three slots.
+        slot = width * 0.92 / 3.0
+        for dy in range(6, 15):
+            pips = _row_runs(frame, y + dy, bar_x1, bar_x2)
+            if not 2 <= len(pips) <= 3:
+                continue
+            # Each pip is about a third of the bar: that rejects a row of
+            # unrelated bright pixels without needing all three to be lit.
+            if all(0.5 * slot <= (p[1] - p[0] + 1) <= 1.4 * slot for p in pips):
+                if best is None or len(pips) > len(best):
+                    best = pips
+
+        if best is None:
+            # Without pips the only thing telling a bar from a bush is the
+            # shape: a bar is a thin strip, a bush is a block.
+            thickness = 1
+            for step in (-1, 1):
+                yy = y + step
+                while top <= yy <= bottom:
+                    if not any(abs((r[1] - r[0] + 1) - length) <= length * 0.25
+                               for r in _row_runs(frame, yy, x1, x2)):
+                        break
+                    thickness += 1
+                    yy += step
+            if thickness > 6:
+                continue
+        return (hp, len(best) / 3.0 if best else None)
+    return (None, None)
 
 
 # ---------------------------------------------------------------- ammo
@@ -312,9 +417,19 @@ class HudReader:
     def read(self, data, player_box: Rect | None = None,
              width: int = 1280, height: int = 720) -> Hud:
         frame = as_frame(data, width, height)
+        hp = ammo = None
+        if player_box is not None:
+            hp, ammo = read_overhead(frame, player_box)
+            if hp is None:
+                # HUDs that draw the bar right over the sprite, as Pyla does.
+                hp = read_hp(frame, player_box)
+        if ammo is None:
+            # No sprite to anchor to, or no pips found above it: the layout
+            # zones are the fallback for HUDs drawn at fixed corners.
+            ammo = read_ammo(frame, self.layout.ammo)
         return Hud(
-            hp=read_hp(frame, player_box) if player_box is not None else None,
-            ammo=read_ammo(frame, self.layout.ammo),
+            hp=hp,
+            ammo=ammo,
             super_charge=read_super(frame, self.layout.super),
             time_left=read_clock(frame, self.layout.clock),
         )

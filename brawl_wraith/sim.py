@@ -184,6 +184,7 @@ class SimHud:
     RED = (60, 60, 210)
     WHITE = (245, 245, 245)
     GOLD = (50, 180, 235)
+    EMPTY_PIP = (40, 40, 40)
     SPRITE = 46.0
 
     def __init__(self, detector, layout=DEFAULT_LAYOUT, width=FIELD_W, height=FIELD_H):
@@ -241,14 +242,18 @@ class SimHud:
         self._fill(cx - width // 2, cy - 34, cx - width // 2 + width, cy - 29, color)
 
     def _ammo(self, d):
-        if not self.layout.ammo:
-            return
+        # The game draws the three pips under the health bar, sharing its
+        # width; the reader looks for exactly that, so the fake HUD does too.
+        cx, cy = d.player
+        full = int(self.SPRITE * 0.92)
+        slot = full / 3.0
+        x0 = cx - full // 2
         lit = int(round(d.ammo))
-        for i, zone in enumerate(self.layout.ammo):
-            if i >= lit:
-                continue
-            x1, y1, x2, y2 = zone.pixels(self.width, self.height)
-            self._fill(x1 + 4, y1 + 4, x2 - 4, y2 - 4, self.WHITE)
+        for i in range(3):
+            left = int(x0 + i * slot) + 1
+            right = int(x0 + (i + 1) * slot) - 1
+            self._fill(left, cy - 28, right, cy - 23,
+                       self.GOLD if i < lit else self.EMPTY_PIP)
 
     def _super(self, d):
         if not self.layout.super:
