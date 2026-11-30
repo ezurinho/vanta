@@ -21,6 +21,8 @@ def main() -> int:
         "--name", NAME,
         "--add-data", os.path.join(ROOT, "playstyles") + os.pathsep + "playstyles",
         "--add-data", os.path.join(ROOT, "assets") + os.pathsep + "assets",
+        # Pillow is only used by scripts/make_icon.py to build the .ico.
+        "--exclude-module", "PIL",
     ]
     icon = os.path.join(ROOT, "assets", "icon.ico")
     if os.path.exists(icon):
