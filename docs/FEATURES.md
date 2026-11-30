@@ -48,3 +48,17 @@ rotation.
 
 Items 1 and 2 turn the two blind spots of the paid client into decisions. Item 3
 is what actually makes a playstyle good: iteration speed.
+
+## HUD reading
+
+`hud.py` reads the numbers the paid client never gives a playstyle:
+
+- **Health** from the bar above the player. No calibration: the player box is
+  the ruler, and a red (critical) bar reads as low instead of unknown.
+- **Ammo**, **super charge** and the **clock** from a HUD layout, one profile
+  per resolution.
+- Every reader returns `None` instead of guessing, so a playstyle never
+  retreats at full health because a bar was misread.
+
+The simulator renders its own HUD and the real reader parses it, so the app
+exercises the same path a live frame takes.

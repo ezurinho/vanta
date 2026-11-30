@@ -1,0 +1,227 @@
+import math
+import os
+import unittest
+
+from brawl_wraith.geometry import Rect
+from brawl_wraith.hud import (DEFAULT_LAYOUT, HudLayout, HudReader, Zone, _DIGITS,
+                              as_frame, read_ammo, read_clock, read_hp, read_super)
+from brawl_wraith.loop import Bot
+from brawl_wraith.sandbox import Playstyle, load
+from brawl_wraith.vision import ENEMY, PLAYER, Detection
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+UNIVERSAL = os.path.join(HERE, "..", "playstyles", "universal.pyla")
+BULL = {"safe_range": 210, "attack_range": 341, "super_range": 704,
+        "super_type": "charge", "attack_projectile_radius": 0}
+
+BLACK = (0, 0, 0)
+WHITE = (255, 255, 255)
+GREEN = (40, 200, 60)      # B, G, R
+GOLD = (40, 180, 235)
+
+
+def frame(width, height):
+    return [[BLACK] * width for _ in range(height)]
+
+
+def flat(width, height):
+    return bytearray(width * height * 3)
+
+
+def fill_flat(buf, width, x1, y1, x2, y2, color):
+    row = bytes(color) * max(0, x2 - x1)
+    for y in range(y1, y2):
+        i = (y * width + x1) * 3
+        buf[i:i + len(row)] = row
+
+
+def rect(img, x1, y1, x2, y2, color):
+    for y in range(y1, y2):
+        row = img[y]
+        for x in range(x1, x2):
+            row[x] = color
+
+
+def glyph(img, x, y, ch, scale=4, color=WHITE):
+    if ch == ":":
+        for dy in (1, 3):
+            rect(img, x, y + dy * scale, x + scale, y + (dy + 1) * scale, color)
+        return x + 2 * scale
+    for row, bits in enumerate(_DIGITS[ch]):
+        for col, bit in enumerate(bits):
+            if bit == "1":
+                rect(img, x + col * scale, y + row * scale,
+                     x + (col + 1) * scale, y + (row + 1) * scale, color)
+    return x + 3 * scale
+
+
+class HealthTest(unittest.TestCase):
+    def test_reads_half_a_bar(self):
+        img = frame(300, 200)
+        rect(img, 100, 106, 141, 111, GREEN)
+        hp = read_hp(as_frame(img, 300, 200), Rect(100, 120, 190, 180))
+        self.assertIsNotNone(hp)
+        self.assertAlmostEqual(hp, 0.51, delta=0.11)
+
+    def test_reads_a_full_bar(self):
+        img = frame(300, 200)
+        rect(img, 100, 106, 183, 111, GREEN)
+        hp = read_hp(as_frame(img, 300, 200), Rect(100, 120, 190, 180))
+        self.assertGreater(hp, 0.9)
+
+    def test_no_bar_means_unknown(self):
+        img = frame(300, 200)
+        hp = read_hp(as_frame(img, 300, 200), Rect(100, 120, 190, 180))
+        self.assertIsNone(hp, "a black frame must not read as full health")
+
+    def test_a_red_critical_bar_reads_low(self):
+        img = frame(300, 200)
+        rect(img, 100, 106, 112, 111, (60, 60, 210))
+        hp = read_hp(as_frame(img, 300, 200), Rect(100, 120, 190, 180))
+        self.assertIsNotNone(hp, "a red bar must not read as unknown")
+        self.assertLess(hp, 0.30)
+        self.assertGreater(hp, 0.0)
+
+    def test_tiny_box_is_ignored(self):
+        img = frame(100, 100)
+        self.assertIsNone(read_hp(as_frame(img, 100, 100), Rect(10, 40, 22, 60)))
+
+
+class AmmoTest(unittest.TestCase):
+    def setUp(self):
+        self.layout = HudLayout(ammo=(Zone(0.1, 0.1, 0.10, 0.10),
+                                      Zone(0.3, 0.1, 0.10, 0.10),
+                                      Zone(0.5, 0.1, 0.10, 0.10)))
+        self.reader = HudReader(self.layout)
+
+    def test_two_of_three_pips(self):
+        img = frame(100, 100)
+        rect(img, 10, 10, 20, 20, WHITE)
+        rect(img, 30, 10, 40, 20, WHITE)
+        self.assertAlmostEqual(self.reader.read(img, None, 100, 100).ammo, 2 / 3)
+
+    def test_empty_is_zero(self):
+        self.assertEqual(self.reader.read(frame(100, 100), None, 100, 100).ammo, 0.0)
+
+
+class SuperTest(unittest.TestCase):
+    def test_ring_charge_is_the_lit_fraction(self):
+        img = frame(200, 200)
+        for i in range(18):                       # 18 of 24 sectors
+            angle = -math.pi / 2 + 2 * math.pi * (i + 0.5) / 24
+            x = int(100 + math.cos(angle) * 42)
+            y = int(100 + math.sin(angle) * 42)
+            rect(img, x - 1, y - 1, x + 2, y + 2, GOLD)
+        charge = read_super(as_frame(img, 200, 200), Zone(0.25, 0.25, 0.5, 0.5))
+        self.assertAlmostEqual(charge, 0.75, delta=0.12)
+
+    def test_no_zone(self):
+        self.assertIsNone(read_super(as_frame(frame(50, 50), 50, 50), None))
+
+
+class ClockTest(unittest.TestCase):
+    def test_reads_one_twenty_three(self):
+        img = frame(240, 40)
+        x = 10
+        for ch in "1:23":
+            x = glyph(img, x, 8, ch) + 5
+        self.assertEqual(read_clock(as_frame(img, 240, 40), Zone(0, 0, 1, 1)), 83.0)
+
+    def test_two_digit_clock(self):
+        img = frame(160, 40)
+        x = 10
+        for ch in "07":
+            x = glyph(img, x, 8, ch) + 5
+        self.assertEqual(read_clock(as_frame(img, 160, 40), Zone(0, 0, 1, 1)), 7.0)
+
+    def test_garbage_is_not_a_clock(self):
+        img = frame(240, 40)
+        rect(img, 0, 0, 240, 40, WHITE)
+        self.assertIsNone(read_clock(as_frame(img, 240, 40), Zone(0, 0, 1, 1)))
+
+    def test_empty_zone(self):
+        self.assertIsNone(read_clock(as_frame(frame(100, 30), 100, 30), Zone(0, 0, 1, 1)))
+
+
+class LayoutTest(unittest.TestCase):
+    def test_default_layout_is_normalised(self):
+        for zone in DEFAULT_LAYOUT.ammo:
+            self.assertLess(zone.x + zone.w, 1.0)
+        self.assertLess(DEFAULT_LAYOUT.clock.y + DEFAULT_LAYOUT.clock.h, 0.2)
+
+    def test_unknown_layout_reads_nothing(self):
+        hud = HudReader(HudLayout()).read(frame(100, 100), None, 100, 100)
+        self.assertIsNone(hud.ammo)
+        self.assertIsNone(hud.super_charge)
+        self.assertIsNone(hud.time_left)
+
+
+class PipelineTest(unittest.TestCase):
+    """The whole path: frame -> HUD -> world -> playstyle."""
+
+    def test_the_loop_fills_the_world_from_the_frame(self):
+        img = frame(300, 200)
+        rect(img, 100, 106, 141, 111, GREEN)                  # half health
+        rect(img, 6, 4, 21, 16, WHITE)                        # two ammo pips
+        rect(img, 66, 4, 81, 16, WHITE)
+        layout = HudLayout(ammo=(Zone(0.02, 0.02, 0.05, 0.06),
+                                 Zone(0.22, 0.02, 0.05, 0.06),
+                                 Zone(0.42, 0.02, 0.05, 0.06)))
+
+        song = Playstyle(path="<hud>")
+        song.code = compile(
+            "persistent_data['hp'] = player_hp\n"
+            "persistent_data['ammo'] = ammo\n"
+            "movement = (0.0, 0.0)\n", "<hud>", "exec")
+
+        class Source:
+            def grab(self):
+                return img
+
+        class Detector:
+            def detect(self, frame_data):
+                return [Detection(PLAYER, Rect(100, 120, 190, 180), 0.99)]
+
+        bot = Bot(song, Source(), Detector(), hud_reader=HudReader(layout),
+                  humanize=False)
+        bot.step(now=0.0)
+
+        self.assertAlmostEqual(bot.api.persistent["hp"], 0.51, delta=0.11)
+        self.assertAlmostEqual(bot.api.persistent["ammo"], 2 / 3)
+        self.assertEqual(bot.api.world.player_hp, bot.api.persistent["hp"])
+
+
+class RetreatTest(unittest.TestCase):
+    """The point of the HUD: a low bar in the frame makes the brain back off."""
+
+    def test_universal_retreats_on_low_health_from_the_frame(self):
+        width, height = 1280, 720
+        buf = flat(width, height)
+        full = int(80 * 0.92)
+        hp_width = max(2, int(full * 0.12))
+        fill_flat(buf, width, 640 - hp_width // 2, 580,
+                  640 - hp_width // 2 + hp_width, 586, GREEN)
+
+        class Source:
+            def grab(self):
+                return buf
+
+        class Detector:
+            def detect(self, frame_data):
+                return [Detection(PLAYER, Rect(600, 600, 680, 680), 0.99),
+                        Detection(ENEMY, Rect(620, 480, 700, 560), 0.90)]
+
+        song = load(UNIVERSAL)
+        bot = Bot(song, Source(), Detector(), hud_reader=HudReader(),
+                  brawlers_info={"bull": dict(BULL)}, humanize=False, mode="gem_grab")
+        moves = [bot.step(now=i / 60.0) for i in range(20)]
+
+        self.assertEqual(song.exceptions, 0, song.last_error)
+        self.assertAlmostEqual(bot.api.world.player_hp, 0.12, delta=0.07)
+        self.assertGreater(sum(m[1] for m in moves), 0.0,
+                           "low health must mean backing away, not pushing up")
+        self.assertEqual(bot.stats.actions, 0, "a nearly dead bot should not start a fight")
+
+
+if __name__ == "__main__":
+    unittest.main()

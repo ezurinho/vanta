@@ -9,6 +9,7 @@ from __future__ import annotations
 import math
 
 from .geometry import Rect
+from .hud import DEFAULT_LAYOUT, _DIGITS
 from .modes import get
 from .vision import BALL, BUSH, ENEMY, GEM, PLAYER, SAFE, WALL, ZONE, Detection
 
@@ -46,6 +47,11 @@ class SimDetector:
         self.enemy_base = [[300.0, 300.0], [980.0, 330.0]]
         self.enemies = [list(p) for p in self.enemy_base]
         self.goals = 0
+        # HUD state, drawn by SimHud and read back by the real HudReader.
+        self.hp = 1.0
+        self.ammo = 3.0
+        self.super_charge = 0.0
+        self.clock = 180.0
 
     # ---------- simulation ----------
     def advance(self, movement, attacked: bool = False) -> None:
@@ -60,6 +66,16 @@ class SimDetector:
         self.player[1] = _clamp(self.player[1], 96, self.height - 40)
 
         self.t += self.dt
+        self.clock = max(0.0, 180.0 - self.t)
+        self.ammo = min(3.0, self.ammo + 0.55 * self.dt)
+        if attacked:
+            self.ammo = max(0.0, self.ammo - 1.0)
+            self.super_charge = min(1.0, self.super_charge + 0.14)
+
+        near = any(math.hypot(self.player[0] - e[0], self.player[1] - e[1]) < 320
+                   for e in self.enemies)
+        self.hp = max(0.0, min(1.0, self.hp - 0.09 * self.dt if near else self.hp + 0.10 * self.dt))
+
         for i, base in enumerate(self.enemy_base):
             self.enemies[i][0] = base[0]
             self.enemies[i][1] = _clamp(base[1] + math.sin(self.t * 0.9 + i) * 46.0, 120, self.height - 80)
@@ -119,6 +135,124 @@ class SimDetector:
         elif self.kind == "zone":
             dets.append(Detection(ZONE, Rect(540, 260, 740, 460), 0.95))
         return dets
+
+
+class SimHud:
+    """Draws the HUD the reader looks for, so the app runs the real path.
+
+    The simulation does not need pixels to decide, but the reader does: this
+    renders the health bar, the ammo pips, the super ring and the clock at the
+    same zones a real frame would have, and the actual HudReader parses them
+    back. If the reader breaks, the app shows it immediately.
+    """
+
+    GREEN = (60, 200, 90)
+    RED = (60, 60, 210)
+    WHITE = (245, 245, 245)
+    GOLD = (50, 180, 235)
+    SPRITE = 46.0
+
+    def __init__(self, detector, layout=DEFAULT_LAYOUT, width=FIELD_W, height=FIELD_H):
+        self.detector = detector
+        self.layout = layout
+        self.width = width
+        self.height = height
+        self.buf = bytearray(width * height * 3)
+
+    def grab(self):
+        d = self.detector
+        self._clear_hud(d)
+        self._bar(d)
+        self._ammo(d)
+        self._super(d)
+        self._clock(d)
+        return self.buf
+
+    # ---------- drawing ----------
+    def _clear(self, x1, y1, x2, y2):
+        x1, y1 = max(0, int(x1)), max(0, int(y1))
+        x2, y2 = min(self.width, int(x2)), min(self.height, int(y2))
+        if x2 <= x1 or y2 <= y1:
+            return
+        blank = bytes((x2 - x1) * 3)
+        for y in range(y1, y2):
+            i = (y * self.width + x1) * 3
+            self.buf[i:i + len(blank)] = blank
+
+    def _fill(self, x1, y1, x2, y2, color):
+        x1, y1 = max(0, int(x1)), max(0, int(y1))
+        x2, y2 = min(self.width, int(x2)), min(self.height, int(y2))
+        if x2 <= x1 or y2 <= y1:
+            return
+        row = bytes(color) * (x2 - x1)
+        for y in range(y1, y2):
+            i = (y * self.width + x1) * 3
+            self.buf[i:i + len(row)] = row
+
+    def _clear_hud(self, d):
+        cx, cy = d.player
+        self._clear(cx - 60, cy - 80, cx + 60, cy)
+        for zone in (self.layout.ammo or ()):
+            self._clear(*zone.pixels(self.width, self.height))
+        if self.layout.super:
+            self._clear(*self.layout.super.pixels(self.width, self.height))
+        if self.layout.clock:
+            self._clear(*self.layout.clock.pixels(self.width, self.height))
+
+    def _bar(self, d):
+        cx, cy = d.player
+        full = int(self.SPRITE * 0.92)
+        width = int(full * d.hp)
+        color = self.GREEN if d.hp > 0.30 else self.RED
+        self._fill(cx - width // 2, cy - 34, cx - width // 2 + width, cy - 29, color)
+
+    def _ammo(self, d):
+        if not self.layout.ammo:
+            return
+        lit = int(round(d.ammo))
+        for i, zone in enumerate(self.layout.ammo):
+            if i >= lit:
+                continue
+            x1, y1, x2, y2 = zone.pixels(self.width, self.height)
+            self._fill(x1 + 4, y1 + 4, x2 - 4, y2 - 4, self.WHITE)
+
+    def _super(self, d):
+        if not self.layout.super:
+            return
+        x1, y1, x2, y2 = self.layout.super.pixels(self.width, self.height)
+        cx = (x1 + x2) / 2
+        cy = (y1 + y2) / 2
+        radius = min(x2 - x1, y2 - y1) * 0.42
+        for i in range(int(round(d.super_charge * 24))):
+            angle = -math.pi / 2 + 2 * math.pi * (i + 0.5) / 24
+            x = int(cx + math.cos(angle) * radius)
+            y = int(cy + math.sin(angle) * radius)
+            self._fill(x - 3, y - 3, x + 4, y + 4, self.GOLD)
+
+    def _clock(self, d):
+        if not self.layout.clock:
+            return
+        x1, y1, x2, y2 = self.layout.clock.pixels(self.width, self.height)
+        total = max(0, int(d.clock))
+        text = "%d:%02d" % (total // 60, total % 60)
+        scale = max(3, (y2 - y1) // 5)
+        width = sum((2 if ch == ":" else 3) * scale + scale for ch in text) - scale
+        x = x1 + max(0, ((x2 - x1) - width) // 2)
+        y = y1 + max(0, ((y2 - y1) - 5 * scale) // 2)
+        for ch in text:
+            x = self._glyph(x, y, ch, scale)
+
+    def _glyph(self, x, y, ch, scale):
+        if ch == ":":
+            for row in (1, 3):
+                self._fill(x, y + row * scale, x + scale, y + (row + 1) * scale, self.WHITE)
+            return x + 2 * scale + scale
+        for row, bits in enumerate(_DIGITS[ch]):
+            for col, bit in enumerate(bits):
+                if bit == "1":
+                    self._fill(x + col * scale, y + row * scale,
+                               x + (col + 1) * scale, y + (row + 1) * scale, self.WHITE)
+        return x + 3 * scale + scale
 
 
 def _box(center, size):

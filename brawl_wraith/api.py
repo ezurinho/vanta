@@ -75,6 +75,7 @@ class PlaystyleAPI:
         self.options = options or {}
         self.persistent: dict = {"time_since_holding_attack": None}
         self.last_movement = (0.0, 0.0)
+        self.time_left: float | None = None   # filled by the HUD reader
 
     # ---------- per frame ----------
     def set_world(self, world: World) -> "PlaystyleAPI":
@@ -292,6 +293,7 @@ class PlaystyleAPI:
             "player_hp": w.player_hp,
             "ammo": w.ammo,
             "super_charge": w.super_charge,
+            "time_left": self.time_left,
             # --- functions ---
             "get_entity_pos": entity_pos,
             "get_actual_player_box": lambda box: Rect.from_list(box).inflated(w.body_radius).as_list(),

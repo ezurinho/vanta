@@ -15,13 +15,13 @@ import time
 import tkinter as tk
 
 from . import mark as markart
+from .hud import HudReader
 from .logger import MatchLogger
 from .loop import Bot
 from .modes import DEFAULT_MODE, MODES, get
 from .resources import asset_path, logs_dir, playstyle_path
 from .sandbox import load
-from .input import SimSource
-from .sim import BUSHES, FIELD_H, FIELD_W, WALLS, SimDetector
+from .sim import BUSHES, FIELD_H, FIELD_W, WALLS, SimDetector, SimHud
 from .stage import StageManager
 
 BG = "#0B0C0E"
@@ -380,9 +380,10 @@ class Runner(threading.Thread):
             return
 
         detector = SimDetector(self.mode_id)
-        bot = Bot(song, SimSource(), detector, device=None,
+        bot = Bot(song, SimHud(detector), detector, device=None,
                   brawlers_info={"bull": dict(BULL)}, humanize=False,
-                  mode=self.mode_id, stage=StageManager(lobby_after=30))
+                  mode=self.mode_id, stage=StageManager(lobby_after=30),
+                  hud_reader=HudReader())
 
         log = None
         try:
@@ -438,6 +439,10 @@ class Runner(threading.Thread):
                     "move": movement,
                     "goal": detector.goal_time > 0,
                     "goals": detector.goals,
+                    "hp": world.player_hp,
+                    "ammo": world.ammo,
+                    "super": world.super_charge,
+                    "clock": bot.api.time_left,
                 })
                 last_report = now
                 if bot.stats.exceptions:
@@ -604,6 +609,8 @@ class App(tk.Tk):
         for key, label in (("playstyle", "playstyle"), ("mode", "mode"),
                            ("device", "device"), ("stage", "stage"),
                            ("brawler", "brawler"), ("goals", "goals"),
+                           ("hp", "hp"), ("ammo", "ammo"),
+                           ("super", "super"), ("clock", "clock"),
                            ("uptime", "uptime")):
             row = tk.Frame(side, bg=SURFACE)
             row.pack(fill="x", padx=16, pady=1)
@@ -670,6 +677,7 @@ class App(tk.Tk):
         self._log("sandbox · no device attached, nothing reaches the game", "dim")
         self._log("starting simulator · %s" % get(self.mode_id).name, "dim")
         self.goals = 0
+        self.rows["goals"].configure(text="0")
         self.trail = []
         self.snaps = []
         self.view = {}
@@ -788,6 +796,12 @@ class App(tk.Tk):
         self.rows["device"].configure(text="simulator")
         self.rows["brawler"].configure(text="bull")
         self.rows["playstyle"].configure(text="universal")
+        self.rows["hp"].configure(text=fmt_pct(msg.get("hp")),
+                                  fg=BAD if (msg.get("hp") or 1.0) < 0.30 else TEXT)
+        self.rows["ammo"].configure(text=fmt_ammo(msg.get("ammo")))
+        self.rows["super"].configure(text=fmt_pct(msg.get("super")))
+        clock = msg.get("clock")
+        self.rows["clock"].configure(text=fmt_time(clock) if clock is not None else "\u2014")
 
         goals = msg.get("goals", 0)
         if goals != self.goals:
@@ -873,6 +887,14 @@ class App(tk.Tk):
             self._stop_event.set()
             self.runner.join(timeout=1.0)
         self.destroy()
+
+
+def fmt_pct(value) -> str:
+    return "\u2014" if value is None else "%d%%" % round(value * 100)
+
+
+def fmt_ammo(value) -> str:
+    return "\u2014" if value is None else "%d/3" % round(value * 3)
 
 
 def fmt_time(seconds: float) -> str:

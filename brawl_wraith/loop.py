@@ -40,7 +40,7 @@ class Bot:
                  brawler: str = "bull", brawlers_info: dict | None = None,
                  options: dict | None = None, joystick_origin=(250, 600),
                  humanize: bool = True, mode: str = DEFAULT_MODE,
-                 clock=time.monotonic, logger=None, stage=None):
+                 clock=time.monotonic, logger=None, stage=None, hud_reader=None):
         self.playstyle = playstyle
         self.source = source
         self.detector = detector
@@ -68,6 +68,7 @@ class Bot:
         self.last_movement = (0.0, 0.0)
         self.logger = logger
         self.stage = stage
+        self.hud = hud_reader
 
     # ---------- one frame ----------
     def step(self, now: float | None = None) -> tuple[float, float]:
@@ -83,6 +84,13 @@ class Bot:
             if self.stage.stage != Stage.MATCH:
                 self.stats.record(time.monotonic() - start)
                 return (0.0, 0.0)
+
+        if self.hud is not None:
+            hud = self.hud.read(frame, world.player, width, height)
+            world.player_hp = hud.hp
+            world.ammo = hud.ammo
+            world.super_charge = hud.super_charge
+            self.api.time_left = hud.time_left
 
         self.api.set_world(world)
         movement = self.playstyle.run(self.api.globals())
@@ -134,4 +142,6 @@ def frame_size(frame, default=(1280, 720)):
     shape = getattr(frame, "shape", None)
     if shape and len(shape) >= 2:
         return int(shape[1]), int(shape[0])
+    if isinstance(frame, (list, tuple)) and frame and isinstance(frame[0], (list, tuple)):
+        return len(frame[0]), len(frame)
     return default
