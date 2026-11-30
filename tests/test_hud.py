@@ -103,8 +103,10 @@ class AmmoTest(unittest.TestCase):
         rect(img, 30, 10, 40, 20, WHITE)
         self.assertAlmostEqual(self.reader.read(img, None, 100, 100).ammo, 2 / 3)
 
-    def test_empty_is_zero(self):
-        self.assertEqual(self.reader.read(frame(100, 100), None, 100, 100).ammo, 0.0)
+    def test_an_empty_corner_hud_is_unknown(self):
+        # Zero and "not there" look the same; a false zero stops the bot from
+        # firing, so the reader says it does not know.
+        self.assertIsNone(self.reader.read(frame(100, 100), None, 100, 100).ammo)
 
 
 class SuperTest(unittest.TestCase):
@@ -260,6 +262,15 @@ class OverheadTest(unittest.TestCase):
         hp, ammo = read_overhead(as_frame(img, 200, 200), self.box)
         self.assertAlmostEqual(hp, 1.0, delta=0.05)
         self.assertAlmostEqual(ammo, 2 / 3, delta=0.01)
+
+    def test_one_lit_pip_is_a_third_not_an_empty_magazine(self):
+        # Reading this as 0 stopped the bot from firing for nine seconds.
+        img = frame(200, 200)
+        rect(img, 65, 60, 135, 66, GREEN)
+        rect(img, 66, 74, 87, 80, GOLD)
+        hp, ammo = read_overhead(as_frame(img, 200, 200), self.box)
+        self.assertAlmostEqual(hp, 1.0, delta=0.05)
+        self.assertAlmostEqual(ammo, 1 / 3, delta=0.01)
 
     def test_a_bush_above_the_head_is_not_a_bar(self):
         img = frame(200, 200)

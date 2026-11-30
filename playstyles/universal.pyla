@@ -104,6 +104,11 @@ def _reloading():
     return AMMO is not None and AMMO < 0.5
 
 
+def _has_ammo():
+    # Against something that cannot shoot back, one pip is free damage.
+    return AMMO is None or AMMO > 0.05
+
+
 def _late():
     """Last half minute: dying costs more than a kill."""
     return TIME_LEFT is not None and TIME_LEFT <= 30.0
@@ -240,7 +245,7 @@ if OBJECTIVE == "gems" and not retreating:
 
 # 3c. Heist: the safe is the target, an enemy is only something in the way.
 #     Walking to the box and never shooting it loses every Heist on time.
-if OBJECTIVE == "safe" and not retreating and not _reloading() and OBJ_PT is not None:
+if OBJECTIVE == "safe" and not retreating and _has_ammo() and OBJ_PT is not None:
     if _dist(me, OBJ_PT) <= engage_px * 1.25:
         if is_enemy_hittable(me, OBJ_PT, walls, "attack"):
             _attack_point(OBJ_PT)

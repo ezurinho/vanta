@@ -227,7 +227,8 @@ def read_overhead(frame: Frame, box: Rect) -> tuple[float | None, float | None]:
         slot = width * 0.92 / 3.0
         for dy in range(6, 15):
             pips = _row_runs(frame, y + dy, bar_x1, bar_x2)
-            if not 2 <= len(pips) <= 3:
+            # One lit pip is a real state (1 of 3) and must not read as empty.
+            if not 1 <= len(pips) <= 3:
                 continue
             # Each pip is about a third of the bar: that rejects a row of
             # unrelated bright pixels without needing all three to be lit.
@@ -269,6 +270,11 @@ def read_ammo(frame: Frame, zones) -> float | None:
             return None
         if bright / total > 0.40:
             lit += 1
+    if lit == 0:
+        # A corner HUD with nothing lit looks exactly like a corner HUD that
+        # is not there. Reporting zero made the bot stop firing with a full
+        # magazine; unknown is the safer answer.
+        return None
     return lit / len(zones)
 
 
@@ -418,15 +424,17 @@ class HudReader:
              width: int = 1280, height: int = 720) -> Hud:
         frame = as_frame(data, width, height)
         hp = ammo = None
-        if player_box is not None:
+        if player_box is None:
+            ammo = read_ammo(frame, self.layout.ammo)
+        else:
             hp, ammo = read_overhead(frame, player_box)
             if hp is None:
                 # HUDs that draw the bar right over the sprite, as Pyla does.
                 hp = read_hp(frame, player_box)
-        if ammo is None:
-            # No sprite to anchor to, or no pips found above it: the layout
-            # zones are the fallback for HUDs drawn at fixed corners.
-            ammo = read_ammo(frame, self.layout.ammo)
+            if ammo is None:
+                # Pyla keeps the pips in a corner; the game puts them above
+                # the head. If neither shows a lit pip, it stays unknown.
+                ammo = read_ammo(frame, self.layout.ammo)
         return Hud(
             hp=hp,
             ammo=ammo,

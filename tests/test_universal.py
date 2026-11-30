@@ -97,6 +97,22 @@ class PerModeDecisionsTest(unittest.TestCase):
         self.assertEqual(song.exceptions, 0, song.last_error)
         self.assertGreater(rec.attacks, 0, "walking to the box and never hitting it loses on time")
 
+    def test_heist_spends_the_last_pip_on_the_safe(self):
+        # The safe cannot shoot back, so a single pip is free damage. Waiting
+        # for a full magazine is how Heist runs out of clock.
+        w = world(safes=[Rect(760, 180, 860, 280)], ammo=1 / 3)
+        w.player = Rect(700, 260, 780, 340)
+        song, rec, moves = play(w, "heist", 10)
+        self.assertEqual(song.exceptions, 0, song.last_error)
+        self.assertGreater(rec.attacks, 0)
+
+    def test_heist_does_not_tap_with_an_empty_magazine(self):
+        w = world(safes=[Rect(760, 180, 860, 280)], ammo=0.0)
+        w.player = Rect(700, 260, 780, 340)
+        song, rec, moves = play(w, "heist", 10)
+        self.assertEqual(song.exceptions, 0, song.last_error)
+        self.assertEqual(rec.attacks, 0)
+
     def test_does_not_shoot_through_a_wall(self):
         w = world(enemies=[Rect(740, 560, 820, 640)],
                   walls=[Rect(690, 500, 700, 700)])
