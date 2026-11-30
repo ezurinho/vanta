@@ -11,12 +11,14 @@ def main(argv=None) -> int:
                         help="build the UI, run a few frames, write ui-selftest.txt")
     parser.add_argument("--out", default="ui-selftest.txt")
     parser.add_argument("--mode", default="brawl_ball")
+    parser.add_argument("--background", "--minimized", "--silent", action="store_true",
+                        dest="background", help="start in the taskbar, do not steal focus")
     args = parser.parse_args(argv)
 
     from .ui import run_ui, selftest_ui
     if args.selftest:
         return selftest_ui(args.out)
-    return run_ui(args.mode)
+    return run_ui(args.mode, background=args.background)
 
 
 if __name__ == "__main__":

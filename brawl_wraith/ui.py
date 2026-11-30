@@ -902,8 +902,31 @@ def fmt_time(seconds: float) -> str:
     return "%02d:%02d" % (seconds // 60, seconds % 60)
 
 
-def run_ui(mode_id: str = DEFAULT_MODE) -> int:
+def run_ui(mode_id: str = DEFAULT_MODE, background: bool = False) -> int:
+    previous = 0
+    if background:
+        try:
+            previous = ctypes.windll.user32.GetForegroundWindow()
+        except Exception:
+            previous = 0
+
     app = App(mode_id)
+    if background:
+        # Map it invisible, minimise it without activating, then hand the
+        # focus back: starting the app must not interrupt what is on screen.
+        app.attributes("-alpha", 0.0)
+        app.update()
+        try:
+            hwnd = ctypes.windll.user32.GetParent(app.winfo_id())
+            ctypes.windll.user32.ShowWindow(hwnd, 7)   # SW_SHOWMINNOACTIVE
+        except Exception:
+            app.iconify()
+        app.attributes("-alpha", 1.0)
+        if previous:
+            try:
+                ctypes.windll.user32.SetForegroundWindow(previous)
+            except Exception:
+                pass
     app.mainloop()
     return 0
 
