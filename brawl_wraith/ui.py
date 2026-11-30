@@ -512,8 +512,7 @@ class Runner(threading.Thread):
             last_actions = bot.stats.actions
             super_used = bot.stats.supers > last_supers
             last_supers = bot.stats.supers
-            detector.advance(movement, attacked, super_used,
-                             bot.last_aim if attacked else None)
+            detector.advance(movement, attacked, super_used, bot.last_aim)
             frame += 1
             if log is not None and frame % 3 == 0:
                 log.frame(bot.api.world, movement, bot.mode)

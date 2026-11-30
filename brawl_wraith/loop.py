@@ -150,6 +150,9 @@ class Bot:
                 self.stats.last_device_error = str(error) or type(error).__name__
                 self.queue.flush()      # never replay stale taps later
         else:
+            # A super is an action too, but it is not an aimed shot: clearing
+            # first keeps the last attack's point from being reused for it.
+            self.last_aim = None
             for action in self.queue.flush():
                 self.stats.actions += 1
                 if action.kind == "super":
