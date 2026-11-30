@@ -58,9 +58,18 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(self.plan(stuck, zero_fps_cycles=pyla_guard.STUCK_CYCLES), ["restart-runtime"])
         self.assertEqual(self.plan(stuck, zero_fps_cycles=pyla_guard.STUCK_CYCLES - 1), [])
 
-    def test_a_playing_match_is_never_restarted_even_if_one_sample_is_zero(self):
+    def test_a_stuck_run_spends_the_same_budget_as_a_crash(self):
+        """Otherwise the trap becomes a stop/start every minute all night."""
+        stuck = {"is_running": True, "state": "running", "last_error": "", "fps_average_10s": 0.0}
+        self.assertEqual(self.plan(stuck, zero_fps_cycles=pyla_guard.STUCK_CYCLES,
+                                   starts=pyla_guard.MAX_STARTS_PER_HOUR), ["restart-throttled"])
+        self.assertEqual(self.plan(stuck, zero_fps_cycles=pyla_guard.STUCK_CYCLES, now=1000, last=950),
+                         ["restart-throttled"])
+
+    def test_a_playing_match_is_left_alone(self):
         playing = {"is_running": True, "state": "running", "last_error": "", "fps_average_10s": 110.0}
-        self.assertEqual(self.plan(playing), [])
+        self.assertEqual(self.plan(playing, zero_fps_cycles=0), [])
+        self.assertEqual(self.plan(playing, zero_fps_cycles=pyla_guard.STUCK_CYCLES - 1), [])
 
 
 if __name__ == "__main__":

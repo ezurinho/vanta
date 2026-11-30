@@ -1,14 +1,19 @@
 """Rebuild Pyla's farm queue from the brawlers the account actually owns.
 
-Pyla's queue lives in the running worker's memory and is not persisted, so it is
-lost on any restart (and it accepts any name from the 109-brawler catalogue,
-owned or not - a name the account does not have stalls the run). This keeps a
-snapshot in `.pyla-queue.json` that `pyla_guard.py` replays after a crash, and
-that you can restore by hand:
+Pyla accepts any name from the 109-brawler catalogue, owned or not, and a name
+the account does not have stalls the run; `/api/player-info` is the list it does
+have. The snapshot in `.pyla-queue.json` is what `pyla_guard.py` replays after a
+crash and what you can restore by hand:
 
     python scripts/pyla_queue.py --show
     python scripts/pyla_queue.py --rebuild --target 2000
+    python scripts/pyla_queue.py --rebuild --target 2000 --auto-pick
     python scripts/pyla_queue.py --restore      # snapshot -> Pyla
+
+Rows are written with `automatically_pick: false` by default: with it on, Pyla
+opens the brawler menu before every match, and after the game's menu changed the
+detector never saw it open - "Brawler menu is still opening" forever. Play the
+brawler that is already selected and the run starts straight from the lobby.
 """
 
 import argparse
@@ -74,8 +79,8 @@ def main(argv=None):
     parser.add_argument("--restore", action="store_true", help="snapshot -> queue")
     parser.add_argument("--show", action="store_true", help="print the queue Pyla has now")
     parser.add_argument("--only", default="", help="comma separated brawlers to keep")
-    parser.add_argument("--no-auto-pick", action="store_true",
-                        help="do not open the brawler menu: play whatever is already selected")
+    parser.add_argument("--auto-pick", action="store_true",
+                        help="switch brawlers through the menu; only if that menu is detected")
     args = parser.parse_args(argv)
 
     token = pyla_api.read_token()
@@ -93,7 +98,7 @@ def main(argv=None):
         only = [name.strip().lower() for name in args.only.split(",") if name.strip()]
         if only:
             owned = {name: owned.get(name) for name in only if name in owned}
-        items = build(owned, args.target, auto_pick=not args.no_auto_pick)
+        items = build(owned, args.target, auto_pick=args.auto_pick)
         if not items:
             print("nothing to queue: every owned brawler is already at %d" % args.target)
             return 1

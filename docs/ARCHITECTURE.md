@@ -63,9 +63,10 @@ screen ──► capture ──► detector ──► build_world ──► Play
 - `scripts/pyla_queue.py` — the farm queue built from the brawlers the account
   owns (`/api/player-info` lists them; the catalogue in `/api/bootstrap` has all
   109 and Pyla accepts any of them, owned or not, which stalls the run). Owned
-  brawlers go closest-to-target first, the snapshot in `.pyla-queue.json` is
-  what the guard replays, and `--no-auto-pick` skips the brawler menu entirely
-  when the game's menu no longer matches Pyla's detectors.
+  brawlers go closest-to-target first and the snapshot in `.pyla-queue.json` is
+  what the guard replays. Rows ship with `automatically_pick: false`: with it on
+  Pyla opens the brawler menu before every match, and after the game's menu
+  changed that detector never saw it open. `--auto-pick` opts back in.
 - `scripts/pyla_guard.py` — the overnight watchdog. It only restarts a run Pyla
   stopped with an error (a manual stop has no `last_error`), replays the queue
   snapshot and the playstyle first, restarts a run that has been alive with no

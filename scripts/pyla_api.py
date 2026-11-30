@@ -1,15 +1,14 @@
 """Tiny client for Pyla's local web UI (127.0.0.1:5185).
 
-The UI authenticates with two things: the `X-Pyla-UI-Token` header (scraped from
-the token meta tag of the page Pyla serves) and the session cookie it sets on
-first load. Both live in the repo next to this file so the scripts can be run
-from anywhere without the browser.
+The UI authenticates with the `X-Pyla-UI-Token` header alone: the token lives in
+a meta tag of the page Pyla serves, and it is minted again on every start, so a
+403 means "re-read the page", not "wrong password". No cookies are needed (the
+calls keep working with the jar deleted), which is why there is no jar here.
 
 Only stdlib: this has to keep working with the interpreter that ships with the
 machine, not with whatever is installed in a venv.
 """
 
-import http.cookiejar
 import json
 import os
 import re
@@ -21,7 +20,6 @@ from pathlib import Path
 BASE = os.environ.get("PYLA_BASE", "http://127.0.0.1:5185")
 ROOT = Path(__file__).resolve().parent.parent
 INDEX_HTML = ROOT / ".pyla-index.html"
-COOKIES = ROOT / ".pyla-cookies.txt"
 
 _TOKEN_RE = re.compile(r'name="pyla-ui-token"\s+content="([^"]+)"')
 
@@ -46,25 +44,11 @@ def read_token():
 
 
 def refresh_page():
-    """Re-download the UI page, which carries the token.
-
-    Pyla mints a new token on every start, so after a relaunch the saved page is
-    worthless and every call answers 403 until this runs.
-    """
+    """Re-download the UI page, which carries the token of this run."""
     with urllib.request.urlopen(BASE + "/", timeout=15) as response:
         html = response.read().decode("utf-8", "replace")
     INDEX_HTML.write_text(html, encoding="utf-8")
     return read_token()
-
-
-def _opener():
-    jar = http.cookiejar.MozillaCookieJar(str(COOKIES))
-    if COOKIES.exists():
-        try:
-            jar.load(ignore_discard=True, ignore_expires=True)
-        except (OSError, http.cookiejar.LoadError):
-            pass  # a stale jar just means the first request sets a new cookie
-    return urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
 
 
 def request(method, path, payload=None, timeout=25, token=None, retry=True):
@@ -81,7 +65,7 @@ def request(method, path, payload=None, timeout=25, token=None, retry=True):
     headers["X-Pyla-UI-Token"] = token or read_token()
     req = urllib.request.Request(BASE + path, data=data, headers=headers, method=method)
     try:
-        with _opener().open(req, timeout=timeout) as response:
+        with urllib.request.urlopen(req, timeout=timeout) as response:
             body = response.read()
     except urllib.error.HTTPError as exc:
         body = exc.read()

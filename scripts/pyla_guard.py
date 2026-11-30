@@ -2,8 +2,9 @@
 
 Pyla's worker dies on an unhandled exception (a win for antivirus or any other
 transient lock: `os.replace` of `latest_brawler_data.json` gave WinError 5 and
-took the whole runtime with it). The queue lives in that worker's memory, so a
-crash also empties it and the farm never comes back on its own.
+took the whole runtime with it) and the farm never comes back on its own. The
+queue usually survives a plain app restart, but it is the worker's state while a
+run is going, so the snapshot is replayed whenever it comes back short.
 
 Every `--interval` seconds this checks the local UI and only acts when the run
 is stopped AND Pyla itself recorded an error: a stop you asked for has no
@@ -12,8 +13,9 @@ sure the playstyle is active and starts the runtime again, with a cooldown and a
 cap per hour so a permanent failure cannot turn into a restart loop.
 
     python scripts/pyla_guard.py --once            # one cycle, for a test
+    python scripts/pyla_guard.py --dry-run         # what it would do, no changes
     python scripts/pyla_guard.py                   # the loop (45 s)
-    pythonw.exe scripts/pyla_guard.py --detach     # no console window
+    pythonw.exe scripts/pyla_guard.py              # no console window (what is running)
 
 `scripts/pyla_queue.py --rebuild` writes the snapshot it replays.
 """
@@ -70,12 +72,15 @@ def plan(status, queue_len, snapshot_len, active_playstyle, now, last_start, sta
         return ["relaunch-app"]
     if (status.get("state") or "").lower() == "stopping":
         return []
+    throttled = starts_in_hour >= max_starts or (last_start is not None and now - last_start < cooldown)
     if status.get("is_running"):
         # Running with no frames for minutes is the "brawler menu never opens"
-        # trap: alive, but nothing is being played. A real match reports fps
-        # in the first cycle, so restarting here cannot cut one short.
+        # trap: alive, but nothing is being played. A real match reports fps in
+        # the first cycle, so restarting here cannot cut one short - but it is a
+        # restart like any other and spends the same budget, or the trap would
+        # become a stop/start every minute instead of eight an hour.
         if zero_fps_cycles >= stuck_cycles:
-            return ["restart-runtime"]
+            return ["restart-throttled"] if throttled else ["restart-runtime"]
         return []
     actions = []
     if queue_len == 0 and snapshot_len:
@@ -83,10 +88,7 @@ def plan(status, queue_len, snapshot_len, active_playstyle, now, last_start, sta
     if active_playstyle and active_playstyle != wanted:
         actions.append("activate-playstyle")
     if (status.get("last_error") or "").strip():
-        if starts_in_hour < max_starts and (last_start is None or now - last_start >= cooldown):
-            actions.append("start")
-        else:
-            actions.append("start-throttled")
+        actions.append("start-throttled" if throttled else "start")
     return actions
 
 
@@ -141,10 +143,17 @@ def active_playstyle(token):
     return current.get("filename")
 
 
+def gather(token=None):
+    """Everything one decision needs: status, queue, snapshot, playstyle."""
+    status = pyla_api.runtime_status(token=token)
+    return (status, len(pyla_api.queue_items(token=token)),
+            len(pyla_queue.read_snapshot()), active_playstyle(token))
+
+
 def cycle(state, token=None):
     """One check. `state` carries last_start/starts so a loop keeps the budget."""
     try:
-        status = pyla_api.runtime_status(token=token)
+        status, queue_len, snapshot_len, playstyle = gather(token)
     except Exception as exc:
         log("UI unreachable (%s)" % exc.__class__.__name__)
         if launch_app():
@@ -152,21 +161,15 @@ def cycle(state, token=None):
             log("app answered again after relaunch" if ready else "app did not answer after relaunch")
             token = None
         return token
-    try:
-        queue_len = len(pyla_api.queue_items(token=token))
-        snapshot_len = len(pyla_queue.read_snapshot())
-        playstyle = active_playstyle(token)
-    except Exception as exc:
-        log("cannot read queue/playstyle: %s" % exc)
-        return token
     now = time.time()
     if (status.get("fps_average_10s") or 0) <= 0.5 and status.get("is_running"):
         state["zero_fps"] = state.get("zero_fps", 0) + 1
     else:
         state["zero_fps"] = 0
+    stuck = zero_fps = state.get("zero_fps", 0)
     actions = plan(status, queue_len, snapshot_len, playstyle, now,
                    state.get("last_start"), state.get("starts", 0),
-                   zero_fps_cycles=state.get("zero_fps", 0))
+                   zero_fps_cycles=stuck)
     for action in actions:
         if action == "relaunch-app":
             launch_app()
@@ -200,9 +203,12 @@ def cycle(state, token=None):
                 pyla_api.post("/api/runtime/start", token=token)
                 state["last_start"] = now
                 state["starts"] = state.get("starts", 0) + 1
-                log("no frames for %d cycles at fps 0: runtime restarted" % state.get("zero_fps", 0))
+                state["zero_fps"] = 0  # do not count the same stall twice
+                log("no frames for %d cycles at fps 0: runtime restarted" % stuck)
             except Exception as exc:
                 log("stuck restart failed: %s" % exc)
+        elif action == "restart-throttled":
+            log("no frames for %d cycles at fps 0, restart budget for the hour is spent" % stuck)
         elif action == "start-throttled":
             log("still failing, restart budget for the hour is spent: %r" % (status.get("last_error") or "")[:120])
     if not actions:
@@ -235,10 +241,10 @@ def main(argv=None):
     args = parser.parse_args(argv)
 
     if args.dry_run:
-        status = pyla_api.runtime_status()
-        actions = plan(status, len(pyla_api.queue_items()), len(pyla_queue.read_snapshot()),
-                       active_playstyle(None), time.time(), None, 0)
-        print(json.dumps({"status": status, "actions": actions}, indent=2, default=str))
+        status, queue_len, snapshot_len, playstyle = gather()
+        actions = plan(status, queue_len, snapshot_len, playstyle, time.time(), None, 0)
+        print(json.dumps({"status": status, "queue": queue_len, "snapshot": snapshot_len,
+                          "playstyle": playstyle, "actions": actions}, indent=2, default=str))
         return 0
 
     if args.once:
