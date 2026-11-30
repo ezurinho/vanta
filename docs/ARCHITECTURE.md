@@ -56,6 +56,22 @@ screen ──► capture ──► detector ──► build_world ──► Play
   two enemies, a clump, teammates and poison gas. It catches exceptions the
   game would swallow into a silent no-op and counts the attacks and supers
   each scenario fires.
+- `scripts/pyla_api.py` — textbook-thin client for Pyla's local UI
+  (127.0.0.1:5185): scrapes the `X-Pyla-UI-Token` meta tag, keeps the cookie
+  jar, and refreshes the page on a 403 because Pyla mints a new token on every
+  start. Only stdlib, so it runs with the interpreter the machine already has.
+- `scripts/pyla_queue.py` — the farm queue built from the brawlers the account
+  owns (`/api/player-info` lists them; the catalogue in `/api/bootstrap` has all
+  109 and Pyla accepts any of them, owned or not, which stalls the run). Owned
+  brawlers go closest-to-target first, the snapshot in `.pyla-queue.json` is
+  what the guard replays, and `--no-auto-pick` skips the brawler menu entirely
+  when the game's menu no longer matches Pyla's detectors.
+- `scripts/pyla_guard.py` — the overnight watchdog. It only restarts a run Pyla
+  stopped with an error (a manual stop has no `last_error`), replays the queue
+  snapshot and the playstyle first, restarts a run that has been alive with no
+  frames for minutes, relaunches the app when it is gone, and caps itself at
+  eight restarts an hour with a 150 s cooldown. The rules are pure functions and
+  live in `tests/test_pyla_guard.py`.
 - `ui.py` — the tkinter app: pitch canvas, runner thread and a selftest that
   builds the widgets in a withdrawn window, plays one session and checks the
   canvas items.

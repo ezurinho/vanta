@@ -1,0 +1,67 @@
+"""The guard's rules are the difference between "keeps farming" and "kills the
+farm at 3 a.m.", so they are pinned here: a run in progress, a stopping run and
+a stop that the user asked for must never be restarted."""
+
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+import pyla_guard  # noqa: E402
+
+RUNNING = {"is_running": True, "state": "running", "last_error": ""}
+STOPPED_OK = {"is_running": False, "state": "stopped", "last_error": ""}
+CRASHED = {"is_running": False, "state": "error", "last_error": "[WinError 5] Access is denied"}
+STOPPING = {"is_running": False, "state": "stopping", "last_error": "[WinError 5] Access is denied"}
+
+
+class PlanTests(unittest.TestCase):
+    def plan(self, status, queue_len=31, snapshot=31, playstyle="trio_wraith_v4.pyla", now=1000, last=None,
+             starts=0, zero_fps_cycles=0):
+        return pyla_guard.plan(status, queue_len, snapshot, playstyle, now, last, starts,
+                               zero_fps_cycles=zero_fps_cycles)
+
+    def test_a_live_run_is_never_touched(self):
+        self.assertEqual(self.plan(RUNNING), [])
+
+    def test_a_stopping_run_is_never_touched(self):
+        self.assertEqual(self.plan(STOPPING), [])
+
+    def test_a_manual_stop_is_left_alone(self):
+        self.assertEqual(self.plan(STOPPED_OK), [])
+
+    def test_a_crash_with_a_queue_starts_again(self):
+        self.assertEqual(self.plan(CRASHED), ["start"])
+
+    def test_a_crash_with_an_empty_queue_replays_the_snapshot_first(self):
+        self.assertEqual(self.plan(CRASHED, queue_len=0), ["restore-queue", "start"])
+
+    def test_no_snapshot_means_no_queue_replay(self):
+        self.assertEqual(self.plan(CRASHED, queue_len=0, snapshot=0), ["start"])
+
+    def test_the_playstyle_is_put_back_before_the_start(self):
+        self.assertEqual(self.plan(CRASHED, playstyle="trio_apex_v3_2.pyla"),
+                         ["activate-playstyle", "start"])
+
+    def test_the_cooldown_holds_a_second_restart_back(self):
+        self.assertEqual(self.plan(CRASHED, now=1000, last=950), ["start-throttled"])
+
+    def test_a_full_hour_of_restarts_stops_the_loop(self):
+        self.assertEqual(self.plan(CRASHED, now=1000, last=0, starts=pyla_guard.MAX_STARTS_PER_HOUR),
+                         ["start-throttled"])
+
+    def test_an_unreachable_ui_asks_for_a_relaunch(self):
+        self.assertEqual(self.plan({}), ["relaunch-app"])
+
+    def test_a_run_without_frames_for_minutes_is_restarted(self):
+        stuck = {"is_running": True, "state": "running", "last_error": "", "fps_average_10s": 0.0}
+        self.assertEqual(self.plan(stuck, zero_fps_cycles=pyla_guard.STUCK_CYCLES), ["restart-runtime"])
+        self.assertEqual(self.plan(stuck, zero_fps_cycles=pyla_guard.STUCK_CYCLES - 1), [])
+
+    def test_a_playing_match_is_never_restarted_even_if_one_sample_is_zero(self):
+        playing = {"is_running": True, "state": "running", "last_error": "", "fps_average_10s": 110.0}
+        self.assertEqual(self.plan(playing), [])
+
+
+if __name__ == "__main__":
+    unittest.main()
