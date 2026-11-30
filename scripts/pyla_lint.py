@@ -59,9 +59,18 @@ def split_playstyle(text: str):
 
 TILES_PER_PX = 1.0 / 60.0        # one tile of ground is ~60 px in these frames
 BULL_RANGE = [3.0, 5.3, 11.0]    # safe, attack, super, in tiles
+# The archetype gate in a playstyle reads ranges, so one brawler cannot prove
+# it: a thrower, a sniper and an assassin have to be run too.
+BROWSER_RANGES = {              # safe, attack, super, in tiles
+    "bull": BULL_RANGE,
+    "dynamike": [3.0, 8.0, 9.0],
+    "piper": [6.0, 10.0, 9.0],
+    "mortis": [1.0, 2.0, 7.0],
+}
 
 
-def realistic_api(calls: dict) -> dict:
+def realistic_api(calls: dict, brawler: str = "bull") -> dict:
+    ranges = BROWSER_RANGES.get(str(brawler).lower(), BULL_RANGE)
     """A working stub of the API, so the playstyle's logic actually runs.
 
     The shipped skeleton returns zeros everywhere: a script that is obviously
@@ -99,7 +108,7 @@ def realistic_api(calls: dict) -> dict:
         "get_entity_pos": centre,
         "get_entity_hit_circle": lambda box: (centre(box), 30.0),
         "tiles_between": tiles_between,
-        "get_brawler_range": lambda name: list(BULL_RANGE),
+        "get_brawler_range": lambda name: list(ranges),
         "is_there_enemy": lambda enemies: bool(enemies),
         "is_there_enemy_spawnable": lambda data: bool(data),
         "is_enemy_spawnable": lambda box: False,
@@ -172,29 +181,33 @@ class FakeTime:
         return None
 
 
-def api_namespace(api, scenario: Scenario, calls: dict | None = None) -> dict:
+def api_namespace(api, scenario: Scenario, calls: dict | None = None,
+                  brawler: str = "bull") -> dict:
     namespace = {k: v for k, v in vars(api).items() if not k.startswith("__")}
     if calls is None:
         calls = {"attacks": 0, "supers": 0, "gadgets": 0}
-    namespace.update(realistic_api(calls))
+    ranges = BROWSER_RANGES.get(str(brawler).lower(), BULL_RANGE)
+    namespace.update(realistic_api(calls, brawler))
     namespace["time"] = FakeTime(calls)
     namespace["player_data"] = list(PLAYER)
     namespace["enemy_data"] = []
     namespace["enemy_brawler_data"] = []
     namespace["enemy_spawnable_data"] = []
     namespace["teammate_data"] = []
-    namespace["brawler"] = "bull"
-    namespace["current_brawler"] = "bull"
+    namespace["brawler"] = str(brawler).lower()
+    namespace["current_brawler"] = str(brawler).lower()
     namespace["persistent_data"] = {"time_since_holding_attack": None}
     namespace["is_super_ready"] = True
     namespace["is_gadget_ready"] = True
     namespace["is_hypercharge_ready"] = False
     namespace.update(scenario.context)
-    namespace["brawlers_info"] = {"bull": {"attack_range": BULL_RANGE[1],
-                                          "safe_range": BULL_RANGE[0],
-                                          "super_range": BULL_RANGE[2],
-                                          "super_type": "charge",
-                                          "speed": 800.0}}
+    namespace["brawlers_info"] = {str(brawler).lower(): {
+        "attack_range": ranges[1],
+        "safe_range": ranges[0],
+        "super_range": ranges[2],
+        "super_type": "charge",
+        "speed": 800.0}}
+    namespace["brawler_info"] = namespace["brawlers_info"][str(brawler).lower()]
     return namespace
 
 
@@ -236,7 +249,8 @@ def check_movement(value):
     return None
 
 
-def run(playstyle: str, api_path: str, frames: int = 30) -> int:
+def run(playstyle: str, api_path: str, frames: int = 30,
+        brawler: str = "bull") -> int:
     text = open(playstyle, encoding="utf-8", errors="replace").read()
     try:
         metadata, body = split_playstyle(text)
@@ -246,6 +260,7 @@ def run(playstyle: str, api_path: str, frames: int = 30) -> int:
     print("file: %s" % playstyle)
     print("name: %s" % metadata.get("name", "?"))
     print("gamemodes: %s" % (metadata.get("gamemodes"),))
+    print("brawler: %s (%s)" % (brawler, BROWSER_RANGES.get(str(brawler).lower(), BULL_RANGE)))
     try:
         code = compile(body, playstyle, "exec")
     except SyntaxError as exc:
@@ -258,7 +273,7 @@ def run(playstyle: str, api_path: str, frames: int = 30) -> int:
     failures = 0
     for scenario in scenarios:
         calls = {"attacks": 0, "supers": 0, "gadgets": 0, "moves": []}
-        namespace = api_namespace(api, scenario, calls)
+        namespace = api_namespace(api, scenario, calls, brawler)
         errors = []
         movements = []
         for frame in range(frames):
@@ -298,8 +313,11 @@ def main(argv=None) -> int:
     parser.add_argument("--api", required=True,
                         help="path to Pyla's playstyles/skeleton.py")
     parser.add_argument("--frames", type=int, default=30)
+    parser.add_argument("--brawler", default="bull",
+                        help="bull, dynamike, piper or mortis: the archetype gate"
+                             " reads ranges, so more than one brawler is the point")
     args = parser.parse_args(argv)
-    return run(args.playstyle, args.api, args.frames)
+    return run(args.playstyle, args.api, args.frames, args.brawler)
 
 
 if __name__ == "__main__":

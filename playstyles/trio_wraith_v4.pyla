@@ -213,20 +213,23 @@ SUPPORT_BRAWLERS = [
 DEFENSIVE_SUPER_BRAWLERS = ["gray", "piper", "janet", "crow", "bonnie"]
 
 def detect_archetype():
-    ar = float(brawler_info.get("attack_range", attack_range or 400.0))
-    sr = float(brawler_info.get("safe_range", safe_range or 200.0))
+    # Tiles, not pixels: 1.1 reports every range in ground tiles (60 px each),
+    # so `ar <= 260` was true for every brawler in the game and everything
+    # without an explicit list became an ASSASSIN.
+    ar = float(brawler_info.get("attack_range", attack_range or 6.7))
+    sr = float(brawler_info.get("safe_range", safe_range or 3.3))
     wall_ignore = brawler_info.get("ignore_walls_for_attacks", False)
 
     # 1. Tanks checked first: Melee wall-penetration brawlers (Trunk, Jacky, Doug, Hank, Gigi) are TANKS, never throwers!
-    if _brawler_name in TANK_BRAWLERS or (sr == 0.0 and ar <= 320.0):
+    if _brawler_name in TANK_BRAWLERS or (sr == 0.0 and ar <= 5.3):
         return "TANK"
 
     # 2. Assassins checked next: Shade & Mico are high-mobility melee assassins, not throwers!
-    if _brawler_name in ASSASSIN_BRAWLERS or ar <= 260.0:
+    if _brawler_name in ASSASSIN_BRAWLERS or ar <= 4.3:
         return "ASSASSIN"
 
-    # 3. Real Throwers: Must lob over obstacles from range (ar > 300)
-    if _brawler_name in THROWER_BRAWLERS or (wall_ignore and ar >= 300.0):
+    # 3. Real Throwers: Must lob over obstacles from range (ar >= 5 tiles)
+    if _brawler_name in THROWER_BRAWLERS or (wall_ignore and ar >= 5.0):
         return "THROWER"
 
     # 4. Supports
@@ -234,13 +237,13 @@ def detect_archetype():
         return "SUPPORT"
 
     # 5. Snipers & Marksmen (including Bonnie in Clyde cannon form)
-    if ar >= 520.0 or _brawler_name in ["piper", "belle", "bea", "brock", "mandy", "angelo", "byron", "colt", "rico", "bonnie", "nani", "rt"]:
+    if ar >= 8.7 or _brawler_name in ["piper", "belle", "bea", "brock", "mandy", "angelo", "byron", "colt", "rico", "bonnie", "nani", "rt"]:
         return "SNIPER"
 
     return "RANGED"
 
 archetype = detect_archetype()
-is_melee = (archetype in ["TANK", "ASSASSIN"] or PROJECTILE_SPEED <= 0.0 or attack_range <= 280.0)
+is_melee = (archetype in ["TANK", "ASSASSIN"] or PROJECTILE_SPEED <= 0.0 or attack_range <= 4.7)
 
 # ══════════════════════════════════════════════════════════════════════
 #  PREDICTIVE AIMING & ABILITIES
@@ -516,12 +519,19 @@ def calculate_projectile_evasion(current_pos, enemies, current_move):
     evade_vx, evade_vy = 0.0, 0.0
     threat_count = 0
     for eb in enemies:
-        ex = (eb[0] + eb[2]) * 0.5
-        ey = (eb[1] + eb[3]) * 0.5
+        # `current_pos` is in tiles; averaging the box corners left the enemy
+        # in pixels, so the distance was never inside the band and the dodge
+        # never fired. get_entity_pos returns the same space as the player.
+        try:
+            ep = get_entity_pos(eb)
+            ex, ey = ep[0], ep[1]
+        except:
+            ex = (eb[0] + eb[2]) * 0.5 / TILE_SIZE
+            ey = (eb[1] + eb[3]) * 0.5 / TILE_SIZE
         dx = px - ex
         dy = py - ey
         dist = math.hypot(dx, dy)
-        if 40.0 < dist < 420.0:
+        if 0.7 < dist < 7.0:
             threat_count += 1
             ux = dx / dist
             uy = dy / dist
@@ -578,7 +588,7 @@ try:
 except:
     pass
 
-if brawler_coords is not None and (spawnable_dist is None or brawler_dist <= spawnable_dist or spawnable_dist > 180.0):
+if brawler_coords is not None and (spawnable_dist is None or brawler_dist <= spawnable_dist or spawnable_dist > 3.0):
     enemy_coords = brawler_coords
     enemy_distance = brawler_dist
     target_is_spawnable = False
