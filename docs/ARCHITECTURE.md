@@ -26,7 +26,7 @@ screen ──► capture ──► detector ──► build_world ──► Play
 - `humanize.py` — reaction delay, tremor, curved swipes.
 - `vision.py` — detection dataclass, class-wise NMS, YOLO decoder, world
   assembly.
-- `input.py` — ADB device: joystick drag, taps, ability swipes.
+- `input.py` — ADB channel: one persistent shell, coalesced joystick, ordered taps and aims, latency stats.
 - `loop.py` — the wiring; everything injectable, so it runs against a screen, a
   video or a simulator.
 

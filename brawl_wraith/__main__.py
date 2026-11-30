@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+import time
 
 from .api import PlaystyleAPI
 from .geometry import Rect
@@ -57,15 +58,52 @@ def selftest(path: str, frames: int) -> int:
     return 0
 
 
+# The bench needs a device to measure against, but no emulator and no game:
+# this stand-in answers every command after a known cost.
+FAKE_SHELL = r'''
+import sys, time
+delay = float(sys.argv[1])
+for line in sys.stdin:
+    token = line.rsplit("echo", 1)[-1].strip()
+    time.sleep(delay)
+    print(token, flush=True)
+'''
+
+
+def input_bench(frames: int = 180, delay_ms: float = 12.0) -> int:
+    """Drive the channel at 60 fps and report the measured latency."""
+    from .input import AdbChannel
+
+    channel = AdbChannel([sys.executable, "-u", "-c", FAKE_SHELL,
+                          str(delay_ms / 1000.0)]).start()
+    started = time.monotonic()
+    for i in range(frames):
+        channel.move("input swipe 250 600 %d 600 45" % (250 + i % 60))
+        time.sleep(1.0 / 60.0)
+        if i % 30 == 29:
+            channel.run("input tap 1000 300")
+    offered = time.monotonic() - started
+    channel.drain(10.0)
+    print("frames offered: %d in %.2f s (%.0f fps)" % (frames, offered, frames / offered))
+    print("stand-in device: %.1f ms per command, no emulator and no game" % delay_ms)
+    print(channel.stats.report())
+    channel.close()
+    return 0
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="brawl_wraith")
     parser.add_argument("--selftest", action="store_true", help="run the headless engine check")
     parser.add_argument("--ui", action="store_true", help="open the desktop app")
+    parser.add_argument("--input-bench", action="store_true",
+                        help="measure the input channel against a stand-in device")
     parser.add_argument("--playstyle", default=DEFAULT_PLAYSTYLE)
     parser.add_argument("--frames", type=int, default=300)
     args = parser.parse_args(argv)
     if args.selftest:
         return selftest(args.playstyle, args.frames)
+    if args.input_bench:
+        return input_bench()
     if args.ui:
         from .ui import run_ui
         return run_ui()
