@@ -1,4 +1,5 @@
 import os
+import time
 import unittest
 
 from brawl_wraith.bench import run_match
@@ -68,6 +69,15 @@ class OutcomeTest(unittest.TestCase):
         self.assertEqual(result.mode, "brawl_ball")
         self.assertEqual(result.seed, 3)
         self.assertGreater(result.seconds, 0.0)
+
+    def test_the_same_seed_plays_the_same_match(self):
+        # The queue must run on game time: a slow CPU may not change the run.
+        first = run_match("brawl_ball", UNIVERSAL, seed=7, max_seconds=3.0)
+        time.sleep(0.2)
+        second = run_match("brawl_ball", UNIVERSAL, seed=7, max_seconds=3.0)
+        self.assertEqual(
+            (first.goals, first.seconds, first.deaths, round(first.damage, 6)),
+            (second.goals, second.seconds, second.deaths, round(second.damage, 6)))
 
 
 if __name__ == "__main__":

@@ -2,7 +2,9 @@
 
 It drives the real pipeline (sim HUD -> HudReader -> Bot -> playstyle) and
 stops when the simulation says the match is over. No emulator, no model and
-no ADB: every run costs about a minute of CPU for three minutes of game.
+no ADB: a run costs about 10-30 s of CPU for up to three and a half minutes
+of game. The bot's clock is the simulated one, so a seed plays the same on a
+fast machine and on a slow one.
 
 The numbers are a regression signal, not a promise: the sim's combat is a
 proximity model, so a change that helps here still has to survive the real
@@ -64,13 +66,16 @@ def run_match(mode_id: str, playstyle_path: str, seed: int = 0,
     song = load(playstyle_path)
     sim = SimDetector(mode_id)
     _vary(sim, seed)
+    frames = 0
+    # The bot's action queue must run on game time, not wall time: otherwise
+    # a slower CPU fires fewer attacks and the same seed plays differently.
     bot = Bot(song, SimHud(sim), sim, device=None,
               brawlers_info={brawler: dict(BULL)}, humanize=False, mode=mode_id,
+              clock=lambda: frames / 60.0,
               stage=StageManager(lobby_after=30), hud_reader=HudReader(),
               arena=dict(ARENA))
     last_actions = last_supers = 0
     limit = sim.duration if max_seconds is None else max_seconds
-    frames = 0
     while not sim.finished and sim.t < limit:
         movement = bot.step(now=frames / 60.0)
         attacked = bot.stats.actions > last_actions
@@ -103,10 +108,10 @@ def run_bench(playstyle_path: str, modes=BENCH_MODES, matches: int = 5,
               (", ".join(unknown), ", ".join(BENCH_MODES)))
         return 2
     print("playstyle: %s" % load(playstyle_path).name)
-    print("done = objective completed before the bell; timeouts still count")
-    print("%-10s %4s %5s %5s %7s %7s %7s %7s %5s" %
+    print("done = objective completed before the bell; obj = progress at the end")
+    print("%-10s %4s %5s %5s %7s %7s %7s %7s %6s %5s %5s" %
           ("mode", "runs", "done", "done%", "min s", "med s", "max s",
-           "deaths", "obj"))
+           "deaths", "dmg", "kills", "obj"))
     for mode_id in modes:
         runs = [run_match(mode_id, playstyle_path, seed=seed + i)
                 for i in range(max(1, matches))]
@@ -117,8 +122,10 @@ def run_bench(playstyle_path: str, modes=BENCH_MODES, matches: int = 5,
                 times[0], statistics.median(times), times[-1])
         else:
             time_cols = "      -       -       -"
-        print("%-10s %4d %5d %4.0f%% %s %7.1f %5.0f%%" %
+        print("%-10s %4d %5d %4.0f%% %s %7.1f %6.2f %5.1f %5.0f%%" %
               (mode_id, len(runs), len(done), 100.0 * len(done) / len(runs),
                time_cols, statistics.mean(r.deaths for r in runs),
+               statistics.mean(r.damage for r in runs),
+               statistics.mean(r.kills for r in runs),
                100.0 * statistics.mean(_progress(r) for r in runs)))
     return 0

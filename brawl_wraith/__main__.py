@@ -102,17 +102,18 @@ def main(argv=None) -> int:
                         help="run seeded matches and report per mode")
     parser.add_argument("--matches", type=int, default=5)
     parser.add_argument("--mode", default="all")
-    parser.add_argument("--playstyle", default=DEFAULT_PLAYSTYLE)
+    parser.add_argument("--seed", type=int, default=1)
+    parser.add_argument("--playstyle", default=None)
     parser.add_argument("--frames", type=int, default=300)
     args = parser.parse_args(argv)
     if args.selftest:
-        return selftest(args.playstyle, args.frames)
+        return selftest(args.playstyle or DEFAULT_PLAYSTYLE, args.frames)
     if args.bench:
         from .bench import BENCH_MODES, run_bench
         modes = BENCH_MODES if args.mode == "all" else tuple(
             m.strip() for m in args.mode.split(",") if m.strip())
-        path = args.playstyle if args.playstyle != DEFAULT_PLAYSTYLE else BENCH_PLAYSTYLE
-        return run_bench(path, modes, args.matches)
+        return run_bench(args.playstyle or BENCH_PLAYSTYLE, modes, args.matches,
+                         seed=args.seed)
     if args.input_bench:
         return input_bench()
     if args.ui:
