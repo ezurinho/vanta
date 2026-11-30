@@ -75,7 +75,8 @@ def run_match(mode_id: str, playstyle_path: str, seed: int = 0,
         last_actions = bot.stats.actions
         super_used = bot.stats.supers > last_supers
         last_supers = bot.stats.supers
-        sim.advance(movement, attacked, super_used)
+        sim.advance(movement, attacked, super_used,
+                    bot.last_aim if attacked else None)
         frames += 1
     return MatchResult(mode_id, seed, sim.won, min(sim.t, sim.duration),
                        sim.goals, sim.collected, sim.safe_hp,

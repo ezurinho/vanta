@@ -20,10 +20,15 @@ from .world import World
 MAX_JOY = 75.0
 # The pixel size of one tile in the config files, not in the captured frame.
 CONFIG_TILE = 60.0
-PLAYER_SPEED = 800.0      # px/s, reference height
-ENEMY_SPEED = 800.0
-PROJECTILE_SPEED = 2853.0
-SUPER_PROJECTILE_SPEED = 2853.0
+# Reference height (720p): one tile is 36 px. A normal brawler moves 2.4
+# tiles/s, and a projectile's `speed` stat is stat / 300 tiles/s. The old
+# values (800 / 2853 px/s) made every lead a few pixels: the shot arrived
+# where the enemy had already left.
+REFERENCE_TILE = 36.0
+PLAYER_SPEED = 2.4 * REFERENCE_TILE
+ENEMY_SPEED = 2.4 * REFERENCE_TILE
+PROJECTILE_SPEED = 13.3 * REFERENCE_TILE      # a 4000-stat shot
+SUPER_PROJECTILE_SPEED = 13.3 * REFERENCE_TILE
 
 
 def entity_pos(entity) -> tuple[float, float]:
@@ -93,6 +98,20 @@ class PlaystyleAPI:
     # ---------- helpers ----------
     def _name(self) -> str:
         return str(self.actions.get("brawler") or "").lower()
+
+    def _projectile(self, brawler: str, kind: str = "attack") -> float:
+        """Projectile speed in px/s at the reference height.
+
+        brawlers_info may carry `attack_projectile_speed` in the same pixels
+        as `attack_range`; without it, a 4000-stat shot (13.3 tiles/s) is the
+        default. A per-brawler value is what makes the lead correct instead
+        of merely present.
+        """
+        info = self.info.get(str(brawler).lower()) or {}
+        value = info.get("%s_projectile_speed" % kind)
+        if value is None:
+            return PROJECTILE_SPEED if kind == "attack" else SUPER_PROJECTILE_SPEED
+        return float(value)
 
     def _range(self, brawler: str) -> list[float]:
         """[safe, attack, super] in TILES.
@@ -259,11 +278,22 @@ class PlaystyleAPI:
             dt = max(1e-3, t1 - t0)
             return ((p1[0] - p0[0]) / dt, (p1[1] - p0[1]) / dt)
 
-        def predict_launch(origin, target, velocity, pspeed, espeed):
-            return origin, _intercept(origin, target, velocity, pspeed)
+        proj_attack = self._projectile(name, "attack")
+        proj_super = self._projectile(name, "super")
+
+        def predict_launch(origin, target, velocity, projectile_speed=None,
+                           enemy_speed=None):
+            """Where a shot launched now and aimed by travel time lands.
+
+            `enemy_speed` is redundant: the target velocity is measured, not
+            assumed. It stays in the signature because the paid client's
+            playstyles pass it.
+            """
+            speed = float(projectile_speed or proj_attack)
+            return origin, _intercept(origin, target, velocity, speed)
 
         def intercept(origin, target, velocity, proj_speed=None, enemy_speed=None):
-            speed = proj_speed or PROJECTILE_SPEED
+            speed = float(proj_speed or proj_attack)
             return _intercept(origin, target, velocity, speed)
 
         def hittable(player_pos, enemy_pos, walls, skill="attack"):
@@ -321,8 +351,8 @@ class PlaystyleAPI:
             "MAX_JOY": MAX_JOY,
             "PLAYER_SPEED": PLAYER_SPEED,
             "ENEMY_SPEED": ENEMY_SPEED,
-            "ATTACK_PROJ_SPEED": PROJECTILE_SPEED,
-            "SUPER_PROJ_SPEED": SUPER_PROJECTILE_SPEED,
+            "ATTACK_PROJ_SPEED": proj_attack,
+            "SUPER_PROJ_SPEED": proj_super,
             "width": w.width,
             "height": w.height,
             "width_ratio": w.width / 1280.0,

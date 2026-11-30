@@ -32,6 +32,9 @@ ZONE_RECT = Rect(540, 260, 740, 460)
 # own numbers (safe: 40,000 at power 1, +4,000 per average level).
 MODE_SECONDS = {"brawl_ball": 150.0, "gem_grab": 210.0, "heist": 150.0, "hot_zone": 180.0}
 HEIST_SAFE_HP = 40_000.0
+# A shot is a ray: an enemy inside this cone of the aim direction is hit.
+# 20 degrees leaves room for the lead the brain adds ahead of a moving body.
+AIM_CONE = 20.0
 HEIST_HIT = 1_320.0        # three of Bull's five 440 shells
 HEIST_SUPER = 1_000.0
 GEM_TARGET = 10
@@ -86,7 +89,8 @@ class SimDetector:
         self.gem_countdown = None
 
     # ---------- simulation ----------
-    def advance(self, movement, attacked: bool = False, super_used: bool = False) -> None:
+    def advance(self, movement, attacked: bool = False, super_used: bool = False,
+                aim=None) -> None:
         mx, my = movement
         mag = math.hypot(mx, my)
         if self.hp > 0.0 and mag > 1e-6:
@@ -141,19 +145,38 @@ class SimDetector:
             self.enemies[i][1] = _clamp(base[1] + math.sin(self.t * 0.9 + i) * 46.0, 120, self.height - 80)
 
         if attacked:
-            # The hit lands on the nearest living enemy in range: the sim has
-            # no aim point, and a real shot at a target does not hit the one
-            # behind it. Three hits kill; a dead enemy respawns three seconds
-            # later, which is what makes its health bar worth reading.
+            # A shot lands on the enemy nearest the aim point; with no aim
+            # point the sim falls back to the nearest enemy, which is what
+            # auto-aim does. Either way a wall stops a bullet. Three hits
+            # kill; a dead enemy respawns three seconds later, which is what
+            # makes its health bar worth reading.
             live = [(i, e) for i, e in enumerate(self.enemies) if self.enemy_dead[i] <= 0.0]
             if live:
-                i, e = min(live, key=lambda pair: math.hypot(self.player[0] - pair[1][0],
-                                                             self.player[1] - pair[1][1]))
-                # A kick is an attack too, and a wall stops a bullet: without
-                # both guards the sim handed out kills through cover.
-                if (not self.carrying
-                        and math.hypot(self.player[0] - e[0], self.player[1] - e[1]) <= 300.0
-                        and line_of_sight(self.player, e, WALLS, 2.0)):
+                hit = None
+                if aim is None:
+                    hit = min(live, key=lambda pair: math.hypot(
+                        self.player[0] - pair[1][0], self.player[1] - pair[1][1]))
+                else:
+                    ax, ay = aim[0] - self.player[0], aim[1] - self.player[1]
+                    amag = math.hypot(ax, ay)
+                    best = math.radians(AIM_CONE)
+                    if amag > 1e-6:
+                        for pair in live:
+                            dx, dy = pair[1][0] - self.player[0], pair[1][1] - self.player[1]
+                            gap = math.hypot(dx, dy)
+                            if gap < 1e-6:
+                                hit, best = pair, 0.0
+                                break
+                            cos = max(-1.0, min(1.0, (ax * dx + ay * dy) / (amag * gap)))
+                            angle = math.acos(cos)
+                            if angle <= best:
+                                hit, best = pair, angle
+                if (hit is not None
+                        and not self.carrying
+                        and math.hypot(self.player[0] - hit[1][0],
+                                       self.player[1] - hit[1][1]) <= 300.0
+                        and line_of_sight(self.player, hit[1], WALLS, 2.0)):
+                    i, e = hit
                     self.enemy_hp[i] = max(0.0, self.enemy_hp[i] - 0.34)
                     if self.enemy_hp[i] <= 0.0:
                         self.enemy_dead[i] = 3.0

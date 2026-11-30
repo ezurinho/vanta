@@ -40,8 +40,9 @@ screen ──► capture ──► detector ──► build_world ──► Play
   and the selftest exercise the real reader and brain without a device.
 - `bench.py` — seeded runs per mode on simulated time; a seed plays the same
   on any machine.
-- `ui.py` — the tkinter app: pitch canvas, runner thread and the headless
-  selftest, which is the only part of the UI that runs without a window.
+- `ui.py` — the tkinter app: pitch canvas, runner thread and a selftest that
+  builds the widgets in a withdrawn window, plays one session and checks the
+  canvas items.
 - `session.py` — one builder wiring playstyle, HUD reader, stage and bot for
   both the app and the bench.
 - `loop.py` — the wiring; everything injectable, so it runs against a screen, a

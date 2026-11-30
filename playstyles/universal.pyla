@@ -150,13 +150,19 @@ def _late():
     return TIME_LEFT is not None and TIME_LEFT <= 30.0
 
 
-def _intercept(point, enemy_pos):
+def _intercept(enemy_pos):
+    """Where to shoot so the projectile and the enemy arrive together.
+
+    One calculation, with the brawler's own projectile speed: the old pair
+    of calls used the movement speed as if it were the projectile's, then
+    recomputed with a default, so the two steps disagreed and neither was
+    physical.
+    """
     if not AIMBOT:
         return None
     try:
         vel = compute_enemy_movement(enemy_pos, _me())
-        _from, future = predict_attack_launch(_me(), enemy_pos, vel, PLAYER_SPEED, ENEMY_SPEED)
-        aim = calculate_intercept_point(_from, future, vel)
+        aim = calculate_intercept_point(_me(), enemy_pos, vel, ATTACK_PROJ_SPEED)
         return constrain_enemy_prediction(aim)
     except:
         return None
@@ -174,7 +180,7 @@ def _shoot(enemy_pos):
     if enemy_pos is None or _reloading():
         return False
     me = _me()
-    aim = _intercept(enemy_pos, enemy_pos)
+    aim = _intercept(enemy_pos)
     target = aim if aim is not None else enemy_pos
     # The lead point can be around a corner the enemy is leaving: check the
     # shot we are actually taking, then the body, and only then give up.

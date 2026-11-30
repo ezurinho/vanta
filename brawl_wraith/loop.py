@@ -85,6 +85,9 @@ class Bot:
                                 options=self.options, mode=mode)
         self.stats = LoopStats()
         self.last_movement = (0.0, 0.0)
+        # The point the last attack was aimed at, so a simulator can tell a
+        # shot at the focused enemy from one at whoever happens to be closest.
+        self.last_aim: tuple[float, float] | None = None
         self.logger = logger
         self.stage = stage
         self.hud = hud_reader
@@ -151,6 +154,8 @@ class Bot:
                 self.stats.actions += 1
                 if action.kind == "super":
                     self.stats.supers += 1
+                elif action.kind == "attack":
+                    self.last_aim = self._attack_point(action)
 
         if self.logger is not None:
             current = getattr(self.stage, "stage", None)
@@ -205,6 +210,18 @@ class Bot:
             self.device.ability(self.buttons[action.kind])
         elif action.kind == "hypercharge":
             self.device.tap(*self.buttons["hypercharge"])
+
+    def _attack_point(self, action) -> tuple[float, float] | None:
+        """Where an attack action points, in world pixels."""
+        dx, dy = action.payload.get("x"), action.payload.get("y")
+        if dx is None or dy is None:
+            return None
+        if action.payload.get("relative"):
+            me = self.api.world.player_pos
+            if me is None:
+                return None
+            return (me[0] + dx, me[1] + dy)
+        return (dx, dy)
 
     def _aimed_tap(self, action, button) -> None:
         """Tap the button, or drag it towards the direction the brain chose.

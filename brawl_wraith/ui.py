@@ -209,16 +209,27 @@ BAR_MIN_W = 20.0
 BAR_MIN_H = 3.5
 
 
-def mark(raw) -> tuple:
-    """(x, y, health) from a snapshot mark; a missing health is None."""
-    hp = raw[2] if len(raw) > 2 else None
-    return (float(raw[0]), float(raw[1]), hp)
+def mark(raw):
+    """(x, y, health) from a snapshot mark; anything unusable is None."""
+    try:
+        hp = raw[2] if len(raw) > 2 else None
+        return (float(raw[0]), float(raw[1]), hp)
+    except (TypeError, IndexError, KeyError, ValueError):
+        return None
 
 
 def normalise_snap(snap) -> dict:
-    """A snapshot the canvas can draw: every enemy mark is a 3-tuple."""
-    out = dict(snap or {})
-    out["enemies"] = [mark(m) for m in out.get("enemies") or []]
+    """A snapshot the canvas can draw: every enemy mark is a 3-tuple.
+
+    Marks already in that shape are passed through, so the 60 Hz redraw does
+    not rebuild the list for nothing.
+    """
+    out = snap or {}
+    marks = out.get("enemies") or []
+    if all(isinstance(m, tuple) and len(m) == 3 for m in marks):
+        return out
+    out = dict(out)
+    out["enemies"] = [m for m in (mark(raw) for raw in marks) if m is not None]
     return out
 
 
@@ -231,8 +242,8 @@ def ease_enemies(old, new, k: float = 0.34, radius: float = 120.0) -> list:
     must not snap every survivor to its target, which is what the old
     all-or-nothing pairing did.
     """
-    old = [mark(m) for m in old or []]
-    new = [mark(m) for m in new or []]
+    old = [m for m in (mark(raw) for raw in old or []) if m is not None]
+    new = [m for m in (mark(raw) for raw in new or []) if m is not None]
     if not old:
         return list(new)
     limit = radius * radius
@@ -501,7 +512,8 @@ class Runner(threading.Thread):
             last_actions = bot.stats.actions
             super_used = bot.stats.supers > last_supers
             last_supers = bot.stats.supers
-            detector.advance(movement, attacked, super_used)
+            detector.advance(movement, attacked, super_used,
+                             bot.last_aim if attacked else None)
             frame += 1
             if log is not None and frame % 3 == 0:
                 log.frame(bot.api.world, movement, bot.mode)
@@ -919,14 +931,17 @@ class App(tk.Tk):
     # ---------- animation ----------
     def _tick(self):
         # Frozen when no session runs: the last drawn frame stays on screen.
-        if self.runner and self.snaps:
-            self._ease_view(self.snaps[-1])
-            alpha = max(0.0, 1.0 - (time.perf_counter() - self.goal_at) / 1.4)
-            self.pitch.set_view(self.view, list(self.trail), alpha)
-            self.draws += 1
-            self._ease_stats()
-            self._pulse()
-        self.after(16, self._tick)
+        # One bad frame must not stop the animation for the rest of the run.
+        try:
+            if self.runner and self.snaps:
+                self._ease_view(self.snaps[-1])
+                alpha = max(0.0, 1.0 - (time.perf_counter() - self.goal_at) / 1.4)
+                self.pitch.set_view(self.view, list(self.trail), alpha)
+                self.draws += 1
+                self._ease_stats()
+                self._pulse()
+        finally:
+            self.after(16, self._tick)
 
     def _ease_view(self, snap):
         keys = ("player", "enemies", "ball", "gems", "safes", "zone")
