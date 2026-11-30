@@ -1,4 +1,4 @@
-{"name": "WRAITH UNIVERSAL v0.3", "description": "One brain, every mode: reads the mode layer (objective, weights) and plays Gem Grab, Heist, Hot Zone, Bounty, Knockout, Showdown, Brawl Ball and anything else the engine describes. Falls back to Brawl Ball on engines without the mode layer (Pyla). Uses player_hp, ammo, super_charge and time_left when the engine exposes them: disengages on low health, does not shoot an empty magazine, backs off to reload, and plays safer when the clock runs out.", "brawlers": ["all"], "gamemodes": ["all"], "author": "ezur", "date": "2026-11-30", "options": [{"key": "aggression", "type": "number", "label": "Aggression", "default": 1.0, "min": 0.5, "max": 2.0, "step": 0.1}]}
+{"name": "WRAITH UNIVERSAL v0.4", "description": "One brain, every mode: reads the mode layer (objective, weights) and plays Gem Grab, Heist, Hot Zone, Bounty, Knockout, Showdown, Brawl Ball and anything else the engine describes. Falls back to Brawl Ball on engines without the mode layer (Pyla). Uses player_hp, ammo, super_charge and time_left when the engine exposes them: disengages on low health, does not shoot an empty magazine, backs off to reload, plays safer when the clock runs out, collects loose gems and breaks the enemy safe in Heist.", "brawlers": ["all"], "gamemodes": ["all"], "author": "ezur", "date": "2026-11-30", "options": [{"key": "aggression", "type": "number", "label": "Aggression", "default": 1.0, "min": 0.5, "max": 2.0, "step": 0.1}]}
 
 MAX_JOY = 75.0
 
@@ -121,20 +121,27 @@ def _intercept(point, enemy_pos):
         return None
 
 
+def _attack_point(point):
+    me = _me()
+    try:
+        attack(x=point[0] - me[0], y=point[1] - me[1], relative=True)
+    except:
+        attack()
+
+
 def _shoot(enemy_pos):
     if enemy_pos is None or _reloading():
         return False
     me = _me()
-    if not is_enemy_hittable(me, enemy_pos, walls, "attack"):
-        return False
     aim = _intercept(enemy_pos, enemy_pos)
-    try:
-        if aim is not None:
-            attack(x=aim[0] - me[0], y=aim[1] - me[1], relative=True)
-        else:
-            attack()
-    except:
-        attack()
+    target = aim if aim is not None else enemy_pos
+    # The lead point can be around a corner the enemy is leaving: check the
+    # shot we are actually taking, then the body, and only then give up.
+    if not is_enemy_hittable(me, target, walls, "attack"):
+        if not is_enemy_hittable(me, enemy_pos, walls, "attack"):
+            return False
+        target = enemy_pos
+    _attack_point(target)
     return True
 
 
@@ -230,6 +237,13 @@ if OBJECTIVE == "gems" and not retreating:
         gem = None
     if gem is not None and _dist(me, gem) <= 8.0 * TILE_SIZE:
         movement = _walk(gem)
+
+# 3c. Heist: the safe is the target, an enemy is only something in the way.
+#     Walking to the box and never shooting it loses every Heist on time.
+if OBJECTIVE == "safe" and not retreating and not _reloading() and OBJ_PT is not None:
+    if _dist(me, OBJ_PT) <= engage_px * 1.25:
+        if is_enemy_hittable(me, OBJ_PT, walls, "attack"):
+            _attack_point(OBJ_PT)
 
 # 4. Ability: super only when the fight is real and it is ready.
 super_charged = is_super_ready or (SUPER is not None and SUPER >= 0.95)

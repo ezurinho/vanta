@@ -152,23 +152,42 @@ class PlaystyleAPI:
             return [(x * w.tile_px + w.tile_px * 0.5, y * w.tile_px + w.tile_px * 0.5)
                     for x, y in path]
 
+        def slide(move):
+            """Rotate a move until it is not pointed into a wall.
+
+            A waypoint can be visible while the straight line to it clips a
+            corner; without this the bot grinds against the wall for seconds,
+            which is exactly when a match is lost.
+            """
+            if w.player is None or not w.walls or not move:
+                return move
+            x, y = move
+            if math.hypot(x, y) < 1e-6:
+                return move
+            for angle in (0.0, 0.45, -0.45, 0.9, -0.9, 1.57, -1.57, 2.2, -2.2):
+                ca, sa = math.cos(angle), math.sin(angle)
+                candidate = (x * ca - y * sa, x * sa + y * ca)
+                if not _blocked_nav(w, w.player, candidate, w.walls, w.tile_px * 0.9):
+                    return candidate
+            return move
+
         def move_towards(target):
             """Walk around walls instead of into them: aim at the furthest
             waypoint that is still in a straight line."""
             if target is None or w.player_pos is None:
                 return (0.0, 0.0)
             if line_of_sight(w.player_pos, target, w.walls, w.body_radius * 0.5):
-                return joystick_to(target)
+                return slide(joystick_to(target))
             path = find_path(target)
             if not path:
-                return joystick_to(target)
+                return slide(joystick_to(target))
             aim = path[-1]
             for point in path[1:]:
                 if line_of_sight(w.player_pos, point, w.walls, w.body_radius * 0.5):
                     aim = point
                 else:
                     break
-            return joystick_to(aim)
+            return slide(joystick_to(aim))
 
         def ball_point():
             return w.ball

@@ -1,0 +1,53 @@
+import unittest
+
+from brawl_wraith.api import PlaystyleAPI
+from brawl_wraith.geometry import Rect
+from brawl_wraith.world import World
+
+BULL = {"safe_range": 210, "attack_range": 341, "super_range": 704}
+
+
+def api_for(world):
+    actions = {"brawler": "bull", "attack": lambda *a, **k: None,
+               "super": lambda *a, **k: None, "gadget": lambda *a, **k: None,
+               "hypercharge": lambda *a, **k: None,
+               "gadget_ready": False, "super_ready": False, "hypercharge_ready": False}
+    return PlaystyleAPI(world, {"bull": dict(BULL)}, actions, mode="gem_grab")
+
+
+class SlideTest(unittest.TestCase):
+    def test_move_towards_does_not_walk_into_a_wall(self):
+        w = World(width=1280, height=720)
+        w.player = Rect(600, 300, 680, 380)      # centre (640, 340)
+        w.walls = [Rect(560, 200, 720, 260)]     # a wall directly above
+        g = api_for(w).globals()
+
+        move = g["move_towards"]((640, 120))
+        self.assertNotEqual((round(move[0], 3), round(move[1], 3)), (0.0, -75.0),
+                            "straight up is the wall")
+        self.assertFalse(g["is_path_blocked"](g["player_data"], move, g["walls"], 40),
+                         "the chosen direction has to be free")
+
+    def test_open_ground_keeps_the_straight_line(self):
+        w = World(width=1280, height=720)
+        w.player = Rect(600, 300, 680, 380)
+        g = api_for(w).globals()
+        move = g["move_towards"]((640, 100))
+        self.assertAlmostEqual(move[0], 0.0, places=6)
+        self.assertAlmostEqual(move[1], -75.0, places=0)
+
+
+class GemApiTest(unittest.TestCase):
+    def test_find_gem_returns_the_nearest_and_none_when_empty(self):
+        w = World(width=1280, height=720)
+        w.player = Rect(600, 600, 680, 680)
+        api = api_for(w)
+        self.assertIsNone(api.globals()["find_gem"]())
+
+        w.gems = [Rect(900, 300, 940, 340), Rect(700, 620, 740, 660)]
+        gem = api_for(w).globals()["find_gem"]()
+        self.assertEqual(gem, (720.0, 640.0))
+
+
+if __name__ == "__main__":
+    unittest.main()

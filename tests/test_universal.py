@@ -89,6 +89,21 @@ class PerModeDecisionsTest(unittest.TestCase):
         self.assertLess(sum(m[1] for m in moves), 0.0)
         self.assertGreater(sum(m[0] for m in moves), 0.0, "safe is up and to the right")
 
+    def test_heist_attacks_the_safe(self):
+        # Standing next to the enemy safe with nothing in the way: shoot it.
+        w = world(safes=[Rect(100, 520, 200, 620), Rect(760, 180, 860, 280)])
+        w.player = Rect(700, 260, 780, 340)
+        song, rec, moves = play(w, "heist", 10)
+        self.assertEqual(song.exceptions, 0, song.last_error)
+        self.assertGreater(rec.attacks, 0, "walking to the box and never hitting it loses on time")
+
+    def test_does_not_shoot_through_a_wall(self):
+        w = world(enemies=[Rect(740, 560, 820, 640)],
+                  walls=[Rect(690, 500, 700, 700)])
+        song, rec, moves = play(w, "gem_grab", 5)
+        self.assertEqual(song.exceptions, 0, song.last_error)
+        self.assertEqual(rec.attacks, 0, "the wall is between them")
+
     def test_showdown_does_not_walk_into_the_enemy(self):
         w = world(enemies=[Rect(620, 420, 700, 500)])
         song, rec, moves = play(w, "showdown_solo", 30)
