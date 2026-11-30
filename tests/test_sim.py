@@ -54,9 +54,13 @@ class SimTest(unittest.TestCase):
 
     def test_an_attack_kills_the_nearest_enemy_and_it_respawns(self):
         sim = SimDetector("gem_grab")
-        sim.player = [sim.enemies[0][0] - 30.0, sim.enemies[0][1] + 80.0]
+        # Knife range: three shots travel 40 px and land before the walk
+        # takes the body out of the way.
+        sim.player = [sim.enemies[0][0] - 20.0, sim.enemies[0][1] + 35.0]
         for _ in range(3):
             sim.advance((0.0, 0.0), attacked=True)
+        for _ in range(30):
+            sim.advance((0.0, 0.0))
         self.assertEqual(sim.enemy_hp[0], 0.0)
         self.assertGreater(sim.enemy_dead[0], 0.0)
         self.assertEqual(classes(sim.detect()).count(ENEMY), 1,
@@ -73,6 +77,8 @@ class SimTest(unittest.TestCase):
         sim.player = [400.0, 380.0]          # the 430..474 wall is between them
         for _ in range(3):
             sim.advance((0.0, 0.0), attacked=True)
+        for _ in range(30):
+            sim.advance((0.0, 0.0))
         self.assertEqual(sim.enemy_hp[0], 1.0)
 
     def test_a_dead_enemy_stops_damaging_by_proximity(self):

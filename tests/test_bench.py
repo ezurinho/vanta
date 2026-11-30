@@ -2,7 +2,7 @@ import os
 import time
 import unittest
 
-from brawl_wraith.bench import run_match
+from brawl_wraith.bench import duel, run_match
 from brawl_wraith.sim import SimDetector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -69,6 +69,15 @@ class OutcomeTest(unittest.TestCase):
         self.assertEqual(result.mode, "brawl_ball")
         self.assertEqual(result.seed, 3)
         self.assertGreater(result.seconds, 0.0)
+
+    def test_the_lead_hits_more_than_aiming_at_the_body(self):
+        # 200 px of flight is 0.42 s, and the crossing enemy covers more than
+        # a body in that time: this is the measurement the sim exists for.
+        fired, lead_hits = duel(200.0, True, shots=20)
+        _fired, body_hits = duel(200.0, False, shots=20)
+        self.assertEqual(fired, 20)
+        self.assertGreater(lead_hits, body_hits)
+        self.assertGreater(lead_hits, 0)
 
     def test_the_same_seed_plays_the_same_match(self):
         # The queue must run on game time: a slow CPU may not change the run.

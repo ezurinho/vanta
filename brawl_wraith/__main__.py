@@ -100,10 +100,14 @@ def main(argv=None) -> int:
                         help="measure the input channel against a stand-in device")
     parser.add_argument("--bench", action="store_true",
                         help="run seeded matches and report per mode")
+    parser.add_argument("--bench-aim", action="store_true",
+                        help="score the lead against aiming at the body")
     parser.add_argument("--matches", type=int, default=5)
     parser.add_argument("--mode", default="all")
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--playstyle", default=None)
+    parser.add_argument("--no-lead", action="store_true",
+                        help="bench only: aim at the body, the baseline for the lead")
     parser.add_argument("--frames", type=int, default=300)
     args = parser.parse_args(argv)
     if args.selftest:
@@ -113,7 +117,10 @@ def main(argv=None) -> int:
         modes = BENCH_MODES if args.mode == "all" else tuple(
             m.strip() for m in args.mode.split(",") if m.strip())
         return run_bench(args.playstyle or BENCH_PLAYSTYLE, modes, args.matches,
-                         seed=args.seed)
+                         seed=args.seed, lead=not args.no_lead)
+    if args.bench_aim:
+        from .bench import run_aim_bench
+        return run_aim_bench()
     if args.input_bench:
         return input_bench()
     if args.ui:

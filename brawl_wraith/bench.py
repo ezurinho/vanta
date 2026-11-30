@@ -12,13 +12,15 @@ game.
 """
 from __future__ import annotations
 
+import math
 import random
 import statistics
 from dataclasses import dataclass
 
+from .api import _intercept
 from .sandbox import load
 from .session import build
-from .sim import HEIST_SAFE_HP, SimDetector
+from .sim import ENEMY_RATE, ENEMY_SWAY, HEIST_SAFE_HP, SimDetector
 
 BENCH_MODES = ("brawl_ball", "gem_grab", "heist", "hot_zone")
 
@@ -36,6 +38,8 @@ class MatchResult:
     kills: int
     deaths: int
     damage: float
+    shots: int = 0
+    hits: int = 0
 
 
 def _vary(sim: SimDetector, seed: int) -> None:
@@ -59,7 +63,8 @@ def _vary(sim: SimDetector, seed: int) -> None:
 
 
 def run_match(mode_id: str, playstyle_path: str, seed: int = 0,
-              brawler: str = "bull", max_seconds: float | None = None) -> MatchResult:
+              brawler: str = "bull", max_seconds: float | None = None,
+              lead: bool = True) -> MatchResult:
     sim = SimDetector(mode_id)
     _vary(sim, seed)
     frames = 0
@@ -75,11 +80,64 @@ def run_match(mode_id: str, playstyle_path: str, seed: int = 0,
         last_actions = bot.stats.actions
         super_used = bot.stats.supers > last_supers
         last_supers = bot.stats.supers
-        sim.advance(movement, attacked, super_used, bot.last_aim)
+        # `lead=False` throws the brain's aim point away and lets the sim aim
+        # at the body, the baseline the lead has to beat.
+        sim.advance(movement, attacked, super_used, bot.last_aim if lead else None)
         frames += 1
     return MatchResult(mode_id, seed, sim.won, min(sim.t, sim.duration),
                        sim.goals, sim.collected, sim.safe_hp,
-                       sim.zone_pct, sim.kills, sim.deaths, sim.damage_taken)
+                       sim.zone_pct, sim.kills, sim.deaths, sim.damage_taken,
+                       sim.shots_fired, sim.shots_hit)
+
+
+AIM_GAPS = (90.0, 130.0, 170.0)   # px: inside Bull's ~205 px reach
+
+
+def duel(gap: float, lead: bool, shots: int = 40) -> tuple[int, int]:
+    """Fire real projectiles at a crossing enemy `gap` px away.
+
+    The lead is the same calculation the playstyle gets through
+    `calculate_intercept_point`, with the target's measured velocity; the
+    body case aims where the enemy is at the trigger. The match bench rarely
+    sees an enemy in range, so this is where the aim is actually scored.
+    """
+    sim = SimDetector("gem_grab")
+    sim.player = [300.0, 600.0]
+    sim.enemy_base = [[300.0 + gap, 560.0]]
+    sim.enemies = [list(sim.enemy_base[0])]
+    sim.enemy_hp = [1.0]
+    sim.enemy_dead = [0.0]
+    fired = 0
+    hits = 0
+    for _ in range(shots):
+        sim.enemy_hp[0] = 1.0          # every shot faces a live enemy
+        sim.enemy_dead[0] = 0.0
+        target = tuple(sim.enemies[0])
+        vy = ENEMY_SWAY * ENEMY_RATE * math.cos(ENEMY_RATE * sim.t)
+        aim = (_intercept(tuple(sim.player), target, (0.0, vy), sim.shot_speed)
+               if lead else target)
+        before = sim.shots_hit
+        sim.advance((0.0, 0.0), attacked=True, aim=aim)
+        fired += 1
+        for _ in range(70):
+            sim.advance((0.0, 0.0))
+            sim.hp = 1.0                # aim is the question, not survival
+            if not sim.shots:
+                break
+        hits += sim.shots_hit - before
+    return fired, hits
+
+
+def run_aim_bench(shots: int = 40) -> int:
+    print("%d shots per row at an enemy crossing at ~%.0f px/s; no walls, no "
+          "playstyle" % (shots, ENEMY_SWAY * ENEMY_RATE))
+    print("%6s %6s %8s %8s" % ("px", "shots", "lead", "body"))
+    for gap in AIM_GAPS:
+        fired, lead_hits = duel(gap, True, shots)
+        _fired, body_hits = duel(gap, False, shots)
+        print("%6.0f %6d %7.0f%% %7.0f%%" % (
+            gap, fired, 100.0 * lead_hits / fired, 100.0 * body_hits / fired))
+    return 0
 
 
 def _progress(result: MatchResult) -> float:
@@ -94,7 +152,7 @@ def _progress(result: MatchResult) -> float:
 
 
 def run_bench(playstyle_path: str, modes=BENCH_MODES, matches: int = 5,
-              seed: int = 1) -> int:
+              seed: int = 1, lead: bool = True) -> int:
     unknown = [mode for mode in modes if mode not in BENCH_MODES]
     if unknown:
         print("unknown mode: %s (choose from %s)" %
@@ -104,11 +162,12 @@ def run_bench(playstyle_path: str, modes=BENCH_MODES, matches: int = 5,
     print("seeds %d-%d" % (seed, seed + max(1, matches) - 1))
     print("done = objective completed before the bell; obj = progress at the end")
     print("brawl_ball is a smoke test: the ball resets at the centre")
-    print("%-10s %4s %5s %5s %7s %7s %7s %7s %6s %5s %5s" %
+    print("aim: %s" % ("the brain's lead point" if lead else "the enemy body (no lead)"))
+    print("%-10s %4s %5s %5s %7s %7s %7s %7s %6s %5s %5s %5s" %
           ("mode", "runs", "done", "done%", "min s", "med s", "max s",
-           "deaths", "dmg", "kills", "obj"))
+           "deaths", "dmg", "kills", "hit%", "obj"))
     for mode_id in modes:
-        runs = [run_match(mode_id, playstyle_path, seed=seed + i)
+        runs = [run_match(mode_id, playstyle_path, seed=seed + i, lead=lead)
                 for i in range(max(1, matches))]
         done = [r for r in runs if r.won]
         if done:
@@ -117,10 +176,13 @@ def run_bench(playstyle_path: str, modes=BENCH_MODES, matches: int = 5,
                 times[0], statistics.median(times), times[-1])
         else:
             time_cols = "      -       -       -"
-        print("%-10s %4d %5d %4.0f%% %s %7.1f %6.2f %5.1f %5.0f%%" %
+        shots = sum(r.shots for r in runs)
+        hits = sum(r.hits for r in runs)
+        print("%-10s %4d %5d %4.0f%% %s %7.1f %6.2f %5.1f %5.0f%% %5.0f%%" %
               (mode_id, len(runs), len(done), 100.0 * len(done) / len(runs),
                time_cols, statistics.mean(r.deaths for r in runs),
                statistics.mean(r.damage for r in runs),
                statistics.mean(r.kills for r in runs),
+               100.0 * hits / shots if shots else 0.0,
                100.0 * statistics.mean(_progress(r) for r in runs)))
     return 0

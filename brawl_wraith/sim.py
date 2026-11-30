@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import math
 
+from .api import PROJECTILE_SPEED
 from .geometry import Rect, line_of_sight
 from .hud import DEFAULT_LAYOUT, _DIGITS
 from .modes import get
@@ -32,9 +33,18 @@ ZONE_RECT = Rect(540, 260, 740, 460)
 # own numbers (safe: 40,000 at power 1, +4,000 per average level).
 MODE_SECONDS = {"brawl_ball": 150.0, "gem_grab": 210.0, "heist": 150.0, "hot_zone": 180.0}
 HEIST_SAFE_HP = 40_000.0
-# A shot is a ray: an enemy inside this cone of the aim direction is hit.
-# 20 degrees leaves room for the lead the brain adds ahead of a moving body.
-AIM_CONE = 20.0
+# A shot is a body in flight, not a result decided at launch: it leaves the
+# brawler at the game's projectile speed and only damages what it actually
+# reaches. That is what lets the bench score the lead the brain adds, where
+# the old aim cone rewarded almost any aim.
+SHOT_SPEED = PROJECTILE_SPEED     # px/s at 720p, a 4000-stat shot
+SHOT_RANGE = 210.0                # px: Bull's 341 config px at 720p, plus a little
+SHOT_RADIUS = 26.0                # px: a brawler body plus the bullet
+SHOT_DAMAGE = 0.34                # three hits kill
+# Enemy patrol: a brawler walks ~86 px/s. 70 px of sway at 1.9 rad/s
+# averages that, so a shot that ignores the walk really does miss.
+ENEMY_SWAY = 70.0
+ENEMY_RATE = 1.9
 HEIST_HIT = 1_320.0        # three of Bull's five 440 shells
 HEIST_SUPER = 1_000.0
 GEM_TARGET = 10
@@ -55,6 +65,9 @@ class SimDetector:
         self.ball = [930.0, 540.0]
         self.carrying = False
         self.flight = None          # (x, y, vx, vy)
+        self.shots = []             # [x, y, vx, vy, range left, origin]
+        self.shots_fired = 0
+        self.shots_hit = 0
         self.goal_time = 0.0
         self.t = 0.0
         self.dt = 1.0 / 60.0
@@ -76,6 +89,7 @@ class SimDetector:
         self.super_charge = 0.0
         self.duration = MODE_SECONDS.get(self.mode.id, 180.0)
         self.clock = self.duration
+        self.shot_speed = SHOT_SPEED
         # Outcome, so a match can end and a bench can score it.
         self.won = False
         self.finished = False
@@ -142,45 +156,13 @@ class SimDetector:
                     self.enemy_hp[i] = 1.0
                 continue
             self.enemies[i][0] = base[0]
-            self.enemies[i][1] = _clamp(base[1] + math.sin(self.t * 0.9 + i) * 46.0, 120, self.height - 80)
+            self.enemies[i][1] = _clamp(
+                base[1] + math.sin(self.t * ENEMY_RATE + i) * ENEMY_SWAY,
+                120, self.height - 80)
 
-        if attacked:
-            # A shot lands on the enemy nearest the aim point; with no aim
-            # point the sim falls back to the nearest enemy, which is what
-            # auto-aim does. Either way a wall stops a bullet. Three hits
-            # kill; a dead enemy respawns three seconds later, which is what
-            # makes its health bar worth reading.
-            live = [(i, e) for i, e in enumerate(self.enemies) if self.enemy_dead[i] <= 0.0]
-            if live:
-                hit = None
-                if aim is None:
-                    hit = min(live, key=lambda pair: math.hypot(
-                        self.player[0] - pair[1][0], self.player[1] - pair[1][1]))
-                else:
-                    ax, ay = aim[0] - self.player[0], aim[1] - self.player[1]
-                    amag = math.hypot(ax, ay)
-                    best = math.radians(AIM_CONE)
-                    if amag > 1e-6:
-                        for pair in live:
-                            dx, dy = pair[1][0] - self.player[0], pair[1][1] - self.player[1]
-                            gap = math.hypot(dx, dy)
-                            if gap < 1e-6:
-                                hit, best = pair, 0.0
-                                break
-                            cos = max(-1.0, min(1.0, (ax * dx + ay * dy) / (amag * gap)))
-                            angle = math.acos(cos)
-                            if angle <= best:
-                                hit, best = pair, angle
-                if (hit is not None
-                        and not self.carrying
-                        and math.hypot(self.player[0] - hit[1][0],
-                                       self.player[1] - hit[1][1]) <= 300.0
-                        and line_of_sight(self.player, hit[1], WALLS, 2.0)):
-                    i, e = hit
-                    self.enemy_hp[i] = max(0.0, self.enemy_hp[i] - 0.34)
-                    if self.enemy_hp[i] <= 0.0:
-                        self.enemy_dead[i] = 3.0
-                        self.kills += 1
+        self._shots_step()
+        if attacked and not self.carrying:
+            self._launch(aim)
 
         if self.kind in ("ball", "score"):
             self._ball_step(attacked)
@@ -199,6 +181,59 @@ class SimDetector:
         if self.clock <= 0.0 and not self.finished:
             self.finished = True
             self.won = False
+
+    def _launch(self, aim) -> None:
+        """A bullet along the aim, or at the nearest body for auto-aim.
+
+        Nothing lands here: the shot only exists after it has travelled, so
+        an aim point that ignores the enemy's walk arrives where the enemy
+        no longer is.
+        """
+        if len(self.shots) >= 8:
+            return
+        sx, sy = self.player
+        if aim is None:
+            live = [e for i, e in enumerate(self.enemies) if self.enemy_dead[i] <= 0.0]
+            if not live:
+                return
+            target = min(live, key=lambda e: math.hypot(sx - e[0], sy - e[1]))
+            dx, dy = target[0] - sx, target[1] - sy
+        else:
+            dx, dy = aim[0] - sx, aim[1] - sy
+        gap = math.hypot(dx, dy)
+        if gap < 1e-6:
+            return
+        self.shots.append([sx, sy, dx / gap * self.shot_speed,
+                           dy / gap * self.shot_speed, SHOT_RANGE, (sx, sy)])
+        self.shots_fired += 1
+
+    def _shots_step(self) -> None:
+        """Fly the bullets: a body reached is a hit, a wall or the range is not."""
+        flying = []
+        for x, y, vx, vy, left, origin in self.shots:
+            step = math.hypot(vx, vy) * self.dt
+            left -= step
+            if left <= 0.0:
+                continue
+            nx, ny = x + vx * self.dt, y + vy * self.dt
+            if not line_of_sight(origin, (nx, ny), WALLS, 2.0):
+                continue                 # a wall ate the bullet
+            hit = None
+            for i, e in enumerate(self.enemies):
+                if self.enemy_dead[i] > 0.0:
+                    continue
+                if math.hypot(nx - e[0], ny - e[1]) <= SHOT_RADIUS:
+                    hit = i
+                    break
+            if hit is not None:
+                self.shots_hit += 1
+                self.enemy_hp[hit] = max(0.0, self.enemy_hp[hit] - SHOT_DAMAGE)
+                if self.enemy_hp[hit] <= 0.0:
+                    self.enemy_dead[hit] = 3.0
+                    self.kills += 1
+                continue
+            flying.append([nx, ny, vx, vy, left, origin])
+        self.shots = flying
 
     def _ball_step(self, attacked: bool) -> None:
         if self.flight:
