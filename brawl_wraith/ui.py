@@ -1,0 +1,685 @@
+"""Brawl Wraith desktop app.
+
+Hand-drawn dark UI: no widget theme, no stock dialogs, no rounded-card soup.
+Everything the window shows comes from the real engine loop, running against
+the synthetic match in `sim.py` until a model and a device are configured.
+"""
+from __future__ import annotations
+
+import ctypes
+import queue
+import threading
+import time
+import tkinter as tk
+
+from .loop import Bot
+from .modes import DEFAULT_MODE, MODES, get
+from .resources import playstyle_path
+from .sandbox import load
+from .input import SimSource
+from .sim import FIELD_H, FIELD_W, WALLS, SimDetector
+from .stage import StageManager
+
+BG = "#0B0C0E"
+RAIL = "#0E1013"
+SURFACE = "#131519"
+SURFACE2 = "#191C21"
+LINE = "#23272E"
+TEXT = "#E7E9EC"
+MUTED = "#7A818C"
+DIM = "#4A5058"
+ACCENT = "#E8B93B"
+ACCENT_DARK = "#3B3014"
+OK = "#5BD38A"
+BAD = "#E05B5B"
+
+UI = "Segoe UI"
+MONO = "Consolas"
+
+BULL = {"safe_range": 210, "attack_range": 341, "super_range": 704,
+        "super_type": "charge", "attack_projectile_radius": 0}
+
+
+# ---------------------------------------------------------------- helpers
+def mix(c1: str, c2: str, t: float) -> str:
+    a = tuple(int(c1[i:i + 2], 16) for i in (1, 3, 5))
+    b = tuple(int(c2[i:i + 2], 16) for i in (1, 3, 5))
+    return "#%02x%02x%02x" % tuple(int(a[i] + (b[i] - a[i]) * t) for i in range(3))
+
+
+def rounded(cv, x1, y1, x2, y2, r, **kw):
+    pts = (x1 + r, y1, x2 - r, y1, x2, y1, x2, y1 + r, x2, y2 - r, x2, y2,
+           x2 - r, y2, x1 + r, y2, x1, y2, x1, y2 - r, x1, y1 + r, x1, y1)
+    return cv.create_polygon(pts, smooth=True, **kw)
+
+
+def dpi_aware():
+    try:
+        ctypes.windll.shcore.SetProcessDpiAwareness(1)
+    except Exception:
+        pass
+
+
+def dark_title_bar(win):
+    try:
+        win.update_idletasks()
+        hwnd = ctypes.windll.user32.GetParent(win.winfo_id())
+        on = ctypes.byref(ctypes.c_int(1))
+        for attr in (20, 19):
+            ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, attr, on, 4)
+    except Exception:
+        pass
+
+
+def hline(parent, color=LINE, **pack):
+    f = tk.Frame(parent, bg=color, height=1)
+    f.pack(fill="x", **pack)
+    return f
+
+
+# ---------------------------------------------------------------- widgets
+class Button(tk.Canvas):
+    def __init__(self, master, text, command, variant="accent", width=168, height=42):
+        super().__init__(master, width=width, height=height, bg=BG,
+                         highlightthickness=0, bd=0, cursor="hand2")
+        self.text = text
+        self.command = command
+        self.variant = variant
+        self.w, self.h = width, height
+        self._hover = False
+        self.bind("<Enter>", self._enter)
+        self.bind("<Leave>", self._leave)
+        self.bind("<Button-1>", self._press)
+        self.bind("<ButtonRelease-1>", self._release)
+        self._draw()
+
+    def _colors(self):
+        if self.variant == "accent":
+            base = ACCENT if not self._hover else mix(ACCENT, "#FFFFFF", 0.16)
+            return base, "#141207"
+        base = SURFACE2 if not self._hover else mix(SURFACE2, "#FFFFFF", 0.06)
+        return base, TEXT
+
+    def _draw(self):
+        self.delete("all")
+        fill, ink = self._colors()
+        rounded(self, 1, 1, self.w - 1, self.h - 1, 8, fill=fill,
+                outline=LINE if self.variant != "accent" else fill)
+        self.create_text(self.w / 2, self.h / 2 + 1, text=self.text, fill=ink,
+                         font=(UI, 10, "bold"))
+
+    def _enter(self, _):
+        self._hover = True
+        self._draw()
+
+    def _leave(self, _):
+        self._hover = False
+        self._draw()
+
+    def _press(self, _):
+        self.move("all", 0, 1)
+
+    def _release(self, _):
+        self._draw()
+        if self.command:
+            self.command()
+
+    def set_text(self, text):
+        self.text = text
+        self._draw()
+
+
+class Stat(tk.Frame):
+    def __init__(self, master, label, value="0"):
+        super().__init__(master, bg=SURFACE, bd=0, relief="flat", highlightthickness=1,
+                         highlightbackground=LINE, highlightcolor=LINE)
+        self.value = tk.Label(self, text=value, bg=SURFACE, fg=TEXT,
+                              font=(MONO, 19, "bold"), anchor="w")
+        self.value.pack(fill="x", padx=14, pady=(11, 0))
+        self.caption = tk.Label(self, text=label.upper(), bg=SURFACE, fg=MUTED,
+                                font=(UI, 7), anchor="w")
+        self.caption.pack(fill="x", padx=15, pady=(2, 11))
+
+    def set(self, value):
+        text = str(value)
+        if text != self.value.cget("text"):
+            self.value.configure(text=text)
+
+
+class Sparkline(tk.Canvas):
+    def __init__(self, master, width=214, height=46):
+        super().__init__(master, width=width, height=height, bg=SURFACE,
+                         highlightthickness=0, bd=0)
+        self.w, self.h = width, height
+        self.data = []
+        self.bind("<Configure>", lambda e: self._draw())
+
+    def push(self, value):
+        self.data.append(float(value))
+        if len(self.data) > 60:
+            self.data.pop(0)
+        self._draw()
+
+    def _draw(self):
+        self.delete("all")
+        if len(self.data) < 2:
+            return
+        lo, hi = 0.0, max(90.0, max(self.data))
+        step = self.w / (len(self.data) - 1)
+        pts = []
+        for i, v in enumerate(self.data):
+            x = i * step
+            y = self.h - (v - lo) / (hi - lo) * (self.h - 6) - 3
+            pts.extend((x, y))
+        self.create_line(*pts, fill=ACCENT, width=1.5, smooth=False)
+
+
+class Pitch(tk.Canvas):
+    def __init__(self, master, width=520, height=300):
+        super().__init__(master, width=width, height=height, bg="#0F1114",
+                         highlightthickness=1, highlightbackground=LINE, bd=0)
+        self.w, self.h = width, height
+        self.snap = None
+        self.bind("<Configure>", self._on_resize)
+
+    def _on_resize(self, event):
+        self.w, self.h = event.width, event.height
+        self._draw()
+
+    def set_snapshot(self, snap):
+        self.snap = snap
+        self._draw()
+
+    def _scale(self):
+        s = min((self.w - 16) / FIELD_W, (self.h - 16) / FIELD_H)
+        ox = (self.w - FIELD_W * s) / 2
+        oy = (self.h - FIELD_H * s) / 2
+        return s, ox, oy
+
+    def _draw(self):
+        self.delete("all")
+        s, ox, oy = self._scale()
+        if s <= 0:
+            return
+
+        def pt(p):
+            return (ox + p[0] * s, oy + p[1] * s)
+
+        # half-line and centre circle: the map reads as a map
+        self.create_line(*pt((0, 360)), *pt((1280, 360)), fill="#1A1E23")
+        cx, cy = pt((640, 360))
+        r = 90 * s
+        self.create_oval(cx - r, cy - r, cx + r, cy + r, outline="#1A1E23")
+        self.create_rectangle(ox, oy, ox + 1280 * s, oy + 720 * s, outline="#1E2329")
+
+        for x1, y1, x2, y2 in WALLS:
+            a, b = pt((x1, y1)), pt((x2, y2))
+            self.create_rectangle(a[0], a[1], b[0], b[1], fill="#20252C", outline="")
+
+        snap = self.snap or {}
+        for zone in snap.get("safes", []):
+            a, b = pt((zone[0] - 20, zone[1] - 10)), pt((zone[0] + 20, zone[1] + 10))
+            self.create_rectangle(a[0], a[1], b[0], b[1], outline=MUTED, dash=(2, 2))
+        if snap.get("zone"):
+            zx, zy = pt((snap["zone"][0] - 100, snap["zone"][1] - 100))
+            zw = 200 * s
+            self.create_rectangle(zx, zy, zx + zw, zy + zw, outline="#2E3A2E", fill="#121A14")
+        for gx, gy in snap.get("gems", []):
+            x, y = pt((gx, gy))
+            self.create_polygon(x, y - 5, x + 5, y, x, y + 5, x - 5, y, fill="#8ED7FF", outline="")
+        if snap.get("ball"):
+            x, y = pt(snap["ball"])
+            self.create_oval(x - 4, y - 4, x + 4, y + 4, fill=TEXT, outline="")
+        for ex, ey in snap.get("enemies", []):
+            x, y = pt((ex, ey))
+            self.create_oval(x - 7, y - 7, x + 7, y + 7, fill=BAD, outline="")
+        if snap.get("player"):
+            x, y = pt(snap["player"])
+            mx, my = snap.get("move", (0.0, 0.0))
+            mag = (mx * mx + my * my) ** 0.5 or 1.0
+            self.create_line(x, y, x + mx / mag * 20, y + my / mag * 20,
+                             fill=ACCENT, width=1.5)
+            self.create_oval(x - 8, y - 8, x + 8, y + 8, fill=ACCENT, outline="")
+
+        if snap.get("goal"):
+            self.create_text(self.w / 2, 20, text="GOAL", fill=ACCENT,
+                             font=(MONO, 11, "bold"))
+
+
+class ModeList(tk.Frame):
+    ROW = 32
+
+    def __init__(self, master, on_select, current):
+        super().__init__(master, bg=RAIL)
+        self.on_select = on_select
+        self.rows = {}
+        self.canvas = tk.Canvas(self, bg=RAIL, highlightthickness=0, bd=0,
+                                yscrollcommand=self._on_scroll)
+        self.canvas.pack(side="left", fill="both", expand=True)
+        self.scroll = tk.Canvas(self, width=4, bg=RAIL, highlightthickness=0, bd=0)
+        self.scroll.pack(side="right", fill="y")
+        self.inner = tk.Frame(self.canvas, bg=RAIL)
+        self.win = self.canvas.create_window((0, 0), window=self.inner, anchor="nw")
+        self.inner.bind("<Configure>", lambda e: self.canvas.configure(
+            scrollregion=self.canvas.bbox("all")))
+        self.canvas.bind("<Configure>", lambda e: self.canvas.itemconfigure(self.win, width=e.width))
+        self.canvas.bind("<Enter>", lambda e: self.canvas.bind_all("<MouseWheel>", self._wheel))
+        self.canvas.bind("<Leave>", lambda e: self.canvas.unbind_all("<MouseWheel>"))
+
+        for i in range(2):
+            self.inner.grid_columnconfigure(i, weight=1, uniform="mode")
+        for i, mode in enumerate(MODES.values()):
+            self._add(mode, i)
+        self.select(current, notify=False)
+
+    def _on_scroll(self, first, last):
+        self.canvas.yview("moveto", first)
+        self.scroll.delete("all")
+        height = self.scroll.winfo_height()
+        f, l = float(first), float(last)
+        if l - f >= 0.999 or height < 10:
+            return
+        self.scroll.create_rectangle(1, f * height + 2, 3, l * height - 2,
+                                     fill=LINE, outline="")
+
+    def _add(self, mode, index):
+        r, c = divmod(index, 2)
+        row = tk.Frame(self.inner, bg=RAIL, height=self.ROW, cursor="hand2")
+        row.grid(row=r, column=c, sticky="ew", padx=(0, 2), pady=1)
+        row.grid_propagate(False)
+        bar = tk.Frame(row, bg=RAIL, width=2)
+        bar.pack(side="left", fill="y")
+        label = tk.Label(row, text=mode.name, bg=RAIL, fg=MUTED, anchor="w",
+                         font=(UI, 8), padx=7)
+        label.pack(side="left", fill="both", expand=True)
+        for widget in (row, label):
+            widget.bind("<Button-1>", lambda e, m=mode.id: self.select(m))
+            widget.bind("<Enter>", lambda e, m=mode.id: self._hover(m, True))
+            widget.bind("<Leave>", lambda e, m=mode.id: self._hover(m, False))
+        self.rows[mode.id] = (row, bar, label)
+
+    def _paint(self, mode_id, selected):
+        row, bar, label = self.rows[mode_id]
+        row.configure(bg=SURFACE2 if selected else RAIL)
+        label.configure(bg=SURFACE2 if selected else RAIL,
+                        fg=TEXT if selected else MUTED,
+                        font=(UI, 8, "bold" if selected else "normal"))
+        bar.configure(bg=ACCENT if selected else RAIL)
+
+    def _hover(self, mode_id, inside):
+        if mode_id == self.current:
+            return
+        row, bar, label = self.rows[mode_id]
+        label.configure(fg=TEXT if inside else MUTED)
+
+    def select(self, mode_id, notify=True):
+        self.current = mode_id
+        for key in self.rows:
+            self._paint(key, key == mode_id)
+        if notify:
+            self.on_select(mode_id)
+
+    def _wheel(self, event):
+        self.canvas.yview_scroll(-1 if event.delta > 0 else 1, "units")
+
+
+# ---------------------------------------------------------------- worker
+class Runner(threading.Thread):
+    def __init__(self, mode_id: str, out: queue.Queue, stop: threading.Event):
+        super().__init__(daemon=True)
+        self.mode_id = mode_id
+        self.out = out
+        self.stop = stop
+        self.start_time = time.perf_counter()
+
+    def run(self):
+        mode = get(self.mode_id)
+        try:
+            song = load(playstyle_path("universal.pyla"))
+        except Exception as exc:  # broken playstyle must not kill the app
+            self.out.put({"type": "log", "level": "err", "text": "playstyle: %s" % exc})
+            self.out.put({"type": "stopped"})
+            return
+
+        detector = SimDetector(self.mode_id)
+        bot = Bot(song, SimSource(), detector, device=None,
+                  brawlers_info={"bull": dict(BULL)}, humanize=False,
+                  mode=self.mode_id, stage=StageManager(lobby_after=30))
+        self.out.put({"type": "log", "level": "ok",
+                      "text": "session started · %s · %s" % (mode.name, song.name)})
+
+        frame = 0
+        last_actions = 0
+        last_report = time.perf_counter()
+        while not self.stop.is_set():
+            started = time.perf_counter()
+            movement = bot.step()
+            attacked = bot.stats.actions > last_actions
+            last_actions = bot.stats.actions
+            detector.advance(movement, attacked)
+            frame += 1
+
+            now = time.perf_counter()
+            if now - last_report >= 0.1:
+                elapsed = now - self.start_time
+                world = bot.api.world
+                self.out.put({
+                    "type": "frame",
+                    "fps": frame / max(1e-6, elapsed),
+                    "frames": bot.stats.frames,
+                    "actions": bot.stats.actions,
+                    "errors": bot.stats.exceptions,
+                    "uptime": elapsed,
+                    "stage": bot.stage.stage.value,
+                    "player": world.player_pos,
+                    "enemies": [e.center for e in world.enemies],
+                    "ball": world.ball,
+                    "gems": [g.center for g in world.gems],
+                    "safes": [s.center for s in world.safes],
+                    "zone": world.zones[0].center if world.zones else None,
+                    "move": movement,
+                    "goal": detector.goal_time > 0,
+                    "goals": detector.goals,
+                })
+                last_report = now
+                if bot.stats.exceptions:
+                    self.out.put({"type": "log", "level": "err",
+                                  "text": "playstyle error: %s" % bot.stats.last_error})
+
+            budget = 1 / 60.0 - (time.perf_counter() - started)
+            if budget > 0:
+                time.sleep(budget)
+
+        self.out.put({"type": "log", "level": "dim",
+                      "text": "session stopped · %d frames · %d actions"
+                              % (bot.stats.frames, bot.stats.actions)})
+        self.out.put({"type": "stopped"})
+
+
+# ---------------------------------------------------------------- app
+class App(tk.Tk):
+    def __init__(self, mode_id: str = DEFAULT_MODE):
+        super().__init__()
+        dpi_aware()
+        self.title("Brawl Wraith")
+        self.geometry("1120x700")
+        self.minsize(1000, 640)
+        self.configure(bg=BG)
+        dark_title_bar(self)
+
+        self.queue: queue.Queue = queue.Queue()
+        self.runner: Runner | None = None
+        self.mode_id = mode_id if mode_id in MODES else DEFAULT_MODE
+        self.spark = []
+
+        self._build()
+        self._apply_mode(self.mode_id, restart=False)
+        self.protocol("WM_DELETE_WINDOW", self._close)
+        self.bind("<space>", lambda e: self._toggle())
+        self.after(60, self._poll)
+
+    # ---------- layout ----------
+    def _build(self):
+        root = tk.Frame(self, bg=BG)
+        root.pack(fill="both", expand=True)
+        root.grid_columnconfigure(1, weight=1)
+        root.grid_rowconfigure(0, weight=1)
+
+        rail = tk.Frame(root, bg=RAIL, width=232)
+        rail.grid(row=0, column=0, sticky="ns")
+        rail.pack_propagate(False)
+        tk.Frame(root, bg=LINE, width=1).grid(row=0, column=0, sticky="nse")
+
+        # brand
+        brand = tk.Frame(rail, bg=RAIL)
+        brand.pack(fill="x", padx=18, pady=(18, 14))
+        mark = tk.Canvas(brand, width=26, height=26, bg=RAIL, highlightthickness=0)
+        mark.pack(side="left")
+        mark.create_polygon(4, 6, 9, 20, 13, 10, 17, 20, 22, 6, fill=ACCENT, outline="")
+        tk.Label(brand, text="WRAITH", bg=RAIL, fg=TEXT, font=(UI, 11, "bold")).pack(
+            side="left", padx=(9, 0))
+
+        tk.Label(rail, text="MODES", bg=RAIL, fg=DIM, font=(UI, 7, "bold")).pack(
+            anchor="w", padx=18, pady=(6, 6))
+        self.mode_list = ModeList(rail, self._apply_mode, self.mode_id)
+        self.mode_list.pack(fill="both", expand=True, padx=(8, 4))
+
+        bottom = tk.Frame(rail, bg=RAIL)
+        bottom.pack(fill="x", side="bottom", padx=18, pady=14)
+        hline(bottom, pady=(0, 10))
+        tk.Label(bottom, text="v0.2  ·  simulator", bg=RAIL, fg=DIM,
+                 font=(MONO, 8)).pack(anchor="w")
+
+        main = tk.Frame(root, bg=BG)
+        main.grid(row=0, column=1, sticky="nsew")
+        main.grid_columnconfigure(0, weight=1)
+        main.grid_rowconfigure(2, weight=1)
+
+        # header
+        header = tk.Frame(main, bg=BG)
+        header.grid(row=0, column=0, sticky="ew", padx=26, pady=(22, 0))
+        left = tk.Frame(header, bg=BG)
+        left.pack(side="left", fill="x", expand=True)
+        self.title_lbl = tk.Label(left, text="Brawl Ball", bg=BG, fg=TEXT,
+                                  font=(UI, 21, "bold"), anchor="w")
+        self.title_lbl.pack(anchor="w")
+        self.sub_lbl = tk.Label(left, text="", bg=BG, fg=MUTED, font=(UI, 9),
+                                anchor="w", justify="left")
+        self.sub_lbl.pack(anchor="w", pady=(3, 0))
+
+        self.badge = tk.Canvas(header, width=118, height=26, bg=BG, highlightthickness=0)
+        self.badge.pack(side="right", anchor="n", pady=(6, 0))
+        rounded(self.badge, 1, 1, 117, 25, 12, fill=SURFACE2, outline=LINE)
+        self.badge_dot = self.badge.create_oval(13, 11, 19, 17, fill=OK, outline="")
+        self.badge_text = self.badge.create_text(26, 13, text="SIMULATION", anchor="w",
+                                                 fill=MUTED, font=(UI, 7, "bold"))
+
+        # stats
+        stats = tk.Frame(main, bg=BG)
+        stats.grid(row=1, column=0, sticky="ew", padx=26, pady=(20, 0))
+        for i in range(4):
+            stats.grid_columnconfigure(i, weight=1, uniform="stat")
+        self.stat_fps = Stat(stats, "frame rate", "0")
+        self.stat_frames = Stat(stats, "frames", "0")
+        self.stat_actions = Stat(stats, "actions", "0")
+        self.stat_errors = Stat(stats, "errors", "0")
+        for i, widget in enumerate((self.stat_fps, self.stat_frames,
+                                    self.stat_actions, self.stat_errors)):
+            widget.grid(row=0, column=i, sticky="ew", padx=(0 if i == 0 else 10, 0))
+
+        # body
+        body = tk.Frame(main, bg=BG)
+        body.grid(row=2, column=0, sticky="nsew", padx=26, pady=(16, 0))
+        body.grid_columnconfigure(0, weight=1)
+        body.grid_rowconfigure(0, weight=1)
+
+        self.pitch = Pitch(body)
+        self.pitch.grid(row=0, column=0, sticky="nsew")
+
+        side = tk.Frame(body, bg=SURFACE, bd=0, relief="flat", highlightthickness=1,
+                        highlightbackground=LINE, highlightcolor=LINE)
+        side.grid(row=0, column=1, sticky="ns", padx=(14, 0))
+        tk.Label(side, text="SESSION", bg=SURFACE, fg=DIM, font=(UI, 7, "bold")).pack(
+            anchor="w", padx=16, pady=(14, 8))
+        self.rows = {}
+        for key, label in (("playstyle", "playstyle"), ("mode", "mode"),
+                           ("device", "device"), ("stage", "stage"),
+                           ("brawler", "brawler"), ("uptime", "uptime")):
+            row = tk.Frame(side, bg=SURFACE)
+            row.pack(fill="x", padx=16, pady=1)
+            tk.Label(row, text=label, bg=SURFACE, fg=MUTED, font=(UI, 8),
+                     width=9, anchor="w").pack(side="left")
+            value = tk.Label(row, text="—", bg=SURFACE, fg=TEXT, font=(MONO, 8), anchor="e")
+            value.pack(side="right")
+            self.rows[key] = value
+        hline(side, pady=(10, 0))
+        tk.Label(side, text="ACTIVITY", bg=SURFACE, fg=DIM, font=(UI, 7, "bold")).pack(
+            anchor="w", padx=16, pady=(10, 4))
+        self.sparkline = Sparkline(side, 214, 46)
+        self.sparkline.pack(padx=16, pady=(0, 14))
+
+        # controls
+        controls = tk.Frame(main, bg=BG)
+        controls.grid(row=3, column=0, sticky="ew", padx=26, pady=(16, 0))
+        self.btn = Button(controls, "START", self._toggle, width=176)
+        self.btn.pack(side="left")
+        self.btn_logs = Button(controls, "OPEN LOGS", self._open_logs, variant="ghost", width=132)
+        self.btn_logs.pack(side="left", padx=(10, 0))
+        self.hint = tk.Label(controls, text="space to start / stop", bg=BG, fg=DIM, font=(UI, 8))
+        self.hint.pack(side="right")
+
+        # log
+        log_wrap = tk.Frame(main, bg=BG)
+        log_wrap.grid(row=4, column=0, sticky="ew", padx=26, pady=(14, 20))
+        self.log = tk.Text(log_wrap, height=6, bg=SURFACE, fg=MUTED, bd=0, relief="flat",
+                           highlightthickness=1, highlightbackground=LINE,
+                           font=(MONO, 8), padx=12, pady=8, wrap="none",
+                           insertbackground=BG, state="disabled")
+        self.log.pack(fill="x")
+        self.log.tag_configure("ok", foreground=OK)
+        self.log.tag_configure("err", foreground=BAD)
+        self.log.tag_configure("dim", foreground=DIM)
+        self.log.tag_configure("txt", foreground=MUTED)
+
+    # ---------- actions ----------
+    def _apply_mode(self, mode_id, restart=True):
+        self.mode_id = mode_id
+        mode = get(mode_id)
+        self.title_lbl.configure(text=mode.name)
+        self.sub_lbl.configure(text=mode.win)
+        self.rows["mode"].configure(text=mode.id)
+        if restart and self.runner:
+            self._stop()
+            self._start()
+
+    def _toggle(self):
+        if self.runner:
+            self._stop()
+        else:
+            self._start()
+
+    def _start(self):
+        if self.runner:
+            return
+        self._log("starting simulator · %s" % get(self.mode_id).name, "dim")
+        stop = threading.Event()
+        self.runner = Runner(self.mode_id, self.queue, stop)
+        self._stop_event = stop
+        self.runner.start()
+        self.btn.set_text("STOP")
+        self.badge.itemconfigure(self.badge_dot, fill=OK)
+
+    def _stop(self):
+        if not self.runner:
+            return
+        self._stop_event.set()
+        self.runner.join(timeout=1.5)
+        self.runner = None
+        self.btn.set_text("START")
+        self.badge.itemconfigure(self.badge_dot, fill=MUTED)
+        self.rows["stage"].configure(text="—")
+
+    def _open_logs(self):
+        import os
+        import subprocess
+        path = os.path.join(os.getcwd(), "logs")
+        os.makedirs(path, exist_ok=True)
+        try:
+            subprocess.Popen(["explorer", path])
+        except Exception:
+            pass
+
+    def _log(self, text, level="txt"):
+        stamp = time.strftime("%H:%M:%S")
+        self.log.configure(state="normal")
+        self.log.insert("end", "%s  %s\n" % (stamp, text), level)
+        self.log.see("end")
+        self.log.configure(state="disabled")
+
+    # ---------- loop ----------
+    def _poll(self):
+        try:
+            while True:
+                msg = self.queue.get_nowait()
+                kind = msg.get("type")
+                if kind == "frame":
+                    self._frame(msg)
+                elif kind == "log":
+                    self._log(msg["text"], msg.get("level", "txt"))
+                elif kind == "stopped":
+                    if self.runner:
+                        self.runner = None
+                        self.btn.set_text("START")
+                        self.badge.itemconfigure(self.badge_dot, fill=MUTED)
+        except queue.Empty:
+            pass
+        self.after(60, self._poll)
+
+    def _frame(self, msg):
+        self.stat_fps.set("%d" % round(msg["fps"]))
+        self.stat_frames.set("{:,}".format(msg["frames"]))
+        self.stat_actions.set("{:,}".format(msg["actions"]))
+        self.stat_errors.set(msg["errors"])
+        self.stat_errors.value.configure(fg=BAD if msg["errors"] else TEXT)
+        self.sparkline.push(msg["fps"])
+        self.rows["stage"].configure(
+            text=msg["stage"],
+            fg=OK if msg["stage"] == "match" else MUTED)
+        self.rows["uptime"].configure(text=fmt_time(msg["uptime"]))
+        self.rows["device"].configure(text="simulator")
+        self.rows["brawler"].configure(text="bull")
+        self.rows["playstyle"].configure(text="universal")
+        msg["safes"] = [[s[0], s[1]] for s in msg.get("safes", [])]
+        self.pitch.set_snapshot(msg)
+
+    def _close(self):
+        if self.runner:
+            self._stop_event.set()
+            self.runner.join(timeout=1.0)
+        self.destroy()
+
+
+def fmt_time(seconds: float) -> str:
+    seconds = int(seconds)
+    return "%02d:%02d" % (seconds // 60, seconds % 60)
+
+
+def run_ui(mode_id: str = DEFAULT_MODE) -> int:
+    app = App(mode_id)
+    app.mainloop()
+    return 0
+
+
+def selftest_ui(out_path: str = "ui-selftest.txt") -> int:
+    """Build every widget headlessly, exercise one frame, write the result."""
+    lines = []
+    ok = True
+    try:
+        app = App(DEFAULT_MODE)
+        app.withdraw()
+        app.update_idletasks()
+        app.update()
+        lines.append("window: %dx%d" % (app.winfo_width(), app.winfo_height()))
+        lines.append("modes: %d" % len(app.mode_list.rows))
+        lines.append("widgets: %d" % len(app.winfo_children()))
+        app._start()
+        for _ in range(60):
+            app.update()
+            time.sleep(0.02)
+            if app.stat_frames.value.cget("text") != "0":
+                break
+        lines.append("frames after start: %s" % app.stat_frames.value.cget("text"))
+        lines.append("start button: %s" % app.btn.text)
+        if app.stat_frames.value.cget("text") == "0":
+            ok = False
+            lines.append("FAIL: no frames")
+        app._stop()
+        lines.append("stop button: %s" % app.btn.text)
+        app.destroy()
+    except Exception as exc:  # noqa: BLE001 - selftest reports everything
+        ok = False
+        lines.append("EXCEPTION: %r" % (exc,))
+    lines.append("OK" if ok else "FAILED")
+    with open(out_path, "w", encoding="utf-8") as fh:
+        fh.write("\n".join(lines) + "\n")
+    return 0 if ok else 1

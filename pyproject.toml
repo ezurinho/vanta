@@ -20,6 +20,7 @@ train = ["ultralytics>=8.2"]
 
 [project.scripts]
 brawl-wraith = "brawl_wraith.__main__:main"
+brawl-wraith-gui = "brawl_wraith.gui:main"
 
 [tool.setuptools.packages.find]
 include = ["brawl_wraith*"]

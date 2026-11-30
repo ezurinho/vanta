@@ -60,11 +60,15 @@ def selftest(path: str, frames: int) -> int:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="brawl_wraith")
     parser.add_argument("--selftest", action="store_true", help="run the headless engine check")
+    parser.add_argument("--ui", action="store_true", help="open the desktop app")
     parser.add_argument("--playstyle", default=DEFAULT_PLAYSTYLE)
     parser.add_argument("--frames", type=int, default=300)
     args = parser.parse_args(argv)
     if args.selftest:
         return selftest(args.playstyle, args.frames)
+    if args.ui:
+        from .ui import run_ui
+        return run_ui()
     parser.print_help()
     return 0
 

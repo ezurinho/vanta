@@ -12,3 +12,5 @@ models/*.pt
 logs/
 *.log
 .env
+*.spec
+ui-selftest.txt
