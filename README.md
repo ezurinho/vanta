@@ -7,6 +7,14 @@ through ADB. No memory reading, no client patching.
 harness work today. The vision models and the live loop need an emulator and
 model files.
 
+## Every mode, one brain
+
+Modes are **data**, not one file per game: 20 modes with their win condition and
+weights (objective, fight, defend, survive). A playstyle reads `mode_weights` and
+`objective_point` and plays Gem Grab, Heist, Hot Zone, Bounty, Knockout, Showdown
+or Brawl Ball without knowing which one it is in. The paid client ships Brawl
+Ball and Showdown only.
+
 ## Why another bot
 
 - **Same playstyle API as the paid client**, so existing `.pyla` files run

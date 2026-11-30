@@ -1,0 +1,210 @@
+{"name": "WRAITH UNIVERSAL v0.2", "description": "One brain, every mode: reads the mode layer (objective, weights) and plays Gem Grab, Heist, Hot Zone, Bounty, Knockout, Showdown, Brawl Ball and anything else the engine describes. Falls back to Brawl Ball on engines without the mode layer (Pyla). Uses player_hp when the engine exposes it to disengage instead of dying.", "brawlers": ["all"], "gamemodes": ["all"], "author": "ezur", "date": "2026-11-30", "options": [{"key": "aggression", "type": "number", "label": "Aggression", "default": 1.0, "min": 0.5, "max": 2.0, "step": 0.1}]}
+
+MAX_JOY = 75.0
+
+# ---------- the mode layer, read defensively ----------
+# On Pyla these names do not exist and a bare except keeps the file running:
+# the same file is a Brawl Ball brain there.
+try:
+    MODE = mode
+except:
+    MODE = "brawl_ball"
+try:
+    OBJECTIVE = mode_objective
+except:
+    OBJECTIVE = "ball"
+try:
+    WEIGHTS = mode_weights
+except:
+    WEIGHTS = {"objective": 1.0, "fight": 0.6, "defend": 0.4, "survive": 0.3}
+try:
+    OBJ_PT = objective_point
+except:
+    OBJ_PT = None
+try:
+    OBJ_URGENCY = objective_urgency
+except:
+    OBJ_URGENCY = 0.5
+try:
+    HP = player_hp
+except:
+    HP = None
+try:
+    AMMO = ammo
+except:
+    AMMO = None
+
+try:
+    AGGRESSION = float(options.get("aggression", 1.0))
+except:
+    AGGRESSION = 1.0
+
+# ---------- helpers ----------
+def _dist(a, b):
+    return math.hypot(a[0] - b[0], a[1] - b[1])
+
+
+def _unit(x, y):
+    m = math.hypot(x, y)
+    if m < 1e-6:
+        return (0.0, 0.0)
+    return (x / m, y / m)
+
+
+def _nearest_enemy():
+    best = None
+    best_d = None
+    me = get_entity_pos(player_data)
+    for e in enemy_data:
+        p = get_entity_pos(e)
+        d = _dist(me, p)
+        if best_d is None or d < best_d:
+            best = p
+            best_d = d
+    return best, best_d
+
+
+def _me():
+    return get_entity_pos(player_data)
+
+
+def _walk(target):
+    if target is None:
+        return (0.0, 0.0)
+    try:
+        m = move_towards(target)
+    except:
+        m = None
+    if m is None or m == (0.0, 0.0):
+        me = _me()
+        u = _unit(target[0] - me[0], target[1] - me[1])
+        return (u[0] * MAX_JOY, u[1] * MAX_JOY)
+    return m
+
+
+def _retreat_from(point):
+    me = _me()
+    u = _unit(me[0] - point[0], me[1] - point[1])
+    # Add a sideways slice so the retreat is not a straight line into a wall.
+    side = 0.35 * AGGRESSION
+    return _walk((me[0] + (u[0] + u[1] * side) * 6.0 * TILE_SIZE,
+                  me[1] + (u[1] - u[0] * side) * 6.0 * TILE_SIZE))
+
+
+def _intercept(point, enemy_pos):
+    if not AIMBOT:
+        return None
+    try:
+        vel = compute_enemy_movement(enemy_pos, _me())
+        _from, future = predict_attack_launch(_me(), enemy_pos, vel, PLAYER_SPEED, ENEMY_SPEED)
+        aim = calculate_intercept_point(_from, future, vel)
+        return constrain_enemy_prediction(aim)
+    except:
+        return None
+
+
+def _shoot(enemy_pos):
+    if enemy_pos is None:
+        return False
+    me = _me()
+    if not is_enemy_hittable(me, enemy_pos, walls, "attack"):
+        return False
+    aim = _intercept(enemy_pos, enemy_pos)
+    try:
+        if aim is not None:
+            attack(x=aim[0] - me[0], y=aim[1] - me[1], relative=True)
+        else:
+            attack()
+    except:
+        attack()
+    return True
+
+
+def _kick_at_goal():
+    """Brawl Ball only: kick when the goal is a kick away."""
+    try:
+        goal_close = is_in_brawlball_goal(point_at_tiles(_me(), 0.0, -5.0), 0.0) == "enemy"
+    except:
+        goal_close = False
+    if not goal_close:
+        return False
+    kick = None
+    try:
+        kick = ball_kick_point()
+    except:
+        kick = None
+    if kick is None:
+        return False
+    me = _me()
+    try:
+        attack(x=kick[0] - me[0], y=kick[1] - me[1], relative=True)
+    except:
+        attack()
+    return True
+
+
+# ---------- decision ----------
+movement = (0.0, 0.0)
+release_hold()
+
+enemy_pos, enemy_gap = _nearest_enemy()
+me = _me()
+attack_range_tiles = get_brawler_range(brawler)[1]
+engage_px = attack_range_tiles * TILE_SIZE * 0.85 * AGGRESSION
+
+# 1. Low health: the paid client cannot do this, because it never sees health.
+#    A bot that dies holding the objective hands the game over.
+retreating = False
+if HP is not None and HP <= 0.30 and WEIGHTS.get("survive", 0.0) >= 0.5 and enemy_pos is not None:
+    movement = _retreat_from(enemy_pos)
+    retreating = True
+
+# 2. Objective: the thing that actually wins this mode.
+if not retreating:
+    can_fight = enemy_pos is not None and enemy_gap is not None and enemy_gap <= engage_px
+    wants_objective = OBJ_PT is not None and (
+        not can_fight or WEIGHTS.get("objective", 1.0) >= WEIGHTS.get("fight", 0.6) * 0.9
+    )
+    if wants_objective and not can_fight:
+        movement = _walk(OBJ_PT)
+    elif can_fight:
+        # Fight only when it buys something: contest, defend, or the mode
+        # weights say it is the point (Bounty, Knockout, Wipeout).
+        if WEIGHTS.get("fight", 0.6) >= 0.5 or enemy_gap <= engage_px * 0.6:
+            _shoot(enemy_pos)
+        if OBJ_PT is not None and OBJ_URGENCY > 0.35:
+            movement = _walk(OBJ_PT)
+        else:
+            movement = _walk(enemy_pos)
+
+    # 3. Ball modes: the ball beats everything, and carrying it means kicking.
+    if OBJECTIVE == "ball":
+        ball = None
+        try:
+            ball = find_ball()
+        except:
+            ball = None
+        if ball is not None:
+            if _dist(me, ball) <= 1.2 * TILE_SIZE:
+                if not _kick_at_goal():
+                    goal = None
+                    try:
+                        goal = mode_enemy_goal
+                    except:
+                        goal = None
+                    movement = _walk(goal if goal is not None else OBJ_PT)
+            elif not retreating:
+                movement = _walk(ball)
+
+# 4. Ability: super only when the fight is real and it is ready.
+if not retreating and enemy_pos is not None and is_super_ready:
+    if enemy_gap is not None and enemy_gap <= get_brawler_range(brawler)[2] * TILE_SIZE * 0.8:
+        if is_enemy_hittable(me, enemy_pos, walls, "super"):
+            try:
+                use_super()
+            except:
+                pass
+
+# 5. Never freeze.
+if movement == (0.0, 0.0) and OBJ_PT is not None:
+    movement = _walk(OBJ_PT)

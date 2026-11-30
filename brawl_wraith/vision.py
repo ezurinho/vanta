@@ -17,6 +17,10 @@ TEAMMATE = "teammate"
 WALL = "wall"
 BUSH = "bush"
 BALL = "ball"
+GEM = "gem"
+SAFE = "safe"
+ZONE = "zone"
+TROPHY = "trophy"
 AMMO = "ammo"
 PLAYER_HP = "player_health_bar"
 ENEMY_HP = "enemy_health_bar"
@@ -145,6 +149,14 @@ def build_world(detections: list[Detection], width: int, height: int) -> World:
             bushes.append(det)
         elif det.cls == BALL:
             world.ball = det.box.center
+        elif det.cls == GEM:
+            world.gems.append(det.box)
+        elif det.cls == SAFE:
+            world.safes.append(det.box)
+        elif det.cls == ZONE:
+            world.zones.append(det.box)
+        elif det.cls == TROPHY:
+            world.trophy = det.box.center
     if players:
         world.player = max(players, key=lambda d: d.score).box
     world.enemies = [d.box for d in enemies]

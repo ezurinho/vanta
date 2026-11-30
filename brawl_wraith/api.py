@@ -11,6 +11,7 @@ import random
 import time
 
 from .geometry import Rect, line_of_sight, seg_point_dist
+from .modes import DEFAULT_MODE, ObjectiveTracker, get as get_mode
 from .nav import astar
 from .nav import is_path_blocked as _blocked_nav
 from .nav import path_length_tiles
@@ -62,8 +63,12 @@ def _intercept(origin, target, target_vel, proj_speed, max_t: float = 2.0):
 
 class PlaystyleAPI:
     def __init__(self, world: World, brawlers_info: dict, actions: dict,
-                 balls: list | None = None, options: dict | None = None):
+                 balls: list | None = None, options: dict | None = None,
+                 mode: str = DEFAULT_MODE):
         self.world = world
+        self.mode = get_mode(mode)
+        self.objective = ObjectiveTracker(self.mode)
+        self.objective_point, self.objective_urgency = self.objective.target(world, actions)
         self.info = brawlers_info or {}
         self.actions = actions or {}
         self.ball_history: list[tuple[float, tuple[float, float]]] = list(balls or [])
@@ -235,6 +240,8 @@ class PlaystyleAPI:
             "walls": [x.as_list() for x in w.walls],
             "bushes": [b.as_list() for b in w.bushes],
             "persistent_data": self.persistent,
+            "AIMBOT": True,
+            "release_hold": lambda: None,
             "is_gadget_ready": bool(self.actions.get("gadget_ready")),
             "is_super_ready": bool(self.actions.get("super_ready")),
             "is_hypercharge_ready": bool(self.actions.get("hypercharge_ready")),
@@ -260,6 +267,14 @@ class PlaystyleAPI:
             "math": math,
             "random": random,
             "PI": math.pi,
+            # --- mode layer: one brain, every game ---
+            "mode": self.mode.id,
+            "mode_name": self.mode.name,
+            "mode_objective": self.mode.objective,
+            "mode_weights": dict(self.mode.weights),
+            "objective_point": self.objective_point,
+            "objective_urgency": self.objective_urgency,
+            "mode_enemy_goal": self.actions.get("enemy_goal_center"),
             # --- new: what the paid client hides ---
             "player_hp": w.player_hp,
             "ammo": w.ammo,

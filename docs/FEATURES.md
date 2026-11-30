@@ -5,6 +5,9 @@ worth. "Today" means this commit, not the roadmap.
 
 | Capability | Paid client | Wraith today | Notes |
 |---|---|---|---|
+| **Game modes** | Brawl Ball + Showdown only (its `playstyles/` folder: `shinys_ball_mode`, three `showdown_*`, a follower, two universals) | **20 modes as data**: Gem Grab, Brawl Ball, Heist, Bounty, Knockout, Hot Zone, Wipeout, Showdown (solo/duo/trio), Duels, Basket, Volley, Hold the Trophy, Spirit Wars, Robo Rumble, Boss Fight, Big Game, Takedown, 5v5 variant | Same brain, per-mode weights |
+| Mode layer | none | `mode`, `mode_objective`, `mode_weights`, `objective_point`, `objective_urgency` | A playstyle can read what mode it is in |
+| Universal playstyle | `universal_smart_v5` (community) | `playstyles/universal.pyla` | Reads the mode layer, falls back to Brawl Ball without it |
 | Playstyle format | `.pyla`, JSON header + Python | same | Existing playstyles run unchanged |
 | Playstyle sandbox | exec with `__builtins__ = {}` | same, audited whitelist | `bool` is missing there too; we match it on purpose |
 | Brawl Ball API | `find_ball`, `ball_kick_point`, `is_in_brawlball_goal` | implemented | Kick point only exists while you actually hold the ball |
@@ -21,6 +24,14 @@ worth. "Today" means this commit, not the roadmap.
 | **Ball velocity** | inferred from frames only | exposed | Interception gets a better input |
 | **Offline test suite** | none public | 27 tests, runs a real playstyle | The point of this repo |
 | **Simulation harness** | no | yes (`--selftest`) | Develop without the game |
+
+## The audit finding
+
+The paid client does not play every mode. Its `playstyles/` folder ships one
+Brawl Ball brain (`shinys_ball_mode`), three Showdown brains, a follower and two
+universals; there is no Gem Grab, Heist, Bounty, Hot Zone or Knockout specialist.
+That is the gap the mode layer closes: the mode is data, not a new file per map
+rotation.
 
 ## What "twice as good" needs
 

@@ -26,6 +26,11 @@ class World:
     walls: list[Rect] = field(default_factory=list)
     bushes: list[Rect] = field(default_factory=list)
     ball: tuple[float, float] | None = None
+    # Mode objectives. Any mode that is not Brawl Ball lives in these.
+    gems: list[Rect] = field(default_factory=list)
+    safes: list[Rect] = field(default_factory=list)
+    zones: list[Rect] = field(default_factory=list)
+    trophy: tuple[float, float] | None = None
     # New information the paid client never exposes to a playstyle.
     player_hp: float | None = None
     ammo: float | None = None
