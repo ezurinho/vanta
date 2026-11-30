@@ -7,6 +7,7 @@ the synthetic match in `sim.py` until a model and a device are configured.
 from __future__ import annotations
 
 import ctypes
+import math
 import queue
 import threading
 import time
@@ -86,7 +87,8 @@ class Button(tk.Canvas):
         self.command = command
         self.variant = variant
         self.w, self.h = width, height
-        self._hover = False
+        self._hover = 0.0
+        self._hover_target = 0.0
         self.bind("<Enter>", self._enter)
         self.bind("<Leave>", self._leave)
         self.bind("<Button-1>", self._press)
@@ -95,10 +97,8 @@ class Button(tk.Canvas):
 
     def _colors(self):
         if self.variant == "accent":
-            base = ACCENT if not self._hover else mix(ACCENT, "#FFFFFF", 0.16)
-            return base, "#141207"
-        base = SURFACE2 if not self._hover else mix(SURFACE2, "#FFFFFF", 0.06)
-        return base, TEXT
+            return mix(ACCENT, "#FFFFFF", 0.16 * self._hover), "#141207"
+        return mix(SURFACE2, "#FFFFFF", 0.07 * self._hover), TEXT
 
     def _draw(self):
         self.delete("all")
@@ -109,12 +109,18 @@ class Button(tk.Canvas):
                          font=(UI, 10, "bold"))
 
     def _enter(self, _):
-        self._hover = True
-        self._draw()
+        self._hover_target = 1.0
+        self._glide()
 
     def _leave(self, _):
-        self._hover = False
+        self._hover_target = 0.0
+        self._glide()
+
+    def _glide(self):
+        self._hover += (self._hover_target - self._hover) * 0.3
         self._draw()
+        if abs(self._hover - self._hover_target) > 0.01:
+            self.after(16, self._glide)
 
     def _press(self, _):
         self.move("all", 0, 1)
@@ -171,6 +177,8 @@ class Sparkline(tk.Canvas):
             x = i * step
             y = self.h - (v - lo) / (hi - lo) * (self.h - 6) - 3
             pts.extend((x, y))
+        area = pts + [(len(self.data) - 1) * step, self.h, 0, self.h]
+        self.create_polygon(*area, fill="#16140C", outline="")
         self.create_line(*pts, fill=ACCENT, width=1.5, smooth=False)
 
 
@@ -180,14 +188,18 @@ class Pitch(tk.Canvas):
                          highlightthickness=1, highlightbackground=LINE, bd=0)
         self.w, self.h = width, height
         self.snap = None
+        self.trail = []
+        self.goal_alpha = 0.0
         self.bind("<Configure>", self._on_resize)
 
     def _on_resize(self, event):
         self.w, self.h = event.width, event.height
         self._draw()
 
-    def set_snapshot(self, snap):
+    def set_view(self, snap, trail, goal_alpha):
         self.snap = snap
+        self.trail = trail
+        self.goal_alpha = goal_alpha
         self._draw()
 
     def _scale(self):
@@ -205,16 +217,33 @@ class Pitch(tk.Canvas):
         def pt(p):
             return (ox + p[0] * s, oy + p[1] * s)
 
-        # half-line and centre circle: the map reads as a map
+        w, h = 1280 * s, 720 * s
+        self.create_rectangle(ox, oy, ox + w, oy + h, outline="#1E2329")
+
+        # grid, one line every three tiles, barely there
+        step = 108 * s
+        x = ox + step
+        while x < ox + w - 1:
+            self.create_line(x, oy + 1, x, oy + h - 1, fill="#10141A")
+            x += step
+        y = oy + step
+        while y < oy + h - 1:
+            self.create_line(ox + 1, y, ox + w - 1, y, fill="#10141A")
+            y += step
+
+        # the two goals, so the pitch reads as a Brawl Ball map
+        for gy in (0, 720 - 56):
+            a, b = pt((640 - 100, gy)), pt((640 + 100, gy + 56))
+            self.create_rectangle(a[0], a[1], b[0], b[1], outline="#242B33", fill="#111519")
+
         self.create_line(*pt((0, 360)), *pt((1280, 360)), fill="#1A1E23")
         cx, cy = pt((640, 360))
         r = 90 * s
         self.create_oval(cx - r, cy - r, cx + r, cy + r, outline="#1A1E23")
-        self.create_rectangle(ox, oy, ox + 1280 * s, oy + 720 * s, outline="#1E2329")
 
         for x1, y1, x2, y2 in WALLS:
             a, b = pt((x1, y1)), pt((x2, y2))
-            self.create_rectangle(a[0], a[1], b[0], b[1], fill="#20252C", outline="")
+            self.create_rectangle(a[0], a[1], b[0], b[1], fill="#20252C", outline="#262C34")
 
         snap = self.snap or {}
         for zone in snap.get("safes", []):
@@ -228,22 +257,30 @@ class Pitch(tk.Canvas):
             x, y = pt((gx, gy))
             self.create_polygon(x, y - 5, x + 5, y, x, y + 5, x - 5, y, fill="#8ED7FF", outline="")
         if snap.get("ball"):
+            for i in range(1, len(self.trail)):
+                a, b = pt(self.trail[i - 1]), pt(self.trail[i])
+                fade = i / max(1, len(self.trail))
+                self.create_line(*a, *b, fill=mix("#161A1F", TEXT, fade * 0.65), width=2)
             x, y = pt(snap["ball"])
-            self.create_oval(x - 4, y - 4, x + 4, y + 4, fill=TEXT, outline="")
+            self.create_oval(x - 7, y - 7, x + 7, y + 7, outline=mix("#0F1114", TEXT, 0.22))
+            self.create_oval(x - 3.5, y - 3.5, x + 3.5, y + 3.5, fill=TEXT, outline="")
         for ex, ey in snap.get("enemies", []):
             x, y = pt((ex, ey))
-            self.create_oval(x - 7, y - 7, x + 7, y + 7, fill=BAD, outline="")
+            self.create_oval(x - 9, y - 9, x + 9, y + 9, fill=mix("#0F1114", BAD, 0.16), outline="")
+            self.create_oval(x - 6, y - 6, x + 6, y + 6, fill=BAD, outline="")
         if snap.get("player"):
             x, y = pt(snap["player"])
             mx, my = snap.get("move", (0.0, 0.0))
             mag = (mx * mx + my * my) ** 0.5 or 1.0
-            self.create_line(x, y, x + mx / mag * 20, y + my / mag * 20,
-                             fill=ACCENT, width=1.5)
-            self.create_oval(x - 8, y - 8, x + 8, y + 8, fill=ACCENT, outline="")
+            self.create_oval(x - 17, y - 17, x + 17, y + 17, fill="#15130B", outline="")
+            self.create_line(x, y, x + mx / mag * 22, y + my / mag * 22,
+                             fill=mix("#0F1114", ACCENT, 0.55), width=1.5)
+            self.create_oval(x - 7, y - 7, x + 7, y + 7, fill=ACCENT, outline="")
 
-        if snap.get("goal"):
-            self.create_text(self.w / 2, 20, text="GOAL", fill=ACCENT,
-                             font=(MONO, 11, "bold"))
+        if self.goal_alpha > 0.01:
+            self.create_text(self.w / 2, 26, text="GOAL",
+                             fill=mix("#0F1114", ACCENT, self.goal_alpha),
+                             font=(MONO, 12, "bold"))
 
 
 class ModeList(tk.Frame):
@@ -318,6 +355,16 @@ class ModeList(tk.Frame):
             self._paint(key, key == mode_id)
         if notify:
             self.on_select(mode_id)
+            self._flash(mode_id, 6)
+
+    def _flash(self, mode_id, step):
+        if step < 0 or mode_id != self.current:
+            return
+        row, bar, label = self.rows[mode_id]
+        tint = mix(SURFACE2, ACCENT, 0.16 * step / 6.0)
+        row.configure(bg=tint)
+        label.configure(bg=tint)
+        self.after(30, lambda: self._flash(mode_id, step - 1))
 
     def _wheel(self, event):
         self.canvas.yview_scroll(-1 if event.delta > 0 else 1, "units")
@@ -360,7 +407,7 @@ class Runner(threading.Thread):
             frame += 1
 
             now = time.perf_counter()
-            if now - last_report >= 0.1:
+            if now - last_report >= 1 / 30.0:
                 elapsed = now - self.start_time
                 world = bot.api.world
                 self.out.put({
@@ -411,12 +458,20 @@ class App(tk.Tk):
         self.runner: Runner | None = None
         self.mode_id = mode_id if mode_id in MODES else DEFAULT_MODE
         self.spark = []
+        self.snaps: list = []
+        self.view: dict = {}
+        self.trail: list = []
+        self.targets = {"fps": 0.0, "frames": 0.0, "actions": 0.0}
+        self.shown = {"fps": 0.0, "frames": 0.0, "actions": 0.0}
+        self.goal_at = -10.0
+        self.goals = 0
 
         self._build()
         self._apply_mode(self.mode_id, restart=False)
         self.protocol("WM_DELETE_WINDOW", self._close)
         self.bind("<space>", lambda e: self._toggle())
         self.after(60, self._poll)
+        self.after(16, self._tick)
 
     # ---------- layout ----------
     def _build(self):
@@ -504,7 +559,8 @@ class App(tk.Tk):
         self.rows = {}
         for key, label in (("playstyle", "playstyle"), ("mode", "mode"),
                            ("device", "device"), ("stage", "stage"),
-                           ("brawler", "brawler"), ("uptime", "uptime")):
+                           ("brawler", "brawler"), ("goals", "goals"),
+                           ("uptime", "uptime")):
             row = tk.Frame(side, bg=SURFACE)
             row.pack(fill="x", padx=16, pady=1)
             tk.Label(row, text=label, bg=SURFACE, fg=MUTED, font=(UI, 8),
@@ -561,7 +617,12 @@ class App(tk.Tk):
     def _start(self):
         if self.runner:
             return
+        self._log("sandbox · no device attached, nothing reaches the game", "dim")
         self._log("starting simulator · %s" % get(self.mode_id).name, "dim")
+        self.goals = 0
+        self.trail = []
+        self.snaps = []
+        self.view = {}
         stop = threading.Event()
         self.runner = Runner(self.mode_id, self.queue, stop)
         self._stop_event = stop
@@ -616,12 +677,19 @@ class App(tk.Tk):
         self.after(60, self._poll)
 
     def _frame(self, msg):
-        self.stat_fps.set("%d" % round(msg["fps"]))
-        self.stat_frames.set("{:,}".format(msg["frames"]))
-        self.stat_actions.set("{:,}".format(msg["actions"]))
+        """New data: keep it and let the tick ease towards it."""
+        msg["_at"] = time.perf_counter()
+        self.snaps.append(msg)
+        if len(self.snaps) > 2:
+            self.snaps.pop(0)
+
+        self.targets["fps"] = msg["fps"]
+        self.targets["frames"] = msg["frames"]
+        self.targets["actions"] = msg["actions"]
         self.stat_errors.set(msg["errors"])
         self.stat_errors.value.configure(fg=BAD if msg["errors"] else TEXT)
         self.sparkline.push(msg["fps"])
+
         self.rows["stage"].configure(
             text=msg["stage"],
             fg=OK if msg["stage"] == "match" else MUTED)
@@ -629,8 +697,78 @@ class App(tk.Tk):
         self.rows["device"].configure(text="simulator")
         self.rows["brawler"].configure(text="bull")
         self.rows["playstyle"].configure(text="universal")
-        msg["safes"] = [[s[0], s[1]] for s in msg.get("safes", [])]
-        self.pitch.set_snapshot(msg)
+
+        goals = msg.get("goals", 0)
+        if goals != self.goals:
+            if goals > self.goals:
+                self.goal_at = time.perf_counter()
+            self.goals = goals
+            self.rows["goals"].configure(text="%d" % goals)
+
+        ball = msg.get("ball")
+        if ball and (not self.trail or
+                     abs(ball[0] - self.trail[-1][0]) + abs(ball[1] - self.trail[-1][1]) > 2):
+            self.trail.append(ball)
+            if len(self.trail) > 14:
+                self.trail.pop(0)
+        elif not ball:
+            self.trail = []
+
+    # ---------- animation ----------
+    def _tick(self):
+        if self.snaps:
+            self._ease_view(self.snaps[-1])
+            alpha = max(0.0, 1.0 - (time.perf_counter() - self.goal_at) / 1.4)
+            self.pitch.set_view(self.view, list(self.trail), alpha)
+            self._ease_stats()
+            self._pulse()
+        self.after(16, self._tick)
+
+    def _ease_view(self, snap):
+        keys = ("player", "enemies", "ball", "gems", "safes", "zone")
+        if not self.view:
+            self.view = {k: snap.get(k) for k in keys}
+            self.view["move"] = snap.get("move", (0.0, 0.0))
+            return
+        v = self.view
+        k = 0.34
+
+        def glide(a, b):
+            return (a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k)
+
+        if snap.get("player"):
+            v["player"] = glide(v["player"], snap["player"]) if v.get("player") else snap["player"]
+        else:
+            v["player"] = None
+
+        enemies = snap.get("enemies") or []
+        if v.get("enemies") and len(v["enemies"]) == len(enemies):
+            v["enemies"] = [glide(a, b) for a, b in zip(v["enemies"], enemies)]
+        else:
+            v["enemies"] = list(enemies)
+
+        ball = snap.get("ball")
+        if ball and v.get("ball"):
+            v["ball"] = glide(v["ball"], ball)
+        else:
+            v["ball"] = ball
+
+        for key in ("gems", "safes", "zone"):
+            v[key] = snap.get(key)
+        v["move"] = snap.get("move", (0.0, 0.0))
+
+    def _ease_stats(self):
+        for key, stat in (("fps", self.stat_fps), ("frames", self.stat_frames),
+                          ("actions", self.stat_actions)):
+            self.shown[key] += (self.targets[key] - self.shown[key]) * 0.28
+            value = int(round(self.shown[key]))
+            stat.set("{:,}".format(value) if key != "fps" else str(value))
+
+    def _pulse(self):
+        if not self.runner:
+            return
+        wave = 0.5 + 0.5 * math.sin(time.perf_counter() * 4.0)
+        self.badge.itemconfigure(self.badge_dot, fill=mix(MUTED, OK, 0.35 + 0.65 * wave))
 
     def _close(self):
         if self.runner:
