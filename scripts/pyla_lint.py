@@ -28,6 +28,9 @@ ENEMY_NEAR = [1020.0, 470.0, 1090.0, 550.0]
 ENEMY_FAR = [1500.0, 300.0, 1570.0, 380.0]
 ENEMY_CLUMP_A = [1010.0, 470.0, 1080.0, 550.0]
 ENEMY_CLUMP_B = [1000.0, 350.0, 1070.0, 430.0]
+# A power cube two tiles to the right of the player. The legacy finders answer
+# in pixels, which is exactly the mix the harvester got wrong.
+CUBE_PX = [[985.0, 505.0, 1015.0, 535.0]]
 
 
 @dataclass
@@ -115,6 +118,8 @@ def realistic_api(calls: dict, brawler: str = "bull") -> dict:
         "find_closest_enemy": closest,
         "find_closest_enemy_spawnable": lambda data, p, w: (None, None),
         "find_closest_teammate": lambda mates, p, w: closest(mates, p, w),
+        "find_power_cubes": lambda: [list(c) for c in (calls.get("cubes") or [])],
+        "power_cube_to_collect": lambda e, t, r: None,
         "is_enemy_hittable": lambda p, e, walls, skill="attack": True,
         "is_path_blocked": lambda box, move, walls, tiles=1.0: False,
         "get_hittable_aim_point": lambda p, e, walls, skill="attack": tuple(e),
@@ -224,7 +229,17 @@ SCENARIOS = (
     Scenario("with_teammates", {"enemy_data": [list(ENEMY_FAR)],
                                 "teammate_data": [[600.0, 400.0, 670.0, 470.0]],
                                 "enemy_brawler_data": [list(ENEMY_FAR)]}),
+    Scenario("cube_near", {"cubes": [list(c) for c in CUBE_PX]}),
 )
+
+# Counts alone pass a bot that walks away from what it was sent for: a scenario
+# can name what the last frame's vector has to do.
+EXPECT = {
+    "cube_near": lambda move: (
+        move[0] > 0.1,
+        "the cube is two tiles to the right, the bot should walk right: got %r" % (move,),
+    ),
+}
 
 
 def gas_context(api) -> dict:
@@ -272,7 +287,8 @@ def run(playstyle: str, api_path: str, frames: int = 30,
     scenarios = list(SCENARIOS) + [Scenario("in_gas", gas_context(api))]
     failures = 0
     for scenario in scenarios:
-        calls = {"attacks": 0, "supers": 0, "gadgets": 0, "moves": []}
+        calls = {"attacks": 0, "supers": 0, "gadgets": 0, "moves": [],
+                 "cubes": scenario.context.get("cubes")}
         namespace = api_namespace(api, scenario, calls, brawler)
         errors = []
         movements = []
@@ -292,6 +308,14 @@ def run(playstyle: str, api_path: str, frames: int = 30,
                 break
             movements.append(tuple(namespace["movement"]))
             calls["last_player"] = centre_of(namespace["player_data"])
+        # A scenario can name what the last frame's vector has to do: counts
+        # alone pass a bot that walks away from the thing it was sent for.
+        expectation = EXPECT.get(scenario.name)
+        if expectation is not None and movements:
+            verdict, detail = expectation(movements[-1])
+            if not verdict:
+                errors.append((len(movements) - 1, detail, ""))
+
         status = "ok" if not errors else "FAIL"
         moved = sum(1 for m in movements if any(abs(v) > 0.01 for v in m))
         print("  %-14s %-4s frames=%d moved=%d attacks=%d supers=%d"

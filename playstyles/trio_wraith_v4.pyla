@@ -455,17 +455,32 @@ def no_enemy_movement():
     dx = center[0] - player_pos[0]
     dy = center[1] - player_pos[1]
     dist_to_center = math.hypot(dx, dy)
-    if dist_to_center > TILE_SIZE * 3:
+    # Tiles: `TILE_SIZE * 3` was 180 tiles here, so the walk back to the middle
+    # of the map never happened.
+    if dist_to_center > 3.0:
         return move_toward(center)
 
     return random_safe_movement()
 
+def as_tile_point(point):
+    """The legacy finders answer in pixels and the API in tiles. One unit."""
+    if point is None:
+        return None
+    try:
+        x = float(point[0])
+        y = float(point[1])
+    except:
+        return None
+    if abs(x) > 30.0 or abs(y) > 30.0:
+        return (x / TILE_SIZE, y / TILE_SIZE)
+    return (x, y)
+
 def get_best_power_cube():
     # 1. Native power_cube_to_collect
     try:
-        cube = power_cube_to_collect(enemy_data, teammate_data, safe_range / TILE_SIZE if safe_range > 30 else safe_range)
+        cube = power_cube_to_collect(enemy_data, teammate_data, safe_range)
         if cube is not None:
-            return cube
+            return as_tile_point(cube)
     except:
         pass
 
@@ -476,12 +491,15 @@ def get_best_power_cube():
             best_c = None
             best_dist = 999999.0
             for c in cubes:
+                c = as_tile_point(c)
+                if c is None:
+                    continue
                 cdist = math.hypot(c[0] - player_pos[0], c[1] - player_pos[1])
                 if enemy_coords is not None:
                     edist = math.hypot(c[0] - enemy_coords[0], c[1] - enemy_coords[1])
-                    if edist < TILE_SIZE * 2.2:
+                    if edist < 2.2:
                         continue
-                if cdist < best_dist and cdist < TILE_SIZE * 8.0:
+                if cdist < best_dist and cdist < 8.0:
                     best_dist = cdist
                     best_c = c
             if best_c is not None:
@@ -496,14 +514,16 @@ def get_best_power_cube():
             best_c = None
             best_dist = 999999.0
             for pt in cpts:
-                cx = pt.get("x", 0.0)
-                cy = pt.get("y", 0.0)
+                tile_pt = as_tile_point((pt.get("x", 0.0), pt.get("y", 0.0)))
+                if tile_pt is None:
+                    continue
+                cx, cy = tile_pt
                 cdist = math.hypot(cx - player_pos[0], cy - player_pos[1])
                 if enemy_coords is not None:
                     edist = math.hypot(cx - enemy_coords[0], cy - enemy_coords[1])
-                    if edist < TILE_SIZE * 2.2:
+                    if edist < 2.2:
                         continue
-                if cdist < best_dist and cdist < TILE_SIZE * 8.0:
+                if cdist < best_dist and cdist < 8.0:
                     best_dist = cdist
                     best_c = (cx, cy)
             if best_c is not None:
@@ -648,7 +668,8 @@ else:
     cube_scoop_move = None
     if best_cube is not None:
         cube_dist = math.hypot(best_cube[0] - player_pos[0], best_cube[1] - player_pos[1])
-        if (is_cube_rushing and cube_dist < TILE_SIZE * 5.0) or (cube_dist < TILE_SIZE * 2.6):
+        # Tiles again: 300 and 156 tiles never matched, so the harvester never ran.
+        if (is_cube_rushing and cube_dist < 5.0) or (cube_dist < 2.6):
             cube_scoop_move = move_toward(best_cube)
 
     # Compute predictive targeting
