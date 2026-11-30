@@ -157,13 +157,28 @@ def gather(token=None):
             len(pyla_queue.read_snapshot()), active_playstyle(token))
 
 
-def menu_is_stuck(token=None, lines=60, minimum=10):
-    """True when the worker keeps saying the brawler menu never opens."""
+def looks_stuck(status, logs, tail=15, minimum=8):
+    """True when a *silent* run keeps saying the brawler menu never opens.
+
+    The API's `lines` parameter is ignored - it answers with the whole ring -
+    so the tail is sliced here. Only the last 15 lines count: old markers from a
+    previous trap stay in the ring for hours, and counting them restarted a
+    healthy 110 fps match twice.
+    """
+    if not status.get("is_running"):
+        return False
+    if (status.get("fps_average_10s") or 0) > 0.5:
+        return False
+    recent = [str(line).lower() for line in (logs or [])[-tail:]]
+    return sum(1 for line in recent if STUCK_MARKER in line) >= minimum
+
+
+def menu_is_stuck(status, token=None):
     try:
-        logs = pyla_api.get("/api/runtime/logs?lines=%d" % lines, token=token).get("logs") or []
+        logs = pyla_api.get("/api/runtime/logs", token=token).get("logs") or []
     except Exception:
         return False
-    return sum(1 for line in logs if STUCK_MARKER in str(line).lower()) >= minimum
+    return looks_stuck(status, logs)
 
 
 def cycle(state, token=None):
@@ -183,9 +198,10 @@ def cycle(state, token=None):
     else:
         state["zero_fps"] = 0
     stuck = state.get("zero_fps", 0)
+    by_marker = menu_is_stuck(status, token)
     actions = plan(status, queue_len, snapshot_len, playstyle, now,
                    state.get("last_start"), state.get("starts", 0),
-                   zero_fps_cycles=stuck, menu_stuck=menu_is_stuck(token))
+                   zero_fps_cycles=stuck, menu_stuck=by_marker)
     for action in actions:
         if action == "relaunch-app":
             launch_app()
@@ -224,11 +240,11 @@ def cycle(state, token=None):
                 state["last_start"] = now
                 state["starts"] = state.get("starts", 0) + 1
                 state["zero_fps"] = 0  # do not count the same stall twice
-                log("no frames for %d cycles at fps 0: runtime restarted" % stuck)
+                log("stuck (%s): runtime restarted" % ("brawler menu marker" if by_marker else "%d silent cycles" % stuck))
             except Exception as exc:
                 log("stuck restart failed: %s" % exc)
         elif action == "restart-throttled":
-            log("no frames for %d cycles at fps 0, restart budget for the hour is spent" % stuck)
+            log("stuck (%s), restart budget for the hour is spent" % ("brawler menu marker" if by_marker else "%d silent cycles" % stuck))
         elif action == "start-throttled":
             log("still failing, restart budget for the hour is spent: %r" % (status.get("last_error") or "")[:120])
     if not actions:

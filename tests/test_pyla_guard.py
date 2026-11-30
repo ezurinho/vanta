@@ -45,6 +45,19 @@ class PlanTests(unittest.TestCase):
     def test_the_menu_trap_is_recognised_before_the_silent_timer(self):
         self.assertEqual(self.plan(RUNNING, zero_fps_cycles=1, menu_stuck=True), ["restart-runtime"])
 
+    def test_old_menu_markers_do_not_restart_a_healthy_match(self):
+        """The log ring holds old traps for hours; only the tail counts, and a
+        run that is drawing frames at 110 fps is not stuck whatever it says."""
+        old = ["Brawler menu is still opening"] * 162 + ["State: match", "118.0 FPS"]
+        healthy = {"is_running": True, "state": "running", "last_error": "", "fps_average_10s": 118.0}
+        self.assertFalse(pyla_guard.looks_stuck(healthy, old))
+
+    def test_a_real_menu_tail_is_stuck(self):
+        silent = {"is_running": True, "state": "running", "last_error": "", "fps_average_10s": 0.0}
+        tail = ["Automatic brawler selection started for bull"] + ["Brawler menu is still opening"] * 10
+        self.assertTrue(pyla_guard.looks_stuck(silent, tail))
+        self.assertFalse(pyla_guard.looks_stuck(silent, ["State: match", "0.0 FPS"]))
+
     def test_a_long_matchmaking_wait_is_not_the_trap(self):
         waiting = {"is_running": True, "state": "match_making", "last_error": "", "fps_average_10s": 0.0}
         self.assertEqual(self.plan(waiting, zero_fps_cycles=pyla_guard.STUCK_CYCLES - 1), [])
