@@ -15,16 +15,11 @@ import time
 import tkinter as tk
 
 from . import mark as markart
-from .hud import HudReader
 from .logger import MatchLogger
-from .loop import Bot
 from .modes import DEFAULT_MODE, MODES, get
 from .resources import asset_path, logs_dir, playstyle_path
-from .sandbox import load
-from .sim import BUSHES, FIELD_H, FIELD_W, WALLS, SimDetector, SimHud
-
-from .defaults import ARENA, BULL
-from .stage import StageManager
+from .session import build
+from .sim import BUSHES, FIELD_H, FIELD_W, WALLS
 
 BG = "#0B0C0E"
 RAIL = "#0E1013"
@@ -378,17 +373,11 @@ class Runner(threading.Thread):
     def run(self):
         mode = get(self.mode_id)
         try:
-            song = load(playstyle_path("universal.pyla"))
+            song, detector, bot = build(self.mode_id, playstyle_path("universal.pyla"))
         except Exception as exc:  # broken playstyle must not kill the app
             self.out.put({"type": "log", "level": "err", "text": "playstyle: %s" % exc})
             self.out.put({"type": "stopped"})
             return
-
-        detector = SimDetector(self.mode_id)
-        bot = Bot(song, SimHud(detector), detector, device=None,
-                  brawlers_info={"bull": dict(BULL)}, humanize=False,
-                  mode=self.mode_id, stage=StageManager(lobby_after=30),
-                  hud_reader=HudReader(), arena=dict(ARENA))
 
         log = None
         try:

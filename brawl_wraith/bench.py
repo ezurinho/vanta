@@ -16,12 +16,9 @@ import random
 import statistics
 from dataclasses import dataclass
 
-from .defaults import ARENA, BULL
-from .hud import HudReader
-from .loop import Bot
 from .sandbox import load
-from .sim import HEIST_SAFE_HP, SimDetector, SimHud
-from .stage import StageManager
+from .session import build
+from .sim import HEIST_SAFE_HP, SimDetector
 
 BENCH_MODES = ("brawl_ball", "gem_grab", "heist", "hot_zone")
 
@@ -63,17 +60,13 @@ def _vary(sim: SimDetector, seed: int) -> None:
 
 def run_match(mode_id: str, playstyle_path: str, seed: int = 0,
               brawler: str = "bull", max_seconds: float | None = None) -> MatchResult:
-    song = load(playstyle_path)
     sim = SimDetector(mode_id)
     _vary(sim, seed)
     frames = 0
-    # The bot's action queue must run on game time, not wall time: otherwise
-    # a slower CPU fires fewer attacks and the same seed plays differently.
-    bot = Bot(song, SimHud(sim), sim, device=None,
-              brawlers_info={brawler: dict(BULL)}, humanize=False, mode=mode_id,
-              clock=lambda: frames / 60.0,
-              stage=StageManager(lobby_after=30), hud_reader=HudReader(),
-              arena=dict(ARENA))
+    # The queue must run on game time, not wall time: otherwise a slower CPU
+    # fires fewer attacks and the same seed plays differently.
+    song, sim, bot = build(mode_id, playstyle_path, detector=sim, brawler=brawler,
+                           clock=lambda: frames / 60.0)
     last_actions = last_supers = 0
     limit = sim.duration if max_seconds is None else max_seconds
     while not sim.finished and sim.t < limit:
@@ -108,7 +101,9 @@ def run_bench(playstyle_path: str, modes=BENCH_MODES, matches: int = 5,
               (", ".join(unknown), ", ".join(BENCH_MODES)))
         return 2
     print("playstyle: %s" % load(playstyle_path).name)
+    print("seeds %d-%d" % (seed, seed + max(1, matches) - 1))
     print("done = objective completed before the bell; obj = progress at the end")
+    print("brawl_ball is a smoke test: the ball resets at the centre")
     print("%-10s %4s %5s %5s %7s %7s %7s %7s %6s %5s %5s" %
           ("mode", "runs", "done", "done%", "min s", "med s", "max s",
            "deaths", "dmg", "kills", "obj"))
