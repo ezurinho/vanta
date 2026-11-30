@@ -138,6 +138,13 @@ class AdbChannel:
                 pass
         if thread is not None:
             thread.join(timeout)
+        if proc is not None:
+            for stream in (proc.stdin, proc.stdout):
+                try:
+                    if stream is not None:
+                        stream.close()
+                except OSError:
+                    pass
 
     @property
     def alive(self) -> bool:

@@ -48,6 +48,9 @@ class SimDetector:
         self.enemies = [list(p) for p in self.enemy_base]
         self.goals = 0
         # HUD state, drawn by SimHud and read back by the real HudReader.
+        self.gems = [[580.0, 360.0], [640.0, 306.0], [700.0, 360.0]]
+        self.collected = 0
+        self.gem_timer = 0.0
         self.hp = 1.0
         self.dead = 0.0
         self.ammo = 3.0
@@ -95,6 +98,8 @@ class SimDetector:
 
         if self.kind in ("ball", "score"):
             self._ball_step(attacked)
+        if self.kind == "gems":
+            self._gem_step()
         if self.goal_time > 0:
             self.goal_time = max(0.0, self.goal_time - self.dt)
 
@@ -131,6 +136,20 @@ class SimDetector:
         if math.hypot(self.player[0] - self.ball[0], self.player[1] - self.ball[1]) < 52:
             self.carrying = True
 
+    def _gem_step(self) -> None:
+        for gem in list(self.gems):
+            if math.hypot(self.player[0] - gem[0], self.player[1] - gem[1]) < 40:
+                self.gems.remove(gem)
+                self.collected += 1
+                self.gem_timer = 0.0
+        self.gem_timer += self.dt
+        if len(self.gems) < 3 and self.gem_timer >= 3.0:
+            self.gem_timer = 0.0
+            for spot in ([580.0, 360.0], [640.0, 306.0], [700.0, 360.0]):
+                if spot not in self.gems:
+                    self.gems.append(spot)
+                    break
+
     # ---------- detections ----------
     def detect(self, frame=None):
         dets = [Detection(WALL, Rect(*w)) for w in WALLS]
@@ -142,8 +161,8 @@ class SimDetector:
         if self.kind in ("ball", "score"):
             dets.append(Detection(BALL, _box(self.ball, 26), 0.97))
         elif self.kind == "gems":
-            for dx, dy in ((-60, 0), (0, -54), (60, 0)):
-                dets.append(Detection(GEM, _box((640 + dx, 360 + dy), 22), 0.9))
+            for gem in self.gems:
+                dets.append(Detection(GEM, _box(gem, 22), 0.9))
         elif self.kind == "safe":
             dets.append(Detection(SAFE, Rect(560, 96, 720, 150), 0.95))
             dets.append(Detection(SAFE, Rect(560, 570, 720, 624), 0.95))

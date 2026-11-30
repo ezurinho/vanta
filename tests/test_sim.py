@@ -35,6 +35,23 @@ class SimTest(unittest.TestCase):
         self.assertFalse(sim.carrying)
         self.assertIsNotNone(sim.flight)
 
+    def test_walking_onto_a_gem_collects_it(self):
+        sim = SimDetector("gem_grab")
+        sim.player = [580.0, 360.0]
+        sim.advance((0.0, 0.0))
+        self.assertEqual(len(sim.gems), 2)
+        self.assertEqual(sim.collected, 1)
+        self.assertEqual(classes(sim.detect()).count(GEM), 2)
+
+    def test_gems_come_back(self):
+        sim = SimDetector("gem_grab")
+        sim.player = [580.0, 360.0]
+        sim.advance((0.0, 0.0))
+        sim.player = [100.0, 600.0]
+        for _ in range(200):
+            sim.advance((0.0, 0.0))
+        self.assertEqual(len(sim.gems), 3)
+
     def test_player_stays_inside_the_field(self):
         sim = SimDetector()
         for _ in range(600):

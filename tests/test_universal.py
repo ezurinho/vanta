@@ -75,6 +75,13 @@ class PerModeDecisionsTest(unittest.TestCase):
         self.assertEqual(song.exceptions, 0, song.last_error)
         self.assertLess(sum(m[1] for m in moves), 0.0, "should walk up to the mine")
 
+    def test_gem_grab_picks_up_a_loose_gem(self):
+        # A gem on the floor is worth more than standing on the mine.
+        w = world(gems=[Rect(900, 620, 940, 660)])
+        song, rec, moves = play(w, "gem_grab", 20)
+        self.assertEqual(song.exceptions, 0, song.last_error)
+        self.assertGreater(sum(m[0] for m in moves), 0.0, "the gem is to the right")
+
     def test_heist_walks_to_the_enemy_safe(self):
         w = world(safes=[Rect(100, 520, 200, 620), Rect(1000, 100, 1100, 200)])
         song, rec, moves = play(w, "heist", 30)

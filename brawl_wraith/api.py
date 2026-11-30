@@ -173,6 +173,13 @@ class PlaystyleAPI:
         def ball_point():
             return w.ball
 
+        def find_gem():
+            if not w.gems or w.player_pos is None:
+                return None
+            px, py = w.player_pos
+            return min((g.center for g in w.gems),
+                       key=lambda p: (p[0] - px) ** 2 + (p[1] - py) ** 2)
+
         def holds_ball():
             """True only when the ball is at our feet and nobody is closer.
             Returning a kick point without the ball makes a playstyle think it
@@ -327,6 +334,8 @@ class PlaystyleAPI:
             "point_at_tiles": lambda pt, dx, dy: (pt[0] + dx * w.tile_px, pt[1] + dy * w.tile_px),
             "walk_tiles": lambda target: path_length_tiles(w, w.player_pos, target) if w.player_pos else None,
             "find_ball": ball_point,
+            "gems": [g.center for g in w.gems],
+            "find_gem": find_gem,
             "ball_kick_point": kick_point,
             "is_in_brawlball_goal": in_goal,
             "is_in_bush": lambda pos: w.is_in_bush(pos),

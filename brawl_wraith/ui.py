@@ -447,6 +447,7 @@ class Runner(threading.Thread):
                     "move": movement,
                     "goal": detector.goal_time > 0,
                     "goals": detector.goals,
+                    "gem_count": len(detector.gems),
                     "hp": world.player_hp,
                     "ammo": world.ammo,
                     "super": world.super_charge,
@@ -617,6 +618,7 @@ class App(tk.Tk):
         for key, label in (("playstyle", "playstyle"), ("mode", "mode"),
                            ("device", "device"), ("stage", "stage"),
                            ("brawler", "brawler"), ("goals", "goals"),
+                           ("gems", "gems"),
                            ("hp", "hp"), ("ammo", "ammo"),
                            ("super", "super"), ("clock", "clock"),
                            ("uptime", "uptime")):
@@ -686,6 +688,7 @@ class App(tk.Tk):
         self._log("starting simulator · %s" % get(self.mode_id).name, "dim")
         self.goals = 0
         self.rows["goals"].configure(text="0")
+        self.rows["gems"].configure(text="0")
         self.trail = []
         self.snaps = []
         self.view = {}
@@ -808,6 +811,7 @@ class App(tk.Tk):
                                   fg=BAD if (msg.get("hp") or 1.0) < 0.30 else TEXT)
         self.rows["ammo"].configure(text=fmt_ammo(msg.get("ammo")))
         self.rows["super"].configure(text=fmt_pct(msg.get("super")))
+        self.rows["gems"].configure(text="%d" % msg.get("gem_count", 0))
         clock = msg.get("clock")
         self.rows["clock"].configure(text=fmt_time(clock) if clock is not None else "\u2014")
 
