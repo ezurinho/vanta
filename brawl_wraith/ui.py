@@ -23,10 +23,7 @@ from .resources import asset_path, logs_dir, playstyle_path
 from .sandbox import load
 from .sim import BUSHES, FIELD_H, FIELD_W, WALLS, SimDetector, SimHud
 
-# The simulator scores when the ball crosses y = 46: that strip is the goal.
-ARENA = {"enemy_goal": (540, 0, 740, 46),
-         "own_goal": (540, 674, 740, 720),
-         "enemy_goal_center": (640.0, 23.0)}
+from .defaults import ARENA, BULL
 from .stage import StageManager
 
 BG = "#0B0C0E"
@@ -44,10 +41,6 @@ BAD = "#E05B5B"
 
 UI = "Segoe UI"
 MONO = "Consolas"
-
-BULL = {"safe_range": 210, "attack_range": 341, "super_range": 704,
-        "super_type": "charge", "attack_projectile_radius": 0}
-
 
 # ---------------------------------------------------------------- helpers
 def mix(c1: str, c2: str, t: float) -> str:
@@ -456,9 +449,6 @@ class Runner(threading.Thread):
                     "goal": detector.goal_time > 0,
                     "goals": detector.goals,
                     "gem_count": len(detector.gems),
-                    "collected": detector.collected,
-                    "safe_hp": detector.safe_hp,
-                    "zone_pct": detector.zone_pct,
                     "hp": world.player_hp,
                     "ammo": world.ammo,
                     "super": world.super_charge,

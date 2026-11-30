@@ -14,16 +14,13 @@ import random
 import statistics
 from dataclasses import dataclass
 
+from .defaults import ARENA, BULL
 from .hud import HudReader
 from .loop import Bot
 from .sandbox import load
 from .sim import HEIST_SAFE_HP, SimDetector, SimHud
 from .stage import StageManager
 
-BULL = {"safe_range": 210, "attack_range": 341, "super_range": 704,
-        "super_type": "charge", "attack_projectile_radius": 0}
-ARENA = {"enemy_goal": (540, 0, 740, 46), "own_goal": (540, 674, 740, 720),
-         "enemy_goal_center": (640.0, 23.0)}
 BENCH_MODES = ("brawl_ball", "gem_grab", "heist", "hot_zone")
 
 
@@ -56,6 +53,10 @@ def _vary(sim: SimDetector, seed: int) -> None:
     if sim.kind == "gems":
         sim.gems = [[g[0] + rng.uniform(-12.0, 12.0),
                      g[1] + rng.uniform(-12.0, 12.0)] for g in sim.gems]
+    # The spawn is the same for every mode, so even Heist and Hot Zone get a
+    # different route per seed.
+    sim.player = [sim.player[0] + rng.uniform(-40.0, 40.0),
+                  sim.player[1] + rng.uniform(-30.0, 30.0)]
 
 
 def run_match(mode_id: str, playstyle_path: str, seed: int = 0,
@@ -96,19 +97,28 @@ def _progress(result: MatchResult) -> float:
 
 def run_bench(playstyle_path: str, modes=BENCH_MODES, matches: int = 5,
               seed: int = 1) -> int:
-    name = load(playstyle_path).name
-    print("playstyle: %s" % name)
-    print("%-10s %5s %5s %9s %8s %8s %7s %6s" %
-          ("mode", "runs", "wins", "median s", "deaths", "damage", "kills", "obj"))
+    unknown = [mode for mode in modes if mode not in BENCH_MODES]
+    if unknown:
+        print("unknown mode: %s (choose from %s)" %
+              (", ".join(unknown), ", ".join(BENCH_MODES)))
+        return 2
+    print("playstyle: %s" % load(playstyle_path).name)
+    print("done = objective completed before the bell; timeouts still count")
+    print("%-10s %4s %5s %5s %7s %7s %7s %7s %5s" %
+          ("mode", "runs", "done", "done%", "min s", "med s", "max s",
+           "deaths", "obj"))
     for mode_id in modes:
         runs = [run_match(mode_id, playstyle_path, seed=seed + i)
                 for i in range(max(1, matches))]
-        wins = [r for r in runs if r.won]
-        median = statistics.median(r.seconds for r in wins) if wins else float("nan")
-        print("%-10s %5d %5d %9.1f %8.1f %8.2f %7.1f %5.0f%%" %
-              (mode_id, len(runs), len(wins), median,
-               statistics.mean(r.deaths for r in runs),
-               statistics.mean(r.damage for r in runs),
-               statistics.mean(r.kills for r in runs),
+        done = [r for r in runs if r.won]
+        if done:
+            times = sorted(r.seconds for r in done)
+            time_cols = "%7.1f %7.1f %7.1f" % (
+                times[0], statistics.median(times), times[-1])
+        else:
+            time_cols = "      -       -       -"
+        print("%-10s %4d %5d %4.0f%% %s %7.1f %5.0f%%" %
+              (mode_id, len(runs), len(done), 100.0 * len(done) / len(runs),
+               time_cols, statistics.mean(r.deaths for r in runs),
                100.0 * statistics.mean(_progress(r) for r in runs)))
     return 0
