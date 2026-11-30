@@ -31,6 +31,8 @@ ENEMY_CLUMP_B = [1000.0, 350.0, 1070.0, 430.0]
 # A power cube two tiles to the right of the player. The legacy finders answer
 # in pixels, which is exactly the mix the harvester got wrong.
 CUBE_PX = [[985.0, 505.0, 1015.0, 535.0]]
+# The ball, two tiles to the right of the player, in pixels like every box.
+BALL_PX = (1000.0, 520.0)     # a ground point, not a box
 
 
 @dataclass
@@ -120,6 +122,8 @@ def realistic_api(calls: dict, brawler: str = "bull") -> dict:
         "find_closest_teammate": lambda mates, p, w: closest(mates, p, w),
         "find_power_cubes": lambda: [list(c) for c in (calls.get("cubes") or [])],
         "power_cube_to_collect": lambda e, t, r: None,
+        "find_ball": lambda: calls.get("ball"),
+        "is_ball_owner": lambda *a, **k: True,
         "is_enemy_hittable": lambda p, e, walls, skill="attack": True,
         "is_path_blocked": lambda box, move, walls, tiles=1.0: False,
         "get_hittable_aim_point": lambda p, e, walls, skill="attack": tuple(e),
@@ -230,7 +234,12 @@ SCENARIOS = (
                                 "teammate_data": [[600.0, 400.0, 670.0, 470.0]],
                                 "enemy_brawler_data": [list(ENEMY_FAR)]}),
     Scenario("cube_near", {"cubes": [list(c) for c in CUBE_PX]}),
+    Scenario("ball_near", {"ball": BALL_PX}),
 )
+
+# A scenario that only makes sense in one mode: a ball playstyle has no cubes
+# and a showdown one has no ball, and a FAIL for the other mode is noise.
+SPECIAL_MODES = {"cube_near": "showdown", "ball_near": "ball"}
 
 # Counts alone pass a bot that walks away from what it was sent for: a scenario
 # can name what the last frame's vector has to do.
@@ -238,6 +247,10 @@ EXPECT = {
     "cube_near": lambda move: (
         move[0] > 0.1,
         "the cube is two tiles to the right, the bot should walk right: got %r" % (move,),
+    ),
+    "ball_near": lambda move: (
+        move[0] > 0.1,
+        "the ball is two tiles to the right, the bot should walk right: got %r" % (move,),
     ),
 }
 
@@ -284,11 +297,16 @@ def run(playstyle: str, api_path: str, frames: int = 30,
     print("syntax: ok")
 
     api = load_api(api_path)
-    scenarios = list(SCENARIOS) + [Scenario("in_gas", gas_context(api))]
+    modes = " ".join(str(m) for m in (metadata.get("gamemodes") or [])).lower()
+    scenarios = [
+        s for s in list(SCENARIOS) + [Scenario("in_gas", gas_context(api))]
+        if not (s.name in SPECIAL_MODES and SPECIAL_MODES[s.name] not in modes)
+    ]
     failures = 0
     for scenario in scenarios:
         calls = {"attacks": 0, "supers": 0, "gadgets": 0, "moves": [],
-                 "cubes": scenario.context.get("cubes")}
+                 "cubes": scenario.context.get("cubes"),
+                 "ball": scenario.context.get("ball")}
         namespace = api_namespace(api, scenario, calls, brawler)
         errors = []
         movements = []
