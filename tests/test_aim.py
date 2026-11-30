@@ -75,6 +75,7 @@ class SimAimTest(unittest.TestCase):
         sim.player = [640.0, 600.0]
         sim.enemy_base = [[810.0, 520.0], [300.0, 200.0]]
         sim.enemies = [list(p) for p in sim.enemy_base]
+        sim.enemy_chase = False     # a crossing target, not an incoming one
         return sim
 
     def _settle(self, sim, frames=50):

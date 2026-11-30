@@ -39,13 +39,15 @@ screen ──► capture ──► detector ──► build_world ──► Play
   in MATCH.
 - `logger.py` — JSONL match log: frame, health, ammo, ball, enemies, stage.
 - `sim.py` — a synthetic match and the HUD it renders, so the app, the bench
-  and the selftest exercise the real reader and brain without a device. Its
-  shots are bodies in flight: spawned at the brawler, they only damage what
-  they reach, so the aim is scored instead of a wide cone.
+  and the selftest exercise the real reader and brain without a device. Shots
+  on both sides are bodies in flight: spawned at a brawler, they only damage
+  what they reach, so the aim is scored instead of a wide cone. Enemies close
+  to a standoff, fire on a cooldown and leash back to their base, which is
+  what lets a match contain fights at all.
 - `bench.py` — seeded runs per mode on simulated time; a seed plays the same
-  on any machine. The match table reports `hit%`; `--bench-aim` fires real
-  projectiles at a crossing enemy and scores the lead against aiming at the
-  body, per distance.
+  on any machine. The match table reports `hit%`, damage dealt and taken;
+  `--bench-aim` fires real projectiles at a crossing enemy and scores the
+  lead against aiming at the body, per distance.
 - `ui.py` — the tkinter app: pitch canvas, runner thread and a selftest that
   builds the widgets in a withdrawn window, plays one session and checks the
   canvas items.

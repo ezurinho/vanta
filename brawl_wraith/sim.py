@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import math
 
-from .api import PROJECTILE_SPEED
+from .api import ENEMY_SPEED, PROJECTILE_SPEED
 from .geometry import Rect, line_of_sight
 from .hud import DEFAULT_LAYOUT, _DIGITS
 from .modes import get
@@ -41,14 +41,32 @@ SHOT_SPEED = PROJECTILE_SPEED     # px/s at 720p, a 4000-stat shot
 SHOT_RANGE = 210.0                # px: Bull's 341 config px at 720p, plus a little
 SHOT_RADIUS = 26.0                # px: a brawler body plus the bullet
 SHOT_DAMAGE = 0.34                # three hits kill
+SUPER_REACH = 300.0
+SUPER_DAMAGE = 0.5
 # Enemy patrol: a brawler walks ~86 px/s. 70 px of sway at 1.9 rad/s
 # averages that, so a shot that ignores the walk really does miss.
 ENEMY_SWAY = 70.0
 ENEMY_RATE = 1.9
+# Enemies fight back: they close to a standoff and fire with the same flight
+# time, so damage comes from a bullet that reaches the player instead of a
+# magic proximity drain, and moving is worth something.
+AGGRO_RANGE = 420.0
+# A leash, like a real enemy that defends a spot: without it the sim chased
+# across the whole map and the bot could never disengage to heal.
+LEASH = 380.0
+STANDOFF = 150.0
+ENEMY_FIRE_EVERY = 1.1
+ENEMY_SHOT_SPEED = 480.0
+ENEMY_SHOT_RANGE = 260.0
+ENEMY_SHOT_DAMAGE = 0.17
+ENEMY_HIT_RADIUS = 26.0
 HEIST_HIT = 1_320.0        # three of Bull's five 440 shells
 HEIST_SUPER = 1_000.0
 GEM_TARGET = 10
 GEM_HOLD = 15.0
+# Around the mine, in open ground: the old spots sat inside the wall's body
+# inflation, so the bot could see a gem it could never stand on.
+GEM_SPOTS = ((600.0, 400.0), (640.0, 350.0), (680.0, 400.0))
 ZONE_SECONDS = 60.0        # one zone, one brawler
 
 
@@ -66,8 +84,17 @@ class SimDetector:
         self.carrying = False
         self.flight = None          # (x, y, vx, vy)
         self.shots = []             # [x, y, vx, vy, range left, origin]
+        self.enemy_shots = []       # the same, aimed at the player
+        self.enemy_cool = [0.6, 1.2]
+        # Each enemy rounds a wall on the same side every time; flipping the
+        # side each frame just walks up and down the wall face.
+        self.enemy_side = [1.0, -1.0]
+        # Benches that measure a crossing target turn the chase off, so the
+        # patrol formula is the enemy's real motion.
+        self.enemy_chase = True
         self.shots_fired = 0
         self.shots_hit = 0
+        self.damage_dealt = 0.0
         self.goal_time = 0.0
         self.t = 0.0
         self.dt = 1.0 / 60.0
@@ -80,7 +107,7 @@ class SimDetector:
         self.enemy_dead = [0.0, 0.0]
         self.goals = 0
         # HUD state, drawn by SimHud and read back by the real HudReader.
-        self.gems = [[580.0, 360.0], [640.0, 306.0], [700.0, 360.0]]
+        self.gems = [list(spot) for spot in GEM_SPOTS]
         self.collected = 0
         self.gem_timer = 0.0
         self.hp = 1.0
@@ -125,16 +152,16 @@ class SimDetector:
             # Firing consumes the ring; otherwise the HUD stays full forever
             # and the playstyle would fire a super every chance it gets.
             self.super_charge = 0.0
+            self._super_hit()
 
+        # Damage is a bullet now, so a player out of the fight keeps healing.
         near = any(self.enemy_dead[i] <= 0.0
                    and math.hypot(self.player[0] - e[0], self.player[1] - e[1]) < 320
                    for i, e in enumerate(self.enemies))
-        if near:
-            drain = min(self.hp, 0.09 * self.dt)
-            self.damage_taken += drain
-            self.hp = max(0.0, self.hp - drain)
-        else:
+        if not near:
             self.hp = min(1.0, self.hp + 0.10 * self.dt)
+        self._enemy_fire()
+        self._enemy_shots_step()
         if self.hp <= 0.0:
             # A dead brawler respawns; without this the HUD sat at 0% forever
             # while the bot kept playing, which looks like a broken reader.
@@ -154,11 +181,9 @@ class SimDetector:
                 self.enemy_dead[i] = max(0.0, self.enemy_dead[i] - self.dt)
                 if self.enemy_dead[i] == 0.0:
                     self.enemy_hp[i] = 1.0
+                    self.enemies[i] = list(base)
                 continue
-            self.enemies[i][0] = base[0]
-            self.enemies[i][1] = _clamp(
-                base[1] + math.sin(self.t * ENEMY_RATE + i) * ENEMY_SWAY,
-                120, self.height - 80)
+            self._enemy_walk(i, base)
 
         self._shots_step()
         if attacked and not self.carrying:
@@ -181,6 +206,98 @@ class SimDetector:
         if self.clock <= 0.0 and not self.finished:
             self.finished = True
             self.won = False
+
+    def _super_hit(self) -> None:
+        """A charged super lands on the nearest body in reach.
+
+        Without this the ring did nothing against enemies, so a playstyle that
+        saved it for a fight was saving it for Heist only.
+        """
+        live = [(i, e) for i, e in enumerate(self.enemies) if self.enemy_dead[i] <= 0.0]
+        if not live:
+            return
+        i, e = min(live, key=lambda pair: math.hypot(self.player[0] - pair[1][0],
+                                                     self.player[1] - pair[1][1]))
+        if math.hypot(self.player[0] - e[0], self.player[1] - e[1]) > SUPER_REACH:
+            return
+        if not line_of_sight(self.player, e, WALLS, 2.0):
+            return
+        self.damage_dealt += SUPER_DAMAGE
+        self.enemy_hp[i] = max(0.0, self.enemy_hp[i] - SUPER_DAMAGE)
+        if self.enemy_hp[i] <= 0.0:
+            self.enemy_dead[i] = 3.0
+            self.kills += 1
+
+    def _enemy_walk(self, i: int, base) -> None:
+        """Patrol the base, or close to a standoff when the player is near."""
+        ex, ey = self.enemies[i]
+        px, py = self.player
+        gap = math.hypot(px - ex, py - ey)
+        home = math.hypot(ex - base[0], ey - base[1])
+        if self.enemy_chase and gap <= AGGRO_RANGE and home <= LEASH:
+            ux, uy = ex - px, ey - py
+            mag = math.hypot(ux, uy) or 1.0
+            sway = math.sin(self.t * 1.4 + i * 2.1) * 26.0
+            tx = px + ux / mag * STANDOFF - uy / mag * sway
+            ty = py + uy / mag * STANDOFF + ux / mag * sway
+        else:
+            tx = base[0]
+            ty = base[1] + math.sin(self.t * ENEMY_RATE + i) * ENEMY_SWAY
+        dx, dy = tx - ex, ty - ey
+        gap = math.hypot(dx, dy)
+        if gap < 1e-6:
+            return
+        step = min(ENEMY_SPEED * self.dt, gap)
+        ux, uy = dx / gap, dy / gap
+        # No pathfinding in the sim, but standing at a wall forever is worse:
+        # take the clear step that ends up closest to the target, so the body
+        # rounds a wall instead of sliding up and down its face.
+        side = self.enemy_side[i]
+        for angle in (0.0, side * 1.2, side * 1.9, side * 0.6):
+            ca, sa = math.cos(angle), math.sin(angle)
+            nx = ex + (ux * ca - uy * sa) * step
+            ny = ey + (ux * sa + uy * ca) * step
+            if line_of_sight((ex, ey), (nx, ny), WALLS, 2.0):
+                self.enemies[i] = [nx, _clamp(ny, 120, self.height - 80)]
+                return
+
+    def _enemy_fire(self) -> None:
+        """One bullet every second per living enemy, with a clear line."""
+        for i, e in enumerate(self.enemies):
+            if self.enemy_dead[i] > 0.0:
+                continue
+            self.enemy_cool[i] -= self.dt
+            if self.enemy_cool[i] > 0.0 or self.hp <= 0.0:
+                continue
+            gap = math.hypot(self.player[0] - e[0], self.player[1] - e[1])
+            if gap > ENEMY_SHOT_RANGE or gap < 1e-6:
+                continue
+            if not line_of_sight(e, self.player, WALLS, 2.0):
+                continue
+            self.enemy_cool[i] = ENEMY_FIRE_EVERY
+            ux, uy = self.player[0] - e[0], self.player[1] - e[1]
+            mag = math.hypot(ux, uy)
+            self.enemy_shots.append([e[0], e[1], ux / mag * ENEMY_SHOT_SPEED,
+                                     uy / mag * ENEMY_SHOT_SPEED,
+                                     ENEMY_SHOT_RANGE, (e[0], e[1])])
+
+    def _enemy_shots_step(self) -> None:
+        """Enemy bullets: aimed where the player was, so a walk dodges them."""
+        flying = []
+        for x, y, vx, vy, left, origin in self.enemy_shots:
+            left -= ENEMY_SHOT_SPEED * self.dt
+            if left <= 0.0:
+                continue
+            nx, ny = x + vx * self.dt, y + vy * self.dt
+            if not line_of_sight(origin, (nx, ny), WALLS, 2.0):
+                continue
+            if (self.hp > 0.0 and math.hypot(nx - self.player[0],
+                                             ny - self.player[1]) <= ENEMY_HIT_RADIUS):
+                self.hp = max(0.0, self.hp - ENEMY_SHOT_DAMAGE)
+                self.damage_taken += ENEMY_SHOT_DAMAGE
+                continue
+            flying.append([nx, ny, vx, vy, left, origin])
+        self.enemy_shots = flying
 
     def _launch(self, aim) -> None:
         """A bullet along the aim, or at the nearest body for auto-aim.
@@ -227,6 +344,7 @@ class SimDetector:
                     break
             if hit is not None:
                 self.shots_hit += 1
+                self.damage_dealt += SHOT_DAMAGE
                 self.enemy_hp[hit] = max(0.0, self.enemy_hp[hit] - SHOT_DAMAGE)
                 if self.enemy_hp[hit] <= 0.0:
                     self.enemy_dead[hit] = 3.0
@@ -317,9 +435,9 @@ class SimDetector:
         self.gem_timer += self.dt
         if len(self.gems) < 3 and self.gem_timer >= 3.0:
             self.gem_timer = 0.0
-            for spot in ([580.0, 360.0], [640.0, 306.0], [700.0, 360.0]):
-                if spot not in self.gems:
-                    self.gems.append(spot)
+            for spot in GEM_SPOTS:
+                if list(spot) not in self.gems:
+                    self.gems.append(list(spot))
                     break
 
     # ---------- detections ----------

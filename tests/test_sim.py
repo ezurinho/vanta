@@ -1,6 +1,7 @@
+import math
 import unittest
 
-from brawl_wraith.sim import SimDetector
+from brawl_wraith.sim import STANDOFF, SimDetector
 from brawl_wraith.vision import BALL, ENEMY, GEM, SAFE, ZONE, build_world
 
 
@@ -37,7 +38,7 @@ class SimTest(unittest.TestCase):
 
     def test_walking_onto_a_gem_collects_it(self):
         sim = SimDetector("gem_grab")
-        sim.player = [580.0, 360.0]
+        sim.player = list(sim.gems[0])
         sim.advance((0.0, 0.0))
         self.assertEqual(len(sim.gems), 2)
         self.assertEqual(sim.collected, 1)
@@ -45,7 +46,7 @@ class SimTest(unittest.TestCase):
 
     def test_gems_come_back(self):
         sim = SimDetector("gem_grab")
-        sim.player = [580.0, 360.0]
+        sim.player = list(sim.gems[0])
         sim.advance((0.0, 0.0))
         sim.player = [100.0, 600.0]
         for _ in range(200):
@@ -63,6 +64,7 @@ class SimTest(unittest.TestCase):
             sim.advance((0.0, 0.0))
         self.assertEqual(sim.enemy_hp[0], 0.0)
         self.assertGreater(sim.enemy_dead[0], 0.0)
+        self.assertAlmostEqual(sim.damage_dealt, 1.02)
         self.assertEqual(classes(sim.detect()).count(ENEMY), 1,
                          "a dead enemy must leave the frame")
         for _ in range(200):                      # more than three seconds
@@ -81,16 +83,42 @@ class SimTest(unittest.TestCase):
             sim.advance((0.0, 0.0))
         self.assertEqual(sim.enemy_hp[0], 1.0)
 
-    def test_a_dead_enemy_stops_damaging_by_proximity(self):
-        # A corpse next to the player kept draining health: the sim was
-        # harsher than the game and made the bot look worse than it is.
+    def test_a_dead_enemy_cannot_shoot(self):
         sim = SimDetector("gem_grab")
         sim.player = [sim.enemies[0][0] - 30.0, sim.enemies[0][1] + 80.0]
         sim.enemy_hp[0] = 0.0
         sim.enemy_dead[0] = 3.0
-        for _ in range(60):
+        for _ in range(120):
             sim.advance((0.0, 0.0))
-        self.assertGreater(sim.hp, 0.95)
+        self.assertGreater(sim.hp, 0.99)
+        self.assertEqual(sim.damage_taken, 0.0)
+
+    def test_a_nearby_enemy_closes_in_and_holds_a_standoff(self):
+        sim = SimDetector("gem_grab")
+        sim.player = [300.0, 600.0]
+        sim.enemy_base = [[700.0, 600.0]]
+        sim.enemies = [[700.0, 600.0]]
+        sim.enemy_hp = [1.0]
+        sim.enemy_dead = [0.0]
+        for _ in range(120):
+            sim.advance((0.0, 0.0))
+        gap = math.hypot(sim.enemies[0][0] - 300.0, sim.enemies[0][1] - 600.0)
+        self.assertLess(gap, 400.0)
+        self.assertGreaterEqual(gap, STANDOFF - 30.0)
+
+    def test_an_enemy_shoots_a_still_player(self):
+        # Damage has to come from a bullet that arrives: the old proximity
+        # drain could not be dodged and made every fight a timer.
+        sim = SimDetector("gem_grab")
+        sim.player = [300.0, 600.0]
+        sim.enemy_base = [[460.0, 600.0]]
+        sim.enemies = [[460.0, 600.0]]
+        sim.enemy_hp = [1.0]
+        sim.enemy_dead = [0.0]
+        for _ in range(150):
+            sim.advance((0.0, 0.0))
+        self.assertLess(sim.hp, 1.0)
+        self.assertGreater(sim.damage_taken, 0.0)
 
     def test_player_stays_inside_the_field(self):
         sim = SimDetector()

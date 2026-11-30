@@ -51,6 +51,19 @@ try:
 except:
     AGGRESSION = 1.0
 
+# A frame counter in the persistent store: the playstyle runs once per frame,
+# so this is a deterministic clock the bench can replay.
+try:
+    _PERSIST = persistent_data
+except:
+    _PERSIST = {}
+_TICKS = _PERSIST.get("ticks", 0) + 1
+_PERSIST["ticks"] = _TICKS
+
+# A straight line to the objective is exactly what an enemy aims at; weaving
+# moves the body off the line while the flight time passes.
+STRAFE = 0.45
+
 # ---------- helpers ----------
 def _dist(a, b):
     return math.hypot(a[0] - b[0], a[1] - b[1])
@@ -124,6 +137,20 @@ def _walk(target):
         u = _unit(target[0] - me[0], target[1] - me[1])
         return (u[0] * MAX_JOY, u[1] * MAX_JOY)
     return m
+
+
+def _fight_point(enemy_pos):
+    """Stand at shooting distance instead of walking onto the body.
+
+    Closing to touching distance put the bot inside every shot the enemy
+    fired and it died with the objective in hand.
+    """
+    me = _me()
+    u = _unit(me[0] - enemy_pos[0], me[1] - enemy_pos[1])
+    if u == (0.0, 0.0):
+        return enemy_pos
+    gap = engage_px * 0.75
+    return (enemy_pos[0] + u[0] * gap, enemy_pos[1] + u[1] * gap)
 
 
 def _retreat_from(point):
@@ -247,8 +274,17 @@ if focus is not None:
 # 1. Low health: the paid client cannot do this, because it never sees health.
 #    A bot that dies holding the objective hands the game over.
 retreating = False
-withdraw_at = 0.45 if _late() else 0.30
-if HP is not None and HP <= withdraw_at and WEIGHTS.get("survive", 0.0) >= 0.5 and nearest_pos is not None:
+# More bodies on you is less margin: dying with the gems hands the game over,
+# so retreat earlier the more of them are in range.
+try:
+    _press = 0
+    for _e in enemy_data:
+        if _dist(me, get_entity_pos(_e)) <= engage_px * 1.3:
+            _press += 1
+    withdraw_at = min(0.70, (0.45 if _late() else 0.30) + 0.10 * _press)
+except:
+    withdraw_at = 0.45 if _late() else 0.30
+if HP is not None and HP < withdraw_at and WEIGHTS.get("survive", 0.0) >= 0.5 and nearest_pos is not None:
     movement = _retreat_from(nearest_pos)
     retreating = True
 
@@ -274,7 +310,7 @@ if not retreating:
             if OBJ_PT is not None and OBJ_URGENCY > 0.35:
                 movement = _walk(OBJ_PT)
             else:
-                movement = _walk(enemy_pos)
+                movement = _walk(_fight_point(enemy_pos))
 
     # 3. Ball modes: the ball beats everything, and carrying it means kicking.
     if OBJECTIVE == "ball":
@@ -312,6 +348,26 @@ if OBJECTIVE == "safe" and not retreating and _has_ammo() and OBJ_PT is not None
     if _dist(me, OBJ_PT) <= engage_px * 1.25:
         if is_enemy_hittable(me, OBJ_PT, walls, "attack"):
             _attack_point(OBJ_PT)
+
+# 3d. Weave while the fight is on: the enemy shoots where the body is, so a
+#     straight walk is the easiest shot in the game. The destination does not
+#     change, only the line to it.
+if not retreating and can_fight and movement != (0.0, 0.0):
+    try:
+        angle = STRAFE if (_TICKS // 30) % 2 == 0 else -STRAFE
+        movement = rotate_movement(movement, angle)
+    except:
+        pass
+
+# 3e. Do not stand on the point: a still body on the mine is the easiest
+#     shot in the mode. Circle it instead, and keep contesting.
+if not retreating and can_fight and OBJ_PT is not None and enemy_pos is not None:
+    if _dist(me, OBJ_PT) < 1.6 * TILE_SIZE:
+        u = _unit(me[0] - enemy_pos[0], me[1] - enemy_pos[1])
+        side = 1.0 if (_TICKS // 45) % 2 == 0 else -1.0
+        orbit = (OBJ_PT[0] - u[1] * side * 2.0 * TILE_SIZE,
+                 OBJ_PT[1] + u[0] * side * 2.0 * TILE_SIZE)
+        movement = _walk(orbit)
 
 # 4. Ability: super only when the fight is real and it is ready.
 super_charged = is_super_ready or (SUPER is not None and SUPER >= 0.95)

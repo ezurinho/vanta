@@ -7,8 +7,8 @@ of game. The bot's clock is the simulated one, so a seed plays the same on a
 fast machine and on a slow one.
 
 The numbers are a regression signal, not a promise: the sim's combat is a
-proximity model, so a change that helps here still has to survive the real
-game.
+model with flight time, standoffs and a leash, so a change that helps here
+still has to survive the real game.
 """
 from __future__ import annotations
 
@@ -40,6 +40,7 @@ class MatchResult:
     damage: float
     shots: int = 0
     hits: int = 0
+    dealt: float = 0.0
 
 
 def _vary(sim: SimDetector, seed: int) -> None:
@@ -87,7 +88,7 @@ def run_match(mode_id: str, playstyle_path: str, seed: int = 0,
     return MatchResult(mode_id, seed, sim.won, min(sim.t, sim.duration),
                        sim.goals, sim.collected, sim.safe_hp,
                        sim.zone_pct, sim.kills, sim.deaths, sim.damage_taken,
-                       sim.shots_fired, sim.shots_hit)
+                       sim.shots_fired, sim.shots_hit, sim.damage_dealt)
 
 
 AIM_GAPS = (90.0, 130.0, 170.0)   # px: inside Bull's ~205 px reach
@@ -107,6 +108,8 @@ def duel(gap: float, lead: bool, shots: int = 40) -> tuple[int, int]:
     sim.enemies = [list(sim.enemy_base[0])]
     sim.enemy_hp = [1.0]
     sim.enemy_dead = [0.0]
+    sim.enemy_chase = False      # the target crosses, it does not close in
+    sim.enemy_cool = [1e9]
     fired = 0
     hits = 0
     for _ in range(shots):
@@ -163,9 +166,9 @@ def run_bench(playstyle_path: str, modes=BENCH_MODES, matches: int = 5,
     print("done = objective completed before the bell; obj = progress at the end")
     print("brawl_ball is a smoke test: the ball resets at the centre")
     print("aim: %s" % ("the brain's lead point" if lead else "the enemy body (no lead)"))
-    print("%-10s %4s %5s %5s %7s %7s %7s %7s %6s %5s %5s %5s" %
+    print("%-10s %4s %5s %5s %7s %7s %7s %6s %6s %6s %5s %5s %5s" %
           ("mode", "runs", "done", "done%", "min s", "med s", "max s",
-           "deaths", "dmg", "kills", "hit%", "obj"))
+           "deaths", "dealt", "taken", "kills", "hit%", "obj"))
     for mode_id in modes:
         runs = [run_match(mode_id, playstyle_path, seed=seed + i, lead=lead)
                 for i in range(max(1, matches))]
@@ -178,9 +181,10 @@ def run_bench(playstyle_path: str, modes=BENCH_MODES, matches: int = 5,
             time_cols = "      -       -       -"
         shots = sum(r.shots for r in runs)
         hits = sum(r.hits for r in runs)
-        print("%-10s %4d %5d %4.0f%% %s %7.1f %6.2f %5.1f %5.0f%% %5.0f%%" %
+        print("%-10s %4d %5d %4.0f%% %s %6.1f %6.2f %6.2f %5.1f %5.0f%% %5.0f%%" %
               (mode_id, len(runs), len(done), 100.0 * len(done) / len(runs),
                time_cols, statistics.mean(r.deaths for r in runs),
+               statistics.mean(r.dealt for r in runs),
                statistics.mean(r.damage for r in runs),
                statistics.mean(r.kills for r in runs),
                100.0 * hits / shots if shots else 0.0,
