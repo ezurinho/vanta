@@ -1,0 +1,338 @@
+"""The playstyle API.
+
+Same names, same units and same quirks as the paid client, so an existing
+`.pyla` runs unchanged. On top of that it exposes what that client never does:
+health, ammo and the ball's velocity.
+"""
+from __future__ import annotations
+
+import math
+import random
+import time
+
+from .geometry import Rect, line_of_sight, seg_point_dist
+from .nav import astar
+from .nav import is_path_blocked as _blocked_nav
+from .nav import path_length_tiles
+from .world import World
+
+MAX_JOY = 75.0
+# The pixel size of one tile in the config files, not in the captured frame.
+CONFIG_TILE = 60.0
+PLAYER_SPEED = 800.0      # px/s, reference height
+ENEMY_SPEED = 800.0
+PROJECTILE_SPEED = 2853.0
+SUPER_PROJECTILE_SPEED = 2853.0
+
+
+def entity_pos(entity) -> tuple[float, float]:
+    if isinstance(entity, Rect):
+        return entity.center
+    if hasattr(entity, "center"):
+        return entity.center
+    return ((entity[0] + entity[2]) * 0.5, (entity[1] + entity[3]) * 0.5)
+
+
+def _intercept(origin, target, target_vel, proj_speed, max_t: float = 2.0):
+    """Time and point where a projectile launched at `origin` meets a target
+    moving at constant velocity. Falls back to the current position."""
+    rx = target[0] - origin[0]
+    ry = target[1] - origin[1]
+    vx, vy = target_vel[0], target_vel[1]
+    a = vx * vx + vy * vy - proj_speed * proj_speed
+    b = 2.0 * (rx * vx + ry * vy)
+    c = rx * rx + ry * ry
+    best = None
+    if abs(a) < 1e-6:
+        if abs(b) > 1e-9:
+            t = -c / b
+            if t > 0:
+                best = t
+    else:
+        disc = b * b - 4 * a * c
+        if disc >= 0:
+            root = math.sqrt(disc)
+            for t in ((-b - root) / (2 * a), (-b + root) / (2 * a)):
+                if t > 0 and (best is None or t < best):
+                    best = t
+    if best is None or best > max_t:
+        return target
+    return (target[0] + vx * best, target[1] + vy * best)
+
+
+class PlaystyleAPI:
+    def __init__(self, world: World, brawlers_info: dict, actions: dict,
+                 balls: list | None = None, options: dict | None = None):
+        self.world = world
+        self.info = brawlers_info or {}
+        self.actions = actions or {}
+        self.ball_history: list[tuple[float, tuple[float, float]]] = list(balls or [])
+        self.options = options or {}
+        self.persistent: dict = {"time_since_holding_attack": None}
+        self.last_movement = (0.0, 0.0)
+
+    # ---------- helpers ----------
+    def _name(self) -> str:
+        return str(self.actions.get("brawler") or "").lower()
+
+    def _range(self, brawler: str) -> list[float]:
+        """[safe, attack, super] in TILES.
+
+        brawlers_info.json is authored in pixels for the reference layout,
+        where one tile is 60 px (Bull: 341 px -> 5.68 tiles). Dividing by the
+        captured tile size instead would make every brawler look different at
+        a different resolution.
+        """
+        info = self.info.get(str(brawler).lower()) or {}
+
+        def to_tiles(key, default):
+            value = info.get(key)
+            return float(value) / CONFIG_TILE if value is not None else default
+
+        return [to_tiles("safe_range", 3.5), to_tiles("attack_range", 5.68),
+                to_tiles("super_range", 11.73)]
+
+    def _closest(self, boxes, origin, tiles_limit=None):
+        best, best_d = None, None
+        for box in boxes or []:
+            p = entity_pos(box)
+            d = self.world.to_tiles(math.hypot(p[0] - origin[0], p[1] - origin[1]))
+            if best_d is None or d < best_d:
+                best, best_d = p, d
+        if best is None:
+            return None, None
+        if tiles_limit is not None and best_d > tiles_limit:
+            return None, None
+        return best, best_d
+
+    # ---------- globals ----------
+    def globals(self) -> dict:
+        w = self.world
+        name = self._name()
+        player = w.player
+        rng = random.Random()
+        now = time.time()
+
+        def joystick_to(target):
+            if target is None or w.player_pos is None:
+                return (0.0, 0.0)
+            dx = target[0] - w.player_pos[0]
+            dy = target[1] - w.player_pos[1]
+            mag = math.hypot(dx, dy)
+            if mag < 1e-6:
+                return (0.0, 0.0)
+            return (dx / mag * MAX_JOY, dy / mag * MAX_JOY)
+
+        def find_path(goal):
+            """Waypoints in pixels around the walls, or None."""
+            if goal is None or w.player_pos is None:
+                return None
+            path = astar(w, w.player_pos, goal)
+            if not path:
+                return None
+            return [(x * w.tile_px + w.tile_px * 0.5, y * w.tile_px + w.tile_px * 0.5)
+                    for x, y in path]
+
+        def move_towards(target):
+            """Walk around walls instead of into them: aim at the furthest
+            waypoint that is still in a straight line."""
+            if target is None or w.player_pos is None:
+                return (0.0, 0.0)
+            if line_of_sight(w.player_pos, target, w.walls, w.body_radius * 0.5):
+                return joystick_to(target)
+            path = find_path(target)
+            if not path:
+                return joystick_to(target)
+            aim = path[-1]
+            for point in path[1:]:
+                if line_of_sight(w.player_pos, point, w.walls, w.body_radius * 0.5):
+                    aim = point
+                else:
+                    break
+            return joystick_to(aim)
+
+        def ball_point():
+            return w.ball
+
+        def holds_ball():
+            """True only when the ball is at our feet and nobody is closer.
+            Returning a kick point without the ball makes a playstyle think it
+            is carrying from across the map and stop chasing."""
+            if w.ball is None or w.player_pos is None:
+                return False
+            mine = math.hypot(w.ball[0] - w.player_pos[0], w.ball[1] - w.player_pos[1])
+            if w.to_tiles(mine) > 1.2:
+                return False
+            for other in list(w.enemies) + list(w.teammates):
+                p = other.center
+                if math.hypot(w.ball[0] - p[0], w.ball[1] - p[1]) < mine:
+                    return False
+            return True
+
+        def kick_point():
+            if not holds_ball():
+                return None
+            # Where to kick from here: at the enemy goal when it is known,
+            # otherwise straight ahead at the ball's own line.
+            goal = self._goal_point()
+            if goal is None:
+                return w.ball
+            ux, uy, _ = _unit(goal[0] - w.player_pos[0], goal[1] - w.player_pos[1])
+            return (w.player_pos[0] + ux * w.tile_px * 4.0,
+                    w.player_pos[1] + uy * w.tile_px * 4.0)
+
+        def enemy_movement(enemy_pos, player_pos):
+            # Only one frame of history is exposed: report the frame delta.
+            hist = self.actions.get("enemy_history") or []
+            if len(hist) < 2:
+                return (0.0, 0.0)
+            (t0, p0), (t1, p1) = hist[0], hist[-1]
+            dt = max(1e-3, t1 - t0)
+            return ((p1[0] - p0[0]) / dt, (p1[1] - p0[1]) / dt)
+
+        def predict_launch(origin, target, velocity, pspeed, espeed):
+            return origin, _intercept(origin, target, velocity, pspeed)
+
+        def intercept(origin, target, velocity, proj_speed=None, enemy_speed=None):
+            speed = proj_speed or PROJECTILE_SPEED
+            return _intercept(origin, target, velocity, speed)
+
+        def hittable(player_pos, enemy_pos, walls, skill="attack"):
+            return line_of_sight(player_pos, enemy_pos, walls or w.walls, w.body_radius * 0.35)
+
+        def closest_enemy(enemies, origin, walls, skill):
+            return self._closest(enemies, origin)
+
+        def hittable_aim_point(player_pos, enemy_pos, walls, skill="attack"):
+            if hittable(player_pos, enemy_pos, walls, skill):
+                return enemy_pos
+            return None
+
+        def can_escape_auto_aim(enemy_pos, player_pos, walls):
+            # An enemy behind cover cannot be hit by auto-aim.
+            return not hittable(player_pos, enemy_pos, walls)
+
+        def constrain(pt):
+            if pt is None:
+                return None
+            return (max(0.0, min(w.width, pt[0])), max(0.0, min(w.height, pt[1])))
+
+        def in_goal(pos, _t=0.0):
+            return self._in_goal(pos)
+
+        api = {
+            # --- state ---
+            "player_data": player.as_list() if player else [0.0, 0.0, 0.0, 0.0],
+            "enemy_data": [e.as_list() for e in w.enemies],
+            "enemy_brawler_data": [e.as_list() for e in w.enemies],
+            "enemy_spawnable_data": [],
+            "teammate_data": [m.as_list() for m in w.teammates],
+            "teammate_spawnable_data": [],
+            "ignored_spawnable_data": [],
+            "brawler": name,
+            "current_brawler": name,
+            "brawlers_info": self.info,
+            "walls": [x.as_list() for x in w.walls],
+            "bushes": [b.as_list() for b in w.bushes],
+            "persistent_data": self.persistent,
+            "is_gadget_ready": bool(self.actions.get("gadget_ready")),
+            "is_super_ready": bool(self.actions.get("super_ready")),
+            "is_hypercharge_ready": bool(self.actions.get("hypercharge_ready")),
+            "TILE_SIZE": w.tile_px,
+            "JOYSTICK_RADIUS": 100,
+            "MAX_JOY": MAX_JOY,
+            "PLAYER_SPEED": PLAYER_SPEED,
+            "ENEMY_SPEED": ENEMY_SPEED,
+            "ATTACK_PROJ_SPEED": PROJECTILE_SPEED,
+            "SUPER_PROJ_SPEED": SUPER_PROJECTILE_SPEED,
+            "width": w.width,
+            "height": w.height,
+            "width_ratio": w.width / 1280.0,
+            "height_ratio": w.scale,
+            "debug": bool(self.actions.get("debug")),
+            "last_movement": self.last_movement,
+            "last_movement_change_time": now,
+            "seconds_to_hold_attack_after_reaching_max": 0.0,
+            "options": self.options,
+            "frame_received_at": now,
+            "processing_time": 0.0,
+            "time": time,
+            "math": math,
+            "random": random,
+            "PI": math.pi,
+            # --- new: what the paid client hides ---
+            "player_hp": w.player_hp,
+            "ammo": w.ammo,
+            "super_charge": w.super_charge,
+            # --- functions ---
+            "get_entity_pos": entity_pos,
+            "get_actual_player_box": lambda box: Rect.from_list(box).inflated(w.body_radius).as_list(),
+            "get_distance": lambda a, b: math.hypot(a[0] - b[0], a[1] - b[1]),
+            "get_brawler_range": self._range,
+            "is_there_enemy": lambda enemies: bool(enemies),
+            "is_there_enemy_spawnable": lambda data: bool(data),
+            "is_enemy_spawnable": lambda box: False,
+            "find_closest_enemy_spawnable": lambda *a, **k: (None, None),
+            "attack": lambda touch_up=True, touch_down=True: self.actions["attack"](touch_up, touch_down),
+            "use_super": lambda x=None, y=None, relative=False: self.actions["super"](x, y, relative),
+            "use_gadget": lambda x=None, y=None, relative=False: self.actions["gadget"](x, y, relative),
+            "use_hypercharge": lambda: self.actions["hypercharge"](),
+            "get_random_movement": lambda: (rng.uniform(-MAX_JOY, MAX_JOY), rng.uniform(-MAX_JOY, MAX_JOY)),
+            "rotate_movement": lambda move, angle: _rotate(move, angle),
+            "find_closest_enemy": closest_enemy,
+            "find_closest_teammate": lambda mates, origin, walls: self._closest(mates, origin),
+            "is_path_blocked": lambda box, direction, walls, distance=None: _blocked_nav(w, box, direction, walls, distance),
+            "is_enemy_hittable": hittable,
+            "is_there_poison_gas": lambda *a, **k: {"up": 0, "down": 0, "left": 0, "right": 0},
+            "move_towards": move_towards,
+            "find_path": find_path,
+            "tiles_between": lambda a, b: w.to_tiles(math.hypot(a[0] - b[0], a[1] - b[1])),
+            "point_at_tiles": lambda pt, dx, dy: (pt[0] + dx * w.tile_px, pt[1] + dy * w.tile_px),
+            "walk_tiles": lambda target: path_length_tiles(w, w.player_pos, target) if w.player_pos else None,
+            "find_ball": ball_point,
+            "ball_kick_point": kick_point,
+            "is_in_brawlball_goal": in_goal,
+            "is_in_bush": lambda pos: w.is_in_bush(pos),
+            "screen_to_joystick": lambda pos: joystick_to(pos),
+            "compute_enemy_movement": enemy_movement,
+            "predict_attack_launch": predict_launch,
+            "calculate_intercept_point": intercept,
+            "constrain_enemy_prediction": constrain,
+            "get_hittable_aim_point": hittable_aim_point,
+            "can_escape_auto_aim": can_escape_auto_aim,
+            "must_brawler_hold_attack": lambda name_, info_=None: False,
+            "time_now": lambda: now,
+            "random_int": lambda a, b: rng.randint(int(a), int(b)),
+        }
+        return api
+
+    def _goal_point(self):
+        """Enemy goal mouth, from the configured goal boxes."""
+        goal = self.actions.get("enemy_goal")
+        if goal:
+            return ((goal[0] + goal[2]) * 0.5, (goal[1] + goal[3]) * 0.5)
+        return None
+
+    def _in_goal(self, pos):
+        for key in ("enemy_goal", "own_goal"):
+            box = self.actions.get(key)
+            if box and Rect.from_list(box).contains(pos):
+                return "enemy" if key == "enemy_goal" else "player"
+        return False
+
+
+def _unit(dx, dy):
+    mag = math.hypot(dx, dy)
+    if mag < 1e-9:
+        return 0.0, 0.0, 0.0
+    return dx / mag, dy / mag, mag
+
+
+def _rotate(move, angle):
+    if isinstance(move, str):
+        table = {"up": (0, -1), "down": (0, 1), "left": (-1, 0), "right": (1, 0)}
+        x, y = table.get(move.lower(), (0, 0))
+    else:
+        x, y = move[0], move[1]
+    ca, sa = math.cos(angle), math.sin(angle)
+    return (x * ca - y * sa, x * sa + y * ca)

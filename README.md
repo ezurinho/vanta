@@ -1,0 +1,43 @@
+# Brawl Wraith
+
+An open bot for Brawl Stars. It reads the emulator's screen, decides, and plays
+through ADB. No memory reading, no client patching.
+
+**Status: pre-alpha.** The engine, the playstyle runtime and the offline test
+harness work today. The vision models and the live loop need an emulator and
+model files.
+
+## Why another bot
+
+- **Same playstyle API as the paid client**, so existing `.pyla` files run
+  unchanged. `playstyles/ball_hawk.pyla` is a 1,700-line Brawl Ball brain that
+  runs here with its tests.
+- **It exposes what the paid client hides**: `player_hp`, `ammo`,
+  `super_charge`. A bot that can see its health can retreat; one that cannot
+  can only fight.
+- **Testable offline.** The suite runs a playstyle over synthetic worlds with no
+  game, no GPU and no emulator. Every behaviour is a test, not a claim.
+- **Human hands.** Reaction delay, tremor and curved swipes, so no two frames
+  are identical.
+
+## Quickstart
+
+```bash
+pip install -e .
+python -m brawl_wraith --selftest
+python -m unittest discover -s tests
+```
+
+## Layout
+
+```
+brawl_wraith/   engine: geometry, nav, world, playstyle API, sandbox, vision, input
+playstyles/     playstyles (*.pyla), same format as the paid client
+tests/          offline suite, no game required
+docs/           architecture and the feature audit
+```
+
+## Warning
+
+Automating Brawl Stars breaks Supercell's terms of service and can get the
+account banned. Use an account you are willing to lose.

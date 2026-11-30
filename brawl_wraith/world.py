@@ -1,0 +1,69 @@
+"""The world: everything the bot knows about one frame, already normalised."""
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, field
+
+from .geometry import Rect
+
+# Brawl Stars frames come in many resolutions. Everything is stored in the
+# captured frame's pixels and converted with `scale`, so a 1080p capture and a
+# 720p one produce the same decisions.
+REFERENCE_HEIGHT = 720.0
+# One map tile at the reference height. The paid client ships 36 px at 720p.
+REFERENCE_TILE = 36.0
+# The engine's hit circle is 53 px radius at 720p.
+REFERENCE_BODY_RADIUS = 53.0
+
+
+@dataclass
+class World:
+    width: int = 1280
+    height: int = 720
+    player: Rect | None = None
+    enemies: list[Rect] = field(default_factory=list)
+    teammates: list[Rect] = field(default_factory=list)
+    walls: list[Rect] = field(default_factory=list)
+    bushes: list[Rect] = field(default_factory=list)
+    ball: tuple[float, float] | None = None
+    # New information the paid client never exposes to a playstyle.
+    player_hp: float | None = None
+    ammo: float | None = None
+    super_charge: float | None = None
+
+    # ---------- scale ----------
+    @property
+    def scale(self) -> float:
+        return self.height / REFERENCE_HEIGHT if self.height else 1.0
+
+    @property
+    def tile_px(self) -> float:
+        return REFERENCE_TILE * self.scale
+
+    @property
+    def body_radius(self) -> float:
+        return REFERENCE_BODY_RADIUS * self.scale
+
+    def to_tiles(self, px: float) -> float:
+        return px / self.tile_px if self.tile_px else 0.0
+
+    def to_px(self, tiles: float) -> float:
+        return tiles * self.tile_px
+
+    # ---------- helpers ----------
+    @property
+    def player_pos(self) -> tuple[float, float] | None:
+        return self.player.center if self.player else None
+
+    def tile_of(self, pt: tuple[float, float]) -> tuple[int, int]:
+        return (int(pt[0] // self.tile_px), int(pt[1] // self.tile_px))
+
+    def grid_size(self) -> tuple[int, int]:
+        return (int(math.ceil(self.width / self.tile_px)),
+                int(math.ceil(self.height / self.tile_px)))
+
+    def is_in_bush(self, pt: tuple[float, float]) -> bool:
+        return any(b.contains(pt) for b in self.bushes)
+
+    def wall_at(self, pt: tuple[float, float]) -> bool:
+        return any(w.inflated(self.body_radius * 0.6).contains(pt) for w in self.walls)

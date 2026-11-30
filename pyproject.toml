@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "brawl-wraith"
+version = "0.1.0"
+description = "Open, testable Brawl Stars bot: screen only, playstyle driven"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "ezur" }]
+keywords = ["brawl-stars", "bot", "computer-vision", "onnx"]
+dependencies = []
+
+[project.optional-dependencies]
+# Only needed to play for real. The engine and the tests need nothing.
+live = ["numpy>=1.26", "onnxruntime>=1.17", "mss>=9.0"]
+train = ["ultralytics>=8.2"]
+
+[project.scripts]
+brawl-wraith = "brawl_wraith.__main__:main"
+
+[tool.setuptools.packages.find]
+include = ["brawl_wraith*"]
