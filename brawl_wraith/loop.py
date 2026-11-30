@@ -88,9 +88,12 @@ class Bot:
         self.logger = logger
         self.stage = stage
         self.hud = hud_reader
-        self._track = deque(maxlen=6)
+        # One short history per enemy: a single shared one meant the brain
+        # led whichever enemy was closest, not the one it was shooting at.
+        self._tracks: list = []
         self._ball = deque(maxlen=6)
         self.actions["enemy_history"] = []
+        self.actions["enemy_tracks"] = []
         self.actions["ball_history"] = []
 
     # ---------- one frame ----------
@@ -121,7 +124,7 @@ class Bot:
             if hud.super_charge is not None:
                 self.actions["super_ready"] = hud.super_charge >= 0.95
 
-        self._track_enemy(world, start)
+        self._track_enemies(world, start)
         self._track_ball(world, start)
         self.api.set_world(world)
         movement = self.playstyle.run(self.api.globals())
@@ -159,26 +162,21 @@ class Bot:
         self.stats.last_error = self.playstyle.last_error
         return movement
 
-    def _track_enemy(self, world, now: float) -> None:
-        """Remember the nearest enemy's last positions, so shots can lead it.
+    def _track_enemies(self, world, now: float) -> None:
+        """A short history per enemy, so a shot can lead the one it is aimed at.
 
-        Without this the playstyle's interception always ran with a velocity of
-        zero and aimed at where the enemy had just been.
+        `enemy_history` stays as the nearer enemy's history for playstyles
+        written against it; `enemy_tracks` carries every enemy, which is what
+        makes leading the focused target possible.
         """
-        if not world.enemies or world.player_pos is None:
-            self._track.clear()
-            self.actions["enemy_history"] = []
-            return
-        px, py = world.player_pos
-        enemy = min(world.enemies,
-                    key=lambda e: (e.center[0] - px) ** 2 + (e.center[1] - py) ** 2)
-        center = enemy.center
-        if self._track:
-            last = self._track[-1][1]
-            if math.hypot(center[0] - last[0], center[1] - last[1]) > 220.0:
-                self._track.clear()   # a different enemy is the closest now
-        self._track.append((now, center))
-        self.actions["enemy_history"] = list(self._track)
+        self._tracks, self.actions["enemy_tracks"] = track_enemies(
+            self._tracks, world, now)
+        nearest = None
+        if self._tracks and world.player_pos is not None:
+            px, py = world.player_pos
+            nearest = min(self._tracks, key=lambda tr: (
+                (tr[0][0] - px) ** 2 + (tr[0][1] - py) ** 2))
+        self.actions["enemy_history"] = list(nearest[1]) if nearest else []
 
     def _track_ball(self, world, now: float) -> None:
         """Ball position over time, so the API can expose its velocity.
@@ -237,6 +235,48 @@ class Bot:
             count += 1
             time.sleep(period)
         return self.stats
+
+
+TRACK_RADIUS = 120.0     # px: beyond this a detection is a different enemy
+TRACK_GAP = 220.0        # px between frames: that is not a walk, it is a new enemy
+
+
+def track_enemies(tracks, world, now: float):
+    """Update per-enemy position histories; return (tracks, published).
+
+    Identity is position, as in the HUD reader: NMS reorders detections, so
+    an index would hand one enemy's velocity to another. A track that is not
+    matched this frame is dropped, and a new detection starts its own.
+    """
+    if not world.enemies:
+        return [], []
+    limit = TRACK_RADIUS * TRACK_RADIUS
+    used = set()
+    kept = []
+    for enemy in world.enemies[:4]:
+        center = enemy.center
+        best, best_gap = None, limit
+        for i, tr in enumerate(tracks):
+            if i in used:
+                continue
+            gap = (tr[0][0] - center[0]) ** 2 + (tr[0][1] - center[1]) ** 2
+            if gap <= best_gap:
+                best, best_gap = i, gap
+        if best is None:
+            track = [center, []]
+        else:
+            track = tracks[best]
+            used.add(best)
+        history = track[1]
+        if history and math.hypot(center[0] - history[-1][1][0],
+                                  center[1] - history[-1][1][1]) > TRACK_GAP:
+            history.clear()      # respawn, not a step
+        history.append((now, center))
+        if len(history) > 6:
+            history.pop(0)
+        track[0] = center
+        kept.append(track)
+    return kept, [(tr[0], list(tr[1])) for tr in kept]
 
 
 def frame_size(frame, default=(1280, 720)):

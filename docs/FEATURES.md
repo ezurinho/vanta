@@ -19,14 +19,14 @@ worth. "Today" means this commit, not the roadmap.
 | Screen capture | scrcpy / bettercam | `MssSource` interface | Same idea |
 | Touch input | ADB | one persistent shell; newest joystick direction wins, taps queue | Never spawns ADB per frame; latency measured |
 | Detection models | ONNX entity + wall models | `OnnxDetector` + NMS + YOLO decoder | **Model files not included** |
-| Lobby automation | yes | no | Roadmap |
-| Match logging | yes | no | Roadmap |
+| Lobby automation | yes | partial | `stage.py` gates the playstyle to MATCH; no menu navigation |
+| Match logging | yes | yes | `logger.py` writes JSONL per session, replayable |
 | Web UI | yes | no | Roadmap |
 | Auto update | yes | no | Roadmap |
 | **Health in the API** | **no** | **yes** (`player_hp`) | The paid client detects bars but never passes them |
 | **Ammo in the API** | **no** | **yes** (`ammo`) | Same |
 | **Ball velocity** | inferred from frames only | exposed | Interception gets a better input |
-| **Offline test suite** | none public | 27 tests, runs a real playstyle | The point of this repo |
+| **Offline test suite** | none public | 192 tests, runs a real playstyle | The point of this repo |
 | **Simulation harness** | no | yes (`--selftest`) | Develop without the game |
 
 ## The audit finding

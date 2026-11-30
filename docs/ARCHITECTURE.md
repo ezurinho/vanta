@@ -27,6 +27,23 @@ screen ──► capture ──► detector ──► build_world ──► Play
 - `vision.py` — detection dataclass, class-wise NMS, YOLO decoder, world
   assembly.
 - `input.py` — ADB channel: one persistent shell, coalesced joystick, ordered taps and aims, latency stats.
+- `modes.py` — a mode is data: objective, win condition, weights, and the
+  objective tracker the brain reads.
+- `hud.py` — pixel readers for health, ammo, super charge, clock and enemy
+  bars. `None` over a guess, and enemy bars are tracked by position.
+- `actions.py` — attack/super pacing on an injectable clock; a playstyle
+  cannot spam the device.
+- `stage.py` — lobby / match / result state machine; the playstyle only runs
+  in MATCH.
+- `logger.py` — JSONL match log: frame, health, ammo, ball, enemies, stage.
+- `sim.py` — a synthetic match and the HUD it renders, so the app, the bench
+  and the selftest exercise the real reader and brain without a device.
+- `bench.py` — seeded runs per mode on simulated time; a seed plays the same
+  on any machine.
+- `ui.py` — the tkinter app: pitch canvas, runner thread and the headless
+  selftest, which is the only part of the UI that runs without a window.
+- `session.py` — one builder wiring playstyle, HUD reader, stage and bot for
+  both the app and the bench.
 - `loop.py` — the wiring; everything injectable, so it runs against a screen, a
   video or a simulator.
 

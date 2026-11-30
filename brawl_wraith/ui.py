@@ -194,6 +194,84 @@ def enemy_marks(world) -> list:
             for e, hp in zip(world.enemies, health)]
 
 
+# The enemy sprite: a 9 px halo with a 6 px core. The health bar must clear
+# it, or the fill reads as part of the sprite instead of as a fraction.
+HALO_R = 9.0
+CORE_R = 6.0
+
+# Bar geometry in field pixels. The canvas scale is applied, but the floors
+# keep it readable on the 520 px pitch as well as on a resized window: at the
+# default scale a 3 * s bar was 1.2 px tall, which is a red smudge.
+BAR_W = 30.0
+BAR_H = 4.5
+BAR_LIFT = 13.0
+BAR_MIN_W = 20.0
+BAR_MIN_H = 3.5
+
+
+def mark(raw) -> tuple:
+    """(x, y, health) from a snapshot mark; a missing health is None."""
+    hp = raw[2] if len(raw) > 2 else None
+    return (float(raw[0]), float(raw[1]), hp)
+
+
+def normalise_snap(snap) -> dict:
+    """A snapshot the canvas can draw: every enemy mark is a 3-tuple."""
+    out = dict(snap or {})
+    out["enemies"] = [mark(m) for m in out.get("enemies") or []]
+    return out
+
+
+def ease_enemies(old, new, k: float = 0.34, radius: float = 120.0) -> list:
+    """Glide each enemy towards the detection that is actually it.
+
+    Identity is position: NMS can reorder the list, and pairing by index
+    would animate one enemy's health onto another. An enemy that leaves the
+    frame is dropped and a new one appears where it is; one count change
+    must not snap every survivor to its target, which is what the old
+    all-or-nothing pairing did.
+    """
+    old = [mark(m) for m in old or []]
+    new = [mark(m) for m in new or []]
+    if not old:
+        return list(new)
+    limit = radius * radius
+    used = set()
+    out = []
+    for ox, oy, _old_hp in old:
+        best_index, best_gap = None, limit
+        for j, (nx, ny, _hp) in enumerate(new):
+            if j in used:
+                continue
+            gap = (nx - ox) ** 2 + (ny - oy) ** 2
+            if gap <= best_gap:
+                best_index, best_gap = j, gap
+        if best_index is None:
+            continue                 # that enemy left the frame
+        used.add(best_index)
+        nx, ny, hp = new[best_index]
+        out.append((ox + (nx - ox) * k, oy + (ny - oy) * k, hp))
+    for j, (nx, ny, hp) in enumerate(new):
+        if j not in used:
+            out.append((nx, ny, hp))  # it appears there, it does not fly in
+    return out
+
+
+def bar_boxes(cx: float, cy: float, s: float, hp: float):
+    """(track, fill) rectangles in canvas pixels for one enemy health bar.
+
+    The track is the full bar, so a wounded enemy still shows how much is
+    missing; the fill is the health fraction inside it.
+    """
+    w = max(BAR_MIN_W, BAR_W * s)
+    h = max(BAR_MIN_H, BAR_H * s)
+    bottom = cy - max(HALO_R + 2.0, BAR_LIFT * s)
+    top = bottom - h
+    fill = w * max(0.0, min(1.0, hp))
+    return ((cx - w / 2.0, top, cx + w / 2.0, bottom),
+            (cx - w / 2.0, top, cx - w / 2.0 + fill, bottom))
+
+
 class Pitch(tk.Canvas):
     def __init__(self, master, width=520, height=300):
         super().__init__(master, width=width, height=height, bg="#0F1114",
@@ -262,7 +340,7 @@ class Pitch(tk.Canvas):
             a, b = pt((x1, y1)), pt((x2, y2))
             self.create_rectangle(a[0], a[1], b[0], b[1], fill="#20252C", outline="#262C34")
 
-        snap = self.snap or {}
+        snap = normalise_snap(self.snap)
         for zone in snap.get("safes", []):
             a, b = pt((zone[0] - 20, zone[1] - 10)), pt((zone[0] + 20, zone[1] + 10))
             self.create_rectangle(a[0], a[1], b[0], b[1], outline=MUTED, dash=(2, 2))
@@ -283,15 +361,15 @@ class Pitch(tk.Canvas):
             self.create_oval(x - 3.5, y - 3.5, x + 3.5, y + 3.5, fill=TEXT, outline="")
         for ex, ey, hp in snap.get("enemies", []):
             x, y = pt((ex, ey))
-            self.create_oval(x - 9, y - 9, x + 9, y + 9, fill=mix("#0F1114", BAD, 0.16),
-                             outline="", tags="enemy")
-            self.create_oval(x - 6, y - 6, x + 6, y + 6, fill=BAD, outline="", tags="enemy")
+            self.create_oval(x - HALO_R, y - HALO_R, x + HALO_R, y + HALO_R,
+                             fill=mix("#0F1114", BAD, 0.16), outline="", tags="enemy")
+            self.create_oval(x - CORE_R, y - CORE_R, x + CORE_R, y + CORE_R,
+                             fill=BAD, outline="", tags="enemy")
             if hp is not None:
-                w = 26 * s
-                fill = w * max(0.0, min(1.0, hp))
-                self.create_rectangle(x - w / 2, y - 17 * s,
-                                      x - w / 2 + fill, y - 14 * s,
-                                      fill=BAD, outline="", tags="enemy_hp")
+                track, fill = bar_boxes(x, y, s, hp)
+                self.create_rectangle(*track, fill="#2C1B1E", outline="#3A2427",
+                                      tags="enemy_hp_track")
+                self.create_rectangle(*fill, fill=BAD, outline="", tags="enemy_hp")
         if snap.get("player"):
             x, y = pt(snap["player"])
             mx, my = snap.get("move", (0.0, 0.0))
@@ -867,29 +945,10 @@ class App(tk.Tk):
         else:
             v["player"] = None
 
-        enemies = snap.get("enemies") or []
-        old = v.get("enemies") or []
-        if old and len(old) == len(enemies):
-            # Pair each old enemy with the nearest new one: a reordered list
-            # (NMS) must not animate one enemy's health onto another.
-            eased, used = [], set()
-            for ox, oy, _old_hp in old:
-                best, best_gap, best_index = None, 120.0 * 120.0, None
-                for j, (nx, ny, _hp) in enumerate(enemies):
-                    if j in used:
-                        continue
-                    gap = (nx - ox) ** 2 + (ny - oy) ** 2
-                    if gap <= best_gap:
-                        best, best_gap, best_index = (nx, ny), gap, j
-                if best_index is None:
-                    eased = None
-                    break
-                used.add(best_index)
-                nx, ny, hp = enemies[best_index]
-                eased.append((ox + (nx - ox) * k, oy + (ny - oy) * k, hp))
-            v["enemies"] = eased if eased is not None else list(enemies)
-        else:
-            v["enemies"] = list(enemies)
+        # Position is identity: a reordered list (NMS) keeps each health on
+        # its own enemy, and a count change only affects that enemy.
+        v["enemies"] = ease_enemies(v.get("enemies") or [],
+                                    snap.get("enemies") or [], k=k)
 
         ball = snap.get("ball")
         if ball and v.get("ball"):
@@ -1000,45 +1059,90 @@ def selftest_ui(out_path: str = "ui-selftest.txt") -> int:
             ok = False
             lines.append("FAIL: no session summary after stop")
 
-        # The canvas must show one bar per enemy whose health is known, and
-        # each bar must sit on the enemy it belongs to -- not just not throw.
+        # The canvas must show one bar per enemy whose health is known, each
+        # bar on its own enemy, with a track and a gap above the sprite halo.
         pitch = app.pitch
         live = app.view.get("enemies") or []
+        want = [m for m in live if m[2] is not None]
         live_bars = pitch.find_withtag("enemy_hp")
-        want = sum(1 for mark in live if len(mark) == 3 and mark[2] is not None)
-        lines.append("live health bars: %d of %d" % (len(live_bars), want))
-        if any(len(mark) != 3 for mark in live) or len(live_bars) != want:
+        lines.append("live health bars: %d of %d" % (len(live_bars), len(want)))
+        if len(live_bars) != len(want):
             ok = False
             lines.append("FAIL: live health bars do not match the enemies")
+        else:
+            s, ox, oy = pitch._scale()
+            for item, (ex, ey, hp) in zip(live_bars, want):
+                x1, y1, x2, y2 = pitch.coords(item)
+                _track, fill = bar_boxes(ox + ex * s, oy + ey * s, s, hp)
+                if (abs(x1 - fill[0]) > 0.01 or abs(y1 - fill[1]) > 0.01
+                        or abs(x2 - fill[2]) > 0.01 or abs(y2 - fill[3]) > 0.01):
+                    ok = False
+                    lines.append("FAIL: a live health bar is not on its enemy")
+                if y2 > oy + ey * s - HALO_R:
+                    ok = False
+                    lines.append("FAIL: a live health bar sits inside the halo")
 
         s, ox, oy = pitch._scale()
         known = [(400.0, 300.0, 1.0), (700.0, 350.0, 0.5)]
         pitch.set_view({"enemies": known + [(900.0, 500.0, None)]}, [], 0.0)
         pitch.update_idletasks()
         bars = pitch.find_withtag("enemy_hp")
+        tracks = pitch.find_withtag("enemy_hp_track")
         lines.append("drawn health bars: %d of 2" % len(bars))
-        if len(bars) != 2:
+        lines.append("health tracks: %d of 2" % len(tracks))
+        if len(bars) != 2 or len(tracks) != 2:
             ok = False
             lines.append("FAIL: an unknown health must not draw a bar")
         else:
             for item, (ex, ey, hp) in zip(bars, known):
                 x1, y1, x2, y2 = pitch.coords(item)  # exact, bbox rounds out
                 cx, cy = ox + ex * s, oy + ey * s
-                if abs(x1 - (cx - 13 * s)) > 0.01 or abs((x2 - x1) - 26 * s * hp) > 0.01:
+                track, fill = bar_boxes(cx, cy, s, hp)
+                if (abs(x1 - fill[0]) > 0.01 or abs(x2 - fill[2]) > 0.01
+                        or abs(y1 - fill[1]) > 0.01 or abs(y2 - fill[3]) > 0.01):
                     ok = False
                     lines.append("FAIL: a health bar is not on its enemy")
-                if not (y1 < y2 < cy):
+                if abs((x2 - x1) - (track[2] - track[0]) * hp) > 0.01:
                     ok = False
-                    lines.append("FAIL: a health bar is not above its enemy")
+                    lines.append("FAIL: the fill is not the health fraction")
+                if (x2 - x1) < 8.0 or (y2 - y1) < 3.0:
+                    ok = False
+                    lines.append("FAIL: a health bar is too small to read")
+                if y2 > cy - HALO_R:
+                    ok = False
+                    lines.append("FAIL: a health bar sits inside the halo")
+
+        # A mark that carries only a position must not crash the canvas.
+        try:
+            pitch.set_view({"enemies": [(500.0, 400.0)]}, [], 0.0)
+            pitch.update_idletasks()
+            two = len(pitch.find_withtag("enemy_hp"))
+            lines.append("two-field mark: %d bars" % two)
+            if two:
+                ok = False
+                lines.append("FAIL: a position-only mark drew a bar")
+        except Exception as exc:  # noqa: BLE001 - the selftest reports it
+            ok = False
+            lines.append("FAIL: a position-only mark crashed: %r" % (exc,))
 
         # A reordered detection list must keep each health on its own enemy.
         app.view = {"enemies": [(400.0, 300.0, 0.25), (700.0, 350.0, 0.75)]}
         app._ease_view({"enemies": [(700.0, 350.0, 0.75), (400.0, 300.0, 0.25)]})
-        held = [mark[2] for mark in app.view["enemies"]]
+        held = [m[2] for m in app.view["enemies"]]
         lines.append("health after reorder: %s" % held)
         if held != [0.25, 0.75]:
             ok = False
             lines.append("FAIL: health followed the index, not the enemy")
+
+        # One enemy leaving must not teleport the one that stayed.
+        app.view = {"enemies": [(400.0, 300.0, 0.25), (700.0, 350.0, 0.75)]}
+        app._ease_view({"enemies": [(404.0, 300.0, 0.25)]})
+        rest = app.view["enemies"]
+        lines.append("one enemy leaves: %d at x=%.1f"
+                     % (len(rest), rest[0][0] if rest else -1.0))
+        if len(rest) != 1 or rest[0][2] != 0.25 or rest[0][0] > 402.0:
+            ok = False
+            lines.append("FAIL: a count change teleported the survivors")
 
         before = app.draws
         end = time.time() + 0.4

@@ -241,8 +241,18 @@ class PlaystyleAPI:
             return ((p1[0] - p0[0]) / dt, (p1[1] - p0[1]) / dt)
 
         def enemy_movement(enemy_pos, player_pos):
-            # Only one frame of history is exposed: report the frame delta.
-            hist = self.actions.get("enemy_history") or []
+            # The velocity of the enemy at `enemy_pos`, not of whoever is
+            # closest: leading the wrong enemy aims at empty ground.
+            hist = None
+            tracks = self.actions.get("enemy_tracks") or []
+            if tracks and enemy_pos is not None:
+                best_gap = 140.0 * 140.0
+                for pos, track in tracks:
+                    gap = (pos[0] - enemy_pos[0]) ** 2 + (pos[1] - enemy_pos[1]) ** 2
+                    if gap <= best_gap:
+                        hist, best_gap = track, gap
+            if hist is None:
+                hist = self.actions.get("enemy_history") or []
             if len(hist) < 2:
                 return (0.0, 0.0)
             (t0, p0), (t1, p1) = hist[0], hist[-1]
