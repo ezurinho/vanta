@@ -1,4 +1,4 @@
-{"name": "Trio Wraith v4 - tiles + native nav", "description": "Community v3.2 base fixed for Pyla 1.1: ground-tile distances, native pathfinding and gas escape, a dive gate for charge brawlers and teammate regrouping.", "brawlers": ["all"], "gamemodes": ["trio showdown"], "author": "ezur (base: Luigi11Pro & Community)", "date": "2026-11-30"}
+{"name": "Trio Wraith v4 - tiles + native nav", "description": "Community v3.2 base fixed for Pyla 1.1: ground-tile distances, native pathfinding and gas escape, a dive gate for charge brawlers, teammate regrouping, and a cube harvester that will not walk into the poison gas for a power cube.", "brawlers": ["all"], "gamemodes": ["trio showdown"], "author": "ezur (base: Luigi11Pro & Community)", "date": "2026-11-30"}
 true = True; false = False; null = None
 
 # ══════════════════════════════════════════════════════════════════════
@@ -462,11 +462,21 @@ def no_enemy_movement():
 
     return random_safe_movement()
 
+def cube_in_gas(point):
+    # A cube inside the cloud is a trap: the gas burns more health than the cube
+    # is worth, and the escape path costs more than the cube gives back. The
+    # mask is asked about the cube, not about the player.
+    try:
+        info = poison_gas_info(point)
+    except:
+        return False
+    return bool(info and info.get("in_gas"))
+
 def get_best_power_cube():
     # 1. Native power_cube_to_collect
     try:
-        cube = power_cube_to_collect(enemy_data, teammate_data, safe_range / TILE_SIZE if safe_range > 30 else safe_range)
-        if cube is not None:
+        cube = power_cube_to_collect(enemy_data, teammate_data, safe_range)
+        if cube is not None and not cube_in_gas(cube):
             return cube
     except:
         pass
@@ -478,6 +488,8 @@ def get_best_power_cube():
             best_c = None
             best_dist = 999999.0
             for c in cubes:
+                if cube_in_gas(c):
+                    continue
                 cdist = math.hypot(c[0] - player_pos[0], c[1] - player_pos[1])
                 if enemy_coords is not None:
                     edist = math.hypot(c[0] - enemy_coords[0], c[1] - enemy_coords[1])
@@ -500,6 +512,8 @@ def get_best_power_cube():
             for pt in cpts:
                 cx = pt.get("x", 0.0)
                 cy = pt.get("y", 0.0)
+                if cube_in_gas((cx, cy)):
+                    continue
                 cdist = math.hypot(cx - player_pos[0], cy - player_pos[1])
                 if enemy_coords is not None:
                     edist = math.hypot(cx - enemy_coords[0], cy - enemy_coords[1])

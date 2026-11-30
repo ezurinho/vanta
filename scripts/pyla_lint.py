@@ -31,6 +31,9 @@ ENEMY_CLUMP_B = [1000.0, 350.0, 1070.0, 430.0]
 # A power cube two tiles to the right of the player. The legacy finders answer
 # in pixels, which is exactly the mix the harvester got wrong.
 CUBE_PX = [[985.0, 505.0, 1015.0, 535.0]]
+# A cube to the LEFT of the player, sitting inside the poison gas.
+CUBE_GAS_PX = [[760.0, 480.0, 800.0, 520.0]]
+CUBE_GAS_ZONE = [[740.0, 460.0, 820.0, 540.0]]
 # The ball, two tiles to the right of the player, in pixels like every box.
 BALL_PX = (1000.0, 520.0)     # a ground point, not a box
 
@@ -103,6 +106,16 @@ def realistic_api(calls: dict, brawler: str = "bull") -> dict:
             return None
         return (dx / mag * 100.0, dy / mag * 100.0)
 
+    def gas_info(point=None, search_tiles=12.0):
+        inside = False
+        if point is not None:
+            for box in calls.get("gas_zones") or []:
+                if box[0] <= point[0] <= box[2] and box[1] <= point[1] <= box[3]:
+                    inside = True
+                    break
+        return {"in_gas": inside if point is not None else False,
+                "distances": {"up": None, "down": None, "left": None, "right": None}}
+
     def attack(**kwargs):
         calls["attacks"] += 1
 
@@ -141,18 +154,18 @@ def realistic_api(calls: dict, brawler: str = "bull") -> dict:
         "use_hypercharge": lambda **kwargs: None,
         "is_there_poison_gas": lambda *a, **k: {"up": 0, "down": 0, "left": 0, "right": 0},
         "escape_poison_gas": lambda **kwargs: None,
-        "poison_gas_info": lambda *a, **k: {"in_gas": False, "distances": {
-            "up": None, "down": None, "left": None, "right": None}},
-        "map_center_point": lambda: (960.0, 540.0),
+        "poison_gas_info": gas_info,
+        # Far to the right of the spawn on purpose: the explore fallback then
+        # walks right every frame instead of picking a random direction, so a
+        # scenario can tell "walked to the thing" from "walked somewhere".
+        "map_center_point": lambda: (1400.0, 510.0),
         "map_position": lambda: {"col": 30, "row": 30, "side": "center",
                                  "map_size": (60, 60)},
         "world_point": lambda point: tuple(point),
         "screen_point": lambda world: tuple(world),
         "point_at_tiles": lambda point, dx, dy: (point[0] + dx * 60.0, point[1] + dy * 60.0),
-        "find_power_cubes": lambda: [],
         "find_boxes": lambda: [],
         "find_closest_box": lambda player, walls: (None, None),
-        "power_cube_to_collect": lambda enemies, mates, safe: None,
         "find_teammate_indicators": lambda: [],
         "teammate_indicator_point": lambda: None,
         "is_in_bush": lambda point: False,
@@ -234,12 +247,14 @@ SCENARIOS = (
                                 "teammate_data": [[600.0, 400.0, 670.0, 470.0]],
                                 "enemy_brawler_data": [list(ENEMY_FAR)]}),
     Scenario("cube_near", {"cubes": [list(c) for c in CUBE_PX]}),
+    Scenario("cube_in_gas", {"cubes": [list(c) for c in CUBE_GAS_PX],
+                            "gas_zones": [list(b) for b in CUBE_GAS_ZONE]}),
     Scenario("ball_near", {"ball": BALL_PX}),
 )
 
 # A scenario that only makes sense in one mode: a ball playstyle has no cubes
 # and a showdown one has no ball, and a FAIL for the other mode is noise.
-SPECIAL_MODES = {"cube_near": "showdown", "ball_near": "ball"}
+SPECIAL_MODES = {"cube_near": "showdown", "cube_in_gas": "showdown", "ball_near": "ball"}
 
 # Counts alone pass a bot that walks away from what it was sent for: a scenario
 # can name what the last frame's vector has to do.
@@ -251,6 +266,12 @@ EXPECT = {
     "ball_near": lambda move: (
         move[0] > 0.1,
         "the ball is two tiles to the right, the bot should walk right: got %r" % (move,),
+    ),
+    # The cube is to the left and the map centre is to the right: walking left
+    # means the bot dived into the gas for a cube.
+    "cube_in_gas": lambda move: (
+        move[0] > 0.1,
+        "the only cube is inside the gas: the bot should not walk into it: got %r" % (move,),
     ),
 }
 
@@ -306,6 +327,7 @@ def run(playstyle: str, api_path: str, frames: int = 30,
     for scenario in scenarios:
         calls = {"attacks": 0, "supers": 0, "gadgets": 0, "moves": [],
                  "cubes": scenario.context.get("cubes"),
+                 "gas_zones": scenario.context.get("gas_zones"),
                  "ball": scenario.context.get("ball")}
         namespace = api_namespace(api, scenario, calls, brawler)
         errors = []
