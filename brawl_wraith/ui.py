@@ -15,9 +15,10 @@ import time
 import tkinter as tk
 
 from . import mark as markart
+from .logger import MatchLogger
 from .loop import Bot
 from .modes import DEFAULT_MODE, MODES, get
-from .resources import asset_path, playstyle_path
+from .resources import asset_path, logs_dir, playstyle_path
 from .sandbox import load
 from .input import SimSource
 from .sim import BUSHES, FIELD_H, FIELD_W, WALLS, SimDetector
@@ -379,9 +380,27 @@ class Runner(threading.Thread):
         bot = Bot(song, SimSource(), detector, device=None,
                   brawlers_info={"bull": dict(BULL)}, humanize=False,
                   mode=self.mode_id, stage=StageManager(lobby_after=30))
+
+        log = None
+        try:
+            prefix = time.strftime("match_%Y%m%d_%H%M%S")
+            log = MatchLogger(logs_dir(), self.mode_id, prefix=prefix)
+            self.out.put({"type": "log", "level": "dim",
+                          "text": "recording to %s" % log.path})
+        except OSError as exc:
+            self.out.put({"type": "log", "level": "err",
+                          "text": "log file: %s" % exc})
+
         self.out.put({"type": "log", "level": "ok",
                       "text": "session started · %s · %s" % (mode.name, song.name)})
 
+        try:
+            self._loop(bot, detector, log)
+        finally:
+            if log is not None:
+                log.close()
+
+    def _loop(self, bot, detector, log):
         frame = 0
         last_actions = 0
         last_report = time.perf_counter()
@@ -392,6 +411,8 @@ class Runner(threading.Thread):
             last_actions = bot.stats.actions
             detector.advance(movement, attacked)
             frame += 1
+            if log is not None and frame % 3 == 0:
+                log.frame(bot.api.world, movement, bot.mode)
 
             now = time.perf_counter()
             if now - last_report >= 1 / 30.0:
@@ -452,6 +473,7 @@ class App(tk.Tk):
         self.shown = {"fps": 0.0, "frames": 0.0, "actions": 0.0}
         self.goal_at = -10.0
         self.goals = 0
+        self.draws = 0
 
         self._build()
         self._apply_mode(self.mode_id, restart=False)
@@ -638,6 +660,11 @@ class App(tk.Tk):
         self.trail = []
         self.snaps = []
         self.view = {}
+        self.shown = {"fps": 0.0, "frames": 0.0, "actions": 0.0}
+        self.targets = {"fps": 0.0, "frames": 0.0, "actions": 0.0}
+        self.stat_fps.set("0")
+        self.stat_frames.set("0")
+        self.stat_actions.set("0")
         stop = threading.Event()
         self.runner = Runner(self.mode_id, self.queue, stop)
         self._stop_event = stop
@@ -666,14 +693,12 @@ class App(tk.Tk):
         self.log.configure(state="disabled")
 
     def _open_logs(self):
-        import os
-        import subprocess
-        path = os.path.join(os.getcwd(), "logs")
-        os.makedirs(path, exist_ok=True)
+        path = logs_dir()
         try:
+            os.startfile(path)  # noqa: S606 - opens Explorer on Windows
+        except (AttributeError, OSError):
+            import subprocess
             subprocess.Popen(["explorer", path])
-        except Exception:
-            pass
 
     def _log(self, text, level="txt"):
         stamp = time.strftime("%H:%M:%S")
@@ -746,10 +771,12 @@ class App(tk.Tk):
 
     # ---------- animation ----------
     def _tick(self):
-        if self.snaps:
+        # Frozen when no session runs: the last drawn frame stays on screen.
+        if self.runner and self.snaps:
             self._ease_view(self.snaps[-1])
             alpha = max(0.0, 1.0 - (time.perf_counter() - self.goal_at) / 1.4)
             self.pitch.set_view(self.view, list(self.trail), alpha)
+            self.draws += 1
             self._ease_stats()
             self._pulse()
         self.after(16, self._tick)
@@ -843,6 +870,17 @@ def selftest_ui(out_path: str = "ui-selftest.txt") -> int:
             lines.append("FAIL: no frames")
         app._stop()
         lines.append("stop button: %s" % app.btn.text)
+
+        before = app.draws
+        end = time.time() + 0.4
+        while time.time() < end:
+            app.update()
+            time.sleep(0.01)
+        lines.append("draws idle: %d (before: %d)" % (app.draws, before))
+        if app.draws != before:
+            ok = False
+            lines.append("FAIL: still redrawing with no session")
+
         app.destroy()
     except Exception as exc:  # noqa: BLE001 - selftest reports everything
         ok = False

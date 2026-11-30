@@ -17,3 +17,12 @@ def asset_path(*parts) -> str:
 
 def playstyle_path(name: str = "universal.pyla") -> str:
     return asset_path("playstyles", name)
+
+
+def logs_dir() -> str:
+    """Where match recordings go. Not the cwd: that depends on where the exe
+    was launched from and is often not writable."""
+    base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+    path = os.path.join(base, "BrawlWraith", "logs")
+    os.makedirs(path, exist_ok=True)
+    return path
