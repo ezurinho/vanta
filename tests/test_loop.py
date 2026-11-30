@@ -1,7 +1,11 @@
+import math
 import unittest
 
+from brawl_wraith.geometry import Rect
+from brawl_wraith.hud import Hud
 from brawl_wraith.loop import Bot, frame_size
 from brawl_wraith.sandbox import Playstyle
+from brawl_wraith.vision import ENEMY, PLAYER, Detection
 
 
 class Clock:
@@ -35,6 +39,7 @@ class Device:
         self.moves = []
         self.taps = 0
         self.abilities = 0
+        self.angles = []
 
     def move(self, origin, movement, radius=100.0):
         self.moves.append(movement)
@@ -44,6 +49,7 @@ class Device:
 
     def ability(self, center, angle=None, rng=None, reach=120.0):
         self.abilities += 1
+        self.angles.append(angle)
 
 
 def playstyle(code: str) -> Playstyle:
@@ -114,6 +120,92 @@ class ActionTest(unittest.TestCase):
             clock.t = i / 60.0
             bot.step(now=clock.t)
         self.assertGreaterEqual(bot.stats.actions, 1)
+
+
+class AimTest(unittest.TestCase):
+    AIMED = """
+movement = (0.0, 0.0)
+attack(x=10.0, y=0.0, relative=True)
+"""
+
+    def test_the_lead_point_reaches_the_device(self):
+        # The playstyle picks a point; before this the dispatcher tapped a fixed
+        # spot and every shot went wherever the bot happened to be walking.
+        clock = Clock()
+        bot = make_bot(self.AIMED, clock)
+        bot.step(now=0.0)
+        self.assertEqual(bot.device.taps, 0)
+        self.assertEqual(bot.device.abilities, 1)
+        self.assertAlmostEqual(bot.device.angles[-1], 0.0, places=6)
+
+    def test_a_plain_attack_is_still_a_tap(self):
+        clock = Clock()
+        bot = make_bot(ATTACKER, clock)
+        bot.step(now=0.0)
+        self.assertEqual(bot.device.taps, 1)
+        self.assertEqual(bot.device.abilities, 0)
+
+
+class SuperGateTest(unittest.TestCase):
+    SPAM = """
+movement = (0.0, 0.0)
+use_super()
+"""
+
+    def test_the_queue_limits_a_super_per_window(self):
+        # The playstyle may ask every frame; the device must not fire every frame.
+        clock = Clock()
+        bot = make_bot(self.SPAM, clock)
+        for i in range(60):
+            clock.t = i / 60.0
+            bot.step(now=clock.t)
+        self.assertEqual(bot.device.abilities, 1, "one super per 1.2 s window")
+
+
+class HudTest(unittest.TestCase):
+    class Stub:
+        def __init__(self, charge):
+            self.charge = charge
+
+        def read(self, frame, player, width, height):
+            return Hud(hp=0.9, ammo=2.0, super_charge=self.charge, time_left=90.0)
+
+    def test_a_charged_ring_arms_the_super(self):
+        clock = Clock()
+        bot = Bot(playstyle(MEMORY), Source(), Detector(), Device(), humanize=False,
+                  clock=clock, hud_reader=self.Stub(1.0))
+        bot.step(now=0.0)
+        self.assertTrue(bot.actions["super_ready"])
+
+    def test_a_half_ring_does_not(self):
+        clock = Clock()
+        bot = Bot(playstyle(MEMORY), Source(), Detector(), Device(), humanize=False,
+                  clock=clock, hud_reader=self.Stub(0.4))
+        bot.step(now=0.0)
+        self.assertFalse(bot.actions["super_ready"])
+
+
+class EnemyTrackTest(unittest.TestCase):
+    class Mover:
+        def __init__(self):
+            self.i = 0
+
+        def detect(self, frame):
+            self.i += 1
+            x = 300 + self.i * 20
+            return [Detection(PLAYER, Rect(600, 600, 680, 680), 0.99),
+                    Detection(ENEMY, Rect(x, 300, x + 40, 340), 0.9)]
+
+    def test_the_aim_gets_a_real_velocity(self):
+        clock = Clock()
+        bot = Bot(playstyle(MEMORY), Source(), self.Mover(), Device(), humanize=False,
+                  clock=clock)
+        bot.step(now=0.0)
+        bot.step(now=0.1)
+        self.assertEqual(len(bot.actions["enemy_history"]), 2)
+        vx, vy = bot.api.globals()["compute_enemy_movement"]((0, 0), (0, 0))
+        self.assertGreater(vx, 100.0)
+        self.assertAlmostEqual(vy, 0.0, places=6)
 
 
 class StageGateTest(unittest.TestCase):

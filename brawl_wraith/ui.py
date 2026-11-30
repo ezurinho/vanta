@@ -22,6 +22,11 @@ from .modes import DEFAULT_MODE, MODES, get
 from .resources import asset_path, logs_dir, playstyle_path
 from .sandbox import load
 from .sim import BUSHES, FIELD_H, FIELD_W, WALLS, SimDetector, SimHud
+
+# The simulator scores when the ball crosses y = 46: that strip is the goal.
+ARENA = {"enemy_goal": (540, 0, 740, 46),
+         "own_goal": (540, 674, 740, 720),
+         "enemy_goal_center": (640.0, 23.0)}
 from .stage import StageManager
 
 BG = "#0B0C0E"
@@ -383,7 +388,7 @@ class Runner(threading.Thread):
         bot = Bot(song, SimHud(detector), detector, device=None,
                   brawlers_info={"bull": dict(BULL)}, humanize=False,
                   mode=self.mode_id, stage=StageManager(lobby_after=30),
-                  hud_reader=HudReader())
+                  hud_reader=HudReader(), arena=dict(ARENA))
 
         log = None
         try:
@@ -407,13 +412,16 @@ class Runner(threading.Thread):
     def _loop(self, bot, detector, log):
         frame = 0
         last_actions = 0
+        last_supers = 0
         last_report = time.perf_counter()
         while not self.stop.is_set():
             started = time.perf_counter()
             movement = bot.step()
             attacked = bot.stats.actions > last_actions
             last_actions = bot.stats.actions
-            detector.advance(movement, attacked)
+            super_used = bot.stats.supers > last_supers
+            last_supers = bot.stats.supers
+            detector.advance(movement, attacked, super_used)
             frame += 1
             if log is not None and frame % 3 == 0:
                 log.frame(bot.api.world, movement, bot.mode)

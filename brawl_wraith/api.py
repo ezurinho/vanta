@@ -231,6 +231,13 @@ class PlaystyleAPI:
             # An enemy behind cover cannot be hit by auto-aim.
             return not hittable(player_pos, enemy_pos, walls)
 
+        def attack(touch_up=True, touch_down=True, x=None, y=None, relative=False):
+            # x/y/relative are how a playstyle aims; older Pyla files only pass
+            # the two touch flags, so the plain call stays byte-identical.
+            if x is None and y is None:
+                return self.actions["attack"](touch_up, touch_down)
+            return self.actions["attack"](x=x, y=y, relative=relative)
+
         def constrain(pt):
             if pt is None:
                 return None
@@ -303,7 +310,7 @@ class PlaystyleAPI:
             "is_there_enemy_spawnable": lambda data: bool(data),
             "is_enemy_spawnable": lambda box: False,
             "find_closest_enemy_spawnable": lambda *a, **k: (None, None),
-            "attack": lambda touch_up=True, touch_down=True: self.actions["attack"](touch_up, touch_down),
+            "attack": attack,
             "use_super": lambda x=None, y=None, relative=False: self.actions["super"](x, y, relative),
             "use_gadget": lambda x=None, y=None, relative=False: self.actions["gadget"](x, y, relative),
             "use_hypercharge": lambda: self.actions["hypercharge"](),

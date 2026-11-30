@@ -5,7 +5,9 @@ emulator, a recorded video or a blank simulator.
 """
 from __future__ import annotations
 
+import math
 import time
+from collections import deque
 from dataclasses import dataclass, field
 
 from .actions import ActionQueue
@@ -22,6 +24,7 @@ class LoopStats:
     frames: int = 0
     exceptions: int = 0
     actions: int = 0
+    supers: int = 0
     fps: float = 0.0
     last_error: str | None = None
     history: list[float] = field(default_factory=list)
@@ -40,7 +43,8 @@ class Bot:
                  brawler: str = "bull", brawlers_info: dict | None = None,
                  options: dict | None = None, joystick_origin=(250, 600),
                  humanize: bool = True, mode: str = DEFAULT_MODE,
-                 clock=time.monotonic, logger=None, stage=None, hud_reader=None):
+                 clock=time.monotonic, logger=None, stage=None, hud_reader=None,
+                 arena: dict | None = None):
         self.playstyle = playstyle
         self.source = source
         self.detector = detector
@@ -54,14 +58,17 @@ class Bot:
         self.queue = ActionQueue(clock=clock)
         self.actions = {
             "brawler": brawler,
-            "attack": lambda *a, **k: self.queue.request("attack"),
-            "super": lambda *a, **k: self.queue.request("super", x=a[0] if a else None),
+            "attack": lambda *a, **k: self.queue.request("attack", **k),
+            "super": lambda x=None, y=None, relative=False: self.queue.request(
+                "super", x=x, y=y, relative=relative),
             "gadget": lambda *a, **k: self.queue.request("gadget", x=a[0] if a else None),
             "hypercharge": lambda *a, **k: self.queue.request("hypercharge"),
             "gadget_ready": False,
             "super_ready": False,
             "hypercharge_ready": False,
         }
+        # Arena geometry the playstyle needs (goal boxes, spawn points).
+        self.actions.update(arena or {})
         self.api = PlaystyleAPI(build_world([], 1280, 720), self.info, self.actions,
                                 options=self.options, mode=mode)
         self.stats = LoopStats()
@@ -69,6 +76,8 @@ class Bot:
         self.logger = logger
         self.stage = stage
         self.hud = hud_reader
+        self._track = deque(maxlen=6)
+        self.actions["enemy_history"] = []
 
     # ---------- one frame ----------
     def step(self, now: float | None = None) -> tuple[float, float]:
@@ -91,7 +100,12 @@ class Bot:
             world.ammo = hud.ammo
             world.super_charge = hud.super_charge
             self.api.time_left = hud.time_left
+            # Charged means usable: nothing else in the pipeline ever flips
+            # this flag, so without the HUD the super was dead code.
+            if hud.super_charge is not None:
+                self.actions["super_ready"] = hud.super_charge >= 0.95
 
+        self._track_enemy(world, start)
         self.api.set_world(world)
         movement = self.playstyle.run(self.api.globals())
         self.last_movement = movement
@@ -107,7 +121,10 @@ class Bot:
             for action in self.queue.flush():
                 self._dispatch(action)
         else:
-            self.stats.actions += len(self.queue.flush())
+            for action in self.queue.flush():
+                self.stats.actions += 1
+                if action.kind == "super":
+                    self.stats.supers += 1
 
         if self.logger is not None:
             current = getattr(self.stage, "stage", None)
@@ -119,14 +136,58 @@ class Bot:
         self.stats.last_error = self.playstyle.last_error
         return movement
 
+    def _track_enemy(self, world, now: float) -> None:
+        """Remember the nearest enemy's last positions, so shots can lead it.
+
+        Without this the playstyle's interception always ran with a velocity of
+        zero and aimed at where the enemy had just been.
+        """
+        if not world.enemies or world.player_pos is None:
+            self._track.clear()
+            self.actions["enemy_history"] = []
+            return
+        px, py = world.player_pos
+        enemy = min(world.enemies,
+                    key=lambda e: (e.center[0] - px) ** 2 + (e.center[1] - py) ** 2)
+        center = enemy.center
+        if self._track:
+            last = self._track[-1][1]
+            if math.hypot(center[0] - last[0], center[1] - last[1]) > 220.0:
+                self._track.clear()   # a different enemy is the closest now
+        self._track.append((now, center))
+        self.actions["enemy_history"] = list(self._track)
+
     def _dispatch(self, action):
         self.stats.actions += 1
+        if action.kind == "super":
+            self.stats.supers += 1
         if action.kind == "attack":
-            self.device.tap(self.origin[0] + 900, self.origin[1] - 300)
+            self._aimed_tap(action, (self.origin[0] + 900, self.origin[1] - 300))
         elif action.kind in ("super", "gadget"):
             self.device.ability((self.origin[0] + 1000, self.origin[1] + 150))
         elif action.kind == "hypercharge":
             self.device.tap(self.origin[0] + 1100, self.origin[1] + 150)
+
+    def _aimed_tap(self, action, button) -> None:
+        """Tap the button, or drag it towards the direction the brain chose.
+
+        The playstyle computes a lead point; dropping it here made every shot
+        fire in the movement direction instead.
+        """
+        dx, dy = action.payload.get("x"), action.payload.get("y")
+        if dx is None or dy is None:
+            self.device.tap(*button)
+            return
+        if not action.payload.get("relative"):
+            me = self.api.world.player_pos
+            if me is None:
+                self.device.tap(*button)
+                return
+            dx, dy = dx - me[0], dy - me[1]
+        if abs(dx) < 1e-6 and abs(dy) < 1e-6:
+            self.device.tap(*button)
+            return
+        self.device.ability(button, angle=math.atan2(dy, dx))
 
     def run(self, frames: int | None = None, fps: float = 60.0) -> LoopStats:
         period = 1.0 / fps

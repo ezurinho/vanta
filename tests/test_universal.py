@@ -16,19 +16,23 @@ BULL = {"safe_range": 210, "attack_range": 341, "super_range": 704,
 
 
 class Rec:
-    def __init__(self):
+    def __init__(self, super_ready=False):
         self.attacks = 0
         self.supers = 0
+        self.super_ready = super_ready
 
     def actions(self, mode_id):
         return {
             "brawler": "bull",
-            "gadget_ready": False, "super_ready": False, "hypercharge_ready": False,
+            "gadget_ready": False, "super_ready": self.super_ready,
+            "hypercharge_ready": False,
             "attack": lambda *a, **k: setattr(self, "attacks", self.attacks + 1),
             "super": lambda *a, **k: setattr(self, "supers", self.supers + 1),
             "gadget": lambda *a, **k: None,
             "hypercharge": lambda *a, **k: None,
-            "enemy_goal_center": (640.0, 60.0),
+            "enemy_goal_center": (640.0, 23.0),
+            "enemy_goal": (540, 0, 740, 46),
+            "own_goal": (540, 674, 740, 720),
         }
 
 
@@ -40,10 +44,11 @@ def world(**kw):
     return w
 
 
-def play(w, mode_id, frames=1):
-    rec = Rec()
+def play(w, mode_id, frames=1, super_ready=False, time_left=None):
+    rec = Rec(super_ready)
     song = load(UNIVERSAL)
     api = PlaystyleAPI(w, {"bull": dict(BULL)}, rec.actions(mode_id), mode=mode_id)
+    api.time_left = time_left
     moves = []
     for _ in range(frames):
         moves.append(song.run(api.globals()))
@@ -98,6 +103,51 @@ class PerModeDecisionsTest(unittest.TestCase):
         self.assertEqual(song.exceptions, 0, song.last_error)
         self.assertGreater(rec.attacks, 0)
 
+    def test_an_empty_magazine_does_not_shoot(self):
+        w = world(enemies=[Rect(700, 540, 780, 620)], player_hp=0.95, ammo=0.0)
+        song, rec, moves = play(w, "gem_grab", 20)
+        self.assertEqual(song.exceptions, 0, song.last_error)
+        self.assertEqual(rec.attacks, 0, "no bullets, no tap")
+        self.assertGreater(sum(m[1] for m in moves), 0.0,
+                           "with an empty magazine it should make room, not stand still")
+
+    def test_one_pip_is_enough_to_fire(self):
+        w = world(enemies=[Rect(700, 540, 780, 620)], player_hp=0.95, ammo=1.0)
+        song, rec, moves = play(w, "gem_grab", 20)
+        self.assertEqual(song.exceptions, 0, song.last_error)
+        self.assertGreater(rec.attacks, 0)
+
+    def test_super_is_held_until_charged(self):
+        w = world(enemies=[Rect(700, 540, 780, 620)], player_hp=0.95)
+        song, rec, moves = play(w, "gem_grab", 20, super_ready=False)
+        self.assertEqual(song.exceptions, 0, song.last_error)
+        self.assertEqual(rec.supers, 0)
+
+    def test_a_charged_super_fires(self):
+        w = world(enemies=[Rect(700, 540, 780, 620)], player_hp=0.95)
+        song, rec, moves = play(w, "gem_grab", 20, super_ready=True)
+        self.assertEqual(song.exceptions, 0, song.last_error)
+        self.assertGreater(rec.supers, 0)
+
+    def test_a_charged_super_is_not_wasted_on_an_empty_map(self):
+        w = world()
+        song, rec, moves = play(w, "gem_grab", 20, super_ready=True)
+        self.assertEqual(song.exceptions, 0, song.last_error)
+        self.assertEqual(rec.supers, 0)
+
+    def test_the_last_minute_plays_safer(self):
+        close = [Rect(700, 540, 780, 620)]
+        w = world(enemies=close, player_hp=0.40)
+        song, rec, moves = play(w, "gem_grab", 20)
+        self.assertEqual(song.exceptions, 0, song.last_error)
+        self.assertGreater(rec.attacks, 0, "40% is fine with two minutes left")
+
+        w = world(enemies=close, player_hp=0.40)
+        song, rec, moves = play(w, "gem_grab", 20, time_left=20.0)
+        self.assertEqual(song.exceptions, 0, song.last_error)
+        self.assertEqual(rec.attacks, 0, "20 s left and 40% health: do not duel")
+        self.assertGreater(sum(m[1] for m in moves), 0.0)
+
 
 class CompatibilityTest(unittest.TestCase):
     def test_universal_runs_without_the_mode_layer(self):
@@ -112,6 +162,28 @@ class CompatibilityTest(unittest.TestCase):
         for _ in range(20):
             song.run(globals_)
         self.assertEqual(song.exceptions, 0, song.last_error)
+
+    def test_carries_the_ball_and_kicks_at_the_goal(self):
+        # Five tiles below the goal mouth: one tile of slack, tile = 36 px.
+        w = world(ball=(640.0, 200.0))
+        w.player = Rect(600, 160, 680, 240)
+        song, rec, moves = play(w, "brawl_ball", 5)
+        self.assertEqual(song.exceptions, 0, song.last_error)
+        self.assertGreater(rec.attacks, 0, "the ball is a kick away from the goal")
+
+    def test_without_the_goal_it_does_not_kick(self):
+        w = world(ball=(640.0, 200.0))
+        w.player = Rect(600, 160, 680, 240)
+        song = load(UNIVERSAL)
+        rec = Rec()
+        actions = rec.actions("brawl_ball")
+        actions.pop("enemy_goal")
+        actions.pop("own_goal")
+        api = PlaystyleAPI(w, {"bull": dict(BULL)}, actions, mode="brawl_ball")
+        for _ in range(5):
+            song.run(api.globals())
+        self.assertEqual(song.exceptions, 0, song.last_error)
+        self.assertEqual(rec.attacks, 0)
 
     def test_ball_hawk_still_runs(self):
         w = world(ball=(930.0, 600.0))

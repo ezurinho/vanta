@@ -133,7 +133,8 @@ class AdbChannel:
         if proc is not None:
             try:
                 proc.terminate()
-            except OSError:
+                proc.wait(timeout=1.0)
+            except (OSError, subprocess.TimeoutExpired):
                 pass
         if thread is not None:
             thread.join(timeout)

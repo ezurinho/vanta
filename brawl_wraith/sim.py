@@ -44,20 +44,21 @@ class SimDetector:
         self.goal_time = 0.0
         self.t = 0.0
         self.dt = 1.0 / 60.0
-        self.enemy_base = [[300.0, 300.0], [980.0, 330.0]]
+        self.enemy_base = [[420.0, 300.0], [860.0, 330.0]]
         self.enemies = [list(p) for p in self.enemy_base]
         self.goals = 0
         # HUD state, drawn by SimHud and read back by the real HudReader.
         self.hp = 1.0
+        self.dead = 0.0
         self.ammo = 3.0
         self.super_charge = 0.0
         self.clock = 180.0
 
     # ---------- simulation ----------
-    def advance(self, movement, attacked: bool = False) -> None:
+    def advance(self, movement, attacked: bool = False, super_used: bool = False) -> None:
         mx, my = movement
         mag = math.hypot(mx, my)
-        if mag > 1e-6:
+        if self.hp > 0.0 and mag > 1e-6:
             self.heading = (mx / mag, my / mag)
             step = min(1.0, mag / 75.0) * self.SPEED * self.dt
             self.player[0] += self.heading[0] * step
@@ -71,10 +72,22 @@ class SimDetector:
         if attacked:
             self.ammo = max(0.0, self.ammo - 1.0)
             self.super_charge = min(1.0, self.super_charge + 0.14)
+        if super_used:
+            # Firing consumes the ring; otherwise the HUD stays full forever
+            # and the playstyle would fire a super every chance it gets.
+            self.super_charge = 0.0
 
         near = any(math.hypot(self.player[0] - e[0], self.player[1] - e[1]) < 320
                    for e in self.enemies)
         self.hp = max(0.0, min(1.0, self.hp - 0.09 * self.dt if near else self.hp + 0.10 * self.dt))
+        if self.hp <= 0.0:
+            # A dead brawler respawns; without this the HUD sat at 0% forever
+            # while the bot kept playing, which looks like a broken reader.
+            self.dead += self.dt
+            if self.dead >= 2.5:
+                self.dead = 0.0
+                self.hp = 1.0
+                self.player = [640.0, 600.0]
 
         for i, base in enumerate(self.enemy_base):
             self.enemies[i][0] = base[0]
@@ -102,8 +115,10 @@ class SimDetector:
             return
 
         if self.carrying:
-            self.ball = [self.player[0] + self.heading[0] * 46,
-                         self.player[1] + self.heading[1] * 46]
+            # At the feet, not a body ahead: 46 px put the ball outside the
+            # playstyle's "I am carrying" radius and it chased its own ball.
+            self.ball = [self.player[0] + self.heading[0] * 24,
+                         self.player[1] + self.heading[1] * 24]
             if attacked:
                 vx = -self.heading[1] * 0.0 + (640.0 - self.ball[0])
                 vy = (40.0 - self.ball[1])
