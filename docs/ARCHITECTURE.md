@@ -53,11 +53,13 @@ screen ──► capture ──► detector ──► build_world ──► Play
 - `scripts/pyla_lint.py` — runs a real Pyla `.pyla` file against the installed
   `skeleton.py` API with realistic stubs (boxes to centres, pixels to ground
   tiles, a 1/60 s clock) over fixed scenarios: idle, one enemy near and far,
-  two enemies, a clump, teammates, poison gas, a power cube at its feet and a
-  cube inside the gas (walking left into it fails, the map centre is to the
-  right). It catches exceptions the game would swallow into a silent no-op,
-  counts the attacks and supers each scenario fires and names the direction the
-  last frame had to take.
+  two enemies, a clump, teammates, poison gas, a power cube at its feet, a cube
+  inside the gas (walking left into it fails, the map centre is to the right),
+  a gas cube next to a safe one (the safe one is up, so the nearest-cube pick
+  fails), the native finder's own gas cube, and a cube whose mask answers
+  `None` (the harvest must go on: fail open). It catches exceptions the game
+  would swallow into a silent no-op, counts the attacks and supers each
+  scenario fires and names the direction the last frame had to take.
 - `scripts/pyla_api.py` — textbook-thin client for Pyla's local UI
   (127.0.0.1:5185): scrapes the `X-Pyla-UI-Token` meta tag, keeps the cookie
   jar, and refreshes the page on a 403 because Pyla mints a new token on every

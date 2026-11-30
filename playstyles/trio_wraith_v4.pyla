@@ -466,10 +466,11 @@ def cube_in_gas(point):
     # A cube inside the cloud is a trap: the gas burns more health than the cube
     # is worth, and the escape path costs more than the cube gives back. The
     # mask is asked about the cube, not about the player.
-    # Fail open on purpose: `in_gas` is None when the mask has no reading yet
-    # (start of a match). Refusing every cube on a missing reading would make
-    # the bot ignore the whole field, and the gas zone is visible long before
-    # it hurts, so a genuinely bad cube is rare next to a lost harvest.
+    # Fail open on purpose: `in_gas` is None when the mask found no front
+    # inside the observed search area (the API calls that "not proof of
+    # safety") or when the query cannot be observed. The harvest only walks to
+    # cubes within 8 tiles while the query looks 12 ahead, so a None cube has
+    # no gas front in view; refusing all of them would ignore the whole field.
     try:
         info = poison_gas_info(point)
     except:

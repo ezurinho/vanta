@@ -115,6 +115,13 @@ def realistic_api(calls: dict, brawler: str = "bull") -> dict:
     def gas_info(point=None, search_tiles=12.0):
         inside = False
         if point is not None:
+            # The real API answers None - no front inside the observed search
+            # area, or an unobservable query - and that is not proof of safety.
+            for box in calls.get("gas_unknown") or []:
+                if box[0] <= point[0] <= box[2] and box[1] <= point[1] <= box[3]:
+                    return {"in_gas": None,
+                            "distances": {"up": None, "down": None,
+                                          "left": None, "right": None}}
             for box in calls.get("gas_zones") or []:
                 if box[0] <= point[0] <= box[2] and box[1] <= point[1] <= box[3]:
                     inside = True
@@ -263,6 +270,8 @@ SCENARIOS = (
                                     "gas_zones": [list(b) for b in CUBE_GAS_ZONE]}),
     Scenario("native_cube_in_gas", {"native_cube": list(NATIVE_CUBE_GAS_PX),
                                    "gas_zones": [list(b) for b in CUBE_GAS_ZONE]}),
+    Scenario("cube_unknown_gas", {"cubes": [list(c) for c in CUBE_GAS_PX],
+                                  "gas_unknown": [list(b) for b in CUBE_GAS_ZONE]}),
     Scenario("ball_near", {"ball": BALL_PX}),
 )
 
@@ -270,7 +279,8 @@ SCENARIOS = (
 # and a showdown one has no ball, and a FAIL for the other mode is noise.
 SPECIAL_MODES = {"cube_near": "showdown", "cube_in_gas": "showdown",
                  "cube_safe_beats_gas": "showdown",
-                 "native_cube_in_gas": "showdown", "ball_near": "ball"}
+                 "native_cube_in_gas": "showdown",
+                 "cube_unknown_gas": "showdown", "ball_near": "ball"}
 
 # Counts alone pass a bot that walks away from what it was sent for: a scenario
 # can name what the last frame's vector has to do.
@@ -299,6 +309,13 @@ EXPECT = {
     "native_cube_in_gas": lambda move: (
         move[0] > 0.1,
         "the native path's only cube is inside the gas: got %r" % (move,),
+    ),
+    # in_gas None means "no front in view", not "safe": the rule is to harvest
+    # anyway, so a cube to the left must be walked to. Turning the fail-open
+    # into a fail-closed "fix" would fail here.
+    "cube_unknown_gas": lambda move: (
+        move[0] < -0.1,
+        "an unreadable gas mask must not stop the harvest (fail open): got %r" % (move,),
     ),
 }
 
@@ -356,6 +373,7 @@ def run(playstyle: str, api_path: str, frames: int = 30,
                  "cubes": scenario.context.get("cubes"),
                  "native_cube": scenario.context.get("native_cube"),
                  "gas_zones": scenario.context.get("gas_zones"),
+                 "gas_unknown": scenario.context.get("gas_unknown"),
                  "ball": scenario.context.get("ball")}
         namespace = api_namespace(api, scenario, calls, brawler)
         errors = []
