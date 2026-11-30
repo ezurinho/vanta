@@ -8,6 +8,7 @@ import unittest
 from brawl_wraith.api import PlaystyleAPI
 from brawl_wraith.geometry import Rect
 from brawl_wraith.loop import track_enemies
+from brawl_wraith.tracking import MATCH_RADIUS, nearest, pair
 from brawl_wraith.world import World
 
 
@@ -48,6 +49,25 @@ class TrackTest(unittest.TestCase):
         tracks, _ = track_enemies([], world([(400, 300)]), 0.0)
         _tracks, out = track_enemies(tracks, world([(900, 300)]), 0.1)
         self.assertEqual(len(out[0][1]), 1, "220 px in 0.1 s is not a step")
+
+
+class PairTest(unittest.TestCase):
+    def test_a_candidate_is_never_claimed_twice(self):
+        matches, free = pair([(0.0, 0.0), (10.0, 0.0)], [(5.0, 0.0)])
+        self.assertEqual(len(matches), 1)
+        self.assertEqual(free, [])
+
+    def test_the_radius_is_the_only_limit(self):
+        self.assertIsNone(nearest((0.0, 0.0), [(MATCH_RADIUS + 1.0, 0.0)]))
+        self.assertEqual(nearest((0.0, 0.0), [(MATCH_RADIUS, 0.0)]), 0)
+
+    def test_new_detections_come_back_unmatched(self):
+        matches, free = pair([(0.0, 0.0)], [(0.0, 0.0), (400.0, 0.0)])
+        self.assertEqual(matches, [(0, 0)])
+        self.assertEqual(free, [1])
+
+    def test_skip_ignores_an_already_used_candidate(self):
+        self.assertIsNone(nearest((0.0, 0.0), [(1.0, 0.0)], skip={0}))
 
 
 class ApiVelocityTest(unittest.TestCase):

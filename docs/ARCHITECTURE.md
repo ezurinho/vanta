@@ -13,6 +13,8 @@ screen ──► capture ──► detector ──► build_world ──► Play
 
 - `geometry.py` — rects, Liang-Barsky segment/rect tests, line of sight. No game
   knowledge.
+- `tracking.py` — enemy identity across frames: `nearest` and `pair` match
+  by position with one radius, because NMS reorders detections.
 - `world.py` — one frame: player, enemies, teammates, walls, bushes, ball, plus
   the new health/ammo fields. Everything in pixels of the captured frame; the
   tile size scales with height.

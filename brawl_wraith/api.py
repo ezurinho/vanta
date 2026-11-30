@@ -15,6 +15,7 @@ from .modes import DEFAULT_MODE, ObjectiveTracker, get as get_mode
 from .nav import astar
 from .nav import is_path_blocked as _blocked_nav
 from .nav import path_length_tiles
+from .tracking import nearest
 from .world import World
 
 MAX_JOY = 75.0
@@ -265,11 +266,9 @@ class PlaystyleAPI:
             hist = None
             tracks = self.actions.get("enemy_tracks") or []
             if tracks and enemy_pos is not None:
-                best_gap = 140.0 * 140.0
-                for pos, track in tracks:
-                    gap = (pos[0] - enemy_pos[0]) ** 2 + (pos[1] - enemy_pos[1]) ** 2
-                    if gap <= best_gap:
-                        hist, best_gap = track, gap
+                index = nearest(enemy_pos, [pos for pos, _hist in tracks])
+                if index is not None:
+                    hist = tracks[index][1]
             if hist is None:
                 hist = self.actions.get("enemy_history") or []
             if len(hist) < 2:

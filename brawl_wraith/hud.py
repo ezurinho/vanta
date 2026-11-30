@@ -18,6 +18,7 @@ import math
 from dataclasses import dataclass, field
 
 from .geometry import Rect
+from .tracking import pair
 
 # Channels, in memory order.
 B, G, R = 0, 1, 2
@@ -536,18 +537,17 @@ class HudReader:
         """
         for entry in self._enemy_track:
             entry[3] += 1
+        enemies = enemies[:3]
+        centres = [box.center for box in enemies]
+        matches, _unmatched = pair([(e[0], e[1]) for e in self._enemy_track], centres)
+        held = {ni: oi for oi, ni in matches}
         values = []
         track = []
-        for box in enemies[:3]:
-            cx, cy = box.center
-            match = None
-            best = 80.0 * 80.0
-            for entry in self._enemy_track:
-                gap = (entry[0] - cx) ** 2 + (entry[1] - cy) ** 2
-                if gap <= best:
-                    match, best = entry, gap
-            if match is not None and match[3] < self.enemy_every:
-                hp, age = match[2], match[3]
+        for ni, box in enumerate(enemies):
+            cx, cy = centres[ni]
+            found = self._enemy_track[held[ni]] if ni in held else None
+            if found is not None and found[3] < self.enemy_every:
+                hp, age = found[2], found[3]
             else:
                 hp = read_overhead(frame, box)[0] if box.width >= 14 else None
                 age = 0

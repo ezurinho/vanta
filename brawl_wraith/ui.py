@@ -20,6 +20,7 @@ from .modes import DEFAULT_MODE, MODES, get
 from .resources import asset_path, logs_dir, playstyle_path
 from .session import build
 from .sim import BUSHES, FIELD_H, FIELD_W, WALLS
+from .tracking import MATCH_RADIUS, pair
 
 BG = "#0B0C0E"
 RAIL = "#0E1013"
@@ -233,7 +234,7 @@ def normalise_snap(snap) -> dict:
     return out
 
 
-def ease_enemies(old, new, k: float = 0.34, radius: float = 120.0) -> list:
+def ease_enemies(old, new, k: float = 0.34, radius: float = MATCH_RADIUS) -> list:
     """Glide each enemy towards the detection that is actually it.
 
     Identity is position: NMS can reorder the list, and pairing by index
@@ -246,25 +247,15 @@ def ease_enemies(old, new, k: float = 0.34, radius: float = 120.0) -> list:
     new = [m for m in (mark(raw) for raw in new or []) if m is not None]
     if not old:
         return list(new)
-    limit = radius * radius
-    used = set()
+    matches, appeared = pair([(o[0], o[1]) for o in old],
+                             [(n[0], n[1]) for n in new], radius)
     out = []
-    for ox, oy, _old_hp in old:
-        best_index, best_gap = None, limit
-        for j, (nx, ny, _hp) in enumerate(new):
-            if j in used:
-                continue
-            gap = (nx - ox) ** 2 + (ny - oy) ** 2
-            if gap <= best_gap:
-                best_index, best_gap = j, gap
-        if best_index is None:
-            continue                 # that enemy left the frame
-        used.add(best_index)
-        nx, ny, hp = new[best_index]
+    for oi, ni in matches:
+        ox, oy, _old_hp = old[oi]
+        nx, ny, hp = new[ni]
         out.append((ox + (nx - ox) * k, oy + (ny - oy) * k, hp))
-    for j, (nx, ny, hp) in enumerate(new):
-        if j not in used:
-            out.append((nx, ny, hp))  # it appears there, it does not fly in
+    for ni in appeared:
+        out.append(new[ni])          # it appears there, it does not fly in
     return out
 
 

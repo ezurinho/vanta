@@ -16,6 +16,7 @@ from .humanize import ReactionBuffer, Tremor
 from .modes import DEFAULT_MODE
 from .sandbox import Playstyle
 from .stage import Stage
+from .tracking import pair
 from .vision import build_world
 
 
@@ -257,7 +258,6 @@ class Bot:
         return self.stats
 
 
-TRACK_RADIUS = 120.0     # px: beyond this a detection is a different enemy
 TRACK_GAP = 220.0        # px between frames: that is not a walk, it is a new enemy
 
 
@@ -270,23 +270,12 @@ def track_enemies(tracks, world, now: float):
     """
     if not world.enemies:
         return [], []
-    limit = TRACK_RADIUS * TRACK_RADIUS
-    used = set()
+    centres = [enemy.center for enemy in world.enemies[:4]]
+    matches, _unmatched = pair([(tr[0][0], tr[0][1]) for tr in tracks], centres)
+    held = {ni: oi for oi, ni in matches}
     kept = []
-    for enemy in world.enemies[:4]:
-        center = enemy.center
-        best, best_gap = None, limit
-        for i, tr in enumerate(tracks):
-            if i in used:
-                continue
-            gap = (tr[0][0] - center[0]) ** 2 + (tr[0][1] - center[1]) ** 2
-            if gap <= best_gap:
-                best, best_gap = i, gap
-        if best is None:
-            track = [center, []]
-        else:
-            track = tracks[best]
-            used.add(best)
+    for ni, center in enumerate(centres):
+        track = tracks[held[ni]] if ni in held else [center, []]
         history = track[1]
         if history and math.hypot(center[0] - history[-1][1][0],
                                   center[1] - history[-1][1][1]) > TRACK_GAP:
