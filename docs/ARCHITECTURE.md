@@ -42,8 +42,9 @@ screen ──► capture ──► detector ──► build_world ──► Play
   and the selftest exercise the real reader and brain without a device. Shots
   on both sides are bodies in flight: spawned at a brawler, they only damage
   what they reach, so the aim is scored instead of a wide cone. Enemies close
-  to a standoff, fire on a cooldown and leash back to their base, which is
-  what lets a match contain fights at all.
+  to a standoff, fire at the nearest friendly body and leash back to their
+  base; a friendly brawler holds the point and shoots back, because one player
+  against two enemies is a war of attrition and the modes are 3v3.
 - `bench.py` — seeded runs per mode on simulated time; a seed plays the same
   on any machine. The match table reports `hit%`, damage dealt and taken;
   `--bench-aim` fires real projectiles at a crossing enemy and scores the

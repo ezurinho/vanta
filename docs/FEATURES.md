@@ -26,7 +26,7 @@ worth. "Today" means this commit, not the roadmap.
 | **Health in the API** | **no** | **yes** (`player_hp`) | The paid client detects bars but never passes them |
 | **Ammo in the API** | **no** | **yes** (`ammo`) | Same |
 | **Ball velocity** | inferred from frames only | exposed | Interception gets a better input |
-| **Offline test suite** | none public | 209 tests, runs a real playstyle | The point of this repo |
+| **Offline test suite** | none public | 212 tests, runs a real playstyle | The point of this repo |
 | **Simulation harness** | no | yes (`--selftest`, `--bench-aim`) | Develop without the game; shots have real flight time, so the lead can be scored |
 
 ## The audit finding

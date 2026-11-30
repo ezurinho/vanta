@@ -12,7 +12,7 @@ from .api import ENEMY_SPEED, PROJECTILE_SPEED
 from .geometry import Rect, line_of_sight
 from .hud import DEFAULT_LAYOUT, _DIGITS
 from .modes import get
-from .vision import BALL, BUSH, ENEMY, GEM, PLAYER, SAFE, WALL, ZONE, Detection
+from .vision import BALL, BUSH, ENEMY, GEM, PLAYER, SAFE, TEAMMATE, WALL, ZONE, Detection
 
 FIELD_W, FIELD_H = 1280, 720
 WALLS = [
@@ -43,6 +43,13 @@ SHOT_RADIUS = 26.0                # px: a brawler body plus the bullet
 SHOT_DAMAGE = 0.34                # three hits kill
 SUPER_REACH = 300.0
 SUPER_DAMAGE = 0.5
+# A friendly brawler: one player against two enemies is a war of attrition
+# nobody wins, and the mode is 3v3 in the game.
+MATE_SPEED = ENEMY_SPEED
+MATE_FIRE_EVERY = 1.2
+MATE_RANGE = 240.0
+MATE_SHOT_RANGE = 280.0
+MATE_DAMAGE = 0.34
 # Enemy patrol: a brawler walks ~86 px/s. 70 px of sway at 1.9 rad/s
 # averages that, so a shot that ignores the walk really does miss.
 ENEMY_SWAY = 70.0
@@ -105,6 +112,11 @@ class SimDetector:
         self.enemies = [list(p) for p in self.enemy_base]
         self.enemy_hp = [1.0, 1.0]
         self.enemy_dead = [0.0, 0.0]
+        self.mate = [720.0, 600.0]
+        self.mate_hp = 1.0
+        self.mate_dead = 0.0
+        self.friend_cool = 0.9
+        self.friend_shots = []
         self.goals = 0
         # HUD state, drawn by SimHud and read back by the real HudReader.
         self.gems = [list(spot) for spot in GEM_SPOTS]
@@ -160,8 +172,10 @@ class SimDetector:
                    for i, e in enumerate(self.enemies))
         if not near:
             self.hp = min(1.0, self.hp + 0.10 * self.dt)
+        self._mate_step()
         self._enemy_fire()
         self._enemy_shots_step()
+        self._friend_shots_step()
         if self.hp <= 0.0:
             # A dead brawler respawns; without this the HUD sat at 0% forever
             # while the bot kept playing, which looks like a broken reader.
@@ -228,10 +242,67 @@ class SimDetector:
             self.enemy_dead[i] = 3.0
             self.kills += 1
 
-    def _enemy_walk(self, i: int, base) -> None:
-        """Patrol the base, or close to a standoff when the player is near."""
-        ex, ey = self.enemies[i]
+    def _nearest_body(self, ex: float, ey: float) -> tuple[float, float]:
+        """Whoever of the two friendlies is closer: that is the threat."""
         px, py = self.player
+        best = (px, py)
+        best_gap = math.hypot(px - ex, py - ey)
+        if self.mate_dead <= 0.0:
+            gap = math.hypot(self.mate[0] - ex, self.mate[1] - ey)
+            if gap < best_gap:
+                best = (self.mate[0], self.mate[1])
+        return best
+
+    def _mate_target(self) -> tuple[float, float]:
+        if self.kind == "ball" and self.ball:
+            return (self.ball[0], self.ball[1])
+        if self.kind == "safe":
+            return (640.0, 123.0)
+        return (640.0, 360.0)
+
+    def _mate_step(self) -> None:
+        """The friendly brawler holds the point and shoots what it can see."""
+        if self.mate_dead > 0.0:
+            self.mate_dead = max(0.0, self.mate_dead - self.dt)
+            if self.mate_dead == 0.0:
+                self.mate = [720.0, 600.0]
+                self.mate_hp = 1.0
+            return
+        tx, ty = self._mate_target()
+        dx, dy = tx - self.mate[0], ty - self.mate[1]
+        gap = math.hypot(dx, dy)
+        if gap > 30.0:
+            step = min(MATE_SPEED * self.dt, gap)
+            ux, uy = dx / gap, dy / gap
+            for angle in (0.0, 1.2, -1.2, 1.9, -1.9):
+                ca, sa = math.cos(angle), math.sin(angle)
+                nx = self.mate[0] + (ux * ca - uy * sa) * step
+                ny = self.mate[1] + (ux * sa + uy * ca) * step
+                if line_of_sight(self.mate, (nx, ny), WALLS, 2.0):
+                    self.mate = [nx, _clamp(ny, 120, self.height - 80)]
+                    break
+        self.friend_cool -= self.dt
+        if self.friend_cool > 0.0:
+            return
+        live = [(i, e) for i, e in enumerate(self.enemies) if self.enemy_dead[i] <= 0.0]
+        if not live:
+            return
+        _i, e = min(live, key=lambda pair: math.hypot(self.mate[0] - pair[1][0],
+                                                      self.mate[1] - pair[1][1]))
+        gap = math.hypot(self.mate[0] - e[0], self.mate[1] - e[1])
+        if gap > MATE_RANGE or gap < 1e-6 or not line_of_sight(self.mate, e, WALLS, 2.0):
+            return
+        self.friend_cool = MATE_FIRE_EVERY
+        ux, uy = e[0] - self.mate[0], e[1] - self.mate[1]
+        mag = math.hypot(ux, uy)
+        self.friend_shots.append([self.mate[0], self.mate[1],
+                                  ux / mag * ENEMY_SHOT_SPEED, uy / mag * ENEMY_SHOT_SPEED,
+                                  MATE_SHOT_RANGE, (self.mate[0], self.mate[1])])
+
+    def _enemy_walk(self, i: int, base) -> None:
+        """Patrol the base, or close to a standoff when a friendly is near."""
+        ex, ey = self.enemies[i]
+        px, py = self._nearest_body(ex, ey)
         gap = math.hypot(px - ex, py - ey)
         home = math.hypot(ex - base[0], ey - base[1])
         if self.enemy_chase and gap <= AGGRO_RANGE and home <= LEASH:
@@ -267,15 +338,16 @@ class SimDetector:
             if self.enemy_dead[i] > 0.0:
                 continue
             self.enemy_cool[i] -= self.dt
-            if self.enemy_cool[i] > 0.0 or self.hp <= 0.0:
+            if self.enemy_cool[i] > 0.0:
                 continue
-            gap = math.hypot(self.player[0] - e[0], self.player[1] - e[1])
+            tx, ty = self._nearest_body(e[0], e[1])
+            gap = math.hypot(tx - e[0], ty - e[1])
             if gap > ENEMY_SHOT_RANGE or gap < 1e-6:
                 continue
-            if not line_of_sight(e, self.player, WALLS, 2.0):
+            if not line_of_sight(e, (tx, ty), WALLS, 2.0):
                 continue
             self.enemy_cool[i] = ENEMY_FIRE_EVERY
-            ux, uy = self.player[0] - e[0], self.player[1] - e[1]
+            ux, uy = tx - e[0], ty - e[1]
             mag = math.hypot(ux, uy)
             self.enemy_shots.append([e[0], e[1], ux / mag * ENEMY_SHOT_SPEED,
                                      uy / mag * ENEMY_SHOT_SPEED,
@@ -291,10 +363,20 @@ class SimDetector:
             nx, ny = x + vx * self.dt, y + vy * self.dt
             if not line_of_sight(origin, (nx, ny), WALLS, 2.0):
                 continue
-            if (self.hp > 0.0 and math.hypot(nx - self.player[0],
-                                             ny - self.player[1]) <= ENEMY_HIT_RADIUS):
-                self.hp = max(0.0, self.hp - ENEMY_SHOT_DAMAGE)
-                self.damage_taken += ENEMY_SHOT_DAMAGE
+            on_player = (self.hp > 0.0 and math.hypot(nx - self.player[0],
+                                                      ny - self.player[1]) <= ENEMY_HIT_RADIUS)
+            on_mate = (self.mate_dead <= 0.0 and math.hypot(nx - self.mate[0],
+                                                           ny - self.mate[1]) <= ENEMY_HIT_RADIUS)
+            if on_player or on_mate:
+                player_gap = math.hypot(nx - self.player[0], ny - self.player[1])
+                mate_gap = math.hypot(nx - self.mate[0], ny - self.mate[1])
+                if on_mate and (not on_player or mate_gap <= player_gap):
+                    self.mate_hp = max(0.0, self.mate_hp - ENEMY_SHOT_DAMAGE)
+                    if self.mate_hp <= 0.0:
+                        self.mate_dead = 3.0
+                else:
+                    self.hp = max(0.0, self.hp - ENEMY_SHOT_DAMAGE)
+                    self.damage_taken += ENEMY_SHOT_DAMAGE
                 continue
             flying.append([nx, ny, vx, vy, left, origin])
         self.enemy_shots = flying
@@ -326,10 +408,25 @@ class SimDetector:
 
     def _shots_step(self) -> None:
         """Fly the bullets: a body reached is a hit, a wall or the range is not."""
+        self.shots = self._fly(self.shots, SHOT_DAMAGE, True)
+
+    def _friend_shots_step(self) -> None:
+        self.friend_shots = self._fly(self.friend_shots, MATE_DAMAGE, False)
+
+    def _enemy_damage(self, i: int, amount: float, credit: bool) -> None:
+        if credit:
+            self.shots_hit += 1
+            self.damage_dealt += amount
+        self.enemy_hp[i] = max(0.0, self.enemy_hp[i] - amount)
+        if self.enemy_hp[i] <= 0.0:
+            self.enemy_dead[i] = 3.0
+            if credit:
+                self.kills += 1
+
+    def _fly(self, shots, damage: float, credit: bool) -> list:
         flying = []
-        for x, y, vx, vy, left, origin in self.shots:
-            step = math.hypot(vx, vy) * self.dt
-            left -= step
+        for x, y, vx, vy, left, origin in shots:
+            left -= math.hypot(vx, vy) * self.dt
             if left <= 0.0:
                 continue
             nx, ny = x + vx * self.dt, y + vy * self.dt
@@ -343,15 +440,10 @@ class SimDetector:
                     hit = i
                     break
             if hit is not None:
-                self.shots_hit += 1
-                self.damage_dealt += SHOT_DAMAGE
-                self.enemy_hp[hit] = max(0.0, self.enemy_hp[hit] - SHOT_DAMAGE)
-                if self.enemy_hp[hit] <= 0.0:
-                    self.enemy_dead[hit] = 3.0
-                    self.kills += 1
+                self._enemy_damage(hit, damage, credit)
                 continue
             flying.append([nx, ny, vx, vy, left, origin])
-        self.shots = flying
+        return flying
 
     def _ball_step(self, attacked: bool) -> None:
         if self.flight:
@@ -445,6 +537,8 @@ class SimDetector:
         dets = [Detection(WALL, Rect(*w)) for w in WALLS]
         dets += [Detection(BUSH, Rect(*b)) for b in BUSHES]
         dets.append(Detection(PLAYER, _box(self.player, 46), 0.99))
+        if self.mate_dead <= 0.0:
+            dets.append(Detection(TEAMMATE, _box(self.mate, 44), 0.90))
         for i, p in enumerate(self.enemies):
             if self.enemy_dead[i] <= 0.0:
                 dets.append(Detection(ENEMY, _box(p, 44), 0.93))

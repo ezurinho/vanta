@@ -2,7 +2,7 @@ import math
 import unittest
 
 from brawl_wraith.sim import STANDOFF, SimDetector
-from brawl_wraith.vision import BALL, ENEMY, GEM, SAFE, ZONE, build_world
+from brawl_wraith.vision import BALL, ENEMY, GEM, SAFE, TEAMMATE, ZONE, build_world
 
 
 def classes(dets):
@@ -106,10 +106,42 @@ class SimTest(unittest.TestCase):
         self.assertLess(gap, 400.0)
         self.assertGreaterEqual(gap, STANDOFF - 30.0)
 
+    def test_there_is_a_teammate_on_screen(self):
+        sim = SimDetector("gem_grab")
+        self.assertIn(TEAMMATE, classes(sim.detect()))
+        world = build_world(sim.detect(), 1280, 720)
+        self.assertEqual(len(world.teammates), 1)
+
+    def test_a_teammate_shoots_the_enemy_it_can_see(self):
+        sim = SimDetector("gem_grab")
+        sim.enemy_base = [[640.0, 360.0]]
+        sim.enemies = [[640.0, 360.0]]
+        sim.enemy_hp = [1.0]
+        sim.enemy_dead = [0.0]
+        sim.mate = [640.0, 500.0]
+        sim.player = [200.0, 600.0]
+        for _ in range(120):
+            sim.advance((0.0, 0.0))
+        self.assertLess(sim.enemy_hp[0], 1.0)
+
+    def test_an_enemy_can_shoot_the_teammate(self):
+        sim = SimDetector("gem_grab")
+        sim.player = [1200.0, 100.0]
+        sim.mate = [460.0, 600.0]
+        sim.enemy_base = [[600.0, 600.0]]
+        sim.enemies = [[600.0, 600.0]]
+        sim.enemy_hp = [1.0]
+        sim.enemy_dead = [0.0]
+        for _ in range(150):
+            sim.advance((0.0, 0.0))
+        self.assertLess(sim.mate_hp, 1.0)
+        self.assertEqual(sim.damage_taken, 0.0)
+
     def test_an_enemy_shoots_a_still_player(self):
         # Damage has to come from a bullet that arrives: the old proximity
         # drain could not be dodged and made every fight a timer.
         sim = SimDetector("gem_grab")
+        sim.mate = [1200.0, 100.0]      # the fight is the player's, not the mate's
         sim.player = [300.0, 600.0]
         sim.enemy_base = [[460.0, 600.0]]
         sim.enemies = [[460.0, 600.0]]

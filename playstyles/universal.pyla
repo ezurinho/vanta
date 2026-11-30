@@ -156,7 +156,8 @@ def _fight_point(enemy_pos):
 def _retreat_from(point):
     me = _me()
     u = _unit(me[0] - point[0], me[1] - point[1])
-    # Add a sideways slice so the retreat is not a straight line into a wall.
+    # Add a sideways slice so the retreat is not a straight line into a wall,
+    # and make it long enough to leave their range and actually heal.
     side = 0.35 * AGGRESSION
     return _walk((me[0] + (u[0] + u[1] * side) * 6.0 * TILE_SIZE,
                   me[1] + (u[1] - u[0] * side) * 6.0 * TILE_SIZE))
