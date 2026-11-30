@@ -17,9 +17,9 @@ STOPPING = {"is_running": False, "state": "stopping", "last_error": "[WinError 5
 
 class PlanTests(unittest.TestCase):
     def plan(self, status, queue_len=31, snapshot=31, playstyle="trio_wraith_v4.pyla", now=1000, last=None,
-             starts=0, zero_fps_cycles=0):
+             starts=0, zero_fps_cycles=0, menu_stuck=False):
         return pyla_guard.plan(status, queue_len, snapshot, playstyle, now, last, starts,
-                               zero_fps_cycles=zero_fps_cycles)
+                               zero_fps_cycles=zero_fps_cycles, menu_stuck=menu_stuck)
 
     def test_a_live_run_is_never_touched(self):
         self.assertEqual(self.plan(RUNNING), [])
@@ -29,6 +29,25 @@ class PlanTests(unittest.TestCase):
 
     def test_a_manual_stop_is_left_alone(self):
         self.assertEqual(self.plan(STOPPED_OK), [])
+
+    def test_a_manual_stop_does_not_refill_a_queue_you_emptied(self):
+        self.assertEqual(self.plan(STOPPED_OK, queue_len=0), [])
+
+    def test_a_paused_run_is_a_decision_not_a_fault(self):
+        paused = {"is_running": True, "state": "paused", "last_error": "", "fps_average_10s": 0.0}
+        pausing = {"is_running": True, "state": "pausing", "last_error": "", "fps_average_10s": 0.0}
+        self.assertEqual(self.plan(paused, zero_fps_cycles=99), [])
+        self.assertEqual(self.plan(pausing, zero_fps_cycles=99), [])
+
+    def test_a_short_queue_after_an_error_is_finished(self):
+        self.assertEqual(self.plan(CRASHED, queue_len=3), ["restore-queue", "start"])
+
+    def test_the_menu_trap_is_recognised_before_the_silent_timer(self):
+        self.assertEqual(self.plan(RUNNING, zero_fps_cycles=1, menu_stuck=True), ["restart-runtime"])
+
+    def test_a_long_matchmaking_wait_is_not_the_trap(self):
+        waiting = {"is_running": True, "state": "match_making", "last_error": "", "fps_average_10s": 0.0}
+        self.assertEqual(self.plan(waiting, zero_fps_cycles=pyla_guard.STUCK_CYCLES - 1), [])
 
     def test_a_crash_with_a_queue_starts_again(self):
         self.assertEqual(self.plan(CRASHED), ["start"])

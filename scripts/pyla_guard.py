@@ -35,7 +35,11 @@ import pyla_api  # noqa: E402
 import pyla_queue  # noqa: E402
 
 DEFAULT_PLAYSTYLE = "trio_wraith_v4.pyla"
-STUCK_CYCLES = 4  # ~3 minutes at the default interval before a stuck run is restarted
+STUCK_CYCLES = 6  # ~4 minutes at the default interval before a silent run counts as stuck
+STUCK_MARKER = "still opening"  # the log line the brawler-menu trap repeats forever
+# A paused run is a decision, not a fault: pausing is how the UI stops a match
+# without killing the worker, so restarting it would undo what the user asked.
+QUIET_STATES = {"stopping", "pausing", "paused"}
 COOLDOWN_S = 150
 MAX_STARTS_PER_HOUR = 8
 PYLA_EXE = Path(os.environ.get(
@@ -62,33 +66,36 @@ def log(message):
 
 def plan(status, queue_len, snapshot_len, active_playstyle, now, last_start, starts_in_hour,
          cooldown=COOLDOWN_S, max_starts=MAX_STARTS_PER_HOUR, wanted=DEFAULT_PLAYSTYLE,
-         zero_fps_cycles=0, stuck_cycles=STUCK_CYCLES):
+         zero_fps_cycles=0, stuck_cycles=STUCK_CYCLES, menu_stuck=False):
     """What to do this cycle. Pure, so the rules can be tested without Pyla.
 
-    Only an error that Pyla recorded is restarted: a manual stop has an empty
-    last_error, and a run in progress or a stopping one is never touched.
+    Only an error that Pyla recorded is repaired: a manual stop has an empty
+    last_error and a manual pause is a state of its own, so neither is touched,
+    and a queue the user emptied is not refilled without one.
     """
     if not status:
         return ["relaunch-app"]
-    if (status.get("state") or "").lower() == "stopping":
+    if (status.get("state") or "").lower() in QUIET_STATES:
         return []
+    errored = bool((status.get("last_error") or "").strip())
     throttled = starts_in_hour >= max_starts or (last_start is not None and now - last_start < cooldown)
     if status.get("is_running"):
         # Running with no frames for minutes is the "brawler menu never opens"
-        # trap: alive, but nothing is being played. A real match reports fps in
-        # the first cycle, so restarting here cannot cut one short - but it is a
-        # restart like any other and spends the same budget, or the trap would
-        # become a stop/start every minute instead of eight an hour.
-        if zero_fps_cycles >= stuck_cycles:
+        # trap: alive, but nothing is being played. The menu marker in the log is
+        # the exact signal; the silent counter is the fallback for other hangs.
+        # It spends the same budget as a crash, or the trap becomes a
+        # stop/start every minute instead of eight an hour.
+        if menu_stuck or zero_fps_cycles >= stuck_cycles:
             return ["restart-throttled"] if throttled else ["restart-runtime"]
         return []
+    if not errored:
+        return []
     actions = []
-    if queue_len == 0 and snapshot_len:
+    if queue_len < snapshot_len:
         actions.append("restore-queue")
     if active_playstyle and active_playstyle != wanted:
         actions.append("activate-playstyle")
-    if (status.get("last_error") or "").strip():
-        actions.append("start-throttled" if throttled else "start")
+    actions.append("start-throttled" if throttled else "start")
     return actions
 
 
@@ -150,6 +157,15 @@ def gather(token=None):
             len(pyla_queue.read_snapshot()), active_playstyle(token))
 
 
+def menu_is_stuck(token=None, lines=60, minimum=10):
+    """True when the worker keeps saying the brawler menu never opens."""
+    try:
+        logs = pyla_api.get("/api/runtime/logs?lines=%d" % lines, token=token).get("logs") or []
+    except Exception:
+        return False
+    return sum(1 for line in logs if STUCK_MARKER in str(line).lower()) >= minimum
+
+
 def cycle(state, token=None):
     """One check. `state` carries last_start/starts so a loop keeps the budget."""
     try:
@@ -166,17 +182,21 @@ def cycle(state, token=None):
         state["zero_fps"] = state.get("zero_fps", 0) + 1
     else:
         state["zero_fps"] = 0
-    stuck = zero_fps = state.get("zero_fps", 0)
+    stuck = state.get("zero_fps", 0)
     actions = plan(status, queue_len, snapshot_len, playstyle, now,
                    state.get("last_start"), state.get("starts", 0),
-                   zero_fps_cycles=stuck)
+                   zero_fps_cycles=stuck, menu_stuck=menu_is_stuck(token))
     for action in actions:
         if action == "relaunch-app":
             launch_app()
         elif action == "restore-queue":
             try:
+                # push() clears before it adds, so a crash in the middle leaves a
+                # short queue; the count is checked and the next cycle retries.
                 pyla_queue.push(pyla_queue.read_snapshot())
-                log("queue was empty after the crash: replayed the snapshot (%d rows)" % snapshot_len)
+                after = len(pyla_api.queue_items(token=token))
+                log("queue had %d of %d rows: replayed the snapshot, now %d" % (
+                    queue_len, snapshot_len, after))
             except Exception as exc:
                 log("queue replay failed: %s" % exc)
         elif action == "activate-playstyle":

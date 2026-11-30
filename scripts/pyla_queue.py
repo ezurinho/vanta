@@ -42,7 +42,7 @@ def item(brawler, stats, target, automatically_pick=True):
     }
 
 
-def build(owned, target, auto_pick=True):
+def build(owned, target, auto_pick=False):
     """Owned brawlers, closest to the target first, so the run starts with the
     ones that are nearly done instead of the level-1 end of the list."""
     order = sorted(owned.items(), key=lambda kv: (-int((kv[1] or {}).get("trophies") or 0), kv[0]))
