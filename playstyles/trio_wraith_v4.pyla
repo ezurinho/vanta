@@ -466,6 +466,10 @@ def cube_in_gas(point):
     # A cube inside the cloud is a trap: the gas burns more health than the cube
     # is worth, and the escape path costs more than the cube gives back. The
     # mask is asked about the cube, not about the player.
+    # Fail open on purpose: `in_gas` is None when the mask has no reading yet
+    # (start of a match). Refusing every cube on a missing reading would make
+    # the bot ignore the whole field, and the gas zone is visible long before
+    # it hurts, so a genuinely bad cube is rare next to a lost harvest.
     try:
         info = poison_gas_info(point)
     except:

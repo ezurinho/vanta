@@ -34,6 +34,12 @@ CUBE_PX = [[985.0, 505.0, 1015.0, 535.0]]
 # A cube to the LEFT of the player, sitting inside the poison gas.
 CUBE_GAS_PX = [[760.0, 480.0, 800.0, 520.0]]
 CUBE_GAS_ZONE = [[740.0, 460.0, 820.0, 540.0]]
+# 160 px up: farther than the gas cube, so "nearest cube" and "safe cube" are
+# different answers and the scenario can tell which one the bot took.
+CUBE_UP_PX = [[880.0, 330.0, 920.0, 370.0]]
+# The native path returns a ground point, not a box, and it is the first path
+# the playstyle tries: it needs its own gas case.
+NATIVE_CUBE_GAS_PX = (780.0, 500.0)
 # The ball, two tiles to the right of the player, in pixels like every box.
 BALL_PX = (1000.0, 520.0)     # a ground point, not a box
 
@@ -133,8 +139,11 @@ def realistic_api(calls: dict, brawler: str = "bull") -> dict:
         "find_closest_enemy": closest,
         "find_closest_enemy_spawnable": lambda data, p, w: (None, None),
         "find_closest_teammate": lambda mates, p, w: closest(mates, p, w),
-        "find_power_cubes": lambda: [list(c) for c in (calls.get("cubes") or [])],
-        "power_cube_to_collect": lambda e, t, r: None,
+        # Ground points: the real contract of find_power_cubes, so the
+        # playstyle's distance and gas checks see the cube, not a corner.
+        "find_power_cubes": lambda: [list(centre_of(c)) for c in (calls.get("cubes") or [])],
+        "power_cube_to_collect": lambda e, t, r: (
+            tuple(calls["native_cube"]) if calls.get("native_cube") else None),
         "find_ball": lambda: calls.get("ball"),
         "is_ball_owner": lambda *a, **k: True,
         "is_enemy_hittable": lambda p, e, walls, skill="attack": True,
@@ -249,12 +258,19 @@ SCENARIOS = (
     Scenario("cube_near", {"cubes": [list(c) for c in CUBE_PX]}),
     Scenario("cube_in_gas", {"cubes": [list(c) for c in CUBE_GAS_PX],
                             "gas_zones": [list(b) for b in CUBE_GAS_ZONE]}),
+    Scenario("cube_safe_beats_gas", {"cubes": [list(c) for c in CUBE_GAS_PX] +
+                                              [list(c) for c in CUBE_UP_PX],
+                                    "gas_zones": [list(b) for b in CUBE_GAS_ZONE]}),
+    Scenario("native_cube_in_gas", {"native_cube": list(NATIVE_CUBE_GAS_PX),
+                                   "gas_zones": [list(b) for b in CUBE_GAS_ZONE]}),
     Scenario("ball_near", {"ball": BALL_PX}),
 )
 
 # A scenario that only makes sense in one mode: a ball playstyle has no cubes
 # and a showdown one has no ball, and a FAIL for the other mode is noise.
-SPECIAL_MODES = {"cube_near": "showdown", "cube_in_gas": "showdown", "ball_near": "ball"}
+SPECIAL_MODES = {"cube_near": "showdown", "cube_in_gas": "showdown",
+                 "cube_safe_beats_gas": "showdown",
+                 "native_cube_in_gas": "showdown", "ball_near": "ball"}
 
 # Counts alone pass a bot that walks away from what it was sent for: a scenario
 # can name what the last frame's vector has to do.
@@ -272,6 +288,17 @@ EXPECT = {
     "cube_in_gas": lambda move: (
         move[0] > 0.1,
         "the only cube is inside the gas: the bot should not walk into it: got %r" % (move,),
+    ),
+    # The gas cube is the nearest one; the safe one is up and the map centre is
+    # right, so up proves the bot compared the two and took the right one.
+    "cube_safe_beats_gas": lambda move: (
+        move[1] < -0.1 and abs(move[1]) > abs(move[0]),
+        "the nearest cube is in the gas and the safe one is up (mostly up, "
+        "not a leftward drift with a bit of up): got %r" % (move,),
+    ),
+    "native_cube_in_gas": lambda move: (
+        move[0] > 0.1,
+        "the native path's only cube is inside the gas: got %r" % (move,),
     ),
 }
 
@@ -327,6 +354,7 @@ def run(playstyle: str, api_path: str, frames: int = 30,
     for scenario in scenarios:
         calls = {"attacks": 0, "supers": 0, "gadgets": 0, "moves": [],
                  "cubes": scenario.context.get("cubes"),
+                 "native_cube": scenario.context.get("native_cube"),
                  "gas_zones": scenario.context.get("gas_zones"),
                  "ball": scenario.context.get("ball")}
         namespace = api_namespace(api, scenario, calls, brawler)
