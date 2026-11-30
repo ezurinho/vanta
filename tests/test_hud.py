@@ -5,8 +5,8 @@ import unittest
 
 from brawl_wraith.geometry import Rect
 from brawl_wraith.hud import (DEFAULT_LAYOUT, HudLayout, HudReader, Zone, _DIGITS,
-                              ammo_text, as_frame, probe, read_ammo, read_clock,
-                              read_hp, read_super)
+                              as_frame, read_ammo, read_clock, read_hp, read_super)
+from brawl_wraith.hudprobe import ammo_text, probe
 from brawl_wraith.loop import Bot
 from brawl_wraith.sandbox import Playstyle, load
 from brawl_wraith.vision import ENEMY, PLAYER, Detection
