@@ -476,6 +476,25 @@ def cube_in_gas(point):
         return False
     return bool(info and info.get("in_gas"))
 
+def _safe_cube_near(points):
+    # Nearest cube that is neither inside the cloud nor sitting under an enemy.
+    # The two finders disagree on how a cube is written (a ground point, or an
+    # entity with x/y), not on what makes one worth walking to.
+    best_c = None
+    best_dist = 999999.0
+    for c in points:
+        if cube_in_gas(c):
+            continue
+        cdist = math.hypot(c[0] - player_pos[0], c[1] - player_pos[1])
+        if enemy_coords is not None:
+            edist = math.hypot(c[0] - enemy_coords[0], c[1] - enemy_coords[1])
+            if edist < TILE_SIZE * 2.2:
+                continue
+        if cdist < best_dist and cdist < TILE_SIZE * 8.0:
+            best_dist = cdist
+            best_c = c
+    return best_c
+
 def get_best_power_cube():
     # 1. Native power_cube_to_collect
     try:
@@ -487,47 +506,18 @@ def get_best_power_cube():
 
     # 2. find_power_cubes() ground points
     try:
-        cubes = find_power_cubes()
-        if cubes:
-            best_c = None
-            best_dist = 999999.0
-            for c in cubes:
-                if cube_in_gas(c):
-                    continue
-                cdist = math.hypot(c[0] - player_pos[0], c[1] - player_pos[1])
-                if enemy_coords is not None:
-                    edist = math.hypot(c[0] - enemy_coords[0], c[1] - enemy_coords[1])
-                    if edist < TILE_SIZE * 2.2:
-                        continue
-                if cdist < best_dist and cdist < TILE_SIZE * 8.0:
-                    best_dist = cdist
-                    best_c = c
-            if best_c is not None:
-                return best_c
+        best_c = _safe_cube_near(find_power_cubes() or [])
+        if best_c is not None:
+            return best_c
     except:
         pass
 
     # 3. entity_points fallback
     try:
         cpts = entity_points.get("power_cube", []) or entity_points.get("cube", [])
-        if cpts:
-            best_c = None
-            best_dist = 999999.0
-            for pt in cpts:
-                cx = pt.get("x", 0.0)
-                cy = pt.get("y", 0.0)
-                if cube_in_gas((cx, cy)):
-                    continue
-                cdist = math.hypot(cx - player_pos[0], cy - player_pos[1])
-                if enemy_coords is not None:
-                    edist = math.hypot(cx - enemy_coords[0], cy - enemy_coords[1])
-                    if edist < TILE_SIZE * 2.2:
-                        continue
-                if cdist < best_dist and cdist < TILE_SIZE * 8.0:
-                    best_dist = cdist
-                    best_c = (cx, cy)
-            if best_c is not None:
-                return best_c
+        best_c = _safe_cube_near([(p.get("x", 0.0), p.get("y", 0.0)) for p in cpts])
+        if best_c is not None:
+            return best_c
     except:
         pass
     return None

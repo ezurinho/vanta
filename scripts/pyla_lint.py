@@ -84,13 +84,13 @@ BROWSER_RANGES = {              # safe, attack, super, in tiles
 
 
 def realistic_api(calls: dict, brawler: str = "bull") -> dict:
-    ranges = BROWSER_RANGES.get(str(brawler).lower(), BULL_RANGE)
     """A working stub of the API, so the playstyle's logic actually runs.
 
     The shipped skeleton returns zeros everywhere: a script that is obviously
     broken still looks healthy against it. These return what the real calls
     mean (boxes to centres, pixels to tiles, a joystick vector to a point).
     """
+    ranges = BROWSER_RANGES.get(str(brawler).lower(), BULL_RANGE)
     def centre(box, need_actual=True):
         return ((box[0] + box[2]) / 2.0, (box[1] + box[3]) / 2.0)
 

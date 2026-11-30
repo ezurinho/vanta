@@ -58,7 +58,10 @@ class PlaystyleLintTest(unittest.TestCase):
                 "movement = (-100.0, 0.0)\n", encoding="utf-8")
             proc = self.lint(bad)
         self.assertNotEqual(proc.returncode, 0, proc.stdout)
+        # The direction check is what has to fail: a file that never sets a
+        # movement fails too, and that must not be able to stand in for this.
         self.assertIn("cube_in_gas", proc.stdout)
+        self.assertIn("should not walk into it", proc.stdout)
         self.assertNotRegex(proc.stdout, re.compile(r"scenarios failed: 0/"))
 
 
