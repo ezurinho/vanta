@@ -97,6 +97,15 @@ class PerModeDecisionsTest(unittest.TestCase):
         self.assertEqual(song.exceptions, 0, song.last_error)
         self.assertGreater(rec.attacks, 0, "walking to the box and never hitting it loses on time")
 
+    def test_brawl_ball_kicks_from_right_in_front_of_the_goal(self):
+        # 50 px out, the five-tile probe lands past the goal, so the old rule
+        # walked the bot into the wall instead of scoring.
+        w = world(ball=(640.0, 72.0))
+        w.player = Rect(600, 60, 680, 140)
+        song, rec, moves = play(w, "brawl_ball", 5)
+        self.assertEqual(song.exceptions, 0, song.last_error)
+        self.assertGreater(rec.attacks, 0, "that is a kick, not a walk")
+
     def test_heist_spends_the_last_pip_on_the_safe(self):
         # The safe cannot shoot back, so a single pip is free damage. Waiting
         # for a full magazine is how Heist runs out of clock.

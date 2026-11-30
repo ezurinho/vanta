@@ -228,6 +228,26 @@ class RetreatTest(unittest.TestCase):
         self.assertEqual(bot.stats.actions, 0, "a nearly dead bot should not start a fight")
 
 
+class ClockCacheTest(unittest.TestCase):
+    def test_the_clock_is_scanned_every_so_often_not_every_frame(self):
+        # 4.5 ms per frame for a number that changes once a second.
+        import brawl_wraith.hud as hud_mod
+
+        calls = []
+        original = hud_mod.read_clock
+        hud_mod.read_clock = lambda frame, zone: (calls.append(1), 180.0)[1]
+        try:
+            reader = HudReader(HudLayout(), clock_every=5)
+            img = as_frame(frame(32, 32), 32, 32)
+            values = [reader.read(img, None, 32, 32).time_left for _ in range(12)]
+        finally:
+            hud_mod.read_clock = original
+
+        self.assertEqual(len(calls), 3, "frames 1, 5 and 10")
+        self.assertEqual(values[0], 180.0, "the first frame still reads it")
+        self.assertTrue(all(v == 180.0 for v in values))
+
+
 class OverheadTest(unittest.TestCase):
     """The real game draws health and ammo above the brawler's head."""
 

@@ -152,10 +152,23 @@ def _shoot(enemy_pos):
 
 def _kick_at_goal():
     """Brawl Ball only: kick when the goal is a kick away."""
-    try:
-        goal_close = is_in_brawlball_goal(point_at_tiles(_me(), 0.0, -5.0), 0.0) == "enemy"
-    except:
-        goal_close = False
+    # Five tiles is the kick's reach, but from right in front of the goal that
+    # probe lands past it, and the bot walked into the wall instead of
+    # scoring. Any distance on the way in counts.
+    goal_close = False
+    for tiles in (5.0, 3.5, 2.5, 1.5):
+        try:
+            probe = point_at_tiles(_me(), 0.0, -tiles)
+        except:
+            probe = None
+        if probe is None:
+            continue
+        try:
+            if is_in_brawlball_goal(probe, 0.0) == "enemy":
+                goal_close = True
+                break
+        except:
+            pass
     if not goal_close:
         return False
     kick = None

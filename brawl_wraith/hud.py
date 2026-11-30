@@ -92,6 +92,29 @@ class Frame:
         px = d[y][x]
         return int(px[0]), int(px[1]), int(px[2])
 
+    def row(self, y: int, x1: int = 0, x2: int | None = None) -> list[tuple[int, int, int]]:
+        """One row of pixels, x1..x2.
+
+        The HUD reader scans tens of thousands of pixels per frame; going
+        through `at()` for each was 6 ms of the 16 ms budget. A slice per row
+        is the same work in Python's own loop.
+        """
+        if y < 0 or y >= self.height:
+            return []
+        x2 = self.width if x2 is None else x2
+        x1 = max(0, x1)
+        x2 = min(self.width, x2)
+        if x2 <= x1:
+            return []
+        d = self.data
+        if self._numpy:
+            return [tuple(int(v) for v in px) for px in d[y, x1:x2]]
+        if self._flat:
+            i = (y * self.width + x1) * 3
+            chunk = d[i:i + (x2 - x1) * 3]
+            return [tuple(chunk[j:j + 3]) for j in range(0, len(chunk) - 2, 3)]
+        return [tuple(int(v) for v in px) for px in d[y][x1:x2]]
+
 
 def as_frame(data, width: int, height: int) -> Frame:
     return data if isinstance(data, Frame) else Frame(data, width, height)
@@ -162,17 +185,20 @@ def _hot(px) -> bool:
 
 
 def _row_runs(frame: Frame, y: int, x1: int, x2: int) -> list[tuple[int, int]]:
+    pixels = frame.row(y, x1, x2 + 1)
+    if not pixels:
+        return []
     runs: list[tuple[int, int]] = []
     start = None
-    for x in range(x1, x2 + 1):
-        if _hot(frame.at(x, y)):
+    for x, px in enumerate(pixels, start=x1):
+        if _hot(px):
             if start is None:
                 start = x
         elif start is not None:
             runs.append((start, x - 1))
             start = None
     if start is not None:
-        runs.append((start, x2))
+        runs.append((start, x1 + len(pixels) - 1))
     return [run for run in runs if run[1] - run[0] >= 3]
 
 
@@ -205,7 +231,9 @@ def read_overhead(frame: Frame, box: Rect) -> tuple[float | None, float | None]:
     if bottom <= top:
         return (None, None)
 
-    for y in range(top, bottom + 1):
+    # A bar is 5-6 px thick, so every second row is enough to hit it and
+    # halves the scan.
+    for y in range(top, bottom + 1, 2):
         runs = _row_runs(frame, y, x1, x2)
         if not runs:
             continue
@@ -417,12 +445,20 @@ def read_clock(frame: Frame, zone: Zone | None) -> float | None:
 
 # ---------------------------------------------------------------- reader
 class HudReader:
-    def __init__(self, layout: HudLayout = DEFAULT_LAYOUT):
+    def __init__(self, layout: HudLayout = DEFAULT_LAYOUT, clock_every: int = 15):
         self.layout = layout
+        # The clock shows seconds. Scanning its digits every frame was 4.5 ms
+        # of a 16 ms budget for a number that changes once a second.
+        self.clock_every = max(1, int(clock_every))
+        self._frames = 0
+        self._clock: float | None = None
 
     def read(self, data, player_box: Rect | None = None,
              width: int = 1280, height: int = 720) -> Hud:
         frame = as_frame(data, width, height)
+        self._frames += 1
+        if self._clock is None or self._frames % self.clock_every == 0:
+            self._clock = read_clock(frame, self.layout.clock)
         hp = ammo = None
         if player_box is None:
             ammo = read_ammo(frame, self.layout.ammo)
@@ -439,5 +475,5 @@ class HudReader:
             hp=hp,
             ammo=ammo,
             super_charge=read_super(frame, self.layout.super),
-            time_left=read_clock(frame, self.layout.clock),
+            time_left=self._clock,
         )

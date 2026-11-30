@@ -11,6 +11,8 @@ def api_for(world):
     actions = {"brawler": "bull", "attack": lambda *a, **k: None,
                "super": lambda *a, **k: None, "gadget": lambda *a, **k: None,
                "hypercharge": lambda *a, **k: None,
+               "enemy_goal_center": (640.0, 23.0),
+               "enemy_goal": (540, 0, 740, 46),
                "gadget_ready": False, "super_ready": False, "hypercharge_ready": False}
     return PlaystyleAPI(world, {"bull": dict(BULL)}, actions, mode="gem_grab")
 
@@ -35,6 +37,29 @@ class SlideTest(unittest.TestCase):
         move = g["move_towards"]((640, 100))
         self.assertAlmostEqual(move[0], 0.0, places=6)
         self.assertAlmostEqual(move[1], -75.0, places=0)
+
+
+class BallApiTest(unittest.TestCase):
+    def test_point_at_tiles_is_that_many_tiles_away(self):
+        w = World(width=1280, height=720)
+        g = api_for(w).globals()
+        self.assertEqual(g["point_at_tiles"]((100.0, 100.0), 0.0, -5.0),
+                         (100.0, 100.0 - 5 * w.tile_px))
+        self.assertIsNone(g["point_at_tiles"](None, 0.0, -5.0))
+
+    def test_the_kick_aims_past_the_ball_at_the_goal(self):
+        # Aiming at the ball itself kicks it nowhere.
+        w = World(width=1280, height=720)
+        w.player = Rect(600, 600, 680, 680)
+        w.ball = (640.0, 660.0)
+        kick = api_for(w).globals()["ball_kick_point"]()
+        self.assertIsNotNone(kick)
+        self.assertAlmostEqual(kick[0], 640.0, places=6)
+        self.assertLess(kick[1], 660.0, "the aim has to go towards the goal, up")
+
+    def test_without_a_ball_there_is_no_kick_point(self):
+        w = World(width=1280, height=720)
+        self.assertIsNone(api_for(w).globals()["ball_kick_point"]())
 
 
 class GemApiTest(unittest.TestCase):

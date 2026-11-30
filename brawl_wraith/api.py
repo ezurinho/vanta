@@ -171,6 +171,12 @@ class PlaystyleAPI:
                     return candidate
             return move
 
+        def point_at_tiles(origin, dx, dy):
+            """Pyla helper the playstyles call: a point N tiles from another."""
+            if origin is None:
+                return None
+            return (origin[0] + dx * w.tile_px, origin[1] + dy * w.tile_px)
+
         def move_towards(target):
             """Walk around walls instead of into them: aim at the furthest
             waypoint that is still in a straight line."""
@@ -355,6 +361,7 @@ class PlaystyleAPI:
             "find_ball": ball_point,
             "gems": [g.center for g in w.gems],
             "find_gem": find_gem,
+            "point_at_tiles": point_at_tiles,
             "ball_kick_point": kick_point,
             "is_in_brawlball_goal": in_goal,
             "is_in_bush": lambda pos: w.is_in_bush(pos),
