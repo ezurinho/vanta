@@ -38,6 +38,7 @@ class Device:
     def __init__(self):
         self.moves = []
         self.taps = 0
+        self.taps_at = []
         self.abilities = 0
         self.angles = []
 
@@ -46,6 +47,7 @@ class Device:
 
     def tap(self, x, y):
         self.taps += 1
+        self.taps_at.append((x, y))
 
     def ability(self, center, angle=None, rng=None, reach=120.0):
         self.abilities += 1
@@ -73,6 +75,26 @@ def make_bot(code, clock):
     return Bot(playstyle(code), Source(), Detector(), Device(),
                brawlers_info={"bull": {"attack_range": 341, "safe_range": 210, "super_range": 704}},
                humanize=False, clock=clock)
+
+
+class ButtonTest(unittest.TestCase):
+    def test_buttons_can_come_from_the_arena(self):
+        # A real device has its own layout; hardcoding Pyla's resolution means
+        # the bot taps empty screen on anything else.
+        clock = Clock()
+        bot = Bot(playstyle(ATTACKER), Source(), Detector(), Device(),
+                  brawlers_info={"bull": {"attack_range": 341, "safe_range": 210,
+                                          "super_range": 704}},
+                  humanize=False, clock=clock,
+                  arena={"buttons": {"attack": (11, 22)}})
+        bot.step(now=0.0)
+        self.assertEqual(bot.device.taps_at[-1], (11, 22))
+
+    def test_the_default_attack_button_keeps_pylas_place(self):
+        bot = Bot(playstyle("movement = (0, 0)"), Source(), Detector(), Device(),
+                  humanize=False, clock=Clock())
+        self.assertEqual(bot.buttons["attack"],
+                         (bot.origin[0] + 900, bot.origin[1] - 300))
 
 
 class StateTest(unittest.TestCase):

@@ -1,10 +1,12 @@
 import math
 import os
+import tempfile
 import unittest
 
 from brawl_wraith.geometry import Rect
 from brawl_wraith.hud import (DEFAULT_LAYOUT, HudLayout, HudReader, Zone, _DIGITS,
-                              as_frame, read_ammo, read_clock, read_hp, read_super)
+                              ammo_text, as_frame, probe, read_ammo, read_clock,
+                              read_hp, read_super)
 from brawl_wraith.loop import Bot
 from brawl_wraith.sandbox import Playstyle, load
 from brawl_wraith.vision import ENEMY, PLAYER, Detection
@@ -221,6 +223,32 @@ class RetreatTest(unittest.TestCase):
         self.assertGreater(sum(m[1] for m in moves), 0.0,
                            "low health must mean backing away, not pushing up")
         self.assertEqual(bot.stats.actions, 0, "a nearly dead bot should not start a fight")
+
+
+class ProbeTest(unittest.TestCase):
+    def test_reads_a_rendered_frame_end_to_end(self):
+        # Render a real frame, write it as a PNG, read it back through OpenCV:
+        # the same trip a screenshot from an emulator makes.
+        try:
+            import cv2  # noqa: F401
+        except ImportError:
+            self.skipTest("opencv not installed")
+        from brawl_wraith.recorder import _rows, write_png
+        from brawl_wraith.sim import SimDetector, SimHud
+
+        det = SimDetector("gem_grab")
+        det.hp, det.ammo, det.super_charge = 0.5, 2.0, 0.5
+        rows, width, height = _rows(SimHud(det).grab(), 1280, 720)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "shot.png")
+            write_png(path, rows, width, height)
+            values = probe(path, [617, 577, 663, 623])
+
+        self.assertAlmostEqual(values["ammo"], 2.0 / 3.0, delta=0.02)
+        self.assertEqual(ammo_text(values["ammo"]), "2/3")
+        self.assertAlmostEqual(values["hp"], 0.5, delta=0.08)
+        self.assertAlmostEqual(values["super"], 0.5, delta=0.1)
+        self.assertAlmostEqual(values["clock"], 180.0, delta=0.5)
 
 
 if __name__ == "__main__":

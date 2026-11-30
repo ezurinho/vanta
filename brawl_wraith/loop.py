@@ -53,6 +53,14 @@ class Bot:
         self.info = brawlers_info or {}
         self.options = options or {}
         self.origin = joystick_origin
+        # Touch targets, relative to the joystick. A real layout differs per
+        # device and resolution, so the arena can override them.
+        self.buttons = {
+            "attack": (self.origin[0] + 900, self.origin[1] - 300),
+            "super": (self.origin[0] + 1000, self.origin[1] + 150),
+            "gadget": (self.origin[0] + 1000, self.origin[1] + 150),
+            "hypercharge": (self.origin[0] + 1100, self.origin[1] + 150),
+        }
         self.reaction = ReactionBuffer() if humanize else None
         self.tremor = Tremor() if humanize else None
         self.queue = ActionQueue(clock=clock)
@@ -69,6 +77,8 @@ class Bot:
         }
         # Arena geometry the playstyle needs (goal boxes, spawn points).
         self.actions.update(arena or {})
+        if arena:
+            self.buttons.update(arena.get("buttons") or {})
         self.api = PlaystyleAPI(build_world([], 1280, 720), self.info, self.actions,
                                 options=self.options, mode=mode)
         self.stats = LoopStats()
@@ -162,11 +172,11 @@ class Bot:
         if action.kind == "super":
             self.stats.supers += 1
         if action.kind == "attack":
-            self._aimed_tap(action, (self.origin[0] + 900, self.origin[1] - 300))
+            self._aimed_tap(action, self.buttons["attack"])
         elif action.kind in ("super", "gadget"):
-            self.device.ability((self.origin[0] + 1000, self.origin[1] + 150))
+            self.device.ability(self.buttons[action.kind])
         elif action.kind == "hypercharge":
-            self.device.tap(self.origin[0] + 1100, self.origin[1] + 150)
+            self.device.tap(*self.buttons["hypercharge"])
 
     def _aimed_tap(self, action, button) -> None:
         """Tap the button, or drag it towards the direction the brain chose.
