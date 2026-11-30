@@ -361,6 +361,11 @@ class Pitch(tk.Canvas):
             x, y = pt(snap["ball"])
             self.create_oval(x - 7, y - 7, x + 7, y + 7, outline=mix("#0F1114", TEXT, 0.22))
             self.create_oval(x - 3.5, y - 3.5, x + 3.5, y + 3.5, fill=TEXT, outline="")
+        for mx, my in snap.get("teammates") or []:
+            x, y = pt((mx, my))
+            self.create_oval(x - 15, y - 15, x + 15, y + 15,
+                             fill="#0E1712", outline="#22402F", tags="mate")
+            self.create_oval(x - 6, y - 6, x + 6, y + 6, fill=OK, outline="", tags="mate")
         for ex, ey, hp in snap.get("enemies", []):
             x, y = pt((ex, ey))
             self.create_oval(x - HALO_R, y - HALO_R, x + HALO_R, y + HALO_R,
@@ -386,6 +391,13 @@ class Pitch(tk.Canvas):
             self.create_line(x, y, x + mx / mag * 22, y + my / mag * 22,
                              fill=mix("#0F1114", ACCENT, 0.55), width=1.5)
             self.create_oval(x - 7, y - 7, x + 7, y + 7, fill=ACCENT, outline="")
+            aim = snap.get("aim")
+            if aim:
+                ax, ay = pt(aim)
+                self.create_line(x, y, ax, ay, fill=mix("#0F1114", ACCENT, 0.30),
+                                 width=1, dash=(2, 3), tags="aim")
+                self.create_oval(ax - 3, ay - 3, ax + 3, ay + 3,
+                                 outline=mix("#0F1114", ACCENT, 0.55), tags="aim")
 
         if self.goal_alpha > 0.01:
             self.create_text(self.w / 2, 26, text="GOAL",
@@ -522,6 +534,8 @@ class Runner(threading.Thread):
                     "stage": bot.stage.stage.value,
                     "player": world.player_pos,
                     "enemies": enemy_marks(world),
+                    "teammates": [m.center for m in world.teammates],
+                    "aim": bot.last_aim,
                     "ball": world.ball,
                     "gems": [g.center for g in world.gems],
                     "safes": [s.center for s in world.safes],
@@ -934,7 +948,8 @@ class App(tk.Tk):
             self.after(16, self._tick)
 
     def _ease_view(self, snap):
-        keys = ("player", "enemies", "ball", "gems", "safes", "zone")
+        keys = ("player", "enemies", "ball", "gems", "safes", "zone",
+                "teammates", "aim")
         if not self.view:
             self.view = {k: snap.get(k) for k in keys}
             self.view["move"] = snap.get("move", (0.0, 0.0))
@@ -961,7 +976,7 @@ class App(tk.Tk):
         else:
             v["ball"] = ball
 
-        for key in ("gems", "safes", "zone"):
+        for key in ("gems", "safes", "zone", "teammates", "aim"):
             v[key] = snap.get(key)
         v["move"] = snap.get("move", (0.0, 0.0))
 
@@ -1116,6 +1131,18 @@ def selftest_ui(out_path: str = "ui-selftest.txt") -> int:
                 if y2 > cy - HALO_R:
                     ok = False
                     lines.append("FAIL: a health bar sits inside the halo")
+
+        # The ally and the shot the brain is taking are part of the picture:
+        # without them the window shows a fight whose other half is invisible.
+        pitch.set_view({"player": (450.0, 400.0), "teammates": [(520.0, 380.0)],
+                        "aim": (600.0, 400.0)}, [], 0.0)
+        pitch.update_idletasks()
+        mates = len(pitch.find_withtag("mate"))
+        aims = len(pitch.find_withtag("aim"))
+        lines.append("teammate marks: %d  aim marks: %d" % (mates, aims))
+        if mates != 2 or aims < 2:
+            ok = False
+            lines.append("FAIL: the ally or the aim point is not drawn")
 
         # A mark that carries only a position must not crash the canvas.
         try:

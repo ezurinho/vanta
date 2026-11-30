@@ -137,6 +137,22 @@ class SimTest(unittest.TestCase):
         self.assertLess(sim.mate_hp, 1.0)
         self.assertEqual(sim.damage_taken, 0.0)
 
+    def test_a_dead_player_is_not_worth_shooting(self):
+        # The corpse stayed a threat: enemies walked to it and their bullets
+        # were discarded on arrival, so standing beside a dead body was safe.
+        sim = SimDetector("gem_grab")
+        sim.player = [300.0, 600.0]
+        sim.hp = 0.0
+        sim.mate = [1100.0, 120.0]
+        sim.enemy_base = [[340.0, 600.0]]
+        sim.enemies = [[340.0, 600.0]]
+        sim.enemy_hp = [1.0]
+        sim.enemy_dead = [0.0]
+        for _ in range(180):
+            sim.advance((0.0, 0.0))
+        self.assertEqual(sim.damage_taken, 0.0)
+        self.assertGreaterEqual(sim.hp, 0.0)
+
     def test_an_enemy_shoots_a_still_player(self):
         # Damage has to come from a bullet that arrives: the old proximity
         # drain could not be dodged and made every fight a timer.

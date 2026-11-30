@@ -243,15 +243,25 @@ class SimDetector:
             self.kills += 1
 
     def _nearest_body(self, ex: float, ey: float) -> tuple[float, float]:
-        """Whoever of the two friendlies is closer: that is the threat."""
-        px, py = self.player
-        best = (px, py)
-        best_gap = math.hypot(px - ex, py - ey)
+        """Whoever of the two live friendlies is closer: that is the threat.
+
+        A dead player is not a threat: an enemy that aimed at the corpse stood
+        at a standoff around it, and the bullets were thrown away on arrival.
+        """
+        bodies = []
+        if self.hp > 0.0:
+            bodies.append(self.player)
         if self.mate_dead <= 0.0:
-            gap = math.hypot(self.mate[0] - ex, self.mate[1] - ey)
+            bodies.append(self.mate)
+        if not bodies:
+            return tuple(self.player)
+        best = bodies[0]
+        best_gap = math.hypot(best[0] - ex, best[1] - ey)
+        for body in bodies[1:]:
+            gap = math.hypot(body[0] - ex, body[1] - ey)
             if gap < best_gap:
-                best = (self.mate[0], self.mate[1])
-        return best
+                best, best_gap = body, gap
+        return (best[0], best[1])
 
     def _mate_target(self) -> tuple[float, float]:
         if self.kind == "ball" and self.ball:
