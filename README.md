@@ -39,7 +39,7 @@ it runs against a synthetic match, so nothing reaches the game.
 Every mode ranks the 36-brawler roster against what that win condition asks
 for: tanks and mobility for Brawl Ball, range and burst for Bounty, sustain and
 front line for Hot Zone. The pick is a dot product, so the card can show the
-weights that won; it never scans a screen and every result is one of the 36, so
+traits that won; it never scans a screen and every result is one of the 36, so
 it cannot stall on a missing card. A brawler outside the roster is never picked.
 
 The percentage is a match, not a rank: it is the share of the mode's weighted

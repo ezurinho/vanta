@@ -1713,9 +1713,8 @@ class BrawlersPage(tk.Frame):
                     "to let the mode choose")
         self.hint.configure(text=hint)
         self.note.configure(
-            text="%d%% is the share of %s's needs this pick covers  \u00b7  "
-                 "sandbox only: the game lobby is not touched"
-                 % (pick.match, mode.name))
+            text="share of this mode's needs, not a win chance  \u00b7  "
+                 "sandbox only: the game lobby is not touched")
         self.toggle.set(self.app.autopick)
         self._draw_tile(color)
         for index, (match, _score, brawler) in enumerate(
@@ -1949,8 +1948,8 @@ class App(tk.Tk):
         self.bind("<space>", self._space)
         self.bind_all("<Control-k>", lambda e: self.toggle_palette())
         self.bind("<Escape>", lambda e: self.palette_open and self.close_palette())
-        self.after(60, self._poll)
-        self.after(16, self._tick)
+        self._poll_job = self.after(60, self._poll)
+        self._tick_job = self.after(16, self._tick)
 
     # ---------- shell ----------
     def _build_shell(self):
@@ -2285,7 +2284,7 @@ class App(tk.Tk):
                     self._log("ui error: %r" % (exc,), "err")
         except queue.Empty:
             pass
-        self.after(50, self._poll)
+        self._poll_job = self.after(50, self._poll)
 
     def _handle(self, msg):
         kind = msg.get("type")
@@ -2390,7 +2389,7 @@ class App(tk.Tk):
                     self._pulse_at = time.perf_counter()
                     self._pulse()
         finally:
-            self.after(16, self._tick)
+            self._tick_job = self.after(16, self._tick)
 
     def _ease_view(self, snap):
         keys = ("player", "enemies", "ball", "gems", "safes", "zone",
@@ -2479,6 +2478,16 @@ class App(tk.Tk):
 
     def close_palette(self):
         self.palette.close()
+
+    def destroy(self):
+        for job in (getattr(self, "_poll_job", None),
+                    getattr(self, "_tick_job", None)):
+            if job:
+                try:
+                    self.after_cancel(job)
+                except Exception:
+                    pass
+        super().destroy()
 
     def _close(self):
         if self.runner:

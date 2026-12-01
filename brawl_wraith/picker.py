@@ -71,7 +71,6 @@ class Picker:
         self.roster = tuple(roster)
         self.by_id = {b.id: b for b in self.roster}
         self._rank: dict = {}
-        self._fit: dict = {}
 
     def ranked(self, mode_id: str) -> list:
         """[(match %, raw score, brawler)] best first. The % is absolute."""
@@ -80,7 +79,6 @@ class Picker:
                           key=lambda row: (-row[0], row[1].name.lower()))
             self._rank[mode_id] = [(round(100.0 * score), score, brawler)
                                    for score, brawler in rows]
-            self._fit[mode_id] = {b.id: match for match, _score, b in self._rank[mode_id]}
         return self._rank[mode_id]
 
     def best(self, mode_id: str):
@@ -88,8 +86,10 @@ class Picker:
         return rows[0] if rows else None
 
     def match_for(self, brawler_id: str, mode_id: str) -> int:
-        self.ranked(mode_id)
-        return self._fit.get(mode_id, {}).get(brawler_id, 0)
+        for match, _score, brawler in self.ranked(mode_id):
+            if brawler.id == brawler_id:
+                return match
+        return 0
 
     def alternatives(self, mode_id: str, limit: int = 3, skip: str = "") -> list:
         return [row for row in self.ranked(mode_id) if row[2].id != skip][:limit]
