@@ -3,8 +3,11 @@
 The other bots walk a screen and try to tap a card; when the list does not
 open, the search is ignored or the grid moves, they stall or lock the wrong
 one. This layer never looks at a screen: it ranks the roster against the
-mode's needs, and every choice is a valid owned id. A pin is the only override,
+mode's needs, and every choice is a valid roster id. A pin is the only override,
 and an unknown pin falls back to the best fit instead of leaving the bot stuck.
+The displayed percentage is absolute: it is the share of the mode's weights the
+brawler covers, not its rank against the other 35. A low number is said out loud
+instead of being stretched to 100%.
 
 The score is a dot product, so the card can say why: the same weights that
 ranked the brawler are printed as its reasons.
@@ -21,11 +24,14 @@ DEFAULT_BRAWLER = "bull"
 @dataclass(frozen=True)
 class Pick:
     brawler: Brawler
-    score: float
-    fit: int
+    match: int
     reasons: tuple = ()
     pinned: bool = False
     manual: bool = False
+
+    @property
+    def confident(self) -> bool:
+        return self.match >= 50
 
     @property
     def id(self) -> str:
@@ -67,22 +73,20 @@ class Picker:
         self._fit: dict = {}
 
     def ranked(self, mode_id: str) -> list:
-        """[(fit %, raw score, brawler)] best first, relative to the best."""
+        """[(match %, raw score, brawler)] best first. The % is absolute."""
         if mode_id not in self._rank:
             rows = sorted(((fit_score(b, mode_id), b) for b in self.roster),
                           key=lambda row: (-row[0], row[1].name.lower()))
-            best = rows[0][0] if rows else 0.0
-            self._rank[mode_id] = [
-                (round(100.0 * score / best) if best > 0 else 0, score, brawler)
-                for score, brawler in rows]
-            self._fit[mode_id] = {b.id: fit for fit, _score, b in self._rank[mode_id]}
+            self._rank[mode_id] = [(round(100.0 * score), score, brawler)
+                                   for score, brawler in rows]
+            self._fit[mode_id] = {b.id: match for match, _score, b in self._rank[mode_id]}
         return self._rank[mode_id]
 
     def best(self, mode_id: str):
         rows = self.ranked(mode_id)
         return rows[0] if rows else None
 
-    def fit_for(self, brawler_id: str, mode_id: str) -> int:
+    def match_for(self, brawler_id: str, mode_id: str) -> int:
         self.ranked(mode_id)
         return self._fit.get(mode_id, {}).get(brawler_id, 0)
 
@@ -90,16 +94,14 @@ class Picker:
         return [row for row in self.ranked(mode_id) if row[2].id != skip][:limit]
 
     def choose(self, mode_id: str, *, pinned: str = "", auto: bool = True) -> Pick:
-        """The pick for this mode. Pinned wins; unknown or empty never fails."""
-        if pinned and pinned in self.by_id:
-            brawler = self.by_id[pinned]
-            return Pick(brawler, fit_score(brawler, mode_id),
-                        self.fit_for(pinned, mode_id), ("pinned by you",),
-                        pinned=True)
+        """The pick for this mode. Auto off means Bull; a pin only applies on."""
         if not auto:
             brawler = self.by_id.get(DEFAULT_BRAWLER) or self.roster[0]
-            return Pick(brawler, fit_score(brawler, mode_id),
-                        self.fit_for(brawler.id, mode_id), ("manual pick",),
-                        manual=True)
-        fit, score, brawler = self.best(mode_id)
-        return Pick(brawler, score, fit, reasons_for(brawler, mode_id))
+            return Pick(brawler, self.match_for(brawler.id, mode_id),
+                        ("manual pick",), manual=True)
+        if pinned and pinned in self.by_id:
+            brawler = self.by_id[pinned]
+            return Pick(brawler, self.match_for(pinned, mode_id),
+                        ("pinned by you",), pinned=True)
+        match, _score, brawler = self.best(mode_id)
+        return Pick(brawler, match, reasons_for(brawler, mode_id))

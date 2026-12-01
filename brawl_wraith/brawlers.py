@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from .defaults import BULL
+from .modes import get as get_mode
 
 ROLE_LABEL = {
     "tank": "Tank",
@@ -121,27 +122,32 @@ BY_ID = {b.id: b for b in ROSTER}
 # The win condition decides what matters. A mode that is not listed falls back
 # to its objective, so new modes still get a sensible answer.
 MODE_NEEDS = {
-    "gem_grab": {"control": 1.0, "sustain": 0.7, "range": 0.6, "dps": 0.6, "mobility": 0.4},
+    "gem_grab": {"control": 1.0, "sustain": 0.7, "range": 0.6, "dps": 0.6,
+                 "mobility": 0.4, "heal": 0.3},
     "gem_grab_5v5": {"control": 1.0, "sustain": 0.7, "range": 0.6, "dps": 0.6,
-                     "mobility": 0.4, "splash": 0.3},
+                     "mobility": 0.4, "splash": 0.3, "heal": 0.2},
     "brawl_ball": {"tank": 1.0, "mobility": 0.9, "burst": 0.7, "wall_break": 0.4,
                    "sustain": 0.4},
-    "heist": {"dps": 1.0, "wall_break": 0.7, "burst": 0.7, "range": 0.5, "tank": 0.4},
+    "heist": {"dps": 1.0, "wall_break": 0.7, "burst": 0.7, "range": 0.5, "tank": 0.4,
+              "summon": 0.3},
     "bounty": {"range": 1.0, "burst": 0.8, "mobility": 0.5, "control": 0.3},
     "knockout": {"range": 0.9, "burst": 0.9, "control": 0.5, "mobility": 0.5},
-    "hot_zone": {"control": 0.9, "sustain": 0.9, "tank": 0.8, "splash": 0.6},
+    "hot_zone": {"control": 0.9, "sustain": 0.9, "tank": 0.8, "splash": 0.6,
+                 "heal": 0.4},
     "wipeout": {"dps": 1.0, "burst": 0.8, "mobility": 0.6, "range": 0.5},
-    "showdown_solo": {"sustain": 0.8, "mobility": 0.8, "burst": 0.6, "range": 0.4},
-    "showdown_duo": {"sustain": 0.7, "mobility": 0.7, "dps": 0.6, "burst": 0.5},
+    "showdown_solo": {"sustain": 0.8, "mobility": 0.8, "burst": 0.6, "range": 0.4,
+                      "stealth": 0.4},
+    "showdown_duo": {"sustain": 0.7, "mobility": 0.7, "dps": 0.6, "burst": 0.5,
+                     "stealth": 0.3},
     "showdown_trio": {"sustain": 0.7, "mobility": 0.7, "dps": 0.6, "burst": 0.5,
-                      "control": 0.3},
+                      "control": 0.3, "stealth": 0.2},
     "duels": {"burst": 0.9, "range": 0.7, "mobility": 0.6, "sustain": 0.5},
     "basket_brawl": {"mobility": 0.9, "tank": 0.7, "burst": 0.5, "control": 0.4},
     "volley_brawl": {"mobility": 0.8, "control": 0.6, "range": 0.5},
     "hold_the_trophy": {"mobility": 0.9, "tank": 0.7, "sustain": 0.6},
-    "spirit_wars": {"dps": 0.9, "sustain": 0.6, "burst": 0.6},
-    "robo_rumble": {"splash": 0.8, "dps": 0.8, "sustain": 0.6},
-    "boss_fight": {"dps": 1.0, "sustain": 0.7, "burst": 0.6},
+    "spirit_wars": {"dps": 0.9, "sustain": 0.6, "burst": 0.6, "heal": 0.5},
+    "robo_rumble": {"splash": 0.8, "dps": 0.8, "sustain": 0.6, "summon": 0.5},
+    "boss_fight": {"dps": 1.0, "sustain": 0.7, "burst": 0.6, "summon": 0.4},
     "big_game": {"range": 0.8, "mobility": 0.8, "sustain": 0.6},
     "takedown": {"dps": 1.0, "range": 0.7, "burst": 0.7},
 }
@@ -158,11 +164,16 @@ OBJECTIVE_NEEDS = {
 }
 
 def needs_for(mode_id: str) -> dict:
-    return MODE_NEEDS.get(mode_id) or OBJECTIVE_NEEDS.get("stars")
+    """The mode's weights, or the weights of its win condition as a fallback."""
+    needs = MODE_NEEDS.get(mode_id)
+    if needs:
+        return needs
+    mode = get_mode(mode_id)
+    return OBJECTIVE_NEEDS.get(mode.objective) or MODE_NEEDS["brawl_ball"]
 
 
 def fit_score(brawler: Brawler, mode_id: str) -> float:
-    """0..1: how much of what the mode wants this brawler has."""
+    """0..1: share of the mode's weighted needs this brawler covers."""
     needs = needs_for(mode_id)
     total = sum(needs.values()) or 1.0
     return sum(weight * brawler.trait(trait) for trait, weight in needs.items()) / total

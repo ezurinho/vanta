@@ -132,9 +132,14 @@ class ShellTest(unittest.TestCase):
             self.assertEqual(len(page.cards), len(ui.ROSTER))
             self.assertEqual(app.pick.brawler.role, "sniper")
 
+            self.assertGreater(app.pick.match, 0)
+            self.assertLess(app.pick.match, 100)
+            self.assertEqual(page.match.cget("text"), "%d%%" % app.pick.match)
+
             app.set_pinned("bull")
             self.assertTrue(app.pick.pinned)
             self.assertEqual(app.pick.id, "bull")
+            self.assertEqual(page.badge.text, "PINNED")
             self.assertEqual(app.session_card.brawler.cget("text"), "Bull")
             self.assertEqual(resources.load_settings()["pinned"], "bull")
 
@@ -166,6 +171,48 @@ class ShellTest(unittest.TestCase):
             self.assertFalse(resources.load_settings()["autopick"])
             app.set_autopick(True)
             self.assertEqual(app.pick.brawler.role, "sniper")
+        finally:
+            app.destroy()
+
+    def test_auto_off_beats_a_pin_and_a_tap_turns_it_back_on(self):
+        resources.save_settings(dict(resources.SETTINGS_DEFAULTS, mode="bounty",
+                                     autopick=False, pinned="piper"))
+        app = ui.App(None, persist=True, hidden=True)
+        try:
+            self.assertFalse(app.autopick)
+            self.assertEqual(app.pinned, "")
+            self.assertTrue(app.pick.manual)
+            self.assertEqual(app.pick.id, "bull")
+
+            app.set_pinned("piper")      # a tap is a deliberate choice
+            self.assertTrue(app.autopick)
+            self.assertTrue(app.pick.pinned)
+            self.assertEqual(app.pick.id, "piper")
+
+            app.set_autopick(False)      # off clears the pin and plays Bull
+            self.assertEqual(app.pinned, "")
+            self.assertTrue(app.pick.manual)
+            self.assertEqual(app.pick.id, "bull")
+            self.assertEqual(resources.load_settings()["pinned"], "")
+        finally:
+            app.destroy()
+
+    def test_settings_fits_at_the_supported_minimum(self):
+        app = ui.App("brawl_ball", persist=False, hidden=True)
+        try:
+            app.geometry("1120x700")
+            app.attributes("-alpha", 0.01)
+            app.deiconify()
+            app.update()
+            app.show_page("settings")
+            app.update()
+            page = app.pages["settings"]
+            self.assertGreaterEqual(page.left.winfo_height(),
+                                    page.left.winfo_reqheight())
+            self.assertGreaterEqual(page.right.winfo_height(),
+                                    page.right.winfo_reqheight())
+            self.assertIn("%d%% match" % app.pick.match,
+                          page.brawler_row.value.cget("text"))
         finally:
             app.destroy()
 

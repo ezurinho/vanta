@@ -26,7 +26,7 @@ it runs against a synthetic match, so nothing reaches the game.
 |---|---|
 | Dashboard | Session, live field, situation and the queue |
 | Queue | 20 modes as data; selecting one changes the brain's win condition |
-| Brawlers | Auto pick for the mode, why it won and the full roster |
+| Brawlers | Auto pick for the mode, why it won and the 36-brawler roster |
 | Playstyles | The `.pyla` files, with one active and sandboxed |
 | History | Every recorded session, read back from disk |
 | Logs | What the engine says while it runs |
@@ -39,14 +39,19 @@ it runs against a synthetic match, so nothing reaches the game.
 Every mode ranks the 36-brawler roster against what that win condition asks
 for: tanks and mobility for Brawl Ball, range and burst for Bounty, sustain and
 front line for Hot Zone. The pick is a dot product, so the card can show the
-weights that won; it never scans a screen and every result is a valid brawler,
-so it cannot stall on a missing card.
+weights that won; it never scans a screen and every result is one of the 36, so
+it cannot stall on a missing card. A brawler outside the roster is never picked.
 
-**Brawlers** shows the pick, its fit for the mode and the next two options.
+The percentage is a match, not a rank: it is the share of the mode's weighted
+needs the brawler covers. Below 50% the card says **best available** instead of
+pretending the roster has a perfect answer.
+
+**Brawlers** shows the pick, its match for the mode and the next two options.
 Tap any card to pin it everywhere; tap it again to hand the choice back to the
-mode. Auto pick can also be switched off in **Settings**, which plays Bull.
-The pick really changes the sandbox: the session uses a kit for the brawler's
-reach, so a long-range pick engages from further away.
+mode. Auto pick can be switched off with the switch on that page (a tap on a
+card turns it back on); off plays Bull. The pick really changes the sandbox: the
+session uses a kit for the brawler's reach, so a long-range pick engages from
+further away.
 
 ## Data
 

@@ -1509,14 +1509,14 @@ class LogsPage(tk.Frame):
 
 
 class BrawlerCard(tk.Canvas):
-    """One roster cell: role tint, name, fit and the pin mark."""
+    """One roster cell: role tint, name, match and the pin mark."""
 
     def __init__(self, master, brawler, app):
-        super().__init__(master, height=58, bg=T.BG, highlightthickness=0, bd=0,
-                         cursor="hand2")
+        super().__init__(master, width=118, height=58, bg=T.BG,
+                         highlightthickness=0, bd=0, cursor="hand2")
         self.brawler = brawler
         self.app = app
-        self.fit = 0
+        self.match = 0
         self.best = False
         self._hover = False
         self.bind("<Configure>", lambda e: self._draw())
@@ -1532,8 +1532,8 @@ class BrawlerCard(tk.Canvas):
         self._hover = False
         self._draw()
 
-    def set_fit(self, fit, best=False):
-        self.fit = int(fit)
+    def set_match(self, match, best=False):
+        self.match = int(match)
         self.best = bool(best)
         self._draw()
 
@@ -1559,7 +1559,7 @@ class BrawlerCard(tk.Canvas):
         self.create_text(48, h / 2 - 12, text=fit(self.brawler.name, w - 84, 9,
                                                   "bold"),
                          anchor="w", fill=T.TEXT, font=(UI, 9, "bold"))
-        self.create_text(w - 11, h / 2 - 12, text="%d%%" % self.fit, anchor="e",
+        self.create_text(w - 11, h / 2 - 12, text="%d%%" % self.match, anchor="e",
                          fill=T.ACCENT if self.best else T.MUTED,
                          font=(MONO, 7, "bold"))
         self.create_text(48, h / 2 + 3, text=ROLE_LABEL[role],
@@ -1568,8 +1568,8 @@ class BrawlerCard(tk.Canvas):
         x0 = w - 11 - bar_w
         T.rounded(self, x0, h / 2 + 12, w - 11, h / 2 + 16, 2,
                   fill=T.SURFACE3, outline="")
-        if self.fit:
-            T.rounded(self, x0, h / 2 + 12, x0 + bar_w * self.fit / 100.0,
+        if self.match:
+            T.rounded(self, x0, h / 2 + 12, x0 + bar_w * self.match / 100.0,
                       h / 2 + 16, 2, fill=color, outline="")
         if pinned:
             self.create_oval(34, 8, 42, 16, fill=T.SURFACE, outline="")
@@ -1616,9 +1616,9 @@ class BrawlersPage(tk.Frame):
         self.why.pack(anchor="w", pady=(2, 0))
         right = tk.Frame(row, bg=T.SURFACE)
         right.pack(side="right")
-        self.fit = tk.Label(right, text="", bg=T.SURFACE, fg=T.ACCENT,
-                            font=(UI, 26, "bold"), anchor="e")
-        self.fit.pack(anchor="e")
+        self.match = tk.Label(right, text="", bg=T.SURFACE, fg=T.ACCENT,
+                              font=(UI, 26, "bold"), anchor="e")
+        self.match.pack(anchor="e")
         self.fit_note = tk.Label(right, text="", bg=T.SURFACE, fg=T.MUTED,
                                  font=(UI, 8), anchor="e")
         self.fit_note.pack(anchor="e")
@@ -1629,27 +1629,33 @@ class BrawlersPage(tk.Frame):
         self.hint = tk.Label(b, text="", bg=T.SURFACE, fg=T.DIM,
                              font=(UI, 7), anchor="w")
         self.hint.pack(fill="x", pady=(7, 0))
-        self.hint.configure(
-            text="Tap a brawler to pin it everywhere  \u00b7  tap it again to "
-                 "let the mode choose")
         # A packed Panel sizes from its canvas: without this the hero is 1 px.
         self.hero.fit()
 
-        roster = tk.Frame(self, bg=T.BG)
-        roster.pack(fill="both", expand=True, padx=pad, pady=(6, pad))
+        self.roster = tk.Frame(self, bg=T.BG)
+        self.roster.pack(fill="both", expand=True, padx=pad, pady=(6, pad))
         for index in range(6):
-            roster.grid_columnconfigure(index, weight=1, uniform="col")
-            roster.grid_rowconfigure(index, weight=1, uniform="row")
-        ordered = [card[2] for card in app.picker.ranked(app.mode_id)]
+            self.roster.grid_columnconfigure(index, weight=1, uniform="col")
+            self.roster.grid_rowconfigure(index, weight=1, uniform="row")
+        ordered = [row[2] for row in app.picker.ranked(app.mode_id)]
         self.cards = []
         self.by_id = {}
-        for index, brawler in enumerate(ordered):
-            card = BrawlerCard(roster, brawler, app)
-            card.grid(row=index // 6, column=index % 6, sticky="nsew",
-                      padx=3, pady=3)
+        for brawler in ordered:
+            card = BrawlerCard(self.roster, brawler, app)
             self.cards.append(card)
             self.by_id[brawler.id] = card
+        self._pad = pad
+        self.bind("<Configure>", self._resize)
         self.refresh()
+
+    def _resize(self, event):
+        """Keep the grid a readable width on a very wide monitor."""
+        pad = max(18, (event.width - 1200) // 2)
+        if pad == self._pad:
+            return
+        self._pad = pad
+        self.hero.pack_configure(padx=pad)
+        self.roster.pack_configure(padx=pad)
 
     def refresh(self):
         pick = self.app.pick
@@ -1660,11 +1666,14 @@ class BrawlersPage(tk.Frame):
                             % (ROLE_LABEL[pick.brawler.role],
                                REACH_LABEL[pick.brawler.reach]))
         self.why.configure(text=("Why: " + pick.why) if pick.why else "")
-        self.fit.configure(text="%d%%" % pick.fit)
-        self.fit_note.configure(text="fit for %s" % mode.name)
+        self.match.configure(text="%d%%" % pick.match)
+        self.fit_note.configure(
+            text="%s for %s" % ("match" if pick.confident else "closest match",
+                                mode.name))
         alternatives = self.app.picker.alternatives(mode.id, 2, skip=pick.id)
         self.next.configure(text="Next   " + "   ".join(
-            "%s %d%%" % (brawler.name, fit) for fit, _score, brawler in alternatives))
+            "%s %d%%" % (brawler.name, match)
+            for match, _score, brawler in alternatives))
         if pick.pinned:
             self.badge.set("PINNED", tone=T.ACCENT,
                            fill=T.ACCENT_TINT, border=T.mix(T.LINE, T.ACCENT, 0.4))
@@ -1673,17 +1682,31 @@ class BrawlersPage(tk.Frame):
             self.badge.set("MANUAL", tone=T.MUTED, fill=T.SURFACE2, border=T.LINE)
             self.unpin.pack_forget()
         else:
-            self.badge.set("BEST FIT", tone=T.OK,
-                           fill=T.mix(T.SURFACE, T.OK, 0.10),
-                           border=T.mix(T.LINE, T.OK, 0.35))
+            self.badge.set("BEST FIT" if pick.confident else "BEST AVAILABLE",
+                           tone=T.OK if pick.confident else T.MUTED,
+                           fill=T.mix(T.SURFACE, T.OK, 0.10)
+                           if pick.confident else T.SURFACE2,
+                           border=T.mix(T.LINE, T.OK, 0.35)
+                           if pick.confident else T.LINE)
             self.unpin.pack_forget()
+        if not self.app.autopick:
+            hint = ("Auto pick is off  \u00b7  Bull plays  \u00b7  tap a brawler "
+                    "to turn it back on")
+        elif pick.pinned:
+            hint = ("Pinned for every mode  \u00b7  tap the same brawler to go "
+                    "back to auto")
+        else:
+            hint = ("Tap a brawler to pin it everywhere  \u00b7  tap it again "
+                    "to let the mode choose")
+        self.hint.configure(text=hint)
         self.toggle.set(self.app.autopick)
         self._draw_tile(color)
-        for index, (fit, _score, brawler) in enumerate(
+        for index, (match, _score, brawler) in enumerate(
                 self.app.picker.ranked(self.app.mode_id)):
             card = self.by_id[brawler.id]
-            card.grid_configure(row=index // 6, column=index % 6)
-            card.set_fit(fit, best=index == 0)
+            card.grid(row=index // 6, column=index % 6, sticky="nsew",
+                      padx=3, pady=3)
+            card.set_match(match, best=index == 0)
 
     def _draw_tile(self, color):
         self.tile.delete("all")
@@ -1703,9 +1726,9 @@ class SettingsPage(tk.Frame):
         self.grid_columnconfigure(1, weight=1, uniform="set")
         self.grid_rowconfigure(0, weight=1)
 
-        left = tk.Frame(self, bg=T.BG)
+        left = self.left = tk.Frame(self, bg=T.BG)
         left.grid(row=0, column=0, sticky="nsew", padx=(pad, 6), pady=(pad, pad))
-        right = tk.Frame(self, bg=T.BG)
+        right = self.right = tk.Frame(self, bg=T.BG)
         right.grid(row=0, column=1, sticky="nsew", padx=(6, pad), pady=(pad, pad))
 
         session = T.Panel(left, pad=18)
@@ -1714,11 +1737,7 @@ class SettingsPage(tk.Frame):
         self.record = SettingRow(session.body, "Record every session",
                                  "JSONL in the data folder")
         self.record.attach(T.Toggle(self.record, app.recording, app.set_recording))
-        self.autopick_row = SettingRow(session.body, "Auto pick brawler",
-                                       "Best fit for the mode")
-        self.autopick_row.attach(T.Toggle(self.autopick_row, app.autopick,
-                                          app.set_autopick))
-        self.brawler_row = SettingRow(session.body, "Brawler", "")
+        self.brawler_row = SettingRow(session.body, "Brawler", "Auto pick")
         self.brawler_row.attach(T.Button(self.brawler_row, "Change",
                                          lambda: app.show_page("brawlers"),
                                          variant="ghost", width=78, height=28,
@@ -1832,9 +1851,11 @@ class SettingsPage(tk.Frame):
         description = str(meta.get("description") or "No description in the header.")
         self.play_desc.configure(text=fit(description, 400, 8))
         self.record.control.set(self.app.recording)
-        self.autopick_row.control.set(self.app.autopick)
-        self.brawler_row.set("%s \u00b7 %d%% fit" % (self.app.pick.name,
-                                                    self.app.pick.fit))
+        pick = self.app.pick
+        state = ("Pinned" if pick.pinned
+                 else ("Auto" if self.app.autopick else "Manual"))
+        self.brawler_row.set("%s \u00b7 %s \u00b7 %d%% match"
+                             % (state, pick.name, pick.match))
         self.logs_path.configure(text=logs_dir())
         states = engine_status()
         for key, (ok, value) in states.items():
@@ -1866,8 +1887,10 @@ class App(tk.Tk):
         self.playstyle_file = resolve_playstyle(self.settings.get("playstyle", ""))
         self.recording = bool(self.settings.get("record", True))
         self.picker = Picker()
-        self.pinned = str(self.settings.get("pinned") or "")
         self.autopick = bool(self.settings.get("autopick", True))
+        self.pinned = str(self.settings.get("pinned") or "") if self.autopick else ""
+        if self.pinned not in BY_ID:
+            self.pinned = ""
         self.pick = self.picker.choose(self.mode_id, pinned=self.pinned,
                                        auto=self.autopick)
 
@@ -2096,10 +2119,10 @@ class App(tk.Tk):
         self._refresh_pick()
         self._log("sandbox \u00b7 no device attached, nothing reaches the game", "dim")
         self._log("starting simulator \u00b7 %s" % mode.name, "dim")
-        self._log("%s \u00b7 %s \u00b7 %d%% fit"
+        self._log("%s \u00b7 %s \u00b7 %d%% match"
                   % ("pinned pick" if self.pick.pinned
                      else ("manual pick" if self.pick.manual else "auto pick"),
-                     self.pick.name, self.pick.fit), "ok")
+                     self.pick.name, self.pick.match), "ok")
         stop = threading.Event()
         self._stop_event = stop
         self.runner = Runner(self.mode_id, self.playstyle_file, self.events, stop,
@@ -2193,35 +2216,38 @@ class App(tk.Tk):
         if page is not None:
             page.refresh()
 
-    def set_pinned(self, brawler_id):
-        """Pin a brawler for every mode; the same one again clears the pin."""
-        brawler_id = str(brawler_id or "")
-        if brawler_id and brawler_id not in BY_ID:
-            return
-        self.pinned = "" if self.pinned == brawler_id else brawler_id
+    def _pick_changed(self):
+        """One owner for the side effects of changing the pin or the mode."""
+        self.settings["autopick"] = self.autopick
         self.settings["pinned"] = self.pinned
         self._save()
         self._refresh_pick()
-        self._log("pin cleared \u00b7 auto picks again" if not self.pinned
-                  else "pinned %s \u00b7 %d%% fit" % (self.pick.name, self.pick.fit),
-                  "dim")
         if self.current_page == "settings":
             self.pages["settings"].on_show()
         if self.runner:
             self.stop()
             self.start()
 
+    def set_pinned(self, brawler_id):
+        """Pin a brawler for every mode; the same one again clears the pin."""
+        brawler_id = str(brawler_id or "")
+        if brawler_id and brawler_id not in BY_ID:
+            return
+        if brawler_id and not self.autopick:
+            self.autopick = True          # a tap is a deliberate choice
+        self.pinned = "" if self.pinned == brawler_id else brawler_id
+        self._pick_changed()
+        self._log("pin cleared \u00b7 auto picks again" if not self.pinned
+                  else "pinned %s \u00b7 %d%% match" % (self.pick.name,
+                                                       self.pick.match), "dim")
+
     def set_autopick(self, value):
         self.autopick = bool(value)
-        self.settings["autopick"] = self.autopick
-        self._save()
-        self._refresh_pick()
-        self._log("auto pick %s" % ("on" if value else "off"), "dim")
-        if self.current_page == "settings":
-            self.pages["settings"].on_show()
-        if self.runner:
-            self.stop()
-            self.start()
+        if not self.autopick:
+            self.pinned = ""
+        self._log("auto pick %s" % ("on" if value else "off \u00b7 Bull plays"),
+                  "dim")
+        self._pick_changed()
 
     def _save(self):
         if self._persist:
@@ -2592,9 +2618,10 @@ def selftest_ui(out_path: str = "ui-selftest.txt") -> int:
         app.show_page("brawlers")
         app.update()
         page = app.pages["brawlers"]
-        fit, _score, best = app.picker.best("brawl_ball")
-        lines.append("brawler cards: %d  pick: %s %d%%  why: %s"
-                     % (len(page.cards), app.pick.name, app.pick.fit, app.pick.why))
+        match, _score, best = app.picker.best("brawl_ball")
+        lines.append("brawler cards: %d  pick: %s %d%% match  why: %s"
+                     % (len(page.cards), app.pick.name, app.pick.match,
+                        app.pick.why))
         if len(page.cards) != len(ROSTER) or app.pick.id != best.id:
             ok = False
             lines.append("FAIL: the brawler grid or the auto pick is not ready")
