@@ -169,8 +169,38 @@ class ShellTest(unittest.TestCase):
             self.assertEqual(app.pick.id, "bull")
             self.assertEqual(app.session_card.brawler.cget("text"), "Bull")
             self.assertFalse(resources.load_settings()["autopick"])
+
+            app.start()
+            for _ in range(60):
+                app.update()
+                if app.snaps:
+                    break
+                time.sleep(0.01)
+            self.assertEqual(app.runner.brawler, "bull")
+            app.stop()
+
             app.set_autopick(True)
             self.assertEqual(app.pick.brawler.role, "sniper")
+        finally:
+            app.destroy()
+
+    def test_a_mode_change_restarts_with_the_new_pick(self):
+        app = ui.App("brawl_ball", persist=False, hidden=True)
+        try:
+            app.start()
+            for _ in range(60):
+                app.update()
+                if app.snaps:
+                    break
+                time.sleep(0.01)
+            first = app.runner
+            self.assertEqual(first.brawler, app.pick.id)
+
+            app.set_mode("bounty")
+            self.assertIsNot(app.runner, first)
+            self.assertEqual(app.runner.brawler, app.pick.id)
+            self.assertEqual(app.pick.brawler.role, "sniper")
+            app.stop()
         finally:
             app.destroy()
 
@@ -181,6 +211,8 @@ class ShellTest(unittest.TestCase):
         try:
             self.assertFalse(app.autopick)
             self.assertEqual(app.pinned, "")
+            app._save()
+            self.assertEqual(resources.load_settings()["pinned"], "")
             self.assertTrue(app.pick.manual)
             self.assertEqual(app.pick.id, "bull")
 

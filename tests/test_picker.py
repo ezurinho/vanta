@@ -24,6 +24,14 @@ class PickerTest(unittest.TestCase):
     def test_the_need_table_covers_every_mode(self):
         self.assertEqual(set(brawlers.MODE_NEEDS), set(modes.MODES))
 
+    def test_a_mode_missing_from_the_table_falls_back_to_its_objective(self):
+        saved = brawlers.MODE_NEEDS.pop("bounty")
+        try:
+            self.assertEqual(brawlers.needs_for("bounty"),
+                             brawlers.OBJECTIVE_NEEDS["stars"])
+        finally:
+            brawlers.MODE_NEEDS["bounty"] = saved
+
     def test_the_role_follows_the_win_condition(self):
         self.assertEqual(self.picker.choose("bounty").brawler.role, "sniper")
         self.assertEqual(self.picker.choose("knockout").brawler.role, "sniper")

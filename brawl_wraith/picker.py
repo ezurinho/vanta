@@ -3,8 +3,9 @@
 The other bots walk a screen and try to tap a card; when the list does not
 open, the search is ignored or the grid moves, they stall or lock the wrong
 one. This layer never looks at a screen: it ranks the roster against the
-mode's needs, and every choice is a valid roster id. A pin is the only override,
-and an unknown pin falls back to the best fit instead of leaving the bot stuck.
+mode's needs, and every choice is a valid roster id. Auto off is the only
+override; otherwise a pin wins, and an unknown pin falls back to the best fit
+instead of leaving the bot stuck.
 The displayed percentage is absolute: it is the share of the mode's weights the
 brawler covers, not its rank against the other 35. A low number is said out loud
 instead of being stretched to 100%.

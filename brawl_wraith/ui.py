@@ -1559,7 +1559,9 @@ class BrawlerCard(tk.Canvas):
         self.create_text(48, h / 2 - 12, text=fit(self.brawler.name, w - 84, 9,
                                                   "bold"),
                          anchor="w", fill=T.TEXT, font=(UI, 9, "bold"))
-        self.create_text(w - 11, h / 2 - 12, text="%d%%" % self.match, anchor="e",
+        self.create_text(w - 11, h / 2 - 12,
+                         text=("%d%%" % self.match) if self.match else "\u2014",
+                         anchor="e",
                          fill=T.ACCENT if self.best else T.MUTED,
                          font=(MONO, 7, "bold"))
         self.create_text(48, h / 2 + 3, text=ROLE_LABEL[role],
@@ -1629,33 +1631,44 @@ class BrawlersPage(tk.Frame):
         self.hint = tk.Label(b, text="", bg=T.SURFACE, fg=T.DIM,
                              font=(UI, 7), anchor="w")
         self.hint.pack(fill="x", pady=(7, 0))
+        self.note = tk.Label(b, text="", bg=T.SURFACE, fg=T.DIM,
+                             font=(UI, 7), anchor="w")
+        self.note.pack(fill="x", pady=(2, 0))
         # A packed Panel sizes from its canvas: without this the hero is 1 px.
         self.hero.fit()
 
         self.roster = tk.Frame(self, bg=T.BG)
-        self.roster.pack(fill="both", expand=True, padx=pad, pady=(6, pad))
+        self.roster.pack(fill="x", padx=pad, pady=(6, pad))
         for index in range(6):
             self.roster.grid_columnconfigure(index, weight=1, uniform="col")
-            self.roster.grid_rowconfigure(index, weight=1, uniform="row")
-        ordered = [row[2] for row in app.picker.ranked(app.mode_id)]
+            self.roster.grid_rowconfigure(index, weight=0, minsize=58)
         self.cards = []
         self.by_id = {}
-        for brawler in ordered:
+        for brawler in app.picker.roster:
             card = BrawlerCard(self.roster, brawler, app)
             self.cards.append(card)
             self.by_id[brawler.id] = card
         self._pad = pad
+        self._row_h = 0
         self.bind("<Configure>", self._resize)
         self.refresh()
 
     def _resize(self, event):
-        """Keep the grid a readable width on a very wide monitor."""
+        """Keep the grid a readable width and height on a large monitor."""
         pad = max(18, (event.width - 1200) // 2)
-        if pad == self._pad:
-            return
-        self._pad = pad
-        self.hero.pack_configure(padx=pad)
-        self.roster.pack_configure(padx=pad)
+        if pad != self._pad:
+            self._pad = pad
+            self.hero.pack_configure(padx=pad)
+            self.roster.pack_configure(padx=pad)
+        hero_h = self.hero.winfo_height()
+        if hero_h <= 1:
+            hero_h = self.hero.winfo_reqheight()
+        available = max(0, event.height - hero_h - 44)
+        row_h = max(56, min(92, (available - 30) // 6))
+        if row_h != self._row_h:
+            self._row_h = row_h
+            for index in range(6):
+                self.roster.grid_rowconfigure(index, weight=0, minsize=row_h)
 
     def refresh(self):
         pick = self.app.pick
@@ -1699,6 +1712,10 @@ class BrawlersPage(tk.Frame):
             hint = ("Tap a brawler to pin it everywhere  \u00b7  tap it again "
                     "to let the mode choose")
         self.hint.configure(text=hint)
+        self.note.configure(
+            text="%d%% is the share of %s's needs this pick covers  \u00b7  "
+                 "sandbox only: the game lobby is not touched"
+                 % (pick.match, mode.name))
         self.toggle.set(self.app.autopick)
         self._draw_tile(color)
         for index, (match, _score, brawler) in enumerate(
@@ -1891,6 +1908,8 @@ class App(tk.Tk):
         self.pinned = str(self.settings.get("pinned") or "") if self.autopick else ""
         if self.pinned not in BY_ID:
             self.pinned = ""
+        # Do not keep a pin in the file that the running app is ignoring.
+        self.settings["pinned"] = self.pinned
         self.pick = self.picker.choose(self.mode_id, pinned=self.pinned,
                                        auto=self.autopick)
 

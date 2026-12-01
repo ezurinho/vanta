@@ -21,7 +21,7 @@ ROLE_LABEL = {
     "support": "Support",
 }
 
-# One colour per role, used by the tiles and the fit bars.
+# One colour per role, used by the tiles and the match bars.
 ROLE_COLOR = {
     "tank": "#E0A15C",
     "damage": "#E3C46B",
@@ -194,8 +194,3 @@ KITS = {
 def kit_for(brawler_id: str) -> dict:
     brawler = BY_ID.get(str(brawler_id).lower())
     return dict(KITS.get(brawler.reach if brawler else "short", KITS["short"]))
-
-
-def brawler_named(name: str) -> Brawler | None:
-    key = str(name or "").strip().lower().replace("-", "_").replace(" ", "_")
-    return BY_ID.get(key)
