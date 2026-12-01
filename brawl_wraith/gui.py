@@ -14,7 +14,8 @@ def main(argv=None) -> int:
     parser.add_argument("--selftest", action="store_true",
                         help="build the UI, run a few frames, write ui-selftest.txt")
     parser.add_argument("--out", default="ui-selftest.txt")
-    parser.add_argument("--mode", default="brawl_ball")
+    parser.add_argument("--mode", default=None,
+                        help="override the saved mode for this launch")
     parser.add_argument("--background", "--minimized", "--silent", action="store_true",
                         dest="background", help="start in the taskbar, do not steal focus")
     args = parser.parse_args(argv)

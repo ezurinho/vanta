@@ -237,7 +237,7 @@ class Pitch(tk.Canvas):
             return (ox + p[0] * s, oy + p[1] * s)
 
         w, h = 1280 * s, 720 * s
-        T.rounded(self, ox, oy, ox + w, oy + h, min(10, 10 * s * 40),
+        T.rounded(self, ox, oy, ox + w, oy + h, 10,
                   fill="#0E1217", outline=T.LINE)
         self.create_rectangle(ox, oy, ox + w, oy + h, outline="")
 
@@ -374,14 +374,19 @@ class Runner(threading.Thread):
         self.session = session
         self.start_time = time.perf_counter()
 
+    def _emit(self, kind, **payload):
+        """Every message carries its session: a restart must not paint old frames."""
+        payload["type"] = kind
+        payload["session"] = self.session
+        self.out.put(payload)
+
     def run(self):
         mode = get(self.mode_id)
         try:
             song, detector, bot = build(self.mode_id, self.playstyle_file)
         except Exception as exc:  # a broken playstyle must not kill the app
-            self.out.put({"type": "log", "level": "err",
-                          "text": "playstyle: %s" % exc})
-            self.out.put({"type": "stopped", "session": self.session})
+            self._emit("log", level="err", text="playstyle: %s" % exc)
+            self._emit("stopped")
             return
 
         log = None
@@ -389,15 +394,12 @@ class Runner(threading.Thread):
             try:
                 prefix = time.strftime("match_%Y%m%d_%H%M%S")
                 log = MatchLogger(logs_dir(), self.mode_id, prefix=prefix)
-                self.out.put({"type": "log", "level": "dim",
-                              "text": "recording to %s" % log.path})
+                self._emit("log", level="dim", text="recording to %s" % log.path)
             except OSError as exc:
-                self.out.put({"type": "log", "level": "err",
-                              "text": "log file: %s" % exc})
+                self._emit("log", level="err", text="log file: %s" % exc)
 
-        self.out.put({"type": "log", "level": "ok",
-                      "text": "session started \u00b7 %s \u00b7 %s"
-                              % (mode.name, song.name)})
+        self._emit("log", level="ok",
+                   text="session started \u00b7 %s \u00b7 %s" % (mode.name, song.name))
 
         try:
             self._loop(bot, detector, log)
@@ -426,12 +428,12 @@ class Runner(threading.Thread):
             now = time.perf_counter()
             if now - last_report >= 1 / 30.0:
                 elapsed = now - self.start_time
-                self.out.put(self._snapshot(bot, detector, movement, elapsed,
-                                            frame, match_len))
+                self._emit("frame", **self._snapshot(bot, detector, movement,
+                                                     elapsed, frame, match_len))
                 last_report = now
                 if bot.stats.exceptions:
-                    self.out.put({"type": "log", "level": "err",
-                                  "text": "playstyle error: %s" % bot.stats.last_error})
+                    self._emit("log", level="err",
+                               text="playstyle error: %s" % bot.stats.last_error)
 
             budget = 1 / 60.0 - (time.perf_counter() - started)
             if budget > 0:
@@ -439,7 +441,6 @@ class Runner(threading.Thread):
 
         uptime = max(1e-6, time.perf_counter() - self.start_time)
         summary = {
-            "session": self.session,
             "frames": bot.stats.frames,
             "actions": bot.stats.actions,
             "errors": bot.stats.exceptions,
@@ -447,11 +448,10 @@ class Runner(threading.Thread):
             "uptime": uptime,
             "avg_fps": bot.stats.frames / uptime,
         }
-        self.out.put({"type": "log", "level": "dim",
-                      "text": "session stopped \u00b7 %d frames \u00b7 %d actions"
-                              % (bot.stats.frames, bot.stats.actions)})
-        self.out.put({"type": "stopped", "summary": summary,
-                      "session": self.session})
+        self._emit("log", level="dim",
+                   text="session stopped \u00b7 %d frames \u00b7 %d actions"
+                        % (bot.stats.frames, bot.stats.actions))
+        self._emit("stopped", summary=summary)
 
     def _snapshot(self, bot, detector, movement, elapsed, frame, match_len):
         world = bot.api.world
@@ -472,7 +472,6 @@ class Runner(threading.Thread):
         ammo = world.ammo
         pressure = round((1.0 - (hp if hp is not None else 1.0)) * 2.0 + threat, 1)
         return {
-            "type": "frame",
             "fps": frame / max(1e-6, elapsed),
             "frames": bot.stats.frames,
             "actions": bot.stats.actions,
@@ -494,7 +493,6 @@ class Runner(threading.Thread):
             "pressure": pressure,
             "range": world.tile_px * 8.0,
             "move": movement,
-            "goal": detector.goal_time > 0,
             "goals": detector.goals,
             "gem_count": len(detector.gems),
             "hp": hp,
@@ -538,8 +536,9 @@ class CommandPill(tk.Canvas):
 
 class SessionCard(T.Panel):
     def __init__(self, master, app):
-        super().__init__(master, pad=18)
+        super().__init__(master, pad=16)
         self.app = app
+        self._note_shown = True
         b = self.body
         head = tk.Frame(b, bg=T.SURFACE)
         head.pack(fill="x")
@@ -564,8 +563,8 @@ class SessionCard(T.Panel):
         self.sub.pack(fill="x", pady=(2, 0))
 
         card = T.Panel(b, fill=T.SURFACE2, border=T.LINE, radius=10, pad=8,
-                       bg=T.SURFACE, height=54)
-        card.pack(fill="x", pady=(10, 0))
+                       bg=T.SURFACE, height=52)
+        card.pack(fill="x", pady=(8, 0))
         inner = card.body
         avatar = tk.Canvas(inner, width=36, height=36, bg=T.SURFACE2,
                            highlightthickness=0, bd=0)
@@ -590,26 +589,39 @@ class SessionCard(T.Panel):
 
         self.progress = tk.Canvas(b, height=4, bg=T.SURFACE, highlightthickness=0,
                                   bd=0)
-        self.progress.pack(fill="x", pady=(6, 0))
+        self.progress.pack(fill="x", pady=(4, 0))
         self.progress.bind("<Configure>", lambda e: self._draw_progress())
         self._progress = 0.0
 
-        note = tk.Label(b, text="Sandbox \u00b7 no device attached, nothing reaches the game",
-                        bg=T.SURFACE, fg=T.DIM, font=(UI, 7), anchor="w")
-        note.pack(side="bottom", fill="x", pady=(6, 0))
-        buttons = tk.Frame(b, bg=T.SURFACE)
-        buttons.pack(side="bottom", fill="x", pady=(8, 0))
-        self.start_btn = T.Button(buttons, "Start", app.start, width=116, height=32,
-                                  icon_name="play", bg=T.SURFACE)
+        self.note = tk.Label(b, text="Sandbox \u00b7 no device attached, nothing reaches the game",
+                             bg=T.SURFACE, fg=T.DIM, font=(UI, 7), anchor="w")
+        self.note.pack(side="bottom", fill="x", pady=(5, 0))
+        self.buttons = tk.Frame(b, bg=T.SURFACE)
+        self.buttons.pack(side="bottom", fill="x", pady=(6, 0))
+        self.start_btn = T.Button(self.buttons, "Start", app.start, width=116,
+                                  height=30, icon_name="play", bg=T.SURFACE)
         self.start_btn.pack(side="left")
-        self.stop_btn = T.Button(buttons, "Stop", app.stop, variant="ghost",
-                                 width=100, height=32, icon_name="stop",
+        self.stop_btn = T.Button(self.buttons, "Stop", app.stop, variant="ghost",
+                                 width=100, height=30, icon_name="stop",
                                  bg=T.SURFACE)
         self.stop_btn.pack(side="left", padx=(8, 0))
-        tk.Label(buttons, text="space", bg=T.SURFACE, fg=T.DIM,
+        tk.Label(self.buttons, text="space", bg=T.SURFACE, fg=T.DIM,
                  font=(MONO, 7)).pack(side="right")
-        tk.Label(buttons, text="start / stop", bg=T.SURFACE, fg=T.DIM,
+        tk.Label(self.buttons, text="start / stop", bg=T.SURFACE, fg=T.DIM,
                  font=(UI, 7)).pack(side="right", padx=(0, 4))
+        self.bind("<Configure>", self._fit_note)
+
+    def _fit_note(self, event):
+        """The sandbox note is the first thing to go on a short screen."""
+        want = event.height >= 276
+        if want == self._note_shown:
+            return
+        self._note_shown = want
+        if want:
+            self.note.pack(side="bottom", fill="x", pady=(5, 0),
+                           before=self.buttons)
+        else:
+            self.note.pack_forget()
 
     def set_mode(self, mode):
         self.sub.configure(text=fit("%s \u00b7 %s" % (mode.name, mode.win), 540, 8))
@@ -648,8 +660,9 @@ class SessionCard(T.Panel):
 
 class SituationCard(T.Panel):
     def __init__(self, master, app):
-        super().__init__(master, pad=13)
+        super().__init__(master, pad=12)
         self.app = app
+        self._footer_shown = True
         b = self.body
         head = tk.Frame(b, bg=T.SURFACE)
         head.pack(fill="x")
@@ -669,7 +682,7 @@ class SituationCard(T.Panel):
         self.big_note = tk.Label(left, text="waiting for a frame", bg=T.SURFACE,
                                  fg=T.DIM, font=(UI, 7), anchor="w")
         self.big_note.pack(anchor="w")
-        self.radar = T.Radar(mid, size=84, bg=T.SURFACE)
+        self.radar = T.Radar(mid, size=76, bg=T.SURFACE)
         self.radar.pack(side="right", padx=(6, 0))
 
         self.meters = {}
@@ -684,6 +697,17 @@ class SituationCard(T.Panel):
         self.footer = tk.Label(b, text="Health \u2014  \u00b7  Ammo \u2014  \u00b7  Pressure 0.0",
                                bg=T.SURFACE, fg=T.DIM, font=(UI, 7), anchor="w")
         self.footer.pack(side="bottom", fill="x", pady=(4, 0))
+        self.bind("<Configure>", self._fit_footer)
+
+    def _fit_footer(self, event):
+        want = event.height >= 268
+        if want == self._footer_shown:
+            return
+        self._footer_shown = want
+        if want:
+            self.footer.pack(side="bottom", fill="x", pady=(4, 0))
+        else:
+            self.footer.pack_forget()
 
     def set_idle(self):
         self.badge.set("IDLE", tone=T.MUTED)
@@ -749,7 +773,7 @@ class LiveCard(T.Panel):
 
 
 class ModeMini(tk.Canvas):
-    H = 38
+    H = 36
 
     def __init__(self, master, app):
         super().__init__(master, bg=T.SURFACE, height=self.H, highlightthickness=0,
@@ -1235,12 +1259,12 @@ class DashboardPage(tk.Frame):
     def __init__(self, master, app):
         super().__init__(master, bg=T.BG)
         self.app = app
-        pad = 16
         self.grid_columnconfigure(0, weight=5, uniform="dash")
         self.grid_columnconfigure(1, weight=3, uniform="dash")
-        self.grid_rowconfigure(0, minsize=292)
-        self.grid_rowconfigure(1, minsize=84)
-        self.grid_rowconfigure(2, weight=1, minsize=268)
+        pad = 12
+        self.grid_rowconfigure(0, minsize=256, weight=1)
+        self.grid_rowconfigure(1, minsize=76)
+        self.grid_rowconfigure(2, weight=2, minsize=256)
 
         self.session = SessionCard(self, app)
         self.session.grid(row=0, column=0, sticky="nsew", padx=(pad, 6), pady=(pad, 0))
@@ -1252,7 +1276,7 @@ class DashboardPage(tk.Frame):
 
         stats = tk.Frame(self, bg=T.BG)
         stats.grid(row=1, column=0, columnspan=2, sticky="nsew",
-                   padx=(pad, pad), pady=(12, 0))
+                   padx=(pad, pad), pady=(8, 0))
         for i in range(4):
             stats.grid_columnconfigure(i, weight=1, uniform="stat")
         self.fps = T.StatCard(stats, "Frame rate", "0", spark=True)
@@ -1265,12 +1289,12 @@ class DashboardPage(tk.Frame):
         app.stat_cards = (self.fps, self.frames, self.actions, self.errors)
 
         self.live = LiveCard(self, app)
-        self.live.grid(row=2, column=0, sticky="nsew", padx=(pad, 6), pady=(12, pad))
+        self.live.grid(row=2, column=0, sticky="nsew", padx=(pad, 6), pady=(8, pad))
         app.pitch = self.live.pitch
         app.live_card = self.live
 
         self.queue = QueueCard(self, app)
-        self.queue.grid(row=2, column=1, sticky="nsew", padx=(6, pad), pady=(12, pad))
+        self.queue.grid(row=2, column=1, sticky="nsew", padx=(6, pad), pady=(8, pad))
         app.queue_card = self.queue
         self.queue.refresh()
 
@@ -1613,7 +1637,7 @@ class App(tk.Tk):
         dpi_aware()
         self.title(APP_NAME)
         self.geometry("1320x860")
-        self.minsize(1180, 780)
+        self.minsize(1120, 700)
         self.configure(bg=T.BG)
         dark_title_bar(self)
 
@@ -1731,12 +1755,12 @@ class App(tk.Tk):
         main.grid_rowconfigure(1, weight=1)
         main.grid_columnconfigure(0, weight=1)
 
-        top = tk.Frame(main, bg=T.BG, height=64)
+        top = tk.Frame(main, bg=T.BG, height=60)
         top.grid(row=0, column=0, sticky="ew")
         top.pack_propagate(False)
         top.grid_columnconfigure(0, weight=1)
         titles = tk.Frame(top, bg=T.BG)
-        titles.grid(row=0, column=0, sticky="w", padx=22, pady=(12, 0))
+        titles.grid(row=0, column=0, sticky="w", padx=22, pady=(9, 0))
         self.title_lbl = tk.Label(titles, text="Dashboard", bg=T.BG, fg=T.TEXT,
                                   font=(UI, 17, "bold"), anchor="w")
         self.title_lbl.pack(anchor="w")
@@ -1745,7 +1769,7 @@ class App(tk.Tk):
         self.sub_lbl.pack(anchor="w")
 
         actions = tk.Frame(top, bg=T.BG)
-        actions.grid(row=0, column=1, sticky="e", padx=18, pady=(16, 0))
+        actions.grid(row=0, column=1, sticky="e", padx=18, pady=(14, 0))
         CommandPill(actions, self.toggle_palette).pack(side="left", padx=(0, 10))
         self.status_pill = T.Pill(actions, "Idle", tone=T.MUTED, dot=False)
         self.status_pill.pack(side="left", padx=(0, 6))
@@ -1936,16 +1960,24 @@ class App(tk.Tk):
         try:
             while True:
                 msg = self.events.get_nowait()
-                kind = msg.get("type")
-                if kind == "frame":
-                    self._frame(msg)
-                elif kind == "log":
-                    self._log(msg["text"], msg.get("level", "txt"))
-                elif kind == "stopped":
-                    self._finish(msg.get("summary"), msg.get("session"))
+                if msg.get("session") not in (None, self.session):
+                    continue            # the tail of a session we already replaced
+                try:
+                    self._handle(msg)
+                except Exception as exc:  # one bad frame must not stop the app
+                    self._log("ui error: %r" % (exc,), "err")
         except queue.Empty:
             pass
         self.after(50, self._poll)
+
+    def _handle(self, msg):
+        kind = msg.get("type")
+        if kind == "frame":
+            self._frame(msg)
+        elif kind == "log":
+            self._log(msg.get("text", ""), msg.get("level", "txt"))
+        elif kind == "stopped":
+            self._finish(msg.get("summary"), msg.get("session"))
 
     def _frame(self, msg):
         msg["_at"] = time.perf_counter()
@@ -2037,7 +2069,6 @@ class App(tk.Tk):
                 self._ease_stats()
                 if self._ticks % 2 == 0:
                     self.situation_card.radar.rotate(0.09)
-                    self.situation_card.radar._draw()
                 if time.perf_counter() - self._pulse_at > 0.08:
                     self._pulse_at = time.perf_counter()
                     self._pulse()

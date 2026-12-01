@@ -33,9 +33,16 @@ FONT = "Segoe UI"
 MONO = "Consolas"
 
 _FONT_CACHE: dict = {}
+_FONT_ROOT = None
 
 
 def font(size: int, weight: str = "normal", family: str = FONT):
+    """Cache fonts per interpreter: a Font dies with the Tk that made it."""
+    global _FONT_ROOT
+    root = tk._default_root
+    if root is not _FONT_ROOT:
+        _FONT_ROOT = root
+        _FONT_CACHE.clear()
     key = (family, size, weight)
     if key not in _FONT_CACHE:
         _FONT_CACHE[key] = tkfont.Font(family=family, size=size, weight=weight)
@@ -71,12 +78,6 @@ def rounded_points(x1, y1, x2, y2, r) -> list:
 
 def rounded(cv, x1, y1, x2, y2, r, **kw):
     return cv.create_polygon(rounded_points(x1, y1, x2, y2, r), smooth=True, **kw)
-
-
-def hline(parent, color=LINE_SOFT, pady=(0, 0)):
-    line = tk.Frame(parent, bg=color, height=1)
-    line.pack(fill="x", pady=pady)
-    return line
 
 
 def label(parent, text, size=9, weight="normal", fg=TEXT, bg=None, **kw):
@@ -362,9 +363,6 @@ class Panel(tk.Frame):
         self._canvas.coords(self._win, self.pad, self.pad)
         self._canvas.itemconfigure(self._win, width=max(1, w - 2 * self.pad),
                                    height=max(1, h - 2 * self.pad))
-
-    def canvas(self):
-        return self._canvas
 
     def fit(self):
         """Size a packed panel to its content. Grid cells size themselves."""
@@ -792,11 +790,14 @@ class Radar(tk.Canvas):
                 y = c + math.sin(a) * r
                 self.create_line(c, c, x, y, fill=mix(SURFACE, ACCENT, fade * 0.5))
 
+        player = self.state.get("player")
+        if not player:
+            return                      # rings only: a frame with no player
         span = max(1.0, float(self.state.get("range") or 500.0))
 
         def place(point):
-            dx = (point[0] - self.state["player"][0]) / span * r
-            dy = (point[1] - self.state["player"][1]) / span * r
+            dx = (point[0] - player[0]) / span * r
+            dy = (point[1] - player[1]) / span * r
             dist = math.hypot(dx, dy)
             if dist > r * 0.94:
                 dx *= r * 0.94 / dist

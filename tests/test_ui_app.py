@@ -1,0 +1,110 @@
+"""Regression tests for the desktop shell.
+
+They need a real Tk; on a headless machine they skip instead of failing.
+The two bugs these pin: the saved mode was overwritten on launch, and a
+frame without a player crashed the radar.
+"""
+from __future__ import annotations
+
+import os
+import tempfile
+import tkinter as tk
+import unittest
+from unittest import mock
+
+from brawl_wraith import gui, resources, theme, ui
+
+
+def _tk_available():
+    try:
+        root = tk.Tk()
+        root.withdraw()
+        root.destroy()
+        return True
+    except Exception:
+        return False
+
+
+TK = _tk_available()
+
+
+def _frame(player=(100.0, 100.0)):
+    return {
+        "type": "frame", "session": 1, "fps": 60.0, "frames": 10, "actions": 4,
+        "errors": 0, "uptime": 0.5, "stage": "match", "player": player,
+        "enemies": [(200.0, 200.0)], "teammates": [], "aim": (150.0, 120.0),
+        "ball": None, "gems": [], "safes": [], "zone": None,
+        "objective": (300.0, 300.0), "urgency": 0.6, "distance": 4.2,
+        "threat": 0.2, "pressure": 1.1, "range": 320.0, "move": (1, 0),
+        "goals": 0, "gem_count": 0, "hp": 1.0, "ammo": 1.0, "super": 0.0,
+        "clock": 120.0, "match_len": 150.0,
+    }
+
+
+class LaunchTest(unittest.TestCase):
+    def test_no_mode_override_lets_the_saved_mode_win(self):
+        with mock.patch.object(ui, "run_ui", return_value=0) as run:
+            self.assertEqual(gui.main([]), 0)
+        self.assertIsNone(run.call_args[0][0])
+
+
+@unittest.skipUnless(TK, "tkinter needs a display")
+class ShellTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.env = mock.patch.dict(os.environ, {"LOCALAPPDATA": self.tmp.name})
+        self.env.start()
+
+    def tearDown(self):
+        self.env.stop()
+        self.tmp.cleanup()
+
+    def test_the_saved_mode_survives_launch(self):
+        resources.save_settings(dict(resources.SETTINGS_DEFAULTS,
+                                     mode="gem_grab", record=False))
+        app = ui.App(None, persist=True)
+        try:
+            app.update_idletasks()
+            self.assertEqual(app.mode_id, "gem_grab")
+            self.assertFalse(app.recording)
+            self.assertEqual(resources.load_settings()["mode"], "gem_grab")
+        finally:
+            app.destroy()
+
+    def test_two_apps_in_one_process(self):
+        # theme.font caches per interpreter; a stale Font dies with its Tk.
+        for _ in range(2):
+            app = ui.App("brawl_ball", persist=False)
+            app.update_idletasks()
+            app.destroy()
+
+    def test_a_frame_without_a_player_does_not_raise(self):
+        app = ui.App("brawl_ball", persist=False)
+        try:
+            app._frame(_frame(player=None))
+            app.update_idletasks()
+            self.assertIsNone(app.snaps[-1]["player"])
+            self.assertEqual(app.snaps[-1]["frames"], 10)
+        finally:
+            app.destroy()
+
+
+@unittest.skipUnless(TK, "tkinter needs a display")
+class RadarTest(unittest.TestCase):
+    def test_radar_without_a_player_only_draws_rings(self):
+        root = tk.Tk()
+        root.withdraw()
+        try:
+            radar = theme.Radar(root, size=76)
+            radar.set_state({"live": True, "player": None,
+                             "enemies": [(10.0, 10.0)], "teammates": [],
+                             "ball": None, "objective": (5.0, 5.0),
+                             "range": 300.0})
+            radar.rotate(0.1)
+            self.assertIsNone(radar.state.get("player"))
+        finally:
+            root.destroy()
+
+
+if __name__ == "__main__":
+    unittest.main()
