@@ -1910,8 +1910,8 @@ class App(tk.Tk):
         self.queue_card.refresh()
         if hasattr(self, "pages"):
             self.pages["queue"].refresh()
-        self.settings["mode"] = mode_id
         if save:
+            self.settings["mode"] = mode_id
             self._save()
         if restart and self.runner:
             self.stop()

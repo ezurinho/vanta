@@ -76,6 +76,7 @@ class ShellTest(unittest.TestCase):
         app = ui.App("heist", persist=True)
         try:
             self.assertEqual(app.mode_id, "heist")
+            app._save()          # what closing the window does
             self.assertEqual(resources.load_settings()["mode"], "gem_grab")
         finally:
             app.destroy()

@@ -2,13 +2,13 @@
 
 ![The Wraith dashboard](docs/dashboard.png)
 
-Open Brawl Stars bot: it reads the screen, decides in a playstyle file and,
-once a detector model and a device are configured, plays through ADB. No memory
-reading, no client patching, no game files touched.
+**Wraith is a sandbox today.** It runs a synthetic match, so nothing reaches the
+game until you add a detector model and a device; the app says so on the
+dashboard.
 
-**Today it ships as a sandbox.** It runs a synthetic match by default, so
-nothing reaches the game until you add a detector and a device — the app says
-so on the dashboard.
+Under the hood it is an open Brawl Stars bot: it reads the screen, decides in a
+playstyle file and plays through ADB. No memory reading, no client patching, no
+game files touched.
 
 ## Install (Windows)
 
