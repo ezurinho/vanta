@@ -1632,8 +1632,13 @@ class SettingsPage(tk.Frame):
 
 # ---------------------------------------------------------------- app
 class App(tk.Tk):
-    def __init__(self, mode_id: str | None = None, *, persist: bool = True):
+    def __init__(self, mode_id: str | None = None, *, persist: bool = True,
+                 hidden: bool = False):
         super().__init__()
+        if hidden:
+            # Withdraw before the first update: building the shell calls
+            # update_idletasks, which would map a visible window for a moment.
+            self.withdraw()
         dpi_aware()
         self.title(APP_NAME)
         self.geometry("1320x860")
@@ -2279,7 +2284,7 @@ def run_ui(mode_id: str | None = None, background: bool = False) -> int:
         except Exception:
             previous = 0
 
-    app = App(mode_id)
+    app = App(mode_id, hidden=background)
     if background:
         # Map it invisible, minimise it without activating, then hand the
         # focus back: starting the app must not interrupt what is on screen.
@@ -2306,11 +2311,10 @@ def selftest_ui(out_path: str = "ui-selftest.txt") -> int:
     lines = []
     ok = True
     try:
-        app = App(DEFAULT_MODE, persist=False)
-        app.withdraw()
+        app = App(DEFAULT_MODE, persist=False, hidden=True)
         app.update_idletasks()
         app.update()
-        lines.append("window: %dx%d" % (app.winfo_width(), app.winfo_height()))
+        lines.append("window: %s" % app.geometry().split("+")[0])
         lines.append("pages: %d  (%s)" % (len(app.pages), ", ".join(app.pages)))
         lines.append("nav items: %d" % len(app.nav))
         if len(app.pages) != 6 or len(app.nav) != 6:

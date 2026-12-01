@@ -62,7 +62,7 @@ class ShellTest(unittest.TestCase):
     def test_the_saved_mode_survives_launch(self):
         resources.save_settings(dict(resources.SETTINGS_DEFAULTS,
                                      mode="gem_grab", record=False))
-        app = ui.App(None, persist=True)
+        app = ui.App(None, persist=True, hidden=True)
         try:
             app.update_idletasks()
             self.assertEqual(app.mode_id, "gem_grab")
@@ -73,7 +73,7 @@ class ShellTest(unittest.TestCase):
 
     def test_a_launch_override_does_not_become_the_default(self):
         resources.save_settings(dict(resources.SETTINGS_DEFAULTS, mode="gem_grab"))
-        app = ui.App("heist", persist=True)
+        app = ui.App("heist", persist=True, hidden=True)
         try:
             self.assertEqual(app.mode_id, "heist")
             app._save()          # what closing the window does
@@ -81,15 +81,25 @@ class ShellTest(unittest.TestCase):
         finally:
             app.destroy()
 
+    def test_a_hidden_app_never_maps(self):
+        app = ui.App("brawl_ball", persist=False, hidden=True)
+        try:
+            app.update_idletasks()
+            app.update()
+            self.assertEqual(app.winfo_ismapped(), 0)
+            self.assertEqual(app.winfo_viewable(), 0)
+        finally:
+            app.destroy()
+
     def test_two_apps_in_one_process(self):
         # theme.font caches per interpreter; a stale Font dies with its Tk.
         for _ in range(2):
-            app = ui.App("brawl_ball", persist=False)
+            app = ui.App("brawl_ball", persist=False, hidden=True)
             app.update_idletasks()
             app.destroy()
 
     def test_a_frame_without_a_player_does_not_raise(self):
-        app = ui.App("brawl_ball", persist=False)
+        app = ui.App("brawl_ball", persist=False, hidden=True)
         try:
             app._frame(_frame(player=None))
             app.update_idletasks()
