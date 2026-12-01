@@ -1,5 +1,7 @@
 # Wraith
 
+![The Wraith dashboard](docs/dashboard.png)
+
 Open Brawl Stars bot: it reads the screen, decides in a playstyle file and,
 once a detector model and a device are configured, plays through ADB. No memory
 reading, no client patching, no game files touched.
