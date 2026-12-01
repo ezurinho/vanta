@@ -28,7 +28,7 @@ is not mistaken for health.
 
 ## What it reads
 
-    python -m brawl_wraith.hudprobe docs/calibration/mumu-default.webp --box 623,389,693,459
+    python -m vanta.hudprobe docs/calibration/mumu-default.webp --box 623,389,693,459
 
     frame 1297x780
     hp    100%
@@ -42,6 +42,21 @@ is not mistaken for health.
   needed before trusting `super_charge`.
 - **clock: n/a.** This mode (Showdown/duo) has no clock; the zone stays the
   16:9 default and is only used when a clock is on screen.
+
+## Before trusting any of this
+
+`docs/calibration/mumu-default.webp` is a MuMu window, not the game viewport:
+its title bar ("Android Device / Brawl Stars") and the on-screen key overlay
+(W A S D, Space, E, Q, Ctrl, R, F) are inside the frame. Every zone that is a
+fraction of the whole capture is displaced by that chrome, and the super is
+the visible casualty: the zone centre (1209, 589) sits about 50 px right of
+the button (the one under the "E" label, near 1158, 588), and the reader
+samples at r = 0.42 x min(zone) = 65 px while the ring is closer to 50 px, so
+a full ring reads 25% and `Bot`'s `super_charge >= 0.95` never arms.
+
+Recalibrate, and record the dataset, from a viewport-only capture with the key
+overlay hidden. The super needs one frame charged and one empty, the clock a
+mode that draws one, and the tap targets a frame per action.
 
 ## Notes
 

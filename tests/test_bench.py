@@ -2,8 +2,8 @@ import os
 import time
 import unittest
 
-from brawl_wraith.bench import duel, run_match
-from brawl_wraith.sim import SimDetector
+from vanta.bench import duel, run_match
+from vanta.sim import SimDetector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 UNIVERSAL = os.path.join(HERE, "..", "playstyles", "universal.pyla")
@@ -78,6 +78,15 @@ class OutcomeTest(unittest.TestCase):
         self.assertEqual(fired, 20)
         self.assertGreater(lead_hits, body_hits)
         self.assertGreater(lead_hits, 0)
+
+    def test_showdown_solo_runs_through_the_pipeline(self):
+        # The survival branch is mode-gated; this exercises the real playstyle
+        # loader, the bot and the sim with that mode id, not a copy of them.
+        result = run_match("showdown_solo", UNIVERSAL, seed=1,
+                           max_seconds=20.0, ally=False)
+        self.assertEqual(result.mode, "showdown_solo")
+        self.assertGreaterEqual(result.seconds, 0.0)
+        self.assertEqual(result.deaths, 0)
 
     def test_the_same_seed_plays_the_same_match(self):
         # The queue must run on game time: a slow CPU may not change the run.

@@ -1,4 +1,4 @@
-"""CLI: python -m brawl_wraith --selftest
+"""CLI: python -m vanta --selftest
 
 Runs the engine with no game, no model and no emulator: a synthetic world, one
 playstyle, a fixed number of frames. If this fails, nothing else will work.
@@ -13,7 +13,6 @@ import time
 from .api import PlaystyleAPI
 from .geometry import Rect
 from .sandbox import load
-from .vision import build_world
 from .world import World
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -93,7 +92,7 @@ def input_bench(frames: int = 180, delay_ms: float = 12.0) -> int:
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(prog="brawl_wraith")
+    parser = argparse.ArgumentParser(prog="vanta")
     parser.add_argument("--selftest", action="store_true", help="run the headless engine check")
     parser.add_argument("--ui", action="store_true", help="open the desktop app")
     parser.add_argument("--input-bench", action="store_true",

@@ -1,4 +1,4 @@
-"""The Wraith mark.
+"""The VANTA mark.
 
 One geometry, two renderers: Pillow for the .ico and the window icon, Tk for
 the app rail. A pointed hood with two slanted eye slits; nothing else, so it

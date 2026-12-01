@@ -1,12 +1,11 @@
 """The engine runs a real playstyle end to end, with no game and no model."""
-import math
 import os
 import unittest
 
-from brawl_wraith.api import PlaystyleAPI
-from brawl_wraith.geometry import Rect
-from brawl_wraith.sandbox import load, validate_movement
-from brawl_wraith.world import World
+from vanta.api import PlaystyleAPI
+from vanta.geometry import Rect
+from vanta.sandbox import load, validate_movement
+from vanta.world import World
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PLAYSTYLE = os.path.join(HERE, "..", "playstyles", "ball_hawk.pyla")

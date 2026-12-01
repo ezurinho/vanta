@@ -1,4 +1,4 @@
-"""Wraith's look: the palette, the vector icons and the widgets every page shares.
+"""VANTA's look: the palette, the vector icons and the widgets every page shares.
 
 No theme engine and no images: every card, icon and bar is drawn on a Tk canvas
 from the same handful of colours, so the app stays one small windowed exe.
@@ -19,7 +19,7 @@ LINE = "#222833"
 LINE_SOFT = "#1A1F28"
 TEXT = "#EDEFF3"
 MUTED = "#8B94A1"
-DIM = "#59616D"
+DIM = "#6B7480"        # the 7 px labels: 3.9:1 on a card, not 2.9:1
 ACCENT = "#F2764A"      # copper, the VvokAI warmth
 ACCENT_HI = "#FF9166"
 ACCENT_INK = "#180B06"
@@ -34,6 +34,13 @@ MONO = "Consolas"
 
 _FONT_CACHE: dict = {}
 _FONT_ROOT = None
+
+
+def clear_fonts() -> None:
+    """Drop cached Font objects while their interpreter is still alive."""
+    global _FONT_ROOT
+    _FONT_CACHE.clear()
+    _FONT_ROOT = None
 
 
 def font(size: int, weight: str = "normal", family: str = FONT):
@@ -141,6 +148,19 @@ def _icon_play(cv, x, y, s, color, w):
 
 def _icon_stop(cv, x, y, s, color, w):
     rounded(cv, x + 6, y + 6, x + 18, y + 18, 2.5, fill=color, outline="")
+
+
+def _icon_pause(cv, x, y, s, color, w):
+    rounded(cv, x + 6, y + 5, x + 10, y + 19, 1.5, fill=color, outline="")
+    rounded(cv, x + 14, y + 5, x + 18, y + 19, 1.5, fill=color, outline="")
+
+
+def _icon_profile(cv, x, y, s, color, w):
+    # A rising result line: the coach page is about what the sessions taught.
+    _stroke(cv, (x + 3, y + 19, x + 8, y + 13, x + 12, y + 16, x + 20, y + 5),
+            color, w)
+    _stroke(cv, (x + 15, y + 5, x + 20, y + 5, x + 20, y + 10), color, w)
+    cv.create_oval(x + 4.5, y + 17.5, x + 8.5, y + 21.5, fill=color, outline="")
 
 
 def _icon_search(cv, x, y, s, color, w):
@@ -271,7 +291,8 @@ ICONS = {
     "brawler": _icon_brawler,
     "playstyle": _icon_playstyle, "history": _icon_history,
     "logs": _icon_logs, "settings": _icon_settings, "play": _icon_play,
-    "stop": _icon_stop, "search": _icon_search, "folder": _icon_folder,
+    "stop": _icon_stop, "pause": _icon_pause, "profile": _icon_profile,
+    "search": _icon_search, "folder": _icon_folder,
     "external": _icon_external, "power": _icon_power, "chevron": _icon_chevron,
     "chevron_down": _icon_chevron_down, "check": _icon_check,
     "refresh": _icon_refresh, "ball": _icon_ball, "gem": _icon_gem,
@@ -363,10 +384,18 @@ class Panel(tk.Frame):
     def _resize(self, event):
         w, h = event.width, event.height
         if self._shape is not None:
-            self._canvas.delete(self._shape)
+            self._canvas.delete("shape")
         self._shape = rounded(self._canvas, 0.5, 0.5, max(2, w - 1), max(2, h - 1),
-                              self.radius, fill=self.fill, outline=self.border)
-        self._canvas.tag_lower(self._shape)
+                              self.radius, fill=self.fill, outline=self.border,
+                              tags="shape")
+        # One catch of light on the top edge, just inside the border: the whole
+        # difference between a card and a flat rectangle. It is the only
+        # gradient in the theme, and it costs one line.
+        if w > self.radius * 2 + 6:
+            self._canvas.create_line(self.radius, 1.5, w - self.radius, 1.5,
+                                     fill=mix(self.border, TEXT, 0.10),
+                                     tags="shape")
+        self._canvas.tag_lower("shape")
         self._canvas.coords(self._win, self.pad, self.pad)
         self._canvas.itemconfigure(self._win, width=max(1, w - 2 * self.pad),
                                    height=max(1, h - 2 * self.pad))
@@ -406,7 +435,10 @@ class Button(tk.Canvas):
         if self.variant == "danger":
             return mix("#3A1B1C", "#4A2224", self._hover), BAD
         if self.variant == "quiet":
-            return mix(BG, SURFACE2, self._hover), TEXT if self._hover else MUTED
+            # Rest on the widget's own background: a quiet button inside a card
+            # must read as part of the card, not as a page-coloured hole in it.
+            rest = str(self.cget("bg"))
+            return mix(rest, SURFACE2, self._hover), TEXT if self._hover else MUTED
         return mix(SURFACE2, SURFACE3, self._hover), TEXT
 
     def _draw(self):
@@ -455,6 +487,13 @@ class Button(tk.Canvas):
         if self._enabled and self.command:
             self.command()
 
+    def set_label(self, text, icon_name=None):
+        """Resume and Pause are the same button with a different face."""
+        self.text = text
+        if icon_name is not None:
+            self.icon_name = icon_name
+        self._draw()
+
     def set_text(self, text):
         self.text = text
         self._draw()
@@ -499,9 +538,14 @@ class IconButton(tk.Canvas):
 
 class NavItem(tk.Canvas):
     HEIGHT = 38
+    QUIET_HEIGHT = 34
 
-    def __init__(self, master, icon_name, text, command, *, badge=""):
-        super().__init__(master, height=self.HEIGHT, bg=RAIL,
+    def __init__(self, master, icon_name, text, command, *, badge="", quiet=False):
+        # Two weights, not two widgets: the pages you play sit at full height,
+        # the record of them sits a little shorter and a shade quieter.
+        self.quiet = quiet
+        self.h = self.QUIET_HEIGHT if quiet else self.HEIGHT
+        super().__init__(master, height=self.h, bg=RAIL,
                          highlightthickness=0, bd=0, cursor="hand2")
         self.icon_name = icon_name
         self.text = text
@@ -539,19 +583,25 @@ class NavItem(tk.Canvas):
     def _draw(self):
         self.delete("all")
         w = max(40, self.w)
+        h = self.h
         if self.active:
-            rounded(self, 1, 2, w - 1, self.HEIGHT - 2, 9, fill=SURFACE2, outline="")
-            rounded(self, 0, 10, 2.5, self.HEIGHT - 10, 1.2, fill=ACCENT, outline="")
+            # A warm tint, not a grey plate: the rail keeps the copper story.
+            rounded(self, 1, 2, w - 1, h - 2, 9,
+                    fill=mix(SURFACE2, ACCENT, 0.10), outline="")
+            rounded(self, 0, h / 2 - 9, 2.5, h / 2 + 9, 1.2, fill=ACCENT, outline="")
         elif self._hover:
-            rounded(self, 1, 2, w - 1, self.HEIGHT - 2, 9, fill=mix(RAIL, SURFACE2, 0.55),
+            rounded(self, 1, 2, w - 1, h - 2, 9, fill=mix(RAIL, SURFACE2, 0.60),
                     outline="")
-        tone = ACCENT if self.active else (TEXT if self._hover else MUTED)
-        icon(self, self.icon_name, 21, self.HEIGHT / 2, size=17, color=tone, width=1.6)
-        self.create_text(38, self.HEIGHT / 2 + 0.5, text=self.text, anchor="w",
-                         fill=TEXT if self.active else (TEXT if self._hover else MUTED),
-                         font=(FONT, 10, "bold" if self.active else "normal"))
+        rest = DIM if self.quiet else MUTED
+        tone = ACCENT if self.active else (TEXT if self._hover else rest)
+        icon(self, self.icon_name, 21, h / 2, size=16 if self.quiet else 17,
+             color=tone, width=1.6)
+        self.create_text(38, h / 2 + 0.5, text=self.text, anchor="w",
+                         fill=TEXT if self.active or self._hover else rest,
+                         font=(FONT, 9 if self.quiet else 10,
+                               "bold" if self.active else "normal"))
         if self.badge:
-            self.create_text(w - 12, self.HEIGHT / 2, text=self.badge, anchor="e",
+            self.create_text(w - 12, h / 2, text=self.badge, anchor="e",
                              fill=DIM, font=(MONO, 8))
 
 
@@ -567,7 +617,15 @@ class Pill(tk.Canvas):
         self.border = border
         self.dot = dot
         self.size = size
+        self._dot_tone = tone
         self._draw()
+
+    def set_dot_tone(self, color):
+        """Re-tint only the dot: a breathing live dot must not rebuild the chip."""
+        if not self.dot or color == self._dot_tone:
+            return
+        self._dot_tone = color
+        self.itemconfigure("dot", fill=color)
 
     def set(self, text=None, *, tone=None, fill=None, border=None, dot=None):
         before = (self.text, self.tone, self.fill, self.border, self.dot)
@@ -592,8 +650,10 @@ class Pill(tk.Canvas):
         self.configure(width=w)
         rounded(self, 0.5, 0.5, w - 0.5, h - 0.5, 11, fill=self.fill,
                 outline=self.border)
+        self._dot_tone = self.tone
         if self.dot:
-            self.create_oval(9, h / 2 - 3, 15, h / 2 + 3, fill=self.tone, outline="")
+            self.create_oval(9, h / 2 - 3, 15, h / 2 + 3, fill=self.tone, outline="",
+                             tags="dot")
         self.create_text(10 + gap, h / 2, text=self.text, anchor="w", fill=self.tone,
                          font=(FONT, self.size, "bold"))
 
@@ -633,7 +693,12 @@ class Meter(tk.Frame):
         cv = self.track
         cv.delete("all")
         w = cv.winfo_width()
-        h = int(cv.cget("height"))
+        # Some Tk builds return a Tcl_Obj for this option; str() keeps the
+        # drawing path working instead of raising inside a Configure callback.
+        try:
+            h = int(str(cv.cget("height")))
+        except (TypeError, ValueError):
+            h = 5
         if w <= 2:
             return
         rounded(cv, 0, 1, w, h - 1, (h - 2) / 2, fill=SURFACE3, outline="")
@@ -684,6 +749,8 @@ class Sparkline(tk.Canvas):
         area = [0, self.h] + pts + [self.w, self.h]
         self.create_polygon(area, fill=mix(SURFACE, self.color, 0.14), outline="")
         self.create_line(*pts, fill=self.color, width=1.6, smooth=True)
+        self.create_oval(pts[-2] - 2, pts[-1] - 2, pts[-2] + 2, pts[-1] + 2,
+                         fill=self.color, outline="")
 
 
 class StatCard(Panel):

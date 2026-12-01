@@ -1,7 +1,7 @@
 import math
 import unittest
 
-from brawl_wraith.humanize import ReactionBuffer, Tremor, curved_swipe
+from vanta.humanize import ReactionBuffer, Tremor, curved_swipe
 
 
 class ReactionTest(unittest.TestCase):

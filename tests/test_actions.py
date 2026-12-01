@@ -1,6 +1,6 @@
 import unittest
 
-from brawl_wraith.actions import ActionQueue
+from vanta.actions import ActionQueue
 
 
 class Clock:

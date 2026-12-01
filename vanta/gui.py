@@ -1,4 +1,4 @@
-"""GUI entry point: python -m brawl_wraith.gui"""
+"""GUI entry point: python -m vanta.gui"""
 from __future__ import annotations
 
 import argparse
@@ -8,9 +8,9 @@ from . import __version__
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(prog="wraith-gui")
+    parser = argparse.ArgumentParser(prog="vanta-gui")
     parser.add_argument("--version", action="version",
-                        version="Wraith %s" % __version__)
+                        version="VANTA %s" % __version__)
     parser.add_argument("--selftest", action="store_true",
                         help="build the UI, run a few frames, write ui-selftest.txt")
     parser.add_argument("--out", default="ui-selftest.txt")

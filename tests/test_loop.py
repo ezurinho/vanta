@@ -1,11 +1,11 @@
 import math
 import unittest
 
-from brawl_wraith.geometry import Rect
-from brawl_wraith.hud import Hud
-from brawl_wraith.loop import Bot, frame_size
-from brawl_wraith.sandbox import Playstyle
-from brawl_wraith.vision import ENEMY, PLAYER, Detection
+from vanta.geometry import Rect
+from vanta.hud import Hud
+from vanta.loop import Bot, LoopStats, frame_size
+from vanta.sandbox import Playstyle
+from vanta.vision import ENEMY, PLAYER, Detection
 
 
 class Clock:
@@ -127,6 +127,16 @@ class DeviceErrorTest(unittest.TestCase):
 
 
 class StateTest(unittest.TestCase):
+    def test_a_zero_length_frame_does_not_make_fps_zero(self):
+        # Windows can hand back the same monotonic tick for two fast frames.
+        # The stats floor keeps the reading finite instead of dividing by 0.
+        stats = LoopStats()
+        stats.record(0.0)
+        stats.record(0.0)
+        self.assertEqual(stats.frames, 2)
+        self.assertGreater(stats.fps, 1.0)
+        self.assertLess(stats.fps, 1e6)
+
     def test_playstyle_memory_survives_frames(self):
         # The API used to be rebuilt every frame, so this counter reset to 1
         # forever and every cooldown inside a playstyle was dead.
@@ -146,6 +156,16 @@ class StateTest(unittest.TestCase):
         bot.step(now=0.02)
         self.assertEqual(bot.stats.frames, 2)
         self.assertEqual(bot.stats.exceptions, 0)
+
+    def test_fps_uses_wall_time_not_the_bench_clock(self):
+        # The bench passes game seconds (0, 1/60, ...); measuring those against
+        # time.monotonic() produced a delta of decades and an fps of ~zero.
+        clock = Clock()
+        bot = make_bot(MEMORY, clock)
+        bot.step(now=0.0)
+        bot.step(now=1 / 60.0)
+        self.assertGreater(bot.stats.fps, 1.0)
+        self.assertLess(bot.stats.fps, 1e6)
 
 
 class ActionTest(unittest.TestCase):
@@ -197,6 +217,30 @@ attack(x=10.0, y=0.0, relative=True)
         self.assertEqual(bot.device.abilities, 0)
 
 
+class SuperAimTest(unittest.TestCase):
+    AIMED = """
+movement = (0.0, 0.0)
+use_super(x=0.0, y=10.0, relative=True)
+"""
+
+    def test_an_aimed_super_reaches_the_device(self):
+        # The brain picks a point for the super; the dispatcher used to drop it
+        # and every super fired in the walk direction.
+        clock = Clock()
+        bot = make_bot(self.AIMED, clock)
+        bot.step(now=0.0)
+        self.assertEqual(bot.device.abilities, 1)
+        self.assertAlmostEqual(bot.device.angles[-1], math.pi / 2, places=6)
+
+    def test_a_plain_super_is_still_a_tap(self):
+        clock = Clock()
+        bot = Bot(playstyle("movement = (0, 0)\nuse_super()"), Source(),
+                  Detector(), Device(), humanize=False, clock=clock)
+        bot.step(now=0.0)
+        self.assertEqual(bot.device.abilities, 1)
+        self.assertIsNone(bot.device.angles[-1])
+
+
 class SuperGateTest(unittest.TestCase):
     SPAM = """
 movement = (0.0, 0.0)
@@ -235,6 +279,41 @@ class HudTest(unittest.TestCase):
         bot.step(now=0.0)
         self.assertFalse(bot.actions["super_ready"])
 
+    def test_a_bad_hud_frame_degrades_to_unknown(self):
+        class Broken:
+            def read(self, *args, **kwargs):
+                raise RuntimeError("bad frame")
+
+        clock = Clock()
+        bot = Bot(playstyle(MEMORY), Source(), Detector(), Device(), humanize=False,
+                  clock=clock, hud_reader=Broken())
+        movement = bot.step(now=0.0)
+        self.assertEqual(movement, (10.0, 0.0), "the playstyle still gets a frame")
+        self.assertEqual(bot.stats.frames, 1)
+        self.assertEqual(bot.stats.hud_errors, 1)
+        self.assertIn("bad frame", bot.stats.last_hud_error)
+        self.assertIsNone(bot.api.world.player_hp)
+        self.assertIsNone(bot.api.time_left)
+        self.assertFalse(bot.actions["super_ready"], "a failed read cannot keep a stale super")
+
+    def test_an_unknown_ring_clears_a_previous_super(self):
+        class Mutable:
+            charge = 1.0
+
+            def read(self, *args, **kwargs):
+                return Hud(hp=0.9, ammo=2.0, super_charge=self.charge, time_left=90.0)
+
+        reader = Mutable()
+        clock = Clock()
+        bot = Bot(playstyle(MEMORY), Source(), Detector(), Device(), humanize=False,
+                  clock=clock, hud_reader=reader)
+        bot.step(now=0.0)
+        self.assertTrue(bot.actions["super_ready"])
+        reader.charge = None
+        bot.step(now=0.1)
+        self.assertFalse(bot.actions["super_ready"],
+                         "an unknown ring is not a charged one")
+
 
 class EnemyTrackTest(unittest.TestCase):
     class Mover:
@@ -261,7 +340,7 @@ class EnemyTrackTest(unittest.TestCase):
 
 class StageGateTest(unittest.TestCase):
     def test_playstyle_does_not_run_outside_a_match(self):
-        from brawl_wraith.stage import StageManager
+        from vanta.stage import StageManager
         clock = Clock()
         bot = make_bot(MEMORY, clock)
         bot.stage = StageManager(lobby_after=1)
@@ -271,7 +350,7 @@ class StageGateTest(unittest.TestCase):
 
     def test_logger_writes_a_frame(self):
         import tempfile
-        from brawl_wraith.logger import MatchLogger, read
+        from vanta.logger import MatchLogger, read
         with tempfile.TemporaryDirectory() as tmp:
             clock = Clock()
             bot = make_bot(MEMORY, clock)

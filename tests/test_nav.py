@@ -1,8 +1,8 @@
 import unittest
 
-from brawl_wraith.geometry import Rect
-from brawl_wraith.nav import astar, is_path_blocked, path_length_tiles
-from brawl_wraith.world import World
+from vanta.geometry import Rect
+from vanta.nav import astar, is_path_blocked, path_length_tiles
+from vanta.world import World
 
 
 def make_world(walls=()):

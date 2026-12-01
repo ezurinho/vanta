@@ -119,22 +119,131 @@ class Frame:
             return [tuple(chunk[j:j + 3]) for j in range(0, len(chunk) - 2, 3)]
         return [tuple(int(v) for v in px) for px in d[y][x1:x2]]
 
+    def hot_runs(self, y: int, x1: int = 0, x2: int | None = None,
+                 min_span: int = 3) -> list[tuple[int, int]]:
+        """Runs of saturated, bright pixels in one row, ends inclusive.
+
+        This is the health-bar and ammo-pip scanner. It reads the row in place
+        instead of building a tuple per pixel: the old `row()` path allocated
+        about 1.5M tuples per sandbox match, and that allocation was the second
+        largest cost after the pixel comparisons themselves. `min_span` is the
+        same minimum run length the old Python loop filtered for.
+        """
+        if y < 0 or y >= self.height:
+            return []
+        x2 = self.width if x2 is None else x2
+        x1 = max(0, x1)
+        x2 = min(self.width, x2)
+        if x2 <= x1:
+            return []
+
+        # `x2` is exclusive, like a slice. The old inclusive row helper passed
+        # its right edge as x2 + 1 at every health-bar call site.
+        runs: list[tuple[int, int]] = []
+        start = None
+        last = x2 - 1
+        d = self.data
+        if self._numpy:
+            row = d[y, x1:x2]
+            top = row.max(axis=1)
+            low = row.min(axis=1)
+            flags = ((top > 140) & ((top - low) > 55)).tolist()
+            for offset, hot in enumerate(flags):
+                x = x1 + offset
+                if hot:
+                    if start is None:
+                        start = x
+                elif start is not None:
+                    if x - 1 - start >= min_span:
+                        runs.append((start, x - 1))
+                    start = None
+        elif self._flat:
+            i = (y * self.width + x1) * 3
+            x = x1
+            while x < x2:
+                b = d[i]
+                g = d[i + 1]
+                r = d[i + 2]
+                top = b if b > g else g
+                if r > top:
+                    top = r
+                low = b if b < g else g
+                if r < low:
+                    low = r
+                if top > 140 and top - low > 55:
+                    if start is None:
+                        start = x
+                elif start is not None:
+                    if x - 1 - start >= min_span:
+                        runs.append((start, x - 1))
+                    start = None
+                i += 3
+                x += 1
+        else:
+            row = d[y]
+            for x in range(x1, x2):
+                b, g, r = row[x]
+                top = b if b > g else g
+                if r > top:
+                    top = r
+                low = b if b < g else g
+                if r < low:
+                    low = r
+                if top > 140 and top - low > 55:
+                    if start is None:
+                        start = x
+                elif start is not None:
+                    if x - 1 - start >= min_span:
+                        runs.append((start, x - 1))
+                    start = None
+        if start is not None and last - start >= min_span:
+            runs.append((start, last))
+        return runs
+
+    def ink_row(self, y: int, x1: int = 0, x2: int | None = None,
+                threshold: int = 130) -> bytearray:
+        """One row as 0/1 ink samples, for the blocky clock reader.
+
+        Building the mask once lets the clock's column scan, its vertical span
+        and each of its fifteen digit cells share the same pixel reads.
+        """
+        x2 = self.width if x2 is None else x2
+        x1 = max(0, x1)
+        x2 = min(self.width, x2)
+        if y < 0 or y >= self.height or x2 <= x1:
+            return bytearray()
+        out = bytearray(x2 - x1)
+        d = self.data
+        if self._numpy:
+            row = d[y, x1:x2]
+            out[:] = (row.max(axis=1) > threshold).astype("uint8").tobytes()
+        elif self._flat:
+            i = (y * self.width + x1) * 3
+            for j in range(len(out)):
+                b = d[i]
+                g = d[i + 1]
+                r = d[i + 2]
+                top = b if b > g else g
+                if r > top:
+                    top = r
+                out[j] = 1 if top > threshold else 0
+                i += 3
+        else:
+            row = d[y]
+            for j, x in enumerate(range(x1, x2)):
+                b, g, r = row[x]
+                top = b if b > g else g
+                if r > top:
+                    top = r
+                out[j] = 1 if top > threshold else 0
+        return out
+
 
 def as_frame(data, width: int, height: int) -> Frame:
     return data if isinstance(data, Frame) else Frame(data, width, height)
 
 
 # ---------------------------------------------------------------- health
-def _is_green(px) -> bool:
-    b, g, r = px
-    return g > 80 and g > r * 1.30 and g > b * 1.15
-
-
-def _is_red(px) -> bool:
-    b, g, r = px
-    return r > 90 and r > g * 1.60 and r > b * 1.40
-
-
 def read_hp(frame: Frame, box: Rect) -> float | None:
     """Fill of the bar above a brawler, as 0..1.
 
@@ -154,13 +263,18 @@ def read_hp(frame: Frame, box: Rect) -> float | None:
 
     best = red_best = 0
     rows = red_rows = 0
+    # `row()` is one slice per row instead of one bounds-checked `at()` per
+    # pixel. The offset keeps the original every-other-pixel parity when the
+    # bar starts off-screen, where `at()` used to return black.
+    first = max(0, x1)
     for y in range(top, bottom + 1):
         hits = reds = 0
-        for x in range(x1, x2 + 1, 2):
-            px = frame.at(x, y)
-            if _is_green(px):
+        for offset, (b, g, r) in enumerate(frame.row(y, first, x2 + 1)):
+            if (first + offset - x1) % 2:
+                continue
+            if g > 80 and g > r * 1.30 and g > b * 1.15:
                 hits += 1
-            elif _is_red(px):
+            elif r > 90 and r > g * 1.60 and r > b * 1.40:
                 reds += 1
         if hits >= 2:
             rows += 1
@@ -181,31 +295,6 @@ def read_hp(frame: Frame, box: Rect) -> float | None:
 
 
 # ------------------------------------------------------- overhead bar
-def _hot(px) -> bool:
-    """Saturated and bright: the health bar and the ammo pips are both this."""
-    b, g, r = px
-    top = max(b, g, r)
-    return top > 140 and top - min(b, g, r) > 55
-
-
-def _row_runs(frame: Frame, y: int, x1: int, x2: int) -> list[tuple[int, int]]:
-    pixels = frame.row(y, x1, x2 + 1)
-    if not pixels:
-        return []
-    runs: list[tuple[int, int]] = []
-    start = None
-    for x, px in enumerate(pixels, start=x1):
-        if _hot(px):
-            if start is None:
-                start = x
-        elif start is not None:
-            runs.append((start, x - 1))
-            start = None
-    if start is not None:
-        runs.append((start, x1 + len(pixels) - 1))
-    return [run for run in runs if run[1] - run[0] >= 3]
-
-
 def _is_dark_slot(px) -> bool:
     """An empty ammo slot: dark grey, not the black around the HUD.
 
@@ -296,7 +385,7 @@ def read_overhead(frame: Frame, box: Rect) -> tuple[float | None, float | None]:
     # A bar is 5-6 px thick, so every second row is enough to hit it and
     # halves the scan.
     for y in range(top, bottom + 1, 2):
-        runs = _row_runs(frame, y, x1, x2)
+        runs = frame.hot_runs(y, x1, x2 + 1)
         if not runs:
             continue
         run = max(runs, key=lambda r: r[1] - r[0])
@@ -304,7 +393,7 @@ def read_overhead(frame: Frame, box: Rect) -> tuple[float | None, float | None]:
         if length < max(8.0, width * 0.45):
             continue
         # A bar is thick: two rows below must show the same run.
-        if not [r for r in _row_runs(frame, y + 3, x1, x2)
+        if not [r for r in frame.hot_runs(y + 3, x1, x2 + 1)
                 if abs((r[1] - r[0] + 1) - length) <= length * 0.25]:
             continue
 
@@ -316,7 +405,7 @@ def read_overhead(frame: Frame, box: Rect) -> tuple[float | None, float | None]:
         # wounded brawler still shows three slots.
         slot = width * 0.92 / 3.0
         for dy in range(6, 15):
-            pips = _row_runs(frame, y + dy, bar_x1, bar_x2)
+            pips = frame.hot_runs(y + dy, bar_x1, bar_x2 + 1)
             # One lit pip is a real state (1 of 3) and must not read as empty.
             if not 1 <= len(pips) <= 3:
                 continue
@@ -325,6 +414,8 @@ def read_overhead(frame: Frame, box: Rect) -> tuple[float | None, float | None]:
             if all(0.5 * slot <= (p[1] - p[0] + 1) <= 1.4 * slot for p in pips):
                 if best is None or len(pips) > len(best):
                     best = pips
+                    if len(best) == 3:
+                        break       # a full magazine cannot be beaten
 
         if best is None:
             # Without pips the only thing telling a bar from a bush is the
@@ -334,7 +425,7 @@ def read_overhead(frame: Frame, box: Rect) -> tuple[float | None, float | None]:
                 yy = y + step
                 while top <= yy <= bottom:
                     if not any(abs((r[1] - r[0] + 1) - length) <= length * 0.25
-                               for r in _row_runs(frame, yy, x1, x2)):
+                               for r in frame.hot_runs(yy, x1, x2 + 1)):
                         break
                     thickness += 1
                     yy += step
@@ -421,28 +512,31 @@ _DIGITS = {
 }
 
 
-def _ink(frame: Frame, x: int, y: int, threshold: int = 130) -> bool:
-    return max(frame.at(x, y)) > threshold
-
-
-def _runs(frame: Frame, x1: int, y1: int, x2: int, y2: int) -> list[tuple[int, int]]:
-    columns = []
-    for x in range(x1, x2):
-        columns.append(sum(1 for y in range(y1, y2) if _ink(frame, x, y)))
+def _mask_runs(mask: list[bytearray], x1: int) -> list[tuple[int, int]]:
+    """Column runs with at least two ink pixels, from a 0/1 row mask."""
+    if not mask or not mask[0]:
+        return []
+    columns = [0] * len(mask[0])
+    for row in mask:
+        for i, ink in enumerate(row):
+            if ink:
+                columns[i] += 1
     runs: list[tuple[int, int]] = []
     start = None
     for i, count in enumerate(columns):
         if count >= 2 and start is None:
             start = i
         elif count < 2 and start is not None:
-            runs.append((start, i))
+            runs.append((x1 + start, x1 + i))
             start = None
     if start is not None:
-        runs.append((start, len(columns)))
-    return [(x1 + a, x1 + b) for a, b in runs]
+        runs.append((x1 + start, x1 + len(columns)))
+    return runs
 
 
-def _read_digit(frame: Frame, x1: int, x2: int, y1: int, y2: int) -> str | None:
+def _read_digit_mask(mask: list[bytearray], x1: int, x2: int,
+                     y1: int, y2: int) -> str | None:
+    """Read one digit from a 0/1 ink mask, in mask-local coordinates."""
     if x2 - x1 < 3 or y2 - y1 < 5:
         return None
     bits = []
@@ -454,10 +548,10 @@ def _read_digit(frame: Frame, x1: int, x2: int, y1: int, y2: int) -> str | None:
             cy2 = y1 + (y2 - y1) * (row + 1) // 5
             n = ink = 0
             for y in range(cy1, max(cy2, cy1 + 1)):
+                line = mask[y]
                 for x in range(cx1, max(cx2, cx1 + 1)):
                     n += 1
-                    if _ink(frame, x, y):
-                        ink += 1
+                    ink += line[x]
             bits.append("1" if n and ink / n > 0.30 else "0")
     pattern = ("".join(bits[0:3]), "".join(bits[3:6]), "".join(bits[6:9]),
                "".join(bits[9:12]), "".join(bits[12:15]))
@@ -476,7 +570,10 @@ def read_clock(frame: Frame, zone: Zone | None) -> float | None:
     x1, y1, x2, y2 = zone.pixels(frame.width, frame.height)
     if x2 - x1 < 12 or y2 - y1 < 7:
         return None
-    runs = _runs(frame, x1, y1, x2, y2)
+    # One ink mask per zone: the column scan, the vertical span and all fifteen
+    # digit cells then share the same pixel reads instead of rescanning.
+    mask = [frame.ink_row(y, x1, x2) for y in range(y1, y2)]
+    runs = _mask_runs(mask, x1)
     if not runs:
         return None
     widths = sorted(b - a for a, b in runs)
@@ -487,9 +584,11 @@ def read_clock(frame: Frame, zone: Zone | None) -> float | None:
 
     # The zone has padding: the glyphs' own vertical span is the grid.
     left, right = digits[0][0], digits[-1][1]
+    lx, rx = left - x1, right - x1
     top, bottom = y2, y1
-    for y in range(y1, y2):
-        if any(_ink(frame, x, y) for x in range(left, right)):
+    for offset, row in enumerate(mask):
+        if any(row[lx:rx]):
+            y = y1 + offset
             top = min(top, y)
             bottom = max(bottom, y)
     if bottom - top < 5:
@@ -497,7 +596,7 @@ def read_clock(frame: Frame, zone: Zone | None) -> float | None:
 
     values = []
     for a, b in digits:
-        value = _read_digit(frame, a, b, top, bottom + 1)
+        value = _read_digit_mask(mask, a - x1, b - x1, top - y1, bottom + 1 - y1)
         if value is None:
             return None
         values.append(value)
@@ -537,7 +636,13 @@ class HudReader:
         """
         for entry in self._enemy_track:
             entry[3] += 1
-        enemies = enemies[:3]
+        enemies = list(enemies or [])[:3]
+        if not enemies:
+            # Nobody on screen: an empty frame must drop the cached bars, or
+            # the next enemy to walk through that spot inherits a dead one's
+            # health until its own bar happens to be re-read.
+            self._enemy_track = []
+            return []
         centres = [box.center for box in enemies]
         matches, _unmatched = pair([(e[0], e[1]) for e in self._enemy_track], centres)
         held = {ni: oi for oi, ni in matches}
@@ -577,7 +682,7 @@ class HudReader:
                 ammo = read_ammo(frame, self.layout.ammo)
         # Enemy bars are the same shape as the player's, so the same reader
         # works. Three is the cap: at ~1 ms each this must not own the frame.
-        enemy_hp = self._enemy_health(frame, enemies) if enemies else []
+        enemy_hp = self._enemy_health(frame, enemies)
         return Hud(
             hp=hp,
             ammo=ammo,

@@ -10,6 +10,9 @@ The displayed percentage is absolute: it is the share of the mode's weights the
 brawler covers, not its rank against the other 35. A low number is said out loud
 instead of being stretched to 100%.
 
+A learned edge can break a close call after a brawler has scored above the
+mode's average; it never changes the percentage on the card.
+
 The score is a dot product, so the card can say why: the same weights that
 ranked the brawler are printed as its reasons.
 """
@@ -29,6 +32,7 @@ class Pick:
     reasons: tuple = ()
     pinned: bool = False
     manual: bool = False
+    learned: int = 0
 
     @property
     def confident(self) -> bool:
@@ -65,36 +69,42 @@ def reasons_for(brawler: Brawler, mode_id: str, limit: int = 2) -> tuple:
 
 
 class Picker:
-    """Rank once per mode; every pick is a valid roster entry."""
+    """Rank the roster; every pick is a valid roster entry."""
 
     def __init__(self, roster=ROSTER):
         self.roster = tuple(roster)
         self.by_id = {b.id: b for b in self.roster}
-        self._rank: dict = {}
 
-    def ranked(self, mode_id: str) -> list:
+    def ranked(self, mode_id: str, learning=None) -> list:
         """[(match %, raw score, brawler)] best first. The % is absolute."""
-        if mode_id not in self._rank:
-            rows = sorted(((fit_score(b, mode_id), b) for b in self.roster),
-                          key=lambda row: (-row[0], row[1].name.lower()))
-            self._rank[mode_id] = [(round(100.0 * score), score, brawler)
-                                   for score, brawler in rows]
-        return self._rank[mode_id]
+        rows = []
+        for brawler in self.roster:
+            score = fit_score(brawler, mode_id)
+            edge = _bonus(learning, mode_id, brawler.id)
+            rows.append((score, edge, brawler))
+        # The edge only reorders; the percentage returned is still the match.
+        rows.sort(key=lambda row: (-(row[0] + row[1]), -row[0],
+                                   row[2].name.lower()))
+        return [(round(100.0 * score), score, brawler)
+                for score, _edge, brawler in rows]
 
-    def best(self, mode_id: str):
-        rows = self.ranked(mode_id)
+    def best(self, mode_id: str, learning=None):
+        rows = self.ranked(mode_id, learning)
         return rows[0] if rows else None
 
-    def match_for(self, brawler_id: str, mode_id: str) -> int:
-        for match, _score, brawler in self.ranked(mode_id):
+    def match_for(self, brawler_id: str, mode_id: str, learning=None) -> int:
+        for match, _score, brawler in self.ranked(mode_id, learning):
             if brawler.id == brawler_id:
                 return match
         return 0
 
-    def alternatives(self, mode_id: str, limit: int = 3, skip: str = "") -> list:
-        return [row for row in self.ranked(mode_id) if row[2].id != skip][:limit]
+    def alternatives(self, mode_id: str, limit: int = 3, skip: str = "",
+                     learning=None) -> list:
+        return [row for row in self.ranked(mode_id, learning)
+                if row[2].id != skip][:limit]
 
-    def choose(self, mode_id: str, *, pinned: str = "", auto: bool = True) -> Pick:
+    def choose(self, mode_id: str, *, pinned: str = "", auto: bool = True,
+               learning=None) -> Pick:
         """The pick for this mode. Auto off means Bull; a pin only applies on."""
         if not auto:
             brawler = self.by_id.get(DEFAULT_BRAWLER) or self.roster[0]
@@ -103,6 +113,18 @@ class Picker:
         if pinned and pinned in self.by_id:
             brawler = self.by_id[pinned]
             return Pick(brawler, self.match_for(pinned, mode_id),
-                        ("pinned by you",), pinned=True)
-        match, _score, brawler = self.best(mode_id)
-        return Pick(brawler, match, reasons_for(brawler, mode_id))
+                        ("pinned by you",), pinned=True,
+                        learned=round(100.0 * _bonus(learning, mode_id, pinned)))
+        match, _score, brawler = self.best(mode_id, learning)
+        return Pick(brawler, match, reasons_for(brawler, mode_id),
+                    learned=round(100.0 * _bonus(learning, mode_id, brawler.id)))
+
+
+def _bonus(learning, mode_id: str, brawler_id: str) -> float:
+    """The coach's edge, or zero when there is no learning layer."""
+    if learning is None:
+        return 0.0
+    try:
+        return float(learning.bonus(mode_id, brawler_id))
+    except (AttributeError, TypeError, ValueError):
+        return 0.0

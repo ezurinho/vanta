@@ -5,7 +5,7 @@ of only through the headless selftest.
 """
 import unittest
 
-from brawl_wraith.ui import bar_boxes, ease_enemies, mark, normalise_snap
+from vanta.ui import bar_boxes, ease_enemies, mark, normalise_snap
 
 
 class BarGeometryTest(unittest.TestCase):

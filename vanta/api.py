@@ -10,11 +10,13 @@ import math
 import random
 import time
 
-from .geometry import Rect, line_of_sight, seg_point_dist
+from .geometry import Rect, line_of_sight
+from .maps import hold_point, lane_name, lane_of, playbook, retreat_anchor
 from .modes import DEFAULT_MODE, ObjectiveTracker, get as get_mode
 from .nav import astar
 from .nav import is_path_blocked as _blocked_nav
 from .nav import path_length_tiles
+from .threats import dodge, escape_area
 from .tracking import nearest
 from .world import World
 
@@ -383,6 +385,33 @@ class PlaystyleAPI:
             # health to a playstyle, so it had no way to finish a kill.
             "enemy_health": list(getattr(w, "enemy_hp", []) or []),
             "time_left": self.time_left,
+            # --- shells in the air, and the enemy's firing rhythm ---
+            # A shot is not a body: it is already committed to a line, and the
+            # line is what a dodge has to beat. The cadence is learned in the
+            # match from the shells that appear, so the brain knows when the
+            # enemy is reloading without a stream of the game's internals.
+            "incoming_shots": list(self.actions.get("incoming_shots") or []),
+            "seconds_since_enemy_shot": self.actions.get("seconds_since_enemy_shot"),
+            "enemy_shot_interval": self.actions.get("enemy_shot_interval"),
+            # Whose gun is still empty, as centres: a global rhythm cannot say
+            # that in a two-on-one, where one reloading body says nothing about
+            # the other.
+            "reloading_enemies": list(self.actions.get("reloading_enemies") or []),
+            "dodge_point": lambda closing=False: dodge(
+                w.player_pos, self.actions.get("incoming_shots") or [],
+                w.body_radius, w.tile_px, w.walls, close_in=bool(closing)),
+            "super_areas": [a.center for a in w.areas],
+            "pets": [p.center for p in w.pets],
+            "escape_area": lambda: escape_area(w.player_pos, w.areas, w.tile_px),
+            # --- the map, read like a player reads it ---
+            "lane": (lane_name(lane_of(w.player_pos[0], w.width))
+                     if w.player_pos else "center"),
+            "lane_index": (lane_of(w.player_pos[0], w.width)
+                           if w.player_pos else 1),
+            "lanes": ["left", "center", "right"],
+            "hold_point": hold_point(self.objective_point, w.player_pos, w.tile_px),
+            "retreat_point": retreat_anchor(w.player_pos, self.objective_point, w.tile_px),
+            "playbook": playbook(self.mode.id),
             # --- functions ---
             "get_entity_pos": entity_pos,
             "get_actual_player_box": lambda box: Rect.from_list(box).inflated(w.body_radius).as_list(),

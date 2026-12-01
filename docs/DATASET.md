@@ -8,13 +8,13 @@ nothing written to the game.
 The emulator window, while you play however you play:
 
 ```bash
-python -m brawl_wraith.recorder --out dataset/ladder-01 --window "BlueStacks" --fps 2 --seconds 600
+python -m vanta.recorder --out dataset/ladder-01 --window "BlueStacks" --fps 2 --seconds 600
 ```
 
 A recording instead of a live window:
 
 ```bash
-python -m brawl_wraith.recorder --out dataset/match-01 --video match.mp4 --fps 2
+python -m vanta.recorder --out dataset/match-01 --video match.mp4 --fps 2
 ```
 
 - `--region left,top,width,height` replaces `--window` (any capture area).

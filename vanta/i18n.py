@@ -1,0 +1,173 @@
+"""The words the shell says, in more than one language.
+
+Only the shell is translated: the pages that explain the engine keep their
+English copy, because that copy is the product's documentation. The menu, the
+page headers, the start screen, the brawler pick's labels and the language
+strip are what someone reads before they know what any of it means, so those
+are the ones that travel.
+
+A language is a code in LANGUAGES; an unknown code uses the default language,
+a missing string falls back to English and then to the key, so a missing
+string is a visible key, never a crash.
+"""
+from __future__ import annotations
+
+LANGUAGES = {
+    "es": "Espa\u00f1ol",
+    "en": "English",
+    "pt": "Portugu\u00eas",
+}
+
+DEFAULT_LANGUAGE = "es"
+
+STRINGS = {
+    # ---- navigation
+    "nav.home": {"es": "Inicio", "en": "Home", "pt": "In\u00edcio"},
+    "nav.dashboard": {"es": "Dashboard", "en": "Dashboard", "pt": "Painel"},
+    "nav.queue": {"es": "Modos", "en": "Queue", "pt": "Modos"},
+    "nav.brawlers": {"es": "Brawlers", "en": "Brawlers", "pt": "Brawlers"},
+    "nav.playstyles": {"es": "Playstyles", "en": "Playstyles", "pt": "Playstyles"},
+    "nav.history": {"es": "Historial", "en": "History", "pt": "Hist\u00f3rico"},
+    "nav.profile": {"es": "Perfil", "en": "Profile", "pt": "Perfil"},
+    "nav.logs": {"es": "Registros", "en": "Logs", "pt": "Registros"},
+    "nav.settings": {"es": "Ajustes", "en": "Settings", "pt": "Configura\u00e7\u00f5es"},
+
+    # ---- page headers
+    "page.home.title": {"es": "Inicio", "en": "Home", "pt": "In\u00edcio"},
+    "page.home.sub": {
+        "es": "Un bot\u00f3n. El resto est\u00e1 cuando lo necesitas.",
+        "en": "One button. The rest is there when you need it.",
+        "pt": "Um bot\u00e3o. O resto est\u00e1 l\u00e1 quando voc\u00ea precisa."},
+    "page.dashboard.title": {"es": "Dashboard", "en": "Dashboard", "pt": "Painel"},
+    "page.dashboard.sub": {
+        "es": "Una sola pantalla para todo el motor.",
+        "en": "One screen-only brain, every mode.",
+        "pt": "Um c\u00e9rebro s\u00f3 de tela, todos os modos."},
+    "page.queue.title": {"es": "Modos", "en": "Queue", "pt": "Modos"},
+    "page.queue.sub": {
+        "es": "Veinte modos como datos: el mismo cerebro lee cada condici\u00f3n de victoria.",
+        "en": "Twenty modes as data: the same brain reads each win condition.",
+        "pt": "Vinte modos como dados: o mesmo c\u00e9rebro l\u00ea cada condi\u00e7\u00e3o de vit\u00f3ria."},
+    "page.brawlers.title": {"es": "Brawlers", "en": "Brawlers", "pt": "Brawlers"},
+    "page.brawlers.sub": {
+        "es": "El auto pick lee el modo y elige. Sin pantalla, sin espera.",
+        "en": "The auto pick reads the mode, then picks. No screen, no stall.",
+        "pt": "A escolha autom\u00e1tica l\u00ea o modo e escolhe. Sem tela, sem espera."},
+    "page.playstyles.title": {"es": "Playstyles", "en": "Playstyles", "pt": "Playstyles"},
+    "page.playstyles.sub": {
+        "es": "El archivo que decide, aislado e intercambiable.",
+        "en": "The file that decides, sandboxed and swappable.",
+        "pt": "O arquivo que decide, isolado e troc\u00e1vel."},
+    "page.history.title": {"es": "Historial", "en": "History", "pt": "Hist\u00f3rico"},
+    "page.history.sub": {
+        "es": "Cada sesi\u00f3n queda grabada cuadro a cuadro.",
+        "en": "Every session is recorded frame by frame.",
+        "pt": "Cada sess\u00e3o \u00e9 gravada quadro a quadro."},
+    "page.profile.title": {"es": "Perfil", "en": "Profile", "pt": "Perfil"},
+    "page.profile.sub": {
+        "es": "Lo que las sesiones le ense\u00f1aron al auto pick, brawler a brawler.",
+        "en": "What the sessions taught the auto pick, one brawler at a time.",
+        "pt": "O que as sess\u00f5es ensinaram \u00e0 escolha autom\u00e1tica, brawler a brawler."},
+    "page.logs.title": {"es": "Registros", "en": "Logs", "pt": "Registros"},
+    "page.logs.sub": {
+        "es": "Lo que dice el motor mientras corre.",
+        "en": "What the engine says while it runs.",
+        "pt": "O que o motor diz enquanto roda."},
+    "page.settings.title": {"es": "Ajustes", "en": "Settings", "pt": "Configura\u00e7\u00f5es"},
+    "page.settings.sub": {
+        "es": "Sesi\u00f3n, motor y d\u00f3nde vive todo.",
+        "en": "Session, engine and where the data lives.",
+        "pt": "Sess\u00e3o, motor e onde tudo fica."},
+
+    # ---- start screen
+    "home.tagline": {
+        "es": "Brawl Stars \u00b7 un cerebro, todos los modos",
+        "en": "Brawl Stars \u00b7 one brain, every mode",
+        "pt": "Brawl Stars \u00b7 um c\u00e9rebro, todos os modos"},
+    "home.ready": {"es": "Listo", "en": "Ready", "pt": "Pronto"},
+    "home.running": {"es": "En marcha", "en": "Running", "pt": "Em execu\u00e7\u00e3o"},
+    "home.start": {"es": "Empezar", "en": "Start", "pt": "Iniciar"},
+    "home.stop": {"es": "Parar", "en": "Stop", "pt": "Parar"},
+    "home.advanced": {
+        "es": "Ajustes avanzados \u203a",
+        "en": "Advanced settings \u203a",
+        "pt": "Configura\u00e7\u00f5es avan\u00e7adas \u203a"},
+    "home.space": {
+        "es": "Espacio para empezar  \u00b7  P para pausar",
+        "en": "Space to start  \u00b7  P to pause",
+        "pt": "Espa\u00e7o para iniciar  \u00b7  P para pausar"},
+    "home.sandbox": {
+        "es": "SANDBOX  \u00b7  simulaci\u00f3n: esto no abre Brawl Stars",
+        "en": "SANDBOX  \u00b7  simulation: this does not open Brawl Stars",
+        "pt": "SANDBOX  \u00b7  simula\u00e7\u00e3o: isto n\u00e3o abre o Brawl Stars"},
+
+    # ---- brawlers hero
+    "brawlers.auto": {"es": "ELECCI\u00d3N AUTO", "en": "AUTO PICK", "pt": "ESCOLHA AUTO"},
+    "brawlers.pinned": {"es": "FIJADO", "en": "PINNED", "pt": "FIXADO"},
+    "brawlers.manual": {"es": "MANUAL", "en": "MANUAL", "pt": "MANUAL"},
+    "brawlers.best_fit": {"es": "MEJOR ENCAJE", "en": "BEST FIT", "pt": "MELHOR ENCAIXE"},
+    "brawlers.best_available": {"es": "MEJOR DISPONIBLE", "en": "BEST AVAILABLE",
+                                "pt": "MELHOR DISPON\u00cdVEL"},
+    "brawlers.unpin": {"es": "Soltar", "en": "Unpin", "pt": "Soltar"},
+    "brawlers.why": {"es": "Por qu\u00e9: {why}", "en": "Why: {why}",
+                      "pt": "Por qu\u00ea: {why}"},
+    "brawlers.match": {"es": "encaje para {mode}", "en": "match for {mode}",
+                       "pt": "encaixe para {mode}"},
+    "brawlers.closest": {"es": "lo m\u00e1s cerca para {mode}",
+                         "en": "closest match for {mode}",
+                         "pt": "mais pr\u00f3ximo para {mode}"},
+    "brawlers.next": {"es": "Siguiente", "en": "Next", "pt": "Pr\u00f3ximos"},
+    "brawlers.reco": {
+        "es": "Recomendado para {mode}: {playstyle}",
+        "en": "Recommended for {mode}: {playstyle}",
+        "pt": "Recomendado para {mode}: {playstyle}"},
+    "brawlers.hint_auto_off": {
+        "es": "La elecci\u00f3n auto est\u00e1 apagada  \u00b7  juega Bull  \u00b7  toca un brawler para volver a encenderla",
+        "en": "Auto pick is off  \u00b7  Bull plays  \u00b7  tap a brawler to turn it back on",
+        "pt": "A escolha auto est\u00e1 desligada  \u00b7  Bull joga  \u00b7  toque um brawler para religar"},
+    "brawlers.hint_pinned": {
+        "es": "Fijado  \u00b7  al cambiar de modo vuelve a elegir el recomendado",
+        "en": "Pinned  \u00b7  changing mode returns to the recommended pick",
+        "pt": "Fixado  \u00b7  ao trocar de modo volta \u00e0 escolha recomendada"},
+    "brawlers.hint_auto": {
+        "es": "Toca un brawler para fijarlo  \u00b7  al cambiar de modo vuelve al recomendado",
+        "en": "Tap a brawler to pin it  \u00b7  changing mode returns to the recommended pick",
+        "pt": "Toque um brawler para fixar  \u00b7  ao trocar de modo volta ao recomendado"},
+    "brawlers.note": {
+        "es": "parte de lo que este modo necesita, no una probabilidad de ganar  \u00b7  el coach solo rompe empates  \u00b7  el punto verde marca forma  \u00b7  sandbox: el lobby del juego no se toca",
+        "en": "share of this mode's needs, not a win chance  \u00b7  the coach only breaks close calls  \u00b7  the green bar marks form  \u00b7  sandbox only: the game lobby is not touched",
+        "pt": "parte do que este modo precisa, n\u00e3o uma chance de vit\u00f3ria  \u00b7  o coach s\u00f3 decide empates  \u00b7  a barra verde marca forma  \u00b7  sandbox: o lobby do jogo n\u00e3o \u00e9 tocado"},
+
+    # ---- settings
+    "settings.language": {"es": "IDIOMA", "en": "LANGUAGE", "pt": "IDIOMA"},
+    "settings.language_hint": {
+        "es": "Se aplica al reiniciar VANTA",
+        "en": "Applies when VANTA restarts",
+        "pt": "Aplica ao reiniciar o VANTA"},
+    "settings.restart": {"es": "Reiniciar", "en": "Restart",
+                         "pt": "Reiniciar"},
+    "settings.restart_dev": {
+        "es": "Idioma guardado. Cierra y abre VANTA para verlo.",
+        "en": "Language saved. Close and reopen VANTA to see it.",
+        "pt": "Idioma salvo. Feche e reabra o VANTA para ver."},
+}
+
+
+def tr(language: str, key: str, **fmt) -> str:
+    """One key, one language, English as the fallback and the key as the last."""
+    language = normalise(language)
+    table = STRINGS.get(key)
+    if table is None:
+        return key
+    text = table.get(language) or table.get("en") or key
+    if fmt:
+        try:
+            text = text.format(**fmt)
+        except (KeyError, IndexError, ValueError):
+            pass
+    return text
+
+
+def normalise(language: str | None) -> str:
+    code = str(language or "").lower()
+    return code if code in LANGUAGES else DEFAULT_LANGUAGE

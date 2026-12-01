@@ -3,10 +3,10 @@ import shutil
 import tempfile
 import unittest
 
-from brawl_wraith.geometry import Rect
-from brawl_wraith.logger import MatchLogger, read
-from brawl_wraith.stage import Stage, StageManager
-from brawl_wraith.world import World
+from vanta.geometry import Rect
+from vanta.logger import MatchLogger, read
+from vanta.stage import Stage, StageManager
+from vanta.world import World
 
 
 class LoggerTest(unittest.TestCase):

@@ -3,14 +3,14 @@ import os
 import tempfile
 import unittest
 
-from brawl_wraith.geometry import Rect
-from brawl_wraith.hud import (DEFAULT_LAYOUT, HudLayout, HudReader, Zone, _DIGITS,
-                              as_frame, read_ammo, read_clock, read_hp,
-                              read_overhead, read_super)
-from brawl_wraith.hudprobe import ammo_text, probe
-from brawl_wraith.loop import Bot
-from brawl_wraith.sandbox import Playstyle, load
-from brawl_wraith.vision import ENEMY, PLAYER, Detection
+from vanta.geometry import Rect
+from vanta.hud import (DEFAULT_LAYOUT, HudLayout, HudReader, Zone, _DIGITS,
+                              as_frame, read_clock, read_hp, read_overhead,
+                              read_super)
+from vanta.hudprobe import ammo_text, probe
+from vanta.loop import Bot
+from vanta.sandbox import Playstyle, load
+from vanta.vision import ENEMY, PLAYER, Detection
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 UNIVERSAL = os.path.join(HERE, "..", "playstyles", "universal.pyla")
@@ -56,6 +56,17 @@ def glyph(img, x, y, ch, scale=4, color=WHITE):
                 rect(img, x + col * scale, y + row * scale,
                      x + (col + 1) * scale, y + (row + 1) * scale, color)
     return x + 3 * scale
+
+
+class HotRunTest(unittest.TestCase):
+    def test_hot_runs_right_edge_is_exclusive(self):
+        # `x2` follows slice semantics. The old inclusive row helper passed
+        # x2 + 1; losing that byte dropped the last pixel of every HUD scan.
+        img = frame(20, 2)
+        rect(img, 0, 0, 10, 1, GOLD)
+        frame_ = as_frame(img, 20, 2)
+        self.assertEqual(frame_.hot_runs(0, 0, 9), [(0, 8)])
+        self.assertEqual(frame_.hot_runs(0, 0, 10), [(0, 9)])
 
 
 class HealthTest(unittest.TestCase):
@@ -233,7 +244,7 @@ class RetreatTest(unittest.TestCase):
 class ClockCacheTest(unittest.TestCase):
     def test_the_clock_is_scanned_every_so_often_not_every_frame(self):
         # 4.5 ms per frame for a number that changes once a second.
-        import brawl_wraith.hud as hud_mod
+        import vanta.hud as hud_mod
 
         calls = []
         original = hud_mod.read_clock
@@ -338,7 +349,7 @@ class OverheadTest(unittest.TestCase):
     def test_an_empty_magazine_is_zero_not_unknown(self):
         # Three dark slots under the bar are the game saying 0/3. Returning
         # None there made a real-device bot keep tapping with nothing to fire.
-        from brawl_wraith.sim import SimDetector, SimHud
+        from vanta.sim import SimDetector, SimHud
 
         det = SimDetector("gem_grab")
         det.ammo = 0.0
@@ -353,7 +364,7 @@ class OverheadTest(unittest.TestCase):
     def test_enemy_bars_follow_the_box_when_the_order_changes(self):
         # The detector sorts by score, so two enemies swap places between
         # frames. Caching by index handed one enemy's bar to the other.
-        from brawl_wraith.sim import SimDetector, SimHud
+        from vanta.sim import SimDetector, SimHud
 
         det = SimDetector("gem_grab")
         det.enemy_hp = [0.5, 1.0]
@@ -367,8 +378,30 @@ class OverheadTest(unittest.TestCase):
         self.assertAlmostEqual(swapped.enemy_hp[0], 1.0, delta=0.08)
         self.assertAlmostEqual(swapped.enemy_hp[1], 0.5, delta=0.08)
 
+    def test_an_absent_enemy_does_not_leave_its_health_behind(self):
+        # The cache is keyed by position. If it survives a frame with no
+        # enemies, the next one to stand there inherits a dead brawler's bar.
+        from vanta.sim import SimDetector, SimHud
+
+        det = SimDetector("gem_grab")
+        det.enemy_hp = [0.5, 1.0]
+        hud = SimHud(det)
+        buf = hud.grab()
+        boxes = [Rect(e[0] - 22, e[1] - 22, e[0] + 22, e[1] + 22) for e in det.enemies]
+        reader = HudReader()
+        first = reader.read(buf, None, hud.width, hud.height, enemies=boxes)
+        self.assertAlmostEqual(first.enemy_hp[0], 0.5, delta=0.08)
+
+        empty = reader.read(buf, None, hud.width, hud.height, enemies=[])
+        self.assertEqual(empty.enemy_hp, [])
+
+        det.enemy_hp = [1.0, 1.0]
+        buf = hud.grab()
+        again = reader.read(buf, None, hud.width, hud.height, enemies=[boxes[0]])
+        self.assertAlmostEqual(again.enemy_hp[0], 1.0, delta=0.08)
+
     def test_enemy_bars_are_read_in_order(self):
-        from brawl_wraith.sim import SimDetector, SimHud
+        from vanta.sim import SimDetector, SimHud
 
         det = SimDetector("gem_grab")
         det.enemy_hp = [0.5, 1.0]
@@ -387,7 +420,7 @@ class OverheadTest(unittest.TestCase):
             import numpy as np
         except ImportError:
             self.skipTest("numpy not installed")
-        from brawl_wraith.sim import SimDetector, SimHud
+        from vanta.sim import SimDetector, SimHud
 
         det = SimDetector("gem_grab")
         det.hp, det.ammo = 0.6, 1.0
@@ -402,7 +435,7 @@ class OverheadTest(unittest.TestCase):
         self.assertAlmostEqual(flat_read[1], numpy_read[1], delta=0.001)
 
     def test_the_simulator_hud_matches_the_reader(self):
-        from brawl_wraith.sim import SimDetector, SimHud
+        from vanta.sim import SimDetector, SimHud
 
         det = SimDetector("gem_grab")
         det.hp, det.ammo = 0.5, 2.0
@@ -414,17 +447,44 @@ class OverheadTest(unittest.TestCase):
         self.assertAlmostEqual(read.hp, 0.5, delta=0.08)
         self.assertAlmostEqual(read.ammo, 2 / 3, delta=0.05)
 
+    def test_a_static_simulator_super_and_clock_survive_repeated_grabs(self):
+        # The fake HUD skips repainting a clock and a ring that did not change;
+        # anything else clearing those zones would erode them frame by frame.
+        from vanta.sim import SimDetector, SimHud
+
+        det = SimDetector("gem_grab")
+        det.super_charge = 0.5
+        det.clock = 123.0
+        hud = SimHud(det)
+        # The player HUD clear intersects the clock near the top and the super
+        # ring near the bottom-right; both must invalidate their cached draw.
+        for position in ((640.0, 600.0), (1190.0, 560.0), (600.0, 100.0)):
+            det.player = [position[0], position[1]]
+            for _ in range(3):
+                frame = as_frame(hud.grab(), hud.width, hud.height)
+                self.assertAlmostEqual(read_super(frame, hud.layout.super), 0.5,
+                                       delta=0.09)
+                self.assertEqual(read_clock(frame, hud.layout.clock), 123.0)
+
+        det.clock = 122.0
+        frame = as_frame(hud.grab(), hud.width, hud.height)
+        self.assertEqual(read_clock(frame, hud.layout.clock), 122.0)
+
 
 class ProbeTest(unittest.TestCase):
     def test_reads_a_rendered_frame_end_to_end(self):
-        # Render a real frame, write it as a PNG, read it back through OpenCV:
-        # the same trip a screenshot from an emulator makes.
+        # Render a real frame, write it as a PNG, read it back the way a
+        # screenshot from an emulator is read: OpenCV when it is installed,
+        # Pillow when it is not.
         try:
             import cv2  # noqa: F401
         except ImportError:
-            self.skipTest("opencv not installed")
-        from brawl_wraith.recorder import _rows, write_png
-        from brawl_wraith.sim import SimDetector, SimHud
+            try:
+                import PIL  # noqa: F401
+            except ImportError:
+                self.skipTest("neither opencv nor Pillow installed")
+        from vanta.recorder import _rows, write_png
+        from vanta.sim import SimDetector, SimHud
 
         det = SimDetector("gem_grab")
         det.hp, det.ammo, det.super_charge = 0.5, 2.0, 0.5

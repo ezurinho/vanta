@@ -5,7 +5,7 @@ answers boxes works; the post-processing and the world assembly are here.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 from .geometry import Rect
 from .world import World
@@ -24,6 +24,12 @@ TROPHY = "trophy"
 AMMO = "ammo"
 PLAYER_HP = "player_health_bar"
 ENEMY_HP = "enemy_health_bar"
+# What a good player watches and an old detector never reported: the shells
+# already in the air, the ground a super covers, and the pets (turrets, bears,
+# drones) that keep shooting after their owner is gone.
+PROJECTILE = "projectile"
+SUPER_AREA = "super_area"
+PET = "pet"
 
 
 @dataclass
@@ -77,7 +83,6 @@ class OnnxDetector(Detector):
     def __init__(self, model_path: str, classes: list[str], conf: float = 0.35,
                  size: tuple[int, int] = (640, 640)):
         import onnxruntime as ort  # noqa: F401  (optional dependency)
-        import numpy as np          # noqa: F401
 
         self.path = model_path
         self.classes = classes
@@ -90,10 +95,18 @@ class OnnxDetector(Detector):
 
         h, w = frame.shape[:2]
         target_w, target_h = self.size
-        scale = min(target_w / w, target_h / h)
         resized = np.zeros((target_h, target_w, 3), dtype=np.uint8)
-        new_w, new_h = int(w * scale), int(h * scale)
-        resized[:new_h, :new_w] = frame[:new_h, :new_w]
+        if not h or not w:
+            return resized, 1.0
+        scale = min(target_w / w, target_h / h)
+        new_w = max(1, int(round(w * scale)))
+        new_h = max(1, int(round(h * scale)))
+        # Resize the whole frame, then pad it into a square. Slicing the
+        # source (the old code) kept only its top-left corner, so every
+        # detection was decoded from an image the model never saw.
+        rows = np.minimum((np.arange(new_h) / scale).astype(np.intp), h - 1)
+        cols = np.minimum((np.arange(new_w) / scale).astype(np.intp), w - 1)
+        resized[:new_h, :new_w] = frame[rows][:, cols]
         return resized, scale
 
     def detect(self, frame) -> list[Detection]:  # pragma: no cover - needs a model
@@ -157,6 +170,12 @@ def build_world(detections: list[Detection], width: int, height: int) -> World:
             world.zones.append(det.box)
         elif det.cls == TROPHY:
             world.trophy = det.box.center
+        elif det.cls == PROJECTILE:
+            world.shots.append(det.box)
+        elif det.cls == SUPER_AREA:
+            world.areas.append(det.box)
+        elif det.cls == PET:
+            world.pets.append(det.box)
     if players:
         world.player = max(players, key=lambda d: d.score).box
     world.enemies = [d.box for d in enemies]

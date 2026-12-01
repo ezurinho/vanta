@@ -31,6 +31,12 @@ class World:
     safes: list[Rect] = field(default_factory=list)
     zones: list[Rect] = field(default_factory=list)
     trophy: tuple[float, float] | None = None
+    # Shells in the air, the ground an enemy super covers, and the pets that
+    # outlive their owner. The brain dodges on the first and steps out of the
+    # second; both used to be invisible to it.
+    shots: list[Rect] = field(default_factory=list)
+    areas: list[Rect] = field(default_factory=list)
+    pets: list[Rect] = field(default_factory=list)
     # New information the paid client never exposes to a playstyle.
     player_hp: float | None = None
     ammo: float | None = None

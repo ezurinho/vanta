@@ -1,8 +1,8 @@
 import unittest
 
-from brawl_wraith.api import PlaystyleAPI
-from brawl_wraith.geometry import Rect
-from brawl_wraith.world import World
+from vanta.api import PlaystyleAPI
+from vanta.geometry import Rect
+from vanta.world import World
 
 BULL = {"safe_range": 210, "attack_range": 341, "super_range": 704}
 

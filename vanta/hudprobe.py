@@ -3,12 +3,36 @@
 A development tool: it lives outside `hud.py` so the packaged app never pulls
 OpenCV in just to read four numbers.
 
-    python -m brawl_wraith.hudprobe shot.png --box 600,577,680,623
+    python -m vanta.hudprobe shot.png --box 600,577,680,623
 """
 from __future__ import annotations
 
 from .geometry import Rect
 from .hud import DEFAULT_LAYOUT, HudReader
+
+
+def _load(path: str):
+    """The screenshot as BGR, with OpenCV when it is there and Pillow when not.
+
+    OpenCV is an optional dependency: the packaged app never needs it, so a
+    machine without it still has to be able to check a capture. Pillow is in
+    the same Python that runs the tests, and the pixels are identical for an
+    8-bit PNG: an RGB array, reversed into the BGR order the reader expects.
+    """
+    try:
+        import cv2
+    except Exception:
+        cv2 = None
+    if cv2 is not None:
+        return cv2.imread(path, cv2.IMREAD_COLOR)
+    try:
+        import numpy as np
+        from PIL import Image
+    except Exception:
+        return None
+    with Image.open(path) as handle:
+        rgb = np.asarray(handle.convert("RGB"), dtype=np.uint8)
+    return rgb[:, :, ::-1].copy()
 
 
 def probe(path: str, box=None) -> dict:
@@ -17,9 +41,7 @@ def probe(path: str, box=None) -> dict:
     `box` is the player's detection box: without it there is no health, since
     the bar sits above the sprite.
     """
-    import cv2
-
-    image = cv2.imread(path, cv2.IMREAD_COLOR)
+    image = _load(path)
     if image is None:
         raise SystemExit("cannot read image: %s" % path)
     height, width = image.shape[:2]
@@ -52,7 +74,7 @@ def main(argv=None) -> int:
     import argparse
 
     parser = argparse.ArgumentParser(
-        prog="brawl_wraith.hudprobe",
+        prog="vanta.hudprobe",
         description="Read the HUD of a screenshot, to calibrate the zones.")
     parser.add_argument("image")
     parser.add_argument("--box", default=None,

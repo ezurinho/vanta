@@ -38,6 +38,8 @@ screen ──► capture ──► detector ──► build_world ──► Play
 - `stage.py` — lobby / match / result state machine; the playstyle only runs
   in MATCH.
 - `logger.py` — JSONL match log: frame, health, ammo, ball, enemies, stage.
+- `history.py` — the History index: newest-first session rows and disk totals,
+  with a mtime+size cache so a night of logs is parsed once, not on every open.
 - `sim.py` — a synthetic match and the HUD it renders, so the app, the bench
   and the selftest exercise the real reader and brain without a device. Shots
   on both sides are bodies in flight: spawned at a brawler, they only damage
@@ -77,9 +79,22 @@ screen ──► capture ──► detector ──► build_world ──► Play
   frames for minutes, relaunches the app when it is gone, and caps itself at
   eight restarts an hour with a 150 s cooldown. The rules are pure functions and
   live in `tests/test_pyla_guard.py`.
-- `ui.py` — the tkinter app: pitch canvas, runner thread and a selftest that
-  builds the widgets in a withdrawn window, plays one session and checks the
-  canvas items.
+- `runner.py` — the session worker: builds one pipeline, steps it, writes the
+  log and emits frames plus one terminal summary. No Tk import, so it can run
+  headless. The app discards messages whose session number is old. `_summary()`
+  is the one place a terminal record is shaped, and it enforces the invariant
+  every consumer relies on: a session that failed is `open`, never `won` and
+  never `ended`, even when the detector had already decided the match.
+- `ui.py` — the tkinter app: pitch canvas, pages and a selftest that builds the
+  widgets in a withdrawn window, plays one session and checks the canvas items.
+  `_status(text, tone)` paints the pill, the rail label and the rail dot from a
+  single call, so one state cannot show two colours; the live pulse only
+  re-tints the chip's own dot (`Pill.set_dot_tone`), in the chip's own colour,
+  so a paused session never breathes green. The situation chip is tinted by
+  stage (`STAGE_TONE`), so on the dashboard green means a live match and
+  nothing else: a lobby or a decided match cannot borrow the colour.
+  `_stalled()` is the only place that decides a stall: a live thread that
+  stopped sending frames.
 - `session.py` — one builder wiring playstyle, HUD reader, stage and bot for
   both the app and the bench.
 - `loop.py` — the wiring; everything injectable, so it runs against a screen, a

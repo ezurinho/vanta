@@ -1,4 +1,4 @@
-"""Wraith: the desktop app.
+"""VANTA: the desktop app.
 
 The engine in this package plays; this file only looks at it. Every card is
 drawn from the frame the loop really produced, so the window can never show a
@@ -11,6 +11,8 @@ import glob
 import math
 import os
 import queue
+import subprocess
+import sys
 import threading
 import time
 import tkinter as tk
@@ -19,38 +21,50 @@ import webbrowser
 from . import APP_NAME, __version__, mark as markart
 from . import theme as T
 from .brawlers import BY_ID, REACH_LABEL, ROLE_COLOR, ROLE_LABEL, ROSTER
-from .logger import MatchLogger, read as read_log
+from .history import scan_history
+from .i18n import LANGUAGES, normalise as normalise_language, tr
+from .learning import Learning
 from .modes import DEFAULT_MODE, MODES, get
 from .picker import Picker
+from .recommend import playstyle_path_for
 from .resources import (asset_path, load_settings, logs_dir, playstyles_dirs,
                         resolve_playstyle, save_settings, settings_path)
+from .runner import Runner
 from .sandbox import read_meta
-from .session import build
-from .sim import BUSHES, FIELD_H, FIELD_W, MODE_SECONDS, WALLS
+from .sim import BUSHES, FIELD_H, FIELD_W, WALLS
 from .tracking import MATCH_RADIUS, pair
 
-REPO_URL = "https://github.com/ezurinho/wraith"
+REPO_URL = "https://github.com/ezurinho/vanta"
+# Keys and icons only: the words live in i18n.py, one table for every
+# language. A label here would be a second source of truth that drifts.
 NAV = (
-    ("dashboard", "Dashboard", "dashboard"),
-    ("queue", "Queue", "queue"),
-    ("brawlers", "Brawlers", "brawler"),
-    ("playstyles", "Playstyles", "playstyle"),
-    ("history", "History", "history"),
-    ("logs", "Logs", "logs"),
-    ("settings", "Settings", "settings"),
+    ("home", "play"),
+    ("dashboard", "dashboard"),
+    ("queue", "queue"),
+    ("brawlers", "brawler"),
+    ("playstyles", "playstyle"),
+    ("history", "history"),
+    ("profile", "profile"),
+    ("logs", "logs"),
+    ("settings", "settings"),
 )
-PAGE_META = {
-    "dashboard": ("Dashboard", "One screen-only brain, every mode."),
-    "queue": ("Queue", "Twenty modes as data: the same brain reads each win condition."),
-    "brawlers": ("Brawlers", "The auto pick reads the mode, then picks. No screen, no stall."),
-    "playstyles": ("Playstyles", "The file that decides, sandboxed and swappable."),
-    "history": ("History", "Every session is recorded frame by frame."),
-    "logs": ("Logs", "What the engine says while it runs."),
-    "settings": ("Settings", "Session, engine and where the data lives."),
-}
+# The menu is one column with one break in it: the first four pages are the
+# match, the last four are what the match left behind. Four is still a menu;
+# eight flat links is a directory.
+NAV_SPLIT = 5
+GUTTER = 16           # the page margin, one number, every page
+# The situation chip is coloured by stage, so green only ever means a live
+# match. Unknown and idle stay grey.
+STAGE_TONE = {"match": T.OK, "result": T.ACCENT, "lobby": T.INFO}
 
 UI = T.FONT
 MONO = T.MONO
+LOG_LINES = 2000          # visible session log; the JSONL on disk is complete
+LOG_TRIM = 64             # trim in batches, not once per appended line
+AUTO_NEXT_MS = 1600       # pause after a decided match
+RETRY_NEXT_MS = 3000      # pause after an engine failure
+MAX_SESSION_FAILURES = 3  # stop auto-next instead of spinning on a broken engine
+STALL_SECONDS = 15.0      # a frame gap this long is a stalled source, not slow play
 
 # ---------------------------------------------------------------- helpers
 def dpi_aware():
@@ -109,19 +123,6 @@ def fmt_duration(seconds: float) -> str:
     if seconds >= 60:
         return "%dm %02ds" % (seconds // 60, seconds % 60)
     return "%ds" % seconds
-
-
-def enemy_marks(world) -> list:
-    """One (x, y, health) record per enemy.
-
-    Position and health travel together so an index shift (the detector
-    reorders enemies between frames) can never hand one bar to another.
-    """
-    health = list(world.enemy_hp)
-    if len(health) < len(world.enemies):
-        health += [None] * (len(world.enemies) - len(health))
-    return [(e.center[0], e.center[1], hp)
-            for e, hp in zip(world.enemies, health)]
 
 
 # The enemy sprite: a 9 px halo with a 6 px core. The health bar must clear
@@ -207,7 +208,7 @@ class Pitch(tk.Canvas):
     """The field: what the bot sees, and where it is looking."""
 
     def __init__(self, master, width=520, height=300):
-        super().__init__(master, width=width, height=height, bg="#0C0F13",
+        super().__init__(master, width=width, height=height, bg=T.SURFACE,
                          highlightthickness=0, bd=0)
         self.w, self.h = width, height
         self.snap = None
@@ -365,150 +366,15 @@ class Pitch(tk.Canvas):
                          fill=T.DIM, font=(UI, 8))
 
 
-# ---------------------------------------------------------------- worker
-class Runner(threading.Thread):
-    def __init__(self, mode_id: str, playstyle_file: str, out: queue.Queue,
-                 stop: threading.Event, *, record: bool = True, session: int = 0,
-                 brawler: str = "bull"):
-        super().__init__(daemon=True)
-        self.mode_id = mode_id
-        self.playstyle_file = playstyle_file
-        self.out = out
-        self.stop = stop
-        self.record = record
-        self.session = session
-        self.brawler = brawler
-        self.start_time = time.perf_counter()
+# A Tk image whose __del__ runs after its root is gone calls into a dead
+# interpreter (and can abort Python with Tcl_AsyncDelete). Delete the image
+# while the root lives, then point it at this no-op so its finalizer is safe.
+class _OrphanImageTk:
+    def call(self, *args, **kwargs):
+        return ""
 
-    def _emit(self, kind, **payload):
-        """Every message carries its session: a restart must not paint old frames."""
-        payload["type"] = kind
-        payload["session"] = self.session
-        self.out.put(payload)
 
-    def run(self):
-        mode = get(self.mode_id)
-        try:
-            song, detector, bot = build(self.mode_id, self.playstyle_file,
-                                        brawler=self.brawler)
-        except Exception as exc:  # a broken playstyle must not kill the app
-            self._emit("log", level="err", text="playstyle: %s" % exc)
-            self._emit("stopped")
-            return
-
-        log = None
-        if self.record:
-            try:
-                prefix = time.strftime("match_%Y%m%d_%H%M%S")
-                log = MatchLogger(logs_dir(), self.mode_id, prefix=prefix)
-                self._emit("log", level="dim", text="recording to %s" % log.path)
-            except OSError as exc:
-                self._emit("log", level="err", text="log file: %s" % exc)
-
-        self._emit("log", level="ok",
-                   text="session started \u00b7 %s \u00b7 %s" % (mode.name, song.name))
-
-        try:
-            self._loop(bot, detector, log)
-        finally:
-            if log is not None:
-                log.close()
-
-    def _loop(self, bot, detector, log):
-        frame = 0
-        last_actions = 0
-        last_supers = 0
-        last_report = time.perf_counter()
-        match_len = MODE_SECONDS.get(self.mode_id, 150.0)
-        while not self.stop.is_set():
-            started = time.perf_counter()
-            movement = bot.step()
-            attacked = bot.stats.actions > last_actions
-            last_actions = bot.stats.actions
-            super_used = bot.stats.supers > last_supers
-            last_supers = bot.stats.supers
-            detector.advance(movement, attacked, super_used, bot.last_aim)
-            frame += 1
-            if log is not None and frame % 3 == 0:
-                log.frame(bot.api.world, movement, bot.mode)
-
-            now = time.perf_counter()
-            if now - last_report >= 1 / 30.0:
-                elapsed = now - self.start_time
-                self._emit("frame", **self._snapshot(bot, detector, movement,
-                                                     elapsed, frame, match_len))
-                last_report = now
-                if bot.stats.exceptions:
-                    self._emit("log", level="err",
-                               text="playstyle error: %s" % bot.stats.last_error)
-
-            budget = 1 / 60.0 - (time.perf_counter() - started)
-            if budget > 0:
-                time.sleep(budget)
-
-        uptime = max(1e-6, time.perf_counter() - self.start_time)
-        summary = {
-            "frames": bot.stats.frames,
-            "actions": bot.stats.actions,
-            "errors": bot.stats.exceptions,
-            "goals": detector.goals,
-            "uptime": uptime,
-            "avg_fps": bot.stats.frames / uptime,
-        }
-        self._emit("log", level="dim",
-                   text="session stopped \u00b7 %d frames \u00b7 %d actions"
-                        % (bot.stats.frames, bot.stats.actions))
-        self._emit("stopped", summary=summary)
-
-    def _snapshot(self, bot, detector, movement, elapsed, frame, match_len):
-        world = bot.api.world
-        player = world.player_pos
-        objective = bot.api.objective_point
-        distance = None
-        if player and objective:
-            distance = world.to_tiles(math.hypot(objective[0] - player[0],
-                                                 objective[1] - player[1]))
-        nearest = None
-        if player:
-            for enemy in world.enemies:
-                gap = world.to_tiles(math.hypot(enemy.center[0] - player[0],
-                                                enemy.center[1] - player[1]))
-                nearest = gap if nearest is None else min(nearest, gap)
-        threat = max(0.0, min(1.0, 1.0 - (nearest or 0.0) / 9.0)) if nearest is not None else 0.0
-        hp = world.player_hp
-        ammo = world.ammo
-        pressure = round((1.0 - (hp if hp is not None else 1.0)) * 2.0 + threat, 1)
-        return {
-            "fps": frame / max(1e-6, elapsed),
-            "brawler": bot.actions.get("brawler"),
-            "frames": bot.stats.frames,
-            "actions": bot.stats.actions,
-            "errors": bot.stats.exceptions,
-            "uptime": elapsed,
-            "stage": bot.stage.stage.value,
-            "player": player,
-            "enemies": enemy_marks(world),
-            "teammates": [m.center for m in world.teammates],
-            "aim": bot.last_aim,
-            "ball": world.ball,
-            "gems": [g.center for g in world.gems],
-            "safes": [s.center for s in world.safes],
-            "zone": world.zones[0].center if world.zones else None,
-            "objective": objective,
-            "urgency": bot.api.objective_urgency,
-            "distance": distance,
-            "threat": threat,
-            "pressure": pressure,
-            "range": world.tile_px * 8.0,
-            "move": movement,
-            "goals": detector.goals,
-            "gem_count": len(detector.gems),
-            "hp": hp,
-            "ammo": ammo,
-            "super": world.super_charge,
-            "clock": bot.api.time_left,
-            "match_len": match_len,
-        }
+_ORPHAN_IMAGE_TK = _OrphanImageTk()
 
 
 # ---------------------------------------------------------------- widgets
@@ -547,6 +413,8 @@ class SessionCard(T.Panel):
         super().__init__(master, pad=16)
         self.app = app
         self._note_shown = True
+        self._live = False
+        self._paused = False
         b = self.body
         head = tk.Frame(b, bg=T.SURFACE)
         head.pack(fill="x")
@@ -609,6 +477,10 @@ class SessionCard(T.Panel):
         self.start_btn = T.Button(self.buttons, "Start", app.start, width=116,
                                   height=30, icon_name="play", bg=T.SURFACE)
         self.start_btn.pack(side="left")
+        self.pause_btn = T.Button(self.buttons, "Pause", app.toggle_pause,
+                                  variant="ghost", width=86, height=30,
+                                  icon_name="pause", bg=T.SURFACE)
+        self.pause_btn.pack(side="left", padx=(8, 0))
         self.stop_btn = T.Button(self.buttons, "Stop", app.stop, variant="ghost",
                                  width=100, height=30, icon_name="stop",
                                  bg=T.SURFACE)
@@ -660,18 +532,104 @@ class SessionCard(T.Panel):
                       fill=T.ACCENT, outline="")
 
     def set_live(self, live: bool):
+        self._live = bool(live)
+        if not live:
+            self._paused = False
         self.state.configure(text="Running" if live else "Ready")
+        self.state.configure(fg=T.TEXT)
         self.badge.set("LIVE" if live else "IDLE",
                        tone=T.OK if live else T.MUTED,
                        fill=T.mix(T.SURFACE, T.OK, 0.10) if live else T.SURFACE2,
                        border=T.mix(T.LINE, T.OK, 0.35) if live else T.LINE)
         self.start_btn.set_enabled(not live)
         self.stop_btn.set_enabled(live)
+        self.pause_btn.set_enabled(live)
+        if live:
+            self.stop_btn.set_label("Stop", "stop")
+        if not live:
+            self.pause_btn.set_label("Pause", "pause")
+
+    def set_result(self, result: str, ended: bool = False, pending: bool = False,
+                   failed: bool = False):
+        """A finished sandbox match leaves its result on the card.
+
+        `open` with `ended` is a clock timeout with no decidable winner: the
+        match is over, but it is not a loss. Without `ended` it is an early
+        Stop and the card simply goes back to Ready. A failed engine owns the
+        card just as it owns the top status: Retrying while a retry is queued,
+        Failed when it is not.
+        """
+        if result not in ("win", "loss", "open"):
+            result = "open"
+        # One row per terminal state: (text, text colour, badge, badge tone,
+        # badge fill, badge border). The buttons and the pending-next tail are
+        # the same for all of them, so they are written once below.
+        if failed:
+            row = ("Retrying" if pending else "Failed",
+                   T.ACCENT if pending else T.BAD,
+                   "RETRY" if pending else "FAIL",
+                   T.ACCENT if pending else T.BAD,
+                   T.ACCENT_TINT if pending else T.mix(T.SURFACE, T.BAD, 0.10),
+                   (T.mix(T.LINE, T.ACCENT, 0.4) if pending
+                    else T.mix(T.LINE, T.BAD, 0.35)))
+        elif result == "open" and not ended:
+            # An early Stop returns to Ready; an engine failure with auto-next
+            # on is a Retry, and the same Stop button cancels the wait.
+            row = ("Retrying" if pending else "Ready",
+                   T.ACCENT if pending else T.TEXT,
+                   "RETRY" if pending else "IDLE",
+                   T.ACCENT if pending else T.MUTED,
+                   T.ACCENT_TINT if pending else T.SURFACE2,
+                   T.mix(T.LINE, T.ACCENT, 0.4) if pending else T.LINE)
+        elif result == "open":
+            row = ("Open", T.MUTED, "OPEN", T.MUTED, T.SURFACE2, T.LINE)
+        else:
+            color = T.OK if result == "win" else T.BAD
+            row = ("Won" if result == "win" else "Lost", color,
+                   "WIN" if result == "win" else "LOSS", color,
+                   T.mix(T.SURFACE, color, 0.10),
+                   T.mix(T.LINE, color, 0.35))
+        text, fg, badge, tone, fill, border = row
+        self.state.configure(text=text, fg=fg)
+        self.badge.set(badge, tone=tone, fill=fill, border=border)
+        self.start_btn.set_enabled(True)
+        self.stop_btn.set_enabled(False)
+        self.pause_btn.set_enabled(False)
+        self.pause_btn.set_label("Pause", "pause")
+        self.set_pending_next(pending)
+
+    def set_pending_next(self, pending: bool):
+        """During the auto-next wait, Stop means cancel the next match."""
+        if pending:
+            self.stop_btn.set_enabled(True)
+            self.stop_btn.set_label("Cancel", "stop")
+        elif not self._live:
+            self.stop_btn.set_enabled(False)
+            self.stop_btn.set_label("Stop", "stop")
+
+    def set_paused(self, paused: bool):
+        """Pause is a state, not a second stop: the world holds its clock."""
+        if not self._live:
+            return
+        self._paused = bool(paused)
+        if paused:
+            self.state.configure(text="Paused")
+            self.badge.set("PAUSED", tone=T.ACCENT,
+                           fill=T.ACCENT_TINT,
+                           border=T.mix(T.LINE, T.ACCENT, 0.4))
+            self.pause_btn.set_label("Resume", "play")
+        else:
+            self.state.configure(text="Running")
+            self.badge.set("LIVE", tone=T.OK,
+                           fill=T.mix(T.SURFACE, T.OK, 0.10),
+                           border=T.mix(T.LINE, T.OK, 0.35))
+            self.pause_btn.set_label("Pause", "pause")
 
 
 class SituationCard(T.Panel):
     def __init__(self, master, app):
-        super().__init__(master, pad=12)
+        # Same inset as SessionCard beside it, so both eyebrows start on one line.
+        super().__init__(master, pad=16)
         self.app = app
         self._footer_shown = True
         b = self.body
@@ -721,7 +679,7 @@ class SituationCard(T.Panel):
             self.footer.pack_forget()
 
     def set_idle(self):
-        self.badge.set("IDLE", tone=T.MUTED)
+        self.badge.set("IDLE", tone=T.MUTED, fill=T.SURFACE2, border=T.LINE)
         self.big.configure(text="\u2014")
         self.big_note.configure(text="waiting for a frame")
         for key, meter in self.meters.items():
@@ -730,8 +688,15 @@ class SituationCard(T.Panel):
         self.footer.configure(text="Health \u2014  \u00b7  Ammo \u2014  \u00b7  Pressure 0.0")
 
     def update_from(self, msg):
-        self.badge.set("Thinking" if msg.get("stage") == "match" else
-                       (msg.get("stage") or "idle").title(), tone=T.OK)
+        # The chip says which stage the bot is in, so its colour must mean that
+        # and not "a session is running": green is a live match, copper is a
+        # decided one, blue is the lobby, and nothing else is grey.
+        stage = msg.get("stage")
+        tone = STAGE_TONE.get(stage, T.MUTED)
+        self.badge.set("Thinking" if stage == "match" else
+                       (stage or "idle").title(), tone=tone,
+                       fill=T.mix(T.SURFACE, tone, 0.10),
+                       border=T.mix(T.LINE, tone, 0.35))
         urgency = msg.get("urgency")
         if urgency is not None:
             self.big.configure(text="%d%%" % round(urgency * 100))
@@ -777,8 +742,11 @@ class LiveCard(T.Panel):
         self.pitch.pack(fill="both", expand=True)
 
     def set_live(self, live: bool, fps=None):
+        # Same fill and border rule as the session chip, so the three chips on
+        # the dashboard read as one family.
         self.badge.set("LIVE" if live else "IDLE", tone=T.OK if live else T.MUTED,
-                       fill=T.mix(T.SURFACE, T.OK, 0.10) if live else T.SURFACE2)
+                       fill=T.mix(T.SURFACE, T.OK, 0.10) if live else T.SURFACE2,
+                       border=T.mix(T.LINE, T.OK, 0.35) if live else T.LINE)
         self.hint.configure(text="%d fps" % round(fps) if (live and fps) else
                             ("simulator" if not live else "warming up"))
 
@@ -1184,6 +1152,7 @@ class CommandPalette(tk.Frame):
             ("Auto pick off", "BRAWLER", lambda: app.set_autopick(False)),
             ("Open Playstyles", "PAGE", lambda: app.show_page("playstyles")),
             ("Open History", "PAGE", lambda: app.show_page("history")),
+            ("Open Profile", "PAGE", lambda: app.show_page("profile")),
             ("Open Logs", "PAGE", lambda: app.show_page("logs")),
             ("Open Settings", "PAGE", lambda: app.show_page("settings")),
             ("Open the logs folder", "ACTION", app.open_logs),
@@ -1269,13 +1238,103 @@ class CommandPalette(tk.Frame):
 
 
 # ---------------------------------------------------------------- pages
+class HomePage(tk.Frame):
+    """The whole app in one screen: a name, a status and one button.
+
+    The dashboard answers every question at once, which is what an operator
+    wants and what a new user cannot read. This page answers the only question
+    that matters first: what does pressing this do, and what is it doing now.
+    """
+
+    def __init__(self, master, app):
+        super().__init__(master, bg=T.BG)
+        self.app = app
+
+        wrap = tk.Frame(self, bg=T.BG)
+        wrap.place(relx=0.5, rely=0.5, anchor="center")
+
+        mark = tk.Canvas(wrap, width=64, height=64, bg=T.BG, highlightthickness=0)
+        mark.pack()
+        markart.draw(mark, 64, 0, 0, color=T.ACCENT)
+        T.label(wrap, APP_NAME, size=34, weight="bold", fg=T.TEXT).pack(pady=(6, 0))
+        T.label(wrap, self.app.t("home.tagline"), size=10,
+                fg=T.MUTED).pack(pady=(2, 16))
+
+        mode_card = T.Panel(wrap, fill=T.SURFACE, border=T.LINE_SOFT,
+                            radius=16, pad=5, bg=T.BG)
+        mode_card.pack(fill="x", pady=(0, 14))
+        row = tk.Frame(mode_card.body, bg=T.SURFACE)
+        row.pack()
+        T.Button(row, "<", lambda: self.step_mode(-1), variant="quiet",
+                 width=34, height=34, bg=T.SURFACE).pack(side="left")
+        self.mode_lbl = T.label(row, "", size=16, weight="bold", fg=T.TEXT)
+        self.mode_lbl.pack(side="left", padx=18)
+        T.Button(row, ">", lambda: self.step_mode(1), variant="quiet",
+                 width=34, height=34, bg=T.SURFACE).pack(side="left")
+        mode_card.fit()
+
+        self.status = T.Pill(wrap, self.app.t("home.ready"), tone=T.MUTED)
+        self.status.pack(pady=(0, 10))
+
+        self.button = T.Button(wrap, self.app.t("home.start"), self.app.toggle,
+                               variant="primary", width=300, height=58,
+                               icon_name="play", font_size=14, bg=T.BG)
+        self.button.pack()
+
+        self.pick_lbl = T.label(wrap, "", size=9, fg=T.MUTED)
+        self.pick_lbl.pack(pady=(14, 0))
+
+        # The button must not promise a real match. This is the one line that
+        # tells a new user the engine is a simulation before they press it.
+        T.label(wrap, self.app.t("home.sandbox"), size=7,
+                weight="bold", fg=T.ACCENT).pack(pady=(9, 0))
+        T.label(wrap, self.app.t("home.space"), size=7, fg=T.DIM).pack(pady=(4, 0))
+
+        advanced = tk.Frame(wrap, bg=T.BG, cursor="hand2")
+        advanced.pack(pady=(24, 0))
+        T.label(advanced, self.app.t("home.advanced"), size=9, fg=T.DIM).pack()
+        advanced.bind("<Button-1>", lambda e: self.app.show_page("dashboard"))
+
+        self.sync()
+
+    def step_mode(self, delta: int):
+        ids = [mode.id for mode in MODES]
+        try:
+            index = ids.index(self.app.mode_id)
+        except ValueError:
+            index = 0
+        self.app.set_mode(ids[(index + delta) % len(ids)])
+        self.sync()
+
+    def on_show(self):
+        self.sync()
+
+    def sync(self):
+        """One repaint from the app's own state, never a second copy of it."""
+        running = self.app.runner is not None
+        self.button.set_label(self.app.t("home.stop") if running
+                              else self.app.t("home.start"),
+                              "stop" if running else "play")
+        if running:
+            self.status.set(self.app.t("home.running"), tone=T.OK,
+                            fill=T.mix(T.SURFACE, T.OK, 0.10),
+                            border=T.mix(T.LINE, T.OK, 0.35))
+        else:
+            self.status.set(self.app.t("home.ready"), tone=T.MUTED)
+        self.mode_lbl.configure(text=get(self.app.mode_id).name)
+        self.pick_lbl.configure(
+            text="%s \u00b7 %s" % (self.app.pick.name,
+                                   os.path.basename(self.app.playstyle_file))
+            if getattr(self.app, "pick", None) else "")
+
+
 class DashboardPage(tk.Frame):
     def __init__(self, master, app):
         super().__init__(master, bg=T.BG)
         self.app = app
         self.grid_columnconfigure(0, weight=5, uniform="dash")
         self.grid_columnconfigure(1, weight=3, uniform="dash")
-        pad = 12
+        pad = GUTTER
         self.grid_rowconfigure(0, minsize=256, weight=1)
         self.grid_rowconfigure(1, minsize=76)
         self.grid_rowconfigure(2, weight=2, minsize=256)
@@ -1317,7 +1376,7 @@ class QueuePage(tk.Frame):
     def __init__(self, master, app):
         super().__init__(master, bg=T.BG)
         self.app = app
-        pad = 18
+        pad = GUTTER
         self.grid_columnconfigure(0, weight=1)
         self.grid_columnconfigure(1, weight=1)
         self.grid_rowconfigure(1, weight=1)
@@ -1357,7 +1416,7 @@ class PlaystylesPage(tk.Frame):
     def __init__(self, master, app):
         super().__init__(master, bg=T.BG)
         self.app = app
-        pad = 18
+        pad = GUTTER
         self.grid_columnconfigure(0, weight=1)
         self.grid_rowconfigure(1, weight=1)
 
@@ -1385,7 +1444,13 @@ class PlaystylesPage(tk.Frame):
 
     def _wrap_note(self, event):
         width = max(200, event.width - 4)
-        if int(self.note.cget("wraplength")) != width:
+        # Tk 8.6 hands back a Tcl_Obj here on some Python builds, which int()
+        # rejects even though it prints like a number.
+        try:
+            current = int(str(self.note.cget("wraplength")))
+        except (TypeError, ValueError):
+            current = -1
+        if current != width:
             self.note.configure(wraplength=width)
 
     def on_show(self):
@@ -1413,7 +1478,7 @@ class HistoryPage(tk.Frame):
     def __init__(self, master, app):
         super().__init__(master, bg=T.BG)
         self.app = app
-        pad = 18
+        pad = GUTTER
         self.grid_columnconfigure(0, weight=1)
         self.grid_rowconfigure(2, weight=1)
 
@@ -1476,7 +1541,7 @@ class LogsPage(tk.Frame):
     def __init__(self, master, app):
         super().__init__(master, bg=T.BG)
         self.app = app
-        pad = 18
+        pad = GUTTER
         self.grid_columnconfigure(0, weight=1)
         self.grid_rowconfigure(1, weight=1)
 
@@ -1518,6 +1583,7 @@ class BrawlerCard(tk.Canvas):
         self.app = app
         self.match = 0
         self.best = False
+        self.form = False
         self._hover = False
         self.bind("<Configure>", lambda e: self._draw())
         self.bind("<Enter>", self._enter)
@@ -1532,9 +1598,10 @@ class BrawlerCard(tk.Canvas):
         self._hover = False
         self._draw()
 
-    def set_match(self, match, best=False):
+    def set_match(self, match, best=False, form=False):
         self.match = int(match)
         self.best = bool(best)
+        self.form = bool(form)
         self._draw()
 
     def _draw(self):
@@ -1562,8 +1629,11 @@ class BrawlerCard(tk.Canvas):
         self.create_text(w - 11, h / 2 - 12,
                          text=("%d%%" % self.match) if self.match else "\u2014",
                          anchor="e",
-                         fill=T.ACCENT if self.best else T.MUTED,
+                         fill=T.ACCENT if self.best else (T.OK if self.form else T.MUTED),
                          font=(MONO, 7, "bold"))
+        if self.form:
+            # A bar, not a dot: a dot beside a star read as a second pin.
+            T.rounded(self, w - 16, 6, w - 12, 18, 2, fill=T.OK, outline="")
         self.create_text(48, h / 2 + 3, text=ROLE_LABEL[role],
                          anchor="w", fill=T.MUTED, font=(UI, 7))
         bar_w = 42
@@ -1574,8 +1644,12 @@ class BrawlerCard(tk.Canvas):
             T.rounded(self, x0, h / 2 + 12, x0 + bar_w * self.match / 100.0,
                       h / 2 + 16, 2, fill=color, outline="")
         if pinned:
-            self.create_oval(34, 8, 42, 16, fill=T.SURFACE, outline="")
-            T.icon(self, "star", 38, 12, size=8, color=T.ACCENT, width=1.1)
+            # One word, on one card: the grid can never look like everything
+            # is pinned when only this brawler is.
+            T.rounded(self, 8, 5, 40, 19, 7, fill=T.ACCENT_TINT,
+                      outline=T.mix(T.LINE, T.ACCENT, 0.45))
+            self.create_text(24, 12, text="PIN", fill=T.ACCENT,
+                             font=(UI, 6, "bold"))
 
 
 class BrawlersPage(tk.Frame):
@@ -1584,19 +1658,21 @@ class BrawlersPage(tk.Frame):
     def __init__(self, master, app):
         super().__init__(master, bg=T.BG)
         self.app = app
-        pad = 18
+        pad = GUTTER
         self.hero = T.Panel(self, pad=16)
         self.hero.pack(fill="x", padx=pad, pady=(pad, 6))
         b = self.hero.body
 
         head = tk.Frame(b, bg=T.SURFACE)
         head.pack(fill="x")
-        T.label(head, "AUTO PICK", size=7, weight="bold", fg=T.DIM).pack(side="left")
+        T.label(head, app.t("brawlers.auto"), size=7, weight="bold",
+                fg=T.DIM).pack(side="left")
         self.toggle = T.Toggle(head, app.autopick, app.set_autopick)
         self.toggle.pack(side="right")
         self.badge = T.Pill(head, "AUTO", tone=T.OK)
         self.badge.pack(side="right", padx=(0, 10))
-        self.unpin = T.Button(head, "Unpin", lambda: app.set_pinned(""),
+        self.unpin = T.Button(head, app.t("brawlers.unpin"),
+                              lambda: app.set_pinned(""),
                               variant="ghost", width=64, height=24,
                               font_size=7, bg=T.SURFACE)
 
@@ -1631,6 +1707,9 @@ class BrawlersPage(tk.Frame):
         self.hint = tk.Label(b, text="", bg=T.SURFACE, fg=T.DIM,
                              font=(UI, 7), anchor="w")
         self.hint.pack(fill="x", pady=(7, 0))
+        self.reco = tk.Label(b, text="", bg=T.SURFACE, fg=T.MUTED,
+                             font=(UI, 7), anchor="w")
+        self.reco.pack(fill="x", pady=(6, 0))
         self.note = tk.Label(b, text="", bg=T.SURFACE, fg=T.DIM,
                              font=(UI, 7), anchor="w")
         self.note.pack(fill="x", pady=(2, 0))
@@ -1655,7 +1734,7 @@ class BrawlersPage(tk.Frame):
 
     def _resize(self, event):
         """Keep the grid a readable width and height on a large monitor."""
-        pad = max(18, (event.width - 1200) // 2)
+        pad = max(GUTTER, (event.width - 1200) // 2)
         if pad != self._pad:
             self._pad = pad
             self.hero.pack_configure(padx=pad)
@@ -1663,12 +1742,20 @@ class BrawlersPage(tk.Frame):
         hero_h = self.hero.winfo_height()
         if hero_h <= 1:
             hero_h = self.hero.winfo_reqheight()
-        available = max(0, event.height - hero_h - 44)
-        row_h = max(56, min(92, (available - 30) // 6))
+        # 52 px, not 44: the page's bottom padding and the grid's own border
+        # are part of the same space. At 700 px this is the difference between
+        # a 57 px row (372 px requested) and a 56 px row (366 px, fits).
+        available = max(0, event.height - hero_h - 52)
+        # Each row carries 2 px above and below the card: 24 px for six rows.
+        row_h = max(56, min(92, (available - 24) // 6))
         if row_h != self._row_h:
             self._row_h = row_h
             for index in range(6):
                 self.roster.grid_rowconfigure(index, weight=0, minsize=row_h)
+            # The cards request 58 px. Without this the grid keeps the request
+            # and the last row is clipped at the 1120x700 minimum.
+            for card in self.cards:
+                card.configure(height=row_h)
 
     def refresh(self):
         pick = self.app.pick
@@ -1678,24 +1765,32 @@ class BrawlersPage(tk.Frame):
         self.role.configure(text="%s  \u00b7  %s"
                             % (ROLE_LABEL[pick.brawler.role],
                                REACH_LABEL[pick.brawler.reach]))
-        self.why.configure(text=("Why: " + pick.why) if pick.why else "")
+        why = pick.why
+        if pick.learned:
+            learned = ("in form +%d" % pick.learned if pick.learned > 0
+                       else "coach %d" % pick.learned)
+            why = (why + "  \u00b7  " if why else "") + learned
+        self.why.configure(text=self.app.t("brawlers.why", why=why) if why else "")
         self.match.configure(text="%d%%" % pick.match)
         self.fit_note.configure(
-            text="%s for %s" % ("match" if pick.confident else "closest match",
-                                mode.name))
-        alternatives = self.app.picker.alternatives(mode.id, 2, skip=pick.id)
-        self.next.configure(text="Next   " + "   ".join(
+            text=self.app.t("brawlers.match" if pick.confident else "brawlers.closest",
+                            mode=mode.name))
+        alternatives = self.app.picker.alternatives(
+            mode.id, 2, skip=pick.id, learning=self.app.learning)
+        self.next.configure(text=self.app.t("brawlers.next") + "   " + "   ".join(
             "%s %d%%" % (brawler.name, match)
             for match, _score, brawler in alternatives))
         if pick.pinned:
-            self.badge.set("PINNED", tone=T.ACCENT,
+            self.badge.set(self.app.t("brawlers.pinned"), tone=T.ACCENT,
                            fill=T.ACCENT_TINT, border=T.mix(T.LINE, T.ACCENT, 0.4))
             self.unpin.pack(side="right", padx=(0, 8), before=self.badge)
         elif pick.manual:
-            self.badge.set("MANUAL", tone=T.MUTED, fill=T.SURFACE2, border=T.LINE)
+            self.badge.set(self.app.t("brawlers.manual"), tone=T.MUTED,
+                           fill=T.SURFACE2, border=T.LINE)
             self.unpin.pack_forget()
         else:
-            self.badge.set("BEST FIT" if pick.confident else "BEST AVAILABLE",
+            self.badge.set(self.app.t("brawlers.best_fit") if pick.confident
+                           else self.app.t("brawlers.best_available"),
                            tone=T.OK if pick.confident else T.MUTED,
                            fill=T.mix(T.SURFACE, T.OK, 0.10)
                            if pick.confident else T.SURFACE2,
@@ -1703,26 +1798,26 @@ class BrawlersPage(tk.Frame):
                            if pick.confident else T.LINE)
             self.unpin.pack_forget()
         if not self.app.autopick:
-            hint = ("Auto pick is off  \u00b7  Bull plays  \u00b7  tap a brawler "
-                    "to turn it back on")
+            hint = self.app.t("brawlers.hint_auto_off")
         elif pick.pinned:
-            hint = ("Pinned for every mode  \u00b7  tap the same brawler to go "
-                    "back to auto")
+            hint = self.app.t("brawlers.hint_pinned")
         else:
-            hint = ("Tap a brawler to pin it everywhere  \u00b7  tap it again "
-                    "to let the mode choose")
+            hint = self.app.t("brawlers.hint_auto")
         self.hint.configure(text=hint)
-        self.note.configure(
-            text="share of this mode's needs, not a win chance  \u00b7  "
-                 "sandbox only: the game lobby is not touched")
+        reco = os.path.basename(playstyle_path_for(mode.id))
+        self.reco.configure(text=self.app.t("brawlers.reco", mode=mode.name,
+                                            playstyle=reco))
+        self.note.configure(text=self.app.t("brawlers.note"))
         self.toggle.set(self.app.autopick)
         self._draw_tile(color)
         for index, (match, _score, brawler) in enumerate(
-                self.app.picker.ranked(self.app.mode_id)):
+                self.app.picker.ranked(self.app.mode_id, self.app.learning)):
             card = self.by_id[brawler.id]
             card.grid(row=index // 6, column=index % 6, sticky="nsew",
-                      padx=3, pady=3)
-            card.set_match(match, best=index == 0)
+                      padx=3, pady=2)
+            card.set_match(match, best=index == 0,
+                           form=self.app.learning.bonus(self.app.mode_id,
+                                                        brawler.id) > 0.005)
 
     def _draw_tile(self, color):
         self.tile.delete("all")
@@ -1733,11 +1828,415 @@ class BrawlersPage(tk.Frame):
                               fill=color, font=(UI, 16, "bold"))
 
 
+class FormStrip(tk.Canvas):
+    """The last 25 sessions as a little heartbeat, newest first."""
+
+    SLOTS = 25
+
+    def __init__(self, master, *, bg=T.SURFACE, height=30):
+        super().__init__(master, height=height, bg=bg, highlightthickness=0, bd=0)
+        self._items: list = []
+        self._reveal = 1.0
+        self._job = None
+        self.bind("<Configure>", lambda e: self._draw())
+
+    def set_items(self, items):
+        if self._job:
+            try:
+                self.after_cancel(self._job)
+            except Exception:
+                pass
+            self._job = None
+        self._items = list(items or [])[:self.SLOTS]
+        self._reveal = 0.0
+        self._animate()
+
+    def _animate(self):
+        if not self.winfo_exists():
+            return
+        self._reveal = min(1.0, self._reveal + 0.13)
+        self._draw()
+        if self._reveal < 1.0:
+            self._job = self.after(16, self._animate)
+
+    def destroy(self):
+        if self._job:
+            try:
+                self.after_cancel(self._job)
+            except Exception:
+                pass
+        super().destroy()
+
+    def _draw(self):
+        self.delete("all")
+        w, h = self.winfo_width(), self.winfo_height()
+        if w <= 2 or h <= 2:
+            return
+        gap = 4.0
+        tile = max(3.0, (w - gap * (self.SLOTS - 1)) / self.SLOTS)
+        for index in range(self.SLOTS):
+            item = self._items[index] if index < len(self._items) else None
+            goals = int(item.get("goals", 0)) if item else None
+            result = item.get("result") if item else None
+            if item is None:
+                fill = T.mix(T.SURFACE, T.SURFACE3, 0.55)
+            elif result == "win":
+                fill = T.OK
+            elif result == "loss":
+                fill = T.BAD
+            elif result == "open":
+                fill = T.SURFACE3
+            elif goals >= 3:
+                fill = T.OK
+            elif goals >= 1:
+                fill = T.ACCENT
+            else:
+                fill = T.SURFACE3
+            reveal = T.clamp(self._reveal * 1.35 - index * 0.012)
+            y0 = 2.0 + (1.0 - reveal) * (h - 6.0)
+            x0 = index * (tile + gap)
+            T.rounded(self, x0, y0, x0 + tile, h - 2.0, 3,
+                      fill=T.mix(T.SURFACE, fill, reveal), outline="")
+
+
+class CoachRow(tk.Canvas):
+    """One brawler's learned line: sessions, goals and a growing bar."""
+
+    def __init__(self, master, *, bg=T.SURFACE, height=38):
+        super().__init__(master, height=height, bg=bg, highlightthickness=0, bd=0)
+        self._data = None
+        self._value = 0.0
+        self._target = 0.0
+        self._job = None
+        self.bind("<Configure>", lambda e: self._draw())
+
+    def set(self, rank, brawler, sessions, goals, wins, finished, rate,
+            win_rate, fraction, use_wins):
+        if self._job:
+            try:
+                self.after_cancel(self._job)
+            except Exception:
+                pass
+            self._job = None
+        self._data = (rank, brawler, sessions, goals, wins, finished, rate,
+                      win_rate, use_wins)
+        self._target = max(0.0, min(1.0, fraction))
+        self._animate()
+
+    def clear(self):
+        self._data = None
+        self._target = 0.0
+        self._value = 0.0
+        self._draw()
+
+    def _animate(self):
+        if not self.winfo_exists():
+            return
+        self._value = T.ease(self._value, self._target, 0.32)
+        self._draw()
+        if abs(self._value - self._target) > 0.01:
+            self._job = self.after(16, self._animate)
+
+    def destroy(self):
+        if self._job:
+            try:
+                self.after_cancel(self._job)
+            except Exception:
+                pass
+        super().destroy()
+
+    def _draw(self):
+        self.delete("all")
+        w, h = self.winfo_width(), self.winfo_height()
+        if w <= 2 or h <= 2:
+            return
+        if self._data is None:
+            return
+        rank, brawler, sessions, goals, wins, finished, rate, win_rate, use_wins = self._data
+        color = ROLE_COLOR.get(brawler.role, T.ACCENT)
+        self.create_text(4, h / 2 - 3, text="%02d" % rank, anchor="w",
+                         fill=T.DIM, font=(MONO, 7))
+        T.rounded(self, 26, h / 2 - 12, 50, h / 2 + 12, 7,
+                  fill=T.mix(T.SURFACE2, color, 0.20), outline="")
+        self.create_text(38, h / 2, text=brawler.initials, fill=color,
+                         font=(UI, 8, "bold"))
+        self.create_text(58, h / 2 - 7, text=fit(brawler.name, w - 150, 8, "bold"),
+                         anchor="w", fill=T.TEXT, font=(UI, 8, "bold"))
+        if finished:
+            sub = "%d sessions  \u00b7  %d-%d" % (sessions, wins, finished - wins)
+            value = "%d%%" % round(win_rate * 100)
+        elif use_wins:
+            sub = "%d sessions  \u00b7  open" % sessions
+            value = "\u2014"
+        else:
+            sub = "%d sessions  \u00b7  %d goals" % (sessions, goals)
+            value = "%.1f /s" % rate
+        self.create_text(58, h / 2 + 5, text=sub,
+                         anchor="w", fill=T.DIM, font=(UI, 7))
+        self.create_text(w - 4, h / 2 - 6, text=value, anchor="e",
+                         fill=T.ACCENT if (finished or rate) else T.MUTED,
+                         font=(MONO, 8, "bold"))
+        T.rounded(self, 58, h - 11, w - 4, h - 7, 2,
+                  fill=T.SURFACE3, outline="")
+        bar = (w - 4 - 58) * self._value
+        if bar > 2:
+            T.rounded(self, 58, h - 11, 58 + bar, h - 7, 2,
+                      fill=color, outline="")
+
+
+class ProfilePage(tk.Frame):
+    """The coach: what the bot actually learned from its sessions."""
+
+    def __init__(self, master, app):
+        super().__init__(master, bg=T.BG)
+        self.app = app
+        pad = GUTTER
+        self.grid_columnconfigure(0, weight=1)
+        self.grid_rowconfigure(3, weight=1)
+
+        head = tk.Frame(self, bg=T.BG)
+        head.grid(row=0, column=0, sticky="ew", padx=pad, pady=(pad, 6))
+        left = tk.Frame(head, bg=T.BG)
+        left.pack(side="left")
+        T.label(left, "COACH", size=7, weight="bold", fg=T.DIM).pack(anchor="w")
+        T.label(left, "Every finished session leaves a result the auto pick can use.",
+                size=9, fg=T.MUTED).pack(anchor="w", pady=(2, 0))
+        self.badge = T.Pill(head, "AUTO-LEARNING", tone=T.OK)
+        self.badge.pack(side="right", pady=(4, 0))
+
+        stats = tk.Frame(self, bg=T.BG)
+        stats.grid(row=1, column=0, sticky="ew", padx=pad)
+        for index in range(5):
+            stats.grid_columnconfigure(index, weight=1, uniform="pstat")
+        self.cards = {}
+        for index, (key, label_text) in enumerate((
+                ("sessions", "Sessions"), ("won", "Won"), ("goals", "Goals"),
+                ("win", "Win rate"), ("time", "Time played"))):
+            card = T.StatCard(stats, label_text, "0")
+            card.grid(row=0, column=index, sticky="nsew",
+                      padx=(0 if index == 0 else 8, 0))
+            self.cards[key] = card
+        stats.grid_rowconfigure(0, minsize=78, weight=0)
+
+        self.record_note = tk.Label(
+            self, text="No finished matches yet \u00b7 early stops are open, not losses",
+            bg=T.BG, fg=T.DIM, font=(UI, 7), anchor="w")
+        self.record_note.grid(row=2, column=0, sticky="ew", padx=pad, pady=(6, 0))
+
+        body = tk.Frame(self, bg=T.BG)
+        self.body = body
+        body.grid(row=3, column=0, sticky="nsew", padx=pad, pady=(8, 0))
+        body.grid_columnconfigure(0, weight=4, uniform="coach")
+        body.grid_columnconfigure(1, weight=6, uniform="coach")
+        body.grid_rowconfigure(0, weight=1)
+
+        left_col = tk.Frame(body, bg=T.BG)
+        left_col.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
+        form = T.Panel(left_col, pad=14)
+        form.pack(fill="x")
+        self._title(form.body, "RECENT FORM")
+        self.form_note = tk.Label(form.body, text="", bg=T.SURFACE, fg=T.DIM,
+                                  font=(UI, 7), anchor="w")
+        self.form_note.pack(fill="x", pady=(0, 5))
+        self.form = FormStrip(form.body, height=30)
+        self.form.pack(fill="x")
+        legend = tk.Frame(form.body, bg=T.SURFACE)
+        legend.pack(fill="x", pady=(7, 0))
+        for text, color in (("win", T.OK), ("loss", T.BAD),
+                            ("open", T.SURFACE3)):
+            dot = tk.Canvas(legend, width=8, height=8, bg=T.SURFACE,
+                            highlightthickness=0)
+            dot.pack(side="left")
+            T.rounded(dot, 1, 1, 7, 7, 2, fill=color, outline="")
+            tk.Label(legend, text=text, bg=T.SURFACE, fg=T.DIM,
+                     font=(UI, 7)).pack(side="left", padx=(4, 10))
+        tk.Label(legend, text="last 25", bg=T.SURFACE, fg=T.DIM,
+                 font=(UI, 7)).pack(side="right")
+
+        best = T.Panel(left_col, pad=14)
+        best.pack(fill="x", pady=(8, 0))
+        self._title(best.body, "BEST BRAWLER")
+        row = tk.Frame(best.body, bg=T.SURFACE)
+        row.pack(fill="x", pady=(3, 0))
+        self.best_tile = tk.Canvas(row, width=46, height=46, bg=T.SURFACE,
+                                   highlightthickness=0)
+        self.best_tile.pack(side="left")
+        names = tk.Frame(row, bg=T.SURFACE)
+        names.pack(side="left", padx=(10, 0), fill="x", expand=True)
+        self.best_name = tk.Label(names, text="\u2014", bg=T.SURFACE, fg=T.TEXT,
+                                  font=(UI, 13, "bold"), anchor="w")
+        self.best_name.pack(anchor="w")
+        self.best_role = tk.Label(names, text="waiting for two sessions",
+                                  bg=T.SURFACE, fg=T.DIM, font=(UI, 7), anchor="w")
+        self.best_role.pack(anchor="w")
+        self.best_rate = tk.Label(row, text="\u2014", bg=T.SURFACE, fg=T.ACCENT,
+                                  font=(UI, 18, "bold"), anchor="e")
+        self.best_rate.pack(side="right")
+
+        edge = T.Panel(left_col, pad=14)
+        edge.pack(fill="both", expand=True, pady=(8, 0))
+        self._title(edge.body, "THE EDGE")
+        self.edge_copy = T.label(
+            edge.body,
+            "A brawler above its mode's win rate breaks close auto-pick calls "
+            "and tunes risk. Open sessions use goals instead.",
+            size=8, fg=T.MUTED, wraplength=280)
+        self.edge_copy.pack(anchor="w", pady=(1, 6))
+        for label_text, value_text in (("Sample", "2 sessions"),
+                                       ("Ranking", "+6% cap"),
+                                       ("Risk", "\u00b18%"),
+                                       ("Pinned", "always wins")):
+            line = tk.Frame(edge.body, bg=T.SURFACE)
+            line.pack(fill="x", pady=2)
+            T.label(line, label_text, size=7, fg=T.DIM).pack(side="left")
+            T.label(line, value_text, size=8, fg=T.TEXT).pack(side="right")
+
+        coach = T.Panel(body, pad=14)
+        coach.grid(row=0, column=1, sticky="nsew", padx=(6, 0))
+        self._title(coach.body, "WHAT EACH BRAWLER HAS LEARNED")
+        self.coach_note = tk.Label(
+            coach.body,
+            text="Win rate once a match finishes; goals until then. The edge "
+                 "breaks close calls and nudges risk.",
+            bg=T.SURFACE, fg=T.DIM, font=(UI, 7), anchor="w")
+        self.coach_note.pack(fill="x", pady=(0, 6))
+        self.rows = []
+        for _ in range(6):
+            row_widget = CoachRow(coach.body, height=38)
+            row_widget.pack(fill="x", pady=(0, 4))
+            self.rows.append(row_widget)
+        self.empty = tk.Label(coach.body, text="No sessions yet. Start one; the coach "
+                                              "learns after 3 seconds.",
+                              bg=T.SURFACE, fg=T.MUTED, font=(UI, 8), anchor="w")
+        self.empty.pack(fill="x", pady=(6, 0))
+        self.coach_foot = tk.Label(coach.body, text="", bg=T.SURFACE, fg=T.DIM,
+                                   font=(UI, 7), anchor="w")
+        self.coach_foot.pack(side="bottom", fill="x", pady=(4, 0))
+        for panel in (form, best, coach):
+            panel.fit()
+
+        note = tk.Label(self, text="Sandbox only \u00b7 W/L from simulated matches \u00b7 "
+                                    "the coach never touches the game lobby",
+                        bg=T.BG, fg=T.DIM, font=(UI, 7), anchor="w")
+        note.grid(row=4, column=0, sticky="ew", padx=pad, pady=(6, pad))
+
+    @staticmethod
+    def _title(parent, text):
+        T.label(parent, text, size=7, weight="bold", fg=T.DIM).pack(
+            anchor="w", pady=(0, 3))
+
+    def on_show(self):
+        self.refresh()
+
+    def refresh(self):
+        summary = self.app.learning.summary()
+        sessions = summary["sessions"]
+        goals = summary["goals"]
+        finished = summary["finished"]
+        wins = summary["wins"]
+        losses = summary["losses"]
+        win_rate = summary["win_rate"]
+        seconds = summary["seconds"]
+        self.cards["sessions"].set("{:,}".format(sessions))
+        self.cards["won"].set("{:,}".format(wins))
+        self.cards["goals"].set("{:,}".format(goals))
+        self.cards["win"].set("%d%%" % round(win_rate * 100) if finished else "\u2014")
+        self.cards["time"].set(fmt_duration(seconds))
+        if finished:
+            streak = summary["streak"]
+            self.record_note.configure(
+                text="%d finished \u00b7 %d-%d%s"
+                     % (finished, wins, losses,
+                        " \u00b7 %d win streak" % streak if streak else ""))
+        else:
+            self.record_note.configure(
+                text="No finished matches yet \u00b7 early stops are open, not losses")
+        self.form_note.configure(
+            text="No sessions yet" if not sessions
+            else "%d session%s%s \u00b7 newest first" % (
+                sessions, "" if sessions == 1 else "s",
+                " \u00b7 %d-%d" % (wins, losses) if finished else ""))
+        self.form.set_items(summary["recent"])
+
+        best = summary["best"]
+        brawler = BY_ID.get(best["id"]) if best else None
+        if best is None or brawler is None:
+            self.best_name.configure(text="\u2014")
+            self.best_role.configure(text="waiting for two sessions")
+            self.best_rate.configure(text="\u2014", fg=T.MUTED)
+            self._draw_best_tile(None)
+        else:
+            color = ROLE_COLOR.get(brawler.role, T.ACCENT)
+            self.best_name.configure(text=brawler.name)
+            if best["finished"] >= 2:
+                self.best_role.configure(
+                    text="%s \u00b7 %d-%d over %d finished"
+                         % (ROLE_LABEL.get(brawler.role, brawler.role),
+                            best["wins"], best["losses"], best["finished"]))
+                self.best_rate.configure(text="%d%%" % round(best["win_rate"] * 100),
+                                         fg=color)
+            else:
+                self.best_role.configure(
+                    text="%s \u00b7 %d goals over %d sessions"
+                         % (ROLE_LABEL.get(brawler.role, brawler.role),
+                            best["goals"], best["sessions"]))
+                self.best_rate.configure(text="%.1f /s" % best["rate"], fg=color)
+            self._draw_best_tile(brawler)
+
+        rows = summary["brawlers"][:6]
+        use_wins = finished > 0
+        if use_wins:
+            top_metric = max((row["win_rate"] for row in rows
+                              if row["finished"]), default=0.0) or 1.0
+        else:
+            top_metric = max((row["rate"] for row in rows), default=0.0) or 1.0
+        for index, widget in enumerate(self.rows):
+            if index >= len(rows):
+                widget.clear()
+                continue
+            row = rows[index]
+            brawler = BY_ID.get(row["id"])
+            if brawler is None:
+                widget.clear()
+                continue
+            if use_wins:
+                fraction = (row["win_rate"] / top_metric
+                            if row["finished"] else 0.0)
+            else:
+                fraction = row["rate"] / top_metric
+            widget.set(index + 1, brawler, row["sessions"], row["goals"],
+                       row["wins"], row["finished"], row["rate"],
+                       row["win_rate"], fraction, use_wins)
+        if rows:
+            self.empty.pack_forget()
+            self.coach_foot.configure(
+                text="%d brawler%s with data \u00b7 top 6 by %s"
+                     % (len(summary["brawlers"]),
+                        "" if len(summary["brawlers"]) == 1 else "s",
+                        "win rate" if use_wins else "goals per session"))
+        else:
+            self.empty.pack(fill="x", pady=(6, 0))
+            self.coach_foot.configure(text="")
+
+    def _draw_best_tile(self, brawler):
+        self.best_tile.delete("all")
+        if brawler is None:
+            T.rounded(self.best_tile, 0.5, 0.5, 45.5, 45.5, 10,
+                      fill=T.SURFACE2, outline=T.LINE_SOFT)
+            return
+        color = ROLE_COLOR.get(brawler.role, T.ACCENT)
+        T.rounded(self.best_tile, 0.5, 0.5, 45.5, 45.5, 10,
+                  fill=T.mix(T.SURFACE2, color, 0.22),
+                  outline=T.mix(T.LINE, color, 0.35))
+        self.best_tile.create_text(23, 23, text=brawler.initials, fill=color,
+                                   font=(UI, 14, "bold"))
+
+
 class SettingsPage(tk.Frame):
     def __init__(self, master, app):
         super().__init__(master, bg=T.BG)
         self.app = app
-        pad = 18
+        pad = GUTTER
         self.grid_columnconfigure(0, weight=1, uniform="set")
         self.grid_columnconfigure(1, weight=1, uniform="set")
         self.grid_rowconfigure(0, weight=1)
@@ -1747,12 +2246,15 @@ class SettingsPage(tk.Frame):
         right = self.right = tk.Frame(self, bg=T.BG)
         right.grid(row=0, column=1, sticky="nsew", padx=(6, pad), pady=(pad, pad))
 
-        session = T.Panel(left, pad=18)
+        session = T.Panel(left, pad=12)
         session.pack(fill="x")
         self._title(session.body, "SESSION")
         self.record = SettingRow(session.body, "Record every session",
                                  "JSONL in the data folder")
         self.record.attach(T.Toggle(self.record, app.recording, app.set_recording))
+        self.next_row = SettingRow(session.body, "Auto next match",
+                                   "A new sandbox match starts after a result")
+        self.next_row.attach(T.Toggle(self.next_row, app.auto_next, app.set_auto_next))
         self.brawler_row = SettingRow(session.body, "Brawler", "Auto pick")
         self.brawler_row.attach(T.Button(self.brawler_row, "Change",
                                          lambda: app.show_page("brawlers"),
@@ -1769,8 +2271,8 @@ class SettingsPage(tk.Frame):
                                            variant="ghost", width=78, height=28,
                                            font_size=8, bg=T.SURFACE))
 
-        playstyle = T.Panel(left, pad=18)
-        playstyle.pack(fill="x", pady=(12, 0))
+        playstyle = T.Panel(left, pad=12)
+        playstyle.pack(fill="x", pady=(8, 0))
         self._title(playstyle.body, "PLAY FILE")
         self.play_name = tk.Label(playstyle.body, text="", bg=T.SURFACE, fg=T.TEXT,
                                   font=(UI, 11, "bold"), anchor="w")
@@ -1790,10 +2292,10 @@ class SettingsPage(tk.Frame):
                  variant="quiet", width=80, height=28, font_size=8,
                  bg=T.SURFACE).pack(side="left", padx=(6, 0))
 
-        shortcuts = T.Panel(left, pad=18)
-        shortcuts.pack(fill="x", pady=(12, 0))
+        shortcuts = T.Panel(left, pad=12)
+        shortcuts.pack(fill="x", pady=(8, 0))
         self._title(shortcuts.body, "SHORTCUTS")
-        for keys, action in (("Space", "start / stop the session"),
+        for keys, action in (("Space / P", "start-stop / pause-resume"),
                              ("Ctrl K", "commands, pages and every mode"),
                              ("Esc", "close the command palette")):
             row = tk.Frame(shortcuts.body, bg=T.SURFACE)
@@ -1802,8 +2304,26 @@ class SettingsPage(tk.Frame):
                      font=(MONO, 7), padx=7, pady=2).pack(side="left")
             T.label(row, action, size=8, fg=T.MUTED).pack(side="left", padx=(10, 0))
 
+        # Language is a strip, not a card: three buttons and the restart they
+        # need. At the 700 px minimum the right column has no room for another
+        # panel, and a page that has to scroll is not a settings page.
+        lang = tk.Frame(right, bg=T.BG)
+        lang.pack(fill="x", pady=(0, 8))
+        lang_top = tk.Frame(lang, bg=T.BG)
+        lang_top.pack(fill="x")
+        T.label(lang_top, self.app.t("settings.language"), size=7,
+                weight="bold", fg=T.DIM).pack(side="left")
+        self.lang_row = tk.Frame(lang_top, bg=T.BG)
+        self.lang_row.pack(side="left", padx=(10, 0))
+        T.Button(lang_top, self.app.t("settings.restart"), app.restart_app,
+                 variant="ghost", width=96, height=26, font_size=7,
+                 bg=T.BG).pack(side="right")
+        self.lang_note = T.label(lang, "", size=7, fg=T.DIM)
+        self.lang_note.pack(anchor="w", pady=(4, 0))
+        self._build_language_buttons()
+
         engine = T.Panel(right, pad=18)
-        engine.pack(fill="x")
+        engine.pack(fill="x", pady=(4, 0))
         self._title(engine.body, "ENGINE")
         self.engine_rows = {}
         for key, label_text in (("simulator", "Simulator"),
@@ -1849,6 +2369,29 @@ class SettingsPage(tk.Frame):
         for panel in (session, playstyle, shortcuts, engine, data, about):
             panel.fit()
 
+    def _build_language_buttons(self):
+        """A segmented control with the saved language lit, not the live one.
+
+        The window keeps its current words until it restarts; showing the
+        saved choice is what tells the next launch which one it will speak.
+        """
+        for child in self.lang_row.winfo_children():
+            child.destroy()
+        saved = normalise_language(self.app.settings.get("language")
+                                   or self.app.language)
+        for code, name in LANGUAGES.items():
+            T.Button(self.lang_row, code.upper(),
+                     lambda c=code: self.app.set_language(c),
+                     variant="primary" if code == saved else "quiet",
+                     width=44, height=26, font_size=7, bg=T.BG).pack(
+                side="left", padx=(0, 5))
+        self.lang_note.configure(
+            text="%s  \u00b7  %s" % (LANGUAGES[saved],
+                                     self.app.t("settings.language_hint")))
+
+    def refresh_language(self):
+        self._build_language_buttons()
+
     @staticmethod
     def _title(parent, text):
         T.label(parent, text, size=7, weight="bold", fg=T.DIM).pack(anchor="w",
@@ -1867,12 +2410,14 @@ class SettingsPage(tk.Frame):
         description = str(meta.get("description") or "No description in the header.")
         self.play_desc.configure(text=fit(description, 400, 8))
         self.record.control.set(self.app.recording)
+        self.next_row.control.set(self.app.auto_next)
         pick = self.app.pick
         state = ("Pinned" if pick.pinned
                  else ("Auto" if self.app.autopick else "Manual"))
         self.brawler_row.set("%s \u00b7 %s \u00b7 %d%% match"
                              % (state, pick.name, pick.match))
         self.logs_path.configure(text=logs_dir())
+        self._build_language_buttons()
         states = engine_status()
         for key, (ok, value) in states.items():
             self.engine_rows[key + "_state"].configure(
@@ -1882,7 +2427,7 @@ class SettingsPage(tk.Frame):
 # ---------------------------------------------------------------- app
 class App(tk.Tk):
     def __init__(self, mode_id: str | None = None, *, persist: bool = True,
-                 hidden: bool = False):
+                 hidden: bool = False, language: str | None = None):
         super().__init__()
         if hidden:
             # Withdraw before the first update: building the shell calls
@@ -1897,12 +2442,38 @@ class App(tk.Tk):
 
         self._persist = persist
         self.settings = load_settings()
+        # A forced language is for tests and the selftest; the app reads the
+        # saved one. It is fixed for the life of the window: changing it saves
+        # the choice and restarts, instead of rebuilding every label in place.
+        self.language = normalise_language(
+            language if language is not None else self.settings.get("language"))
         override = mode_id is not None
         chosen = mode_id or self.settings.get("mode") or DEFAULT_MODE
         self.mode_id = chosen if chosen in MODES else DEFAULT_MODE
         self.playstyle_file = resolve_playstyle(self.settings.get("playstyle", ""))
+        if override and self.mode_id in MODES:
+            # A launch override must not play the previous mode's file: the
+            # packaged shortcut opens Solo Showdown, so its file has to follow.
+            bundled = os.path.abspath(playstyles_dirs()[0])
+            if os.path.dirname(os.path.abspath(self.playstyle_file)) == bundled:
+                wanted = playstyle_path_for(self.mode_id)
+                if wanted:
+                    self.playstyle_file = wanted
         self.recording = bool(self.settings.get("record", True))
         self.picker = Picker()
+        # With persist off (tests and the selftest) the coach stays empty and
+        # writes nothing; the real app loads the saved learning file.
+        self.learning = Learning(enabled=self._persist)
+        self.auto_next = bool(self.settings.get("auto_next", True))
+        self._auto_job = None
+        self._failures = 0
+        self._watchdogged = False
+        # Set when this session was stopped on purpose or by the watchdog.
+        # A terminal message that arrives afterwards must not start another.
+        self._stop_requested = False
+        # A failed session waiting for its retry. Explicit so cancelling the
+        # wait never has to read the pill's copy to know what it is cancelling.
+        self._retry_pending = False
         self.autopick = bool(self.settings.get("autopick", True))
         self.pinned = str(self.settings.get("pinned") or "") if self.autopick else ""
         if self.pinned not in BY_ID:
@@ -1910,7 +2481,8 @@ class App(tk.Tk):
         # Do not keep a pin in the file that the running app is ignoring.
         self.settings["pinned"] = self.pinned
         self.pick = self.picker.choose(self.mode_id, pinned=self.pinned,
-                                       auto=self.autopick)
+                                       auto=self.autopick,
+                                       learning=self.learning)
 
         self.events: queue.Queue = queue.Queue()
         self.runner: Runner | None = None
@@ -1929,10 +2501,12 @@ class App(tk.Tk):
         self._pulse_at = 0.0
         self._ticks = 0
         self._stop_event = threading.Event()
+        self._pause_event = threading.Event()
+        self.paused = False
 
         self._build_shell()
         self._build_pages()
-        self.show_page("dashboard")
+        self.show_page("home")
         self._apply_mode(self.mode_id, restart=False, save=not override)
         self.palette = CommandPalette(self)
 
@@ -1946,6 +2520,7 @@ class App(tk.Tk):
 
         self.protocol("WM_DELETE_WINDOW", self._close)
         self.bind("<space>", self._space)
+        self.bind("<Key-p>", self._pause_key)
         self.bind_all("<Control-k>", lambda e: self.toggle_palette())
         self.bind("<Escape>", lambda e: self.palette_open and self.close_palette())
         self._poll_job = self.after(60, self._poll)
@@ -1963,7 +2538,7 @@ class App(tk.Tk):
         tk.Frame(self, bg=T.LINE, width=1).grid(row=0, column=0, sticky="nse")
 
         brand = tk.Frame(rail, bg=T.RAIL)
-        brand.pack(fill="x", padx=18, pady=(18, 12))
+        brand.pack(fill="x", padx=18, pady=(20, 16))
         mark = tk.Canvas(brand, width=40, height=40, bg=T.RAIL, highlightthickness=0)
         mark.pack(side="left")
         T.rounded(mark, 1, 1, 39, 39, 10, fill=T.ACCENT_TINT, outline=T.LINE)
@@ -1972,18 +2547,19 @@ class App(tk.Tk):
         names.pack(side="left", padx=(10, 0))
         tk.Label(names, text=APP_NAME, bg=T.RAIL, fg=T.TEXT,
                  font=(UI, 14, "bold"), anchor="w").pack(anchor="w")
-        tk.Label(names, text="Brawl Stars", bg=T.RAIL, fg=T.DIM,
+        tk.Label(names, text="Brawl Stars \u00b7 sandbox", bg=T.RAIL, fg=T.DIM,
                  font=(UI, 8), anchor="w").pack(anchor="w")
 
-        T.label(rail, "WORKSPACE", size=7, weight="bold", fg=T.DIM).pack(
-            anchor="w", padx=22, pady=(10, 6))
         self.nav = {}
-        for key, label_text, icon_name in NAV:
-            badge = ""
-            if key == "queue":
-                badge = str(len(MODES))
+        for index, (key, icon_name) in enumerate(NAV):
+            label_text = self.t("nav." + key)
+            if index == NAV_SPLIT:
+                tk.Frame(rail, bg=T.LINE_SOFT, height=1).pack(fill="x", padx=20,
+                                                             pady=(12, 10))
+            badge = str(len(MODES)) if key == "queue" else ""
             item = T.NavItem(rail, icon_name, label_text,
-                             lambda k=key: self.show_page(k), badge=badge)
+                             lambda k=key: self.show_page(k), badge=badge,
+                             quiet=index >= NAV_SPLIT)
             item.pack(fill="x", padx=10, pady=1)
             self.nav[key] = item
 
@@ -2025,7 +2601,7 @@ class App(tk.Tk):
         top.pack_propagate(False)
         top.grid_columnconfigure(0, weight=1)
         titles = tk.Frame(top, bg=T.BG)
-        titles.grid(row=0, column=0, sticky="w", padx=22, pady=(9, 0))
+        titles.grid(row=0, column=0, sticky="w", padx=GUTTER, pady=(9, 0))
         self.title_lbl = tk.Label(titles, text="Dashboard", bg=T.BG, fg=T.TEXT,
                                   font=(UI, 17, "bold"), anchor="w")
         self.title_lbl.pack(anchor="w")
@@ -2034,14 +2610,12 @@ class App(tk.Tk):
         self.sub_lbl.pack(anchor="w")
 
         actions = tk.Frame(top, bg=T.BG)
-        actions.grid(row=0, column=1, sticky="e", padx=18, pady=(14, 0))
+        actions.grid(row=0, column=1, sticky="e", padx=GUTTER, pady=(14, 0))
         CommandPill(actions, self.toggle_palette).pack(side="left", padx=(0, 10))
-        self.status_pill = T.Pill(actions, "Idle", tone=T.MUTED, dot=False)
-        self.status_pill.pack(side="left", padx=(0, 6))
-        self.live_dot = tk.Canvas(actions, width=14, height=14, bg=T.BG,
-                                  highlightthickness=0)
-        self.live_dot.pack(side="left", padx=(0, 12))
-        self.live_dot.create_oval(4, 4, 10, 10, fill=T.MUTED, outline="", tags="dot")
+        # The status chip owns its own dot; a second free-floating dot beside it
+        # was saying the same thing twice, one accent apart.
+        self.status_pill = T.Pill(actions, "Idle", tone=T.MUTED)
+        self.status_pill.pack(side="left", padx=(0, 12))
         T.IconButton(actions, "power", self.toggle, size=32).pack(side="left")
         tk.Frame(main, bg=T.LINE_SOFT, height=1).grid(row=0, column=0, sticky="sew")
 
@@ -2058,7 +2632,6 @@ class App(tk.Tk):
         label = tk.Label(row, text=text, bg=T.RAIL, fg=T.DIM, font=(UI, 8),
                          anchor="w")
         label.pack(side="left", padx=(8, 0))
-        holder = [cv, label]
 
         def enter(_):
             T.icon(cv, icon_name, 9, 9, size=13, color=T.MUTED, width=1.4)
@@ -2076,16 +2649,22 @@ class App(tk.Tk):
 
     def _build_pages(self):
         self.pages = {
+            "home": HomePage(self.content, self),
             "dashboard": DashboardPage(self.content, self),
             "queue": QueuePage(self.content, self),
             "brawlers": BrawlersPage(self.content, self),
             "playstyles": PlaystylesPage(self.content, self),
             "history": HistoryPage(self.content, self),
+            "profile": ProfilePage(self.content, self),
             "logs": LogsPage(self.content, self),
             "settings": SettingsPage(self.content, self),
         }
         for page in self.pages.values():
             page.grid(row=0, column=0, sticky="nsew")
+
+    def t(self, key: str, **fmt):
+        """The shell's words in the language this window was opened with."""
+        return tr(self.language, key, **fmt)
 
     def show_page(self, key: str):
         if key not in self.pages:
@@ -2093,9 +2672,8 @@ class App(tk.Tk):
         page = self.pages[key]
         page.tkraise()
         self.current_page = key
-        title, sub = PAGE_META[key]
-        self.title_lbl.configure(text=title)
-        self.sub_lbl.configure(text=sub)
+        self.title_lbl.configure(text=self.t("page.%s.title" % key))
+        self.sub_lbl.configure(text=self.t("page.%s.sub" % key))
         for name, item in self.nav.items():
             item.set_active(name == key)
         if hasattr(page, "on_show"):
@@ -2107,18 +2685,38 @@ class App(tk.Tk):
             return
         self.toggle()
 
+    def _pause_key(self, _event):
+        if isinstance(self.focus_get(), (tk.Entry, tk.Text)):
+            return
+        self.toggle_pause()
+
     def toggle(self):
         if self.runner:
             self.stop()
         else:
             self.start()
 
-    def start(self):
+    def start(self, *, _auto: bool = False):
+        if not _auto:
+            self._failures = 0
         if self.runner:
             return
+        if self._auto_job:
+            try:
+                self.after_cancel(self._auto_job)
+            except Exception:
+                pass
+            self._auto_job = None
+        if hasattr(self, "session_card"):
+            self.session_card.set_pending_next(False)
         mode = get(self.mode_id)
         self.session += 1
         self._summarized = False
+        self._watchdogged = False
+        self._stop_requested = False
+        self._retry_pending = False
+        self.paused = False
+        self._pause_event = threading.Event()
         self.goals = 0
         self.trail = []
         self.snaps = []
@@ -2131,6 +2729,7 @@ class App(tk.Tk):
         self.stat_cards[2].set("0")
         self.stat_cards[3].set("0", tone=T.TEXT)
         self.stat_cards[0].spark.clear()
+        self._sync_home()
         self.session_card.set_goals(0)
         self.session_card.set_clock("0:00", 0.0)
         self.situation_card.set_idle()
@@ -2143,34 +2742,123 @@ class App(tk.Tk):
                      self.pick.name, self.pick.match), "ok")
         stop = threading.Event()
         self._stop_event = stop
+        risk = self.learning.aggression(self.mode_id, self.pick.id)
+        volley = self.learning.cadence_prior(self.mode_id)
         self.runner = Runner(self.mode_id, self.playstyle_file, self.events, stop,
                              record=self.recording, session=self.session,
-                             brawler=self.pick.id)
+                             brawler=self.pick.id, pause=self._pause_event,
+                             aggression=risk, volley=volley)
+        if abs(risk - 1.0) > 1e-6:
+            self._log("coach risk \u00d7%.2f for %s" % (risk, self.pick.name), "dim")
+        if volley:
+            self._log("enemy tempo from earlier matches \u00b7 %.2f s" % volley, "dim")
         self.runner.start()
         self._live_ui(True)
 
+    def _cancel_next(self, message: str | None = None):
+        """Cancel the pending timer and leave no stale Retrying state behind."""
+        if self._auto_job:
+            try:
+                self.after_cancel(self._auto_job)
+            except Exception:
+                pass
+            self._auto_job = None
+        self.session_card.set_pending_next(False)
+        if self._retry_pending:
+            self._retry_pending = False
+            self._status("Idle", T.MUTED)
+            self.session_card.state.configure(text="Ready", fg=T.TEXT)
+            self.session_card.badge.set("IDLE", tone=T.MUTED,
+                                        fill=T.SURFACE2, border=T.LINE)
+        self._failures = 0
+        if message:
+            self._log(message, "dim")
+
     def stop(self):
         if not self.runner:
+            if self._auto_job:
+                self._cancel_next("auto next cancelled")
             return
+        self._stop_requested = True
         self._stop_event.set()
         runner = self.runner
         runner.join(timeout=2.0)
+        if runner.is_alive():
+            # A blocked capture cannot be killed safely from Python. Do not
+            # let a second session compete with the old thread for the source.
+            self._watchdogged = True
+            self._log("engine did not stop; close the app to release it", "err")
+            self._status("Stalled", T.BAD, fill=T.mix(T.SURFACE, T.BAD, 0.10),
+                         border=T.mix(T.LINE, T.BAD, 0.35))
+            self.session_card.state.configure(text="Stalled", fg=T.BAD)
+            self.session_card.badge.set("STALL", tone=T.BAD,
+                                        fill=T.mix(T.SURFACE, T.BAD, 0.10),
+                                        border=T.mix(T.LINE, T.BAD, 0.35))
+            self.session_card.start_btn.set_enabled(False)
+            self.session_card.stop_btn.set_enabled(False)
+            self.session_card.pause_btn.set_enabled(False)
+            return
         self.runner = None
+        self._failures = 0
+        self._watchdogged = False
+        self.paused = False
+        self._pause_event.clear()
         self._live_ui(False)
         self.live_card.set_live(False)
 
+    def toggle_pause(self):
+        """Pause the world, not the app: the clock and the taps stop."""
+        if not self.runner:
+            return
+        self.paused = not self.paused
+        if self.paused:
+            self._pause_event.set()
+            self.session_card.set_paused(True)
+            self._status("Paused", T.ACCENT, fill=T.ACCENT_TINT,
+                         border=T.mix(T.LINE, T.ACCENT, 0.4))
+            self._log("session paused \u00b7 clock holds", "dim")
+        else:
+            self._pause_event.clear()
+            if self.runner is not None:
+                self.runner.last_progress = time.monotonic()
+            self.session_card.set_paused(False)
+            self._live_ui(True)
+            self._log("session resumed", "dim")
+
+    def _status(self, text, tone, fill=None, border=None, rail=None):
+        """One owner for the top status: pill, rail label and rail dot.
+
+        Painting the three from one call means a state cannot show one colour
+        in the pill and another in the rail, which is the drift that once left
+        a failed session looking retried in one place and failed in the other.
+        """
+        self.status_pill.set(text, tone=tone,
+                             fill=T.SURFACE2 if fill is None else fill,
+                             border=T.LINE if border is None else border)
+        self.rail_state.configure(text=text, fg=tone if rail is None else rail)
+        self.rail_dot.itemconfigure("dot", fill=tone)
+
     def _live_ui(self, live: bool):
+        if not live:
+            self.paused = False
+            self._pause_event.clear()
         self.session_card.set_live(live)
-        self.status_pill.set("Running" if live else "Idle",
-                             tone=T.OK if live else T.MUTED,
-                             fill=T.mix(T.SURFACE, T.OK, 0.10) if live else T.SURFACE2,
-                             border=T.mix(T.LINE, T.OK, 0.35) if live else T.LINE)
-        self.rail_state.configure(text="Running" if live else "Idle",
-                                  fg=T.MUTED if not live else T.TEXT)
-        self.rail_dot.itemconfigure("dot", fill=T.OK if live else T.MUTED)
+        if live:
+            self._status("Running", T.OK,
+                         fill=T.mix(T.SURFACE, T.OK, 0.10),
+                         border=T.mix(T.LINE, T.OK, 0.35), rail=T.TEXT)
+        else:
+            self._status("Idle", T.MUTED)
         self.live_card.set_live(live)
         if not live:
             self.session_card.state.configure(text="Ready")
+        self._sync_home()
+
+    def _sync_home(self):
+        """The start page mirrors the app; it never decides anything itself."""
+        page = getattr(self, "pages", {}).get("home")
+        if page is not None:
+            page.sync()
 
     def _apply_mode(self, mode_id, restart=True, save=True):
         self.mode_id = mode_id
@@ -2189,9 +2877,40 @@ class App(tk.Tk):
             self.start()
 
     def set_mode(self, mode_id):
+        """Switch mode and let the mode choose both halves of the auto pick.
+
+        A pin is a choice for the mode it was made in. Carrying it into every
+        other mode is how the grid ended up looking pinned everywhere, so a
+        mode change clears it and the recommendation takes over. The play file
+        follows the mode too, unless the loaded file is a custom one.
+        """
         if mode_id not in MODES:
             return
-        self._apply_mode(mode_id)
+        changed = mode_id != self.mode_id
+        followed = False
+        if changed and self.pinned:
+            self.pinned = ""
+            self.settings["pinned"] = ""
+            self._log("pin cleared \u00b7 the mode picks now", "dim")
+        # Outside `changed`: selecting the mode already active is how a user
+        # repairs a stale file. A custom file outside the bundled folder is
+        # still theirs and is never replaced.
+        bundled = os.path.abspath(playstyles_dirs()[0])
+        current_dir = os.path.dirname(os.path.abspath(self.playstyle_file))
+        if current_dir == bundled:
+            wanted = playstyle_path_for(mode_id)
+            if wanted and os.path.abspath(wanted) != os.path.abspath(
+                    self.playstyle_file):
+                self.playstyle_file = wanted
+                self.settings["playstyle"] = os.path.basename(wanted)
+                followed = True
+        # Re-selecting the active mode is a no-op unless it repaired the file;
+        # otherwise it would stop and restart a healthy session for nothing.
+        self._apply_mode(mode_id, restart=changed or followed)
+        if changed or followed:
+            self._log("mode %s \u00b7 %s \u00b7 %s" % (
+                get(mode_id).name, self.pick.name,
+                os.path.basename(self.playstyle_file)), "ok")
         if self.current_page == "settings":
             self.pages["settings"].on_show()
 
@@ -2224,15 +2943,44 @@ class App(tk.Tk):
         self._save()
         self._log("recording %s" % ("on" if value else "off"), "dim")
 
+    def set_auto_next(self, value):
+        """Run the next sandbox match after a result, until the user stops it."""
+        self.auto_next = bool(value)
+        self.settings["auto_next"] = self.auto_next
+        self._save()
+        if not self.auto_next and self._auto_job:
+            self._cancel_next()
+        self._log("auto next %s" % ("on" if value else "off"), "dim")
+
+    def _schedule_next(self, delay_ms: int = AUTO_NEXT_MS, message: str | None = None):
+        if self._auto_job:
+            try:
+                self.after_cancel(self._auto_job)
+            except Exception:
+                pass
+        self._auto_job = self.after(delay_ms, self._auto_start)
+        if message is None:
+            message = "next match in %.1f s \u00b7 auto next" % (delay_ms / 1000.0)
+        self._log(message, "dim")
+
+    def _auto_start(self):
+        self._auto_job = None
+        if not self.auto_next or self.runner:
+            return
+        self._refresh_pick()
+        self.start(_auto=True)
+
     # ---------- auto pick ----------
     def _refresh_pick(self):
         self.pick = self.picker.choose(self.mode_id, pinned=self.pinned,
-                                       auto=self.autopick)
+                                       auto=self.autopick,
+                                       learning=self.learning)
         if hasattr(self, "session_card"):
             self.session_card.set_brawler(self.pick.name)
         page = getattr(self, "pages", {}).get("brawlers")
         if page is not None:
             page.refresh()
+        self._sync_home()
 
     def _pick_changed(self):
         """One owner for the side effects of changing the pin or the mode."""
@@ -2266,6 +3014,31 @@ class App(tk.Tk):
         self._log("auto pick %s" % ("on" if value else "off \u00b7 Bull plays"),
                   "dim")
         self._pick_changed()
+
+    def set_language(self, code):
+        """Save the next language; the window keeps its current words."""
+        code = normalise_language(code)
+        self.settings["language"] = code
+        self._save()
+        self._log("language %s \u00b7 restart to apply" % LANGUAGES[code], "dim")
+        page = getattr(self, "pages", {}).get("settings")
+        if page is not None and hasattr(page, "refresh_language"):
+            page.refresh_language()
+
+    def restart_app(self):
+        """Relaunch the frozen app so the saved language is read again."""
+        if self.runner:
+            self.stop()
+        self._save()
+        if not getattr(sys, "frozen", False):
+            self._log(self.t("settings.restart_dev"), "dim")
+            return
+        try:
+            subprocess.Popen([sys.executable])
+        except OSError as exc:
+            self._log("could not restart: %s" % exc, "err")
+            return
+        self.destroy()
 
     def _save(self):
         if self._persist:
@@ -2347,29 +3120,120 @@ class App(tk.Tk):
     def _finish(self, summary, session=None):
         if session is not None and session != self.session:
             return
+        if self._summarized:
+            # Never touch the card twice for one terminal message: the second
+            # pass would wipe a result that is already on screen.
+            return
+        if self._watchdogged:
+            # The watchdog already declared this session stalled. A late
+            # summary from a blocked source is not a result we trust.
+            return
         self.runner = None
+        self._watchdogged = False
         self._live_ui(False)
         self.session_card.state.configure(text="Ready")
         if not summary:
             self._log("session ended", "dim")
             return
-        if self._summarized:
-            return
         self._summarized = True
+        failed = bool(summary.get("failed"))
         frames = summary.get("frames", 0)
         actions = summary.get("actions", 0)
         goals = summary.get("goals", 0)
         avg = summary.get("avg_fps", 0.0)
+        # `0.0` active is a real value: a session paused before its first
+        # step must not fall back to wall time and teach the coach.
+        active = summary.get("active")
+        if active is None:
+            active = summary.get("uptime") or 0.0
+        ended = bool(summary.get("ended", summary.get("finished")))
+        result = summary.get("result")
+        if result not in ("win", "loss", "open"):
+            result = ("win" if summary.get("won")
+                      else ("loss" if summary.get("finished") else "open"))
+        if failed:
+            # A crash after the detector decided a result is not a victory.
+            # It is an open, failed session, and the coach must not learn it.
+            result = "open"
+            ended = False
+        if self._stop_requested and not ended:
+            # A manual Stop forbids a retry. An open/failed late message is
+            # stale UI noise; a decided win or loss below is still recorded.
+            return
+        finished = result in ("win", "loss")
+        won = result == "win"
         self.stat_cards[0].set("%d" % round(avg))
         self.stat_cards[0].set_label("Avg fps")
         self.stat_cards[1].set("{:,}".format(frames))
         self.stat_cards[2].set("{:,}".format(actions))
-        self._log("summary \u00b7 %d goal%s \u00b7 %s frames \u00b7 %s actions "
-                  "\u00b7 %d avg fps"
-                  % (goals, "" if goals == 1 else "s", "{:,}".format(frames),
-                     "{:,}".format(actions), round(avg)), "ok")
+        label = {"win": "match won", "loss": "match lost",
+                 "open": "match open" if ended else "session open"}[result]
+        self._log("summary \u00b7 %s \u00b7 %d goal%s \u00b7 %s frames \u00b7 "
+                  "%s actions \u00b7 %d avg fps"
+                  % (label, goals, "" if goals == 1 else "s",
+                     "{:,}".format(frames), "{:,}".format(actions),
+                     round(avg)), "ok")
+        if failed:
+            self._failures += 1
+        else:
+            self._failures = 0
+        retry = bool(failed and self._persist and self.auto_next
+                     and self._failures < MAX_SESSION_FAILURES)
+        if failed and not retry and self._persist and self.auto_next:
+            self._log("auto next stopped after %d engine failure%s"
+                      % (self._failures, "" if self._failures == 1 else "s"),
+                      "err")
+        pending = bool(retry or (not failed and ended and self._persist
+                                 and self.auto_next))
+        if self._stop_requested:
+            pending = False
+        self.session_card.set_result(result, ended=ended, pending=pending,
+                                     failed=failed)
+        if failed:
+            if pending:
+                self._status("Retry", T.ACCENT, fill=T.ACCENT_TINT,
+                             border=T.mix(T.LINE, T.ACCENT, 0.4))
+            else:
+                self._status("Failed", T.BAD,
+                             fill=T.mix(T.SURFACE, T.BAD, 0.10),
+                             border=T.mix(T.LINE, T.BAD, 0.35))
+        elif ended and result == "open":
+            self._status("Open", T.MUTED)
+        elif finished:
+            color = T.OK if won else T.BAD
+            self._status("Won" if won else "Lost", color,
+                         fill=T.mix(T.SURFACE, color, 0.10),
+                         border=T.mix(T.LINE, color, 0.35))
+        # Only a failed session is waiting to be retried; the wait is a fact
+        # of this session, not something a button reads off the pill.
+        self._retry_pending = bool(failed and pending)
         if self.current_page == "history":
             self.pages["history"].on_show()
+        if self._persist and not failed:
+            # Keep the enemy rhythm this mode showed: the next session starts
+            # knowing it instead of learning it again from zero.
+            self.learning.note_cadence(summary.get("mode") or self.mode_id,
+                                       summary.get("volley"))
+        if self._persist and not failed and self.learning.record(
+                summary.get("mode") or self.mode_id,
+                summary.get("brawler") or self.pick.id,
+                goals, active, frames, actions,
+                finished=finished, won=won):
+            self._log("coach \u00b7 learned from %d goal%s \u00b7 %s"
+                      % (goals, "" if goals == 1 else "s",
+                         summary.get("brawler") or self.pick.name), "dim")
+            self._refresh_pick()
+            if self.current_page == "profile":
+                self.pages["profile"].refresh()
+        if pending and not self.runner:
+            if failed:
+                self._schedule_next(
+                    RETRY_NEXT_MS,
+                    "engine retry %d/%d in %.1f s"
+                    % (self._failures, MAX_SESSION_FAILURES,
+                       RETRY_NEXT_MS / 1000.0))
+            else:
+                self._schedule_next()
 
     # ---------- animation ----------
     def _tick(self):
@@ -2377,6 +3241,8 @@ class App(tk.Tk):
         # One bad frame must not stop the animation for the rest of the run.
         try:
             self._ticks += 1
+            if self._stalled():
+                self._watchdog()
             if self.runner and self.snaps:
                 self._ease_view(self.snaps[-1])
                 alpha = max(0.0, 1.0 - (time.perf_counter() - self.goal_at) / 1.4)
@@ -2390,6 +3256,45 @@ class App(tk.Tk):
                     self._pulse()
         finally:
             self._tick_job = self.after(16, self._tick)
+
+    def _stalled(self) -> bool:
+        """A stall is a live thread that stopped producing frames.
+
+        A finished thread is not stalled: its summary is already queued and
+        the poll will paint the real result. Asking `is_alive()` keeps a slow
+        moment of Tk from turning a match that was already decided into a
+        fake stall that throws the result away.
+        """
+        runner = self.runner
+        if not runner or self._watchdogged or self.paused:
+            return False
+        gap = time.monotonic() - getattr(runner, "last_progress", 0.0)
+        if gap < STALL_SECONDS:
+            return False
+        return bool(getattr(runner, "is_alive", lambda: True)())
+
+    def _watchdog(self):
+        """A source that stops answering must not look like a running match.
+
+        Python cannot safely kill a thread blocked inside a capture call, so
+        this stops the retry loop, keeps the Stop button available and tells
+        the truth. A real device may need the app restarted.
+        """
+        if not self.runner or self._watchdogged:
+            return
+        self._watchdogged = True
+        self._stop_event.set()
+        self._log("watchdog \u00b7 no frame for %.0f s; session stalled"
+                  % STALL_SECONDS, "err")
+        self._status("Stalled", T.BAD, fill=T.mix(T.SURFACE, T.BAD, 0.10),
+                     border=T.mix(T.LINE, T.BAD, 0.35))
+        self.session_card.state.configure(text="Stalled", fg=T.BAD)
+        self.session_card.badge.set("STALL", tone=T.BAD,
+                                    fill=T.mix(T.SURFACE, T.BAD, 0.10),
+                                    border=T.mix(T.LINE, T.BAD, 0.35))
+        self.session_card.start_btn.set_enabled(False)
+        self.session_card.stop_btn.set_enabled(True)
+        self.session_card.pause_btn.set_enabled(False)
 
     def _ease_view(self, snap):
         keys = ("player", "enemies", "ball", "gems", "safes", "zone",
@@ -2432,8 +3337,11 @@ class App(tk.Tk):
     def _pulse(self):
         if not self.runner:
             return
+        # Breathe the chip's own dot, in its own colour: a paused session must
+        # not pulse green just because a thread exists.
         wave = 0.5 + 0.5 * math.sin(time.perf_counter() * 4.0)
-        self.live_dot.itemconfigure("dot", fill=T.mix(T.MUTED, T.OK, 0.35 + 0.65 * wave))
+        self.status_pill.set_dot_tone(T.mix(self.status_pill.tone, T.TEXT,
+                                            0.32 * wave))
 
     # ---------- logging ----------
     def _log(self, text, level="txt"):
@@ -2441,6 +3349,11 @@ class App(tk.Tk):
         widget = self.pages["logs"].text
         widget.configure(state="normal")
         widget.insert("end", "%s  %s\n" % (stamp, text), level)
+        # An overnight playstyle error can produce thousands of lines. Keep the
+        # visible panel bounded; MatchLogger still has the full session on disk.
+        lines = int(widget.index("end-1c").split(".", 1)[0])
+        if lines > LOG_LINES + LOG_TRIM:
+            widget.delete("1.0", "%d.0" % (lines - LOG_LINES + 1))
         widget.see("end")
         widget.configure(state="disabled")
 
@@ -2481,12 +3394,28 @@ class App(tk.Tk):
 
     def destroy(self):
         for job in (getattr(self, "_poll_job", None),
-                    getattr(self, "_tick_job", None)):
+                    getattr(self, "_tick_job", None),
+                    getattr(self, "_auto_job", None)):
             if job:
                 try:
                     self.after_cancel(job)
                 except Exception:
                     pass
+        self._auto_job = None
+        # Cached Font objects belong to this interpreter; let them finalize
+        # before the root goes away (Tcl_AsyncDelete at process exit).
+        T.clear_fonts()
+        # A Tk image whose __del__ runs after the root is gone calls Tcl from
+        # the GC and can abort the interpreter with Tcl_AsyncDelete. Delete it
+        # while the interpreter is alive, then detach it from Tk.
+        icon = getattr(self, "_icon", None)
+        if icon is not None:
+            try:
+                icon.tk.call("image", "delete", icon.name)
+            except Exception:
+                pass
+            icon.tk = _ORPHAN_IMAGE_TK
+            self._icon = None
         super().destroy()
 
     def _close(self):
@@ -2514,7 +3443,10 @@ def engine_status() -> dict:
     except Exception:
         runtime = False
     if models and runtime:
-        status["detector"] = (True, "%d model(s) on disk" % len(models))
+        # A file on disk is not a detector: nothing in the loop builds an
+        # OnnxDetector yet, so promising it green would be a lie the first
+        # real match would expose.
+        status["detector"] = (False, "%d model(s) on disk \u00b7 not wired" % len(models))
     else:
         status["detector"] = (True, "built-in sim")
     status["device"] = (False, "none \u00b7 sandbox only")
@@ -2548,51 +3480,6 @@ def list_playstyles() -> list:
                 "size": size,
             })
     return entries
-
-
-def scan_history(limit: int = 8):
-    """Sessions on disk, newest first, plus the totals for the header."""
-    files = sorted(glob.glob(os.path.join(logs_dir(), "*.jsonl")),
-                   key=lambda p: os.path.getmtime(p), reverse=True)
-    totals = {"sessions": len(files), "seconds": 0.0, "frames": 0, "size": 0}
-    entries = []
-    for path in files[:120]:
-        frames = 0
-        first = last = None
-        mode = None
-        try:
-            size = os.path.getsize(path)
-            for record in read_log(path):
-                frames += 1
-                stamp = record.get("t")
-                if stamp is not None:
-                    first = stamp if first is None else first
-                    last = stamp
-                if mode is None:
-                    mode = record.get("mode")
-        except (OSError, ValueError):
-            continue
-        totals["frames"] += frames
-        totals["size"] += size
-        seconds = (last - first) if (first and last) else 0.0
-        totals["seconds"] += seconds
-        if len(entries) >= limit:
-            continue
-        when = time.localtime(os.path.getmtime(path))
-        if not mode:
-            stem = os.path.basename(path)[:-6]
-            parts = stem.split("_", 3)
-            mode = parts[3] if len(parts) > 3 else stem
-        entries.append({
-            "path": path,
-            "mode": get(str(mode)).name,
-            "day": time.strftime("%b %d", when).upper(),
-            "time": time.strftime("%H:%M", when),
-            "frames": frames,
-            "seconds": seconds,
-            "size": size,
-        })
-    return entries, totals
 
 
 def run_ui(mode_id: str | None = None, background: bool = False) -> int:
@@ -2633,13 +3520,23 @@ def selftest_ui(out_path: str = "ui-selftest.txt") -> int:
     lines = []
     ok = True
     try:
-        app = App(DEFAULT_MODE, persist=False, hidden=True)
+        # The selftest checks the English shell by name, whatever the saved
+        # preference is on the machine running it.
+        app = App(DEFAULT_MODE, persist=False, hidden=True, language="en")
+        # The selftest is a smoke test of the shell, not of this machine's
+        # saved pin: a user who pinned a brawler must not fail the build.
+        app.autopick = True
+        app.pinned = ""
+        app.settings["pinned"] = ""
+        app._refresh_pick()
         app.update_idletasks()
         app.update()
         lines.append("requested: %s" % app.geometry().split("+")[0])
         lines.append("pages: %d  (%s)" % (len(app.pages), ", ".join(app.pages)))
         lines.append("nav items: %d" % len(app.nav))
-        if len(app.pages) != 7 or len(app.nav) != 7:
+        # Every nav entry must have a page and nothing else: a page the menu
+        # cannot reach is not part of the app.
+        if len(app.pages) != len(NAV) or len(app.nav) != len(NAV):
             ok = False
             lines.append("FAIL: a page or a nav item is missing")
 
@@ -2722,6 +3619,24 @@ def selftest_ui(out_path: str = "ui-selftest.txt") -> int:
         if app.situation_card.radar.state.get("player") is None:
             ok = False
             lines.append("FAIL: the radar has no player")
+
+        app.toggle_pause()
+        app.update()
+        lines.append("pause state: %s  top status: %s"
+                     % (app.session_card.state.cget("text"), app.status_pill.text))
+        if (not app.paused or not app._pause_event.is_set()
+                or app.session_card.state.cget("text") != "Paused"
+                or app.status_pill.text != "Paused"):
+            ok = False
+            lines.append("FAIL: pause did not hold the session")
+        app.toggle_pause()
+        app.update()
+        lines.append("resume state: %s  top status: %s"
+                     % (app.session_card.state.cget("text"), app.status_pill.text))
+        if (app.paused or app._pause_event.is_set()
+                or app.session_card.state.cget("text") != "Running"):
+            ok = False
+            lines.append("FAIL: resume did not restart the session")
 
         # The canvas must show one bar per enemy whose health is known, each
         # bar on its own enemy, with a track and a gap above the sprite halo.
@@ -2824,11 +3739,13 @@ def selftest_ui(out_path: str = "ui-selftest.txt") -> int:
             lines.append("FAIL: stopping did not return the app to idle")
 
         # Pages that read the disk must build with the real folders.
-        for page in ("playstyles", "history", "settings", "logs"):
+        for page in ("playstyles", "history", "profile", "settings", "logs"):
             app.show_page(page)
             app.update()
         lines.append("playstyle rows: %d" % len(app.pages["playstyles"].rows))
         lines.append("history rows: %d" % len(app.pages["history"].rows))
+        lines.append("profile sessions: %s"
+                     % app.pages["profile"].cards["sessions"].value.cget("text"))
         lines.append("engine: %s" % {k: v[1] for k, v in engine_status().items()})
         if not app.pages["playstyles"].rows:
             ok = False

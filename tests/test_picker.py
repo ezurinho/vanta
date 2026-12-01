@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import unittest
 
-from brawl_wraith import brawlers, modes, resources, session
-from brawl_wraith.picker import Picker
+from vanta import brawlers, modes, resources, session
+from vanta.picker import Picker
 
 
 class PickerTest(unittest.TestCase):
@@ -92,6 +92,48 @@ class BuildBrawlerTest(unittest.TestCase):
         self.assertEqual(brawlers.kit_for("bull"), dict(brawlers.KITS["short"]))
         self.assertGreater(brawlers.kit_for("piper")["attack_range"],
                            brawlers.kit_for("bull")["attack_range"])
+
+    def test_the_coach_can_tune_the_playstyle_risk(self):
+        path = resources.playstyle_path("universal.pyla")
+        _song, _detector, bot = session.build(
+            "bounty", path, brawler="piper", options={"aggression": 1.05})
+        self.assertAlmostEqual(bot.options["aggression"], 1.05)
+
+
+class LearningEdgeTest(unittest.TestCase):
+    class Coach:
+        def __init__(self, boost):
+            self.boost = boost
+
+        def bonus(self, mode_id, brawler_id):
+            return self.boost.get((mode_id, brawler_id), 0.0)
+
+    def test_the_edge_can_break_a_close_call_without_changing_the_match(self):
+        picker = Picker()
+        base = picker.best("bounty")
+        underdog = picker.ranked("bounty")[-1][2]
+        coach = self.Coach({("bounty", underdog.id): 1.0})
+        pick = picker.choose("bounty", learning=coach)
+        self.assertEqual(pick.id, underdog.id)
+        self.assertNotEqual(pick.id, base[2].id)
+        self.assertEqual(pick.match, picker.match_for(underdog.id, "bounty"))
+        self.assertEqual(pick.learned, 100)
+        self.assertEqual(picker.ranked("bounty", coach)[0][2].id, underdog.id)
+
+    def test_without_a_coach_the_order_is_unchanged(self):
+        picker = Picker()
+        self.assertEqual(picker.choose("bounty").id,
+                         picker.best("bounty")[2].id)
+        self.assertEqual(picker.ranked("bounty")[0][0],
+                         picker.best("bounty")[0])
+
+    def test_a_pin_stays_stronger_than_the_edge(self):
+        picker = Picker()
+        underdog = picker.ranked("bounty")[-1][2]
+        coach = self.Coach({("bounty", underdog.id): 1.0})
+        pick = picker.choose("bounty", pinned="bull", learning=coach)
+        self.assertTrue(pick.pinned)
+        self.assertEqual(pick.id, "bull")
 
 
 if __name__ == "__main__":

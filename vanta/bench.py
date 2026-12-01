@@ -22,7 +22,11 @@ from .sandbox import load
 from .session import build
 from .sim import ENEMY_RATE, ENEMY_SWAY, HEIST_SAFE_HP, SimDetector
 
+# The four modes every run reports, plus the one the user is about to play.
+# Showdown is survival: it has no objective to complete in the sandbox, so it
+# is measured on request instead of turning every default bench into a 0% row.
 BENCH_MODES = ("brawl_ball", "gem_grab", "heist", "hot_zone")
+BENCH_EXTRA = ("showdown_solo",)
 
 
 @dataclass
@@ -161,10 +165,11 @@ def _progress(result: MatchResult) -> float:
 
 def run_bench(playstyle_path: str, modes=BENCH_MODES, matches: int = 5,
               seed: int = 1, lead: bool = True, ally: bool = True) -> int:
-    unknown = [mode for mode in modes if mode not in BENCH_MODES]
+    known = BENCH_MODES + BENCH_EXTRA
+    unknown = [mode for mode in modes if mode not in known]
     if unknown:
         print("unknown mode: %s (choose from %s)" %
-              (", ".join(unknown), ", ".join(BENCH_MODES)))
+              (", ".join(unknown), ", ".join(known)))
         return 2
     print("playstyle: %s" % load(playstyle_path).name)
     print("seeds %d-%d" % (seed, seed + max(1, matches) - 1))
@@ -183,15 +188,20 @@ def run_bench(playstyle_path: str, modes=BENCH_MODES, matches: int = 5,
         done = [r for r in runs if r.won]
         if done:
             times = sorted(r.seconds for r in done)
-            time_cols = "%7.1f %7.1f %7.1f" % (
-                times[0], statistics.median(times), times[-1])
+            time_cols = ("%7.1f" % times[0],
+                         "%7.1f" % statistics.median(times),
+                         "%7.1f" % times[-1])
         else:
-            time_cols = "      -       -       -"
+            time_cols = ("      -", "      -", "      -")
         shots = sum(r.shots for r in runs)
         hits = sum(r.hits for r in runs)
-        print("%-10s %4d %5d %4.0f%% %s %6.1f %6.2f %6.2f %5.1f %5.0f%% %5.0f%%" %
+        # One argument per column: the row used to pass the three time cells
+        # as a single string, which left the format two arguments short and
+        # crashed on the first mode.
+        print("%-10s %4d %5d %4.0f%% %s %s %s %6.1f %6.2f %6.2f %5.1f %5.0f%% %5.0f%%" %
               (mode_id, len(runs), len(done), 100.0 * len(done) / len(runs),
-               time_cols, statistics.mean(r.deaths for r in runs),
+               time_cols[0], time_cols[1], time_cols[2],
+               statistics.mean(r.deaths for r in runs),
                statistics.mean(r.dealt for r in runs),
                statistics.mean(r.damage for r in runs),
                statistics.mean(r.kills for r in runs),

@@ -1,8 +1,8 @@
 import math
 import unittest
 
-from brawl_wraith.sim import STANDOFF, SimDetector
-from brawl_wraith.vision import BALL, ENEMY, GEM, SAFE, TEAMMATE, ZONE, build_world
+from vanta.sim import STANDOFF, SimDetector
+from vanta.vision import BALL, ENEMY, GEM, SAFE, TEAMMATE, ZONE, build_world
 
 
 def classes(dets):
@@ -174,6 +174,47 @@ class SimTest(unittest.TestCase):
             sim.advance((-75.0, -75.0))
         self.assertGreaterEqual(sim.player[0], 36)
         self.assertGreaterEqual(sim.player[1], 96)
+
+
+class OutcomeTest(unittest.TestCase):
+    def test_two_goals_finish_a_win(self):
+        sim = SimDetector("brawl_ball")
+        sim.goals = 2
+        sim.advance((0.0, 0.0))
+        self.assertTrue(sim.finished)
+        self.assertTrue(sim.won)
+        self.assertEqual(sim.result, "win")
+
+    def test_a_scoreless_clock_timeout_is_open_not_a_loss(self):
+        sim = SimDetector("brawl_ball")
+        sim.duration = 0.0
+        sim.advance((0.0, 0.0))
+        self.assertTrue(sim.finished)
+        self.assertFalse(sim.won)
+        self.assertEqual(sim.result, "open")
+
+    def test_a_one_goal_clock_timeout_is_a_win(self):
+        sim = SimDetector("brawl_ball")
+        sim.goals = 1
+        sim.duration = 0.0
+        sim.advance((0.0, 0.0))
+        self.assertEqual(sim.result, "win")
+
+    def test_a_bounty_timeout_uses_kills_and_deaths(self):
+        lead = SimDetector("bounty")
+        lead.kills, lead.deaths, lead.duration = 2, 0, 0.0
+        lead.advance((0.0, 0.0))
+        self.assertEqual(lead.result, "win")
+
+        behind = SimDetector("bounty")
+        behind.kills, behind.deaths, behind.duration = 0, 2, 0.0
+        behind.advance((0.0, 0.0))
+        self.assertEqual(behind.result, "loss")
+
+        tied = SimDetector("bounty")
+        tied.kills, tied.deaths, tied.duration = 1, 1, 0.0
+        tied.advance((0.0, 0.0))
+        self.assertEqual(tied.result, "open")
 
 
 if __name__ == "__main__":

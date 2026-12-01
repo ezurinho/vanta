@@ -1,4 +1,4 @@
-"""Build dist/Wraith.exe.
+"""Build dist/VANTA.exe.
 
 One file, no console, playstyles bundled, with a Windows version resource so
 the exe's properties say what it is. Run from anywhere:
@@ -14,9 +14,9 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from brawl_wraith import __version__  # noqa: E402
+from vanta import __version__  # noqa: E402
 
-NAME = "Wraith"
+NAME = "VANTA"
 
 VERSION_INFO = """VSVersionInfo(
   ffi=FixedFileInfo(
@@ -29,12 +29,12 @@ VERSION_INFO = """VSVersionInfo(
     StringFileInfo([
       StringTable('040904B0', [
         StringStruct('CompanyName', 'ezur'),
-        StringStruct('FileDescription', 'Wraith - screen-only Brawl Stars bot'),
+        StringStruct('FileDescription', 'VANTA - screen-only Brawl Stars bot'),
         StringStruct('FileVersion', '{version}'),
-        StringStruct('InternalName', 'Wraith'),
+        StringStruct('InternalName', 'VANTA'),
         StringStruct('LegalCopyright', 'MIT'),
-        StringStruct('OriginalFilename', 'Wraith.exe'),
-        StringStruct('ProductName', 'Wraith'),
+        StringStruct('OriginalFilename', 'VANTA.exe'),
+        StringStruct('ProductName', 'VANTA'),
         StringStruct('ProductVersion', '{version}')
       ])
     ]),

@@ -1,0 +1,101 @@
+"""The History index: one small, testable scan of the session JSONL files.
+
+The UI only renders these rows. Keeping the parse and its cache here means the
+cache has an owner and can be cleared without rebuilding the Tk app.
+"""
+from __future__ import annotations
+
+import glob
+import os
+import time
+
+from .logger import read as read_log
+from .modes import get
+from .resources import logs_dir
+
+# Parsing a JSONL only once per file keeps History responsive after an
+# overnight run. The key is (mtime_ns, size), so a rewritten file is re-read.
+_CACHE: dict = {}
+
+
+def clear_cache() -> None:
+    """Drop the parse cache (tests and a data-folder switch)."""
+    _CACHE.clear()
+
+
+def _log_files() -> list:
+    """Newest first, tolerating a file deleted while the page is opening."""
+    found = []
+    for path in glob.glob(os.path.join(logs_dir(), "*.jsonl")):
+        try:
+            found.append((os.path.getmtime(path), path))
+        except OSError:
+            continue
+    found.sort(reverse=True)
+    return [path for _mtime, path in found]
+
+
+def _scan_log(path: str) -> dict:
+    """Read one JSONL once; cache it until the file is rewritten."""
+    stat = os.stat(path)
+    key = (stat.st_mtime_ns, stat.st_size)
+    cached = _CACHE.get(path)
+    if cached and cached[0] == key:
+        return cached[1]
+    frames = 0
+    first = last = None
+    mode = None
+    for record in read_log(path):
+        if not isinstance(record, dict):
+            continue
+        frames += 1
+        stamp = record.get("t")
+        if isinstance(stamp, (int, float)) and not isinstance(stamp, bool):
+            first = stamp if first is None else first
+            last = stamp
+        if mode is None and isinstance(record.get("mode"), str):
+            mode = record["mode"]
+    data = {
+        "size": stat.st_size,
+        "frames": frames,
+        "seconds": (last - first) if (first is not None and last is not None) else 0.0,
+        "mode": mode,
+        "mtime": stat.st_mtime,
+    }
+    _CACHE[path] = (key, data)
+    return data
+
+
+def scan_history(limit: int = 8) -> tuple:
+    """Sessions on disk, newest first, plus the totals for the header."""
+    files = _log_files()
+    totals = {"sessions": len(files), "seconds": 0.0, "frames": 0, "size": 0}
+    entries = []
+    # The cache makes the first scan after a restart the only expensive one;
+    # scanning every file keeps the header totals consistent with SESSIONS.
+    for path in files:
+        try:
+            data = _scan_log(path)
+        except (OSError, ValueError):
+            continue
+        totals["frames"] += data["frames"]
+        totals["size"] += data["size"]
+        totals["seconds"] += data["seconds"]
+        if len(entries) >= limit:
+            continue
+        when = time.localtime(data["mtime"])
+        mode = data["mode"]
+        if not mode:
+            stem = os.path.basename(path)[:-6]
+            parts = stem.split("_", 3)
+            mode = parts[3] if len(parts) > 3 else stem
+        entries.append({
+            "path": path,
+            "mode": get(str(mode)).name,
+            "day": time.strftime("%b %d", when).upper(),
+            "time": time.strftime("%H:%M", when),
+            "frames": data["frames"],
+            "seconds": data["seconds"],
+            "size": data["size"],
+        })
+    return entries, totals

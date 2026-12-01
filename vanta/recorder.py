@@ -5,8 +5,8 @@ watched now is data later. This grabs frames at a chosen rate, drops the ones
 that look like the previous saved frame, and writes a manifest plus an empty
 labels file using the class names the detector expects.
 
-    python -m brawl_wraith.recorder --out dataset/run01 --window "BlueStacks"
-    python -m brawl_wraith.recorder --out dataset/run02 --video match.mp4 --fps 2
+    python -m vanta.recorder --out dataset/run01 --window "BlueStacks"
+    python -m vanta.recorder --out dataset/run02 --video match.mp4 --fps 2
 
 No emulator? The simulator window works the same way. Nothing here touches
 ADB or the game: it only reads pixels.
@@ -275,7 +275,7 @@ class Recorder:
 # ---------- cli ----------
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(
-        prog="brawl_wraith.recorder",
+        prog="vanta.recorder",
         description="Save frames from the emulator or a screen recording, ready to label.")
     parser.add_argument("--out", required=True, help="dataset folder to create")
     parser.add_argument("--fps", type=float, default=2.0, help="frames per second to keep")

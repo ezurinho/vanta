@@ -5,7 +5,7 @@ import tempfile
 import unittest
 import zlib
 
-from brawl_wraith.recorder import (LABELS, Recorder, _difference, _rows, _thumbnail,
+from vanta.recorder import (LABELS, Recorder, _difference, _rows, _thumbnail,
                                    write_png)
 
 
@@ -38,7 +38,6 @@ def read_png(path):
             data += chunk
         pos += 12 + length
     raw = zlib.decompress(data)
-    stride = width * 3 + 1
     first = raw[1:1 + width * 3]        # filter byte 0, then RGB
     return width, height, [tuple(first[i:i + 3]) for i in range(0, len(first), 3)]
 

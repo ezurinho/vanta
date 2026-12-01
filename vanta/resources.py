@@ -3,19 +3,25 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import sys
 
 from .modes import DEFAULT_MODE
 
-APP_DIR = "Wraith"
-LEGACY_APP_DIR = "BrawlWraith"
+APP_DIR = "Vanta"
+# Every name this folder has had. A rename keeps the settings, the learning
+# file and the recorded sessions: dropping them would look like a fresh
+# install to someone who has played for months.
+LEGACY_APP_DIRS = ("Wraith", "BrawlWraith")
 
 SETTINGS_DEFAULTS = {
     "mode": DEFAULT_MODE,
     "playstyle": "universal.pyla",
     "record": True,
+    "auto_next": True,
     "autopick": True,
     "pinned": "",
+    "language": "es",
 }
 
 
@@ -36,28 +42,32 @@ def playstyle_path(name: str = "universal.pyla") -> str:
 def app_data_dir() -> str:
     base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
     path = os.path.join(base, APP_DIR)
+    _migrate_legacy(path)
     os.makedirs(path, exist_ok=True)
     return path
 
 
-def _migrate_legacy_logs(target: str) -> None:
-    """A rename, once: sessions recorded before the app was called Wraith."""
+def _migrate_legacy(target: str) -> None:
+    """Copy a previous install's folder across on first run. Copy, not move:
+    if anything goes wrong the old data is still there."""
     if os.path.isdir(target):
         return
     base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
-    old = os.path.join(base, LEGACY_APP_DIR, "logs")
-    if os.path.isdir(old):
+    for name in LEGACY_APP_DIRS:
+        old = os.path.join(base, name)
+        if not os.path.isdir(old):
+            continue
         try:
-            os.replace(old, target)
+            shutil.copytree(old, target, dirs_exist_ok=True)
         except OSError:
-            pass
+            continue
+        return
 
 
 def logs_dir() -> str:
     """Where match recordings go. Not the cwd: that depends on where the exe
     was launched from and is often not writable."""
     path = os.path.join(app_data_dir(), "logs")
-    _migrate_legacy_logs(path)
     os.makedirs(path, exist_ok=True)
     return path
 
@@ -81,10 +91,14 @@ def load_settings() -> dict:
         data["playstyle"] = stored["playstyle"]
     if isinstance(stored.get("record"), bool):
         data["record"] = stored["record"]
+    if isinstance(stored.get("auto_next"), bool):
+        data["auto_next"] = stored["auto_next"]
     if isinstance(stored.get("autopick"), bool):
         data["autopick"] = stored["autopick"]
     if isinstance(stored.get("pinned"), str):
         data["pinned"] = stored["pinned"]
+    if isinstance(stored.get("language"), str) and stored["language"]:
+        data["language"] = stored["language"]
     return data
 
 

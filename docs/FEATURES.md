@@ -1,9 +1,9 @@
 # Feature audit
 
-What the paid client ships, what Wraith has today, and what the difference is
+What the paid client ships, what VANTA has today, and what the difference is
 worth. "Today" means this commit, not the roadmap.
 
-| Capability | Paid client | Wraith today | Notes |
+| Capability | Paid client | VANTA today | Notes |
 |---|---|---|---|
 | **Game modes** | Brawl Ball + Showdown only (its `playstyles/` folder: `shinys_ball_mode`, three `showdown_*`, a follower, two universals) | **20 modes as data**: Gem Grab, Brawl Ball, Heist, Bounty, Knockout, Hot Zone, Wipeout, Showdown (solo/duo/trio), Duels, Basket, Volley, Hold the Trophy, Spirit Wars, Robo Rumble, Boss Fight, Big Game, Takedown, 5v5 variant | Same brain, per-mode weights |
 | Mode layer | none | `mode`, `mode_objective`, `mode_weights`, `objective_point`, `objective_urgency` | A playstyle can read what mode it is in |
@@ -26,7 +26,7 @@ worth. "Today" means this commit, not the roadmap.
 | **Health in the API** | **no** | **yes** (`player_hp`) | The paid client detects bars but never passes them |
 | **Ammo in the API** | **no** | **yes** (`ammo`) | Same |
 | **Ball velocity** | inferred from frames only | exposed | Interception gets a better input |
-| **Offline test suite** | none public | 213 tests, runs a real playstyle | The point of this repo |
+| **Offline test suite** | none public | 322 tests (2 skipped), runs a real playstyle | The point of this repo |
 | **Simulation harness** | no | yes (`--selftest`, `--bench-aim`) | Develop without the game; shots have real flight time, so the lead can be scored |
 
 ## The audit finding

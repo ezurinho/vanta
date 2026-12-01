@@ -1,7 +1,7 @@
 import unittest
 
-from brawl_wraith.geometry import Rect
-from brawl_wraith.vision import Detection, build_world, iou, nms
+from vanta.geometry import Rect
+from vanta.vision import Detection, build_world, iou, nms
 
 
 class NmsTest(unittest.TestCase):
@@ -24,6 +24,31 @@ class NmsTest(unittest.TestCase):
         a = Rect(0, 0, 10, 10)
         self.assertAlmostEqual(iou(a, a), 1.0)
         self.assertEqual(iou(a, Rect(20, 20, 30, 30)), 0.0)
+
+
+class PreprocessTest(unittest.TestCase):
+    def test_the_whole_frame_is_resized_before_padding(self):
+        # Slicing the source kept only its top-left corner, and the model
+        # decoded boxes from an image it had never been shown.
+        try:
+            import numpy as np
+        except ImportError:
+            self.skipTest("numpy not installed")
+        from vanta.vision import OnnxDetector
+
+        detector = OnnxDetector.__new__(OnnxDetector)
+        detector.size = (64, 64)
+        frame = np.zeros((100, 200, 3), dtype=np.uint8)
+        frame[:, :100, 0] = 255        # left half
+        frame[:, 100:, 0] = 0          # right half
+        image, scale = detector.preprocess(frame)
+        self.assertEqual(image.shape, (64, 64, 3))
+        self.assertAlmostEqual(scale, 0.32)
+        self.assertEqual(int(image[16, 8, 0]), 255)
+        self.assertEqual(int(image[16, 55, 0]), 0,
+                         "the right half must survive the resize")
+        self.assertEqual(int(image[60, 30, 0]), 0,
+                         "the letterbox padding stays empty")
 
 
 class WorldBuildTest(unittest.TestCase):

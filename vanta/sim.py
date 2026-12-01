@@ -12,7 +12,8 @@ from .api import ENEMY_SPEED, PROJECTILE_SPEED
 from .geometry import Rect, line_of_sight
 from .hud import DEFAULT_LAYOUT, _DIGITS
 from .modes import get
-from .vision import BALL, BUSH, ENEMY, GEM, PLAYER, SAFE, TEAMMATE, WALL, ZONE, Detection
+from .vision import (BALL, BUSH, ENEMY, GEM, PLAYER, PROJECTILE, SAFE, TEAMMATE,
+                     WALL, ZONE, Detection)
 
 FIELD_W, FIELD_H = 1280, 720
 WALLS = [
@@ -132,6 +133,7 @@ class SimDetector:
         # Outcome, so a match can end and a bench can score it.
         self.won = False
         self.finished = False
+        self.result = None          # win | loss | open, once finished
         self.deaths = 0
         self.kills = 0
         self.damage_taken = 0.0
@@ -216,10 +218,36 @@ class SimDetector:
             self.goal_time = max(0.0, self.goal_time - self.dt)
 
         if self.goals >= 2 and not self.finished:
+            self.result = "win"
             self.won = self.finished = True
         if self.clock <= 0.0 and not self.finished:
             self.finished = True
-            self.won = False
+            self.result = self._timeout_result()
+            self.won = self.result == "win"
+
+    def _timeout_result(self) -> str:
+        """What the sandbox can honestly call when the clock runs out.
+
+        The bench does not simulate an enemy score, so a timeout is open unless
+        the player is actually ahead: goals (the enemy has none), kills over
+        deaths in star modes, or every enemy down in survival modes. A 1-0
+        timeout is a win, not the loss the old code wrote; a scoreless timeout
+        is open, never a fake loss.
+        """
+        if self.kind in ("ball", "score"):
+            return "win" if self.goals > 0 else "open"
+        if self.kind == "stars":
+            if self.kills > self.deaths:
+                return "win"
+            if self.kills < self.deaths:
+                return "loss"
+            return "open"
+        if self.kind == "survive":
+            if self.hp <= 0.0:
+                return "loss"
+            if self.enemy_dead and all(dead > 0.0 for dead in self.enemy_dead):
+                return "win"
+        return "open"
 
     def _super_hit(self) -> None:
         """A charged super lands on the nearest body in reach.
@@ -510,6 +538,7 @@ class SimDetector:
                 self.safe_shield = 3.0
                 break
         if self.safe_hp <= 0.0:
+            self.result = "win"
             self.won = self.finished = True
 
     def _gem_outcome(self) -> None:
@@ -520,12 +549,14 @@ class SimDetector:
             self.gem_countdown = GEM_HOLD
         self.gem_countdown -= self.dt
         if self.gem_countdown <= 0.0:
+            self.result = "win"
             self.won = self.finished = True
 
     def _zone_outcome(self) -> None:
         if ZONE_RECT.contains(self.player):
             self.zone_pct = min(1.0, self.zone_pct + self.dt / ZONE_SECONDS)
             if self.zone_pct >= 1.0:
+                self.result = "win"
                 self.won = self.finished = True
 
     def _gem_step(self) -> None:
@@ -563,6 +594,11 @@ class SimDetector:
             dets.append(Detection(SAFE, Rect(560, 570, 720, 624), 0.95))
         elif self.kind == "zone":
             dets.append(Detection(ZONE, ZONE_RECT, 0.95))
+        # Enemy shells are on screen in the real game and were not in here:
+        # a brain that cannot see a shot can only run away from the body that
+        # fired it, which is why the sandbox never punished a bad line.
+        for shot in self.enemy_shots:
+            dets.append(Detection(PROJECTILE, _box(shot[:2], 18), 0.85))
         return dets
 
 
@@ -588,6 +624,15 @@ class SimHud:
         self.width = width
         self.height = height
         self.buf = bytearray(width * height * 3)
+        self._super_zone = (layout.super.pixels(width, height)
+                            if layout.super else None)
+        self._clock_zone = (layout.clock.pixels(width, height)
+                            if layout.clock else None)
+        # The super ring and the clock are redrawn only when their value
+        # changes; clearing and repainting them at 60 Hz was pure waste. Any
+        # clear that intersects a zone invalidates its cache in `_clear`.
+        self._super_lit = None
+        self._clock_text = None
 
     def grab(self):
         d = self.detector
@@ -600,11 +645,25 @@ class SimHud:
         return self.buf
 
     # ---------- drawing ----------
+    @staticmethod
+    def _overlaps(zone, x1, y1, x2, y2):
+        if zone is None:
+            return False
+        zx1, zy1, zx2, zy2 = zone
+        return x1 < zx2 and x2 > zx1 and y1 < zy2 and y2 > zy1
+
     def _clear(self, x1, y1, x2, y2):
         x1, y1 = max(0, int(x1)), max(0, int(y1))
         x2, y2 = min(self.width, int(x2)), min(self.height, int(y2))
         if x2 <= x1 or y2 <= y1:
             return
+        # A player or enemy HUD clear can sit inside the clock or the super
+        # ring, especially near the screen edges. The cached value is still
+        # current, but the pixels are gone: force the next draw to repaint.
+        if self._overlaps(self._super_zone, x1, y1, x2, y2):
+            self._super_lit = None
+        if self._overlaps(self._clock_zone, x1, y1, x2, y2):
+            self._clock_text = None
         blank = bytes((x2 - x1) * 3)
         for y in range(y1, y2):
             i = (y * self.width + x1) * 3
@@ -626,12 +685,9 @@ class SimHud:
         for i, e in enumerate(d.enemies):
             if d.enemy_dead[i] <= 0.0:
                 self._clear(e[0] - 30, e[1] - 44, e[0] + 30, e[1] - 20)
-        for zone in (self.layout.ammo or ()):
-            self._clear(*zone.pixels(self.width, self.height))
-        if self.layout.super:
-            self._clear(*self.layout.super.pixels(self.width, self.height))
-        if self.layout.clock:
-            self._clear(*self.layout.clock.pixels(self.width, self.height))
+        # The fake HUD never draws the legacy corner ammo zones, and the
+        # default ones overlap the super ring: clearing them here would erase
+        # a ring that `_super` skips redrawing when its charge has not changed.
 
     def _bar(self, d):
         cx, cy = d.player
@@ -669,11 +725,16 @@ class SimHud:
     def _super(self, d):
         if not self.layout.super:
             return
+        lit = int(round(d.super_charge * 24))
+        if lit == self._super_lit:
+            return
         x1, y1, x2, y2 = self.layout.super.pixels(self.width, self.height)
+        self._clear(x1, y1, x2, y2)
+        self._super_lit = lit
         cx = (x1 + x2) / 2
         cy = (y1 + y2) / 2
         radius = min(x2 - x1, y2 - y1) * 0.42
-        for i in range(int(round(d.super_charge * 24))):
+        for i in range(lit):
             angle = -math.pi / 2 + 2 * math.pi * (i + 0.5) / 24
             x = int(cx + math.cos(angle) * radius)
             y = int(cy + math.sin(angle) * radius)
@@ -682,9 +743,13 @@ class SimHud:
     def _clock(self, d):
         if not self.layout.clock:
             return
-        x1, y1, x2, y2 = self.layout.clock.pixels(self.width, self.height)
         total = max(0, int(d.clock))
         text = "%d:%02d" % (total // 60, total % 60)
+        if text == self._clock_text:
+            return
+        x1, y1, x2, y2 = self.layout.clock.pixels(self.width, self.height)
+        self._clear(x1, y1, x2, y2)
+        self._clock_text = text
         scale = max(3, (y2 - y1) // 5)
         width = sum((2 if ch == ":" else 3) * scale + scale for ch in text) - scale
         x = x1 + max(0, ((x2 - x1) - width) // 2)

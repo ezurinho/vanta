@@ -5,11 +5,11 @@ closest, even when it was shooting at another one.
 """
 import unittest
 
-from brawl_wraith.api import PlaystyleAPI
-from brawl_wraith.geometry import Rect
-from brawl_wraith.loop import track_enemies
-from brawl_wraith.tracking import MATCH_RADIUS, nearest, pair
-from brawl_wraith.world import World
+from vanta.api import PlaystyleAPI
+from vanta.geometry import Rect
+from vanta.loop import track_enemies
+from vanta.tracking import MATCH_RADIUS, nearest, pair
+from vanta.world import World
 
 
 def world(centres):

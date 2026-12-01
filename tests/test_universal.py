@@ -2,10 +2,10 @@
 import os
 import unittest
 
-from brawl_wraith.api import PlaystyleAPI
-from brawl_wraith.geometry import Rect
-from brawl_wraith.sandbox import load
-from brawl_wraith.world import World
+from vanta.api import PlaystyleAPI
+from vanta.geometry import Rect
+from vanta.sandbox import load
+from vanta.world import World
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 UNIVERSAL = os.path.join(HERE, "..", "playstyles", "universal.pyla")
@@ -258,6 +258,63 @@ class PerModeDecisionsTest(unittest.TestCase):
         # takes the shells on the way out.
         self.assertGreater(rec.attacks, 0, "20 s left: kite, do not go quiet")
         self.assertGreater(sum(m[1] for m in moves), 0.0)
+
+
+class OutnumberedSurvivalTest(unittest.TestCase):
+    def test_two_bodies_on_a_low_bar_retreat_in_bounty(self):
+        # Bounty does not weight survival, but two enemies above a 20% bar
+        # still kill in the next volley. The old brain only disengaged when
+        # the mode itself asked for it, so this was a free death.
+        w = world(enemies=[Rect(600, 500, 680, 580),
+                           Rect(700, 500, 780, 580)], player_hp=0.20)
+        song, rec, moves = play(w, "bounty", 20)
+        self.assertEqual(song.exceptions, 0, song.last_error)
+        self.assertGreater(sum(m[1] for m in moves), 0.0,
+                           "outnumbered and low: back off downwards")
+
+
+class SuperLeadTest(unittest.TestCase):
+    def test_a_charged_super_leads_a_walking_enemy(self):
+        # The super is the slowest thing the bot fires: aimed at the body it
+        # lands where the brawler was. The track says it is walking right.
+        w = world(enemies=[Rect(680, 520, 720, 560)], player_hp=0.9)
+        rec = Rec(super_ready=True)
+        actions = rec.actions("gem_grab")
+        supers = []
+        actions["super"] = lambda *a, **k: supers.append(a)
+        actions["enemy_tracks"] = [((700.0, 540.0),
+                                    [(0.0, (600.0, 540.0)), (1.0, (700.0, 540.0))])]
+        song = load(UNIVERSAL)
+        api = PlaystyleAPI(w, {"bull": dict(BULL)}, actions, mode="gem_grab")
+        song.run(api.globals())
+
+        self.assertEqual(song.exceptions, 0, song.last_error)
+        self.assertTrue(supers, "a charged super with a target in reach fires")
+        dx, dy = supers[0][0], supers[0][1]
+        self.assertGreater(dx, 60.0, "the body is 60 px right: aim past it")
+        self.assertLess(abs(dy + 100.0), 12.0, "and still at its line, 100 px up")
+
+
+class CoverRetreatTest(unittest.TestCase):
+    """A low body runs to cover, not to the open edge of the map."""
+
+    def _escape(self, walls):
+        w = world(enemies=[Rect(500, 360, 540, 400)], player_hp=0.10, walls=walls)
+        w.player = Rect(600, 560, 680, 640)
+        song, rec, moves = play(w, "gem_grab", 6)
+        self.assertEqual(song.exceptions, 0, song.last_error)
+        return moves[-1]
+
+    def test_the_escape_bends_away_from_the_side_a_wall_closes(self):
+        # Enemy up-left, wall on the right: the straight-away line is open, so
+        # the escape used to run down-right into the wall. Cover makes it leave
+        # to the left instead, and it still leaves: the enemy is up.
+        open_move = self._escape([])
+        walled = self._escape([Rect(700, 620, 790, 645)])
+        self.assertGreater(open_move[1], 0.0)
+        self.assertGreater(walled[1], 0.0, "cover is not permission to stand still")
+        self.assertLess(walled[0], open_move[0] - 5.0,
+                        "the blocked side is not the way out")
 
 
 class CompatibilityTest(unittest.TestCase):

@@ -4,7 +4,7 @@ import tempfile
 import time
 import unittest
 
-from brawl_wraith.input import AdbChannel, AdbDevice, LatencyStats
+from vanta.input import AdbChannel, AdbDevice, LatencyStats
 
 # Stands in for `adb shell`: reads command lines, records them, answers each
 # with the echo token after a known delay. No device and no game involved.

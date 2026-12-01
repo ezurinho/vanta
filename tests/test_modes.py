@@ -1,8 +1,8 @@
 import unittest
 
-from brawl_wraith.geometry import Rect
-from brawl_wraith.modes import MODES, ObjectiveTracker, detect_from_id, get
-from brawl_wraith.world import World
+from vanta.geometry import Rect
+from vanta.modes import MODES, ObjectiveTracker, detect_from_id, get
+from vanta.world import World
 
 
 def world_with(**kw):
