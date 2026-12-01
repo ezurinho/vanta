@@ -71,6 +71,15 @@ class ShellTest(unittest.TestCase):
         finally:
             app.destroy()
 
+    def test_a_launch_override_does_not_become_the_default(self):
+        resources.save_settings(dict(resources.SETTINGS_DEFAULTS, mode="gem_grab"))
+        app = ui.App("heist", persist=True)
+        try:
+            self.assertEqual(app.mode_id, "heist")
+            self.assertEqual(resources.load_settings()["mode"], "gem_grab")
+        finally:
+            app.destroy()
+
     def test_two_apps_in_one_process(self):
         # theme.font caches per interpreter; a stale Font dies with its Tk.
         for _ in range(2):

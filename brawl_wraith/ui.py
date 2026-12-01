@@ -971,7 +971,7 @@ class ModeRow(tk.Canvas):
         w = self.winfo_width()
         if w <= 2 or self.mode is None:
             return
-        h = self.H
+        h = min(self.H, max(1, self.winfo_height()))
         if self.active:
             T.rounded(self, 1, 1, w - 1, h - 1, 10, fill=T.ACCENT_TINT,
                       outline=T.mix(T.LINE, T.ACCENT, 0.35))
@@ -1035,7 +1035,7 @@ class PlaystyleRow(tk.Canvas):
         w = self.winfo_width()
         if w <= 2 or self.entry is None:
             return
-        h = self.H
+        h = min(self.H, max(1, self.winfo_height()))
         T.rounded(self, 1, 1, w - 1, h - 1, 12,
                   fill=T.SURFACE if (self.active or self._hover) else T.BG,
                   outline=T.mix(T.LINE, T.ACCENT, 0.35) if self.active
@@ -1081,7 +1081,7 @@ class HistoryRow(tk.Canvas):
         w = self.winfo_width()
         if w <= 2 or self.entry is None:
             return
-        h = self.H
+        h = min(self.H, max(1, self.winfo_height()))
         T.rounded(self, 1, 1, w - 1, h - 1, 10, fill=T.SURFACE, outline=T.LINE_SOFT)
         self.create_text(14, 18, text=self.entry["day"], anchor="w", fill=T.DIM,
                          font=(UI, 7, "bold"))
@@ -1643,6 +1643,7 @@ class App(tk.Tk):
 
         self._persist = persist
         self.settings = load_settings()
+        override = mode_id is not None
         chosen = mode_id or self.settings.get("mode") or DEFAULT_MODE
         self.mode_id = chosen if chosen in MODES else DEFAULT_MODE
         self.playstyle_file = resolve_playstyle(self.settings.get("playstyle", ""))
@@ -1669,7 +1670,7 @@ class App(tk.Tk):
         self._build_shell()
         self._build_pages()
         self.show_page("dashboard")
-        self._apply_mode(self.mode_id, restart=False)
+        self._apply_mode(self.mode_id, restart=False, save=not override)
         self.palette = CommandPalette(self)
 
         icon = asset_path("assets", "icon.png")
@@ -1900,7 +1901,7 @@ class App(tk.Tk):
         if not live:
             self.session_card.state.configure(text="Ready")
 
-    def _apply_mode(self, mode_id, restart=True):
+    def _apply_mode(self, mode_id, restart=True, save=True):
         self.mode_id = mode_id
         mode = get(mode_id)
         self.session_card.set_mode(mode)
@@ -1910,7 +1911,8 @@ class App(tk.Tk):
         if hasattr(self, "pages"):
             self.pages["queue"].refresh()
         self.settings["mode"] = mode_id
-        self._save()
+        if save:
+            self._save()
         if restart and self.runner:
             self.stop()
             self.start()
