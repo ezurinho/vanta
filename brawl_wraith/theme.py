@@ -207,6 +207,12 @@ def _icon_star(cv, x, y, s, color, w):
     cv.create_polygon(pts, fill="", outline=color, width=w)
 
 
+def _icon_brawler(cv, x, y, s, color, w):
+    cv.create_oval(x + 8, y + 3, x + 16, y + 11, outline=color, width=w)
+    _stroke(cv, (x + 4, y + 21, x + 4, y + 18, x + 7, y + 14, x + 17, y + 14,
+                 x + 20, y + 18, x + 20, y + 21), color, w)
+
+
 def _icon_safe(cv, x, y, s, color, w):
     _stroke(cv, (x + 12, y + 2.5, x + 20, y + 6, x + 20, y + 12,
                  x + 12, y + 21, x + 4, y + 12, x + 4, y + 6, x + 12, y + 2.5),
@@ -262,6 +268,7 @@ def _icon_trash(cv, x, y, s, color, w):
 
 ICONS = {
     "dashboard": _icon_dashboard, "queue": _icon_queue,
+    "brawler": _icon_brawler,
     "playstyle": _icon_playstyle, "history": _icon_history,
     "logs": _icon_logs, "settings": _icon_settings, "play": _icon_play,
     "stop": _icon_stop, "search": _icon_search, "folder": _icon_folder,

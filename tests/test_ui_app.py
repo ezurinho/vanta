@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 import tempfile
+import time
 import tkinter as tk
 import unittest
 from unittest import mock
@@ -118,6 +119,53 @@ class ShellTest(unittest.TestCase):
             self.assertEqual(app.mode_id, "heist")
             app._save()          # what closing the window does
             self.assertEqual(resources.load_settings()["mode"], "gem_grab")
+        finally:
+            app.destroy()
+
+    def test_the_brawlers_page_pins_and_starts_with_the_pick(self):
+        resources.save_settings(dict(resources.SETTINGS_DEFAULTS, mode="bounty",
+                                     autopick=True, pinned=""))
+        app = ui.App(None, persist=True, hidden=True)
+        try:
+            app.update()
+            page = app.pages["brawlers"]
+            self.assertEqual(len(page.cards), len(ui.ROSTER))
+            self.assertEqual(app.pick.brawler.role, "sniper")
+
+            app.set_pinned("bull")
+            self.assertTrue(app.pick.pinned)
+            self.assertEqual(app.pick.id, "bull")
+            self.assertEqual(app.session_card.brawler.cget("text"), "Bull")
+            self.assertEqual(resources.load_settings()["pinned"], "bull")
+
+            app.show_page("dashboard")
+            app.start()
+            for _ in range(60):
+                app.update()
+                if app.snaps:
+                    break
+                time.sleep(0.01)
+            self.assertEqual(app.runner.brawler, "bull")
+            self.assertEqual(app.snaps[-1]["brawler"], "bull")
+            app.stop()
+
+            app.set_pinned("bull")          # the same card again clears it
+            self.assertFalse(app.pick.pinned)
+            self.assertEqual(app.pick.brawler.role, "sniper")
+            self.assertEqual(resources.load_settings()["pinned"], "")
+        finally:
+            app.destroy()
+
+    def test_auto_pick_off_falls_back_to_bull_and_is_remembered(self):
+        app = ui.App("bounty", persist=True, hidden=True)
+        try:
+            app.set_autopick(False)
+            self.assertTrue(app.pick.manual)
+            self.assertEqual(app.pick.id, "bull")
+            self.assertEqual(app.session_card.brawler.cget("text"), "Bull")
+            self.assertFalse(resources.load_settings()["autopick"])
+            app.set_autopick(True)
+            self.assertEqual(app.pick.brawler.role, "sniper")
         finally:
             app.destroy()
 

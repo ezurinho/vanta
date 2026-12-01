@@ -14,6 +14,8 @@ SETTINGS_DEFAULTS = {
     "mode": DEFAULT_MODE,
     "playstyle": "universal.pyla",
     "record": True,
+    "autopick": True,
+    "pinned": "",
 }
 
 
@@ -79,6 +81,10 @@ def load_settings() -> dict:
         data["playstyle"] = stored["playstyle"]
     if isinstance(stored.get("record"), bool):
         data["record"] = stored["record"]
+    if isinstance(stored.get("autopick"), bool):
+        data["autopick"] = stored["autopick"]
+    if isinstance(stored.get("pinned"), str):
+        data["pinned"] = stored["pinned"]
     return data
 
 

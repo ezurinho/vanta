@@ -26,6 +26,7 @@ it runs against a synthetic match, so nothing reaches the game.
 |---|---|
 | Dashboard | Session, live field, situation and the queue |
 | Queue | 20 modes as data; selecting one changes the brain's win condition |
+| Brawlers | Auto pick for the mode, why it won and the full roster |
 | Playstyles | The `.pyla` files, with one active and sandboxed |
 | History | Every recorded session, read back from disk |
 | Logs | What the engine says while it runs |
@@ -33,11 +34,25 @@ it runs against a synthetic match, so nothing reaches the game.
 
 `Ctrl K` opens the command palette (pages, start/stop, every mode by name).
 
+## Auto pick
+
+Every mode ranks the 36-brawler roster against what that win condition asks
+for: tanks and mobility for Brawl Ball, range and burst for Bounty, sustain and
+front line for Hot Zone. The pick is a dot product, so the card can show the
+weights that won; it never scans a screen and every result is a valid brawler,
+so it cannot stall on a missing card.
+
+**Brawlers** shows the pick, its fit for the mode and the next two options.
+Tap any card to pin it everywhere; tap it again to hand the choice back to the
+mode. Auto pick can also be switched off in **Settings**, which plays Bull.
+The pick really changes the sandbox: the session uses a kit for the brawler's
+reach, so a long-range pick engages from further away.
+
 ## Data
 
 Everything lives under `%LOCALAPPDATA%\Wraith`:
 
-- `settings.json` — selected mode, playstyle and recording toggle.
+- `settings.json` — selected mode, playstyle, recording, auto pick and pin.
 - `logs\` — one JSONL file per session, every third frame.
 - `playstyles\` — drop your own `.pyla` here and press **Reload**.
 

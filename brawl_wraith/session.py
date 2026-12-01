@@ -3,7 +3,8 @@ from __future__ import annotations
 
 import time
 
-from .defaults import ARENA, BULL
+from .brawlers import kit_for
+from .defaults import ARENA
 from .hud import HudReader
 from .loop import Bot
 from .sandbox import load
@@ -20,8 +21,9 @@ def build(mode_id: str, playstyle_path: str, device=None,
     """
     song = load(playstyle_path)
     detector = detector if detector is not None else SimDetector(mode_id)
-    bot = Bot(song, SimHud(detector), detector, device=device,
-              brawlers_info={brawler: dict(BULL)}, humanize=False, mode=mode_id,
+    brawler = str(brawler or "bull").lower()
+    bot = Bot(song, SimHud(detector), detector, device=device, brawler=brawler,
+              brawlers_info={brawler: kit_for(brawler)}, humanize=False, mode=mode_id,
               clock=clock, stage=StageManager(lobby_after=30),
               hud_reader=HudReader(), arena=dict(ARENA))
     return song, detector, bot
