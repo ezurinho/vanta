@@ -47,6 +47,46 @@ class LaunchTest(unittest.TestCase):
             self.assertEqual(gui.main([]), 0)
         self.assertIsNone(run.call_args[0][0])
 
+    def test_background_starts_hidden_then_minimised(self):
+        calls = []
+
+        class FakeApp:
+            def __init__(self, mode_id, hidden=False):
+                calls.append(("init", mode_id, hidden))
+            def attributes(self, name, value):
+                calls.append(("attr", name, value))
+            def update(self):
+                calls.append(("update",))
+            def winfo_id(self):
+                return 31337
+            def iconify(self):
+                calls.append(("iconify",))
+            def deiconify(self):
+                calls.append(("deiconify",))
+            def mainloop(self):
+                calls.append(("mainloop",))
+
+        class FakeUser32:
+            def __init__(self):
+                self.calls = []
+            def GetForegroundWindow(self):
+                return 424242
+            def GetParent(self, hwnd):
+                return 777
+            def ShowWindow(self, hwnd, cmd):
+                self.calls.append(("show", hwnd, cmd))
+            def SetForegroundWindow(self, hwnd):
+                self.calls.append(("focus", hwnd))
+
+        user32 = FakeUser32()
+        with mock.patch.object(ui, "App", FakeApp), \
+                mock.patch.object(ui.ctypes, "windll", mock.Mock(user32=user32)):
+            self.assertEqual(ui.run_ui("heist", background=True), 0)
+        self.assertIn(("init", "heist", True), calls)
+        self.assertIn(("show", 777, 7), user32.calls)
+        self.assertIn(("focus", 424242), user32.calls)
+        self.assertEqual(calls[-1], ("mainloop",))
+
 
 @unittest.skipUnless(TK, "tkinter needs a display")
 class ShellTest(unittest.TestCase):

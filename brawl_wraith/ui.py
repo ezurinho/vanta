@@ -2286,14 +2286,17 @@ def run_ui(mode_id: str | None = None, background: bool = False) -> int:
 
     app = App(mode_id, hidden=background)
     if background:
-        # Map it invisible, minimise it without activating, then hand the
-        # focus back: starting the app must not interrupt what is on screen.
+        # The window was built withdrawn, so nothing has been on screen yet.
+        # Show it minimised without activating, then hand the focus back.
         app.attributes("-alpha", 0.0)
         app.update()
         try:
             hwnd = ctypes.windll.user32.GetParent(app.winfo_id())
+            if not hwnd:
+                raise OSError("no window frame")
             ctypes.windll.user32.ShowWindow(hwnd, 7)   # SW_SHOWMINNOACTIVE
         except Exception:
+            app.deiconify()
             app.iconify()
         app.attributes("-alpha", 1.0)
         if previous:
@@ -2314,7 +2317,7 @@ def selftest_ui(out_path: str = "ui-selftest.txt") -> int:
         app = App(DEFAULT_MODE, persist=False, hidden=True)
         app.update_idletasks()
         app.update()
-        lines.append("window: %s" % app.geometry().split("+")[0])
+        lines.append("requested: %s" % app.geometry().split("+")[0])
         lines.append("pages: %d  (%s)" % (len(app.pages), ", ".join(app.pages)))
         lines.append("nav items: %d" % len(app.nav))
         if len(app.pages) != 6 or len(app.nav) != 6:
