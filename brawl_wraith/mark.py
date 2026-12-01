@@ -6,7 +6,7 @@ still reads at 16 px.
 """
 from __future__ import annotations
 
-GOLD = "#E8B93B"
+GOLD = "#F2764A"
 INK = "#0B0C0E"
 
 # Normalised to a 256 x 256 box.
@@ -35,12 +35,12 @@ def render(size: int = 256):
 
     body = [(x * s, y * s) for x, y in BODY]
     glow = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    ImageDraw.Draw(glow).polygon(body, fill=(232, 185, 59, 95))
+    ImageDraw.Draw(glow).polygon(body, fill=(242, 118, 74, 95))
     glow = glow.filter(ImageFilter.GaussianBlur(max(1, size // 24)))
     img = Image.alpha_composite(img, glow)
 
     d = ImageDraw.Draw(img)
-    d.polygon(body, fill=(232, 185, 59, 255))
+    d.polygon(body, fill=(242, 118, 74, 255))
     for eye in EYES:
         d.polygon([(x * s, y * s) for x, y in eye], fill=(11, 12, 14, 255))
     return img

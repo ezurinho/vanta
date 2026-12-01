@@ -4,9 +4,13 @@ from __future__ import annotations
 import argparse
 import sys
 
+from . import __version__
+
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(prog="brawl-wraith-gui")
+    parser = argparse.ArgumentParser(prog="wraith-gui")
+    parser.add_argument("--version", action="version",
+                        version="Wraith %s" % __version__)
     parser.add_argument("--selftest", action="store_true",
                         help="build the UI, run a few frames, write ui-selftest.txt")
     parser.add_argument("--out", default="ui-selftest.txt")

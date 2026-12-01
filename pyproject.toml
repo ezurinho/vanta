@@ -3,9 +3,9 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "brawl-wraith"
-version = "0.1.0"
-description = "Open, testable Brawl Stars bot: screen only, playstyle driven"
+name = "wraith"
+version = "0.3.0"
+description = "Wraith: screen-only Brawl Stars bot, one brain for every mode"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
@@ -19,6 +19,8 @@ live = ["numpy>=1.26", "onnxruntime>=1.17", "mss>=9.0"]
 train = ["ultralytics>=8.2"]
 
 [project.scripts]
+wraith = "brawl_wraith.__main__:main"
+wraith-gui = "brawl_wraith.gui:main"
 brawl-wraith = "brawl_wraith.__main__:main"
 brawl-wraith-gui = "brawl_wraith.gui:main"
 

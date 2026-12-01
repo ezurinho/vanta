@@ -69,8 +69,12 @@ def validate_movement(movement) -> tuple[float, float]:
     return (max(-MAX_JOY, min(MAX_JOY, x)), max(-MAX_JOY, min(MAX_JOY, y)))
 
 
-def load(path: str) -> Playstyle:
-    """Read a playstyle file: an optional JSON header line, then the code."""
+def read_meta(path: str) -> tuple[dict, str]:
+    """The optional JSON header line and the code after it, without compiling.
+
+    The app lists playstyles by this alone: reading a folder must not execute
+    anything, and a file with a broken body still has a name and a description.
+    """
     with open(path, encoding="utf-8") as fh:
         first = fh.readline()
         rest = fh.read()
@@ -82,6 +86,14 @@ def load(path: str) -> Playstyle:
             rest = first + rest
     else:
         rest = first + rest
+    if not isinstance(meta, dict):
+        meta = {}
+    return meta, rest
+
+
+def load(path: str) -> Playstyle:
+    """Read a playstyle file: an optional JSON header line, then the code."""
+    meta, rest = read_meta(path)
     song = Playstyle(
         path=path,
         name=str(meta.get("name", "unnamed")),
