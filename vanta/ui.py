@@ -844,8 +844,8 @@ class SessionCard(T.Panel):
         # outline, so it reads as an inset instead of a second box.
         mini_fill = T.RAISED
         card = self.mini_card = T.Panel(b, fill=mini_fill, border=None,
-                                        radius=10, pad=4, bg=T.SURFACE,
-                                        height=52)
+                                        radius=T.RADIUS_INSET, pad=4,
+                                        bg=T.SURFACE, height=52)
         card.pack(fill="x", pady=(8, 0))
         inner = card.body
         avatar = tk.Canvas(inner, width=36, height=36, bg=mini_fill,
@@ -1709,12 +1709,14 @@ class CommandPalette(tk.Frame):
         # Square on purpose: Tk cannot make a widget's corners transparent,
         # and a rounded sheet left dark notches over the Home backdrop.
         super().__init__(app, bg=T.SURFACE, highlightthickness=1,
-                         highlightbackground=T.LINE)
+                         highlightbackground=T.EDGE)
         self.app = app
         self.commands = []
         self.visible_rows = []
         self.selected = 0
 
+        # The sheet catches the cards' light along its top edge.
+        tk.Frame(self, bg=T.mix(T.EDGE, T.TEXT, 0.10), height=1).pack(fill="x")
         head = tk.Frame(self, bg=T.SURFACE, height=52)
         head.pack(fill="x")
         head.pack_propagate(False)
@@ -1722,7 +1724,10 @@ class CommandPalette(tk.Frame):
                            highlightthickness=0)
         search.pack(side="left", padx=(18, 0))
         T.icon(search, "search", 9, 9, size=15, color=T.MUTED)
-        self.entry = tk.Entry(head, bg=T.SURFACE, fg=T.TEXT, insertbackground=T.ACCENT,
+        self.entry = tk.Entry(head, bg=T.SURFACE, fg=T.TEXT,
+                              insertbackground=T.ACCENT,
+                              selectbackground=T.SURFACE3,
+                              selectforeground=T.TEXT,
                               relief="flat", bd=0, highlightthickness=0,
                               font=(UI, 11))
         self.entry.pack(side="left", fill="both", expand=True, padx=(10, 14), pady=12)
@@ -2215,8 +2220,8 @@ class HomePage(tk.Frame):
         # backdrop puts its copper light behind the stage and its cool one
         # behind the controls.
         hero = T.Panel(self, fill=T.SURFACE,
-                       border=T.mix(T.LINE, T.ACCENT, 0.26), radius=22,
-                       pad=HOME_PAD, bg=T.BG)
+                       border=T.mix(T.LINE, T.ACCENT, 0.26),
+                       radius=T.RADIUS_HERO, pad=HOME_PAD, bg=T.BG)
         hero.place(relx=0.5, rely=0.5, anchor="center", width=HOME_HERO_W)
         self.hero = hero
         body = hero.body
@@ -2254,7 +2259,7 @@ class HomePage(tk.Frame):
         # flat, and a line would make the hero read as two boxes.
         mode_fill = T.RAISED
         mode_card = T.Panel(right, fill=mode_fill, border=None,
-                            radius=14, pad=4, bg=T.SURFACE)
+                            radius=T.RADIUS_CARD, pad=4, bg=T.SURFACE)
         mode_card.pack(fill="x")
         row = tk.Frame(mode_card.body, bg=mode_fill)
         row.pack()
@@ -2670,7 +2675,8 @@ class LogsPage(tk.Frame):
         self.text = tk.Text(panel.body, bg=T.SURFACE, fg=T.MUTED, bd=0, relief="flat",
                             highlightthickness=0, font=(MONO, 9), padx=14, pady=12,
                             wrap="word", insertbackground=T.BG, state="disabled",
-                            selectbackground=T.SURFACE3)
+                            selectbackground=T.SURFACE3,
+                            selectforeground=T.TEXT)
         self.text.pack(fill="both", expand=True)
         self.text.tag_configure("ok", foreground=T.OK)
         self.text.tag_configure("err", foreground=T.BAD)
@@ -3974,8 +3980,8 @@ class App(tk.Tk):
         # A quiet version card, clearly lifted off the rail so it is a card
         # and not a patch of the same colour.
         rail_fill = T.RAISED
-        card = T.Panel(bottom, fill=rail_fill, border=None, radius=11, pad=11,
-                       bg=T.RAIL, height=58)
+        card = T.Panel(bottom, fill=rail_fill, border=None,
+                       radius=T.RADIUS_INSET, pad=11, bg=T.RAIL, height=58)
         card.pack(fill="x")
         inner = card.body
         tiny = tk.Canvas(inner, width=26, height=26, bg=rail_fill,
@@ -4032,9 +4038,14 @@ class App(tk.Tk):
         self.page_icon = tk.Canvas(badge, width=24, height=24, bg=T.BG,
                                    highlightthickness=0, bd=0)
         self.page_icon.place(x=0, rely=0.5, anchor="w")
-        T.rounded(self.page_icon, 0.5, 0.5, 23.5, 23.5, 7,
+        T.rounded(self.page_icon, 0.5, 0.5, 23.5, 23.5, T.RADIUS_BADGE,
                   fill=T.ACCENT_TINT,
                   outline=T.mix(T.LINE, T.ACCENT, 0.22))
+        # A 1 px catch of copper on the straight top: the badge is a small
+        # card and gets the same lit edge as every other card.
+        self.page_icon.create_line(
+            7.5, 1.5, 16.5, 1.5, width=1,
+            fill=T.mix(T.ACCENT_TINT, T.ACCENT, 0.32))
 
         actions = tk.Frame(top, bg=T.BG)
         actions.grid(row=0, column=1, sticky="e", padx=GUTTER_X, pady=(16, 0))

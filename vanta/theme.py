@@ -65,6 +65,13 @@ SMALL = 8
 BODY = 9
 METRIC = 20             # the one big number a card shows
 HERO = 25                # a page's hero figure
+# One radius scale: the page badge, an inset inside a card, a card or a
+# control, and the Home hero. A button's corner follows its height; a pill
+# is half its height.
+RADIUS_BADGE = 7
+RADIUS_INSET = 10
+RADIUS_CARD = 14
+RADIUS_HERO = 22
 
 _FONT_CACHE: dict = {}
 _FONT_ROOT = None
@@ -458,7 +465,7 @@ def icon(cv, name, x, y, size=18, color=MUTED, width=1.6):
 class Panel(tk.Frame):
     """A rounded card. Put children in `.body`, not in the panel itself."""
 
-    def __init__(self, master, *, fill=SURFACE, border=EDGE, radius=14,
+    def __init__(self, master, *, fill=SURFACE, border=EDGE, radius=RADIUS_CARD,
                  pad=PAD_CARD,
                  bg=BG, height=None):
         super().__init__(master, bg=bg)
