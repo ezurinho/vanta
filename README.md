@@ -133,6 +133,8 @@ goals and clock, Pause, wins and win rate, recent form, a per-brawler coach, the
 risk it tunes and automatic next matches. VANTA loads the Pyla playstyle
 format. It has no account, trophy queue, memory reader or real lobby: the same
 ideas run against the sandbox, and the app never claims a real match result.
+The measured quality score, the method and the comparison against PylaAI and
+the local VvokAI copy are in [`docs/QUALITY.md`](docs/QUALITY.md).
 
 ## Data
 
@@ -150,8 +152,9 @@ Everything lives under `%LOCALAPPDATA%\Vanta`:
 ```bash
 python -m vanta.gui       # the dashboard
 python -m vanta --selftest
+pip install -e ".[dev,test]"   # lint + the full suite (numpy, Pillow)
 python -m unittest discover -s tests   # includes the lint gate
-python -m ruff check .    # the gate on its own (pip install -e .[dev])
+python -m ruff check .    # the gate on its own
 python scripts/build_exe.py      # dist/VANTA.exe
 ```
 

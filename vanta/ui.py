@@ -19,7 +19,7 @@ import tkinter as tk
 import tkinter.font as tkfont
 import webbrowser
 
-from . import APP_NAME, __version__, portraits
+from . import APP_NAME, __version__, portraits, resources
 from . import mark as markart
 from . import theme as T
 from .brawlers import BY_ID, ROLE_COLOR, ROSTER, TRAIT_LABEL
@@ -3660,6 +3660,10 @@ class SettingsPage(tk.Frame):
         self.logs_path = T.label(data.body, logs_dir(), size=8, fg=T.MUTED,
                                  wraplength=400)
         self.logs_path.pack(anchor="w", pady=(2, 0))
+        self.persistence = T.label(data.body, "Settings and learning data saved",
+                                   size=7, fg=T.DIM, wraplength=380,
+                                   justify="left")
+        self.persistence.pack(anchor="w", pady=(6, 0))
         row = tk.Frame(data.body, bg=T.SURFACE)
         row.pack(fill="x", pady=(10, 0))
         T.Button(row, "Open logs", app.open_logs, variant="ghost", width=96,
@@ -3819,11 +3823,24 @@ class SettingsPage(tk.Frame):
         self.brawler_row.set("%s \u00b7 %s \u00b7 %d%% match"
                              % (state, pick.name, pick.match))
         self.logs_path.configure(text=logs_dir())
+        self.refresh_persistence()
         self._build_language_buttons()
         states = engine_status()
         for key, (ok, value) in states.items():
             self.engine_rows[key + "_state"].configure(
                 text=value, fg=T.OK if ok else T.DIM)
+
+    def refresh_persistence(self):
+        learning = getattr(self.app, "learning", None)
+        errors = [error for error in (resources.LAST_SAVE_ERROR,
+                                      getattr(learning, "last_save_error", None))
+                  if error]
+        if errors:
+            self.persistence.configure(
+                text="Not saved: %s" % " | ".join(errors), fg=T.BAD)
+        else:
+            self.persistence.configure(
+                text="Settings and learning data saved", fg=T.DIM)
 
 
 # ---------------------------------------------------------------- app
@@ -4518,8 +4535,12 @@ class App(tk.Tk):
         self.destroy()
 
     def _save(self):
-        if self._persist:
-            save_settings(self.settings)
+        if not self._persist:
+            return
+        save_settings(self.settings)
+        page = getattr(self, "pages", {}).get("settings")
+        if page is not None:
+            page.refresh_persistence()
 
     # ---------- data ----------
     def _poll(self):

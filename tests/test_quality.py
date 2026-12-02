@@ -5,6 +5,7 @@ runs exactly that: no rule list here to drift from the config. Without ruff
 the test skips instead of failing a checkout that only wants the engine.
 """
 import os
+import re
 import subprocess
 import sys
 import unittest
@@ -36,3 +37,14 @@ class LintGateTest(unittest.TestCase):
             with self.assertRaises(unittest.SkipTest) as caught:
                 self.test_the_lint_gate_passes()
         self.assertIn("pip install -e .[dev]", str(caught.exception))
+
+
+class VersionTest(unittest.TestCase):
+    def test_pyproject_and_package_agree(self):
+        """One version, declared twice; a release cannot drift them apart."""
+        from vanta import __version__
+        with open(os.path.join(ROOT, "pyproject.toml"), encoding="utf-8") as fh:
+            text = fh.read()
+        declared = re.search(r'^version = "([^"]+)"', text, re.M)
+        self.assertIsNotNone(declared)
+        self.assertEqual(declared.group(1), __version__)

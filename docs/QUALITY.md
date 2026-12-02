@@ -1,0 +1,74 @@
+# Quality, measured
+
+What VANTA is worth as an engineering product, what this pass changed, and how
+it compares with PylaAI and the local VvokAI copy. Measured on 2026-12-02,
+VANTA 0.3.1, on this Windows machine.
+
+## The number
+
+**8.6 / 10 overall.** The split is the useful part: engineering **9.2**, UX
+**9.5**, docs **9.3**, CI **9.2**, startup **9.5**, openness/privacy **10**,
+live perception **4.5**. The live route is the one low score, and it is why
+this is not a 9+. As a live bot rather than an engineering product, the honest
+number is **6.4 / 10**.
+
+## What was measured
+
+- 663 tests in about 75 s; 82% line coverage of about 19,000 statements; ruff
+  clean; the coverage floor in CI is 80%.
+- Startup: `python -m vanta --selftest` 164 ms; the Tk app built in about
+  151 ms; numpy and Pillow are not on the UI import path.
+- CI: Windows + Python 3.12, lint, the suite and the coverage floor.
+- Persistence: a failed settings or learning write now returns False, records
+  the error and shows it on Settings instead of disappearing.
+
+## What this pass changed
+
+| Change | Why it matters |
+|---|---|
+| `save_settings` returns a bool and records `LAST_SAVE_ERROR`; `Learning` exposes `last_save_error` | A full disk no longer loses settings or coach data silently |
+| Settings page shows **Not saved: ...** in red | The failure is visible where the setting was changed |
+| `.test` extra (numpy, Pillow), CI installs `.[dev,test]`, coverage floor | The gate runs on a clean checkout with the packages the tests actually use |
+| Version consistency test; docs corrected to 82% / ~19,000 / 663 | The docs stop lying as the code moves |
+| This page and the README link | The score and the comparison are reproducible, not a claim in chat |
+
+## The comparison
+
+| | VANTA 0.3.1 | PylaAI | VvokAI |
+|---|---|---|---|
+| Licence | MIT | CC BY-NC 4.0 public; v0.9+ closed paid | no public product |
+| Tests / CI | 663 tests, 82%, ruff, coverage gate | no public suite; docs thin | n/a |
+| Automation | sandbox; live = health bars only, shadow/arm gate, **no armed run** | full auto-play, four models, lobby/queue/result | local copy with six models (`docs/FORKS.md`) |
+| UX | Tk, 9 pages, command palette, ES/EN/PT, focus rings | Flask dashboard | local panel |
+| Price | free / local | free v0.8; paid one-off roughly 3–50€ | n/a |
+| Safety | screen-only, no memory or client patch, shadow default, warning | screen-only; ToS/ban risk; self-published, inconsistent stats | n/a |
+| Score | **8.6** engineering; **6.4** live | about **6.5** product; 8 automation | not externally scoreable |
+
+PylaAI sources: [GitHub](https://github.com/PylaAI/PylaAI),
+[README](https://raw.githubusercontent.com/PylaAI/PylaAI/main/README.md),
+[site](https://pyla-ai.angelfirela.dev/), [FAQ](https://pyla-ai.angelfirela.dev/faq),
+[pricing](https://pyla-ai.angelfirela.dev/premium),
+[Patreon](https://www.patreon.com/pyla), and Supercell's
+[fair-play policy](https://supercell.com/en/safe-and-fair-play). PylaAI has no
+test suite in the public repo, its ban/win numbers disagree between pages, and
+the v0.9+ builds are closed.
+
+VvokAI: the web search found no site, repository, store listing, Discord or
+third-party mention tied to Brawl Stars; the only VvokAI source is the local
+copy described in `docs/FORKS.md`. It cannot be rated from the outside without
+that copy's URL or build.
+
+## Verdict
+
+VANTA is the better **engineering** product: MIT, 663 tests, 82% coverage, a
+real CI gate, docs, no account, no telemetry, local-first, and a UI a person can
+use. PylaAI is the more complete **live farmer** (models, lobby, queue) but has
+no public test suite, thin docs, closed paid builds, and self-published numbers
+that contradict each other. VvokAI cannot be compared publicly; if the local
+copy in `docs/FORKS.md` is the reference, it has more live models and VANTA is
+behind there.
+
+So: **better than PylaAI in quality, transparency, safety and UX; not yet
+better in live automation. Better than the local VvokAI copy in engineering;
+not yet in perception.** The next milestone is the only one that changes the
+live score: walls/entities/objective models, 30 fps, and the first armed run.

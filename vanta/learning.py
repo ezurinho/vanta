@@ -66,6 +66,7 @@ class Learning:
     def __init__(self, path: str | None = None, enabled: bool = True):
         self.enabled = bool(enabled)
         self.path = path or os.path.join(app_data_dir(), "learning.json")
+        self.last_save_error: str | None = None
         self._modes: dict = {}
         self._tempo: dict = {}
         self._recent: list = []
@@ -166,9 +167,9 @@ class Learning:
                                               cls._float(stored)))
         return clean
 
-    def _save(self) -> None:
+    def _save(self) -> bool:
         if not self.enabled:
-            return
+            return False
         tmp = self.path + ".tmp"
         payload = {"version": VERSION, "modes": self._modes,
                    "tempo": self._tempo, "recent": self._recent[:RECENT_LIMIT]}
@@ -177,11 +178,15 @@ class Learning:
             with open(tmp, "w", encoding="utf-8") as fh:
                 json.dump(payload, fh, indent=2)
             os.replace(tmp, self.path)
-        except OSError:
+        except OSError as exc:
+            self.last_save_error = "learning: %s" % exc
             try:
                 os.remove(tmp)
             except OSError:
                 pass
+            return False
+        self.last_save_error = None
+        return True
 
     # ---------- writes ----------
     def record(self, mode_id: str, brawler_id: str, goals: int, seconds: float,

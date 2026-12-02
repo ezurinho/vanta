@@ -139,9 +139,10 @@ tests on any machine with `ruff` installed (it skips otherwise, and the skip is
 itself tested). `.github/workflows/quality.yml` runs the same two commands on a
 Windows runner, which is the platform the app targets.
 
-Line coverage of `vanta/` measured with `coverage.py` is 81% of 10,124
-statements, about 1,900 missed (the exact miss count moves with any edit, so
-it is not quoted). The live route is the largest remaining gap, at about 70%:
+Line coverage of `vanta/` measured with `coverage.py` is 82% of about 19,000
+statements, about 3,300 missed (the exact counts move with any edit, so the
+percentage is the durable number; CI fails under 80%). The live route is the
+largest remaining gap, at about 70%:
 its `preflight()` is driven by injected fakes in the tests (offline device,
 missing game, a capture that will not open, a burst that dies, no `wm size`,
 both geometry warnings, a capture under 5 fps, an `echo` that does not answer,

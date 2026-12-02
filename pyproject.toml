@@ -14,11 +14,15 @@ keywords = ["brawl-stars", "bot", "computer-vision", "onnx"]
 dependencies = []
 
 [project.optional-dependencies]
-# Only needed to play for real. The engine and the tests need nothing.
+# Only needed to play for real. The engine needs nothing; the full test
+# suite uses `test` for the real-frame and HUD checks.
 live = ["numpy>=1.26", "onnxruntime>=1.17", "mss>=9.0"]
+# The real-frame tests decode captures and read pixels: numpy + Pillow.
+test = ["numpy>=1.26", "pillow>=10.0"]
 train = ["ultralytics>=8.2"]
-# The lint gate: one command, no config to discover.
-dev = ["ruff>=0.17"]
+# The gate: lint, the suite and the coverage floor, pinned so a new ruff or
+# coverage cannot move the bar on its own.
+dev = ["coverage>=7.6,<8", "ruff==0.17.6"]
 
 [project.scripts]
 vanta = "vanta.__main__:main"

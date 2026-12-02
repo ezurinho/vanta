@@ -24,6 +24,11 @@ SETTINGS_DEFAULTS = {
     "language": "es",
 }
 
+# The last settings write that failed, for the Settings page. A failed write
+# used to be swallowed: the user changed a setting, the disk said no, and the
+# app looked like it had saved.
+LAST_SAVE_ERROR: str | None = None
+
 
 def base_dir() -> str:
     if getattr(sys, "frozen", False):
@@ -102,20 +107,31 @@ def load_settings() -> dict:
     return data
 
 
-def save_settings(data: dict) -> None:
-    """Atomic: a crash mid-write must not leave an unreadable settings file."""
-    path = settings_path()
-    tmp = path + ".tmp"
+def save_settings(data: dict) -> bool:
+    """Atomic: a crash mid-write must not leave an unreadable settings file.
+
+    Returns False and records LAST_SAVE_ERROR when the write fails. Losing the
+    settings silently was worse than a visible warning on the Settings page.
+    """
+    global LAST_SAVE_ERROR
     payload = {key: data.get(key, default) for key, default in SETTINGS_DEFAULTS.items()}
+    tmp = None
     try:
+        path = settings_path()
+        tmp = path + ".tmp"
         with open(tmp, "w", encoding="utf-8") as fh:
             json.dump(payload, fh, indent=2)
         os.replace(tmp, path)
-    except OSError:
-        try:
-            os.remove(tmp)
-        except OSError:
-            pass
+    except OSError as exc:
+        LAST_SAVE_ERROR = "settings: %s" % exc
+        if tmp:
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+        return False
+    LAST_SAVE_ERROR = None
+    return True
 
 
 def playstyles_dirs() -> list:
