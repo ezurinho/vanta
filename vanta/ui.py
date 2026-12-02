@@ -2259,7 +2259,7 @@ class HomePage(tk.Frame):
         # flat, and a line would make the hero read as two boxes.
         mode_fill = T.RAISED
         mode_card = T.Panel(right, fill=mode_fill, border=None,
-                            radius=T.RADIUS_CARD, pad=4, bg=T.SURFACE)
+                            pad=4, bg=T.SURFACE)
         mode_card.pack(fill="x")
         row = tk.Frame(mode_card.body, bg=mode_fill)
         row.pack()
@@ -3981,7 +3981,8 @@ class App(tk.Tk):
         # and not a patch of the same colour.
         rail_fill = T.RAISED
         card = T.Panel(bottom, fill=rail_fill, border=None,
-                       radius=T.RADIUS_INSET, pad=11, bg=T.RAIL, height=58)
+                       radius=T.RADIUS_INSET, pad=T.PAD_TIGHT, bg=T.RAIL,
+                       height=58)
         card.pack(fill="x")
         inner = card.body
         tiny = tk.Canvas(inner, width=26, height=26, bg=rail_fill,

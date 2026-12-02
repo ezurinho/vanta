@@ -65,9 +65,10 @@ SMALL = 8
 BODY = 9
 METRIC = 20             # the one big number a card shows
 HERO = 25                # a page's hero figure
-# One radius scale: the page badge, an inset inside a card, a card or a
-# control, and the Home hero. A button's corner follows its height; a pill
-# is half its height.
+# One radius scale for panels: the page badge, an inset inside a card, a
+# page card or control, and the Home hero. A button's corner follows its
+# height; rows and avatars keep their own small radii; a pill is half its
+# height.
 RADIUS_BADGE = 7
 RADIUS_INSET = 10
 RADIUS_CARD = 14
