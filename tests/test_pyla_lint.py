@@ -48,6 +48,15 @@ class PlaystyleLintTest(unittest.TestCase):
     def test_ball_hawk_passes(self):
         self.assert_clean("playstyles/ball_hawk.pyla")
 
+    def test_universal_passes(self):
+        # The shipped brain is the one file every mode loads, and it is the
+        # one the lint did not cover: a NameError on its first frame would
+        # only appear in a real match, where nobody is watching a stack trace.
+        self.assert_clean("playstyles/universal.pyla", "--brawler", "bull")
+
+    def test_universal_passes_on_a_ranged_body(self):
+        self.assert_clean("playstyles/universal.pyla", "--brawler", "piper")
+
     def test_the_harness_still_bites(self):
         # A file that only walks left fails the gas scenarios: the point of the
         # harness is that a regression here cannot pass.

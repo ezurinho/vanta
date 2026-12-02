@@ -56,7 +56,7 @@ class LatencyStats:
         return None if value is None else value * 1000.0
 
     def summary(self) -> dict:
-        end_to_end = [q + r for q, r in zip(self.queue, self.rtt)]
+        end_to_end = [q + r for q, r in zip(self.queue, self.rtt, strict=False)]
         return {
             "sent": self.sent,
             "coalesced": self.dropped,

@@ -2,8 +2,16 @@
 import unittest
 
 from vanta.geometry import Rect
-from vanta.maps import (covered_step, hold_point, lane_anchor, lane_name, lane_of,
-                        own_side, playbook, retreat_anchor)
+from vanta.maps import (
+    covered_step,
+    hold_point,
+    lane_anchor,
+    lane_name,
+    lane_of,
+    own_side,
+    playbook,
+    retreat_anchor,
+)
 
 
 class LaneTest(unittest.TestCase):

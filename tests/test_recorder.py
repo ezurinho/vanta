@@ -5,8 +5,7 @@ import tempfile
 import unittest
 import zlib
 
-from vanta.recorder import (LABELS, Recorder, _difference, _rows, _thumbnail,
-                                   write_png)
+from vanta.recorder import LABELS, Recorder, _difference, _rows, _thumbnail, write_png
 
 
 def pixel_rows(width, height, color=(40, 90, 160)):
@@ -97,7 +96,8 @@ class RecorderTest(unittest.TestCase):
         rec.capture(pixel_rows(32, 18, (200, 200, 200)))
         manifest = self.lines("manifest.jsonl")
         labels = self.lines("labels.jsonl")
-        self.assertEqual([m["file"] for m in manifest], [l["file"] for l in labels])
+        self.assertEqual([m["file"] for m in manifest],
+                         [line["file"] for line in labels])
         self.assertEqual(manifest[0]["file"], "frames/000001.png")
         self.assertEqual(manifest[1]["skipped_before"], 0)
         self.assertEqual(labels[0]["objects"], [])
@@ -143,6 +143,12 @@ class RecorderTest(unittest.TestCase):
 
 
 class ThumbnailTest(unittest.TestCase):
+    def test_a_mismatched_pair_is_an_error_not_a_denominator(self):
+        # The two frames are a before/after of one screen: a size change is a
+        # bug upstream, and the ratio must not be taken over the wrong frame.
+        with self.assertRaises(ValueError):
+            _difference(b"\x00" * 4, b"\x00" * 8)
+
     def test_difference_flags_change(self):
         dark, width, height = _rows(pixel_rows(32, 18, (0, 0, 0)))
         light, _, _ = _rows(pixel_rows(32, 18, (255, 255, 255)))

@@ -46,18 +46,21 @@ lanes. That single fact is most of the map knowledge a bot needs:
 (a short step towards this edge, not the corner), and a per-mode playbook with
 the win condition and the mistake to avoid. `vanta/threats.py` covers the other
 half of reading a fight: the shells already in the air. It tracks them frame to
-frame for a velocity, tests closest approach against the body, and steps
-perpendicular to that velocity — the strafe a player makes without thinking,
-because the shooter already committed to the line the body was on. It also
-learns the enemy's firing rhythm, so the brain knows when the magazine is
-empty and the push is free.
+frame for a velocity, tests closest approach against the body, and steps off
+the line of every shell that reaches the body — perpendicular when one shell is
+all there is, and a searched diagonal when two lines cross, because the
+perpendicular to one shell is the other one's line. It also learns the enemy's
+firing rhythm, so the brain knows when the magazine is empty and the push is
+free.
 
 The playstyle (`playstyles/universal.pyla`) reads all of it through the API:
 `incoming_shots`, `dodge_point`, `escape_area` for a super's ground, `lane`,
 `hold_point`, `retreat_point`, and `seconds_since_enemy_shot` /
-`enemy_shot_interval` for the punish window. Every one of those falls back to
-nothing on an engine that does not provide it, which is why the same file still
-runs on the paid client.
+`enemy_shot_interval` for the punish window. It fires while it walks (the shot
+is decided by hittability and ammo, not by which movement branch won) and
+spends a gadget once, below its withdraw threshold, re-arming it on a heal.
+Every one of those falls back to nothing on an engine that does not provide it,
+which is why the same file still runs on the paid client.
 
 ## What this does not do yet
 
@@ -67,9 +70,11 @@ runs on the paid client.
 * Enemy health, ammo and supers are read from the HUD, not from enemy state:
   the bot cannot know an enemy's cooldown, only how long it has been since the
   last shell it fired.
-* The sandbox's shells are pixel-exact and its enemies aim at where the body
-  was, so a measured dodge there is an upper bound. Real matches lead their
-  shots and add capture latency.
+* The sandbox now leads its shots: an enemy aims at the body's walk, through
+  the same intercept the brain uses, at `LEAD_SHARE` 0.75 of a perfect
+  prediction. That makes a measured dodge honest instead of free, but 0.75 is
+  a mid-ladder judgement, not a measurement of real players, and the capture
+  latency of a live frame is still missing from the sandbox.
 
 ## Sources
 

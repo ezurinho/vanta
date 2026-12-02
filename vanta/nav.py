@@ -98,7 +98,7 @@ def path_length_tiles(world: World, start, goal, cache=None) -> float | None:
 
 def _path_px(world: World, path) -> float:
     total = 0.0
-    for (ax, ay), (bx, by) in zip(path, path[1:]):
+    for (ax, ay), (bx, by) in zip(path, path[1:], strict=False):
         total += math.hypot(bx - ax, by - ay) * world.tile_px
     return total
 

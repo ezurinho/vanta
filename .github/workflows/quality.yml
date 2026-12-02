@@ -1,0 +1,27 @@
+name: quality
+
+# The gate has to run where the code lives, or the bar decays the first time
+# someone runs the suite on a clean checkout. Windows is the platform the app
+# targets (MuMu window capture, adb, msvcrt); the suite skips what needs a
+# device, so a runner without an emulator still exercises all of it.
+on:
+  push:
+  pull_request:
+
+jobs:
+  gate:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install the engine and the gate
+        run: python -m pip install -e ".[dev]" numpy pillow
+      - name: Lint
+        run: python -m ruff check .
+      - name: Tests
+        run: python -m unittest discover -s tests
+        env:
+          OPENBLAS_NUM_THREADS: "1"
+          OMP_NUM_THREADS: "1"

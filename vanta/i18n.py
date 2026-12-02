@@ -86,6 +86,7 @@ STRINGS = {
         "pt": "Brawl Stars \u00b7 um c\u00e9rebro, todos os modos"},
     "home.ready": {"es": "Listo", "en": "Ready", "pt": "Pronto"},
     "home.running": {"es": "En marcha", "en": "Running", "pt": "Em execu\u00e7\u00e3o"},
+    "home.paused": {"es": "En pausa", "en": "Paused", "pt": "Em pausa"},
     "home.start": {"es": "Empezar", "en": "Start", "pt": "Iniciar"},
     "home.stop": {"es": "Parar", "en": "Stop", "pt": "Parar"},
     "home.advanced": {
@@ -102,6 +103,31 @@ STRINGS = {
         "pt": "SANDBOX  \u00b7  simula\u00e7\u00e3o: isto n\u00e3o abre o Brawl Stars"},
 
     # ---- brawlers hero
+    # ---- brawler roles, reach and reasons
+    "role.tank": {"es": "Tanque", "en": "Tank", "pt": "Tanque"},
+    "role.damage": {"es": "Da\u00f1o", "en": "Damage", "pt": "Dano"},
+    "role.sniper": {"es": "Francotirador", "en": "Sniper", "pt": "Franco-atirador"},
+    "role.thrower": {"es": "Lanzador", "en": "Thrower", "pt": "Arremessador"},
+    "role.assassin": {"es": "Asesino", "en": "Assassin", "pt": "Assassino"},
+    "role.support": {"es": "Soporte", "en": "Support", "pt": "Suporte"},
+    "reach.short": {"es": "corto alcance", "en": "close range", "pt": "curto alcance"},
+    "reach.mid": {"es": "medio alcance", "en": "mid range", "pt": "m\u00e9dio alcance"},
+    "reach.long": {"es": "largo alcance", "en": "long range", "pt": "longo alcance"},
+    "trait.tank": {"es": "primera l\u00ednea", "en": "front line", "pt": "linha de frente"},
+    "trait.dps": {"es": "da\u00f1o", "en": "damage", "pt": "dano"},
+    "trait.burst": {"es": "r\u00e1faga", "en": "burst", "pt": "rajada"},
+    "trait.range": {"es": "alcance", "en": "range", "pt": "alcance"},
+    "trait.mobility": {"es": "movilidad", "en": "mobility", "pt": "mobilidade"},
+    "trait.control": {"es": "control", "en": "control", "pt": "controle"},
+    "trait.sustain": {"es": "aguante", "en": "sustain", "pt": "sustento"},
+    "trait.heal": {"es": "curaci\u00f3n", "en": "heals", "pt": "cura"},
+    "trait.splash": {"es": "\u00e1rea", "en": "splash", "pt": "\u00e1rea"},
+    "trait.wall_break": {"es": "rompe muros", "en": "breaks walls", "pt": "quebra muros"},
+    "trait.summon": {"es": "invoca", "en": "summons", "pt": "invoca"},
+    "trait.stealth": {"es": "sigilo", "en": "stealth", "pt": "furtividade"},
+    "brawlers.in_form": {"es": "en forma +{n}", "en": "in form +{n}", "pt": "em forma +{n}"},
+    "brawlers.coach": {"es": "coach {n}", "en": "coach {n}", "pt": "coach {n}"},
+
     "brawlers.auto": {"es": "ELECCI\u00d3N AUTO", "en": "AUTO PICK", "pt": "ESCOLHA AUTO"},
     "brawlers.pinned": {"es": "FIJADO", "en": "PINNED", "pt": "FIXADO"},
     "brawlers.manual": {"es": "MANUAL", "en": "MANUAL", "pt": "MANUAL"},
@@ -150,6 +176,83 @@ STRINGS = {
         "es": "Idioma guardado. Cierra y abre VANTA para verlo.",
         "en": "Language saved. Close and reopen VANTA to see it.",
         "pt": "Idioma salvo. Feche e reabra o VANTA para ver."},
+
+    # ---- empty states: a page that has nothing yet says what starts it
+    "empty.start": {"es": "Empezar una sesi\u00f3n", "en": "Start a session",
+                     "pt": "Iniciar uma sess\u00e3o"},
+    "empty.folder": {"es": "Abrir la carpeta", "en": "Open folder",
+                      "pt": "Abrir a pasta"},
+    "empty.history.title": {"es": "Todav\u00eda no hay sesiones",
+                             "en": "No sessions yet",
+                             "pt": "Ainda n\u00e3o h\u00e1 sess\u00f5es"},
+    "empty.history.hint": {
+        "es": "Cada sesi\u00f3n escribe un JSONL en la carpeta de datos; aqu\u00ed "
+              "aparecen la hora, el modo, los cuadros y el tama\u00f1o.",
+        "en": "Every session writes one JSONL to the data folder; its time, "
+              "mode, frames and size land here.",
+        "pt": "Cada sess\u00e3o escreve um JSONL na pasta de dados; a hora, o "
+              "modo, os quadros e o tamanho aparecem aqui."},
+    "empty.logs.hint": {
+        "es": "Nada todav\u00eda: cada l\u00ednea que el motor escribe aparece "
+              "aqu\u00ed, la m\u00e1s nueva abajo.",
+        "en": "Nothing yet: every line the engine writes lands here, the "
+              "newest at the bottom.",
+        "pt": "Nada ainda: cada linha que o motor escreve aparece aqui, a "
+              "mais nova embaixo."},
+    "empty.playstyles.title": {"es": "No hay ning\u00fan archivo .pyla",
+                                "en": "No .pyla file found",
+                                "pt": "Nenhum arquivo .pyla"},
+    "empty.playstyles.hint": {
+        "es": "Deja un .pyla en la carpeta, o vuelve a traer los archivos "
+              "incluidos, y pulsa Reload.",
+        "en": "Drop a .pyla in the folder, or bring the bundled files back, "
+              "then press Reload.",
+        "pt": "Deixe um .pyla na pasta, ou traga os arquivos inclu\u00eddos "
+              "de volta, e pressione Reload."},
+    "empty.coach.title": {"es": "El coach no ha visto ning\u00fan partido",
+                           "en": "The coach has not seen a match",
+                           "pt": "O coach n\u00e3o viu nenhuma partida"},
+    "empty.coach.hint": {
+        "es": "Una sesi\u00f3n de 3 segundos ya cuenta: despu\u00e9s de dos, "
+              "cada brawler tiene su l\u00ednea.",
+        "en": "A 3-second session already counts: after two, every brawler "
+              "has its line.",
+        "pt": "Uma sess\u00e3o de 3 segundos j\u00e1 conta: depois de duas, "
+              "cada brawler tem a sua linha."},
+
+    # ---- dashboard and profile copy
+    "live.sandbox": {"es": "simulador", "en": "simulator",
+                     "pt": "simulador"},
+    "live.field": {"es": "campo real", "en": "live field",
+                    "pt": "campo real"},
+    "live.legend": {
+        "es": "anillo vida  \u00b7  pips munición  \u00b7  arco super  "
+              "\u00b7  % enemigo  \u00b7  discontinuo/atenuado = retenido",
+        "en": "ring health  \u00b7  pips ammo  \u00b7  arc super  "
+              "\u00b7  % enemy  \u00b7  dashed/dimmed = held",
+        "pt": "anel vida  \u00b7  pips muni\u00e7\u00e3o  \u00b7  arco super  "
+              "\u00b7  % inimigo  \u00b7  tracejado/esmaecido = retido"},
+    "profile.badge": {"es": "APRENDIZAJE AUTO", "en": "AUTO-LEARNING",
+                       "pt": "APRENDIZAGEM AUTO"},
+    "profile.open": {
+        "es": "Ning\u00fan partido terminado  \u00b7  una parada temprana es "
+              "abierta, no una derrota",
+        "en": "No finished match yet  \u00b7  an early stop is open, not a loss",
+        "pt": "Nenhuma partida terminada  \u00b7  uma parada cedo \u00e9 "
+              "aberta, n\u00e3o uma derrota"},
+    "profile.record": {"es": "{finished} terminados  \u00b7  {wins}-{losses}",
+                        "en": "{finished} finished  \u00b7  {wins}-{losses}",
+                        "pt": "{finished} terminados  \u00b7  {wins}-{losses}"},
+    "profile.streak": {"es": "racha de {n}", "en": "{n} win streak",
+                        "pt": "sequ\u00eancia de {n}"},
+    "profile.best_record": {
+        "es": "{role} \u00b7 {wins}-{losses} en {n} terminados",
+        "en": "{role} \u00b7 {wins}-{losses} over {n} finished",
+        "pt": "{role} \u00b7 {wins}-{losses} em {n} terminados"},
+    "profile.best_goals": {
+        "es": "{role} \u00b7 {goals} goles en {n} sesiones",
+        "en": "{role} \u00b7 {goals} goals over {n} sessions",
+        "pt": "{role} \u00b7 {goals} gols em {n} sess\u00f5es"},
 }
 
 

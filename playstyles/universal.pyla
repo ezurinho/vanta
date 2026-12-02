@@ -1,6 +1,29 @@
-{"name": "VANTA UNIVERSAL v1.0", "description": "One brain, every mode: reads the mode layer (objective, weights) and plays Gem Grab, Heist, Hot Zone, Bounty, Knockout, Showdown, Brawl Ball and anything else the engine describes. Falls back to Brawl Ball on engines without the mode layer (Pyla). Uses player_hp, ammo, super_charge and time_left when the engine exposes them: disengages on low health, does not shoot an empty magazine, backs off to reload, plays safer when the clock runs out, collects loose gems, breaks the enemy safe in Heist and finishes the weakened enemy when the HUD exposes enemy health. Smarter survival in v0.6: when two bodies are on a low bar it backs off even in modes that do not weight survival, so a kill does not become a free objective. v0.7: the retreat runs to cover behind a wall instead of six tiles into the open, a fight against two bodies keeps the edge of the range, and the super leads a walking enemy instead of firing at where it stood. Hot Zone keeps the plain push out, because there the ground is the win condition. v0.8: the retreat leaves at 45 degrees instead of a near-straight line, so the body clears the shell that was aimed at where it stood. v0.9: it sees the shells themselves, not only the bodies that fired them. Every projectile on screen is tracked for two frames to get its velocity, and the body steps perpendicular to that velocity (the side with room) whenever the shell's closest approach reaches it. It also learns the enemy's firing rhythm during the match and pushes while they are reloading, holds three tiles in front of the objective instead of standing on it, steps out of a super's ground, and never over-extends alone on low health. v1.0: Solo Showdown, where there is no respawn and no team, keeps more health in reserve: it withdraws earlier, and two nearby bodies count as a losing fight even above half health.", "brawlers": ["all"], "gamemodes": ["all"], "author": "ezur", "date": "2026-12-01", "options": [{"key": "aggression", "type": "number", "label": "Aggression", "default": 1.0, "min": 0.5, "max": 2.0, "step": 0.1}]}
+{"name": "VANTA UNIVERSAL v1.1", "description": "One brain, every mode: reads the mode layer (objective, weights) and plays Gem Grab, Heist, Hot Zone, Bounty, Knockout, Showdown, Brawl Ball and anything else the engine describes. Falls back to Brawl Ball on engines without the mode layer (Pyla). Uses player_hp, ammo, super_charge and time_left when the engine exposes them: disengages on low health, does not shoot an empty magazine, backs off to reload, plays safer when the clock runs out, collects loose gems, breaks the enemy safe in Heist and finishes the weakened enemy when the HUD exposes enemy health. Smarter survival in v0.6: when two bodies are on a low bar it backs off even in modes that do not weight survival, so a kill does not become a free objective. v0.7: the retreat runs to cover behind a wall instead of six tiles into the open, a fight against two bodies keeps the edge of the range, and the super leads a walking enemy instead of firing at where it stood. Hot Zone keeps the plain push out, because there the ground is the win condition. v0.8: the retreat leaves at 45 degrees instead of a near-straight line, so the body clears the shell that was aimed at where it stood. v0.9: it sees the shells themselves, not only the bodies that fired them. Every projectile on screen is tracked for two frames to get its velocity, and the body steps perpendicular to that velocity (the side with room) whenever the shell's closest approach reaches it. It also learns the enemy's firing rhythm during the match and pushes while they are reloading, holds three tiles in front of the objective instead of standing on it, steps out of a super's ground, and never over-extends alone on low health. v1.0: Solo Showdown, where there is no respawn and no team, keeps more health in reserve: it withdraws earlier, and two nearby bodies count as a losing fight even above half health. v1.1: a crossfire is a different question from one shell, so a step that clears one shell and sits on another one's line is not a dodge and the worst shell now decides; the bot fires while it walks, because the shot is decided by the line and not by which movement branch won; and it spends the gadget once while the body is losing, re-armed by a heal. Measured on the sandbox, 20 seeds of gem_grab: kills 6.1 -> 6.7, damage dealt 6.62 -> 6.77, damage taken 0.11 -> 0.09, and brawl_ball 90% -> 100% of the objectives. It also runs on the 1.1 Pyla API now: release_hold, TILE_SIZE and AIMBOT are read defensively, because that API publishes none of them and a bare read stopped the file on its first frame.", "brawlers": ["all"], "gamemodes": ["all"], "author": "ezur", "date": "2026-12-02", "options": [{"key": "aggression", "type": "number", "label": "Aggression", "default": 1.0, "min": 0.5, "max": 2.0, "step": 0.1}]}
 
 MAX_JOY = 75.0
+try:
+    # The paid client publishes this flag; the 1.1 Pyla API does not, and a
+    # bare read stopped the file at the first shot. An engine that does not
+    # say is one that always aims.
+    AIMBOT = bool(AIMBOT)
+except:
+    AIMBOT = True
+
+# Every range in this file is written in tiles and every box is in pixels, so
+# one tile in pixels is the only unit conversion it needs. The VANTA engine
+# exposes it; the 1.1 Pyla API does not, and a bare TILE_SIZE stopped the
+# file on its first frame there. The engine can say it itself: one step of
+# point_at_tiles is one tile of ground.
+try:
+    TILE_SIZE = float(TILE_SIZE)
+except:
+    try:
+        _origin = get_entity_pos(player_data)
+        TILE_SIZE = abs(point_at_tiles(_origin, 1.0, 0.0)[0] - _origin[0])
+        if not TILE_SIZE:
+            TILE_SIZE = 60.0
+    except:
+        TILE_SIZE = 60.0
 
 # ---------- the mode layer, read defensively ----------
 # On Pyla these names do not exist and a bare except keeps the file running:
@@ -72,6 +95,13 @@ try:
     DODGE = dodge_point
 except:
     DODGE = None
+try:
+    # A charge, not a timer: the engine reports it through the HUD, and a Pyla
+    # engine without that name keeps it unready instead of pressing an empty
+    # button every frame.
+    GADGET_READY = is_gadget_ready
+except:
+    GADGET_READY = False
 try:
     ESCAPE = escape_area
 except:
@@ -344,7 +374,13 @@ def _kick_at_goal():
 
 # ---------- decision ----------
 movement = (0.0, 0.0)
-release_hold()
+try:
+    # The paid client has this; the 1.1 Pyla API does not, and a bare call
+    # here stopped the whole file on the first frame - which is why the lint
+    # on the real skeleton found nothing but NameError until it was run.
+    release_hold()
+except:
+    pass
 
 nearest_pos, nearest_gap = _nearest_enemy()
 enemy_pos, enemy_gap = nearest_pos, nearest_gap
@@ -374,6 +410,22 @@ try:
                       + (0.06 if _solo else 0.0))
 except:
     withdraw_at = 0.45 if _late() else 0.30
+
+# 1b. The gadget turns a lost trade into a won one, and it has one charge:
+#     spending it on a full bar is spending it for nothing. The charge is
+#     remembered in the persistent store and a body back above the threshold
+#     (a new life, or a heal) arms it again. The engine reports readiness
+#     through the HUD; without that name nothing here is pressed, because a
+#     gadget request on an empty charge is a wasted frame.
+if HP is not None and HP > max(0.62, withdraw_at + 0.10):
+    _PERSIST["gadget_spent"] = False
+if (not _PERSIST.get("gadget_spent") and HP is not None
+        and HP < withdraw_at and GADGET_READY):
+    try:
+        use_gadget()
+        _PERSIST["gadget_spent"] = True
+    except:
+        pass
 # Survival is not only a mode weight: two bodies on a low bar kill in the next
 # volley whatever the mode calls it. The base weights still decide the normal
 # case; this closes the blind spot that let Bounty and Ball trade a life for
@@ -458,6 +510,17 @@ if OBJECTIVE == "safe" and not retreating and _has_ammo() and OBJ_PT is not None
 if (not retreating and HOLD is not None and OBJECTIVE != "zone"
         and not can_fight and OBJ_PT is not None and movement != (0.0, 0.0)):
     movement = _walk(HOLD)
+
+# 3c3. Fire while you walk. A real player does not stop shooting because the
+#      movement decision went to the objective: the shot is decided by the
+#      line, not by which branch won, and the queue paces the taps. This is
+#      the gap where the bot walked past an enemy it could hit without firing
+#      at it, which is a free kill handed over every time.
+if (not retreating and enemy_pos is not None and _has_ammo()
+        and enemy_gap is not None
+        and enemy_gap <= attack_range_tiles * TILE_SIZE
+        and is_enemy_hittable(me, enemy_pos, walls, "attack")):
+    _shoot(enemy_pos)
 
 # 3d. Weave while the fight is on: the enemy shoots where the body is, so a
 #     straight walk is the easiest shot in the game. The destination does not

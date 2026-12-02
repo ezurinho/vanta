@@ -16,10 +16,10 @@ from .humanize import ReactionBuffer, Tremor
 from .modes import DEFAULT_MODE
 from .sandbox import Playstyle
 from .stage import Stage
-from .threats import Cadence, Guns, track as track_shots
+from .threats import Cadence, Guns
+from .threats import track as track_shots
 from .tracking import pair
-from .vision import build_world
-
+from .vision import ENEMY, build_world
 
 MIN_FRAME_SECONDS = 1e-4   # 100 us: the floor for a wall-clock sample
 
@@ -113,6 +113,9 @@ class Bot:
         self.logger = logger
         self.stage = stage
         self.hud = hud_reader
+        # The last HUD result, so the field can say which of its numbers were
+        # served from a hold (`Hud.stale`) instead of drawn as fresh.
+        self.last_hud = None
         # One short history per enemy: a single shared one meant the brain
         # led whichever enemy was closest, not the one it was shooting at.
         self._tracks: list = []
@@ -158,14 +161,20 @@ class Bot:
             # A HUD reader sees arbitrary frames; one malformed capture must
             # degrade to "unknown" for that frame, not kill the session.
             try:
+                # Detections, not just boxes: the detector already measured
+                # each bar's fill, and the HUD uses that number instead of
+                # reading the same pixels again and disagreeing with it.
+                enemies = [d for d in detections if d.cls == ENEMY]
                 hud = self.hud.read(frame, world.player, width, height,
-                                    enemies=world.enemies)
+                                    enemies=enemies or world.enemies)
             except Exception as error:
                 self.stats.hud_errors += 1
                 self.stats.last_hud_error = str(error) or type(error).__name__
+                self.last_hud = None
                 self.actions["super_ready"] = False
                 self.api.time_left = None
             else:
+                self.last_hud = hud
                 world.player_hp = hud.hp
                 world.ammo = hud.ammo
                 world.super_charge = hud.super_charge

@@ -37,6 +37,10 @@ class Detection:
     cls: str
     box: Rect
     score: float = 1.0
+    # Filled by a detector that also measured the body's health bar, so the
+    # HUD does not read the same pixels a second time and get a second
+    # answer: on one real enemy the bar said 0.404 and the HUD 0.417.
+    fill: float | None = None
 
     @property
     def area(self) -> float:

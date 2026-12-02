@@ -8,12 +8,23 @@ from __future__ import annotations
 
 import math
 
-from .api import ENEMY_SPEED, PROJECTILE_SPEED
+from .api import ENEMY_SPEED, PROJECTILE_SPEED, _intercept
 from .geometry import Rect, line_of_sight
-from .hud import DEFAULT_LAYOUT, _DIGITS
+from .hud import _DIGITS, DEFAULT_LAYOUT
 from .modes import get
-from .vision import (BALL, BUSH, ENEMY, GEM, PLAYER, PROJECTILE, SAFE, TEAMMATE,
-                     WALL, ZONE, Detection)
+from .vision import (
+    BALL,
+    BUSH,
+    ENEMY,
+    GEM,
+    PLAYER,
+    PROJECTILE,
+    SAFE,
+    TEAMMATE,
+    WALL,
+    ZONE,
+    Detection,
+)
 
 FIELD_W, FIELD_H = 1280, 720
 WALLS = [
@@ -68,6 +79,18 @@ ENEMY_SHOT_SPEED = 480.0
 ENEMY_SHOT_RANGE = 260.0
 ENEMY_SHOT_DAMAGE = 0.17
 ENEMY_HIT_RADIUS = 26.0
+# A real player leads the shot: the shell goes where the body will be, not
+# where it is. The old sim aimed at the body's position, so a bot that walked
+# in a straight line dodged everything, died almost never and the bench never
+# measured survival at all - `docs/GAMEPLAY.md` says the measured dodge was a
+# ceiling for exactly this reason. The lead is imperfect on purpose: a perfect
+# prediction is not a mid-ladder player, and neither is aiming at the body.
+LEAD_SHARE = 0.75
+# Frames of body history behind one velocity: a single step is noise, six are
+# a walk. A body that jumps further than a teleport between frames starts a
+# fresh history instead of lending an absurd velocity to the aim.
+BODY_HISTORY = 6
+BODY_TELEPORT = 200.0
 HEIST_HIT = 1_320.0        # three of Bull's five 440 shells
 HEIST_SUPER = 1_000.0
 GEM_TARGET = 10
@@ -116,6 +139,9 @@ class SimDetector:
         self.mate = [720.0, 600.0]
         self.mate_hp = 1.0
         self.mate_dead = 0.0
+        # Where each friendly body has been, so an enemy can aim ahead of it.
+        self.player_hist: list = []
+        self.mate_hist: list = []
         self.friend_cool = 0.9
         self.friend_shots = []
         self.goals = 0
@@ -175,6 +201,8 @@ class SimDetector:
         if not near:
             self.hp = min(1.0, self.hp + 0.10 * self.dt)
         self._mate_step()
+        self._note_body(self.player_hist, self.player)
+        self._note_body(self.mate_hist, self.mate)
         self._enemy_fire()
         self._enemy_shots_step()
         self._friend_shots_step()
@@ -385,11 +413,53 @@ class SimDetector:
             if not line_of_sight(e, (tx, ty), WALLS, 2.0):
                 continue
             self.enemy_cool[i] = ENEMY_FIRE_EVERY
-            ux, uy = tx - e[0], ty - e[1]
-            mag = math.hypot(ux, uy)
+            # The shell is aimed ahead of the body, at the point the walk
+            # will be when it arrives. Aiming at the body is what made every
+            # straight line safe, so the bench could not score a dodge.
+            vx, vy = self._nearest_body_velocity(e[0], e[1])
+            aim = _intercept((e[0], e[1]), (tx, ty), (vx, vy),
+                             ENEMY_SHOT_SPEED)
+            ux, uy = aim[0] - e[0], aim[1] - e[1]
+            mag = math.hypot(ux, uy) or 1.0
             self.enemy_shots.append([e[0], e[1], ux / mag * ENEMY_SHOT_SPEED,
                                      uy / mag * ENEMY_SHOT_SPEED,
                                      ENEMY_SHOT_RANGE, (e[0], e[1])])
+
+    def _note_body(self, hist, pos) -> None:
+        """One frame of a friendly body's walk, for the enemies to lead."""
+        if hist and math.hypot(pos[0] - hist[-1][0], pos[1] - hist[-1][1]) > BODY_TELEPORT:
+            hist.clear()      # a respawn, not a walk
+        hist.append((pos[0], pos[1]))
+        if len(hist) > BODY_HISTORY:
+            hist.pop(0)
+
+    def _body_velocity(self, hist) -> tuple[float, float]:
+        """How fast that body walked, in px/s, over the frames kept.
+
+        One entry per simulated frame, so the sample is the whole walk over
+        the frames it spans, divided by the frame time the sim already has.
+        """
+        if len(hist) < 2:
+            return (0.0, 0.0)
+        (x0, y0), (x1, y1) = hist[0], hist[-1]
+        dt = self.dt * (len(hist) - 1)
+        if dt <= 0.0:
+            return (0.0, 0.0)
+        return ((x1 - x0) / dt, (y1 - y0) / dt)
+
+    def _nearest_body_velocity(self, ex: float, ey: float) -> tuple[float, float]:
+        """The walk of the body this enemy is aiming at, led by LEAD_SHARE."""
+        choices = []
+        if self.hp > 0.0:
+            choices.append((math.hypot(self.player[0] - ex, self.player[1] - ey),
+                            self._body_velocity(self.player_hist)))
+        if self.mate_dead <= 0.0:
+            choices.append((math.hypot(self.mate[0] - ex, self.mate[1] - ey),
+                            self._body_velocity(self.mate_hist)))
+        if not choices:
+            return (0.0, 0.0)
+        _gap, (vx, vy) = min(choices, key=lambda row: row[0])
+        return (vx * LEAD_SHARE, vy * LEAD_SHARE)
 
     def _enemy_shots_step(self) -> None:
         """Enemy bullets: aimed where the player was, so a walk dodges them."""
@@ -616,6 +686,10 @@ class SimHud:
     WHITE = (245, 245, 245)
     GOLD = (50, 180, 235)
     EMPTY_PIP = (40, 40, 40)
+    # The dark track a wounded bar leaves behind, measured on a real 1080p
+    # capture: the fill starts at the sprite's left edge and only the fill
+    # shrinks. This is what tells a bar's width apart from its health.
+    TRACK = (98, 48, 49)
     SPRITE = 46.0
 
     def __init__(self, detector, layout=DEFAULT_LAYOUT, width=FIELD_W, height=FIELD_H):
@@ -691,28 +765,32 @@ class SimHud:
 
     def _bar(self, d):
         cx, cy = d.player
-        full = int(self.SPRITE * 0.92)
-        width = int(full * d.hp)
+        full = int(self.SPRITE)
+        width = int(round(full * d.hp))
         color = self.GREEN if d.hp > 0.30 else self.RED
-        self._fill(cx - width // 2, cy - 34, cx - width // 2 + width, cy - 29, color)
+        left = cx - full // 2
+        self._fill(left, cy - 34, left + full, cy - 29, self.TRACK)
+        self._fill(left, cy - 34, left + width, cy - 29, color)
 
     def _enemy_bars(self, d):
         # Enemies get the same thin bar over the head the player has, because
         # that is what the game draws and what read_overhead looks for.
-        full = int(44 * 0.92)
+        full = 44
         for i, (cx, cy) in enumerate(d.enemies):
             if d.enemy_dead[i] > 0.0:
                 continue
             hp = max(0.0, d.enemy_hp[i])
-            width = int(full * hp)
+            width = int(round(full * hp))
             color = self.GREEN if hp > 0.30 else self.RED
-            self._fill(cx - width // 2, cy - 32, cx - width // 2 + width, cy - 26, color)
+            left = cx - full // 2
+            self._fill(left, cy - 32, left + full, cy - 26, self.TRACK)
+            self._fill(left, cy - 32, left + width, cy - 26, color)
 
     def _ammo(self, d):
         # The game draws the three pips under the health bar, sharing its
         # width; the reader looks for exactly that, so the fake HUD does too.
         cx, cy = d.player
-        full = int(self.SPRITE * 0.92)
+        full = int(self.SPRITE)
         slot = full / 3.0
         x0 = cx - full // 2
         lit = int(round(d.ammo))

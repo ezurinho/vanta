@@ -296,6 +296,27 @@ class HudTest(unittest.TestCase):
         self.assertIsNone(bot.api.time_left)
         self.assertFalse(bot.actions["super_ready"], "a failed read cannot keep a stale super")
 
+    def test_the_last_hud_is_kept_and_a_failed_read_clears_it(self):
+        # The field dims a number that was served from the HUD's hold, so the
+        # bot has to keep the last result and drop it when the read fails.
+        class Held:
+            def read(self, *args, **kwargs):
+                return Hud(hp=0.9, ammo=1.0, super_charge=0.0, time_left=80.0,
+                           stale=("hp",))
+
+        class Broken:
+            def read(self, *args, **kwargs):
+                raise RuntimeError("bad frame")
+
+        bot = Bot(playstyle(MEMORY), Source(), Detector(), Device(),
+                  humanize=False, clock=Clock(), hud_reader=Held())
+        bot.step(now=0.0)
+        self.assertIn("hp", bot.last_hud.stale)
+
+        bot.hud = Broken()
+        bot.step(now=0.1)
+        self.assertIsNone(bot.last_hud, "a failed read leaves nothing to hold")
+
     def test_an_unknown_ring_clears_a_previous_super(self):
         class Mutable:
             charge = 1.0
@@ -350,6 +371,7 @@ class StageGateTest(unittest.TestCase):
 
     def test_logger_writes_a_frame(self):
         import tempfile
+
         from vanta.logger import MatchLogger, read
         with tempfile.TemporaryDirectory() as tmp:
             clock = Clock()

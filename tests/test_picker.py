@@ -127,6 +127,51 @@ class LearningEdgeTest(unittest.TestCase):
         self.assertEqual(picker.ranked("bounty")[0][0],
                          picker.best("bounty")[0])
 
+    def test_the_card_can_say_what_the_edge_knows(self):
+        class Coach:
+            def bonus(self, mode_id, brawler_id):
+                return 0.04
+
+            def evidence_text(self, mode_id, brawler_id):
+                return "3 of 4 recent \u00b7 coach +4% on 4 finished"
+
+        pick = Picker().choose("bounty", learning=Coach())
+        self.assertEqual(pick.evidence,
+                         "3 of 4 recent \u00b7 coach +4% on 4 finished")
+        self.assertEqual(pick.learned, 4)
+        self.assertTrue(pick.why.endswith(pick.evidence))
+        self.assertTrue(pick.why.startswith(pick.reasons[0]))
+
+    def test_without_a_coach_there_is_no_evidence_to_show(self):
+        pick = Picker().choose("bounty")
+        self.assertEqual(pick.evidence, "")
+        self.assertEqual(pick.learned, 0)
+        self.assertEqual(pick.why, "  \u00b7  ".join(pick.reasons))
+
+    def test_a_coach_with_no_sessions_says_nothing(self):
+        class Coach:
+            def bonus(self, mode_id, brawler_id):
+                return 0.0
+
+            def evidence(self, mode_id, brawler_id):
+                return {"basis": "none"}
+
+            def evidence_text(self, mode_id, brawler_id):
+                return "no sessions yet"
+
+        pick = Picker().choose("bounty", learning=Coach())
+        self.assertEqual(pick.evidence, "")
+        self.assertEqual(pick.why, "  \u00b7  ".join(pick.reasons))
+
+    def test_an_old_coach_without_evidence_still_picks(self):
+        class Coach:
+            def bonus(self, mode_id, brawler_id):
+                return 0.02
+
+        pick = Picker().choose("bounty", learning=Coach())
+        self.assertEqual(pick.learned, 2)
+        self.assertEqual(pick.evidence, "")
+
     def test_a_pin_stays_stronger_than_the_edge(self):
         picker = Picker()
         underdog = picker.ranked("bounty")[-1][2]

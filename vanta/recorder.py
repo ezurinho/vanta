@@ -21,8 +21,21 @@ import sys
 import time
 import zlib
 
-from .vision import (AMMO, BALL, BUSH, ENEMY, ENEMY_HP, GEM, PLAYER,
-                     PLAYER_HP, SAFE, TEAMMATE, TROPHY, WALL, ZONE)
+from .vision import (
+    AMMO,
+    BALL,
+    BUSH,
+    ENEMY,
+    ENEMY_HP,
+    GEM,
+    PLAYER,
+    PLAYER_HP,
+    SAFE,
+    TEAMMATE,
+    TROPHY,
+    WALL,
+    ZONE,
+)
 
 LABELS = (PLAYER, ENEMY, TEAMMATE, WALL, BUSH, BALL, GEM, SAFE, ZONE,
           TROPHY, AMMO, PLAYER_HP, ENEMY_HP)
@@ -110,7 +123,7 @@ def _difference(a, b) -> float:
     static map: the square is small, so its pixels barely move the average.
     Counting changed cells keeps small moving objects visible.
     """
-    changed = sum(1 for x, y in zip(a, b) if abs(x - y) > 8)
+    changed = sum(1 for x, y in zip(a, b, strict=True) if abs(x - y) > 8)
     return changed / float(len(a))
 
 
@@ -180,7 +193,7 @@ def parse_region(text: str) -> dict:
     try:
         left, top, width, height = (int(v) for v in text.split(","))
     except ValueError:
-        raise SystemExit("--region wants left,top,width,height")
+        raise SystemExit("--region wants left,top,width,height") from None
     return {"left": left, "top": top, "width": width, "height": height}
 
 

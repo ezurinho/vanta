@@ -12,10 +12,10 @@ import time
 
 from .geometry import Rect, line_of_sight
 from .maps import hold_point, lane_name, lane_of, playbook, retreat_anchor
-from .modes import DEFAULT_MODE, ObjectiveTracker, get as get_mode
-from .nav import astar
+from .modes import DEFAULT_MODE, ObjectiveTracker
+from .modes import get as get_mode
+from .nav import astar, path_length_tiles
 from .nav import is_path_blocked as _blocked_nav
-from .nav import path_length_tiles
 from .threats import dodge, escape_area
 from .tracking import nearest
 from .world import World

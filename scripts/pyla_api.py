@@ -36,7 +36,7 @@ def read_token():
     try:
         html = INDEX_HTML.read_text(encoding="utf-8", errors="replace")
     except OSError as exc:
-        raise PylaError("no .pyla-index.html to read the UI token from: %s" % exc)
+        raise PylaError("no .pyla-index.html to read the UI token from: %s" % exc) from exc
     match = _TOKEN_RE.search(html)
     if not match:
         raise PylaError("the UI token is not in .pyla-index.html")
@@ -82,11 +82,13 @@ def request(method, path, payload=None, timeout=25, token=None, retry=True):
             message = detail.get("message") or detail.get("code") or body[:200]
         except (ValueError, AttributeError):
             message = body[:200]
-        raise PylaError("%s %s -> %s: %s" % (method, path, exc.code, message), exc.code)
+        raise PylaError("%s %s -> %s: %s" % (method, path, exc.code, message),
+                        exc.code) from exc
     try:
         return json.loads(body.decode("utf-8"))
     except ValueError:
-        raise PylaError("%s %s answered with something that is not JSON" % (method, path))
+        raise PylaError("%s %s answered with something that is not JSON"
+                        % (method, path)) from None
 
 
 def get(path, **kwargs):

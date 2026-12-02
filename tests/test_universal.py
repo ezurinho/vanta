@@ -16,19 +16,21 @@ BULL = {"safe_range": 210, "attack_range": 341, "super_range": 704,
 
 
 class Rec:
-    def __init__(self, super_ready=False):
+    def __init__(self, super_ready=False, gadget_ready=False):
         self.attacks = 0
         self.supers = 0
+        self.gadgets = 0
         self.super_ready = super_ready
+        self.gadget_ready = gadget_ready
 
     def actions(self, mode_id):
         return {
             "brawler": "bull",
-            "gadget_ready": False, "super_ready": self.super_ready,
+            "gadget_ready": self.gadget_ready, "super_ready": self.super_ready,
             "hypercharge_ready": False,
             "attack": lambda *a, **k: setattr(self, "attacks", self.attacks + 1),
             "super": lambda *a, **k: setattr(self, "supers", self.supers + 1),
-            "gadget": lambda *a, **k: None,
+            "gadget": lambda *a, **k: setattr(self, "gadgets", self.gadgets + 1),
             "hypercharge": lambda *a, **k: None,
             "enemy_goal_center": (640.0, 23.0),
             "enemy_goal": (540, 0, 740, 46),
@@ -361,6 +363,70 @@ class CompatibilityTest(unittest.TestCase):
         for _ in range(20):
             song.run(api.globals())
         self.assertEqual(song.exceptions, 0, song.last_error)
+
+
+class GadgetTest(unittest.TestCase):
+    """One charge, spent once, on a body that is actually losing."""
+
+    def play(self, hp, frames=30):
+        w = world(enemies=[Rect(600, 460, 680, 540)], player_hp=hp)
+        rec = Rec(gadget_ready=True)
+        song = load(UNIVERSAL)
+        api = PlaystyleAPI(w, {"bull": dict(BULL)}, rec.actions("gem_grab"),
+                           mode="gem_grab")
+        for _ in range(frames):
+            song.run(api.globals())
+        self.assertEqual(song.exceptions, 0, song.last_error)
+        return w, rec, song, api
+
+    def test_the_gadget_is_spent_once_when_health_falls(self):
+        _w, rec, _song, _api = self.play(0.2)
+        self.assertEqual(rec.gadgets, 1, "one charge, not one per frame")
+
+    def test_a_full_bar_keeps_the_charge(self):
+        _w, rec, _song, _api = self.play(0.95)
+        self.assertEqual(rec.gadgets, 0)
+
+    def test_a_healed_body_arms_the_charge_again(self):
+        w, rec, song, api = self.play(0.2, frames=10)
+        self.assertEqual(rec.gadgets, 1)
+        # A new life, or a heal: the bar is back, so the charge is back.
+        w.player_hp = 1.0
+        for _ in range(3):
+            song.run(api.globals())
+        w.player_hp = 0.2
+        for _ in range(10):
+            song.run(api.globals())
+        self.assertEqual(song.exceptions, 0, song.last_error)
+        self.assertEqual(rec.gadgets, 2)
+
+    def test_an_unready_charge_is_never_pressed(self):
+        w = world(enemies=[Rect(600, 460, 680, 540)], player_hp=0.2)
+        rec = Rec(gadget_ready=False)
+        song = load(UNIVERSAL)
+        api = PlaystyleAPI(w, {"bull": dict(BULL)}, rec.actions("gem_grab"),
+                           mode="gem_grab")
+        for _ in range(10):
+            song.run(api.globals())
+        self.assertEqual(song.exceptions, 0, song.last_error)
+        self.assertEqual(rec.gadgets, 0)
+
+
+class FireWhileWalkingTest(unittest.TestCase):
+    def test_fires_at_an_enemy_in_reach_while_walking_to_a_gem(self):
+        # 190 px is inside Bull's ~205 px reach but outside the 0.85 engage
+        # range: the movement went to the objective and the shot was never
+        # taken, because the attack was decided by the movement branch.
+        w = world(enemies=[Rect(600, 410, 680, 490)],
+                  gems=[Rect(120, 600, 160, 640)], player_hp=1.0)
+        shots = []
+        actions = Rec().actions("gem_grab")
+        actions["attack"] = lambda **k: shots.append(k)
+        song = load(UNIVERSAL)
+        api = PlaystyleAPI(w, {"bull": dict(BULL)}, actions, mode="gem_grab")
+        song.run(api.globals())
+        self.assertEqual(song.exceptions, 0, song.last_error)
+        self.assertTrue(shots, "an enemy in reach is a shot, even while walking")
 
 
 if __name__ == "__main__":

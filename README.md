@@ -2,14 +2,19 @@
 
 ![The VANTA dashboard](docs/dashboard.png)
 
-**VANTA is a sandbox today.** It runs a synthetic match; nothing reaches Brawl
-Stars. The capture, detector and ADB pieces are in the tree, but this build
-does not wire them into a live runner. The start screen says so before the
-button.
+**The app plays the sandbox; the live route is a separate command.** The
+window runs a synthetic match and says **SANDBOX** on its start screen.
+`python -m vanta.live` is the real route: emulator or ADB capture, health-bar
+detection, the same `.pyla` playstyle, and ADB touch input — shadow by default,
+real input only with `--arm`. See [`docs/LIVE.md`](docs/LIVE.md). No memory
+reading, no client patching, no game files touched.
 
-The project is built toward an open Brawl Stars bot: screen capture, a detector,
-a playstyle file and ADB input. No memory reading, no client patching, no game
-files touched. Today only the sandbox path runs.
+The project is built toward an open Brawl Stars bot. The live route detects
+health bars only: walls, bushes, the ball and the gems are not seen yet. It has
+read a real Duo Showdown frame on this machine (the player's green bar, the
+teammate's cyan bar and the HUD), and no armed input has been sent to the game
+yet. The safety model, the calibration and the limits are in
+[`docs/LIVE.md`](docs/LIVE.md).
 
 ## Install (Windows)
 
@@ -43,9 +48,12 @@ VANTA. The technical pages stay in English.
 | Logs | What the engine says while it runs |
 | Settings | Recording, auto next, engine status, data folders |
 
-`Ctrl K` opens the command palette (pages, start/stop, every mode by name).
-**Pause** holds the world and the match clock without ending the session;
-**Stop** finishes it and lets the coach record the result.
+`Ctrl K` opens the command palette (pages, start/stop, every mode by name;
+Up/Down to move, Enter to run, Esc to close). Every control is reachable with
+Tab and activated with Space or Enter, with a visible focus ring. **Pause**
+holds the world and the match clock without ending the session; **Stop**
+finishes it and lets the coach record the result. An empty page says what
+starts it instead of showing a blank panel.
 
 A match ends on its own at the mode's win condition or the clock. With **Auto
 next** on (Settings, on by default and saved) the next sandbox match starts
@@ -84,6 +92,17 @@ A mode change also loads the playstyle that mode recommends: Brawl Ball uses
 `ball_hawk.pyla`, Trio Showdown uses `trio_wraith_v4.pyla`, and every other mode
 uses `universal.pyla`. A custom file outside the bundled folder is kept.
 
+## The live route
+
+`python -m vanta.live` is the separate command that plays the real game:
+`screencap` or `mss` capture, health-bar detection, the same playstyle, and
+ADB touches behind a shadow/arm gate. It sees the three bar colours (green
+player, cyan teammate, red enemy), keeps each bar's id across frames, and holds
+a HUD field for 0.4 s through a flash instead of reading it as zero. `--check`
+names the failing stage and the next step, `--shadow` sends nothing, and
+`--live` needs `--arm`. Details and the honest limits are in
+[`docs/LIVE.md`](docs/LIVE.md).
+
 ## Coach
 
 The sandbox has a real win condition: the match ends when the bot scores twice,
@@ -93,13 +112,15 @@ lead is **open**; pressing **Stop** early is open too, never a fake loss.
 **Profile** shows sessions, wins, goals, win rate, time played, the last 25
 results as a form strip and the brawlers that win most.
 
-The coach nudges the auto pick. Once a brawler has at least two finished
-matches, its win rate is compared with the mode's and earns a small ranking
-edge (capped at +6%); before that it uses goals per session from at least two
-sessions of 15 seconds or more. The edge can only break a close call and never
-changes the match percentage on the card. A pin still wins. Sessions under
-three seconds of **active** play are ignored, and a paused session does not add
-wall-clock time.
+The coach nudges the auto pick. Its edge is the gap between a brawler's rate in
+the mode and the mode's own rate, shrunk by the sample: two lucky matches earn
+a tenth of the +6% cap, twenty earn all of it, and older results fade (half-life
+about thirteen sessions). Before two finished matches it uses goals per session
+from at least two sessions of 15 seconds or more. The edge can only break a
+close call and never changes the match percentage on the card; the Brawlers
+card says what it is built on ("3 of 4 recent · coach +4% on 4 finished"). A
+pin still wins. Sessions under three seconds of **active** play are ignored, and
+a paused session does not add wall-clock time.
 
 The same edge tunes the playstyle's `aggression` by up to ±8%: a brawler that
 wins in a mode gets a little more reach, one that loses engages closer. No data
@@ -129,7 +150,8 @@ Everything lives under `%LOCALAPPDATA%\Vanta`:
 ```bash
 python -m vanta.gui       # the dashboard
 python -m vanta --selftest
-python -m unittest discover -s tests
+python -m unittest discover -s tests   # includes the lint gate
+python -m ruff check .    # the gate on its own (pip install -e .[dev])
 python scripts/build_exe.py      # dist/VANTA.exe
 ```
 

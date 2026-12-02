@@ -12,9 +12,29 @@ import tempfile
 import time
 import tkinter as tk
 import unittest
+from types import SimpleNamespace
 from unittest import mock
 
-from vanta import gui, history, resources, runner as runner_module, theme, ui
+from vanta import gui, history, i18n, modes, resources, theme, ui
+from vanta import runner as runner_module
+
+
+def luminance(color: str) -> float:
+    """WCAG relative luminance of a `#rrggbb` colour."""
+
+    def linear(at):
+        channel = int(color[at:at + 2], 16) / 255.0
+        return (channel / 12.92 if channel <= 0.04045
+                else ((channel + 0.055) / 1.055) ** 2.4)
+
+    return 0.2126 * linear(1) + 0.7152 * linear(3) + 0.0722 * linear(5)
+
+
+def contrast(fg: str, bg: str) -> float:
+    """The WCAG contrast ratio of two colours, from 1:1 to 21:1."""
+    high, low = sorted((luminance(fg), luminance(bg)), reverse=True)
+    return (high + 0.05) / (low + 0.05)
+
 
 def _tk_available():
     try:
@@ -410,7 +430,8 @@ class ShellTest(unittest.TestCase):
             app.destroy()
 
     def test_the_profile_reads_the_coach_and_shows_a_best_brawler(self):
-        app = ui.App("bounty", persist=True, hidden=True)
+        # English on purpose: this pins the copy as well as the numbers.
+        app = ui.App("bounty", persist=True, hidden=True, language="en")
         try:
             app.learning.record("bounty", "piper", 3, 60.0, 100, 5,
                                 finished=True, won=True)
@@ -519,6 +540,40 @@ class ShellTest(unittest.TestCase):
             finally:
                 app.stop()
                 app.destroy()
+
+    def test_brawler_photos_load_only_when_brawlers_opens(self):
+        app = ui.App("bounty", persist=False, hidden=True)
+        try:
+            page = app.pages["brawlers"]
+            self.assertFalse(any(card._photo_loaded for card in page.cards))
+            app.show_page("brawlers")
+            app.update()
+            self.assertTrue(all(card._photo_loaded for card in page.cards))
+        finally:
+            app.destroy()
+
+    def test_a_hidden_dashboard_does_not_repaint_the_pitch(self):
+        """Iconic/withdrawn means there is no pixel to update: no draw job."""
+        app = ui.App("bounty", persist=False, hidden=True)
+        try:
+            class Live:
+                last_progress = time.monotonic()
+
+                def is_alive(self):
+                    return True
+
+            app.runner = Live()
+            app.snaps = [_frame()]
+            app.current_page = "dashboard"
+            calls = []
+            app.pitch.set_view = lambda *args, **kwargs: calls.append(args)
+            before = app.draws
+            app._tick()
+            self.assertEqual(calls, [])
+            self.assertEqual(app.draws, before)
+        finally:
+            app.runner = None
+            app.destroy()
 
     def test_a_stalled_engine_is_reported_and_not_retried(self):
         app = ui.App("bounty", persist=True, hidden=True)
@@ -771,7 +826,8 @@ class ShellTest(unittest.TestCase):
                 app.show_page("brawlers")
                 app.update()
                 self.assertEqual(app.pick.id, underdog.id)
-                self.assertIn("in form", app.pages["brawlers"].why.cget("text"))
+                self.assertIn(app.t("brawlers.in_form", n=app.pick.learned),
+                              app.pages["brawlers"].why.cget("text"))
                 card = app.pages["brawlers"].by_id[underdog.id]
                 self.assertTrue(card.form)
         finally:
@@ -850,6 +906,234 @@ class ShellTest(unittest.TestCase):
         finally:
             app.destroy()
 
+    def test_every_page_starts_its_header_on_one_line(self):
+        app = ui.App("bounty", persist=False, hidden=True, language="en")
+        try:
+            app.overrideredirect(True)
+            app.attributes("-alpha", 0.0)
+            app.geometry("1120x700+-16000+-16000")
+            app.deiconify()
+            app.update()
+            for key in ("queue", "playstyles", "history", "profile", "logs"):
+                app.show_page(key)
+                app.update()
+                header = app.pages[key].header
+                self.assertTrue(header.sub.cget("text"))
+                # One page margin and one line: the same block every time.
+                self.assertEqual(header.winfo_x(), ui.GUTTER_X)
+                self.assertEqual(header.winfo_y(), ui.GUTTER)
+        finally:
+            app.destroy()
+
+    def test_a_page_without_data_says_what_starts_it(self):
+        empty = ([], {"sessions": 0, "seconds": 0.0, "frames": 0, "size": 0})
+        app = ui.App("bounty", persist=True, hidden=True, language="en")
+        try:
+            with mock.patch.object(ui, "scan_history", return_value=empty):
+                app.show_page("history")
+                app.update()
+                page = app.pages["history"]
+                self.assertEqual(page.empty.winfo_manager(), "pack")
+                self.assertTrue(page.empty.title.cget("text"))
+                self.assertTrue(page.empty.hint.cget("text"))
+                self.assertIsNotNone(page.empty.button)
+                # The totals are still stated, as a zero and not a dash.
+                self.assertEqual(page.summary_cards["frames"].value.cget("text"),
+                                 "0")
+                self.assertEqual(page.summary_cards["time"].value.cget("text"),
+                                 "0 s")
+        finally:
+            app.destroy()
+
+    def test_an_empty_coach_hides_its_six_rows(self):
+        app = ui.App("bounty", persist=False, hidden=True, language="en")
+        try:
+            app.show_page("profile")
+            app.update()
+            page = app.pages["profile"]
+            self.assertEqual(page.empty.winfo_manager(), "pack")
+            for row_widget in page.rows:
+                self.assertEqual(row_widget.winfo_manager(), "")
+        finally:
+            app.destroy()
+
+    def test_the_log_page_says_what_it_will_hold(self):
+        app = ui.App("bounty", persist=False, hidden=True, language="en")
+        try:
+            widget = app.pages["logs"].text
+            hint = app.t("empty.logs.hint")
+            self.assertIn(hint, widget.get("1.0", "end"))
+            app._log("first real line")
+            body = widget.get("1.0", "end")
+            self.assertNotIn(hint, body)
+            self.assertIn("first real line", body)
+            app.clear_log()
+            self.assertIn(hint, widget.get("1.0", "end"))
+        finally:
+            app.destroy()
+
+    def test_a_missing_portrait_draws_the_initials(self):
+        app = ui.App("bounty", persist=False, hidden=True, language="en")
+        try:
+            app.overrideredirect(True)
+            app.attributes("-alpha", 0.0)
+            app.geometry("1120x700+-16000+-16000")
+            app.deiconify()
+            app.update()
+            app.show_page("brawlers")
+            app.update()
+            card = app.pages["brawlers"].cards[0]
+            self.assertEqual(card.find_withtag("initials"), ())
+            app._portraits.clear()
+            with mock.patch.object(ui.portraits, "load", return_value=None):
+                card._photo_loaded = False
+                card._photo = None
+                card.load_photo()
+                card._draw()
+            texts = [card.itemcget(item, "text")
+                     for item in card.find_withtag("initials")]
+            self.assertEqual(texts, [card.brawler.initials])
+        finally:
+            app.destroy()
+
+    def test_the_pinned_pick_and_a_manual_pick_are_marked_apart(self):
+        app = ui.App("bounty", persist=False, hidden=True, language="en")
+        try:
+            app.overrideredirect(True)
+            app.attributes("-alpha", 0.0)
+            app.geometry("1120x700+-16000+-16000")
+            app.deiconify()
+            app.update()
+            app.show_page("brawlers")
+            app.update()
+            card = app.pages["brawlers"].by_id["bull"]
+            self.assertEqual(card.find_withtag("pin"), ())
+            app.set_pinned("bull")
+            app.update()
+            self.assertNotEqual(card.find_withtag("pin"), ())
+            self.assertEqual(card.itemcget(card.find_all()[0], "dash"), "")
+            app.set_autopick(False)      # manual: no star, a dashed frame
+            app.update()
+            self.assertEqual(card.find_withtag("pin"), ())
+            self.assertTrue(card.itemcget(card.find_all()[0], "dash"))
+        finally:
+            app.destroy()
+
+    def test_every_drawn_control_takes_the_keyboard(self):
+        app = ui.App("bounty", persist=False, hidden=True, language="en")
+        try:
+            app.overrideredirect(True)
+            app.attributes("-alpha", 0.0)
+            app.geometry("1120x700+-16000+-16000")
+            app.deiconify()
+            app.update()
+            button = app.session_card.pause_btn
+            self.assertEqual(str(button.cget("takefocus")), "1")
+            self.assertTrue(button.bind("<space>"))
+            self.assertTrue(button.bind("<Return>"))
+            calls = []
+            button.command = lambda: calls.append(1)
+            button.invoke()
+            self.assertEqual(calls, [1])
+            button.set_enabled(False)
+            button.invoke()              # a disabled control ignores Space
+            self.assertEqual(calls, [1])
+            button.set_enabled(True)
+            button.focus_force()
+            app.update()
+            self.assertTrue(button._focused)
+            self.assertNotEqual(button.find_withtag("focus"), ())
+            button.event_generate("<space>")
+            app.update()
+            self.assertEqual(calls, [1, 1])
+        finally:
+            app.stop()
+            app.destroy()
+
+    def test_home_never_calls_a_paused_session_running(self):
+        app = ui.App("bounty", persist=False, hidden=True, language="en")
+        try:
+            app.set_recording(False)
+            app.start()
+            for _ in range(30):
+                app.update()
+                time.sleep(0.01)
+            home = app.pages["home"]
+            self.assertEqual(home.status.text, app.t("home.running"))
+            self.assertEqual(home.status.tone, theme.OK)
+            app.toggle_pause()
+            app.update()
+            # A held clock is not a live match: copper, never green.
+            self.assertEqual(home.status.text, app.t("home.paused"))
+            self.assertEqual(home.status.tone, theme.ACCENT)
+            self.assertEqual(home.button.text, app.t("home.stop"))
+            self.assertFalse(app.live_card.badge.text == "LIVE")
+            app.toggle_pause()
+            app.update()
+            self.assertEqual(home.status.text, app.t("home.running"))
+            self.assertEqual(home.status.tone, theme.OK)
+        finally:
+            app.stop()
+            app.destroy()
+
+    def test_the_home_arrows_step_through_the_modes(self):
+        app = ui.App("bounty", persist=False, hidden=True, language="en")
+        try:
+            home = app.pages["home"]
+            before = app.mode_id
+            home.step_mode(1)
+            self.assertNotEqual(app.mode_id, before,
+                                "the home arrows did not change the mode")
+            self.assertEqual(home.mode_lbl.cget("text"),
+                             modes.get(app.mode_id).name,
+                             "the mode label did not follow the mode")
+            home.step_mode(-1)
+            self.assertEqual(app.mode_id, before)
+            for _ in range(len(modes.MODES)):
+                home.step_mode(1)
+            self.assertEqual(app.mode_id, before,
+                             "the selector does not wrap")
+        finally:
+            app.destroy()
+
+    def test_the_palette_keeps_its_keys_when_focus_moves(self):
+        app = ui.App("bounty", persist=False, hidden=True, language="en")
+        try:
+            app.overrideredirect(True)
+            app.attributes("-alpha", 0.0)
+            app.geometry("1120x700+-16000+-16000")
+            app.deiconify()
+            app.update()
+            palette = app.palette
+            # The keys live on the palette, not only on its entry: a click on
+            # a row left them dead until the entry was clicked again.
+            self.assertTrue(palette.bind("<Up>"))
+            self.assertTrue(palette.list.bind("<Down>"))
+            palette.open()
+            app.update()
+            self.assertTrue(app.palette_open)
+            self.assertEqual(palette.selected, 0)
+            self.assertEqual(palette._escape(), "break")
+            self.assertFalse(app.palette_open)
+        finally:
+            app.destroy()
+
+
+class FormatTest(unittest.TestCase):
+    """The words every page prints: one duration, one count, one spelling."""
+
+    def test_a_duration_reads_like_a_person_says_it(self):
+        self.assertEqual(ui.fmt_duration(42), "42 s")
+        self.assertEqual(ui.fmt_duration(252), "4 min 12 s")
+        self.assertEqual(ui.fmt_duration(4321), "1 h 12 min")
+
+    def test_a_count_is_grouped_with_a_thin_space(self):
+        self.assertEqual(ui.fmt_count(999), "999")
+        self.assertEqual(ui.fmt_count(1234), "1 234")
+        self.assertEqual(ui.fmt_count(1234567), "1 234 567")
+        self.assertEqual(ui.fmt_count(None), "\u2014")
+
+
 class HistoryScanTest(unittest.TestCase):
     def test_a_log_is_parsed_once_and_reused(self):
         history.clear_cache()
@@ -899,6 +1183,729 @@ class RadarTest(unittest.TestCase):
             self.assertIsNone(radar.state.get("player"))
         finally:
             root.destroy()
+
+class PitchDetailTest(unittest.TestCase):
+    """The field's detail: its pips, its two colour families and its numbers."""
+
+    def test_the_pips_are_the_magazine_in_thirds(self):
+        for value, pips in ((1.0, (True, True, True)),
+                            (2 / 3, (True, True, False)),
+                            (0.0, (False, False, False)),
+                            (None, ()),
+                            (1.7, (True, True, True)),
+                            (-0.2, (False, False, False))):
+            self.assertEqual(ui.ammo_pips(value), pips, value)
+
+    def test_the_two_tints_stay_in_their_own_family(self):
+        # Green player, red enemy: a full-health enemy must never wear the
+        # player's green, and the player's ring must never wear the enemy red.
+        for value in (0.0, 0.35, 0.7, 1.0):
+            self.assertNotEqual(ui.enemy_tone(value), theme.OK, value)
+            self.assertNotEqual(ui.hp_tone(value), theme.BAD, value)
+        self.assertNotEqual(ui.ENEMY_NUMBER, theme.OK,
+                            "the enemy % must never be the player's green")
+
+    def test_the_legend_explains_the_held_style(self):
+        for lang, word in (("es", "atenuado"), ("en", "dimmed"),
+                           ("pt", "esmaecido")):
+            legend = i18n.tr(lang, "live.legend")
+            self.assertIn(word, legend, lang)
+            self.assertIn("%", legend, lang)
+
+    @unittest.skipUnless(TK, "needs a real Tk")
+    def test_the_card_and_the_field_tell_the_same_story(self):
+        # The field dims a held reading; the card beside it must say so too,
+        # or the two surfaces disagree about the same frame.
+        root = tk.Tk()
+        root.withdraw()
+        try:
+            card = ui.SituationCard(root, SimpleNamespace())
+            card.update_from({"hp": 0.5, "ammo": 2 / 3, "pressure": 0.4,
+                              "stale": ["hp"], "stage": "match"})
+            self.assertIn("held: hp", card.footer.cget("text"))
+            self.assertEqual(card.meters["health"].val.cget("fg"),
+                             theme.MUTED, "the card dims what the field dashes")
+            card.update_from({"hp": 0.5, "ammo": 2 / 3, "pressure": 0.4,
+                              "stale": [], "stage": "match"})
+            self.assertNotIn("held:", card.footer.cget("text"))
+            self.assertEqual(card.meters["health"].val.cget("fg"),
+                             theme.TEXT)
+            card.set_idle()
+            self.assertEqual(card.meters["health"].val.cget("fg"),
+                             theme.TEXT, "idle must not stay held")
+            card.update_from({"hp": None, "ammo": None, "stage": "match"})
+            self.assertEqual(card.meters["health"].val.cget("text"),
+                             "\u2014",
+                             "an unknown bar must not read as 0%")
+        finally:
+            root.destroy()
+
+    def test_the_view_keeps_every_field_the_field_reads(self):
+        # A hand-kept eased-key list dropped `stale` once and the held ring
+        # never reached the screen: the app side is where it broke. The view
+        # keeps exactly the declared keys, not the whole frame message.
+        app = SimpleNamespace(view={})
+        ui.App._ease_view(app, {"player": (600.0, 500.0), "hp": 0.5,
+                                "stale": ["hp"], "move": (0.0, 0.0)})
+        self.assertEqual(app.view["stale"], ["hp"])
+        ui.App._ease_view(app, {"player": (610.0, 500.0), "hp": 0.4,
+                                "stale": [], "move": (1.0, 0.0),
+                                "fps": 60.0, "stage": "match"})
+        self.assertEqual(app.view["stale"], [])
+        self.assertNotEqual(app.view["hp"], 0.4, "the bar still glides")
+        self.assertEqual(set(app.view), set(ui.FIELD_KEYS),
+                         "the view keeps the field's keys, not the message")
+
+    def test_the_small_numbers_stay_legible_on_the_field(self):
+        self.assertGreaterEqual(contrast(ui.ENEMY_NUMBER, theme.SURFACE), 4.5,
+                                "the enemy % is unreadable at a glance")
+        self.assertGreaterEqual(contrast(ui.hp_tone(0.0), theme.SURFACE), 3.0,
+                                "the dying player's ring fades into the field")
+        self.assertGreaterEqual(contrast(ui.BAR_TRACK, ui.BODY_HALO), 2.5,
+                                "the empty half of the ring disappears")
+        self.assertGreaterEqual(contrast(ui.BAR_TRACK, ui.ARENA), 2.5)
+        self.assertGreaterEqual(contrast(ui.PIP_EMPTY, ui.ARENA), 2.5,
+                                "0/3 and no reading look the same")
+
+    def test_an_enemy_health_glides_instead_of_snapping(self):
+        eased = ui.ease_enemies([(100.0, 100.0, 0.2)],
+                                 [(100.0, 100.0, 0.6)], k=0.5)
+        self.assertEqual(len(eased), 1)
+        self.assertAlmostEqual(eased[0][2], 0.4, places=6)
+        known = ui.ease_enemies([(1.0, 1.0, None)], [(1.0, 1.0, 0.5)], k=0.5)
+        self.assertEqual(known[0][2], 0.5, "an unknown bar is not invented")
+
+    @unittest.skipUnless(TK, "needs a real Tk")
+    def _field(self, view):
+        root = tk.Tk()
+        root.withdraw()
+        self.addCleanup(root.destroy)
+        pitch = ui.Pitch(root, 520, 300)
+        pitch.set_view(view, [], 0.0)
+        pitch.update_idletasks()
+        return pitch
+
+    @unittest.skipUnless(TK, "needs a real Tk")
+    def test_the_field_draws_every_mark(self):
+        pitch = self._field({"player": (600.0, 500.0), "hp": 0.5,
+                             "ammo": 2 / 3, "super": 0.5,
+                             "enemies": [(700.0, 500.0, 0.4)]})
+        for tag in ("player_hp", "player_hp_track", "player_super",
+                    "player_ammo", "enemy_hp", "enemy_hp_track",
+                    "enemy_hp_number"):
+            self.assertTrue(pitch.find_withtag(tag), tag)
+        number = pitch.find_withtag("enemy_hp_number")[0]
+        self.assertEqual(pitch.itemcget(number, "text"), "40")
+        self.assertEqual(pitch.itemcget(number, "fill"), ui.ENEMY_NUMBER)
+
+    @unittest.skipUnless(TK, "needs a real Tk")
+    def test_the_field_keeps_its_marks_apart(self):
+        pitch = self._field({"player": (600.0, 500.0), "hp": 0.5,
+                             "ammo": 2 / 3, "super": 0.5,
+                             "enemies": [(700.0, 500.0, 0.4)]})
+        pips = pitch.bbox("player_ammo")
+        self.assertLessEqual(pitch.bbox("player_super")[3], pips[1],
+                             "the pips sit on the super arc")
+        self.assertLessEqual(pitch.bbox("player_hp_track")[3], pips[1],
+                             "the pips sit on the health ring")
+        # The body's filled halo is wider than the health ring: drawn after
+        # the ring it would hide it completely.
+        body = pitch.find_withtag("player_body")[0]
+        self.assertLess(body, pitch.find_withtag("player_hp")[0],
+                        "the body covers the health ring")
+
+    @unittest.skipUnless(TK, "needs a real Tk")
+    def test_a_fresh_magazine_is_lit(self):
+        pitch = self._field({"player": (600.0, 500.0), "hp": 0.5,
+                             "ammo": 2 / 3, "super": 0.5})
+        pips = pitch.find_withtag("player_ammo")
+        self.assertEqual(pitch.itemcget(pips[0], "fill"), theme.TEXT)
+        self.assertEqual(pitch.itemcget(pips[2], "fill"), ui.PIP_EMPTY,
+                         "the empty third pip is quiet")
+
+    @unittest.skipUnless(TK, "needs a real Tk")
+    def test_a_held_magazine_and_super_are_drawn_as_held(self):
+        root = tk.Tk()
+        root.withdraw()
+        try:
+            pitch = ui.Pitch(root, 520, 300)
+            pitch.set_view({"player": (600.0, 500.0), "hp": 0.9,
+                            "ammo": 1.0, "super": 0.8,
+                            "stale": ["ammo", "super"]}, [], 0.0)
+            pip = pitch.find_withtag("player_ammo")[0]
+            self.assertNotEqual(pitch.itemcget(pip, "fill"), theme.TEXT)
+            halo = pitch.find_withtag("player_super")[0]
+            self.assertEqual(pitch.itemcget(halo, "dash"), "2 2")
+        finally:
+            root.destroy()
+
+    @unittest.skipUnless(TK, "needs a real Tk")
+    def test_unknown_health_is_not_an_empty_ring(self):
+        root = tk.Tk()
+        root.withdraw()
+        try:
+            pitch = ui.Pitch(root, 520, 300)
+            base = {"player": (600.0, 500.0), "ammo": 1.0, "super": 0.5}
+            pitch.set_view(dict(base, hp=None), [], 0.0)
+            self.assertFalse(pitch.find_withtag("player_hp_track"),
+                             "unknown health must draw no gauge")
+            pitch.set_view(dict(base, hp=0.0), [], 0.0)
+            self.assertTrue(pitch.find_withtag("player_hp_track"),
+                            "0% is a known, empty gauge")
+            self.assertFalse(pitch.find_withtag("player_hp"))
+            pitch.set_view(dict(base, hp=0.0, stale=["hp"]), [], 0.0)
+            track = pitch.find_withtag("player_hp_track")[0]
+            self.assertEqual(pitch.itemcget(track, "dash"), "2 2",
+                             "a held zero still says it is held")
+            self.assertEqual(pitch.itemcget(track, "outline"),
+                             ui.BAR_TRACK, "the track keeps its visible tone")
+        finally:
+            root.destroy()
+
+    @unittest.skipUnless(TK, "needs a real Tk")
+    def test_held_zero_magazine_and_super_still_say_held(self):
+        # A zero is the one value with no mark of its own: the empty pips and
+        # the missing halo look exactly like a fresh 0/3 and an empty super.
+        root = tk.Tk()
+        root.withdraw()
+        try:
+            pitch = ui.Pitch(root, 520, 300)
+            base = {"player": (600.0, 500.0), "hp": 0.5, "ammo": 0.0,
+                    "super": 0.0}
+            pitch.set_view(dict(base), [], 0.0)
+            self.assertFalse(pitch.find_withtag("player_ammo_held"))
+            self.assertFalse(pitch.find_withtag("player_super"))
+            track = pitch.find_withtag("player_super_track")[0]
+            self.assertEqual(pitch.itemcget(track, "dash"), "")
+            pitch.set_view(dict(base, stale=["ammo", "super"]), [], 0.0)
+            rule = pitch.find_withtag("player_ammo_held")[0]
+            self.assertEqual(pitch.itemcget(rule, "dash"), "2 2")
+            track = pitch.find_withtag("player_super_track")[0]
+            self.assertEqual(pitch.itemcget(track, "dash"), "2 2")
+            self.assertFalse(pitch.find_withtag("player_super"),
+                             "a zero super has no filler arc")
+            pips = pitch.bbox("player_ammo")
+            self.assertGreaterEqual(pitch.bbox("player_ammo_held")[1], pips[3],
+                                    "the held rule clears the pips")
+        finally:
+            root.destroy()
+
+    @unittest.skipUnless(TK, "needs a real Tk")
+    def test_an_unknown_super_is_not_an_empty_one(self):
+        # Unknown and 0% must not look alike in the field, as with health.
+        root = tk.Tk()
+        root.withdraw()
+        try:
+            pitch = ui.Pitch(root, 520, 300)
+            pitch.set_view({"player": (600.0, 500.0), "super": None}, [], 0.0)
+            self.assertFalse(pitch.find_withtag("player_super_track"),
+                             "an unknown super must draw no gauge")
+            pitch.set_view({"player": (600.0, 500.0), "super": 0.0}, [], 0.0)
+            self.assertTrue(pitch.find_withtag("player_super_track"),
+                            "0% is a known, empty gauge")
+            self.assertFalse(pitch.find_withtag("player_super"))
+        finally:
+            root.destroy()
+
+    @unittest.skipUnless(TK, "needs a real Tk")
+    def test_the_enemy_percent_stays_inside_the_arena(self):
+        root = tk.Tk()
+        root.withdraw()
+        try:
+            for width in (508, 520, 623):
+                pitch = ui.Pitch(root, width, 300)
+                for hp in (0.4, 1.0):
+                    for x, y in ((20.0, 20.0), (1260.0, 20.0), (20.0, 700.0),
+                                 (1260.0, 700.0), (640.0, 20.0), (640.0, 700.0),
+                                 (20.0, 360.0), (1260.0, 360.0)):
+                        pitch.set_view({"enemies": [(x, y, hp)]}, [], 0.0)
+                        number = pitch.bbox("enemy_hp_number")
+                        bar = pitch.bbox("enemy_hp_track")
+                        where = "at %s in %d, hp %s" % ((x, y), width, hp)
+                        self.assertGreaterEqual(number[0], 0,
+                                                "the %% is clipped left " + where)
+                        self.assertLessEqual(number[2], width,
+                                             "the %% is clipped right " + where)
+                        self.assertGreaterEqual(number[1], 0,
+                                                "the %% is clipped top " + where)
+                        self.assertLessEqual(number[3], pitch.h,
+                                             "the %% is clipped bottom " + where)
+                        self.assertTrue(number[0] >= bar[2]
+                                        or number[2] <= bar[0]
+                                        or number[3] <= bar[1],
+                                        "the %% covers the bar " + where)
+        finally:
+            root.destroy()
+
+    @unittest.skipUnless(TK, "needs a real Tk")
+    def test_neighbouring_numbers_stay_apart(self):
+        pitch = self._field({"enemies": [(700.0, 400.0, 0.4),
+                                         (706.0, 402.0, 0.9)]})
+        first, second = (pitch.bbox(item)
+                         for item in pitch.find_withtag("enemy_hp_number"))
+        self.assertTrue(first[2] <= second[0] or second[2] <= first[0]
+                        or first[3] <= second[1] or second[3] <= first[1],
+                        "two numbers on one spot: %s %s" % (first, second))
+
+    @unittest.skipUnless(TK, "needs a real Tk")
+    def test_the_enemy_percent_respects_a_scaled_font(self):
+        # Tk scales fonts with the display, and caches a font per interpreter:
+        # each scaling gets a fresh root, as a 125%/150% desktop would.
+        for scaling in (1.667, 2.0):
+            root = tk.Tk()
+            root.withdraw()
+            # Scaling is display-wide: put it back, or every later test
+            # lays out at 125/150%.
+            old = float(root.tk.call("tk", "scaling"))
+            self.addCleanup(root.destroy)
+            self.addCleanup(root.tk.call, "tk", "scaling", old)
+            root.tk.call("tk", "scaling", scaling)
+            pitch = ui.Pitch(root, 508, 300)
+            for y in (20.0, 40.0, 45.0, 700.0):
+                pitch.set_view({"enemies": [(640.0, y, 1.0)]}, [], 0.0)
+                pitch.update_idletasks()
+                number = pitch.bbox("enemy_hp_number")
+                bar = pitch.bbox("enemy_hp_track")
+                self.assertGreaterEqual(number[1], 0, "clipped at y=%s" % y)
+                self.assertTrue(number[0] >= bar[2] or number[2] <= bar[0]
+                                or number[3] <= bar[1],
+                                "the %% covers the bar at y=%s" % y)
+            pitch.set_view({"enemies": [(640.0, 40.0, 1.0)]}, [], 0.0)
+            box = pitch.bbox("enemy_hp_number")
+            self.assertGreater(box[3] - box[1], 9,
+                               "the font did not scale, so the test proves nothing")
+
+    @unittest.skipUnless(TK, "needs a real Tk")
+    def test_the_key_takes_the_side_that_leaves_the_bigger_field(self):
+        # A short card wants the key beside the field (the height is the
+        # scarce side); a tall card wants it below (the width is).
+        # The real key, not a stand-in: its width decides the crossover.
+        text = i18n.tr("es", "live.legend")
+        for width, height, beside in ((530, 260, True), (550, 300, True),
+                                       (655, 394, False)):
+            root = tk.Tk()
+            root.withdraw()
+            self.addCleanup(root.destroy)
+            card = ui.LiveCard(root, SimpleNamespace(t=lambda key: text))
+            card.pack(fill="both", expand=True)
+            # The project's offscreen window: a withdrawn root never lays out.
+            root.overrideredirect(True)
+            root.attributes("-alpha", 0.0)
+            root.geometry("%dx%d+-16000+-16000" % (width, height))
+            root.deiconify()
+            root.update()
+            pitch, legend = card.pitch, card.legend
+            where = "at %dx%d" % (width, height)
+            if beside:
+                self.assertGreaterEqual(
+                    legend.winfo_x(), pitch.winfo_x() + pitch.winfo_width(),
+                    "the key is not beside the field " + where)
+                self.assertGreaterEqual(pitch.winfo_width(), 330, where)
+                self.assertGreaterEqual(pitch.winfo_height(), 190, where)
+            else:
+                self.assertGreaterEqual(
+                    legend.winfo_y(), pitch.winfo_y() + pitch.winfo_height(),
+                    "the key is not below the field " + where)
+                self.assertGreaterEqual(pitch.winfo_width(), 600, where)
+                self.assertGreaterEqual(pitch.winfo_height(), 270, where)
+
+    @unittest.skipUnless(TK, "needs a real Tk")
+    def test_the_move_tick_stops_before_the_magazine(self):
+        root = tk.Tk()
+        root.withdraw()
+        try:
+            pitch = ui.Pitch(root, 520, 300)
+            pitch.set_view({"player": (600.0, 500.0), "hp": 0.5,
+                            "ammo": 1.0, "move": (0.0, 1.0)}, [], 0.0)
+            tick = pitch.coords(pitch.find_withtag("player_move")[0])
+            pips = pitch.bbox("player_ammo")
+            self.assertLessEqual(tick[3], pips[1],
+                                 "the tick ends under the middle pip")
+        finally:
+            root.destroy()
+
+    @unittest.skipUnless(TK, "needs a real Tk")
+    def test_the_super_wears_the_same_colour_as_its_meter(self):
+        root = tk.Tk()
+        root.withdraw()
+        try:
+            pitch = ui.Pitch(root, 520, 300)
+            pitch.set_view({"player": (600.0, 500.0), "super": 0.5}, [], 0.0)
+            halo = pitch.find_withtag("player_super")[0]
+            self.assertEqual(pitch.itemcget(halo, "outline"), theme.INFO)
+        finally:
+            root.destroy()
+
+    @unittest.skipUnless(TK, "needs a real Tk")
+    def test_a_held_reading_is_drawn_as_held(self):
+        # The HUD serves an unreadable bar from its hold: the ring is dashed
+        # and dimmed, or the field would show a held value as the truth.
+        root = tk.Tk()
+        root.withdraw()
+        try:
+            pitch = ui.Pitch(root, 520, 300)
+            pitch.set_view({"player": (600.0, 500.0), "hp": 0.5,
+                            "stale": ["hp"]}, [], 0.0)
+            ring = pitch.find_withtag("player_hp")[0]
+            self.assertEqual(pitch.itemcget(ring, "dash"), "2 2")
+            self.assertNotEqual(pitch.itemcget(ring, "outline"),
+                                 ui.hp_tone(0.5))
+        finally:
+            root.destroy()
+
+
+@unittest.skipUnless(TK, "needs a real Tk")
+class PanelLookTest(unittest.TestCase):
+    """The card's look: a fill by default, and only the lines it asks for."""
+
+    def _panel(self, **kwargs):
+        root = tk.Tk()
+        root.withdraw()
+        self.addCleanup(root.destroy)
+        panel = theme.Panel(root, **kwargs)
+        panel.pack(fill="both", expand=True)
+        root.overrideredirect(True)
+        root.attributes("-alpha", 0.0)
+        root.geometry("200x120+-16000+-16000")
+        root.deiconify()
+        root.update()
+        return panel
+
+    def test_a_borderless_panel_draws_only_its_fill(self):
+        panel = self._panel(border=None)
+        shape = panel._canvas.find_withtag("shape")
+        self.assertEqual(len(shape), 1, "a borderless card still drew extra lines")
+        self.assertEqual(panel._canvas.itemcget(shape[0], "outline"), "")
+
+    def test_a_stat_row_shares_one_figure_size(self):
+        root = tk.Tk()
+        root.withdraw()
+        self.addCleanup(root.destroy)
+        row = tk.Frame(root, bg=theme.BG, width=300, height=120)
+        row.grid_propagate(False)
+        row.pack()
+        row.grid_columnconfigure(0, weight=1, uniform="metric")
+        row.grid_columnconfigure(1, weight=1, uniform="metric")
+        short = theme.StatCard(row, "Sessions", "3")
+        short.grid(row=0, column=0, sticky="nsew")
+        long = theme.StatCard(row, "Recorded", "3 min 37 s")
+        long.grid(row=0, column=1, sticky="nsew")
+        root.overrideredirect(True)
+        root.attributes("-alpha", 0.0)
+        root.geometry("360x160+-16000+-16000")
+        root.deiconify()
+        root.update()
+        theme.fit_stat_row((short, long))
+        root.update()
+        self.assertEqual(str(short.value.cget("font")),
+                         str(long.value.cget("font")),
+                         "the row grew two figure sizes")
+        self.assertLessEqual(long.value.winfo_reqwidth(),
+                             long.value.winfo_width() + 2,
+                             "the figure is wider than the card")
+        self.assertGreaterEqual(long.value.winfo_height(),
+                                long.value.winfo_reqheight())
+
+    def test_a_button_corner_follows_its_height(self):
+        root = tk.Tk()
+        root.withdraw()
+        self.addCleanup(root.destroy)
+        for height, radius in ((24, 7), (56, 14)):
+            button = theme.Button(root, "Go", height=height, bg=theme.BG)
+            shape = button.find_all()[0]
+            coords = button.coords(shape)
+            self.assertAlmostEqual(coords[0], 0.5 + radius, places=1,
+                                   msg="the drawn corner ignores the height")
+            self.assertAlmostEqual(coords[1], 0.5, places=1)
+
+    def test_the_default_card_edge_is_defined(self):
+        panel = self._panel()
+        shape = panel._canvas.find_withtag("shape")
+        self.assertGreater(len(shape), 1, "the default card lost its lit edge")
+        self.assertEqual(panel._canvas.itemcget(shape[0], "outline").lower(),
+                         theme.EDGE.lower())
+
+
+class DefinitionTest(unittest.TestCase):
+    """The contour and the small labels stay above their visibility floor.
+
+    A card edge under 1.5:1 against its fill disappears on a dark page, and
+    a 7 px label under 4.5:1 fails normal-text AA. The tokens are checked
+    here so a future palette edit cannot quietly flatten the app again.
+    """
+
+    def test_the_definition_tokens_clear_their_floors(self):
+        for surface in (theme.SURFACE, theme.SURFACE2, theme.SURFACE3):
+            self.assertGreaterEqual(contrast(theme.DIM, surface), 4.5,
+                                    "the 7 px label fades on %s" % surface)
+        for bg in (theme.BG, theme.SURFACE):
+            self.assertGreaterEqual(contrast(theme.EDGE, bg), 1.5,
+                                    "the card contour is invisible on %s" % bg)
+        self.assertGreater(contrast(theme.EDGE, theme.SURFACE),
+                           contrast(theme.LINE_SOFT, theme.SURFACE),
+                           "the card edge is not stronger than the row edge")
+        for bg in (theme.SURFACE, theme.RAIL):
+            self.assertGreaterEqual(contrast(theme.RAISED, bg), 1.15,
+                                    "the raised inset disappears on %s" % bg)
+
+
+@unittest.skipUnless(TK, "needs a real Tk")
+class ScaledLayoutTest(unittest.TestCase):
+    """A page that cannot scroll drops what does not fit instead of cutting it.
+
+    Fonts follow the display but the cards keep their pixel sizes, so at
+    125/150% something has to give. These pin which part gives: the prose
+    before the numbers, the shortcuts before the panel, the footer before
+    the card, and the number always keeps its own height.
+    """
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.env = mock.patch.dict(os.environ, {"LOCALAPPDATA": self.tmp.name})
+        self.env.start()
+        resources.save_settings(dict(resources.SETTINGS_DEFAULTS))
+
+    def tearDown(self):
+        self.env.stop()
+        self.tmp.cleanup()
+        import gc
+        gc.collect()
+
+    def _window(self, width, height, scaling):
+        root = tk.Tk()
+        root.withdraw()
+        old = float(root.tk.call("tk", "scaling"))
+        self.addCleanup(root.destroy)
+        self.addCleanup(root.tk.call, "tk", "scaling", old)
+        root.tk.call("tk", "scaling", scaling)
+        app = ui.App(persist=False, hidden=True, language="en")
+        self.addCleanup(app.destroy)
+        # Offscreen and transparent, but laid out for real: a withdrawn
+        # window never computes geometry.
+        app.overrideredirect(True)
+        app.attributes("-alpha", 0.0)
+        app.geometry("%dx%d+-16000+-16000" % (width, height))
+        app.deiconify()
+        app.update()
+        return app
+
+    def test_a_stat_number_keeps_its_own_height_at_150(self):
+        app = self._window(1320, 860, 1.667)
+        app.show_page("dashboard")
+        app.update()
+        for card in app.stat_cards:
+            self.assertGreaterEqual(
+                card.value.winfo_height(), card.value.winfo_reqheight(),
+                "the number is taller than the room the card gives it")
+
+    def test_a_short_column_keeps_the_edge_numbers_and_drops_the_prose(self):
+        app = self._window(1120, 700, 1.333)
+        page = app.pages["profile"]
+        app.show_page("profile")
+        app.update()
+        self.assertEqual(page._edge_state, "light")
+        self.assertTrue(page.edge_panel.winfo_ismapped())
+        self.assertFalse(page._edge_copy_shown)
+        bottom = max(row.winfo_y() + row.winfo_height() for row in page.edge_rows)
+        self.assertLessEqual(bottom, page.edge_panel.body.winfo_height())
+
+    def test_the_edge_goes_before_it_is_cut_at_150(self):
+        app = self._window(1120, 700, 1.667)
+        page = app.pages["profile"]
+        app.show_page("profile")
+        app.update()
+        self.assertEqual(page._edge_state, "hidden")
+        self.assertFalse(page.edge_panel.winfo_ismapped())
+
+    def test_a_tall_column_shows_the_whole_edge(self):
+        app = self._window(1320, 860, 1.333)
+        page = app.pages["profile"]
+        app.show_page("profile")
+        app.update()
+        self.assertEqual(page._edge_state, "full")
+        self.assertTrue(page._edge_copy_shown)
+        bottom = max(row.winfo_y() + row.winfo_height() for row in page.edge_rows)
+        self.assertLessEqual(bottom, page.edge_panel.body.winfo_height())
+
+    def test_shortcuts_disappear_before_their_panel_is_cut(self):
+        app = self._window(1120, 700, 1.667)
+        page = app.pages["settings"]
+        app.show_page("settings")
+        app.update()
+        self.assertFalse(page._shortcuts_shown)
+        self.assertFalse(page._left_panels[2].winfo_ismapped())
+
+    def test_shortcuts_stay_where_they_fit(self):
+        app = self._window(1320, 860, 1.333)
+        page = app.pages["settings"]
+        app.show_page("settings")
+        app.update()
+        self.assertTrue(page._shortcuts_shown)
+
+    def test_the_queue_footer_leaves_the_card_before_it_overflows(self):
+        app = self._window(1120, 700, 1.333)
+        card = app.pages["dashboard"].queue
+        app.show_page("dashboard")
+        app.update()
+        self.assertFalse(card._more_shown)
+        self.assertFalse(card.more.winfo_ismapped())
+
+    def test_the_queue_note_needs_its_scaled_height(self):
+        app = self._window(1320, 860, 1.667)
+        card = app.pages["dashboard"].queue
+        app.show_page("dashboard")
+        app.update()
+        self.assertTrue(card._more_shown)
+        self.assertFalse(card._detail_shown)
+
+    def test_the_session_buttons_keep_their_edge_at_150(self):
+        app = self._window(1120, 700, 1.667)
+        card = app.session_card
+        app.show_page("dashboard")
+        app.update()
+        self.assertFalse(card._sub_shown)
+        self.assertEqual(card.buttons.winfo_height(),
+                         card.buttons.winfo_reqheight())
+
+    def test_the_about_panel_goes_before_its_button_is_cut(self):
+        app = self._window(1120, 700, 1.667)
+        page = app.pages["settings"]
+        app.show_page("settings")
+        app.update()
+        self.assertFalse(page._about_shown)
+        self.assertFalse(page._right_panels[3].winfo_ismapped())
+
+    def test_the_situation_never_drops_health_at_150(self):
+        app = self._window(1120, 700, 1.667)
+        page = app.pages["dashboard"]
+        app.show_page("dashboard")
+        app.update()
+        situation = page.situation
+        self.assertEqual(situation._meters_shown, ("objective", "health"))
+        self.assertTrue(situation.meters["health"].winfo_ismapped())
+        self.assertFalse(situation.meters["super"].winfo_ismapped())
+        for meter in situation.meters.values():
+            if meter.winfo_ismapped():
+                self.assertGreaterEqual(meter.name.winfo_height(),
+                                        meter.name.winfo_reqheight())
+
+    def test_the_situation_footer_stays_at_the_opening_size(self):
+        app = self._window(1320, 860, 1.333)
+        page = app.pages["dashboard"]
+        app.show_page("dashboard")
+        app.update()
+        situation = page.situation
+        self.assertTrue(situation._footer_shown)
+        self.assertTrue(situation.footer.winfo_ismapped())
+        self.assertEqual(len(situation._meters_shown), 4)
+
+    def test_the_edge_returns_in_order_after_a_shrink(self):
+        app = self._window(1320, 860, 1.667)
+        page = app.pages["profile"]
+        app.show_page("profile")
+        app.update()
+        self.assertEqual(page._edge_state, "full")
+        app.geometry("1120x700")
+        app.update()
+        self.assertEqual(page._edge_state, "hidden")
+        self.assertFalse(page._edge_copy_shown,
+                         "a hidden panel still claims its prose is on screen")
+        app.geometry("1320x860")
+        app.update()
+        self.assertEqual(page._edge_state, "full")
+        self.assertTrue(page._edge_copy_shown)
+        self.assertLess(page.edge_copy.winfo_y(), page.edge_rows[0].winfo_y(),
+                        "the prose comes back above the numbers it explains")
+
+    def test_the_settings_copy_fits_its_column_at_the_minimum(self):
+        app = self._window(1120, 700, 1.333)
+        page = app.pages["settings"]
+        app.show_page("settings")
+        app.update()
+        app.update()
+        for label, name in ((page.play_desc, "play file line"),
+                            (page.about_note, "about note")):
+            self.assertLessEqual(
+                label.winfo_reqwidth(), label.winfo_width() + 2,
+                "the %s is wider than its column" % name)
+            self.assertGreaterEqual(label.winfo_height(),
+                                    label.winfo_reqheight())
+
+    def test_a_long_count_steps_the_dashboard_row_down(self):
+        app = self._window(1120, 700, 1.667)
+        app.show_page("dashboard")
+        app.update()
+        app.shown = {"fps": 0.0, "frames": 1234567.0, "actions": 0.0}
+        app.targets = {"fps": 0.0, "frames": 1234567.0, "actions": 0.0}
+        app._ease_stats()
+        app.update()
+        fonts = {str(card.value.cget("font")) for card in app.stat_cards}
+        self.assertEqual(len(fonts), 1, "the row grew two figure sizes")
+        for card in app.stat_cards:
+            self.assertLessEqual(card.value.winfo_reqwidth(),
+                                 card.value.winfo_width() + 2,
+                                 "a figure is wider than its card")
+
+    def test_the_about_note_re_expands_after_a_shrink(self):
+        app = self._window(1320, 860, 1.333)
+        page = app.pages["settings"]
+        app.show_page("settings")
+        app.update()
+        app.update()
+        wide = int(str(page.about_note.cget("wraplength")))
+        app.geometry("1120x700")
+        app.update()
+        app.update()
+        narrow = int(str(page.about_note.cget("wraplength")))
+        self.assertLess(narrow, wide)
+        app.geometry("1320x860")
+        app.update()
+        app.update()
+        self.assertGreater(int(str(page.about_note.cget("wraplength"))),
+                           narrow)
+
+    def test_the_settings_copy_fits_at_150_percent(self):
+        app = self._window(1120, 700, 1.667)
+        page = app.pages["settings"]
+        app.show_page("settings")
+        app.update()
+        app.update()
+        self.assertLessEqual(page.play_desc.winfo_reqwidth(),
+                             page.play_desc.winfo_width() + 2)
+        self.assertGreaterEqual(page.play_desc.winfo_height(),
+                                page.play_desc.winfo_reqheight())
+        if page.about_note.winfo_ismapped():
+            self.assertLessEqual(page.about_note.winfo_reqwidth(),
+                                 page.about_note.winfo_width() + 2)
+            self.assertGreaterEqual(page.about_note.winfo_height(),
+                                    page.about_note.winfo_reqheight())
+
+    def test_the_queue_footer_comes_back_after_a_shrink(self):
+        app = self._window(1320, 860, 1.333)
+        card = app.pages["dashboard"].queue
+        app.show_page("dashboard")
+        app.update()
+        self.assertTrue(card._more_shown)
+        app.geometry("1120x700")
+        app.update()
+        self.assertFalse(card._more_shown)
+        self.assertFalse(card.detail.winfo_ismapped())
+        app.geometry("1320x860")
+        app.update()
+        self.assertTrue(card._more_shown)
+        self.assertTrue(card.detail.winfo_ismapped())
+        self.assertLess(card.detail.winfo_y(), card.more.winfo_y(),
+                        "the note sits under the footer instead of above it")
+
+    def test_the_weights_strip_is_whole_when_the_note_is_shown(self):
+        app = self._window(1320, 860, 1.333)
+        card = app.pages["dashboard"].queue
+        app.show_page("dashboard")
+        app.update()
+        self.assertTrue(card._detail_shown)
+        self.assertLessEqual(card.weights.bbox("all")[3],
+                             card.weights.winfo_height())
+
 
 if __name__ == "__main__":
     unittest.main()

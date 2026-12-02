@@ -83,6 +83,26 @@ class SimTest(unittest.TestCase):
             sim.advance((0.0, 0.0))
         self.assertEqual(sim.enemy_hp[0], 1.0)
 
+    def test_an_enemy_leads_a_walking_body(self):
+        # The shell is aimed where the walk will be, not where the body is:
+        # aiming at the body is what made every straight line safe, so the
+        # bench could not score a dodge at all.
+        sim = SimDetector("gem_grab")
+        sim.enemy_chase = False
+        sim.player = [400.0, 500.0]
+        for _ in range(40):
+            # Left, away from the 430..474 wall: walking right puts the wall
+            # on the line and the enemy never gets to fire at all.
+            sim.advance((-75.0, 0.0))
+        self.assertTrue(sim.enemy_shots, "the enemy fires at the body below")
+        shot = sim.enemy_shots[0]
+        body = (sim.player[0], sim.player[1])
+        at_body = math.atan2(body[1] - shot[1], body[0] - shot[0])
+        aimed = math.atan2(shot[3], shot[2])
+        # Walking left puts the lead to the left of the body: the angle to it
+        # is wider, because the shell leaves ahead of the walk.
+        self.assertGreater(aimed, at_body + 0.05)
+
     def test_a_dead_enemy_cannot_shoot(self):
         sim = SimDetector("gem_grab")
         sim.player = [sim.enemies[0][0] - 30.0, sim.enemies[0][1] + 80.0]

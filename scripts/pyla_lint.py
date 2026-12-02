@@ -65,7 +65,7 @@ def split_playstyle(text: str):
     try:
         metadata = json.loads(lines[0])
     except json.JSONDecodeError as exc:
-        raise ValueError("line 1 is not a JSON metadata header: %s" % exc)
+        raise ValueError("line 1 is not a JSON metadata header: %s" % exc) from exc
     if not isinstance(metadata, dict):
         raise ValueError("the metadata header is not an object")
     return metadata, "".join(lines[1:])

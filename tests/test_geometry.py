@@ -1,7 +1,6 @@
 import unittest
 
-from vanta.geometry import (Rect, first_hit_distance, line_of_sight,
-                                   seg_point_dist, segment_rect_hit)
+from vanta.geometry import Rect, first_hit_distance, line_of_sight, seg_point_dist, segment_rect_hit
 
 
 class SegmentRectTest(unittest.TestCase):

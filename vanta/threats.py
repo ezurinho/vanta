@@ -6,9 +6,10 @@ projectiles a detector reports into the two things a good player actually uses:
 
 * where each shell *will* be, and whether it will reach this body (a closest
   approach test, not a distance test);
-* where to step so it will not: perpendicular to the shell's own velocity, the
-  direction a real player strafes, because the shooter already committed to the
-  line the body was on.
+* where to step so it will not: off the line of *every* shell that reaches
+  this body, not just the nearest one. The perpendicular to one shell is the
+  line of the other when two converge, so the step is searched around the
+  body and the worst shell decides what is safe.
 
 It also keeps the enemy's firing cadence: a brawler that just emptied its
 magazine is a brawler that cannot answer for the next reload, and that window
@@ -30,6 +31,13 @@ MATCH_GAP = 220.0
 HORIZON = 1.2
 # The body is hit inside this many body radii of the flight path.
 HIT_MARGIN = 1.35
+# A dodge searches directions around the body, because a shell is a line and
+# two crossing lines have no perpendicular that clears both: the step that
+# survives a crossfire is a diagonal between them, further than one shell
+# needs. Sixteen directions and three lengths keep the search cheap enough
+# to run every frame.
+STEPS = 16
+SCALES = (1.0, 1.4, 1.9)
 
 
 def centers(boxes) -> list[tuple[float, float]]:
@@ -103,27 +111,75 @@ def incoming(shots, origin, radius: float, horizon: float = HORIZON) -> list[dic
 def dodge(origin, shots, radius: float, tile_px: float, walls=(),
           step_tiles: float = 2.2,
           close_in: bool = False) -> tuple[float, float] | None:
-    """Where to step to get off the nearest shell's line.
+    """Where to step to get off the line of every shell that reaches us.
 
-    Perpendicular to the shell's velocity, towards the side with room. The
-    fallback is straight back along the shell, which is still a smaller
-    improvement than standing still but covers the case where both flanks are
-    wall.
+    One shell is a line, and the shortest way off it is the perpendicular:
+    that is the step measured on the sandbox and there is no reason to look
+    further. Two shells that converge are a different question, because the
+    perpendicular to one is the line of the other: standing there is not a
+    dodge, it is stepping in front of the second shooter. So a crossfire is
+    searched around the body, with the worst shell deciding, and a single
+    shell that clears everything keeps the plain step it always had.
 
-    `close_in` is for the brawlers whose damage only exists at contact: a
-    shotgun that steps backwards to dodge is a shotgun that never shoots. They
-    step diagonally *through* the shell instead - still off its line, and two
-    tiles closer to the body that has to reload.
+    The fallback is still the old one: both flanks wall means back along the
+    nearest shell, which is a smaller improvement than standing still.
     """
     threats = incoming(shots, origin, radius)
     if not threats:
         return None
-    shot = threats[0]
-    speed = math.hypot(shot["vx"], shot["vy"])
+    step = max(tile_px, 1.0) * step_tiles
+    lead = threats[0]
+    speed = math.hypot(lead["vx"], lead["vy"])
     if speed < 1.0:
         return None
-    ux, uy = shot["vx"] / speed, shot["vy"] / speed
-    step = max(tile_px, 1.0) * step_tiles
+    ux, uy = lead["vx"] / speed, lead["vy"] / speed
+    plain = _one_shell(origin, lead, step, walls, close_in, ux, uy, tile_px)
+    safe = radius * HIT_MARGIN
+    if plain is not None and _clearance(plain, threats) >= safe:
+        # The perpendicular clears every shell on screen: a volley on one line
+        # is not a crossfire, and the plain step is the one already measured.
+        return plain
+    best = None
+    best_key = None
+    for scale in SCALES:
+        for k in range(STEPS):
+            angle = 2.0 * math.pi * k / STEPS
+            cx, cy = math.cos(angle), math.sin(angle)
+            if close_in and cx * ux + cy * uy > -0.05:
+                # A shotgun that dodges backwards never gets to shoot: the
+                # step that is worth taking reaches towards the shooter.
+                continue
+            point = (origin[0] + cx * step * scale,
+                     origin[1] + cy * step * scale)
+            if _blocked(point, walls):
+                continue
+            clearance = _clearance(point, threats)
+            # The worst shell decides, not the first one: a step that clears
+            # the nearest shell and sits on another one's line is not a dodge,
+            # it is standing in front of the second shooter.
+            penalty = max(0.0, safe - clearance)
+            travel = math.hypot(point[0] - origin[0], point[1] - origin[1])
+            # Of two steps that clear everything, the one nearest the old
+            # perpendicular is the smaller change to how the bot already moves.
+            turn = abs(_wrap(angle - math.atan2(ux, -uy)))
+            key = (round(penalty, 6), round(travel, 6), round(turn, 6))
+            if best_key is None or key < best_key:
+                best, best_key = point, key
+    if best is not None:
+        return best
+    back = max(tile_px, 1.0) * 1.6
+    return (origin[0] - ux * back, origin[1] - uy * back)
+
+
+def _one_shell(origin, shot, step: float, walls, close_in: bool,
+               ux: float, uy: float,
+               tile_px: float) -> tuple[float, float] | None:
+    """The step the single-shell rule measured: one perpendicular, one side.
+
+    Kept verbatim, because it is the path every measured match in the bench
+    took: a crossfire fix that also moved the ordinary dodge would be a new
+    bot measured against the old numbers.
+    """
     best = None
     best_score = None
     for side in (1.0, -1.0):
@@ -143,6 +199,35 @@ def dodge(origin, shots, radius: float, tile_px: float, walls=(),
         return best
     back = max(tile_px, 1.0) * 1.6
     return (origin[0] - ux * back, origin[1] - uy * back)
+
+
+def _wrap(angle: float) -> float:
+    """An angle between two steps, in [0, pi]: a turn has no sign here."""
+    angle = abs(angle) % (2.0 * math.pi)
+    return angle if angle <= math.pi else 2.0 * math.pi - angle
+
+
+def _clearance(point, threats) -> float:
+    """How far a still body at `point` is from every shell's line.
+
+    A shell is a line, not a point: the body is hit if its distance to that
+    line is inside the hit margin, and the line that comes closest decides.
+    The shell that has already gone past the point cannot come back, so it is
+    not counted.
+    """
+    best = None
+    for shot in threats:
+        speed = math.hypot(shot["vx"], shot["vy"])
+        if speed < 1.0:
+            continue
+        dx, dy = point[0] - shot["x"], point[1] - shot["y"]
+        ahead = (dx * shot["vx"] + dy * shot["vy"]) / speed
+        if ahead < 0.0:
+            continue
+        miss = abs(dx * shot["vy"] - dy * shot["vx"]) / speed
+        if best is None or miss < best:
+            best = miss
+    return math.inf if best is None else best
 
 
 def _blocked(point, walls) -> bool:

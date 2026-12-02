@@ -1,0 +1,1100 @@
+"""The live route: layout, input policy, guards and the CLI's arming rule.
+
+No emulator, no game and no account: every device here is a stub, and the
+one real frame is the calibration screenshot already in `docs/`.
+"""
+import contextlib
+import io
+import json
+import os
+import tempfile
+import time
+import unittest
+from unittest import mock
+
+from tests.test_screenvision import drawn_frame
+from vanta import format, live, report
+from vanta.geometry import Rect
+from vanta.live import (
+    AdbSource,
+    Check,
+    ImageSource,
+    InputPolicy,
+    Layout,
+    LiveSession,
+    ShadowDevice,
+    Tools,
+    decode_png,
+    find_tools,
+    input_latency,
+    label_bars,
+    png_bytes,
+    preflight,
+    ready_to_arm,
+)
+from vanta.screenvision import Bar, BarDetector
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def run_route(source, seconds=0.5, fps=20):
+    """Wire the real route on `source` and run it in shadow. Nothing is sent."""
+    playstyle = os.path.join(ROOT, "playstyles", "universal.pyla")
+    _song, detector, bot, device, (width, height) = live.build_session(
+        source, Layout(), playstyle, shadow=True)
+    if device is not None:
+        raise AssertionError("a shadow session built a device")
+    shadow = ShadowDevice(Layout(), width, height)
+    bot.device = shadow
+    summary = LiveSession(source, detector, bot, seconds=seconds,
+                          fps=fps).run()
+    return bot, shadow, summary
+
+
+class LayoutTest(unittest.TestCase):
+    def test_fractions_become_pixels(self):
+        layout = Layout()
+        buttons = layout.buttons(1000, 500)
+        self.assertEqual(buttons["attack"], (889.0, 373.5))
+        self.assertEqual(layout.origin(1000, 500), (85.0, 390.0))
+        self.assertIn("super", buttons)
+
+    def test_a_normal_frame_validates(self):
+        self.assertEqual(Layout().validate(1297, 752), [])
+
+    def test_a_frame_too_small_is_refused(self):
+        self.assertTrue(Layout().validate(200, 100))
+
+    def test_overlapping_targets_are_refused(self):
+        # A super 10 px from attack would classify as an attack by distance
+        # order and pass an attack-only allow-list.
+        layout = Layout(attack=(0.889, 0.747), super_=(0.895, 0.750))
+        self.assertTrue(layout.validate(1297, 752))
+
+    def test_a_layout_file_can_move_the_buttons(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "layout.json")
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write('{"joystick": [0.2, 0.8], "attack": [0.8, 0.8],'
+                             ' "super": [0.7, 0.9]}')
+            layout = Layout.load(path)
+        self.assertEqual(layout.joystick, (0.2, 0.8))
+        self.assertEqual(layout.attack, (0.8, 0.8))
+
+
+class FakeDevice:
+    def __init__(self):
+        self.moves = 0
+        self.taps = 0
+        self.abilities = 0
+        self.centres = []
+
+    def move(self, origin, movement, radius=100.0):
+        self.moves += 1
+
+    def tap(self, x, y):
+        self.taps += 1
+
+    def ability(self, center, angle=None, rng=None, reach=120.0):
+        self.abilities += 1
+        self.centres.append(tuple(center))
+
+
+class PolicyTest(unittest.TestCase):
+    def make(self, allow=("attack",), limit=3):
+        layout = Layout()
+        device = FakeDevice()
+        return InputPolicy(device, layout, 1000, 500, allow=allow,
+                           max_actions=limit), device
+
+    def test_only_allowed_kinds_reach_the_device(self):
+        policy, device = self.make(allow=("attack",))
+        policy.tap(889, 373)
+        policy.ability((848, 447), angle=0.5)        # super
+        self.assertEqual(device.taps, 1)
+        self.assertEqual(device.abilities, 0)
+        self.assertEqual(policy.blocked, 1)
+
+    def test_a_super_is_allowed_when_it_is_listed(self):
+        policy, device = self.make(allow=("attack", "super"))
+        policy.ability((848, 447), angle=0.5)
+        self.assertEqual(device.abilities, 1)
+
+    def test_the_action_cap_holds(self):
+        policy, device = self.make(limit=2)
+        for _ in range(5):
+            policy.tap(889, 373)
+        self.assertEqual(device.taps, 2)
+        self.assertEqual(policy.blocked, 3)
+
+    def test_movement_is_never_blocked(self):
+        policy, device = self.make(allow=(), limit=0)
+        policy.move((85, 390), (10.0, 0.0))
+        self.assertEqual(device.moves, 1)
+        self.assertEqual(policy.actions, 0)
+
+    def test_a_tap_on_no_known_button_is_refused(self):
+        # The brain's hypercharge button is at the legacy offset when the
+        # layout does not define one; it must not be sent as an attack.
+        policy, device = self.make(allow=("attack",))
+        policy.tap(1185, 540)
+        self.assertEqual(device.taps, 0)
+        self.assertEqual(policy.blocked, 1)
+
+    def test_a_gadget_tap_needs_the_gadget_allowed(self):
+        layout = Layout(gadget=(0.62, 0.90))
+        device = FakeDevice()
+        policy = InputPolicy(device, layout, 1000, 500, allow=("attack",))
+        policy.ability((620.0, 450.0))
+        self.assertEqual(device.abilities, 0)
+        self.assertEqual(policy.blocked, 1)
+
+    def test_a_dead_channel_stops_before_sending(self):
+        class Channel:
+            alive = False
+            error = "shell closed"
+
+        device = FakeDevice()
+        device.channel = Channel()
+        policy = InputPolicy(device, Layout(), 1000, 500, allow=("attack",))
+        with self.assertRaises(OSError):
+            policy.move((85, 390), (10.0, 0.0))
+        self.assertEqual(device.moves, 0)
+
+
+class ShadowTest(unittest.TestCase):
+    def test_shadow_records_and_never_needs_a_device(self):
+        shadow = ShadowDevice(Layout(), 1000, 500)
+        shadow.move((85, 390), (10.0, 10.0))
+        shadow.move((85, 390), (10.0, 10.0))      # same direction: one record
+        shadow.move((85, 390), (0.0, 0.0))
+        shadow.tap(889, 373)
+        shadow.ability((848, 447), angle=1.0)
+        summary = shadow.summary()
+        self.assertEqual(summary["moves"], 3)
+        self.assertEqual(summary["actions"], 2)
+        # Two swipes, one tap, one ability. The repeated direction is still a
+        # command that would have been sent, but it is shown once.
+        self.assertEqual(summary["would_send"], 4)
+        self.assertEqual(len(shadow.commands), 3)
+        self.assertIn("tap 889,373", shadow.commands)
+        self.assertIn("aimed", shadow.commands[-1])
+
+
+class ImageSourceTest(unittest.TestCase):
+    def png(self, folder, width=1280, height=720):
+        data = png_bytes(drawn_frame(width, height))
+        if not data:
+            self.skipTest("no PNG encoder available")
+        path = os.path.join(folder, "frame.png")
+        with open(path, "wb") as handle:
+            handle.write(data)
+        return path
+
+    def test_a_window_title_bar_is_cropped_from_the_top(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = ImageSource(self.png(folder), crop_top=40)
+            frame = source.grab()
+        self.assertEqual(frame.shape[0], 680)
+        self.assertEqual(source.name, "image replay")
+        self.assertEqual(source.frames, 1)
+
+    def test_a_strip_of_pixels_is_not_a_frame(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = self.png(folder, 1280, 30)
+            with self.assertRaises(OSError) as caught:
+                ImageSource(path)
+        self.assertIn("not a usable frame", str(caught.exception))
+
+    def test_a_missing_file_is_an_error_not_a_blank_frame(self):
+        with self.assertRaises(OSError):
+            ImageSource(os.path.join(tempfile.gettempdir(), "vanta-no-such.png"))
+
+
+class LayoutLoadTest(unittest.TestCase):
+    def test_a_button_outside_the_frame_is_a_problem(self):
+        layout = Layout(attack=(1.2, 0.5))
+        self.assertIn("attack is outside the frame",
+                      layout.validate(1280, 720))
+
+    def test_no_layout_file_is_the_measured_one(self):
+        self.assertEqual(Layout.load(None), Layout())
+
+
+class AbortFileTest(unittest.TestCase):
+    def test_a_stop_file_is_a_deadman_switch(self):
+        with tempfile.TemporaryDirectory() as folder:
+            stop = os.path.join(folder, "vanta.stop")
+            with mock.patch.object(live, "STOP_FILE", stop):
+                self.assertFalse(live.abort_pressed())
+                with open(stop, "w", encoding="utf-8") as handle:
+                    handle.write("stop")
+                self.assertTrue(live.abort_pressed())
+                self.assertFalse(os.path.exists(stop), "the file is consumed")
+                self.assertFalse(live.abort_pressed())
+
+
+class StubWorld:
+    def __init__(self):
+        self.player = Rect(600, 500, 680, 580)
+        self.player_hp = 1.0
+        self.width = 640
+        self.height = 360
+
+
+class StubStats:
+    def __init__(self):
+        self.device_errors = 0
+        self.last_device_error = None
+        self.actions = 0
+
+
+class StubStage:
+    stage = None
+
+
+class StubBot:
+    """A brain that loses the player after N frames, to test the watchdog."""
+
+    def __init__(self, player_frames=3):
+        self.player_frames = player_frames
+        self.api = type("Api", (), {"world": StubWorld()})()
+        self.stats = StubStats()
+        self.stage = StubStage()
+        self.steps = 0
+
+    def step(self):
+        self.steps += 1
+        if self.steps > self.player_frames:
+            self.api.world.player = None
+            self.stats.actions += 0
+        else:
+            self.stats.actions += 1
+        time.sleep(0.005)
+
+
+class SessionTest(unittest.TestCase):
+    def test_a_lost_player_ends_the_run(self):
+        bot = StubBot(player_frames=3)
+        session = LiveSession(None, None, bot, seconds=2.0, fps=60,
+                              player_grace=0.05)
+        summary = session.run()
+        self.assertEqual(summary["reason"], "player lost")
+        self.assertLess(summary["frames"], 40, "the watchdog must be quick")
+        self.assertTrue(summary["seen_match"])
+
+    def test_a_lobby_keeps_watching_but_never_saw_a_match(self):
+        # Without a first sighting there is nothing to lose: the run watches
+        # until its clock runs out instead of declaring "player lost" in the
+        # menus, and it reports that it never saw a match.
+        bot = StubBot(player_frames=0)
+        session = LiveSession(None, None, bot, seconds=0.2, fps=60,
+                              player_grace=0.05)
+        summary = session.run()
+        self.assertEqual(summary["reason"], "time")
+        self.assertFalse(summary["seen_match"],
+                         "no player was ever seen, so nothing was in a match")
+
+    def test_escape_stops_the_session(self):
+        with mock.patch.object(live, "abort_pressed", return_value=True):
+            bot = StubBot(player_frames=100)
+            session = LiveSession(None, None, bot, seconds=2.0, fps=60)
+            summary = session.run()
+        self.assertEqual(summary["reason"], "ESC pressed")
+        self.assertEqual(summary["frames"], 0)
+
+    def test_a_frame_resize_ends_the_run(self):
+        bot = StubBot(player_frames=1e9)
+        session = LiveSession(None, None, bot, seconds=2.0, fps=60,
+                              size=(1280, 720))
+        summary = session.run()
+        self.assertEqual(summary["reason"], "frame size changed")
+
+    def test_the_clock_is_the_cap(self):
+        bot = StubBot(player_frames=1e9)
+        session = LiveSession(None, None, bot, seconds=0.15, fps=200)
+        summary = session.run()
+        self.assertEqual(summary["reason"], "time")
+        self.assertGreater(summary["frames"], 0)
+
+
+class SessionHaltTest(unittest.TestCase):
+    def test_an_engine_error_ends_the_run_with_its_message(self):
+        bot = StubBot()
+
+        def boom():
+            raise RuntimeError("boom")
+
+        bot.step = boom
+        summary = LiveSession(None, None, bot, seconds=1.0, fps=60).run()
+        self.assertEqual(summary["reason"], "engine: boom")
+        self.assertEqual(summary["frames"], 0)
+
+    def test_a_lost_input_channel_ends_the_run(self):
+        # AdbChannel records its failure instead of raising: the session has
+        # to notice the counter, or the brain plays into a dead pipe.
+        bot = StubBot(player_frames=1e9)
+        bot.stats.device_errors = 1
+        bot.stats.last_device_error = "input channel closed"
+        summary = LiveSession(None, None, bot, seconds=1.0, fps=60).run()
+        self.assertEqual(summary["reason"], "device: input channel closed")
+
+    def test_a_sigint_in_the_brain_is_an_escape(self):
+        def interrupt():
+            raise KeyboardInterrupt
+
+        bot = StubBot()
+        bot.step = interrupt
+        summary = LiveSession(None, None, bot, seconds=1.0, fps=60).run()
+        self.assertEqual(summary["reason"], "ESC pressed")
+
+    def test_the_progress_callback_fires_every_fifteen_frames(self):
+        bot = StubBot(player_frames=1e9)
+        reports = []
+        session = LiveSession(None, None, bot, seconds=0.35, fps=400,
+                              on_report=reports.append)
+        summary = session.run()
+        self.assertEqual(len(reports), summary["frames"] // 15)
+        self.assertTrue(reports, "the run lasted more than fifteen frames")
+        self.assertIs(reports[0], session)
+
+
+NO_PLAYER = object()
+
+
+class PreflightFakeTest(unittest.TestCase):
+    """The gate that authorizes real input, driven without a device.
+
+    `preflight()` is the only thing that says READY, so its refusals are
+    tested one by one: offline device, no game, a capture that will not open,
+    a burst that dies, a layout outside the frame, no bar, a reload and the
+    one case that arms.
+    """
+
+    class FakeAdb:
+        def __init__(self, state="device", size=(1080, 1920), pid=4242):
+            self.state_now = state
+            self.size_now = size
+            self.pid = pid
+
+        def state(self):
+            return self.state_now
+
+        def connect(self):
+            return True
+
+        def size(self):
+            return self.size_now
+
+        def game_pid(self):
+            return self.pid
+
+        def run(self, *args, **kwargs):
+            return (0, b"vanta")
+
+    class FakeSource:
+        name = "fake window"
+
+        def __init__(self, frame, fail_after=None):
+            self.frame = frame
+            self.fail_after = fail_after
+            self.grabs = 0
+
+        def grab(self):
+            self.grabs += 1
+            if self.fail_after is not None and self.grabs > self.fail_after:
+                raise OSError("the window went away")
+            return self.frame
+
+        def close(self):
+            pass
+
+    def check(self, adb=None, source=None, layout=None, capture_seconds=0.05,
+              player=NO_PLAYER, hud=None, source_error=None):
+        adb = adb or self.FakeAdb()
+        source = source or self.FakeSource(drawn_frame(1280, 720))
+        patches = [
+            mock.patch.object(live, "Adb", lambda path, serial=None: adb),
+        ]
+        if source_error is not None:
+            def refuse(*args, **kwargs):
+                raise OSError(source_error)
+            patches.append(mock.patch.object(live, "open_source", refuse))
+        else:
+            patches.append(mock.patch.object(
+                live, "open_source", lambda *a, **k: (source, "window")))
+        if player is not NO_PLAYER:
+            patches.append(mock.patch.object(live, "pick_player", lambda *a: player))
+        if hud is not None:
+            patches.append(mock.patch.object(
+                live, "HudReader",
+                lambda: type("H", (), {"read": lambda s, *a: hud})()))
+        for patch in patches:
+            patch.start()
+            self.addCleanup(patch.stop)
+        return preflight(Tools(adb="C:/platform-tools/adb.exe", how="env"),
+                         capture_seconds=capture_seconds, layout=layout)
+
+    @staticmethod
+    def named(checks):
+        return {check.name: check for check in checks}
+
+    def test_an_offline_device_stops_before_the_game(self):
+        checks = self.check(adb=self.FakeAdb(state="offline"))
+        self.assertEqual([check.name for check in checks],
+                         ["adb", "device", "game"])
+        device = self.named(checks)["device"]
+        self.assertEqual(device.state, "fail")
+        self.assertIn("adb connect", device.hint)
+
+    def test_a_game_that_is_not_running_is_a_failure(self):
+        checks = self.named(self.check(adb=self.FakeAdb(pid=None)))
+        self.assertEqual(checks["game"].state, "fail")
+        self.assertIn("open Brawl Stars", checks["game"].hint)
+
+    def test_a_capture_that_will_not_open_names_the_next_step(self):
+        checks = self.check(source_error="no emulator window found")
+        capture = self.named(checks)["capture"]
+        self.assertEqual(capture.state, "fail")
+        self.assertIn("start the emulator window", capture.hint)
+        self.assertNotIn("hud", self.named(checks), "no frame, no HUD check")
+
+    def test_a_burst_that_dies_mid_capture_is_a_failure(self):
+        checks = self.named(self.check(
+            source=self.FakeSource(drawn_frame(1280, 720), fail_after=1)))
+        self.assertEqual(checks["capture"].state, "fail")
+        self.assertIn("window went away", checks["capture"].detail)
+        self.assertIn("burst", checks["capture"].hint)
+
+    def test_a_button_outside_the_captured_frame_fails_the_layout(self):
+        checks = self.named(self.check(
+            layout=Layout(attack=(1.2, 0.5)), player=None))
+        self.assertEqual(checks["layout"].state, "fail")
+        self.assertIn("attack is outside the frame", checks["layout"].detail)
+
+    def test_no_player_bar_is_a_warning_not_a_failure(self):
+        checks = self.named(self.check(player=None))
+        self.assertEqual(checks["hud"].state, "warn")
+        ok, why = ready_to_arm(list(checks.values()))
+        self.assertFalse(ok, why)
+
+    def test_a_reload_is_a_warning_with_the_right_next_step(self):
+        from types import SimpleNamespace
+
+        checks = self.named(self.check(
+            player=SimpleNamespace(pips=1, body=None),
+            hud=SimpleNamespace(hp=0.9, ammo=1.0, stale=())))
+        self.assertEqual(checks["hud"].state, "warn")
+        self.assertIn("reload", checks["hud"].hint)
+
+    class Counter:
+        """A clock that returns each value once, then repeats the last one."""
+
+        def __init__(self, values):
+            self.values = list(values)
+
+        def __call__(self):
+            return self.values.pop(0) if len(self.values) > 1 else self.values[0]
+
+    def test_a_display_that_does_not_report_its_size_is_a_warning(self):
+        checks = self.named(self.check(adb=self.FakeAdb(size=None), player=None))
+        self.assertEqual(checks["screen"].state, "warn")
+        self.assertIn("--layout", checks["screen"].hint)
+        self.assertNotIn("geometry", checks, "no wm size, no geometry check")
+
+    def test_a_portrait_display_and_a_landscape_frame_are_named(self):
+        checks = self.named(self.check(
+            adb=self.FakeAdb(size=(720, 1280)), player=None))
+        geometry = checks["geometry"]
+        self.assertEqual(geometry.state, "warn")
+        self.assertIn("the other orientation", geometry.detail)
+
+    def test_letterboxing_is_a_geometry_warning(self):
+        checks = self.named(self.check(
+            adb=self.FakeAdb(size=(1600, 900)), player=None))
+        self.assertIn("letterboxing or window chrome",
+                      checks["geometry"].detail)
+
+    def test_a_capture_under_five_fps_is_a_failure(self):
+        # One frame over a simulated second: 1 fps is not a live route.
+        clock = self.Counter([0.0, 0.05, 1.0])
+        with mock.patch.object(live.time, "perf_counter", clock), \
+                mock.patch.object(live, "input_latency", lambda *a, **k: 10.0):
+            checks = self.named(self.check(player=None, capture_seconds=0.1))
+        capture = checks["capture"]
+        self.assertEqual(capture.state, "fail")
+        self.assertIn("cannot keep up", capture.hint)
+        self.assertIn("1 fps", capture.detail)
+
+    def test_an_echo_that_does_not_answer_is_a_warning(self):
+        with mock.patch.object(live, "input_latency", lambda *a, **k: None):
+            checks = self.named(self.check(player=None))
+        self.assertEqual(checks["input"].state, "warn")
+        self.assertIn("did not answer", checks["input"].detail)
+
+    def test_an_unreadable_bar_is_a_warning_with_its_own_hint(self):
+        from types import SimpleNamespace
+
+        checks = self.named(self.check(
+            player=SimpleNamespace(pips=3, body=None),
+            hud=SimpleNamespace(hp=None, ammo=None, stale=())))
+        self.assertEqual(checks["hud"].state, "warn")
+        self.assertIn("cannot be read", checks["hud"].hint)
+
+    def test_a_readable_bar_and_a_full_magazine_are_ready(self):
+        from types import SimpleNamespace
+
+        checks = self.check(
+            player=SimpleNamespace(pips=3, body=None),
+            hud=SimpleNamespace(hp=0.9, ammo=1.0, stale=()))
+        ok, why = ready_to_arm(checks)
+        self.assertTrue(ok, why)
+
+
+class PreflightTest(unittest.TestCase):
+    def test_without_adb_everything_is_a_failure(self):
+        checks = preflight(Tools(adb=None, how="missing"))
+        self.assertTrue(all(not check.ok for check in checks))
+        self.assertEqual([check.name for check in checks],
+                         ["adb", "device", "game"])
+        ok, why = ready_to_arm(checks)
+        self.assertFalse(ok)
+        self.assertIn("adb", why)
+
+    def test_a_lobby_is_not_ready_to_arm(self):
+        checks = [Check("adb", "ok", "adb"), Check("device", "ok", "device"),
+                  Check("game", "ok", "pid"), Check("capture", "ok", "30 fps"),
+                  Check("hud", "warn", "no player bar")]
+        ok, why = ready_to_arm(checks)
+        self.assertFalse(ok)
+        self.assertIn("not in a match", why)
+
+    def test_a_full_house_is_ready(self):
+        checks = [Check("adb", "ok", "adb"), Check("device", "ok", "device"),
+                  Check("game", "ok", "pid"), Check("capture", "ok", "30 fps"),
+                  Check("hud", "ok", "100%")]
+        ok, why = ready_to_arm(checks)
+        self.assertTrue(ok, why)
+
+    def test_find_tools_always_says_how_it_found_adb(self):
+        tools = find_tools()
+        self.assertIn(tools.how, ("env", "mumu", "path", "missing"))
+        if tools.adb:
+            self.assertTrue(os.path.exists(tools.adb))
+
+
+class CaptureTest(unittest.TestCase):
+    def payload(self):
+        frame = drawn_frame()
+        if frame is None:
+            self.skipTest("needs numpy")
+        return frame, png_bytes(frame)
+
+    def test_png_round_trip(self):
+        frame, data = self.payload()
+        if not data:
+            self.skipTest("no PNG encoder available")
+        back = decode_png(data)
+        self.assertIsNotNone(back)
+        self.assertEqual(back.shape[:2], frame.shape[:2])
+        self.assertEqual(int(back[120, 410, 2]), int(frame[120, 410, 2]))
+
+    def test_adb_source_reports_a_failed_capture(self):
+        class Dead:
+            def screencap(self):
+                return 1, b""
+
+        source = AdbSource(Dead())
+        with self.assertRaises(OSError):
+            source.grab()
+        self.assertEqual(source.errors, 1)
+        self.assertIn("screencap", source.last_error)
+
+    def test_adb_source_decodes_a_real_png(self):
+        _frame, data = self.payload()
+        if not data:
+            self.skipTest("no PNG encoder available")
+
+        class Alive:
+            def screencap(self):
+                return 0, data
+
+        source = AdbSource(Alive())
+        frame = source.grab()
+        self.assertEqual(frame.shape[:2], drawn_frame().shape[:2])
+        self.assertEqual(source.frames, 1)
+
+    def test_image_source_repeats_and_crops(self):
+        frame, data = self.payload()
+        if not data:
+            self.skipTest("no PNG encoder available")
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "frame.png")
+            with open(path, "wb") as handle:
+                handle.write(data)
+            source = ImageSource(path, crop_top=40)
+            first = source.grab()
+            second = source.grab()
+        self.assertEqual(first.shape[0], frame.shape[0] - 40)
+        self.assertEqual(second.shape, first.shape)
+
+
+class AttackRouteTest(unittest.TestCase):
+    """A real decision must reach the device gate, and only there."""
+
+    def test_an_enemy_in_range_produces_an_attack(self):
+        frame = drawn_frame(1280, 720)
+        if frame is None:
+            self.skipTest("needs numpy")
+        # Put the enemy inside Bull's engage range at this resolution. The
+        # bars are drawn at 640x360 coordinates and scaled by drawn_frame, so
+        # this is 120 px from the player's body.
+        frame[360:372, 700:788] = (40, 40, 210)
+        data = png_bytes(frame)
+        if not data:
+            self.skipTest("no PNG encoder available")
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "frame.png")
+            with open(path, "wb") as handle:
+                handle.write(data)
+            source = ImageSource(path)
+            playstyle = os.path.join(ROOT, "playstyles", "universal.pyla")
+            _song, _det, bot, _device, (width, height) = live.build_session(
+                source, Layout(), playstyle, shadow=False)
+        device = FakeDevice()
+        bot.device = InputPolicy(device, Layout(), width, height,
+                                 allow=("attack",))
+        for _ in range(40):
+            bot.step()
+        # A plain attack taps; an aimed one drags from the attack button. Both
+        # are attacks, and both must be the attack button.
+        total = device.taps + len(device.centres)
+        self.assertGreater(total, 0, "the brain was in range and did not fire")
+        for center in device.centres:
+            self.assertLess(abs(center[0] - 0.889 * width), 2)
+            self.assertLess(abs(center[1] - 0.747 * height), 2)
+
+
+class IntegrationTest(unittest.TestCase):
+    """The whole route on one frame: detect, read, decide, record. No device."""
+
+    def test_a_real_route_rehearsal(self):
+        frame = drawn_frame(1280, 720)
+        if frame is None:
+            self.skipTest("needs numpy")
+        data = png_bytes(frame)
+        if not data:
+            self.skipTest("no PNG encoder available")
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "frame.png")
+            with open(path, "wb") as handle:
+                handle.write(data)
+            source = ImageSource(path)
+            _bot, shadow, summary = run_route(source, seconds=0.6)
+        self.assertTrue(summary["seen_match"], "the player bar must be found")
+        self.assertGreater(summary["frames"], 0)
+        self.assertGreater(shadow.total, 0, "the brain must want to do something")
+        self.assertGreater(shadow.moves, 0)
+
+
+class ReportTest(unittest.TestCase):
+    """The command line reads like a tool, not like a debug dump."""
+
+    def test_a_shadow_summary_reads_like_a_tool(self):
+        self.assertEqual(
+            report.device_line({"moves": 61, "actions": 58,
+                                "would_send": 62, "shown": 3}),
+            "61 moves · 58 actions · 62 commands (3 shown)")
+
+    def test_an_input_summary_reads_like_a_tool(self):
+        self.assertEqual(
+            report.device_line({"moves": 4, "actions": 2, "blocked": 1}),
+            "4 moves · 2 actions · 1 blocked")
+
+    def test_a_missing_summary_is_not_a_dictionary(self):
+        self.assertEqual(report.device_line({}), "none")
+
+    def test_the_banner_carries_the_version(self):
+        from vanta import __version__
+
+        self.assertEqual(format.banner(), "VANTA " + __version__)
+        self.assertEqual(format.banner("preflight"),
+                         "VANTA %s · preflight" % __version__)
+
+    def test_a_stage_is_spelled_one_way(self):
+        from vanta.stage import Stage
+
+        self.assertEqual(report.stage(Stage.MATCH), "MATCH")
+        self.assertEqual(report.stage("Stage.MATCH"), "MATCH")
+        self.assertEqual(report.stage("match"), "MATCH")
+        self.assertEqual(report.stage(None), "unknown")
+
+    def test_the_live_policy_is_part_of_the_header(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            live._open_report(True, "adb", 60.0, 30, ("attack", "super"), 50)
+        text = out.getvalue()
+        self.assertTrue(text.startswith("\nVANTA"), text)
+        self.assertIn("LIVE INPUT · adb · 60.0 s at up to 30 fps", text)
+        self.assertIn("allow   attack, super · max 50 actions", text)
+
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            live._open_report(False, "image replay", 5.0, 30, ("attack",), 50)
+        text = out.getvalue()
+        self.assertIn("SHADOW (no input) · image replay", text)
+        self.assertNotIn("allow", text, "a shadow run has no contract to print")
+
+    def test_a_live_run_prints_the_contract_before_the_first_frame(self):
+        """The allow-list is a promise made before input starts, not a note."""
+        frame = drawn_frame(1280, 720)
+        data = png_bytes(frame)
+        if not data:
+            self.skipTest("no PNG encoder available")
+
+        class StubBot:
+            device = None
+
+            class stage:
+                stage = None
+
+            class api:
+                class world:
+                    player_hp = None
+
+        seen = {}
+
+        class StubSession:
+            def __init__(self, *args, **kwargs):
+                pass
+
+            def run(self):
+                seen["before"] = out.getvalue()
+                return {"frames": 30, "fps": 30.0, "seconds": 1.0,
+                        "reason": "time", "seen_match": True,
+                        "stage": "Stage.MATCH", "bars": 2, "held": 0,
+                        "identified": 2}
+
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "frame.png")
+            with open(path, "wb") as handle:
+                handle.write(data)
+            out = io.StringIO()
+            hud = Check("hud", "ok", "ally 72x8 · hp 100%", "")
+            with mock.patch.object(live, "find_tools",
+                                   lambda: Tools(adb=None, how="missing")), \
+                    mock.patch.object(live, "preflight", lambda *a, **k: [hud]), \
+                    mock.patch.object(live, "open_source",
+                                      lambda *a, **k: (ImageSource(path), "image")), \
+                    mock.patch.object(
+                        live, "build_session",
+                        lambda *a, **k: (None, None, StubBot(), None, (1280, 720))), \
+                    mock.patch.object(live, "LiveSession", StubSession), \
+                    contextlib.redirect_stdout(out):
+                code = live.main(["--live", "1", "--arm", "--allow", "attack"])
+        text = seen["before"]
+        self.assertIn("\n" + format.banner("LIVE INPUT"), text)
+        self.assertIn("OK   hud", text, "the preflight comes first")
+        self.assertIn("allow   attack · max 200 actions", text)
+        self.assertNotIn("  frames  ", text, "the summary is not written yet")
+        self.assertEqual(code, 0, out.getvalue())
+
+    def test_a_replay_ends_with_a_readable_report(self):
+        frame = drawn_frame(1280, 720)
+        data = png_bytes(frame)
+        if not data:
+            self.skipTest("no PNG encoder available")
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "frame.png")
+            with open(path, "wb") as handle:
+                handle.write(data)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                code = live.main(["--replay", path, "--shadow", "0.4",
+                                  "--fps", "20"])
+        text = out.getvalue()
+        self.assertEqual(code, 0, text)
+        self.assertIn("VANTA", text)
+        self.assertIn("SHADOW (no input)", text)
+        self.assertIn("  frames  ", text)
+        self.assertIn("  match   seen · stage MATCH", text)
+        self.assertNotIn("Stage.", text)
+        self.assertIn("  bars    ", text)
+        self.assertIn("  device  ", text)
+        self.assertIn("no device is touched", text)
+        self.assertNotIn('{"moves"', text, "a dict is not a report")
+
+    def test_shot_saves_and_reports_without_a_device(self):
+        data = png_bytes(drawn_frame(1280, 720))
+        if not data:
+            self.skipTest("no PNG encoder available")
+        with tempfile.TemporaryDirectory() as folder:
+            source = os.path.join(folder, "frame.png")
+            with open(source, "wb") as handle:
+                handle.write(data)
+            shot = os.path.join(folder, "shot.png")
+            out = io.StringIO()
+            with mock.patch.object(live, "find_tools",
+                                   lambda: Tools(adb=None, how="missing")), \
+                    mock.patch.object(
+                        live, "open_source",
+                        lambda *a, **k: (ImageSource(source), "image")), \
+                    contextlib.redirect_stdout(out):
+                code = live.main(["--shot", shot])
+            text = out.getvalue()
+            self.assertEqual(code, 0, text)
+            self.assertTrue(os.path.exists(shot))
+            self.assertIn("saved", text)
+            self.assertIn("  player  ", text)
+
+    def test_a_replay_never_asks_the_machine_for_a_device(self):
+        frame = drawn_frame(1280, 720)
+        data = png_bytes(frame)
+        if not data:
+            self.skipTest("no PNG encoder available")
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "frame.png")
+            with open(path, "wb") as handle:
+                handle.write(data)
+            asked = []
+            def refuse():
+                asked.append(True)
+                raise AssertionError("a replay must not look for adb or MuMu")
+            out = io.StringIO()
+            with mock.patch.object(live, "find_tools", refuse), \
+                    contextlib.redirect_stdout(out):
+                code = live.main(["--replay", path, "--shadow", "0.2"])
+        self.assertEqual(code, 0, out.getvalue())
+        self.assertEqual(asked, [], "find_tools was called for a replay")
+
+
+class VersionTest(unittest.TestCase):
+    def test_each_entry_point_prints_the_version(self):
+        from vanta import __main__ as cli
+        from vanta import __version__
+
+        for module in (live, cli):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out), \
+                    self.assertRaises(SystemExit) as closed:
+                module.main(["--version"])
+            self.assertEqual(closed.exception.code, 0, module.__name__)
+            self.assertIn("VANTA " + __version__, out.getvalue())
+
+
+class ArmingTest(unittest.TestCase):
+    def test_live_without_arm_is_refused_before_anything_else(self):
+        self.assertEqual(live.main(["--live", "1"]), 6)
+
+    def test_replay_refuses_live(self):
+        self.assertEqual(live.main(["--replay", "x.png", "--live", "1", "--arm"]), 6)
+
+    def test_shadow_and_live_together_are_refused(self):
+        self.assertEqual(live.main(["--shadow", "5", "--live", "5", "--arm"]), 6)
+
+    def test_a_broken_layout_file_is_an_error_not_a_traceback(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "bad.json")
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write("not json")
+            self.assertEqual(live.main(["--check", "--layout", path]), 9)
+
+
+class HintTest(unittest.TestCase):
+    """Every line of a preflight says what to do about it."""
+
+    def test_a_missing_adb_is_a_list_of_next_steps(self):
+        checks = preflight(Tools(adb=None, how="missing"))
+        self.assertTrue(checks)
+        for check in checks:
+            self.assertTrue(check.hint, "%s has no next step" % check.name)
+            self.assertEqual(check.state, "fail")
+
+    def test_the_json_carries_the_hint(self):
+        payload = json.loads(json.dumps(
+            [check.__dict__ for check in
+             preflight(Tools(adb=None, how="missing"))]))
+        self.assertIn("hint", payload[0])
+        self.assertTrue(payload[0]["hint"])
+
+    def test_a_failed_line_prints_its_next_step_below_it(self):
+        checks = [Check("adb", "fail", "missing", "install it"),
+                  Check("device", "ok", "device", "")]
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            report.print_checks(checks)
+        lines = out.getvalue().splitlines()
+        self.assertEqual(len(lines), 4, out.getvalue())
+        self.assertTrue(lines[0].startswith("FAIL"))
+        self.assertIn("install it", lines[1])
+        self.assertTrue(lines[1].startswith("     -> "))
+        self.assertTrue(lines[2].startswith("OK"))
+        self.assertIn("2 checks · 1 ok · 0 warn · 1 fail", lines[3])
+
+    def test_a_slow_input_is_a_warning_not_a_refusal(self):
+        # A WARN never refuses arming: the run still needs the hud and the
+        # device, and a slow echo is advice, not a reason to stop.
+        checks = [Check("adb", "ok", "adb"), Check("device", "ok", "device"),
+                  Check("game", "ok", "pid"),
+                  Check("input", "warn", "150 ms", "use the long-lived shell"),
+                  Check("capture", "ok", "30 fps"), Check("hud", "ok", "100%")]
+        ok, why = ready_to_arm(checks)
+        self.assertTrue(ok, why)
+
+
+class InputProbeTest(unittest.TestCase):
+    def test_the_probe_never_sends_a_touch(self):
+        class Quiet:
+            def __init__(self):
+                self.commands = []
+
+            def run(self, *args, **kwargs):
+                self.commands.append(args)
+                return 0, "vanta\n"
+
+        adb = Quiet()
+        value = input_latency(adb)
+        self.assertIsNotNone(value)
+        self.assertGreaterEqual(value, 0.0)
+        self.assertTrue(adb.commands)
+        for args in adb.commands:
+            self.assertEqual(args[:2], ("shell", "echo"))
+
+    def test_a_failed_probe_is_unknown_not_zero(self):
+        class Broken:
+            def run(self, *args, **kwargs):
+                return 1, ""
+
+        self.assertIsNone(input_latency(Broken()))
+
+    def test_a_probe_without_adb_is_unknown(self):
+        self.assertIsNone(input_latency(None))
+
+
+class IdentityTest(unittest.TestCase):
+    def test_a_label_carries_the_identity(self):
+        bars = [Bar(Rect(298, 140, 342, 146), True, pips=3, id=7),
+                Bar(Rect(400, 120, 444, 126), False, id=2)]
+        text = label_bars(bars)
+        self.assertIn("ally#7", text)
+        self.assertIn("enemy#2", text)
+        self.assertIn("3pips", text)
+        self.assertIn("2pips", label_bars([Bar(Rect(1, 2, 3, 9), False, pips=2)]))
+        self.assertEqual(label_bars([]), "no health bars")
+
+    def test_the_same_frame_keeps_the_same_ids(self):
+        frame = drawn_frame(640, 360)
+        if frame is None:
+            self.skipTest("needs numpy")
+        detector = BarDetector(640, 360)
+        detector.detect(frame)
+        first = [(bar.rect.center, bar.id) for bar in detector.bars]
+        detector.detect(frame)
+        second = [(bar.rect.center, bar.id) for bar in detector.bars]
+        self.assertEqual(first, second)
+        self.assertEqual(detector.ids, 2, "two bodies, two ids")
+        self.assertTrue(all(bar.frames == 2 for bar in detector.bars))
+
+    def test_the_session_reports_bars_held_and_ids(self):
+        class Detector:
+            bars = [1, 2]
+            hold = [3]
+            ids = 5
+
+        bot = StubBot(player_frames=1e9)
+        session = LiveSession(None, Detector(), bot, seconds=0.15, fps=60,
+                               size=(640, 360))
+        summary = session.run()
+        self.assertEqual(summary["bars"], 2)
+        self.assertEqual(summary["held"], 1)
+        self.assertEqual(summary["identified"], 5)
+
+
+class RealCaptureRouteTest(unittest.TestCase):
+    """The shipped 1080p captures through the whole route: detect, read, decide.
+
+    `IntegrationTest` rehearses the route on a drawn frame; these run the two
+    real captures the bot was calibrated on, through the detector, the HUD
+    reader and the real playstyle. A change that breaks the wiring between
+    them - a HUD that stops seeing the detector's enemy health, a box that
+    stops being a player - is caught here instead of in a match. No device is
+    built and nothing is sent.
+    """
+
+    def rehearsal(self, name, seconds=0.5):
+        path = os.path.join(ROOT, "docs", "calibration", name)
+        if not os.path.exists(path):
+            self.skipTest("missing %s" % name)
+        try:
+            import numpy  # noqa: F401
+            from PIL import Image  # noqa: F401
+        except ImportError:
+            self.skipTest("needs numpy + Pillow")
+        # A capture that no longer decodes is a regression, not a skip.
+        source = ImageSource(path)
+        return run_route(source, seconds=seconds)
+
+    def test_the_wounded_capture_drives_the_whole_route(self):
+        from vanta.stage import Stage
+
+        bot, shadow, summary = self.rehearsal("showdown-duo-damaged-1080p.webp")
+        self.assertTrue(summary["seen_match"], "the player bar is there")
+        self.assertEqual(summary["bars"], 2, summary)
+        self.assertEqual(summary["held"], 0, summary)
+        world = bot.api.world
+        self.assertIsNotNone(world.player, "the body under the bar is the player")
+        self.assertAlmostEqual(world.player_hp, 0.775, delta=0.03)
+        self.assertEqual(len(world.enemy_hp), 1, world.enemy_hp)
+        # The HUD's number must be the detector's, not a second reading of
+        # the bar: that path measured 0.4167 here, and delta=0.005 tells the
+        # two apart, so a reverted owner fails this test.
+        enemy_bars = [bar for bar in bot.detector.bars
+                      if not bar.ally and not bar.mate]
+        self.assertEqual(len(enemy_bars), 1, label_bars(bot.detector.bars))
+        self.assertAlmostEqual(world.enemy_hp[0], enemy_bars[0].fill, places=6)
+        self.assertAlmostEqual(world.enemy_hp[0], 0.404, delta=0.005)
+        self.assertEqual(bot.stage.stage, Stage.MATCH)
+        self.assertGreater(shadow.moves, 0, "the brain wants to move")
+
+    def test_the_single_frame_report_reads_like_a_tool(self):
+        from vanta.screenvision import BarDetector, pick_player
+
+        path = os.path.join(ROOT, "docs", "calibration",
+                            "showdown-duo-damaged-1080p.webp")
+        if not os.path.exists(path):
+            self.skipTest("missing the wounded capture")
+        source = ImageSource(path)
+        try:
+            frame = source.grab()
+        finally:
+            source.close()
+        height, width = int(frame.shape[0]), int(frame.shape[1])
+        detector = BarDetector(width, height)
+        detector.detect(frame)
+        player = pick_player(detector.bars, width, height)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            live._frame_report(detector, player, frame, width, height)
+        text = out.getvalue()
+        self.assertIn("VANTA", text)
+        self.assertIn("frame %dx%d" % (width, height), text)
+        self.assertIn("  bars    ally#1 111x12", text)
+        self.assertIn("  ids     2 handed out", text)
+        self.assertIn("  player  111x12", text)
+        self.assertIn("hp 77%", text)
+
+    def test_the_full_health_capture_drives_the_whole_route(self):
+        from vanta.stage import Stage
+
+        bot, _shadow, summary = self.rehearsal("showdown-duo-1080p.webp")
+        self.assertTrue(summary["seen_match"])
+        self.assertEqual(summary["bars"], 2, summary)
+        world = bot.api.world
+        self.assertIsNotNone(world.player)
+        self.assertAlmostEqual(world.player_hp, 1.0, delta=0.02)
+        self.assertEqual(world.enemy_hp, [])
+        self.assertEqual(bot.stage.stage, Stage.MATCH)
+
+
+if __name__ == "__main__":
+    unittest.main()

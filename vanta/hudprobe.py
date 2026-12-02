@@ -88,7 +88,7 @@ def main(argv=None) -> int:
             if len(box) != 4:
                 raise ValueError
         except ValueError:
-            raise SystemExit("--box wants x1,y1,x2,y2")
+            raise SystemExit("--box wants x1,y1,x2,y2") from None
 
     values = probe(args.image, box)
     print("frame %dx%d" % (values["width"], values["height"]))

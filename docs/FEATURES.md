@@ -26,7 +26,16 @@ worth. "Today" means this commit, not the roadmap.
 | **Health in the API** | **no** | **yes** (`player_hp`) | The paid client detects bars but never passes them |
 | **Ammo in the API** | **no** | **yes** (`ammo`) | Same |
 | **Ball velocity** | inferred from frames only | exposed | Interception gets a better input |
-| **Offline test suite** | none public | 322 tests (2 skipped), runs a real playstyle | The point of this repo |
+| **Crossfire dodge** | perpendicular to the nearest shell | the worst shell decides; 16 directions x 3 lengths searched | Two crossing lines have no single perpendicular |
+| **Gadget** | never exposed to a playstyle | spent once below the withdraw threshold, re-armed by a heal | One charge, remembered per life |
+| **Live bar identity** | — | `Bar.id`/`frames`, 3-frame hold, never across colours | A cyan teammate and a red enemy are separate bodies |
+| **HUD hold** | — | 12 frames (~0.4 s) marked `Hud.stale`, then `None` | An effect over a bar is not a reload |
+| **Live preflight** | — | every check carries a next step; input round-trip measured | `--check` names the knob, not just the failure |
+| **Real match pixels** | — | two live Duo Showdown frames pinned in the tests | Green player, cyan teammate, pink band rejected, wounded bar at 77% |
+| **Coach confidence** | — | edge shrunk by sample, decayed by age, with its evidence on the card | Two lucky wins are not knowledge |
+| **Field detail** | — | green player ring, red enemy numbers, blue super halo, ammo pips under the body | The rings are the HUD's numbers, drawn where the eye already is, in shades derived from the palette; the numbers stay legible and move clear of the bar at the arena's edge, unknown health or super draws no gauge (zero draws an empty one), a held reading is dashed, dimmed and named by the card beside it even at zero, and an enemy never wears the player's green; the mark key takes whichever side (below or beside) leaves the bigger arena for the card's shape |
+| **Offline test suite** | none public | 657 tests, runs a real playstyle and three real captures | The point of this repo |
+| **Lint gate** | — | `ruff` (`E4,E7,E9,F,I,B`) inside the suite | Imports, unused names, exception chaining and bugbear, in `pyproject.toml` |
 | **Simulation harness** | no | yes (`--selftest`, `--bench-aim`) | Develop without the game; shots have real flight time, so the lead can be scored |
 
 ## The audit finding
@@ -53,10 +62,14 @@ is what actually makes a playstyle good: iteration speed.
 
 `hud.py` reads the numbers the paid client never gives a playstyle:
 
-- **Health** from the bar above the player. No calibration: the player box is
-  the ruler, and a red (critical) bar reads as low instead of unknown.
+- **Health** from the bar above the player. No calibration: the bar's own dark
+  track is the ruler, so a wounded bar's short fill is measured against the
+  bar and not against itself, and a red (critical) bar reads as low instead
+  of unknown. On a real frame a wounded player's 86 px fill on a 111 px track
+  is 77%; the trophy counter printed over the bar is not read as health.
 - **Ammo**, **super charge** and the **clock** from a HUD layout, one profile
-  per resolution.
+  per resolution. The ammo pips under the bar share its width, so they are
+  read next to the bar, not from a corner zone.
 - Every reader returns `None` instead of guessing, so a playstyle never
   retreats at full health because a bar was misread.
 

@@ -23,7 +23,7 @@ class LoggerTest(unittest.TestCase):
         w.player_hp = 0.8
         path = None
         with MatchLogger(self.dir, "gem_grab", prefix="m") as log:
-            for i in range(3):
+            for _ in range(3):
                 log.frame(w, (12.5, -3.0), "gem_grab")
             path = log.path
         self.assertTrue(os.path.exists(path))

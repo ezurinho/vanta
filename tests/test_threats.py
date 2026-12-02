@@ -78,6 +78,27 @@ class DodgeTest(unittest.TestCase):
         point = dodge((400, 360), [shot], 50, 36.0, walls=[wall], step_tiles=2.0)
         self.assertLess(point[1], 360.0)
 
+    def test_two_converging_shells_step_off_both_lines(self):
+        # The perpendicular to either shell lies on the other one's line: the
+        # step that survives both is the diagonal between them.
+        right = {"x": 0, "y": 360, "vx": 900, "vy": 0}
+        down = {"x": 400, "y": 0, "vx": 0, "vy": 900}
+        point = dodge((400, 360), [right, down], 50, 36.0, step_tiles=2.0)
+        self.assertIsNotNone(point)
+        self.assertGreater(abs(point[0] - 400), 60.0)
+        self.assertGreater(abs(point[1] - 360), 60.0)
+
+    def test_a_volley_on_one_line_keeps_the_plain_step(self):
+        # Two shells on the same line are one threat, not a crossfire: the
+        # step has to be the one a single shell gets, or every volley would
+        # walk the bot further than it needs and cost it the fight.
+        one = {"x": 0, "y": 360, "vx": 900, "vy": 0}
+        two = {"x": 60, "y": 360, "vx": 900, "vy": 0}
+        alone = dodge((400, 360), [one], 50, 36.0, step_tiles=2.0)
+        volley = dodge((400, 360), [one, two], 50, 36.0, step_tiles=2.0)
+        self.assertAlmostEqual(volley[0], alone[0], places=6)
+        self.assertAlmostEqual(volley[1], alone[1], places=6)
+
 
 class AreaTest(unittest.TestCase):
     def test_inside_a_super_field_steps_out(self):

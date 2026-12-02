@@ -10,27 +10,61 @@ import tkinter as tk
 import tkinter.font as tkfont
 
 # ---------------------------------------------------------------- palette
-BG = "#0A0B0E"          # page
-RAIL = "#0C0E12"        # sidebar
-SURFACE = "#11141A"     # card
-SURFACE2 = "#171B22"    # raised: buttons, active rows
-SURFACE3 = "#1E232C"    # hover on raised
-LINE = "#222833"
-LINE_SOFT = "#1A1F28"
-TEXT = "#EDEFF3"
-MUTED = "#8B94A1"
-DIM = "#6B7480"        # the 7 px labels: 3.9:1 on a card, not 2.9:1
-ACCENT = "#F2764A"      # copper, the VvokAI warmth
-ACCENT_HI = "#FF9166"
-ACCENT_INK = "#180B06"
-ACCENT_TINT = "#2A1710"
-OK = "#63D69B"
-BAD = "#F16A66"
-WARN = "#F2C15C"
-INFO = "#7FB2F0"
+BG = "#07090E"          # page, a shade deeper than the old flat black
+RAIL = "#0A0C12"        # sidebar
+SURFACE = "#0F131B"     # card
+SURFACE2 = "#151A24"    # raised: buttons, active rows
+SURFACE3 = "#1D2430"    # hover on raised
+# A static inset inside a card or the rail (the Home mode switch, the
+# session pick row, the rail version card): one clear step above its
+# parent, no outline.
+RAISED = SURFACE3
+LINE = "#242D3B"
+LINE_SOFT = "#171E29"
+# The card edge: 1.5:1 against the card fill and 1.6:1 against the page,
+# the floor where a 1 px contour reads as a shape instead of noise. Rows
+# stay on LINE_SOFT; controls stay on LINE.
+EDGE = "#2C3644"
+TEXT = "#F2F4F8"
+MUTED = "#94A0B0"
+DIM = "#828E9D"        # the 7 px labels: 5.6:1 on a card, 4.7:1 on a raised surface
+ACCENT = "#FF7A4D"      # copper, the VvokAI warmth
+ACCENT_HI = "#FFA07A"
+ACCENT_INK = "#1A0A05"
+ACCENT_TINT = "#2E1811"
+OK = "#5CE0A0"
+BAD = "#FF6B6B"
+WARN = "#F4C666"
+INFO = "#78B7FF"
+# The keyboard's ring. Cool on purpose: copper already means "this is the
+# action", so the ring that says "the keyboard is here" cannot borrow it.
+FOCUS = "#8FB7FF"
 
 FONT = "Segoe UI"
 MONO = "Consolas"
+
+# ---------------------------------------------------------------- rhythm
+# One scale, read by every page: the page margin, the inset inside a card,
+# the gap between two cards and the gap between two rows. Pages used to
+# invent their own numbers (16, 12, 14, 18) for the same distance, which is
+# why two headers that should start on one line did not.
+# The side margin is wider than the top one: the dense pages have no vertical
+# slack left (the situation footer fits by 2 px at the opening size), so the
+# air goes where it cannot hide a reading.
+PAD_PAGE = 16          # the page margin, one number for every page
+PAD_PAGE_X = 20        # the same margin on the sides, with a little more air
+PAD_CARD = 16          # the inset inside a page-level card
+PAD_TIGHT = 12          # the inset inside a small card or a strip
+GAP_CARD = 12           # between two cards
+GAP_ROW = 4             # between two rows of a list
+# The type scale. An eyebrow is the 7 px label above a block, then the
+# small copy, the body copy, a page metric and a page headline. A block
+# picks one of these instead of its own size.
+EYEBROW = 7
+SMALL = 8
+BODY = 9
+METRIC = 20             # the one big number a card shows
+HERO = 25                # a page's hero figure
 
 _FONT_CACHE: dict = {}
 _FONT_ROOT = None
@@ -87,14 +121,74 @@ def rounded(cv, x1, y1, x2, y2, r, **kw):
     return cv.create_polygon(rounded_points(x1, y1, x2, y2, r), smooth=True, **kw)
 
 
-def label(parent, text, size=9, weight="normal", fg=TEXT, bg=None, **kw):
+def divider(master, *, bg=None):
+    """One 1 px rule. Every place that draws a rule uses this height."""
+    return tk.Frame(master, bg=LINE_SOFT if bg is None else bg, height=1)
+
+
+# ---------------------------------------------------------------- focus
+def focusable(canvas, activate, repaint, *, radius=11, inset=2.0):
+    """Make a drawn control a keyboard control.
+
+    A Tk canvas is not focusable and does not answer Space, so every control
+    this app draws was reachable with a mouse only. This installs the three
+    things Tab needs once: the widget joins the focus chain, a focus event
+    repaints it (the ring itself is drawn by `draw_ring`), and Space, Return
+    and the keypad's Enter run the same command a click runs. A disabled
+    control ignores the keys, exactly as it ignores a click.
+    """
+    canvas.configure(takefocus=True)
+    canvas._focused = False
+    canvas._ring = (radius, inset)
+
+    def enter(_event=None):
+        canvas._focused = True
+        repaint()
+
+    def leave(_event=None):
+        canvas._focused = False
+        repaint()
+
+    def key(_event=None):
+        if getattr(canvas, "_enabled", True) and activate is not None:
+            activate()
+        return "break"
+
+    canvas.bind("<FocusIn>", enter, add="+")
+    canvas.bind("<FocusOut>", leave, add="+")
+    canvas.bind("<space>", key, add="+")
+    canvas.bind("<Return>", key, add="+")
+    canvas.bind("<KP_Enter>", key, add="+")
+    return canvas
+
+
+def focus_ring(cv, w, h, radius=11, inset=2.0):
+    """Draw the keyboard's ring inside a control, in one place."""
+    if w <= 2 * inset + 2 or h <= 2 * inset + 2:
+        return
+    rounded(cv, inset, inset, w - inset, h - inset, radius,
+             fill="", outline=FOCUS, width=2, tags="focus")
+
+
+def draw_ring(control, w, h, radius=None, inset=None):
+    """The ring for this control, only while it has focus."""
+    if not getattr(control, "_focused", False):
+        return
+    default_radius, default_inset = getattr(control, "_ring", (11, 2.0))
+    focus_ring(control, w, h,
+               default_radius if radius is None else radius,
+               default_inset if inset is None else inset)
+
+
+def label(parent, text, size=9, weight="normal", fg=TEXT, bg=None,
+          anchor="w", justify="left", **kw):
     if bg is None:
         try:
             bg = parent.cget("bg")
         except tk.TclError:
             bg = SURFACE
     return tk.Label(parent, text=text, bg=bg, fg=fg, font=(FONT, size, weight),
-                    anchor="w", justify="left", **kw)
+                    anchor=anchor, justify=justify, **kw)
 
 
 # ---------------------------------------------------------------- icons
@@ -110,7 +204,7 @@ def _icon_dashboard(cv, x, y, s, color, w):
 
 
 def _icon_queue(cv, x, y, s, color, w):
-    for i, dy in enumerate((4, 11, 18)):
+    for dy in (4, 11, 18):
         cv.create_rectangle(x + 2, y + dy - 1.5, x + 5, y + dy + 1.5, fill=color,
                             outline="")
         _stroke(cv, (x + 8, y + dy, x + 22, y + dy), color, w)
@@ -364,7 +458,8 @@ def icon(cv, name, x, y, size=18, color=MUTED, width=1.6):
 class Panel(tk.Frame):
     """A rounded card. Put children in `.body`, not in the panel itself."""
 
-    def __init__(self, master, *, fill=SURFACE, border=LINE, radius=14, pad=18,
+    def __init__(self, master, *, fill=SURFACE, border=EDGE, radius=14,
+                 pad=PAD_CARD,
                  bg=BG, height=None):
         super().__init__(master, bg=bg)
         self.fill = fill
@@ -386,15 +481,22 @@ class Panel(tk.Frame):
         if self._shape is not None:
             self._canvas.delete("shape")
         self._shape = rounded(self._canvas, 0.5, 0.5, max(2, w - 1), max(2, h - 1),
-                              self.radius, fill=self.fill, outline=self.border,
-                              tags="shape")
-        # One catch of light on the top edge, just inside the border: the whole
-        # difference between a card and a flat rectangle. It is the only
-        # gradient in the theme, and it costs one line.
-        if w > self.radius * 2 + 6:
-            self._canvas.create_line(self.radius, 1.5, w - self.radius, 1.5,
-                                     fill=mix(self.border, TEXT, 0.10),
-                                     tags="shape")
+                              self.radius, fill=self.fill,
+                              outline=self.border or "", tags="shape")
+        # A catch of light that fades from the copper edge into the border:
+        # the card reads lit from the left, not outlined by a uniform line.
+        # A borderless card has no edge to catch it, so it stays a clean fill.
+        if self.border and w > self.radius * 2 + 6:
+            x0, x1 = self.radius, w - self.radius
+            steps = 28
+            for i in range(steps):
+                t = i / (steps - 1.0)
+                start = x0 + (x1 - x0) * i / steps
+                end = x0 + (x1 - x0) * (i + 1) / steps + 0.6
+                glow = mix(self.border, TEXT, 0.10)
+                glow = mix(glow, ACCENT, 0.34 * (1.0 - t) ** 2)
+                self._canvas.create_line(start, 1.5, end, 1.5, fill=glow,
+                                         tags="shape")
         self._canvas.tag_lower("shape")
         self._canvas.coords(self._win, self.pad, self.pad)
         self._canvas.itemconfigure(self._win, width=max(1, w - 2 * self.pad),
@@ -411,7 +513,7 @@ class Button(tk.Canvas):
     """Rounded button that glides on hover and springs on press."""
 
     def __init__(self, master, text, command=None, *, variant="primary", width=132,
-                 height=38, icon_name=None, font_size=10, bg=BG):
+                 height=38, icon_name=None, font_size=10, bg=BG, ambient=False):
         super().__init__(master, width=width, height=height, bg=bg,
                          highlightthickness=0, bd=0, cursor="hand2")
         self.text = text
@@ -420,13 +522,30 @@ class Button(tk.Canvas):
         self.font_size = font_size
         self.icon_name = icon_name
         self.w, self.h = width, height
+        # The corner follows the control's height: the hero button used to
+        # carry the same 9 px corner as a 24 px chip.
+        self._radius = max(7, min(14, round(height * 0.30)))
         self._hover = 0.0
         self._target = 0.0
         self._enabled = True
+        self._glide_job = None
+        self._halo_item = None
+        self._shine_item = None
+        self.ambient = bool(ambient)
+        self._phase = 0.0
+        self._ambient_job = None
+        self.bind("<Destroy>", self._stop_glide, add="+")
+        if self.ambient:
+            self.bind("<Destroy>", self._stop_ambient, add="+")
+            self.bind("<Unmap>", self._stop_ambient, add="+")
+            self.bind("<Map>", self.resume_ambient, add="+")
+            self._ambient_job = self.after(40, self._ambient_loop)
         self.bind("<Enter>", self._enter)
         self.bind("<Leave>", self._leave)
         self.bind("<Button-1>", self._press)
         self.bind("<ButtonRelease-1>", self._release)
+        focusable(self, self.invoke, self._draw,
+                  radius=max(4, round(self._radius - 1.5)))
         self._draw()
 
     def _colors(self):
@@ -450,8 +569,50 @@ class Button(tk.Canvas):
         outline = fill if self.variant in ("primary", "quiet") else LINE
         if not self._enabled:
             outline = LINE_SOFT
-        rounded(self, 0.5, 0.5, self.w - 0.5, self.h - 0.5, 9, fill=fill,
-                outline=outline)
+        # The ambient phase changes two items per frame. Keep their ids and
+        # update them in place instead of deleting and rebuilding the button.
+        self._halo_item = None
+        self._shine_item = None
+        ambient_on = (self.ambient and self._enabled
+                      and self.variant == "primary")
+        pad = 3.0 if ambient_on else 0.5
+        if ambient_on:
+            wave = 0.5 + 0.5 * math.sin(self._phase * math.tau)
+            glow = mix(str(self.cget("bg")), ACCENT, 0.24 + 0.18 * wave)
+            self._halo_item = rounded(self, 0.5, 0.5, self.w - 0.5,
+                                      self.h - 0.5, self._radius + 3, fill="",
+                                      outline=glow, width=2)
+        rounded(self, pad, pad, self.w - pad, self.h - pad, self._radius,
+                fill=fill, outline=outline)
+        if ambient_on:
+            # A slow specular band. It is drawn before the words, so the label
+            # stays crisp; the band only ever crosses the fill.
+            span = max(1.0, self.w - 2 * pad)
+            sx = pad + (self._phase * span) % span
+            visible = 22 < sx < self.w - pad - 22
+            self._shine_item = self.create_polygon(
+                sx - 18, pad + 2, sx - 2, pad + 2,
+                sx - 18, self.h - pad - 2, sx - 34, self.h - pad - 2,
+                fill=mix(fill, TEXT, 0.16), outline="",
+                state="normal" if visible else "hidden", tags="shine")
+        # A lit edge, not a second border: the top of the fill catches the
+        # light and its foot falls into the card. Drawn on the straight spans
+        # only, so the corners keep the silhouette.
+        if (self._enabled and self.variant != "quiet"
+                and self.w - 2 * pad > 2 * self._radius + 2):
+            if self.variant == "primary":
+                lit, foot = mix(fill, TEXT, 0.20), mix(fill, ACCENT_INK, 0.35)
+            else:
+                lit, foot = mix(fill, TEXT, 0.10), mix(fill, BG, 0.45)
+            # A bordered button keeps a pixel of fill between its LINE and
+            # the lit edge, so the two do not merge into one 2 px rim.
+            edge = 0.6 if self.variant == "primary" else 1.5
+            self.create_line(pad + self._radius, pad + edge,
+                             self.w - pad - self._radius, pad + edge,
+                             fill=lit)
+            self.create_line(pad + self._radius, self.h - pad - edge,
+                             self.w - pad - self._radius, self.h - pad - edge,
+                             fill=foot)
         weight = "bold" if self.variant == "primary" else "normal"
         if self.icon_name:
             text_w = measure(self.text, self.font_size, weight)
@@ -464,6 +625,12 @@ class Button(tk.Canvas):
         else:
             self.create_text(self.w / 2, self.h / 2 + 0.5, text=self.text, fill=ink,
                              font=(FONT, self.font_size, weight))
+        draw_ring(self, self.w, self.h)
+
+    def invoke(self):
+        """What a click and Space both do: run the command when enabled."""
+        if self._enabled and self.command:
+            self.command()
 
     def _enter(self, _):
         self._target = 1.0
@@ -474,18 +641,31 @@ class Button(tk.Canvas):
         self._glide()
 
     def _glide(self):
+        if self._glide_job is not None:
+            try:
+                self.after_cancel(self._glide_job)
+            except tk.TclError:
+                pass
+            self._glide_job = None
         self._hover = ease(self._hover, self._target, 0.35)
         self._draw()
         if abs(self._hover - self._target) > 0.02:
-            self.after(16, self._glide)
+            self._glide_job = self.after(16, self._glide)
+
+    def _stop_glide(self, _event=None):
+        if self._glide_job is not None:
+            try:
+                self.after_cancel(self._glide_job)
+            except tk.TclError:
+                pass
+            self._glide_job = None
 
     def _press(self, _):
         self.move("all", 0, 1)
 
     def _release(self, _):
         self._draw()
-        if self._enabled and self.command:
-            self.command()
+        self.invoke()
 
     def set_label(self, text, icon_name=None):
         """Resume and Pause are the same button with a different face."""
@@ -501,7 +681,62 @@ class Button(tk.Canvas):
     def set_enabled(self, on: bool):
         self._enabled = bool(on)
         self.configure(cursor="hand2" if on else "arrow")
+        if self.ambient:
+            if on:
+                self.resume_ambient()
+            else:
+                self._stop_ambient()
         self._draw()
+
+    def _ambient_loop(self):
+        try:
+            if not self.winfo_exists():
+                return
+            if not self._enabled:
+                # A disabled Start/Restart button does not need a 25 Hz job.
+                self._ambient_job = None
+                return
+            if not self.winfo_ismapped():
+                self._ambient_job = self.after(250, self._ambient_loop)
+                return
+            self._phase = (self._phase + 0.018) % 1.0
+            ambient_on = (self.ambient and self._enabled
+                          and self.variant == "primary")
+            if ambient_on and self._halo_item is not None:
+                wave = 0.5 + 0.5 * math.sin(self._phase * math.tau)
+                glow = mix(str(self.cget("bg")), ACCENT, 0.24 + 0.18 * wave)
+                self.itemconfigure(self._halo_item, outline=glow)
+            if ambient_on and self._shine_item is not None:
+                pad = 3.0
+                span = max(1.0, self.w - 2 * pad)
+                sx = pad + (self._phase * span) % span
+                visible = 22 < sx < self.w - pad - 22
+                self.itemconfigure(self._shine_item,
+                                   state="normal" if visible else "hidden")
+                if visible:
+                    self.coords(self._shine_item,
+                                sx - 18, pad + 2, sx - 2, pad + 2,
+                                sx - 18, self.h - pad - 2,
+                                sx - 34, self.h - pad - 2)
+            self._ambient_job = self.after(40, self._ambient_loop)
+        except tk.TclError:
+            self._ambient_job = None
+
+    def _stop_ambient(self, _event=None):
+        if self._ambient_job is not None:
+            try:
+                self.after_cancel(self._ambient_job)
+            except tk.TclError:
+                pass
+            self._ambient_job = None
+
+    def pause_ambient(self):
+        self._stop_ambient()
+
+    def resume_ambient(self, _event=None):
+        if (self.ambient and self._enabled and self._ambient_job is None
+                and self.winfo_exists() and self.winfo_ismapped()):
+            self._ambient_job = self.after(40, self._ambient_loop)
 
 
 class IconButton(tk.Canvas):
@@ -516,8 +751,13 @@ class IconButton(tk.Canvas):
         self._hover = False
         self.bind("<Enter>", self._enter)
         self.bind("<Leave>", self._leave)
-        self.bind("<Button-1>", lambda e: command and command())
+        self.bind("<Button-1>", self._click)
+        focusable(self, self._click, self._draw, radius=8)
         self._draw()
+
+    def _click(self, _event=None):
+        if self.command:
+            self.command()
 
     def _enter(self, _):
         self._hover = True
@@ -534,13 +774,15 @@ class IconButton(tk.Canvas):
                     outline=LINE)
         icon(self, self.icon_name, self.size / 2, self.size / 2, size=self.size * 0.5,
              color=TEXT if self._hover else self.tone, width=1.7)
+        draw_ring(self, self.size, self.size, 8)
 
 
 class NavItem(tk.Canvas):
     HEIGHT = 38
     QUIET_HEIGHT = 34
 
-    def __init__(self, master, icon_name, text, command, *, badge="", quiet=False):
+    def __init__(self, master, icon_name, text, command, *, badge="", quiet=False,
+                 animate=False):
         # Two weights, not two widgets: the pages you play sit at full height,
         # the record of them sits a little shorter and a shade quieter.
         self.quiet = quiet
@@ -553,11 +795,17 @@ class NavItem(tk.Canvas):
         self.badge = badge
         self.active = False
         self._hover = False
+        self._ap = 0.0
+        self._hp = 0.0
+        self._job = None
+        self.animate = bool(animate)
         self.w = 200
         self.bind("<Configure>", self._resize)
         self.bind("<Enter>", self._enter)
         self.bind("<Leave>", self._leave)
         self.bind("<Button-1>", self._click)
+        self.bind("<Destroy>", self._stop_glide, add="+")
+        focusable(self, self._click, self._draw, radius=9)
         self._draw()
 
     def _resize(self, event):
@@ -566,43 +814,85 @@ class NavItem(tk.Canvas):
 
     def _enter(self, _):
         self._hover = True
-        self._draw()
+        self._glide()
 
     def _leave(self, _):
         self._hover = False
-        self._draw()
+        self._glide()
 
-    def _click(self, _):
+    def _click(self, _event=None):
         if self.command:
             self.command()
 
-    def set_active(self, active: bool):
-        self.active = active
+    def _targets(self):
+        return (1.0 if self.active else 0.0, 1.0 if self._hover else 0.0)
+
+    def _glide(self):
+        if self._job is not None:
+            try:
+                self.after_cancel(self._job)
+            except tk.TclError:
+                pass
+            self._job = None
+        if not self.animate:
+            self._ap, self._hp = self._targets()
+            self._draw()
+            return
+        ap, hp = self._targets()
+        self._ap = ease(self._ap, ap, 0.24)
+        self._hp = ease(self._hp, hp, 0.30)
         self._draw()
+        if self.winfo_exists() and (abs(self._ap - ap) > 0.02
+                                    or abs(self._hp - hp) > 0.02):
+            self._job = self.after(16, self._glide)
+
+    def _stop_glide(self, _event=None):
+        if self._job is not None:
+            try:
+                self.after_cancel(self._job)
+            except tk.TclError:
+                pass
+            self._job = None
+
+    def set_active(self, active: bool):
+        active = bool(active)
+        target = 1.0 if active else 0.0
+        if (active == self.active and self._job is None
+                and abs(self._ap - target) < 0.001):
+            return
+        self.active = active
+        self._glide()
 
     def _draw(self):
         self.delete("all")
         w = max(40, self.w)
         h = self.h
-        if self.active:
+        a, hover = self._ap, self._hp
+        if a > 0.01:
             # A warm tint, not a grey plate: the rail keeps the copper story.
+            fill = mix(RAIL, SURFACE2, 0.60)
+            fill = mix(fill, ACCENT, 0.10 * a)
+            rounded(self, 1, 2, w - 1, h - 2, 9, fill=fill, outline="")
+            bar = 18.0 * a
+            rounded(self, 0, h / 2 - bar / 2, 2.5, h / 2 + bar / 2, 1.2,
+                    fill=ACCENT, outline="")
+        elif hover > 0.01:
             rounded(self, 1, 2, w - 1, h - 2, 9,
-                    fill=mix(SURFACE2, ACCENT, 0.10), outline="")
-            rounded(self, 0, h / 2 - 9, 2.5, h / 2 + 9, 1.2, fill=ACCENT, outline="")
-        elif self._hover:
-            rounded(self, 1, 2, w - 1, h - 2, 9, fill=mix(RAIL, SURFACE2, 0.60),
-                    outline="")
+                    fill=mix(RAIL, SURFACE2, 0.60 * hover), outline="")
         rest = DIM if self.quiet else MUTED
-        tone = ACCENT if self.active else (TEXT if self._hover else rest)
+        tone = mix(rest, ACCENT, a)
+        if hover > a:
+            tone = mix(tone, TEXT, 0.55 * hover)
         icon(self, self.icon_name, 21, h / 2, size=16 if self.quiet else 17,
              color=tone, width=1.6)
         self.create_text(38, h / 2 + 0.5, text=self.text, anchor="w",
-                         fill=TEXT if self.active or self._hover else rest,
+                         fill=mix(rest, TEXT, max(a, hover * 0.85)),
                          font=(FONT, 9 if self.quiet else 10,
-                               "bold" if self.active else "normal"))
+                               "bold" if a > 0.5 else "normal"))
         if self.badge:
             self.create_text(w - 12, h / 2, text=self.badge, anchor="e",
                              fill=DIM, font=(MONO, 8))
+        draw_ring(self, w, h, 9)
 
 
 class Pill(tk.Canvas):
@@ -626,6 +916,16 @@ class Pill(tk.Canvas):
             return
         self._dot_tone = color
         self.itemconfigure("dot", fill=color)
+
+    def beat(self, phase):
+        """Breathe the dot without rebuilding the chip."""
+        if not self.dot or not self.winfo_ismapped():
+            return
+        radius = 3.0 + 1.15 * (0.5 + 0.5 * math.sin(phase * 4.0))
+        try:
+            self.coords("dot", 12 - radius, 12 - radius, 12 + radius, 12 + radius)
+        except tk.TclError:
+            pass
 
     def set(self, text=None, *, tone=None, fill=None, border=None, dot=None):
         before = (self.text, self.tone, self.fill, self.border, self.dot)
@@ -763,14 +1063,40 @@ class StatCard(Panel):
         self.caption = tk.Label(labels, text=label_text.upper(), bg=SURFACE,
                                 fg=MUTED, font=(FONT, 8, "bold"), anchor="w")
         self.caption.pack(anchor="w")
+        # Monospaced on purpose: a counting figure is redrawn every frame,
+        # and proportional digits make the number jump sideways as it counts.
         self.value = tk.Label(labels, text=value, bg=SURFACE, fg=tone,
-                              font=(FONT, 25, "bold"), anchor="w")
+                              font=(MONO, HERO, "bold"), anchor="w")
         self.value.pack(anchor="w", pady=(1, 0))
         self.spark = None
         if spark:
             self.spark = Sparkline(row, width=60, height=28, bg=SURFACE)
             self.spark.pack(side="right", fill="x", expand=True, padx=(10, 0),
                             pady=(12, 0))
+        # A summary row shares one figure size (fit_stat_row, below): a row
+        # whose numbers differ in size reads as a mistake, not as hierarchy.
+        self._value_size = HERO
+        # The big figure is the card's point: ask for the height its own font
+        # needs. The grid's row minimum used to cut the digits in half when
+        # the display scaled the font above 100%.
+        self.fit()
+
+    def value_text(self):
+        return str(self.value.cget("text"))
+
+    def value_room(self):
+        """The figure's share of the card, in pixels.
+
+        A sparkline takes 60 px plus its 10 px gap on the right; the label's
+        own padding and two pixels of slack account for the rest.
+        """
+        room = self.body.winfo_width() - (70 if self.spark else 0) - 6
+        return max(24, room)
+
+    def set_value_font(self, size):
+        if size != self._value_size:
+            self._value_size = size
+            self.value.configure(font=(MONO, size, "bold"))
 
     def set(self, value, tone=None):
         text = str(value)
@@ -787,6 +1113,28 @@ class StatCard(Panel):
             self.spark.push(value)
 
 
+def fit_stat_row(cards):
+    """One figure size for every metric in a summary row.
+
+    The cards sit side by side, so they share a size: the largest hero size
+    that lets every value fit its own card. The label adds a pixel of padding
+    each side, so the check keeps two pixels of slack.
+    """
+    cards = [card for card in cards if card.value_text()]
+    if not cards or any(card.body.winfo_width() <= 2 for card in cards):
+        return
+    texts = [card.value_text() for card in cards]
+    rooms = [card.value_room() for card in cards]
+    size = 14
+    for candidate in (HERO, METRIC, 18, 16, 14):
+        if all(measure(text, candidate, "bold", MONO) + 2 <= room
+               for text, room in zip(texts, rooms, strict=True)):
+            size = candidate
+            break
+    for card in cards:
+        card.set_value_font(size)
+
+
 class Toggle(tk.Canvas):
     def __init__(self, master, value=False, command=None, *, bg=SURFACE):
         super().__init__(master, width=44, height=24, bg=bg, highlightthickness=0,
@@ -796,9 +1144,10 @@ class Toggle(tk.Canvas):
         self.bg = bg
         self._pos = 1.0 if value else 0.0
         self.bind("<Button-1>", self._click)
+        focusable(self, self._click, self._draw, radius=9)
         self._draw()
 
-    def _click(self, _):
+    def _click(self, _event=None):
         self.value = not self.value
         self._target = 1.0 if self.value else 0.0
         self._animate()
@@ -823,6 +1172,7 @@ class Toggle(tk.Canvas):
                 outline="")
         x = 12 + self._pos * 20
         self.create_oval(x - 7, 5, x + 7, 19, fill=TEXT if on else MUTED, outline="")
+        draw_ring(self, 44, 24, 9)
 
 
 class Radar(tk.Canvas):
@@ -848,6 +1198,12 @@ class Radar(tk.Canvas):
         s = self.size
         c = s / 2.0
         r = c - 6
+        # The glass: a disc and a rim turn the rings into an instrument set
+        # into the card, not rings floating on it.
+        self.create_oval(c - r, c - r, c + r, c + r,
+                         fill=mix(SURFACE, BG, 0.35), outline="")
+        self.create_oval(c - r - 2, c - r - 2, c + r + 2, c + r + 2,
+                         outline=mix(LINE, TEXT, 0.10))
         for ring in (1.0, 0.66, 0.33):
             rr = r * ring
             self.create_oval(c - rr, c - rr, c + rr, c + rr, outline=LINE,

@@ -28,11 +28,34 @@ screen ──► capture ──► detector ──► build_world ──► Play
 - `humanize.py` — reaction delay, tremor, curved swipes.
 - `vision.py` — detection dataclass, class-wise NMS, YOLO decoder, world
   assembly.
+- `track.py` — the dark track behind a health bar as one rule: the three
+  thresholds, `track_like` and `close_to`, shared by the HUD's pixel walk and
+  the scan's numpy rows. It used to be two copies that could drift apart.
+- `screenvision.py` — a model-free detector for the live route: the three
+  health-bar colours (green player, cyan teammate, red enemy), bar identity
+  across frames, and the body under each bar. Runs are found for the whole
+  frame at once and the open groups are bucketed by their left edge: an
+  interleaved A/B measured the scan 7-28% cheaper than the code before it,
+  but it still does not fit a 30 fps frame (16.7 ms) at 1080p; the live
+  route is capture-bound at ~1.5 fps.
+- `live.py` — the real route: screencap/window/image capture, preflight with a
+  hint per failure, the touch layout, the input allow-list and the session
+  watchdog. Shadow is the default; `--live` needs `--arm`.
+- `report.py` — the words every command prints: one banner (`VANTA <version> ·
+  section`), one stage spelling (`MATCH` from `Stage.MATCH`), and a device
+  summary rendered as a line instead of a dictionary. Both entry points and
+  the live preflight read the same helpers.
+- `portraits.py` — the brawler faces as pre-scaled PNGs read by Tk itself, so
+  the packaged app never needs Pillow.
 - `input.py` — ADB channel: one persistent shell, coalesced joystick, ordered taps and aims, latency stats.
 - `modes.py` — a mode is data: objective, win condition, weights, and the
   objective tracker the brain reads.
 - `hud.py` — pixel readers for health, ammo, super charge, clock and enemy
-  bars. `None` over a guess, and enemy bars are tracked by position.
+  bars. `None` over a guess, enemy bars are tracked by position, and a field
+  that goes unreadable is held for up to 12 frames with `Hud.stale` saying so.
+- `threats.py` — shells in the air: velocity from two frames, closest
+  approach, a dodge that clears every incoming shell (not only the nearest),
+  and the enemy's firing cadence and per-body reload.
 - `actions.py` — attack/super pacing on an injectable clock; a playstyle
   cannot spam the device.
 - `stage.py` — lobby / match / result state machine; the playstyle only runs
@@ -40,13 +63,19 @@ screen ──► capture ──► detector ──► build_world ──► Play
 - `logger.py` — JSONL match log: frame, health, ammo, ball, enemies, stage.
 - `history.py` — the History index: newest-first session rows and disk totals,
   with a mtime+size cache so a night of logs is parsed once, not on every open.
+- `learning.py` — the coach: per-mode, per-brawler sessions and results, an
+  edge shrunk by its sample and decayed by age, and the evidence line the
+  Brawlers card prints.
 - `sim.py` — a synthetic match and the HUD it renders, so the app, the bench
   and the selftest exercise the real reader and brain without a device. Shots
   on both sides are bodies in flight: spawned at a brawler, they only damage
   what they reach, so the aim is scored instead of a wide cone. Enemies close
   to a standoff, fire at the nearest friendly body and leash back to their
   base; a friendly brawler holds the point and shoots back, because one player
-  against two enemies is a war of attrition and the modes are 3v3.
+  against two enemies is a war of attrition and the modes are 3v3. Enemies
+  lead their shots at the body's walk (`LEAD_SHARE` 0.75 of a perfect
+  prediction), so a straight line is no longer a free dodge and the bench
+  measures survival instead of assuming it.
 - `bench.py` — seeded runs per mode on simulated time; a seed plays the same
   on any machine. The match table reports `hit%`, damage dealt and taken;
   `--bench-aim` fires real projectiles at a crossing enemy and scores the
@@ -99,6 +128,26 @@ screen ──► capture ──► detector ──► build_world ──► Play
   both the app and the bench.
 - `loop.py` — the wiring; everything injectable, so it runs against a screen, a
   video or a simulator.
+
+## Quality gate
+
+`python -m ruff check .` runs the rules declared once in `pyproject.toml`
+(`E4`, `E7`, `E9`, `F`, `I`, `B`): import order, unused names, exception
+chaining, mutable defaults and the bugbear checks. `tests/test_quality.py` runs
+the same command inside the suite, so a change that breaks the gate fails the
+tests on any machine with `ruff` installed (it skips otherwise, and the skip is
+itself tested). `.github/workflows/quality.yml` runs the same two commands on a
+Windows runner, which is the platform the app targets.
+
+Line coverage of `vanta/` measured with `coverage.py` is 81% of 10,124
+statements, about 1,900 missed (the exact miss count moves with any edit, so
+it is not quoted). The live route is the largest remaining gap, at about 70%:
+its `preflight()` is driven by injected fakes in the tests (offline device,
+missing game, a capture that will not open, a burst that dies, no `wm size`,
+both geometry warnings, a capture under 5 fps, an `echo` that does not answer,
+a layout outside the frame, no bar, a reload, an unreadable bar and the one case
+that arms), and `--shot` is run end to end on a saved frame, but the window and
+adb sources themselves still need the emulator.
 
 ## Units
 

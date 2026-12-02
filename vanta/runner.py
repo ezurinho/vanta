@@ -28,7 +28,12 @@ def enemy_marks(world) -> list:
     if len(health) < len(world.enemies):
         health += [None] * (len(world.enemies) - len(health))
     return [(e.center[0], e.center[1], hp)
-            for e, hp in zip(world.enemies, health)]
+            for e, hp in zip(world.enemies, health, strict=True)]
+
+
+def held_fields(bot) -> list:
+    """The HUD readings the last frame served from a hold, for the field to dim."""
+    return list(getattr(getattr(bot, "last_hud", None), "stale", ()) or ())
 
 
 class Runner(threading.Thread):
@@ -227,7 +232,9 @@ class Runner(threading.Thread):
             self._emit("log", level="err", text="playstyle error: %s" % message)
         return message
 
-    def _snapshot(self, bot, detector, movement, elapsed, frame, match_len):
+    @staticmethod
+    def _snapshot(bot, detector, movement, elapsed, frame, match_len):
+        """One frame message: the numbers the window draws and the card reads."""
         world = bot.api.world
         player = world.player_pos
         objective = bot.api.objective_point
@@ -274,6 +281,9 @@ class Runner(threading.Thread):
             "hp": hp,
             "ammo": ammo,
             "super": world.super_charge,
+            # A number the HUD served from its own hold is not a fresh read:
+            # the field draws it as held instead of as the truth.
+            "stale": held_fields(bot),
             "clock": bot.api.time_left,
             "match_len": match_len,
         }

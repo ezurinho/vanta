@@ -14,4 +14,6 @@ logs/
 .env
 *.spec
 ui-selftest.txt
+.coverage
 .pyla-*
+.tmp-*

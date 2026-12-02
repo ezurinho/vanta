@@ -11,6 +11,7 @@ import sys
 import time
 
 from .api import PlaystyleAPI
+from .format import banner
 from .geometry import Rect
 from .sandbox import load
 from .world import World
@@ -22,6 +23,7 @@ BENCH_PLAYSTYLE = os.path.join(HERE, "..", "playstyles", "universal.pyla")
 
 def selftest(path: str, frames: int) -> int:
     song = load(path)
+    print(banner("selftest"))
     print("playstyle: %s" % song.name)
     world = World(width=1280, height=720)
     world.player = Rect(600, 500, 680, 580)
@@ -93,6 +95,7 @@ def input_bench(frames: int = 180, delay_ms: float = 12.0) -> int:
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="vanta")
+    parser.add_argument("--version", action="version", version=banner())
     parser.add_argument("--selftest", action="store_true", help="run the headless engine check")
     parser.add_argument("--ui", action="store_true", help="open the desktop app")
     parser.add_argument("--input-bench", action="store_true",

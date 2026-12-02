@@ -11,7 +11,9 @@ brawler covers, not its rank against the other 35. A low number is said out loud
 instead of being stretched to 100%.
 
 A learned edge can break a close call after a brawler has scored above the
-mode's average; it never changes the percentage on the card.
+mode's average; it never changes the percentage on the card. The edge carries
+its own evidence (`Pick.evidence`, from the coach), so the card can say
+"3 of 4 recent" next to what it moved.
 
 The score is a dot product, so the card can say why: the same weights that
 ranked the brawler are printed as its reasons.
@@ -33,6 +35,10 @@ class Pick:
     pinned: bool = False
     manual: bool = False
     learned: int = 0
+    # What the learned edge is built on: "3 of 4 recent · coach +4% on 4
+    # finished". Empty without a coach or without evidence, so the card can
+    # leave it out instead of printing "0 of 0".
+    evidence: str = ""
 
     @property
     def confident(self) -> bool:
@@ -48,7 +54,10 @@ class Pick:
 
     @property
     def why(self) -> str:
-        return "  \u00b7  ".join(self.reasons)
+        parts = list(self.reasons)
+        if self.evidence:
+            parts.append(self.evidence)
+        return "  \u00b7  ".join(parts)
 
 
 def reasons_for(brawler: Brawler, mode_id: str, limit: int = 2) -> tuple:
@@ -114,10 +123,12 @@ class Picker:
             brawler = self.by_id[pinned]
             return Pick(brawler, self.match_for(pinned, mode_id),
                         ("pinned by you",), pinned=True,
-                        learned=round(100.0 * _bonus(learning, mode_id, pinned)))
+                        learned=round(100.0 * _bonus(learning, mode_id, pinned)),
+                        evidence=_evidence(learning, mode_id, pinned))
         match, _score, brawler = self.best(mode_id, learning)
         return Pick(brawler, match, reasons_for(brawler, mode_id),
-                    learned=round(100.0 * _bonus(learning, mode_id, brawler.id)))
+                    learned=round(100.0 * _bonus(learning, mode_id, brawler.id)),
+                    evidence=_evidence(learning, mode_id, brawler.id))
 
 
 def _bonus(learning, mode_id: str, brawler_id: str) -> float:
@@ -128,3 +139,26 @@ def _bonus(learning, mode_id: str, brawler_id: str) -> float:
         return float(learning.bonus(mode_id, brawler_id))
     except (AttributeError, TypeError, ValueError):
         return 0.0
+
+
+def _evidence(learning, mode_id: str, brawler_id: str) -> str:
+    """The coach's one-line evidence, or '' when it has none to give.
+
+    The evidence is optional on purpose: a learning layer written before it
+    existed has no `evidence_text`, and a pick must still work with it. A
+    coach that has never seen this brawler has nothing to say, and "no
+    sessions yet" under the reasons is noise, not evidence.
+    """
+    reader = getattr(learning, "evidence_text", None)
+    if reader is None:
+        return ""
+    basis = getattr(learning, "evidence", None)
+    try:
+        if basis is not None and str(basis(mode_id, brawler_id).get("basis")) == "none":
+            return ""
+    except (AttributeError, TypeError, ValueError):
+        pass
+    try:
+        return str(reader(mode_id, brawler_id) or "").strip()
+    except (AttributeError, TypeError, ValueError):
+        return ""

@@ -4,9 +4,18 @@ import tempfile
 import unittest
 
 from vanta.geometry import Rect
-from vanta.hud import (DEFAULT_LAYOUT, HudLayout, HudReader, Zone, _DIGITS,
-                              as_frame, read_clock, read_hp, read_overhead,
-                              read_super)
+from vanta.hud import (
+    _DIGITS,
+    DEFAULT_LAYOUT,
+    HudLayout,
+    HudReader,
+    Zone,
+    as_frame,
+    read_clock,
+    read_hp,
+    read_overhead,
+    read_super,
+)
 from vanta.hudprobe import ammo_text, probe
 from vanta.loop import Bot
 from vanta.sandbox import Playstyle, load
@@ -21,6 +30,7 @@ BLACK = (0, 0, 0)
 WHITE = (255, 255, 255)
 GREEN = (40, 200, 60)      # B, G, R
 GOLD = (40, 180, 235)
+TRACK = (98, 48, 49)       # the dark track a wounded bar leaves behind
 
 
 def frame(width, height):
@@ -242,23 +252,51 @@ class RetreatTest(unittest.TestCase):
 
 
 class ClockCacheTest(unittest.TestCase):
-    def test_the_clock_is_scanned_every_so_often_not_every_frame(self):
-        # 4.5 ms per frame for a number that changes once a second.
+    def probe(self, value, clock_every=5, frames=12, reset_after=None):
+        """Read `frames` HUD frames and report which frames scanned the clock."""
         import vanta.hud as hud_mod
 
-        calls = []
+        scans, read = [], []
         original = hud_mod.read_clock
-        hud_mod.read_clock = lambda frame, zone: (calls.append(1), 180.0)[1]
+
+        def fake(frame, zone):
+            scans.append(reader._frames)
+            return value
+
+        hud_mod.read_clock = fake
         try:
-            reader = HudReader(HudLayout(), clock_every=5)
+            reader = HudReader(HudLayout(), clock_every=clock_every)
             img = as_frame(frame(32, 32), 32, 32)
-            values = [reader.read(img, None, 32, 32).time_left for _ in range(12)]
+            for index in range(frames):
+                read.append(reader.read(img, None, 32, 32).time_left)
+                if reset_after is not None and index + 1 == reset_after:
+                    reader.reset()
         finally:
             hud_mod.read_clock = original
+        return scans, read
 
-        self.assertEqual(len(calls), 3, "frames 1, 5 and 10")
-        self.assertEqual(values[0], 180.0, "the first frame still reads it")
-        self.assertTrue(all(v == 180.0 for v in values))
+    def test_the_clock_is_scanned_every_so_often_not_every_frame(self):
+        # 1.8 ms per frame for a number that changes once a second.
+        scans, read = self.probe(180.0)
+
+        self.assertEqual(scans, [1, 6, 11], "three scans in twelve frames")
+        self.assertEqual(read[0], 180.0, "the first frame still reads it")
+        self.assertTrue(all(v == 180.0 for v in read))
+
+    def test_an_unreadable_clock_is_retried_every_so_often_not_every_frame(self):
+        # The 1080p capture has no match clock in its layout, so the read
+        # kept failing and `_clock is None` retried it every frame: 1.8 ms
+        # a frame for a `None`. It must retry on the same 0.5 s cadence.
+        scans, read = self.probe(None)
+
+        self.assertEqual(scans, [1, 6, 11], "three tries in twelve frames")
+        self.assertTrue(all(v is None for v in read))
+
+    def test_a_reset_reads_the_clock_again_on_the_next_frame(self):
+        # A new session must not inherit the last one's clock, or its first
+        # frames decide on a match that already ended.
+        scans, _read = self.probe(180.0, frames=7, reset_after=6)
+        self.assertEqual(scans, [1, 6, 1], "the scan after reset is immediate")
 
 
 class OverheadTest(unittest.TestCase):
@@ -280,8 +318,11 @@ class OverheadTest(unittest.TestCase):
         self.assertAlmostEqual(ammo, 1.0, delta=0.01)
 
     def test_half_health_is_half_the_bar(self):
+        # The game leaves the dark track behind a wounded bar: the fill starts
+        # at the sprite's left edge and only it shrinks.
         img = frame(200, 200)
-        rect(img, 65, 60, 97, 66, GREEN)          # 32 px of a 70 px brawler
+        rect(img, 65, 60, 135, 66, TRACK)
+        rect(img, 65, 60, 97, 66, GREEN)           # 32 px of a 70 px brawler
         hp, ammo = read_overhead(as_frame(img, 200, 200), self.box)
         self.assertAlmostEqual(hp, 0.50, delta=0.06)
         self.assertIsNone(ammo, "no pips, no guess")
@@ -469,6 +510,87 @@ class OverheadTest(unittest.TestCase):
         det.clock = 122.0
         frame = as_frame(hud.grab(), hud.width, hud.height)
         self.assertEqual(read_clock(frame, hud.layout.clock), 122.0)
+
+
+class HoldTest(unittest.TestCase):
+    """A field that is unreadable for a moment is held, then unknown again."""
+
+    def setUp(self):
+        from vanta.sim import SimDetector, SimHud
+
+        self.det = SimDetector("gem_grab")
+        self.hud = SimHud(self.det)
+        self.buf = self.hud.grab()
+        cx, cy = self.det.player
+        self.box = Rect(cx - 23, cy - 23, cx + 23, cy + 23)
+
+    def erased(self):
+        """The frame with the bar over the player painted out.
+
+        It is the same rectangle the reader scans for the bar, so this is
+        exactly "the bar is not readable this frame": the sprite is still
+        there, which is what an effect over the HUD looks like.
+        """
+        buf = bytearray(self.hud.grab())
+        cx = self.det.player[0]
+        top = int(self.box.y1 - max(12.0, self.box.height * 1.45))
+        bottom = int(self.box.y1 - 2)
+        width = self.hud.width
+        for y in range(max(0, top), min(self.hud.height, bottom + 1)):
+            left = max(0, int(cx - 40))
+            right = min(width, int(cx + 40))
+            start = (y * width + left) * 3
+            end = (y * width + right) * 3
+            buf[start:end] = bytes(end - start)
+        return buf
+
+    def test_one_unreadable_frame_keeps_the_value_and_says_it_is_stale(self):
+        reader = HudReader()
+        first = reader.read(self.buf, self.box, self.hud.width, self.hud.height)
+        self.assertAlmostEqual(first.hp, 1.0, delta=0.05)
+        self.assertEqual(first.stale, (), "a readable frame is fresh")
+        held = reader.read(self.erased(), self.box, self.hud.width, self.hud.height)
+        self.assertAlmostEqual(held.hp, first.hp, delta=0.02)
+        self.assertIn("hp", held.stale)
+        self.assertIsNotNone(held.ammo, "an unreadable bar is not an empty magazine")
+        self.assertEqual(reader.held_frames >= 1, True)
+
+    def test_the_hold_ends_and_the_field_is_unknown_again(self):
+        reader = HudReader(hold=2)
+        reader.read(self.buf, self.box, self.hud.width, self.hud.height)
+        erased = self.erased()
+        for _ in range(2):
+            held = reader.read(erased, self.box, self.hud.width, self.hud.height)
+            self.assertIn("hp", held.stale)
+        after = reader.read(erased, self.box, self.hud.width, self.hud.height)
+        self.assertIsNone(after.hp, "the hold must not outlive itself")
+        self.assertNotIn("hp", after.stale)
+
+    def test_a_readable_frame_clears_the_stale_flag(self):
+        reader = HudReader()
+        reader.read(self.buf, self.box, self.hud.width, self.hud.height)
+        reader.read(self.erased(), self.box, self.hud.width, self.hud.height)
+        fresh = reader.read(self.buf, self.box, self.hud.width, self.hud.height)
+        self.assertEqual(fresh.stale, ())
+        self.assertAlmostEqual(fresh.hp, 1.0, delta=0.05)
+
+    def test_a_lost_player_is_never_held_alive(self):
+        # The stage manager decides a match is over from the player box, so a
+        # held hp for a body that is not on screen would outlive it.
+        reader = HudReader()
+        reader.read(self.buf, self.box, self.hud.width, self.hud.height)
+        reader.read(self.erased(), self.box, self.hud.width, self.hud.height)
+        gone = reader.read(self.buf, None, self.hud.width, self.hud.height)
+        self.assertIsNone(gone.hp)
+        self.assertNotIn("hp", gone.stale)
+
+    def test_reset_forgets_a_hold(self):
+        reader = HudReader()
+        reader.read(self.buf, self.box, self.hud.width, self.hud.height)
+        reader.read(self.erased(), self.box, self.hud.width, self.hud.height)
+        reader.reset()
+        self.assertEqual(reader.stale, ())
+        self.assertEqual(reader.held_frames, 0)
 
 
 class ProbeTest(unittest.TestCase):

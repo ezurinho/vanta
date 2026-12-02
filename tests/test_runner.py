@@ -9,7 +9,49 @@ import threading
 import time
 import unittest
 
-from vanta import resources, runner as worker
+from vanta import resources
+from vanta import runner as worker
+
+
+class SnapshotShapeTest(unittest.TestCase):
+    def test_the_frame_message_carries_every_field_the_field_draws(self):
+        # The field's keys have one owner (`format.FIELD_KEYS`); this walks
+        # them against a real snapshot, so a reading cannot go missing between
+        # the engine and the screen (the bug that hid `stale` once).
+        from types import SimpleNamespace
+
+        from vanta import format
+
+        world = SimpleNamespace(
+            player_pos=(600.0, 400.0), to_tiles=lambda px: px / 60.0,
+            enemies=[], teammates=[], ball=None, gems=[], safes=[], zones=[],
+            tile_px=60.0, player_hp=0.5, ammo=2 / 3, super_charge=0.4,
+            enemy_hp=[])
+        bot = SimpleNamespace(
+            api=SimpleNamespace(world=world, objective_point=(640.0, 360.0),
+                                objective_urgency=0.3, time_left=90.0),
+            actions={"brawler": "bull"}, last_aim=None,
+            last_hud=SimpleNamespace(stale=("hp",)),
+            stats=SimpleNamespace(frames=10, actions=4, exceptions=0,
+                                  hud_errors=0),
+            stage=SimpleNamespace(stage=SimpleNamespace(value="match")))
+        detector = SimpleNamespace(goals=[], gems=[])
+        message = worker.Runner._snapshot(
+            bot, detector, (0.0, 0.0), 1.0, 30, 150.0)
+        self.assertEqual(set(format.FIELD_KEYS) - set(message), set(),
+                         "the field would draw an empty reading")
+        self.assertEqual(message["stale"], ["hp"])
+
+
+class HeldFieldsTest(unittest.TestCase):
+    def test_the_frame_says_which_readings_were_held(self):
+        class Held:
+            class last_hud:
+                stale = ("hp", "ammo")
+
+        self.assertEqual(worker.held_fields(Held()), ["hp", "ammo"])
+        self.assertEqual(worker.held_fields(object()), [],
+                         "a session with no HUD holds nothing")
 
 
 class RunnerTest(unittest.TestCase):

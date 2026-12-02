@@ -23,8 +23,12 @@ corners in the real game. They float above the brawler, so the sprite is the
 anchor and the resolution stops mattering.
 
 `read_overhead` finds the pair: a thin strip plus a row of three segments of a
-third of its width. A bush, a gem or a name tag is not followed by pips, so it
-is not mistaken for health.
+third of its width. The strip is anchored to the bar's own dark track (navy,
+BGR 98/48/49 on a real 1080p frame): the fill starts at the sprite's left
+edge and only the fill shrinks, so a wounded bar is measured against its
+track and not against itself. The trophy counter printed over the bar is not
+mistaken for health, and a bush, a gem or a name tag is not followed by the
+track or by pips.
 
 ## What it reads
 
@@ -57,6 +61,42 @@ a full ring reads 25% and `Bot`'s `super_charge >= 0.95` never arms.
 Recalibrate, and record the dataset, from a viewport-only capture with the key
 overlay hidden. The super needs one frame charged and one empty, the clock a
 mode that draws one, and the tap targets a frame per action.
+
+## A 1080p screencap, not a window
+
+`docs/calibration/showdown-duo-1080p.webp` is a `screencap` from a live Duo
+Showdown match on this machine (1920x1080, no window chrome, captured with
+`python -m vanta.live --shot --source adb`). It is the frame that fixed two
+detector errors no drawn frame could show:
+
+| What the frame shows | BGR measured | What it means |
+|---|---|---|
+| the player's bar, 112x12 | (54, 219, 71), green | the player is the green bar at the camera anchor |
+| the teammate's bar, 95x8 | (253, 224, 2), cyan | a second body on this side is cyan, not green |
+| the "Teams left" band | (161, 48, 86), desaturated pink | not a bar: a real bar's red is >120 above both other channels |
+| the pink ground | (97, 59, 132) | not a bar, for the same reason |
+
+The detector now masks cyan as `mate` and the red test is strict enough that
+the pink band is not a health bar. Both are pinned by
+`tests/test_screenvision.py::RealDuoCaptureTest`.
+
+`docs/calibration/showdown-duo-damaged-1080p.webp` is the same viewport with
+the player at 77%: the 111 px bar has 86 px lit, the trophy counter "4975" is
+printed in white over it, and the three pips are full. It is the frame that
+broke the old HUD: scanning down from 160 px above the body found the
+counter's bright outline and read 13% for a player at 77%. The bar is now
+found by its dark track, and `RealDamagedCaptureTest` pins the real frame plus
+a repaint at 60/50/45/40/35/30/20/15%, where the player must still be found
+with the right health. Below that the fill is 4 px at half scale and the
+scan's floor drops it, so 10% is the documented edge.
+
+The same frame has the score panel in the top-right corner: the two players'
+trophy totals ("6680"/"9770") are drawn on cyan strips 90 px wide, and the
+scan read them as two extra teammates at 81% width and 12% height. A
+`mate` bar in that corner box (right of 70% width, above 22% height) is the
+panel, not a body, and is skipped. A teammate that really stands in that
+corner is lost, which is the cheaper mistake: a phantom teammate walks the
+brain toward the HUD.
 
 ## Notes
 

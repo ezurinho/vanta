@@ -17,6 +17,8 @@ dependencies = []
 # Only needed to play for real. The engine and the tests need nothing.
 live = ["numpy>=1.26", "onnxruntime>=1.17", "mss>=9.0"]
 train = ["ultralytics>=8.2"]
+# The lint gate: one command, no config to discover.
+dev = ["ruff>=0.17"]
 
 [project.scripts]
 vanta = "vanta.__main__:main"
@@ -24,3 +26,14 @@ vanta-gui = "vanta.gui:main"
 
 [tool.setuptools.packages.find]
 include = ["vanta*"]
+
+[tool.ruff]
+# Used by the import formatter (I001), not by E501, which is not selected.
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+# The gate this repo is held to: pycodestyle errors and warnings, pyflakes,
+# import order and bugbear. Line length is not part of it: the code is written
+# in prose-width comments and the formatter is not imposed on it.
+select = ["E4", "E7", "E9", "F", "I", "B"]

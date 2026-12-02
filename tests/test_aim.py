@@ -7,8 +7,7 @@ which is what lets the bench score the lead instead of a wide cone.
 import math
 import unittest
 
-from vanta.api import PROJECTILE_SPEED, PlaystyleAPI
-from vanta.api import _intercept
+from vanta.api import PROJECTILE_SPEED, PlaystyleAPI, _intercept
 from vanta.sim import ENEMY_RATE, ENEMY_SWAY, SHOT_SPEED, SimDetector
 from vanta.world import World
 
