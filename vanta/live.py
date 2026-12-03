@@ -308,8 +308,15 @@ class AdbSource:
     def grab(self):
         raw = getattr(self.adb, "screencap_raw", None)
         if self.raw and raw is not None:
-            code, data = raw()
-            frame = decode_raw(data) if code == 0 else None
+            frame = None
+            for _attempt in range(2):
+                # An adb hiccup is transient, so a failed raw is retried
+                # once before the slower path is taken; the rest of the
+                # project retries the same way.
+                code, data = raw()
+                frame = decode_raw(data) if code == 0 else None
+                if frame is not None:
+                    break
             if frame is not None:
                 self.frames += 1
                 return frame

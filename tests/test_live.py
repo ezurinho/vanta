@@ -673,7 +673,26 @@ class CaptureTest(unittest.TestCase):
         with self.assertRaises(OSError):
             source.grab()
         self.assertFalse(source.raw)
-        self.assertEqual(fallback.raws, 1)
+        self.assertEqual(fallback.raws, 2)   # one retry before the fallback
+
+        class Flaky:
+            def __init__(self):
+                self.raws = 0
+
+            def screencap_raw(self):
+                self.raws += 1
+                if self.raws == 1:
+                    return 1, b""
+                return 0, struct.pack("<III", 4, 5, 1) + bytes(4 * 5 * 4)
+
+            def screencap(self):
+                raise AssertionError("a transient raw must not fall back")
+
+        flaky = Flaky()
+        source = AdbSource(flaky)
+        self.assertEqual(source.grab().shape, (5, 4, 3))
+        self.assertTrue(source.raw)
+        self.assertEqual(flaky.raws, 2)
 
     def test_adb_source_decodes_a_real_png(self):
         _frame, data = self.payload()

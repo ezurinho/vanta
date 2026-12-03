@@ -371,8 +371,8 @@ Not verified:
   device itself answered: `mss` reads the composited desktop, so the MuMu
   window has to be visible and in front. `screencap -p` works but measured
   1.5 fps on this machine; the raw `screencap` skips the device's PNG encoder
-  (2-5x faster) and the window source is the 25-30 fps route a session
-  wants.
+  and the window source's `mss` frame rate has not been measured here, so a
+  session wants the route it has measured.
 - **The mode, the score and the map are not detected.** `--mode` tells the
   brain which win condition to assume and nothing reads the lobby or the
   scoreboard, so a session never knows it is in a real match, who is
