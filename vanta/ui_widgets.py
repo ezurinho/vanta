@@ -1168,7 +1168,7 @@ class ModeRow(tk.Canvas):
     # grid decide, like Panel, and the drawing reads the real width.
 
     def __init__(self, master, app):
-        super().__init__(master, bg=T.BG, height=self.H, width=1,
+        super().__init__(master, bg=T.STAGE, height=self.H, width=1,
                          highlightthickness=0, bd=0, cursor="hand2")
         self.app = app
         self.mode = None
@@ -1235,7 +1235,7 @@ class PlaystyleRow(tk.Canvas):
     H = 78
 
     def __init__(self, master, app):
-        super().__init__(master, bg=T.BG, height=self.H, highlightthickness=0,
+        super().__init__(master, bg=T.STAGE, height=self.H, highlightthickness=0,
                          bd=0, cursor="hand2")
         self.app = app
         self.entry = None
@@ -1271,7 +1271,7 @@ class PlaystyleRow(tk.Canvas):
             return
         h = min(self.H, max(1, self.winfo_height()))
         T.rounded(self, 1, 1, w - 1, h - 1, 12,
-                  fill=T.SURFACE if (self.active or self._hover) else T.BG,
+                  fill=T.SURFACE if (self.active or self._hover) else T.STAGE,
                   outline=T.mix(T.LINE, T.ACCENT, 0.35) if self.active
                   else (T.LINE if self._hover else T.LINE_SOFT))
         T.rounded(self, 14, 16, 56, h - 16, 10,
@@ -1329,7 +1329,7 @@ class HistoryRow(tk.Canvas):
     H = 54
 
     def __init__(self, master, app):
-        super().__init__(master, bg=T.BG, height=self.H, highlightthickness=0,
+        super().__init__(master, bg=T.STAGE, height=self.H, highlightthickness=0,
                          bd=0, cursor="hand2")
         self.app = app
         self.entry = None
@@ -1440,7 +1440,7 @@ class BrawlerCard(tk.Canvas):
     """One roster cell: role tint, name, match and the pin mark."""
 
     def __init__(self, master, brawler, app):
-        super().__init__(master, width=118, height=58, bg=T.BG,
+        super().__init__(master, width=118, height=58, bg=T.STAGE,
                          highlightthickness=0, bd=0, cursor="hand2")
         self.brawler = brawler
         self.app = app
