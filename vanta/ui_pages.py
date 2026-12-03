@@ -1405,12 +1405,13 @@ class SettingsPage(tk.Frame):
         # The wrap follows the room, so a long line uses the panel's full
         # width instead of stopping at a fixed ceiling.
         room = max(120, width - 4)
-        # The description is fitted to one line below, so its wrap is dead: a
-        # wrap that never wraps is a lie about a cut that never happens.
-        # The sandbox note wraps on the same width: it is a sentence, and a
-        # sentence that runs past the panel edge is a cut sentence.
-        if int(str(self.play_sandbox.cget("wraplength"))) != room:
-            self.play_sandbox.configure(wraplength=room)
+        # Both lines live in the same room: a description fitted to `room`
+        # but wrapped at 410 stopped at half the panel at 150%, and the
+        # sandbox note is a sentence that runs past the edge if it is not
+        # given the same width.
+        for line in (self.play_desc, self.play_sandbox):
+            if int(str(line.cget("wraplength"))) != room:
+                line.configure(wraplength=room)
         text = fit(self._play_desc_text, room, T.SMALL)
         if text != self.play_desc.cget("text"):
             self.play_desc.configure(text=text)
