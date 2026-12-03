@@ -114,16 +114,24 @@ screen ──► capture ──► detector ──► build_world ──► Play
   is the one place a terminal record is shaped, and it enforces the invariant
   every consumer relies on: a session that failed is `open`, never `won` and
   never `ended`, even when the detector had already decided the match.
-- `ui.py` — the tkinter app: pitch canvas, pages and a selftest that builds the
-  widgets in a withdrawn window, plays one session and checks the canvas items.
-  `_status(text, tone)` paints the pill, the rail label and the rail dot from a
-  single call, so one state cannot show two colours; the live pulse only
-  re-tints the chip's own dot (`Pill.set_dot_tone`), in the chip's own colour,
-  so a paused session never breathes green. The situation chip is tinted by
-  stage (`STAGE_TONE`), so on the dashboard green means a live match and
-  nothing else: a lobby or a decided match cannot borrow the colour.
+- `ui.py` — the tkinter app: the `App` (rail, status pill, the live tick and
+  the selftest that builds the widgets in a withdrawn window, plays one
+  session and checks the canvas items), the CLI helpers (`run_ui`,
+  `selftest_ui`) and a facade that re-exports the widgets and the pages, so
+  `from vanta import ui` keeps its public surface. The app is the one thing
+  that owns a window. `_status(text, tone)` paints the pill, the rail label
+  and the rail dot from a single call, so one state cannot show two colours;
   `_stalled()` is the only place that decides a stall: a live thread that
   stopped sending frames.
+- `ui_widgets.py` — the shared visual pieces: the palette, the cards, the pitch
+  canvas, the command palette and the hero. The live pulse only re-tints the
+  chip's own dot (`Pill.set_dot_tone`), in the chip's own colour, so a paused
+  session never breathes green. The situation chip is tinted by stage
+  (`STAGE_TONE`), so on the dashboard green means a live match and nothing
+  else: a lobby or a decided match cannot borrow the colour.
+- `ui_pages.py` — the nine pages (home, dashboard, queue, playstyles, history,
+  logs, brawlers, profile, settings); each one only reads the app's state and
+  never starts a session of its own.
 - `session.py` — one builder wiring playstyle, HUD reader, stage and bot for
   both the app and the bench.
 - `loop.py` — the wiring; everything injectable, so it runs against a screen, a

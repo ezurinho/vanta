@@ -1,21 +1,21 @@
 # Quality, measured
 
 What VANTA is worth as an engineering product, what this pass changed, and how
-it compares with PylaAI and the local VvokAI copy. Measured on 2026-12-02,
+it compares with PylaAI and the local VvokAI copy. Measured on 2026-12-03,
 VANTA 0.3.1, on this Windows machine.
 
 ## The number
 
-**8.3 / 10 overall.** The split is the useful part: code structure **6.5**,
+**8.5 / 10 overall.** The structure is the useful part: code structure **8.5**,
 testing **9.3**, UX **9.5**, docs **9.3**, CI **9.2**, startup **9.5**,
-openness/privacy **10**, live perception **4.5**. The live route is one of
-the two low scores, and it is why this is not a 9+. As a live bot rather than an
+openness/privacy **10**, live perception **4.5**. The live route is the low
+score, and it is why this is not a 9+. As a live bot rather than an
 engineering product, the honest number is **6.3 / 10**. The bullets below are
 measurements; the score itself is a judgment built on them.
 
 ## What was measured
 
-- 665 tests in about 75 s; 83% line coverage of about 19,100 statements; ruff
+- 665 tests in about 95 s; 83% line coverage of about 19,100 statements; ruff
   clean; the coverage floor in CI is 80%.
 - Startup: `python -m vanta --selftest` 164 ms; a cold UI import measured
   about 200 ms and the Tk app builds in about 151 ms once the module is
@@ -33,6 +33,7 @@ measurements; the score itself is a judgment built on them.
 | `.test` extra (numpy, Pillow), CI installs `.[dev,test]`, coverage floor | The gate runs on a clean checkout with the packages the tests actually use |
 | Version consistency test; docs corrected to 83% / ~19,100 / 665 | The docs stop lying as the code moves |
 | This page and the README link | The score and the comparison are reproducible, not a claim in chat |
+| `ui.py` split into `ui_widgets.py` (2,588 lines), `ui_pages.py` (1,464) and a 1,605-line facade | A 5,370-line file became three with no API change: `from vanta import ui` still exposes the same 105 names |
 
 ## The comparison
 
@@ -44,7 +45,7 @@ measurements; the score itself is a judgment built on them.
 | UX | Tk, 9 pages, command palette, ES/EN/PT, focus rings | Flask dashboard | local panel |
 | Price | free / local | free v0.8; paid one-off roughly 3–50€ | n/a |
 | Safety | screen-only, no memory or client patch, shadow default, warning | screen-only; ToS/ban risk; self-published, inconsistent stats | n/a |
-| Score | **8.3** overall; **6.3** live | about **6.5** product; 8 live | not externally scoreable |
+| Score | **8.5** overall; **6.3** live | about **6.5** product; 8 live | not externally scoreable |
 
 The PylaAI and VvokAI figures are judgments from that public evidence, not
 measured benchmarks; the VANTA bullets above are the reproducible part.
