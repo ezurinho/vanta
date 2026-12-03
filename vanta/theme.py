@@ -1144,8 +1144,9 @@ def fit_stat_row(cards):
         return
     texts = [card.value_text() for card in cards]
     rooms = [card.value_room() for card in cards]
-    size = 14
-    for candidate in (HERO, METRIC, 18, 16, 14):
+    sizes = (HERO, METRIC, 18, 16, 14, 13, 12, 11, 10)
+    size = sizes[-1]
+    for candidate in sizes:
         if all(measure(text, candidate, "bold", MONO) + 2 <= room
                for text, room in zip(texts, rooms, strict=True)):
             size = candidate
