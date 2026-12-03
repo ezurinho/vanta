@@ -167,11 +167,10 @@ screen ──► capture ──► detector ──► build_world ──► Play
 chaining, mutable defaults and the bugbear checks. `tests/test_quality.py` runs
 the same command inside the suite, so a change that breaks the gate fails the
 tests on any machine with `ruff` installed (it skips otherwise, and the skip is
-itself tested). `.github/workflows/quality.yml` runs on a Windows runner, the platform the
-app targets: `ruff`, then `scripts/headless_suite.py` as the blocking gate, then
-the full suite (which builds real Tk windows) with `continue-on-error` so
-its known layout reds are reported without failing the job, then the
-coverage floor.
+itself tested). `.github/workflows/quality.yml` runs on a Windows runner, the
+platform the app targets: `ruff`, then `scripts/headless_suite.py` as the fast
+gate, then the whole 686-test suite (which builds real Tk windows and lays
+them out at 1120x700), also blocking, then the coverage floor.
 
 Line coverage of `vanta/` measured with `coverage.py` is 83% of about 10,770
 statements, about 1,800 missed (the exact counts move with any edit, so the

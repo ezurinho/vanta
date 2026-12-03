@@ -1208,7 +1208,7 @@ class SettingsPage(tk.Frame):
         # need. At the 700 px minimum the right column has no room for another
         # panel, and a page that has to scroll is not a settings page.
         lang = tk.Frame(right, bg=T.BG)
-        lang.pack(fill="x", pady=(0, 8))
+        lang.pack(fill="x", pady=(0, 6))
         lang_top = tk.Frame(lang, bg=T.BG)
         lang_top.pack(fill="x")
         T.label(lang_top, self.app.t("settings.language"), T.EYEBROW,
@@ -1219,10 +1219,10 @@ class SettingsPage(tk.Frame):
                  variant="ghost", width=96, height=26, font_size=T.EYEBROW,
                  bg=T.BG).pack(side="right")
         self.lang_note = T.label(lang, "", T.EYEBROW, fg=T.DIM)
-        self.lang_note.pack(anchor="w", pady=(4, 0))
+        self.lang_note.pack(anchor="w", pady=(3, 0))
         self._build_language_buttons()
 
-        engine = T.Panel(right, pad=18)
+        engine = T.Panel(right, pad=14)
         engine.pack(fill="x", pady=(4, 0))
         self._title(engine.body, "ENGINE")
         self.engine_rows = {}
@@ -1231,33 +1231,33 @@ class SettingsPage(tk.Frame):
                                 ("detector", "Detector model"),
                                 ("device", "Device")):
             row = tk.Frame(engine.body, bg=T.SURFACE)
-            row.pack(fill="x", pady=4)
+            row.pack(fill="x", pady=3)
             self.engine_rows[key] = T.label(row, label_text, T.BODY, fg=T.MUTED)
             self.engine_rows[key].pack(side="left")
             self.engine_rows[key + "_state"] = T.label(row, "\u2014", T.SMALL,
                                                        fg=T.DIM)
             self.engine_rows[key + "_state"].pack(side="right")
 
-        data = T.Panel(right, pad=18)
-        data.pack(fill="x", pady=(12, 0))
+        data = T.Panel(right, pad=14)
+        data.pack(fill="x", pady=(8, 0))
         self._title(data.body, "DATA")
         self.logs_path = T.label(data.body, logs_dir(), T.SMALL, fg=T.MUTED,
                                  wraplength=400)
-        self.logs_path.pack(anchor="w", pady=(2, 0))
+        self.logs_path.pack(anchor="w", pady=(1, 0))
         self.persistence = T.label(data.body, "Settings and learning data saved",
                                    T.EYEBROW, fg=T.DIM, wraplength=380,
                                    justify="left")
-        self.persistence.pack(anchor="w", pady=(6, 0))
+        self.persistence.pack(anchor="w", pady=(4, 0))
         row = tk.Frame(data.body, bg=T.SURFACE)
-        row.pack(fill="x", pady=(10, 0))
+        row.pack(fill="x", pady=(8, 0))
         T.Button(row, "Open logs", app.open_logs, variant="ghost", width=96,
                  height=28, font_size=T.SMALL, icon_name="folder",
                  bg=T.SURFACE).pack(side="left")
         T.Button(row, "Open data", app.open_data, variant="quiet", width=92,
                  height=28, font_size=T.SMALL, bg=T.SURFACE).pack(side="left", padx=(6, 0))
 
-        about = T.Panel(right, pad=18)
-        about.pack(fill="x", pady=(12, 0))
+        about = T.Panel(right, pad=14)
+        about.pack(fill="x", pady=(8, 0))
         self._title(about.body, "ABOUT")
         tk.Label(about.body, text="%s v%s" % (APP_NAME, __version__), bg=T.SURFACE,
                  fg=T.TEXT, font=T.font(T.LABEL, "bold"), anchor="w").pack(anchor="w")
@@ -1268,7 +1268,7 @@ class SettingsPage(tk.Frame):
             "Automating Brawl Stars breaks Supercell's terms and can get the "
             "account banned. Use an account you can lose.",
             T.EYEBROW, fg=T.DIM, wraplength=400)
-        self.about_note.pack(anchor="w", pady=(6, 0))
+        self.about_note.pack(anchor="w", pady=(4, 0))
         # Wrapped to the panel body, not to the label: the label's own width
         # is its text's width, so it would only ever narrow and never expand
         # again after the window grows back.
@@ -1278,7 +1278,7 @@ class SettingsPage(tk.Frame):
 
         T.Button(about.body, "GitHub", app.open_repo, variant="quiet", width=84,
                  height=28, font_size=T.SMALL, icon_name="code",
-                 bg=T.SURFACE).pack(anchor="w", pady=(8, 0))
+                 bg=T.SURFACE).pack(anchor="w", pady=(6, 0))
 
         for panel in (session, playstyle, shortcuts, engine, data, about):
             panel.fit()
@@ -1336,7 +1336,7 @@ class SettingsPage(tk.Frame):
     def _fit_right(self, event):
         need = (sum(panel.winfo_reqheight()
                     for panel in self._right_panels)
-                + 8 + 4 + 12 + 12)
+                + 6 + 4 + 8 + 8)
         want = event.height >= need
         if want == self._about_shown:
             return

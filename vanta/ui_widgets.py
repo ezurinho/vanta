@@ -666,7 +666,9 @@ class SessionCard(T.Panel):
                                before=self.buttons)
             else:
                 self.note.pack_forget()
-        want_sub = body >= need
+        # A mode line on the last pixels reads as a cut: the buttons need
+        # breathing room under it, not only the space the line itself takes.
+        want_sub = body >= need + 8
         if want_sub != self._sub_shown:
             self._sub_shown = want_sub
             if want_sub:
@@ -816,7 +818,7 @@ class SituationCard(T.Panel):
         self.badge.pack(side="right")
 
         mid = self.mid = tk.Frame(b, bg=T.SURFACE)
-        mid.pack(fill="x", pady=(4, 2))
+        mid.pack(fill="x", pady=(2, 1))
         left = tk.Frame(mid, bg=T.SURFACE)
         left.pack(side="left", fill="both", expand=True)
         tk.Label(left, text="OBJECTIVE", bg=T.SURFACE, fg=T.MUTED,
@@ -827,7 +829,7 @@ class SituationCard(T.Panel):
         self.big_note = tk.Label(left, text="waiting for a frame", bg=T.SURFACE,
                                  fg=T.DIM, font=T.font(T.EYEBROW), anchor="w")
         self.big_note.pack(anchor="w")
-        self.radar = T.Radar(mid, size=76, bg=T.SURFACE)
+        self.radar = T.Radar(mid, size=64, bg=T.SURFACE)
         self.radar.pack(side="right", padx=(6, 0))
 
         self.meters = {}
@@ -836,13 +838,13 @@ class SituationCard(T.Panel):
                                        ("health", "Health", T.OK),
                                        ("super", "Super", T.INFO)):
             meter = T.Meter(b, label_text, bg=T.SURFACE, color=color, height=4)
-            meter.pack(fill="x", pady=(1, 0))
+            meter.pack(fill="x")
             self.meters[key] = meter
         self._meters_shown = tuple(self.meters)
 
         self.footer = tk.Label(b, text="Health \u2014  \u00b7  Ammo \u2014  \u00b7  Pressure 0.0",
                                bg=T.SURFACE, fg=T.DIM, font=T.font(T.EYEBROW), anchor="w")
-        self.footer.pack(side="bottom", fill="x", pady=(4, 0))
+        self.footer.pack(side="bottom", fill="x", pady=(2, 0))
         self.bind("<Configure>", self._fit_footer)
 
     # What a short card gives up, in order. Health is the reading a player
@@ -850,17 +852,19 @@ class SituationCard(T.Panel):
     METER_DROP = ("super", "threat")
 
     def _fit_footer(self, event):
-        # The meters keep their full height: meters go before a scale loses
-        # its name. Two pixels of slack let the bottom meter stay on a 100%
-        # display, where the loss is invisible; anything more is a cut.
+        # A meter keeps its full height: a meter goes before its scale loses
+        # its name. The meters keep the footer's room when they can, and a
+        # short card keeps the reading a player acts on (Health) before
+        # Threat and Super; the slack is two pixels, the price of a border.
         body = event.height - 2 * self.pad
         meters = self.meters
-        head = self.head.winfo_reqheight() + 6 + self.mid.winfo_reqheight()
+        head = self.head.winfo_reqheight() + 2 + self.mid.winfo_reqheight()
+        footer = self.footer.winfo_reqheight() + 1
         hidden = set()
         while len(hidden) < len(self.METER_DROP):
-            total = head + sum(m.winfo_reqheight() + 1
+            total = head + sum(m.winfo_reqheight()
                                for key, m in meters.items() if key not in hidden)
-            if body >= total - 2:
+            if body >= total + footer:
                 break
             hidden.add(self.METER_DROP[len(hidden)])
         shown = tuple(key for key in meters if key not in hidden)
@@ -869,16 +873,15 @@ class SituationCard(T.Panel):
             for meter in meters.values():
                 meter.pack_forget()
             for key in shown:
-                meters[key].pack(fill="x", pady=(1, 0))
+                meters[key].pack(fill="x")
         # The footer only returns when every meter and the footer fit.
-        need = (head + sum(m.winfo_reqheight() + 1 for m in meters.values())
-                + self.footer.winfo_reqheight() + 4)
+        need = head + sum(m.winfo_reqheight() for m in meters.values()) + footer
         want = len(shown) == len(meters) and body >= need - 2
         if want == self._footer_shown:
             return
         self._footer_shown = want
         if want:
-            self.footer.pack(side="bottom", fill="x", pady=(4, 0))
+            self.footer.pack(side="bottom", fill="x", pady=(2, 0))
         else:
             self.footer.pack_forget()
 
@@ -1187,32 +1190,41 @@ class QueueCard(T.Panel):
     def _fit_detail(self, event):
         """The note and the last modes only appear when they truly fit."""
         # event.height is the card's; the pack cavity is inside the padding.
+        # The note is a name, its line and the four bars: showing it costs
+        # two modes, and a strip cut in half explains nothing. So the card
+        # gives up the last modes to keep the note whole, and only falls
+        # back to the modes when even the shortest list cannot hold it.
         body_h = event.height - 2 * self.pad
-        slots = (body_h - self.head.winfo_reqheight() - 8) // ModeMini.H
-        slots = max(1, min(self.ROWS, int(slots)))
+        room_for = body_h - self.head.winfo_reqheight() - 8
+        capacity = max(1, min(self.ROWS, int(room_for // ModeMini.H)))
+        more_req = self.more.winfo_reqheight() + 10
+        detail_req = self.detail.winfo_reqheight() + 8
+        slots, want_more, want_detail = capacity, False, False
+        for candidate in range(capacity, 2, -1):
+            room = room_for - candidate * ModeMini.H
+            if (room >= more_req
+                    and room - self.more.winfo_reqheight() - 6 >= detail_req):
+                slots, want_more, want_detail = candidate, True, True
+                break
+        if not want_detail:
+            room = room_for - slots * ModeMini.H
+            want_more = room >= more_req
         if slots != self._slots:
             self._slots = slots
             for mini in self.minis:
                 mini.pack_forget()
             for mini in self.minis[:slots]:
                 mini.pack(fill="x")
-        room = body_h - self.head.winfo_reqheight() - 8 - slots * ModeMini.H
-        want_more = room >= self.more.winfo_reqheight() + 6
         if want_more != self._more_shown:
             self._more_shown = want_more
             if want_more:
                 self.more.pack(side="bottom", fill="x", pady=(6, 0))
             else:
                 self.more.pack_forget()
-        # The note needs its real, font-scaled height: the four bars cannot
-        # be cut in half by a threshold that assumes 100%.
-        more_room = self.more.winfo_reqheight() + 6 if want_more else 0
-        want = (room - more_room >= self.detail.winfo_reqheight() + 8
-                and self.detail.winfo_reqheight() > 1)
-        if want and not self._detail_shown:
+        if want_detail and not self._detail_shown:
             self.detail.pack(side="bottom", fill="x", pady=(8, 0))
             self._detail_shown = True
-        elif not want and self._detail_shown:
+        elif not want_detail and self._detail_shown:
             self.detail.pack_forget()
             self._detail_shown = False
 

@@ -6,10 +6,10 @@ VANTA 0.3.1, on this Windows machine.
 
 ## The number
 
-**8.4 / 10 overall.** The structure is the useful part: code structure **8.0**,
-testing **9.0** (the 575 headless tests pass; the Tk geometry
-checks below do not), UX **9.5**, docs **9.3**, CI **8.9**
-(the gate is the 575 headless tests), startup **9.5**,
+**8.6 / 10 overall.** The structure is the useful part: code structure **8.0**,
+testing **9.5** (all 686 tests pass, the 111 Tk layout checks included),
+UX **9.6**, docs **9.4**, CI **9.3** (the whole suite is the gate),
+startup **9.5**,
 openness/privacy **10**, live perception **4.5**. The live route is the low
 score, and it is why this is not a 9+. As a live bot rather than an
 engineering product, the honest number is **6.3 / 10**. The structure is 8.0
@@ -19,19 +19,18 @@ measurements; the score itself is a judgment built on them.
 
 ## What was measured
 
-- 575 headless tests in about 19 s, all green; CI runs that slice as the
-  blocking gate. The documented 686-test suite adds 111 Tk-window checks,
-  which CI reports with `continue-on-error` because their layout checks at
-  1120x700 are still red (9 in the last full run, 3 Dec 2026; Profile,
-  Settings, Dashboard and QueueCard: the two panel-shadow checks fixed
-  before it took the count from 11 to 9).
+- 686 tests in about 140 s, all green: 575 headless in about 19 s, and 111
+  Tk-window checks that build real windows and lay them out at 1120x700
+  (Profile, Settings, Dashboard and QueueCard). A short page now drops its
+  prose, its meters and its panels in a named order with a measured margin
+  instead of clipping them (3 Dec 2026).
 - 83% line coverage of about 10,770 statements; ruff clean; the coverage floor
   in CI is 80%.
 - Startup: `python -m vanta --selftest` 164 ms; a cold UI import measured
   about 200 ms and the Tk app builds in about 151 ms once the module is
   loaded; numpy and Pillow are not on the UI import path.
-- CI: Windows + Python 3.12, lint, the headless suite (575, the blocking
-  gate), the Tk-window checks (reported, not blocking, ratcheted at 9 reds) and the coverage floor.
+- CI: Windows + Python 3.12, lint, the headless suite (575, the fast gate)
+  and the whole 686-test suite (blocking) with the coverage floor.
 - Persistence: a failed settings or learning write now returns False, records
   the error and shows it on Settings instead of disappearing.
 
@@ -48,16 +47,18 @@ measurements; the score itself is a judgment built on them.
 | The session loop moved to `ui_session.py` (442 lines, `SessionController`); a start failure is a named *Failed* state (status pill, badge and the error log) instead of an exception in the Tk callback; the page glides in the direction of the tab; `build_shell` returns a `Shell` the app assigns | A failing start can no longer leave the window saying *Running* with no runner; the tab's direction is no longer ignored; one owner per state |
 | `BrawlersPage._resize` budgets the page's `PageHeader`; the roster decodes on an idle task | The supported 1120x700 minimum fits again (it was 313 px against 348), and the Home paints before 36 faces decode |
 | `theme.Panel` tags its shadow `shadow`; the two language tests open the app with `language="en"` | A borderless card draws one shape, and a test no longer asserts English against the app's Spanish default |
-| CI runs the 575 headless tests as the gate and the full Tk-window suite with `continue-on-error`; the coverage floor still reads the full run | The workflow no longer fails on the known layout reds, and the gate is the slice the repo can hold green |
-| `scripts/headless_suite.py` names the gate, `tests/test_headless_suite.py` pins it, and the Tk-window step fails when its reds grow past 9 (failures plus
-errors, and it requires the `Ran` line) | The gate cannot silently list nothing or run a window module, and a layout regression cannot hide in a red report |
+| `App` claims the default Tk root and drops the theme fonts built for another one | A host that creates a root first (the tests, the selftest, an embedder) no longer makes Tk substitute the default face: the window keeps its typeface and its size ladder |
+| The Settings page fits 1120x700 (right-column pads and gaps trimmed); the Situation radar is 64 px | The About panel leaves the column before its button is cut, and the copy still wraps and fits at the minimum |
+| The Session mode line, the Situation meters/footer and the Queue note decide from their real, font-scaled heights with a named margin | At 150 % a card keeps the reading a player acts on (Health) and drops the note, not a half-cut strip; the Queue trades its last modes for a whole note |
+| CI runs the whole 686-test suite as the gate; the headless slice stays the fast one | The workflow blocks on every check now, and the ratchet for the old layout reds is gone because there are none |
+| `scripts/headless_suite.py` names the headless slice and `tests/test_headless_suite.py` pins it | The fast gate cannot silently list nothing or run a window module |
 
 ## The comparison
 
 | | VANTA 0.3.1 | PylaAI | VvokAI |
 |---|---|---|---|
 | Licence | MIT | CC BY-NC 4.0 public; v0.9+ closed paid | no public product |
-| Tests / CI | 575 headless in the gate + 111 Tk-window checks reported and ratcheted at 9 reds, 83%, ruff, coverage gate | no public suite; docs thin | n/a |
+| Tests / CI | 686 tests, all green (575 headless + 111 Tk-window checks), 83%, ruff, coverage gate | no public suite; docs thin | n/a |
 | Automation | sandbox; live = health bars only, shadow/arm gate, **no armed run** | full auto-play, four models, lobby/queue/result | local copy with six models (`docs/FORKS.md`) |
 | UX | Tk, 9 pages, command palette, ES/EN/PT, focus rings | Flask dashboard | local panel |
 | Price | free / local | free v0.8; paid one-off roughly 3–50€ | n/a |

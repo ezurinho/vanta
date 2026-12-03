@@ -164,6 +164,14 @@ class App(tk.Tk):
     def __init__(self, mode_id: str | None = None, *, persist: bool = True,
                  hidden: bool = False, language: str | None = None):
         super().__init__()
+        # The theme fonts belong to whichever Tk root Tkinter saw first. When
+        # a host creates its own root before the app (a test harness, the
+        # selftest, an embedder), every Font this window asks for would be
+        # built in that other interpreter; Tk then substitutes its default
+        # face, and the window loses its typeface and its size ladder. Claim
+        # the default root and drop the fonts built for the other one.
+        tk._default_root = self
+        T.clear_fonts()
         if hidden:
             # Withdraw before the first update: building the shell calls
             # update_idletasks, which would map a visible window for a moment.

@@ -489,7 +489,10 @@ class ShellTest(unittest.TestCase):
     def test_a_finished_match_stops_and_learns_an_open_timeout(self):
         with mock.patch.dict(runner_module.MODE_SECONDS, {"brawl_ball": 0.5}), \
                 mock.patch("vanta.learning.MIN_SECONDS", 0.1):
-            app = ui.App("brawl_ball", persist=True, hidden=True)
+            # The test reads English labels: pin the language, or the
+            # host's saved setting decides which words this asserts.
+            app = ui.App("brawl_ball", persist=True, hidden=True,
+                         language="en")
             try:
                 app.set_recording(False)
                 app.start()
@@ -788,7 +791,8 @@ class ShellTest(unittest.TestCase):
     def test_auto_next_starts_a_second_match(self):
         with mock.patch.dict(runner_module.MODE_SECONDS, {"brawl_ball": 0.5}), \
                 mock.patch("vanta.learning.MIN_SECONDS", 0.1):
-            app = ui.App("brawl_ball", persist=True, hidden=True)
+            app = ui.App("brawl_ball", persist=True, hidden=True,
+                         language="en")
             try:
                 app.set_recording(False)
                 app.start()

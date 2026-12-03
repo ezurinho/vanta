@@ -28,34 +28,17 @@ jobs:
         env:
           OPENBLAS_NUM_THREADS: "1"
           OMP_NUM_THREADS: "1"
-      - name: The Tk-window checks, with coverage
-        # These build real windows, and their layout checks at 1120x700 are
-        # not green yet: report them without blocking the job. The run is
-        # still where the coverage floor's data comes from.
-        continue-on-error: true
+      - name: The whole suite, with coverage (also blocking)
+        # This run builds real windows and lays them out at 1120x700. Every
+        # layout check is green now, so the full 686-test suite blocks like
+        # the headless slice. It is also where the coverage floor's data
+        # comes from.
         shell: bash
         run: |
           set -o pipefail
-          python -m coverage run -m unittest discover -s tests 2>&1 | tee tk-window.txt
+          python -m coverage run -m unittest discover -s tests 2>&1 | tee full-suite.txt
         env:
           OPENBLAS_NUM_THREADS: "1"
           OMP_NUM_THREADS: "1"
       - name: Coverage floor
         run: python -m coverage report --fail-under=80
-      - name: The Tk-window reds do not grow
-        # The baseline is 9 reds at 1120x700 (3 Dec 2026, measured). A fix
-        # takes the number down and this step blesses it; a regression
-        # raises it and fails here instead of hiding in a red report. Errors
-        # count too: a run that could not even start must not pass as a fix.
-        shell: bash
-        run: |
-          grep -qE '^Ran [0-9]+ tests' tk-window.txt \
-            || { echo "the Tk-window run said no result"; exit 1; }
-          summary=$(grep -E '^(OK|FAILED)' tk-window.txt | tail -1 || true)
-          [ -n "$summary" ] || { echo "the Tk-window run said no result"; exit 1; }
-          echo "$summary"
-          failures=$(printf '%s\n' "$summary" | sed -n 's/.*failures=\([0-9][0-9]*\).*/\1/p')
-          errors=$(printf '%s\n' "$summary" | sed -n 's/.*errors=\([0-9][0-9]*\).*/\1/p')
-          reds=$(( ${failures:-0} + ${errors:-0} ))
-          echo "reds: ${failures:-0} failures + ${errors:-0} errors = $reds"
-          [ "$reds" -le 9 ]
