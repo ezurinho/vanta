@@ -22,16 +22,16 @@ GLINT_SWEEP = 1.2           # phase units a pass takes: about 1.3 s
 
 
 class PageBackdrop(tk.Canvas):
-    """The quiet stage behind a data page: a vertical wash, a faint grid and
-    the same vignette the Home uses.
+    """The quiet stage behind a data page: one floor and a faint grid.
 
     The Home's two lights put the eye on the stage and the button; on a page
     of readings they would compete with the numbers, so this one keeps the
-    room and leaves the light out.
+    room and leaves the light out. The floor is flat on purpose: a gradient
+    left a seam where the page's own frames began.
     """
 
     def __init__(self, master):
-        super().__init__(master, bg=T.BG, highlightthickness=0, bd=0)
+        super().__init__(master, bg=T.STAGE, highlightthickness=0, bd=0)
         self._resize_job = None
         self.bind("<Configure>", self._resize)
 
@@ -54,7 +54,6 @@ class PageBackdrop(tk.Canvas):
         # One floor and one texture: the page and the room share the colour,
         # so there is no seam where a page's own frame starts, and the grid
         # is the room. A gradient wash was the seam.
-        self.configure(bg=T.STAGE)
         grid = T.mix(T.STAGE, T.LINE, 0.26)
         for x in range(0, w, 64):
             self.create_line(x, 0, x, h, fill=grid)

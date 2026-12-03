@@ -2526,6 +2526,13 @@ class ScaledLayoutTest(unittest.TestCase):
         home = [child for child in app.pages["home"].winfo_children()
                 if isinstance(child, ui.PageBackdrop)]
         self.assertEqual(home, [], "the home has its own stage")
+        # The rows are the page's floor too: their canvases and the mode
+        # row's rest fill share STAGE, or a list is twenty bands of old
+        # black over the room.
+        for widget in list(app.pages["queue"].rows)[:2]:
+            self.assertEqual(str(widget.cget("bg")), theme.STAGE, "queue")
+        for cell in app.pages["brawlers"].roster.winfo_children()[:2]:
+            self.assertEqual(str(cell.cget("bg")), theme.STAGE, "brawlers")
 
     def test_the_settings_copy_fits_its_column_at_the_minimum(self):
         app = self._window(1120, 700, 1.333)
