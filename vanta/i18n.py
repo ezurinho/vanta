@@ -185,7 +185,8 @@ STRINGS = {
     "profile.sessions": {"es": "Sesiones", "en": "Sessions", "pt": "Sess\u00f5es"},
     "profile.won": {"es": "Ganadas", "en": "Won", "pt": "Vencidas"},
     "profile.goals": {"es": "Goles", "en": "Goals", "pt": "Gols"},
-    "profile.win": {"es": "Win rate", "en": "Win rate", "pt": "Taxa de vit\u00f3rias"},
+    "profile.win": {"es": "Tasa de victorias", "en": "Win rate",
+                     "pt": "Taxa de vit\u00f3rias"},
     "profile.time": {"es": "Tiempo jugado", "en": "Time played",
                        "pt": "Tempo jogado"},
     "profile.no_matches": {
@@ -207,9 +208,9 @@ STRINGS = {
                          "pt": "esperando duas sess\u00f5es"},
     "profile.edge": {"es": "LA VENTAJA", "en": "THE EDGE", "pt": "A VANTAGEM"},
     "profile.edge_copy": {
-        "es": "Un brawler por encima del win rate de su modo rompe los "
-              "autopicks ajustados y afina el riesgo. Las sesiones abiertas "
-              "usan goles.",
+        "es": "Un brawler por encima de la tasa de victorias de su modo "
+              "rompe los autopicks ajustados y afina el riesgo. Las sesiones "
+              "abiertas usan goles.",
         "en": "A brawler above its mode's win rate breaks close auto-pick "
               "calls and tunes risk. Open sessions use goals instead.",
         "pt": "Um brawler acima da taxa de vit\u00f3rias do seu modo quebra "
@@ -230,8 +231,8 @@ STRINGS = {
                          "en": "WHAT EACH BRAWLER HAS LEARNED",
                          "pt": "O QUE CADA BRAWLER APRENDEU"},
     "profile.coach_note": {
-        "es": "Win rate cuando termina una partida; goles hasta entonces. "
-              "La ventaja rompe los empates y afina el riesgo.",
+        "es": "Tasa de victorias cuando termina una partida; goles hasta "
+              "entonces. La ventaja rompe los empates y afina el riesgo.",
         "en": "Win rate once a match finishes; goals until then. The edge "
               "breaks close calls and nudges risk.",
         "pt": "Taxa de vit\u00f3rias quando uma partida termina; gols at\u00e9 "
@@ -239,7 +240,8 @@ STRINGS = {
     "profile.foot": {"es": "%d brawler%s con datos  \u00b7  top 6 por %s",
                       "en": "%d brawler%s with data  \u00b7  top 6 by %s",
                       "pt": "%d brawler%s com dados  \u00b7  top 6 por %s"},
-    "profile.win_label": {"es": "win rate", "en": "win rate", "pt": "taxa de vit\u00f3rias"},
+    "profile.win_label": {"es": "tasa de victorias", "en": "win rate",
+                           "pt": "taxa de vit\u00f3rias"},
     "profile.goals_label": {"es": "goles por sesi\u00f3n", "en": "goals per session",
                              "pt": "gols por sess\u00e3o"},
     "profile.no_sessions": {"es": "Todav\u00eda no hay sesiones",
@@ -276,8 +278,8 @@ STRINGS = {
                                   "pt": "Uma nova partida sandbox come\u00e7a ap\u00f3s um "
                                         "resultado"},
     "settings.brawler": {"es": "Brawler", "en": "Brawler", "pt": "Brawler"},
-    "settings.auto_pick": {"es": "Auto pick", "en": "Auto pick",
-                            "pt": "Auto pick"},
+    "settings.auto_pick": {"es": "Elecci\u00f3n autom\u00e1tica", "en": "Auto pick",
+                            "pt": "Escolha autom\u00e1tica"},
     "settings.change": {"es": "Cambiar", "en": "Change", "pt": "Mudar"},
     "settings.mode": {"es": "Modo por defecto", "en": "Default mode",
                        "pt": "Modo padr\u00e3o"},
