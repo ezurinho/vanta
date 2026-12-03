@@ -1,0 +1,569 @@
+"""The app's frame: the rail, the header, the page host, the palette and the rule under the title."""
+from __future__ import annotations
+
+import tkinter as tk
+from dataclasses import dataclass
+
+from . import APP_NAME, __version__
+from . import mark as markart
+from . import theme as T
+from .modes import MODES
+from .ui_tokens import (
+    GUTTER_X,
+    NAV,
+    NAV_SPLIT,
+    fit,
+)
+
+
+class PageHeader(tk.Frame):
+    """The one line a page opens with: its sentence and its controls.
+
+    Every page but the Home, whose own hero already is one, opens with this
+    block, so the first row of every page starts on the same line at the
+    same margin.
+
+    Six pages each built this by hand with four different bottom margins, so
+    the first row of every page started on a different line, and the count or
+    the button beside the sentence moved with it. One class means a header
+    cannot drift again: the page's title and its icon live in the top bar,
+    so this block is the page's one sentence and the controls on the right,
+    without repeating the page's name over it.
+    """
+
+    def __init__(self, master, sub):
+        super().__init__(master, bg=T.BG)
+        self.columnconfigure(0, weight=1)
+        left = tk.Frame(self, bg=T.BG)
+        left.grid(row=0, column=0, sticky="w")
+        self.sub = T.label(left, sub, size=T.BODY, fg=T.MUTED)
+        self.sub.pack(anchor="w")
+        # The controls sit on the sentence's own line, so a pill or a button
+        # never pushes it down.
+        self.right = tk.Frame(self, bg=T.BG)
+        self.right.grid(row=0, column=1, sticky="e")
+
+
+class EmptyState(tk.Frame):
+    """What a page says before it has anything to show.
+
+    A blank rectangle reads as a page that failed to load, and a bare sentence
+    in the middle of it does not say what to do next. Every page uses this
+    block: an icon, a title, one sentence and, when there is one, the control
+    that starts the thing the page is waiting for. The pages with a list use
+    it; a page whose empty state is a hint over a panel keeps its own.
+    """
+
+    def __init__(self, master, icon_name, title, hint, *, bg=T.BG,
+                 tone=T.MUTED, action="", command=None, pad=T.PAD_CARD):
+        super().__init__(master, bg=bg)
+        row = tk.Frame(self, bg=bg)
+        row.pack(anchor="center", padx=pad, pady=pad)
+        mark = tk.Canvas(row, width=34, height=34, bg=bg, highlightthickness=0,
+                         bd=0)
+        mark.pack(side="left", padx=(0, 12))
+        T.rounded(mark, 1, 1, 33, 33, 10, fill=T.SURFACE2, outline=T.LINE_SOFT)
+        T.icon(mark, icon_name, 17, 17, size=17, color=tone, width=1.6)
+        words = tk.Frame(row, bg=bg)
+        words.pack(side="left", fill="x")
+        self.title = T.label(words, title, size=T.BODY, weight="bold",
+                             fg=T.TEXT, bg=bg)
+        self.title.pack(anchor="w")
+        # 380, not 440: the profile's coach column leaves the hint 398 px at
+        # the 1120 minimum, and a wider wrap cut the sentence at its edge.
+        self.hint = T.label(words, hint, size=T.SMALL, fg=T.MUTED, bg=bg,
+                            wraplength=380)
+        self.hint.pack(anchor="w", pady=(2, 0))
+        self.button = None
+        if command is not None and action:
+            self.button = T.Button(words, action, command, variant="ghost",
+                                   width=136, height=28, font_size=T.SMALL, bg=bg)
+            self.button.pack(anchor="w", pady=(9, 0))
+
+
+class LinkRow(tk.Canvas):
+    """A quiet rail link: an icon, two words, hover and the keyboard.
+
+    It is a canvas, not a label, so it takes the same focus ring as every
+    other control the app draws, and Space runs it the way a click does.
+    """
+
+    W, H = 206, 24
+
+    def __init__(self, master, icon_name, text, command, *, bg=T.RAIL):
+        super().__init__(master, width=self.W, height=self.H, bg=bg,
+                         highlightthickness=0, bd=0, cursor="hand2")
+        self.icon_name = icon_name
+        self.text = text
+        self.command = command
+        self._hover = False
+        self.bind("<Configure>", lambda e: self._draw())
+        self.bind("<Enter>", self._enter)
+        self.bind("<Leave>", self._leave)
+        self.bind("<Button-1>", self._click)
+        T.focusable(self, self._click, self._draw, radius=7, inset=1.0)
+        self._draw()
+
+    def _click(self, _event=None):
+        self.command()
+
+    def _enter(self, _event=None):
+        self._hover = True
+        self._draw()
+
+    def _leave(self, _event=None):
+        self._hover = False
+        self._draw()
+
+    def _draw(self):
+        self.delete("all")
+        w = max(self.W, self.winfo_width() or self.W)
+        h = self.H
+        tone = T.MUTED if self._hover else T.DIM
+        T.icon(self, self.icon_name, 9, h / 2, size=13, color=tone, width=1.4)
+        self.create_text(26, h / 2, text=fit(self.text, w - 30, T.SMALL),
+                         anchor="w", fill=tone, font=T.font(T.SMALL))
+        T.draw_ring(self, w, h, 7, 1.0)
+
+
+class CommandPill(tk.Canvas):
+    def __init__(self, master, command, text):
+        super().__init__(master, width=170, height=30, bg=T.BG,
+                         highlightthickness=0, bd=0, cursor="hand2")
+        self.command = command
+        self.text = text
+        self._hover = False
+        self.bind("<Enter>", self._enter)
+        self.bind("<Leave>", self._leave)
+        self.bind("<Button-1>", lambda e: command())
+        T.focusable(self, command, self._draw, radius=9)
+        self._draw()
+
+    def _enter(self, _):
+        self._hover = True
+        self._draw()
+
+    def _leave(self, _):
+        self._hover = False
+        self._draw()
+
+    def _draw(self):
+        self.delete("all")
+        fill = T.SURFACE2 if self._hover else T.SURFACE
+        T.rounded(self, 0.5, 0.5, 169.5, 29.5, 9, fill=fill, outline=T.LINE)
+        T.icon(self, "search", 17, 15, size=14, color=T.MUTED, width=1.5)
+        self.create_text(30, 15.5, text=self.text, anchor="w", fill=T.MUTED,
+                         font=T.font(T.BODY))
+        T.rounded(self, 118, 7, 163, 23, 5, fill=T.BG, outline=T.LINE)
+        self.create_text(140, 15.5, text="Ctrl K", fill=T.DIM, font=T.font(T.EYEBROW, face=T.MONO))
+        T.draw_ring(self, 170, 30, 9)
+
+
+class CommandPalette(tk.Frame):
+    """A real Ctrl+K: every page, the session, and every mode by name."""
+
+    def __init__(self, app):
+        # Square on purpose: Tk cannot make a widget's corners transparent,
+        # and a rounded sheet left dark notches over the Home backdrop.
+        super().__init__(app, bg=T.SURFACE, highlightthickness=1,
+                         highlightbackground=T.EDGE)
+        self.app = app
+        self.commands = []
+        self.matches = []
+        self.selected = 0
+
+        # The sheet catches the cards' light along its top edge.
+        tk.Frame(self, bg=T.mix(T.EDGE, T.TEXT, 0.10), height=1).pack(fill="x")
+        head = tk.Frame(self, bg=T.SURFACE, height=52)
+        head.pack(fill="x")
+        head.pack_propagate(False)
+        search = tk.Canvas(head, width=18, height=18, bg=T.SURFACE,
+                           highlightthickness=0)
+        search.pack(side="left", padx=(18, 0))
+        T.icon(search, "search", 9, 9, size=15, color=T.MUTED)
+        self.entry = tk.Entry(head, bg=T.SURFACE, fg=T.TEXT,
+                              insertbackground=T.ACCENT,
+                              selectbackground=T.SURFACE3,
+                              selectforeground=T.TEXT,
+                              relief="flat", bd=0, highlightthickness=0,
+                              font=T.font(T.LABEL))
+        self.entry.pack(side="left", fill="both", expand=True, padx=(10, 14), pady=12)
+        self.entry.bind("<KeyRelease>", self._refresh)
+        self._bind_keys(self.entry)
+        T.divider(self).pack(fill="x")
+
+        self.list = tk.Frame(self, bg=T.SURFACE)
+        self.list.pack(fill="both", expand=True, pady=6)
+        self.list.grid_columnconfigure(0, weight=1)
+        self.empty = tk.Label(self.list, text=app.t("palette.empty"),
+                              bg=T.SURFACE, fg=T.DIM, font=T.font(T.BODY),
+                              anchor="w")
+        # Eight rows, built once: a refresh rewrites them in place. Rebuilding
+        # them on every keystroke and every arrow was the palette's visible
+        # churn, and the widgets it threw away were garbage milliseconds later.
+        self.rows = [self._make_row(index) for index in range(8)]
+        self._bind_keys(self)
+        self._bind_keys(self.list)
+        self.hint = tk.Label(self, text=app.t("palette.hint"),
+                             bg=T.SURFACE, fg=T.DIM, font=T.font(T.EYEBROW),
+                             anchor="w")
+        self.hint.pack(fill="x", padx=16, pady=(0, 10))
+
+    def build_commands(self):
+        app = self.app
+        self._query = None
+
+        def open_page(key):
+            return "%s %s" % (app.t("palette.open"),
+                              app.t("page.%s.title" % key))
+
+        commands = [
+            (app.t("palette.start"), app.t("palette.cat.session"), app.start),
+            (app.t("palette.stop"), app.t("palette.cat.session"), app.stop),
+            (open_page("dashboard"), app.t("palette.cat.page"),
+             lambda: app.show_page("dashboard")),
+            (open_page("queue"), app.t("palette.cat.page"), lambda: app.show_page("queue")),
+            (open_page("brawlers"), app.t("palette.cat.page"),
+             lambda: app.show_page("brawlers")),
+            (app.t("palette.autopick_on"), app.t("palette.cat.brawler"),
+             lambda: app.set_autopick(True)),
+            (app.t("palette.autopick_off"), app.t("palette.cat.brawler"),
+             lambda: app.set_autopick(False)),
+            (open_page("playstyles"), app.t("palette.cat.page"),
+             lambda: app.show_page("playstyles")),
+            (open_page("history"), app.t("palette.cat.page"),
+             lambda: app.show_page("history")),
+            (open_page("profile"), app.t("palette.cat.page"),
+             lambda: app.show_page("profile")),
+            (open_page("logs"), app.t("palette.cat.page"), lambda: app.show_page("logs")),
+            (open_page("settings"), app.t("palette.cat.page"),
+             lambda: app.show_page("settings")),
+            (app.t("palette.logs_folder"), app.t("palette.cat.action"),
+             app.open_logs),
+            (app.t("palette.data_folder"), app.t("palette.cat.action"),
+             app.open_data),
+            (app.t("palette.reload"), app.t("palette.cat.action"),
+             app.reload_playstyles),
+            (app.t("palette.repo"), app.t("palette.cat.action"), app.open_repo),
+        ]
+        for mode in MODES.values():
+            commands.append(("%s %s" % (app.t("palette.play"), mode.name),
+                             "MODE", lambda m=mode.id: app.set_mode(m)))
+        self.commands = commands
+        return commands
+
+    def _escape(self, _event=None):
+        self.app.close_palette()
+        return "break"
+
+    def _bind_keys(self, widget):
+        """The palette's keys, on every part of it a click can land on.
+
+        A binding on the entry alone dies the moment focus leaves it: a click
+        on a row, or the window taking focus back, left the arrows and Esc
+        doing nothing until the entry was clicked again.
+        """
+        widget.bind("<Return>", self._run_selected)
+        widget.bind("<Up>", lambda e: self._move(-1))
+        widget.bind("<Down>", lambda e: self._move(1))
+        widget.bind("<Tab>", lambda e: self._move(1))
+        widget.bind("<Shift-Tab>", lambda e: self._move(-1))
+        widget.bind("<Escape>", self._escape)
+        return widget
+
+    def open(self):
+        self.build_commands()
+        self.entry.delete(0, "end")
+        self._query = None
+        self.selected = 0          # the first row, not last time's row
+        self._refresh()
+        self.place(relx=0.5, rely=0.12, anchor="n", width=560, height=410)
+        self.lift()
+        self.entry.focus_set()
+        self.app.palette_open = True
+
+    def close(self):
+        self.place_forget()
+        self.app.palette_open = False
+        self.app.focus_set()
+
+    def _matches(self):
+        query = self.entry.get().strip().lower()
+        return [c for c in self.commands if query in c[0].lower()
+                or query in c[1].lower()]
+
+    def _make_row(self, index):
+        """One row, built once: a refresh only rewrites its labels."""
+        row = tk.Frame(self.list, bg=T.SURFACE, height=36, cursor="hand2")
+        row.grid(row=index, column=0, sticky="ew", padx=8, pady=1)
+        # The children pack inside the row, so pack_propagate is the switch
+        # that keeps the 36 px height; grid_propagate silently did nothing.
+        row.pack_propagate(False)
+        bar = tk.Frame(row, bg=T.ACCENT, width=2)
+        text = tk.Label(row, text="", bg=T.SURFACE, fg=T.TEXT,
+                        font=T.font(T.BODY), anchor="w")
+        text.pack(side="left", padx=(12, 0))
+        tag = tk.Label(row, text="", bg=T.SURFACE, fg=T.DIM,
+                       font=T.font(T.EYEBROW, face=T.MONO), anchor="e")
+        tag.pack(side="right", padx=12)
+        # The accent bar is what the eye reads as selected: a click on it
+        # must run the row, not land on a dead 2 px edge.
+        for widget in (row, bar, text, tag):
+            widget.bind("<Button-1>", lambda e, i=index: self._run_at(i))
+            widget.bind("<Enter>", lambda e, i=index: self._hover(i, True))
+            widget.bind("<Leave>", lambda e, i=index: self._hover(i, False))
+            self._bind_keys(widget)
+        return row, bar, text, tag
+
+    def _hover(self, index, on):
+        """A faint accent tint under the pointer; the selection wins."""
+        if index >= len(self.matches) or index == self.selected:
+            return
+        row, _bar, text, tag = self.rows[index]
+        bg = T.mix(T.SURFACE, T.ACCENT, 0.07) if on else T.SURFACE
+        for widget in (row, text, tag):
+            widget.configure(bg=bg)
+
+    def _refresh(self, _event=None):
+        query = self.entry.get().strip().lower()
+        if query != getattr(self, "_query", None):
+            self._query = query
+            self.selected = 0
+        matches = self.matches = self._matches()
+        if not matches:
+            # Not a command: a row here would be selectable, and Enter would
+            # close the palette having run nothing at all.
+            self.selected = 0
+            for row, _bar, _text, _tag in self.rows:
+                row.grid_remove()
+            self.empty.grid(row=0, column=0, sticky="ew", padx=20, pady=12)
+            return
+        self.empty.grid_remove()
+        shown = min(len(matches), len(self.rows))
+        self.selected = max(0, min(self.selected, shown - 1))
+        for index, (row, bar, text, tag) in enumerate(self.rows):
+            if index >= shown:
+                row.grid_remove()
+                continue
+            row.grid()
+            label, hint, _run = matches[index]
+            selected = index == self.selected
+            bg = T.SURFACE2 if selected else T.SURFACE
+            row.configure(bg=bg)
+            text.configure(text=label, bg=bg)
+            tag.configure(text=hint, bg=bg)
+            if selected:
+                bar.pack(side="left", fill="y", before=text)
+            else:
+                bar.pack_forget()
+
+    def _run_at(self, index):
+        if 0 <= index < len(self.matches):
+            self._run(self.matches[index][2])
+
+    def _move(self, step):
+        count = min(len(self.matches), len(self.rows))
+        if count:
+            self.selected = (self.selected + step) % count
+        self._refresh()
+        return "break"
+
+    def _run_selected(self, _event=None):
+        self._run_at(self.selected)
+        return "break"
+
+    def _run(self, run):
+        self.close()
+        run()
+
+
+class TitleRule(tk.Canvas):
+    """The short copper rule under the page's title, sized to it."""
+
+    def __init__(self, master, app):
+        super().__init__(master, width=1, height=2, bg=T.BG,
+                         highlightthickness=0, bd=0)
+        self.app = app
+        self._width = 1.0
+        self._draw()
+
+    def set_target(self, width):
+        """Set the rule to the title's width, with no motion.
+
+        A 2 px rule that animated its own width read as a loading bar
+        parked under the title; a rule is a rule, so it appears at its
+        length instead of growing into it.
+        """
+        self._width = max(1.0, float(width))
+        self.configure(width=int(self._width))
+        self._draw()
+
+    def _draw(self):
+        self.delete("all")
+        width = int(max(1, self._width))
+        steps = 14
+        for i in range(steps):
+            t = i / float(steps - 1)
+            x0 = width * i / steps
+            x1 = width * (i + 1) / steps + 0.6
+            self.create_line(x0, 1.5, x1, 1.5,
+                             fill=T.mix(T.ACCENT, T.mix(T.BG, T.ACCENT, 0.55), t),
+                             width=2)
+
+
+@dataclass
+class Shell:
+    """The handles the app takes on after `build_shell` built the rail."""
+
+    nav: dict
+    page_icons: dict
+    rail_state: tk.Label
+    rail_dot: tk.Canvas
+    title_lbl: tk.Label
+    title_rule: TitleRule
+    page_icon: tk.Canvas
+    status_pill: T.Pill
+    content: tk.Frame
+
+
+def build_shell(app):
+    """Build the rail, the header and the page host once.
+
+    Called right after the window exists. The widgets do the drawing;
+    this only hands the app its handle on each piece (nav, titles,
+    status pill, content), so the app keeps owning the state.
+    """
+    app.grid_columnconfigure(1, weight=1)
+    app.grid_rowconfigure(0, weight=1)
+
+    rail = tk.Frame(app, bg=T.RAIL, width=238)
+    rail.grid(row=0, column=0, sticky="ns")
+    rail.grid_propagate(False)
+    rail.pack_propagate(False)   # its children are packed: keep 238 px
+    # The rail, the header and the cards share one edge strength.
+    tk.Frame(app, bg=T.EDGE, width=1).grid(row=0, column=0, sticky="nse")
+
+    brand = tk.Frame(rail, bg=T.RAIL)
+    brand.pack(fill="x", padx=18, pady=(22, 18))
+    mark = tk.Canvas(brand, width=40, height=40, bg=T.RAIL, highlightthickness=0)
+    mark.pack(side="left")
+    T.rounded(mark, 1, 1, 39, 39, 10, fill=T.ACCENT_TINT, outline=T.LINE)
+    markart.draw(mark, 26, 7, 7, color=markart.GOLD)
+    names = tk.Frame(brand, bg=T.RAIL)
+    names.pack(side="left", padx=(10, 0))
+    tk.Label(names, text=APP_NAME, bg=T.RAIL, fg=T.TEXT,
+             font=T.font(T.TITLE, "bold"), anchor="w").pack(anchor="w")
+    tk.Label(names, text="Brawl Stars \u00b7 sandbox", bg=T.RAIL, fg=T.DIM,
+             font=T.font(T.SMALL), anchor="w").pack(anchor="w")
+
+    nav = {}
+    page_icons = dict(NAV)
+    for index, (key, icon_name) in enumerate(NAV):
+        label_text = app.t("nav." + key)
+        if index == NAV_SPLIT:
+            T.divider(rail).pack(fill="x", padx=20, pady=(14, 12))
+        badge = str(len(MODES)) if key == "queue" else ""
+        item = T.NavItem(rail, icon_name, label_text,
+                         lambda k=key: app.show_page(k), badge=badge,
+                         quiet=index >= NAV_SPLIT,
+                         animate=app.animations)
+        item.pack(fill="x", padx=10, pady=2)
+        nav[key] = item
+
+    bottom = tk.Frame(rail, bg=T.RAIL)
+    bottom.pack(side="bottom", fill="x", padx=14, pady=(0, 16))
+    # A quiet version footer, no second mark: the brand already carries
+    # the ghost 200 px above, so the foot is the version and the state.
+    rail_fill = T.RAISED
+    card = T.Panel(bottom, fill=rail_fill, border=None,
+                   radius=T.RADIUS_INSET, pad=T.PAD_TIGHT, bg=T.RAIL,
+                   height=58)
+    card.pack(fill="x")
+    inner = card.body
+    copy = tk.Frame(inner, bg=rail_fill)
+    copy.pack(side="left")
+    tk.Label(copy, text="%s v%s" % (APP_NAME, __version__), bg=rail_fill,
+             fg=T.TEXT, font=T.font(T.SMALL, "bold"), anchor="w").pack(anchor="w")
+    rail_state = tk.Label(copy, text=app.t("stage.idle"), bg=rail_fill, fg=T.MUTED,
+                               font=T.font(T.EYEBROW), anchor="w")
+    rail_state.pack(anchor="w")
+    rail_dot = tk.Canvas(inner, width=12, height=12, bg=rail_fill,
+                              highlightthickness=0)
+    rail_dot.pack(side="right")
+    rail_dot.create_oval(3, 3, 9, 9, fill=T.MUTED, outline="",
+                              tags="dot")
+
+    LinkRow(bottom, "code", app.t("rail.source"), app.open_repo).pack(
+        fill="x", pady=(12, 2))
+    LinkRow(bottom, "external", app.t("rail.license"),
+            lambda: app._open("https://opensource.org/license/mit")).pack(
+        fill="x")
+
+    main = tk.Frame(app, bg=T.BG)
+    main.grid(row=0, column=1, sticky="nsew")
+    main.grid_rowconfigure(1, weight=1)
+    main.grid_columnconfigure(0, weight=1)
+
+    top = tk.Frame(main, bg=T.BG)
+    top.grid(row=0, column=0, sticky="ew")
+    top.grid_columnconfigure(0, weight=1)
+    titles = tk.Frame(top, bg=T.BG)
+    titles.grid(row=0, column=0, sticky="w", padx=GUTTER_X, pady=(11, 0))
+    texts = tk.Frame(titles, bg=T.BG)
+    texts.grid(row=0, column=1, sticky="nw")
+    title_lbl = tk.Label(texts, text="Dashboard", bg=T.BG, fg=T.TEXT,
+                              font=T.font(T.DISPLAY, "bold"), anchor="w")
+    title_lbl.pack(anchor="w")
+    title_rule = TitleRule(texts, app)
+    title_rule.pack(anchor="w", pady=(3, 0))
+    # The page's own mark, in the header: the active nav item and the
+    # title now say the same thing with the same tile. The badge is as
+    # tall as the title's line and the tile is centred in it, so it
+    # tracks the type at any DPI instead of sitting six pixels high.
+    badge = tk.Frame(titles, bg=T.BG, width=24,
+                     height=title_lbl.winfo_reqheight())
+    badge.grid(row=0, column=0, sticky="n", padx=(0, 9))
+    badge.pack_propagate(False)
+    page_icon = tk.Canvas(badge, width=24, height=24, bg=T.BG,
+                               highlightthickness=0, bd=0)
+    page_icon.place(x=0, rely=0.5, anchor="w")
+    T.rounded(page_icon, 0.5, 0.5, 23.5, 23.5, T.RADIUS_BADGE,
+              fill=T.ACCENT_TINT,
+              outline=T.mix(T.LINE, T.ACCENT, 0.22))
+    # A 1 px catch of copper on the straight top: the badge is a small
+    # card and gets the same lit edge as every other card.
+    page_icon.create_line(
+        7.5, 1.5, 16.5, 1.5, width=1,
+        fill=T.mix(T.ACCENT_TINT, T.ACCENT, 0.32))
+
+    actions = tk.Frame(top, bg=T.BG)
+    actions.grid(row=0, column=1, sticky="e", padx=GUTTER_X, pady=(16, 0))
+    CommandPill(actions, app.toggle_palette,
+                app.t("home.commands")).pack(side="left", padx=(0, 10))
+    # The status chip owns its own dot; a second free-floating dot beside it
+    # was saying the same thing twice, one accent apart.
+    status_pill = T.Pill(actions, app.t("stage.idle"), tone=T.MUTED)
+    status_pill.pack(side="left", padx=(0, 12))
+    T.IconButton(actions, "power", app.toggle, size=32).pack(side="left")
+    # The header band is closed by a hairline drawn inside the bar's own
+    # height, so every page keeps the height the adaptive thresholds
+    # count on. It uses the cards' EDGE: the rail, the header and the
+    # page are bounded at one strength.
+    tk.Frame(top, bg=T.EDGE, height=1).place(
+        x=0, rely=1.0, anchor="sw", relwidth=1, height=1)
+    content = tk.Frame(main, bg=T.BG)
+    content.grid(row=1, column=0, sticky="nsew")
+    content.grid_rowconfigure(0, weight=1)
+    content.grid_columnconfigure(0, weight=1)
+
+    return Shell(
+        content=content,
+        nav=nav,
+        page_icon=page_icon,
+        page_icons=page_icons,
+        rail_dot=rail_dot,
+        rail_state=rail_state,
+        status_pill=status_pill,
+        title_lbl=title_lbl,
+        title_rule=title_rule,
+    )

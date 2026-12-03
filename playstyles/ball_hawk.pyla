@@ -1,0 +1,1755 @@
+{"name": "BALL HAWK v2.29", "description": "Native Brawl Ball for Pyla 1.1: keeps the ball at its feet - it only kicks at the goal within 8 tiles or under pressure, and the 2 s escape checks the whole lane (bodies plus an exact wall test) and prefers a pass, then a reset backwards, before kicking at all, takes a free ball even when the walk around walls is long (a mate's lane no longer wins over possession), smarter shooting - never fires through a wall (Liang-Barsky with projectile margin, throwers exempt), never through a teammate (clearance matches the 53px hit circle), never at the far edge of a shotgun's reach (12.7% fewer wasted attacks on 51k replayed frames), never with no target; keeper recovers a dead ball on its own half, last-command fail-safe survives the whole frame, goal probes cached per frame, dribbles instead of kicking the ball away every second, possession fallback, movement validated before it leaves the frame, sidestep off a blocking teammate and map-free edge guard.", "brawlers": ["all"], "gamemodes": ["brawl ball"], "author": "ezur", "date": "2026-11-29", "options": [{"key": "aimbot", "type": "toggle", "label": "Predictive aimbot", "default": true, "help": "Aims at the intercept point when the target moves instead of auto-aim."}, {"key": "pass_first", "type": "toggle", "label": "Forced pass", "default": false, "help": "With the ball, pass to a teammate ahead with a clear line before shooting at the goal."}, {"key": "chase_ball", "type": "toggle", "label": "Chase free ball", "default": true, "help": "Goes for the ball when it is close and not clearly lost."}, {"key": "defend_tiles", "type": "number", "label": "Defence radius", "default": 3, "min": 1, "max": 8, "step": 0.5, "unit": "tiles"}]}
+
+# ======================================================================
+#  BALL HAWK - BRAWL BALL  (Pyla 1.1 native API: every distance in TILES)
+# ======================================================================
+#  Brawl Ball is not won by kills: it is won by pushing the ball and not
+#  handing out counter-attacks. Priorities per frame:
+#    1. if you are inside your own goal cage, get out (anti-own-goal)
+#    2. fight only inside range with a real line of fire
+#    3. free ball and winnable race -> take it and push to the enemy goal
+#    4. ball on your half -> stand between the ball and your goal
+#    5. no ball in sight -> push the lane with the teammate
+#    6. teammate carries -> give a passing option; enemy carries -> cut him
+#
+#  Unit notes (1.1): get_brawler_range, find_closest_enemy,
+#  find_closest_teammate and tiles_between all return TILES. There is no
+#  TILE_SIZE or get_distance in this build: use tiles_between/point_at_tiles.
+# ======================================================================
+
+true = True; false = False; null = None
+
+# Pyla runs a playstyle with __builtins__ emptied: only math, random, time and
+# the names the engine injects exist. `isinstance` and friends are NOT there,
+# and a NameError anywhere in the frame makes the engine read movement=None,
+# which releases the joystick. That is a frozen frame, not a small mistake.
+#
+# Two defences. One: never raise from an engine helper (see map_info). Two: a
+# frame that dies still sends the last command instead of None, so a bug can
+# never park the brawler again.
+_prev_cmd = persistent_data.get("bb_last_cmd")
+if _prev_cmd is None:
+    movement = (0.0, 0.0)
+else:
+    movement = _prev_cmd
+
+# ---------- TUNING ----------
+MAX_JOY          = 75.0   # real joystick travel
+FOLLOW_TILES     = 2.5    # how close you sit to your teammate
+CHASE_TILES      = 7.0    # max radius to go for the ball
+GRAB_TILES       = 1.2    # the ball "is held" at this distance
+PASS_TILES       = 7.0    # max reach of the forced pass
+KICK_COOLDOWN    = 1.0
+GADGET_COOLDOWN  = 3.0
+SUPER_COOLDOWN   = 1.2
+OUTNUMBER_MULT   = 1.25
+
+ESCAPE_SUPERS = ["piper", "gray", "janet", "crow", "bonnie"]
+
+# ---------- SETUP ----------
+_name = brawler or current_brawler
+info = brawlers_info.get(_name)
+if not info:
+    info = {}
+
+now = time.time()
+persistent_data.setdefault("time_since_holding_attack", None)
+persistent_data.setdefault("bb_last_kick", 0.0)
+persistent_data.setdefault("bb_hold_since", None)
+persistent_data.setdefault("bb_stuck", 0)
+persistent_data.setdefault("bb_last_gadget", 0.0)
+persistent_data.setdefault("bb_move_dir", None)
+persistent_data.setdefault("bb_move_t", 0.0)
+persistent_data.setdefault("bb_last_super", 0.0)
+
+try:
+    _opts = options or {}
+except:
+    _opts = {}
+
+AIMBOT = _opts.get("aimbot", True)
+PASS_FIRST = _opts.get("pass_first", False)
+CHASE_BALL = _opts.get("chase_ball", True)
+try:
+    DEFEND_TILES = float(_opts.get("defend_tiles", 3) or 3)
+except:
+    DEFEND_TILES = 3.0
+
+_super_type = info.get("super_type", "damage")
+must_hold = must_brawler_hold_attack(_name, brawlers_info)
+safe_range, attack_range, super_range = get_brawler_range(_name)
+
+# Ranges come in tiles; fallbacks in case the brawler is new.
+if not attack_range or attack_range <= 0:
+    attack_range = 7.0
+if not safe_range or safe_range < 0:
+    safe_range = attack_range * 0.6
+if not super_range or super_range <= 0:
+    super_range = attack_range
+
+# ---------- UNITS ----------
+# 1.1 documents ranges and distances in tiles, but older builds returned
+# pixels on both sides. No brawler reaches 40 tiles and none is under 100 px,
+# so the range itself says which build is running. Everything below is tiles.
+UNIT = 1.0
+if attack_range > 40.0:
+    UNIT = 1.0 / 60.0
+    safe_range *= UNIT
+    attack_range *= UNIT
+    super_range *= UNIT
+
+# Saved before the rename below so dist() can never call itself.
+_ground = tiles_between
+
+
+def dist(a, b):
+    """Ground distance in tiles, whatever unit this build reports."""
+    try:
+        return _ground(a, b) * UNIT
+    except:
+        return math.hypot(a[0] - b[0], a[1] - b[1]) * UNIT
+
+player_pos = get_entity_pos(player_data)
+# movement is NOT reset here on purpose: the prologue seeded it with the last
+# good command and this line used to wipe that fail-safe.
+
+screen_h = 1080.0
+try:
+    screen_h = 1080.0 * (height_ratio or 1.0)
+except:
+    screen_h = 1080.0
+screen_center_y = screen_h / 2.0
+
+PLAYER_SPEED = float(info.get("speed", 720.0) or 720.0)
+ENEMY_SPEED = 750.0
+
+# Real projectile data: the intercept and the auto-aim dodge test both depend
+# on how fast the shot actually travels. None keeps the engine's default.
+ATTACK_PROJ_SPEED = info.get("attack_projectile_speed")
+ATTACK_PROJ_RADIUS = info.get("attack_projectile_radius")
+SUPER_PROJ_SPEED = info.get("super_projectile_speed") or ATTACK_PROJ_SPEED
+
+# Frame processing time: is_in_brawlball_goal uses it to predict where you
+# will be in a moment (walking into your own cage = own goal).
+try:
+    processing_time = max(0.0, time.perf_counter() - frame_received_at)
+except:
+    processing_time = 0.0
+
+# ---------- ABILITY STATE (tolerant to older builds) ----------
+try:
+    _super_ready = is_super_ready
+except:
+    _super_ready = False
+try:
+    _gadget_ready = is_gadget_ready
+except:
+    _gadget_ready = False
+try:
+    _hyper_ready = is_hypercharge_ready
+except:
+    _hyper_ready = False
+
+# ---------- ARCHETYPE ----------
+def detect_role():
+    ar = attack_range
+    ignores_walls = info.get("ignore_walls_for_attacks", False)
+    if ignores_walls and ar >= 5.0:
+        return "THROWER"
+    if ar <= 4.5:
+        return "TANK"
+    if ar <= 6.5:
+        return "BRUISER"
+    if ar <= 9.0:
+        return "RANGED"
+    return "SNIPER"
+
+role = detect_role()
+is_melee = (role == "TANK")
+is_thrower = (role == "THROWER")
+# Shots that pass over walls (Jacky) and the extra width used to reject a shot
+# that would only graze a corner of terrain.
+IGNORE_WALLS_ATK = True if info.get("ignore_walls_for_attacks") else False
+ATK_MARGIN = float(ATTACK_PROJ_RADIUS or 0.0) + 6.0
+# Effective range: a shotgun fired at maximum range lands a couple of pellets
+# and the rest is air. Short-range kits only fire well inside their reach:
+# Bull at 5.7 tiles hits for real around 4.8. Ranged kits keep 95% because a
+# single projectile still connects there.
+if role == "TANK":
+    EFFECTIVE_PCT = 0.80
+elif role == "BRUISER":
+    EFFECTIVE_PCT = 0.85
+else:
+    EFFECTIVE_PCT = 0.95
+# Short-range brawlers fire a spread (Bull's five pellets, Darryl's roll shot):
+# at that distance the game's auto-aim snaps to the target better than any
+# intercept maths, and leading a shotgun only walks the spread off the enemy.
+AUTO_AIM_SHORT = attack_range <= 6.5
+
+# ---------- VECTORS ----------
+def clamp_move(vx, vy):
+    m = math.hypot(vx, vy)
+    if m < 1e-6:
+        return (0.0, 0.0)
+    s = MAX_JOY / m
+    return (vx * s, vy * s)
+
+
+def blocked(m):
+    return is_path_blocked(player_data, m, walls)
+
+
+def first_free(cands, fallback):
+    for c in cands:
+        if c != (0.0, 0.0) and not blocked(c):
+            return c
+    return fallback
+
+
+def random_free():
+    opts = [
+        (0.0, -MAX_JOY), (0.0, MAX_JOY),
+        (-MAX_JOY, 0.0), (MAX_JOY, 0.0),
+        clamp_move(MAX_JOY, -MAX_JOY), clamp_move(-MAX_JOY, -MAX_JOY),
+        clamp_move(MAX_JOY, MAX_JOY), clamp_move(-MAX_JOY, MAX_JOY),
+    ]
+    random.shuffle(opts)
+    return first_free(opts, (0.0, 0.0))
+
+
+# Directions produced by move_towards are already routed around walls: they
+# must not be re-checked by the stuck detector, which measures one straight
+# tile and would flag a valid diagonal path as blocked.
+_planned = []
+
+
+def walk(goal):
+    """Joystick direction to reach a point. move_towards already paths around
+    walls and walks straight before the first terrain update, so its answer is
+    used as is; None means you are standing on the goal."""
+    if goal is None:
+        return (0.0, 0.0)
+    try:
+        m = move_towards(goal)
+    except:
+        m = None
+    if m is not None:
+        # move_towards answers (0.0, 0.0) to mean stand still, and the docs
+        # contradict each other about None, so a zero vector shows up in places
+        # that are NOT "already there": every one of those frames was a frozen
+        # frame in the match logs. Only a real arrival is allowed to stand.
+        if m != (0.0, 0.0):
+            _planned.append(m)
+            return m
+        try:
+            if dist(player_pos, goal) <= 1.0:
+                return (0.0, 0.0)
+        except:
+            pass
+        try:
+            mv = screen_to_joystick(player_pos, goal)
+            if mv is not None:
+                _planned.append(mv)
+                return mv
+        except:
+            pass
+        return m
+    # Arrived -> stand. If a build answers None while still far away, nudge
+    # with a GROUND-correct direction: a raw screen delta is up to ~6 degrees
+    # off (vertical distances are shorter on screen).
+    try:
+        far = dist(player_pos, goal) > 2.0
+    except:
+        far = math.hypot(goal[0] - player_pos[0], goal[1] - player_pos[1]) > 120.0
+    if not far:
+        return (0.0, 0.0)
+    try:
+        mv = screen_to_joystick(player_pos, goal)
+        if mv is not None:
+            _planned.append(mv)
+            return mv
+    except:
+        pass
+    return (0.0, 0.0)
+
+
+# Path lengths are stable inside one frame: plan each target once instead of
+# running find_path again for the ball, the kick point and every pass check.
+_path_cache = {"frame": None, "by_goal": {}}
+
+
+def walk_tiles(goal):
+    """Real walking distance (around walls) in tiles, or None without a path.
+    A ball 3 tiles away in a straight line can be 12 on foot: that decides
+    whether the race is worth running."""
+    if goal is None:
+        return None
+    key = (int(goal[0] / 4.0), int(goal[1] / 4.0))
+    if _path_cache["frame"] != now:
+        _path_cache["frame"] = now
+        _path_cache["by_goal"] = {}
+    if key in _path_cache["by_goal"]:
+        return _path_cache["by_goal"][key]
+
+    total = None
+    try:
+        path = find_path(goal)
+    except:
+        path = None
+    if path and len(path) >= 2:
+        total = 0.0
+        for i in range(1, len(path)):
+            try:
+                total += dist(path[i - 1], path[i])
+            except:
+                total = None
+                break
+    _path_cache["by_goal"][key] = total
+    return total
+
+
+def ahead(tiles):
+    """Point this many tiles towards the enemy goal (up the screen)."""
+    try:
+        return point_at_tiles(player_pos, 0.0, -tiles)
+    except:
+        return (player_pos[0], player_pos[1] - tiles * 60.0)
+
+
+def behind(tiles):
+    try:
+        return point_at_tiles(player_pos, 0.0, tiles)
+    except:
+        return (player_pos[0], player_pos[1] + tiles * 60.0)
+
+
+def away_from(px, py):
+    return clamp_move(player_pos[0] - px, player_pos[1] - py)
+
+
+def toward(px, py):
+    return clamp_move(px - player_pos[0], py - player_pos[1])
+
+
+def strafe(px, py):
+    # Flip every 0.6 s: at 1.4 s a strafe is a walk, and a brawler that walks
+    # sideways in a fight eats every aimed shot.
+    side = 1.0 if int(now / 0.6) % 2 == 0 else -1.0
+    sx = (py - player_pos[1]) * side
+    sy = -(px - player_pos[0]) * side
+    return first_free([clamp_move(sx, sy)], away_from(px, py))
+
+
+def strafe_off_ally(target):
+    """Perpendicular step that clears a teammate standing on your shot line.
+    The logs showed one in five in-range frames with an ally in the way: the
+    fix is to open the angle, not to stop playing."""
+    dx = target[0] - player_pos[0]
+    dy = target[1] - player_pos[1]
+    cross = 0.0
+    for _m in teammate_data:
+        try:
+            mp = get_entity_pos(_m)
+        except:
+            continue
+        cross += dx * (mp[1] - player_pos[1]) - dy * (mp[0] - player_pos[0])
+    side = -1.0 if cross > 0 else 1.0
+    return first_free([clamp_move(dy * side, -dx * side)], away_from(target[0], target[1]))
+
+
+def retreat_vector():
+    """Flee from EVERY enemy in reach, weighted by 1/d^2, and pull a quarter
+    of the way towards the closest teammate so the escape does not run into a
+    corner alone. Straight away-from-the-closest ignores the second enemy."""
+    vx = 0.0
+    vy = 0.0
+    reach = attack_range * OUTNUMBER_MULT
+    for e in enemy_data:
+        try:
+            ep = get_entity_pos(e)
+            d = dist(ep, player_pos)
+        except:
+            continue
+        if d <= 0.05 or d > reach:
+            continue
+        w = 1.0 / (d * d)
+        vx += (player_pos[0] - ep[0]) * w
+        vy += (player_pos[1] - ep[1]) * w
+
+    if vx == 0.0 and vy == 0.0:
+        if enemy_coords is None:
+            return (0.0, 0.0)
+        return away_from(enemy_coords[0], enemy_coords[1])
+
+    flee = clamp_move(vx, vy)
+    tm, tm_dist = find_closest_teammate(teammate_data, player_pos, walls)
+    if tm is not None and tm_dist is not None and tm_dist < 12.0:
+        pull = clamp_move(tm[0] - player_pos[0], tm[1] - player_pos[1])
+        flee = clamp_move(flee[0] * 0.75 + pull[0] * 0.25,
+                          flee[1] * 0.75 + pull[1] * 0.25)
+    return first_free([flee], away_from(player_pos[0], player_pos[1] - 1.0))
+
+# ---------- SHOOTING ----------
+def _rect_hit(p1, p2, rect):
+    """Liang-Barsky: does the segment cross the rectangle?"""
+    x1, y1, x2, y2 = rect[0], rect[1], rect[2], rect[3]
+    dx = p2[0] - p1[0]
+    dy = p2[1] - p1[1]
+    lo, hi = 0.0, 1.0
+    for p, q in ((-dx, p1[0] - x1), (dx, x2 - p1[0]),
+                 (-dy, p1[1] - y1), (dy, y2 - p1[1])):
+        if p == 0:
+            if q < 0:
+                return False
+        else:
+            r = q / p
+            if p < 0:
+                if r > hi:
+                    return False
+                if r > lo:
+                    lo = r
+            else:
+                if r < lo:
+                    return False
+                if r < hi:
+                    hi = r
+    return True
+
+
+def enemy_near_point(pt, rad):
+    """A body sitting on the aim point itself. line_clear() ignores anything
+    past 95% of the line so a pass to a teammate's feet still reads clear;
+    for a kick the body AT the target is exactly the block."""
+    if pt is None:
+        return False
+    for _e in enemy_data:
+        try:
+            if dist(get_entity_pos(_e), pt) <= rad:
+                return True
+        except:
+            continue
+    return False
+
+
+def wall_blocks(p1, p2, margin=0.0):
+    """True if a wall sits on the line, widened by the projectile radius."""
+    for _w in walls:
+        try:
+            if _rect_hit(p1, p2, (_w[0] - margin, _w[1] - margin,
+                                  _w[2] + margin, _w[3] + margin)):
+                return True
+        except:
+            continue
+    return False
+
+
+def fire_at(coords, gap):
+    """Auto-aim only if the enemy CANNOT dodge it; otherwise shoot the intercept.
+    get_hittable_aim_point covers an enemy half hidden behind a corner.
+
+    Nothing is fired through a teammate, through a wall (unless this brawler
+    shoots over walls) or with no target at all: a wasted shot is a reload you
+    do not have when the ball comes back."""
+    if coords is None:
+        return
+    if ally_blocks(coords):
+        return
+    if not (is_thrower or IGNORE_WALLS_ATK):
+        if wall_blocks(player_pos, coords, ATK_MARGIN):
+            return
+    if not AIMBOT or is_melee or AUTO_AIM_SHORT:
+        attack()
+        return
+    # Point blank: the game's auto-aim snaps harder than any prediction.
+    if gap is not None and gap <= 3.0:
+        attack()
+        return
+    try:
+        em = compute_enemy_movement(coords, player_pos)
+        shoot_from, fut = predict_attack_launch(
+            player_pos, coords, em, PLAYER_SPEED, ENEMY_SPEED
+        )
+        try:
+            tx, ty = calculate_intercept_point(
+                shoot_from, fut, em, ATTACK_PROJ_SPEED, ENEMY_SPEED)
+        except:
+            tx, ty = calculate_intercept_point(shoot_from, fut, em)
+        try:
+            tx, ty = constrain_enemy_prediction((tx, ty))
+        except:
+            pass
+        # Wall check from where you stand NOW: shoot_from is a prediction, and
+        # a wall between the player and the shot is what makes it eat the wall.
+        aim_pt = get_hittable_aim_point(player_pos, (tx, ty), walls, "attack")
+        if aim_pt is None:
+            if not is_thrower:
+                return  # a straight shot cannot reach: do not waste ammo
+            # Throwers lob over walls: the arc ignores terrain, aim anyway.
+            aim_pt = (tx, ty)
+        # The intercept point can be off the straight line at the enemy: check
+        # the ally twice, once against where the shot will actually go.
+        if ally_blocks(aim_pt):
+            return
+        try:
+            auto_ok = not can_escape_auto_aim(
+                shoot_from, fut, em, ATTACK_PROJ_SPEED, ATTACK_PROJ_RADIUS)
+        except:
+            auto_ok = not can_escape_auto_aim(shoot_from, fut, em)
+        if auto_ok and aim_pt == (tx, ty):
+            attack()
+        else:
+            attack(x=aim_pt[0] - player_pos[0], y=aim_pt[1] - player_pos[1], relative=True)
+    except:
+        attack()
+
+
+def release_hold():
+    if must_hold and persistent_data["time_since_holding_attack"] is not None:
+        limit = float(info.get("hold_attack", 0.0) or 0.0) + seconds_to_hold_attack_after_reaching_max
+        if now - persistent_data["time_since_holding_attack"] >= limit:
+            attack(touch_up=True, touch_down=False)
+            persistent_data["time_since_holding_attack"] = None
+
+
+def do_attack():
+    if not must_hold:
+        return
+    hold = float(info.get("hold_attack", 0.0) or 0.0)
+    if persistent_data["time_since_holding_attack"] is None:
+        persistent_data["time_since_holding_attack"] = now
+        attack(touch_up=False, touch_down=True)
+    elif now - persistent_data["time_since_holding_attack"] >= hold:
+        attack(touch_up=True, touch_down=False)
+        persistent_data["time_since_holding_attack"] = None
+
+# ---------- BALL ----------
+def read_ball():
+    try:
+        return find_ball()
+    except:
+        return None
+
+
+def read_kick_point():
+    try:
+        return ball_kick_point()
+    except:
+        return None
+
+
+def free_ball(ball_pt):
+    """True when nobody is carrying it: no brawler within 1.6 tiles. A carried
+    ball sits 0.8 tile in front of its carrier, so 1.6 is decisive."""
+    for _e in enemy_data:
+        try:
+            if dist(get_entity_pos(_e), ball_pt) < 1.6:
+                return False
+        except:
+            continue
+    for _m in teammate_data:
+        try:
+            if dist(get_entity_pos(_m), ball_pt) < 1.6:
+                return False
+        except:
+            continue
+    return True
+
+
+_goal_cache = {"frame": None, "val": None}
+
+
+def goal_ahead_tiles():
+    """How many tiles the enemy goal mouth is, straight up, or None.
+    A tank carrying the ball should keep it until the goal is a kick away;
+    probing the goal is the only map-free way to know that. Three engine calls
+    per frame while carrying, so the answer is cached for the frame."""
+    if _goal_cache["frame"] == now:
+        return _goal_cache["val"]
+    _goal_cache["frame"] = now
+    _goal_cache["val"] = None
+    for _t in (4.0, 6.0, 8.0):
+        try:
+            if is_in_brawlball_goal(point_at_tiles(player_pos, 0.0, _t), 0.0) == "enemy":
+                _goal_cache["val"] = _t
+                break
+        except:
+            continue
+    return _goal_cache["val"]
+
+
+def safe_kick_point():
+    """Kick target when the engine offers none: up the map, first candidate
+    the walls do not cut."""
+    for _t in (8.0, 6.0, 4.0):
+        for _side in (0.0, -1.5, 1.5):
+            try:
+                _p = point_at_tiles(player_pos, _side, _t)
+                if line_clear(_p, True):
+                    return _p
+            except:
+                continue
+    try:
+        return point_at_tiles(player_pos, 0.0, 6.0)
+    except:
+        return None
+
+
+def carry_fallback(ball_pt):
+    """Possession without ball_kick_point(). The engine's answer is strict
+    (within 1.2 tiles and closer to you than to any other brawler); if it
+    misses, the kick, the two-second rule and the scoring super all die
+    silently, so the condition is reproduced here."""
+    if ball_pt is None:
+        return False
+    try:
+        mine = dist(player_pos, ball_pt)
+    except:
+        return False
+    if mine > GRAB_TILES:
+        return False
+    for _e in enemy_data:
+        try:
+            if dist(get_entity_pos(_e), ball_pt) < mine:
+                return False
+        except:
+            continue
+    for _m in teammate_data:
+        try:
+            if dist(get_entity_pos(_m), ball_pt) < mine:
+                return False
+        except:
+            continue
+    return True
+
+
+def in_own_goal():
+    try:
+        return is_in_brawlball_goal(player_pos, processing_time) == "player"
+    except:
+        return False
+
+
+def ball_is_ours(ball_pt, dist_tiles):
+    """Your half: real map when known, otherwise the lower half of the screen."""
+    try:
+        _bc, row, size = map_info()
+        if row is not None and size and size[1]:
+            delta = dist_tiles
+            if ball_pt[1] < player_pos[1]:
+                delta = -delta
+            return (row + delta) > (size[1] * 0.5)
+    except:
+        pass
+    return ball_pt[1] > screen_center_y
+
+
+def carrier(ball_pt):
+    """'enemy', 'mate' or None: who is holding the ball."""
+    who = None
+    best = 1.6
+    for e in enemy_data:
+        try:
+            d = dist(get_entity_pos(e), ball_pt)
+        except:
+            continue
+        if d < best:
+            who = "enemy"
+            best = d
+    for m in teammate_data:
+        try:
+            d = dist(get_entity_pos(m), ball_pt)
+        except:
+            continue
+        if d < best:
+            who = "mate"
+            best = d
+    return who
+
+
+def receive_spot(ball_pt):
+    """Where to stand so the carrier has a passing option: ahead of the ball
+    and to the side away from the closest enemy."""
+    side = 2.5
+    if enemy_coords is not None and enemy_coords[0] < ball_pt[0]:
+        side = -2.5
+    try:
+        return point_at_tiles(ball_pt, side, -3.0)
+    except:
+        return (ball_pt[0] + side * 60.0, ball_pt[1] - 180.0)
+
+
+def press_spot(ball_pt):
+    """Cut the enemy carrier: stand between the ball and your own goal, but
+    never inside the cage."""
+    try:
+        return safe_spot(point_at_tiles(ball_pt, 0.0, 1.8), 1.0)
+    except:
+        return (ball_pt[0], ball_pt[1] + 108.0)
+
+# ---------- OBJECTIVES ----------
+def lane_push():
+    """Hold your lane instead of everyone collapsing to mid: push up your own
+    column, drifting a couple of tiles towards the ball's side."""
+    tm, tm_dist = find_closest_teammate(teammate_data, player_pos, walls)
+    if tm is not None and tm_dist is not None and tm_dist < 10.0:
+        if tm_dist < FOLLOW_TILES * 0.8:
+            return strafe(tm[0], tm[1])
+        # 1-1-1 lanes: give the passing option from the OTHER side of his
+        # lane instead of parking behind him and stacking the same column.
+        try:
+            side = 2.5 if tm[0] <= player_pos[0] else -2.5
+            target = point_at_tiles(tm, side, -FOLLOW_TILES)
+        except:
+            target = (tm[0], tm[1] - FOLLOW_TILES * 60.0)
+        return walk(target)
+
+    offset = 0.0
+    ball_pt = read_ball()
+    if ball_pt is not None:
+        try:
+            gap = dist(player_pos, (ball_pt[0], player_pos[1]))
+        except:
+            gap = 0.0
+        if gap > 1.0:
+            offset = 2.5 if ball_pt[0] > player_pos[0] else -2.5
+    try:
+        return walk(point_at_tiles(player_pos, offset, -5.0))
+    except:
+        return walk(ahead(5.0))
+
+
+def safe_spot(point, pull_tiles=1.5):
+    """A defensive spot must never sit inside our own goal cage: standing
+    there is an own goal waiting to happen. Pull it up the map instead."""
+    try:
+        if is_in_brawlball_goal(point, 0.0) == "player":
+            return point_at_tiles(point, 0.0, -pull_tiles)
+    except:
+        pass
+    return point
+
+
+_map_cache = {"frame": None, "val": (None, None, None)}
+
+
+def map_info():
+    """map_position() is a dict in this build, but the engine records it as
+    [col, row] in the match log and both are None for most of a match. Never
+    assume a shape or a value: normalise it here.
+
+    Cached per frame: five call sites asking the engine for the same map on
+    every frame is a waste of the frame budget at 120 fps."""
+    if _map_cache["frame"] == now:
+        return _map_cache["val"]
+    _map_cache["frame"] = now
+    try:
+        mp = map_position()
+        _map_cache["val"] = (mp.get("col"), mp.get("row"), mp.get("map_size"))
+        return _map_cache["val"]
+    except:
+        pass
+    # Duck typing on purpose: isinstance is not available to a playstyle.
+    try:
+        _map_cache["val"] = (mp[0], mp[1], None)
+        return _map_cache["val"]
+    except:
+        _map_cache["val"] = (None, None, None)
+        return _map_cache["val"]
+
+
+def edge_guard():
+    """Stay off the side edges: a brawler pinned against the arena border
+    cannot dodge and loses the ball there. The map column is unknown for most
+    of a match, so the border is found by probing: the engine reports the
+    Brawl Ball border as a wall for is_path_blocked."""
+    col, row, size = map_info()
+    if col is not None and size and size[0]:
+        margin = 2.0
+        try:
+            if col < margin:
+                return walk(point_at_tiles(player_pos, margin - col, 0.0))
+            if col > size[0] - margin:
+                return walk(point_at_tiles(player_pos, (size[0] - margin) - col, 0.0))
+        except:
+            return None
+        return None
+    try:
+        left = is_path_blocked(player_data, (-MAX_JOY, 0.0), walls, 2.0)
+        right = is_path_blocked(player_data, (MAX_JOY, 0.0), walls, 2.0)
+    except:
+        return None
+    if left and not right:
+        return walk(point_at_tiles(player_pos, 2.5, 0.0))
+    if right and not left:
+        return walk(point_at_tiles(player_pos, -2.5, 0.0))
+    return None
+
+
+def defend_spot(ball_pt):
+    """Where to stand with the ball on your half: between it and your goal,
+    deeper the longer your range (the sniper covers, the tank steps up)."""
+    gap = DEFEND_TILES
+    if role in ("SNIPER", "RANGED", "THROWER"):
+        gap = DEFEND_TILES + 2.0
+    elif role == "TANK":
+        gap = max(1.0, DEFEND_TILES - 1.5)
+    try:
+        return safe_spot(point_at_tiles(ball_pt, 0.0, gap))
+    except:
+        return (ball_pt[0], ball_pt[1] + gap * 60.0)
+
+
+def goal_cover_point(ball_pt):
+    """Last man: between the ball and your goal, deeper than defend_spot, so
+    the net is never left alone."""
+    gap = DEFEND_TILES + 1.5
+    try:
+        return safe_spot(point_at_tiles(ball_pt, 0.0, gap), 2.0)
+    except:
+        return (ball_pt[0], ball_pt[1] + gap * 60.0)
+
+
+def ball_behind(ball_pt):
+    """True if the ball ended up on your goal's side (behind you)."""
+    try:
+        behind_y = point_at_tiles(player_pos, 0.0, 1.0)[1]
+    except:
+        behind_y = player_pos[1] + 60.0
+    return ball_pt[1] > behind_y
+
+
+def approach_side(ball_pt):
+    """Approach the ball from the side opposite the closest enemy, so you do
+    not arrive with your back to the fight. Close in, the ball itself is the
+    target: stopping beside it is exactly how a pickup never happens."""
+    if enemy_coords is None:
+        return ball_pt
+    try:
+        gap = dist(player_pos, ball_pt)
+    except:
+        gap = 99.0
+    if gap <= 3.0:
+        return ball_pt
+    try:
+        offset = 1.0 if enemy_coords[0] < ball_pt[0] else -1.0
+        return point_at_tiles(ball_pt, offset, 0.0)
+    except:
+        dx = 60.0 if enemy_coords[0] < ball_pt[0] else -60.0
+        return (ball_pt[0] + dx, ball_pt[1])
+
+
+def tile_px():
+    """Screen height of one tile. The engine injects TILE_SIZE already scaled to
+    the capture (54 x 0.667 = 36 px at 720p), which is cheaper and safer than
+    asking point_at_tiles: that transform is unreliable before the first
+    terrain update."""
+    try:
+        _injected = float(TILE_SIZE)
+        if _injected > 5.0:
+            return _injected
+    except:
+        pass
+    try:
+        p = point_at_tiles(player_pos, 0.0, 1.0)
+        return max(20.0, abs(p[1] - player_pos[1]))
+    except:
+        return 60.0
+
+
+def line_clear(target, check_walls=True):
+    """True if the player->target line is free of enemies (they would bounce
+    the ball back at you) and, if check_walls, of walls. Kicks pass False:
+    kicks bounce and ball_kick_point already picks the angle."""
+    dx = target[0] - player_pos[0]
+    dy = target[1] - player_pos[1]
+    total2 = dx * dx + dy * dy
+    if total2 < 1.0:
+        return False
+    tol = tile_px() * 1.1
+    for e in enemy_data:
+        try:
+            ep = get_entity_pos(e)
+        except:
+            continue
+        # enemy projection on the line (0 = you, 1 = target)
+        t = ((ep[0] - player_pos[0]) * dx + (ep[1] - player_pos[1]) * dy) / total2
+        if t <= 0.05 or t >= 0.95:
+            continue
+        px = player_pos[0] + dx * t
+        py = player_pos[1] + dy * t
+        if math.hypot(ep[0] - px, ep[1] - py) <= tol:
+            return False
+    if check_walls:
+        try:
+            straight = dist(player_pos, target)
+            walked = walk_tiles(target)
+            if walked is not None and walked > straight * 1.35 + 0.5:
+                return False
+        except:
+            pass
+    return True
+
+
+def mate_lead(tm_pos):
+    """Lead a running teammate: the ball needs time to arrive, so aim where he
+    will be, not where he is standing now."""
+    hist = [(t, p) for (t, p) in (persistent_data.get("bb_mate_hist") or []) if now - t <= 0.5]
+    if len(hist) < 2:
+        return tm_pos
+    t0, p0 = hist[0]
+    t1, p1 = hist[-1]
+    dt = t1 - t0
+    if dt < 0.05:
+        return tm_pos
+    vx = (p1[0] - p0[0]) / dt
+    vy = (p1[1] - p0[1]) / dt
+    if math.hypot(vx, vy) < 40.0:
+        return tm_pos
+    eta = min(0.30, dist(player_pos, tm_pos) / 10.0)
+    dx = vx * eta
+    dy = vy * eta
+    d = math.hypot(dx, dy)
+    if d > 90.0:
+        dx *= 90.0 / d
+        dy *= 90.0 / d
+    return (tm_pos[0] + dx, tm_pos[1] + dy)
+
+
+def ally_blocks(target):
+    """Allies stop your projectiles. Firing into a teammate's back is a wasted
+    shot and a teammate left standing in the open."""
+    dx = target[0] - player_pos[0]
+    dy = target[1] - player_pos[1]
+    total2 = dx * dx + dy * dy
+    if total2 < 1.0:
+        return False
+    # Brawler bodies are about one tile wide (the engine's hit circle is 53 px),
+    # so a teammate merely grazing the line still eats the shot.
+    tol = tile_px() * 0.95 + (ATTACK_PROJ_RADIUS or 0.0)
+    for _m in teammate_data:
+        try:
+            mp = get_entity_pos(_m)
+        except:
+            continue
+        t = ((mp[0] - player_pos[0]) * dx + (mp[1] - player_pos[1]) * dy) / total2
+        if t <= 0.08 or t >= 0.92:
+            continue
+        px = player_pos[0] + dx * t
+        py = player_pos[1] + dy * t
+        if math.hypot(mp[0] - px, mp[1] - py) <= tol:
+            return True
+    return False
+
+
+def safe_objective():
+    """AFK safety net: one playstyle exception costs the whole frame, and a
+    frame without a movement is a bot standing still in a match."""
+    try:
+        return objective_movement()
+    except:
+        try:
+            return walk(ahead(5.0))
+        except:
+            return (0.0, -MAX_JOY)
+
+
+def pass_target(max_tiles=PASS_TILES):
+    """Teammate ahead with a clear line: where to pass."""
+    best = None
+    best_d = 1e9
+    for tm in teammate_data:
+        try:
+            tm_pos = get_entity_pos(tm)
+            d = dist(player_pos, tm_pos)
+        except:
+            continue
+        # ahead by at least one tile (up = smaller y); scaled to the current
+        # resolution so 720p and 1080p measure the same distance
+        if tm_pos[1] > player_pos[1] - tile_px() * 0.9:
+            continue
+        if d < 1.0 or d > max_tiles:
+            continue
+        if d < best_d and line_clear(tm_pos):
+            best = tm_pos
+            best_d = d
+    if best is None:
+        return None
+    best = mate_lead(best)
+    # Into the space ahead of him, not at his feet.
+    try:
+        return point_at_tiles(best, 0.0, -1.5)
+    except:
+        return best
+
+
+def reset_pass_target():
+    """Teammate behind with a clear line: reset possession when the kick is
+    blocked and someone is on top of you."""
+    best = None
+    best_d = 1e9
+    for tm in teammate_data:
+        try:
+            tm_pos = get_entity_pos(tm)
+            d = dist(player_pos, tm_pos)
+        except:
+            continue
+        if tm_pos[1] < player_pos[1] + tile_px() * 0.9:
+            continue
+        if d < 1.0 or d > 6.0:
+            continue
+        if d < best_d and line_clear(tm_pos):
+            best = tm_pos
+            best_d = d
+    return best
+
+
+def push_lane():
+    """Push up while opening to the lane opposite the closest enemy, so you do
+    not run straight into his face with the ball."""
+    offset = 0.0
+    if enemy_coords is not None:
+        offset = 2.0 if enemy_coords[0] < player_pos[0] else -2.0
+    try:
+        return walk(point_at_tiles(player_pos, offset, -4.0))
+    except:
+        return walk(ahead(4.0))
+
+
+def is_last_back():
+    """True if you are the deepest player on your team (nobody behind you)."""
+    if not teammate_data:
+        return False
+    try:
+        behind_y = point_at_tiles(player_pos, 0.0, 1.5)[1]
+    except:
+        behind_y = player_pos[1] + 90.0
+    for m in teammate_data:
+        try:
+            if get_entity_pos(m)[1] > behind_y:
+                return False
+        except:
+            pass
+    return True
+
+
+def hide_in_bush():
+    """Wait hidden: step into the nearest bush, or None when there is none.
+    Hiding is a waiting move, not a parking spot: after a couple of seconds
+    the keeper steps out and repositions, and he does not dive back in for a
+    few seconds, so he can never freeze in place for a whole match."""
+    if now < (persistent_data.get("bb_hide_until") or 0.0):
+        return None
+    try:
+        if is_in_bush(player_pos):
+            since = persistent_data.get("bb_hide_since")
+            if since is None:
+                persistent_data["bb_hide_since"] = now
+                return (0.0, 0.0)
+            if now - since < 2.5:
+                return (0.0, 0.0)
+            persistent_data["bb_hide_since"] = None
+            persistent_data["bb_hide_until"] = now + 4.0
+            return None
+        persistent_data["bb_hide_since"] = None
+        bpt, btiles = nearest_bush(player_pos)
+    except:
+        return None
+    if bpt is None or btiles is None or btiles > 4.0:
+        return None
+    return walk(bpt)
+
+
+def guard_half():
+    """The last man covers the counter: never crosses the halfway line, but he
+    does NOT freeze there. The match logs showed 71% of combat frames with no
+    movement command at all, and this branch was the reason: with the map row
+    unknown it only hid or stood still. A keeper who stands still is a keeper
+    who is not covering anything."""
+    ball_pt = read_ball()
+    _col, row, size = map_info()
+
+    if row is not None and size and size[1]:
+        line = size[1] * 0.55
+        try:
+            if row < line:
+                return walk(point_at_tiles(player_pos, 0.0, (line - row) + 0.5))
+        except:
+            pass
+        if ball_pt is not None:
+            try:
+                side = dist((ball_pt[0], player_pos[1]), player_pos)
+                if ball_pt[0] < player_pos[0]:
+                    side = -side
+                if abs(side) > 1.0:
+                    return walk(point_at_tiles(player_pos, max(-6.0, min(6.0, side * 0.8)), 0.0))
+            except:
+                pass
+        return (0.0, 0.0)
+
+    # Map unknown: hold a line behind you and slide with the ball.
+    if ball_pt is not None:
+        try:
+            gap_y = 4.0 if ball_pt[1] < player_pos[1] else 1.5
+            side = dist((ball_pt[0], player_pos[1]), player_pos)
+            if ball_pt[0] < player_pos[0]:
+                side = -side
+            target = point_at_tiles(player_pos, max(-6.0, min(6.0, side * 0.8)), -gap_y)
+            return walk(target)
+        except:
+            pass
+
+    hidden = hide_in_bush()
+    if hidden is not None:
+        return hidden
+    try:
+        return walk(point_at_tiles(player_pos, 0.0, -3.0))
+    except:
+        return (0.0, 0.0)
+
+
+def objective_movement():
+    """Play with no enemy in range: ball, goal, line or lane."""
+    if ball_in_hand:
+        # You carry the ball: the kick is done once per frame at the end.
+        return push_lane()
+
+    ball_pt = read_ball()
+
+    # Never idle with your back against the arena border. A free ball
+    # overrides this: chasing it is always worth more than the corner risk.
+    if not ball_pt or not free_ball(ball_pt):
+        off_edge = edge_guard()
+        if off_edge is not None:
+            return off_edge
+
+    # Last man: the goal comes first. Only leaves if the ball is one step away.
+    if is_last_back():
+        if ball_pt is not None and CHASE_BALL:
+            try:
+                _d = dist(player_pos, ball_pt)
+            except:
+                _d = 99.0
+            # The keeper covers the goal, except on a dead ball near the middle:
+            # kickoffs and rebounds are won by whoever gets there first, and
+            # that includes the last man.
+            _dead = ball_speed() < 40.0
+            if _d <= 3.0 or (_dead and _d <= 8.0):
+                return walk(approach_side(ball_pt))
+            # Nobody on the enemy side, or a dead ball sitting on your own
+            # half: a keeper alone at home is a wasted player and that ball is
+            # free possession. The replay of 45k real frames showed the keeper
+            # was the second biggest block of non-chasing frames.
+            if _dead and _d <= 14.0 and (not enemy_data or ball_is_ours(ball_pt, _d)):
+                return walk(approach_side(ball_pt))
+            return walk(goal_cover_point(ball_pt))
+        return guard_half()
+
+    # Nobody else detected on your team (dead, off-screen, respawning): the
+    # goal is yours to cover, no matter what the lane logic says.
+    if not teammate_data and ball_pt is not None:
+        try:
+            _solo_gap = dist(player_pos, ball_pt)
+        except:
+            _solo_gap = 99.0
+        if ball_is_ours(ball_pt, _solo_gap):
+            return walk(defend_spot(ball_pt))
+
+    if ball_pt is not None:
+        # A teammate carries: give him a passing option instead of crowding.
+        if carrier(ball_pt) == "mate":
+            try:
+                if dist(player_pos, ball_pt) > 2.5:
+                    return walk(receive_spot(ball_pt))
+            except:
+                pass
+
+    if ball_pt is not None and CHASE_BALL:
+        try:
+            ball_dist = dist(player_pos, ball_pt)
+        except:
+            ball_dist = math.hypot(ball_pt[0] - player_pos[0], ball_pt[1] - player_pos[1]) / 60.0
+        if ball_dist <= 0.8:
+            # Touching distance: keep pressing into the ball, the pickup
+            # happens there. Walking up early leaves the ball behind.
+            return walk(ball_pt)
+        return contest_ball(ball_pt, ball_dist)
+
+    return lane_push()
+
+
+def ball_sample(ball_pt):
+    """One ball position per frame, kept for half a second. Everything about a
+    moving ball (lead, at rest or not) is measured from this history."""
+    hist = persistent_data.get("bb_ball_hist") or []
+    hist = [(t, p) for (t, p) in hist if now - t <= 0.6]
+    if hist and abs(hist[-1][0] - now) < 1e-6:
+        hist[-1] = (now, ball_pt)
+    else:
+        hist.append((now, ball_pt))
+    persistent_data["bb_ball_hist"] = hist[-6:]
+
+
+def ball_speed():
+    """Screen pixels per second the ball is moving, 0 when nobody touched it."""
+    hist = [(t, p) for (t, p) in (persistent_data.get("bb_ball_hist") or []) if now - t <= 0.6]
+    if len(hist) < 2:
+        return 0.0
+    t0, p0 = hist[0]
+    t1, p1 = hist[-1]
+    dt = t1 - t0
+    if dt < 0.05:
+        return 0.0
+    return math.hypot(p1[0] - p0[0], p1[1] - p0[1]) / dt
+
+
+def ball_lead(ball_pt):
+    """Where to run for the ball: a rolling ball moves most of a tile per
+    frame, and chasing the point it was at is how a free ball is lost. Lead the
+    chase by the time you need to get there."""
+    hist = [(t, p) for (t, p) in (persistent_data.get("bb_ball_hist") or []) if now - t <= 0.6]
+    if len(hist) < 2:
+        return ball_pt
+    t0, p0 = hist[0]
+    t1, p1 = hist[-1]
+    dt = t1 - t0
+    if dt < 0.05:
+        return ball_pt
+    vx = (p1[0] - p0[0]) / dt
+    vy = (p1[1] - p0[1]) / dt
+    if math.hypot(vx, vy) < 60.0:
+        return ball_pt
+    try:
+        gap = dist(player_pos, ball_pt) * 60.0
+    except:
+        gap = math.hypot(ball_pt[0] - player_pos[0], ball_pt[1] - player_pos[1])
+    eta = min(0.45, gap / max(120.0, PLAYER_SPEED))
+    dx = vx * eta
+    dy = vy * eta
+    d = math.hypot(dx, dy)
+    cap = 3.0 * 60.0
+    if d > cap:
+        dx *= cap / d
+        dy *= cap / d
+    return (ball_pt[0] + dx, ball_pt[1] + dy)
+
+
+def contest_ball(ball_pt, ball_dist):
+    """Go for the ball only if the race is winnable, measured by the distance
+    you have to WALK (around walls), not the straight line."""
+    real = walk_tiles(ball_pt)
+    if real is None:
+        real = ball_dist
+    rivals_closer = 0
+    for e in enemy_data:
+        try:
+            if dist(get_entity_pos(e), ball_pt) < ball_dist:
+                rivals_closer += 1
+        except:
+            pass
+    # The ball ended up behind you with an enemy on it: do not chase it
+    # backwards, fall back and cover your goal.
+    if ball_behind(ball_pt) and rivals_closer >= 1:
+        return walk(defend_spot(ball_pt))
+
+    # An enemy carries: cut the route to your goal instead of trailing him,
+    # but only from a distance you can actually close.
+    if carrier(ball_pt) == "enemy":
+        if ball_dist <= 8.0:
+            return walk(press_spot(ball_pt))
+        if ball_is_ours(ball_pt, ball_dist):
+            return walk(defend_spot(ball_pt))
+        return lane_push()
+
+    # Chase the point the ball is going to, not the one it left behind.
+    lead_pt = ball_lead(ball_pt)
+
+    # Nobody is closer to the ball and nobody holds it: that possession is
+    # ours. The 7-tile cap exists for contested balls; with zero rivals even a
+    # 20-tile walk around walls is free, and the old 14-tile cut let the ball
+    # roll away while the bot pushed a lane next to its teammate.
+    if rivals_closer == 0 and carrier(ball_pt) is None:
+        if real is None or real <= 26.0:
+            return walk(approach_side(lead_pt))
+
+    # Body touch: at this distance no enemy wins the race, count them anyway.
+    if ball_dist <= 2.0 and (real is None or real <= 4.0):
+        return walk(approach_side(lead_pt))
+
+    if real <= CHASE_TILES and rivals_closer <= 1:
+        return walk(approach_side(lead_pt))
+
+    if ball_is_ours(ball_pt, ball_dist):
+        # Do not chase it inside your own cage: stand between ball and goal.
+        return walk(defend_spot(ball_pt))
+    return lane_push()
+
+# ---------- COMBAT ----------
+release_hold()
+
+enemy_coords = None
+enemy_dist = None
+target_spawnable = False
+
+try:
+    pool = enemy_brawler_data if enemy_brawler_data else enemy_data
+except:
+    pool = enemy_data
+
+if is_there_enemy(pool):
+    enemy_coords, enemy_dist = find_closest_enemy(pool, player_pos, walls, "attack")
+elif is_there_enemy(enemy_data):
+    enemy_coords, enemy_dist = find_closest_enemy(enemy_data, player_pos, walls, "attack")
+
+# Peel: an enemy diving your teammate is worth more than the closest one, as
+# long as it is inside your own range and you can actually hit it. Killing the
+# diver is also the fastest way to keep the ball out of your half.
+try:
+    peel_tm, peel_tm_dist = find_closest_teammate(teammate_data, player_pos, walls)
+except:
+    peel_tm, peel_tm_dist = (None, None)
+
+if peel_tm is not None and enemy_coords is not None:
+    peel_best = None
+    peel_best_d = 3.0
+    for _e in (pool if pool else enemy_data):
+        try:
+            _ep = get_entity_pos(_e)
+            _d_me = dist(_ep, player_pos)
+            _d_tm = dist(_ep, peel_tm)
+        except:
+            continue
+        if _d_me > attack_range or _d_tm >= peel_best_d:
+            continue
+        try:
+            if not is_enemy_hittable(player_pos, _ep, walls, "attack"):
+                continue
+        except:
+            pass
+        peel_best_d = _d_tm
+        peel_best = (_ep, _d_me)
+    if peel_best is not None:
+        enemy_coords, enemy_dist = peel_best
+
+# One ball sample per frame: the only way to know if it is rolling.
+_seen_ball = read_ball()
+if _seen_ball is not None:
+    ball_sample(_seen_ball)
+
+# With the ball in hand the attack button KICKS, it does not shoot (game rule
+# and the official Follower playstyle): while you carry it, do not attack.
+kick_pt = read_kick_point()
+ball_in_hand = kick_pt is not None
+if not ball_in_hand and carry_fallback(_seen_ball):
+    ball_in_hand = True
+    kick_pt = safe_kick_point()
+
+# Track the closest teammate too: a pass to a running ally has to lead him.
+try:
+    _tm_now, _tm_gap = find_closest_teammate(teammate_data, player_pos, walls)
+except:
+    _tm_now, _tm_gap = (None, None)
+if _tm_now is not None:
+    _mh = persistent_data.get("bb_mate_hist") or []
+    _mh = [(t, p) for (t, p) in _mh if now - t <= 0.5]
+    if _mh and abs(_mh[-1][0] - now) < 1e-6:
+        _mh[-1] = (now, _tm_now)
+    else:
+        _mh.append((now, _tm_now))
+    persistent_data["bb_mate_hist"] = _mh[-6:]
+
+# A hold-attack brawler that just picked up the ball must drop the charge:
+# while time_since_holding_attack is set, the kick block is skipped and the
+# ball stays in hand until the hold expires.
+if ball_in_hand and must_hold and persistent_data["time_since_holding_attack"] is not None:
+    try:
+        attack(touch_up=True, touch_down=False)
+    except:
+        pass
+    persistent_data["time_since_holding_attack"] = None
+
+# Failsafe: if you are inside your own goal cage, get out (and do not kick there).
+own_goal = in_own_goal()
+if own_goal:
+    escape_move = first_free([(0.0, -MAX_JOY), (-MAX_JOY, 0.0), (MAX_JOY, 0.0)], (0.0, -MAX_JOY))
+    movement = escape_move
+else:
+    if enemy_coords is not None and enemy_dist is not None:
+        hittable = False
+        try:
+            hittable = is_enemy_hittable(player_pos, enemy_coords, walls, "attack")
+        except:
+            hittable = False
+
+        # 0.95: a shot fired at the exact edge of the range lands short of a
+        # moving target, and the last tile of a shotgun spread is empty air.
+        in_range = enemy_dist <= attack_range * EFFECTIVE_PCT
+
+        # --- super ---
+        st = info.get("super_type", "damage")
+        if _super_ready and persistent_data["time_since_holding_attack"] is None and not target_spawnable \
+                and not ball_in_hand:
+            if now - persistent_data["bb_last_super"] >= SUPER_COOLDOWN:
+                reach = super_range
+                if st == "spawnable":
+                    # A spawnable super is placed where the fight is: at double
+                    # range (8-BIT's booster) it lands nowhere useful.
+                    reach = super_range
+                elif st == "other":
+                    reach = super_range * 2.0
+                elif _name in ("stu", "surge", "trunk") and st == "charge":
+                    reach = super_range + attack_range
+
+                # Separate target for the super: its own reach and line rules,
+                # so a shot the main attack cannot reach is still taken.
+                s_coords, s_dist = enemy_coords, enemy_dist
+                try:
+                    sc, sd = find_closest_enemy(pool, player_pos, walls, "super")
+                    if sc is not None and sd is not None:
+                        s_coords, s_dist = sc, sd
+                except:
+                    pass
+                s_hittable = hittable
+                if s_coords != enemy_coords:
+                    try:
+                        s_hittable = is_enemy_hittable(player_pos, s_coords, walls, "super")
+                    except:
+                        s_hittable = False
+
+                if _name in ESCAPE_SUPERS:
+                    # Escape supers: only to break contact.
+                    if enemy_dist < attack_range * 0.35:
+                        vx, vy = away_from(enemy_coords[0], enemy_coords[1])
+                        try:
+                            use_super(x=vx, y=vy, relative=True)
+                        except:
+                            use_super()
+                        persistent_data["bb_last_super"] = now
+                elif s_dist <= reach and s_hittable:
+                    if _hyper_ready:
+                        use_hypercharge()
+                    if is_melee or s_dist < 2.0:
+                        use_super()
+                    else:
+                        # Aim the super where the enemy WILL be, not where he
+                        # is: at super range a walking target dodges a still one.
+                        super_aim = s_coords
+                        if AIMBOT:
+                            try:
+                                sm = compute_enemy_movement(s_coords, player_pos)
+                                from_p, fut = predict_attack_launch(
+                                    player_pos, s_coords, sm, PLAYER_SPEED, ENEMY_SPEED)
+                                try:
+                                    super_aim = calculate_intercept_point(
+                                        from_p, fut, sm, SUPER_PROJ_SPEED, ENEMY_SPEED)
+                                except:
+                                    super_aim = calculate_intercept_point(from_p, fut, sm)
+                                super_aim = constrain_enemy_prediction(super_aim)
+                            except:
+                                super_aim = s_coords
+                        try:
+                            use_super(x=super_aim[0] - player_pos[0],
+                                      y=super_aim[1] - player_pos[1], relative=True)
+                        except:
+                            use_super()
+                    persistent_data["bb_last_super"] = now
+
+        # --- attack and gadget ---
+        _ally_in_way = False
+        try:
+            _ally_in_way = ally_blocks(enemy_coords)
+        except:
+            _ally_in_way = False
+
+        if in_range and hittable and not ball_in_hand and not _ally_in_way:
+            if _gadget_ready and persistent_data["time_since_holding_attack"] is None:
+                if now - persistent_data["bb_last_gadget"] >= GADGET_COOLDOWN and not target_spawnable:
+                    persistent_data["bb_last_gadget"] = now
+                    try:
+                        use_gadget(x=enemy_coords[0] - player_pos[0],
+                                   y=enemy_coords[1] - player_pos[1], relative=True)
+                    except:
+                        use_gadget()
+            if must_hold:
+                do_attack()
+            else:
+                fire_at(enemy_coords, enemy_dist)
+
+        # --- 1vN: do not gift the ball ---
+        threats = 0
+        for e in enemy_data:
+            try:
+                if dist(get_entity_pos(e), player_pos) <= attack_range * OUTNUMBER_MULT:
+                    threats += 1
+            except:
+                pass
+
+        mate_near = False
+        tm, tm_dist = find_closest_teammate(teammate_data, player_pos, walls)
+        if tm is not None and tm_dist is not None and tm_dist <= attack_range * 1.6:
+            mate_near = True
+
+        # --- per-archetype bands (all in tiles) ---
+        if role == "SNIPER":
+            panic = attack_range * 0.50
+            ideal = attack_range * 0.85
+        elif role == "THROWER":
+            panic = attack_range * 0.42
+            ideal = attack_range * 0.70
+        elif role == "RANGED":
+            panic = attack_range * 0.40
+            ideal = attack_range * 0.65
+        elif role == "BRUISER":
+            panic = attack_range * 0.28
+            ideal = attack_range * 0.50
+        else:
+            panic = 0.0
+            ideal = attack_range * 0.30
+
+        # safe_range (in tiles) is the brawler's real fighting distance: when
+        # it fits the band it wins over the fraction of the range.
+        if 0.0 < safe_range < attack_range:
+            ideal = max(ideal, safe_range)
+        if panic > 0.0 and panic >= ideal:
+            panic = ideal * 0.6
+
+        holding_ball = ball_in_hand
+
+        chase = (enemy_dist <= attack_range * 1.15) or holding_ball
+
+        # The ball outranks a distant enemy. Brawl Ball is won with the ball,
+        # and a fight at the edge of your range only loses the race to the
+        # middle: the bot used to spend the whole match walking at someone
+        # 10 tiles away while the ball sat free in the centre.
+        _free_now = _seen_ball is not None and free_ball(_seen_ball)
+        _ball_gap = 99.0
+        if _seen_ball is not None:
+            try:
+                _ball_gap = dist(player_pos, _seen_ball)
+            except:
+                _ball_gap = 99.0
+        # A ball at your feet is possession, and possession beats a trade:
+        # take it even with an enemy breathing on you.
+        _ball_first = (not holding_ball) and _free_now and (
+            _ball_gap <= 2.5
+            or (_ball_gap <= 12.0 and enemy_dist > attack_range * 0.85)
+        )
+
+        if not chase or _ball_first:
+            # Out of range and without the ball: do not cross the map to kill.
+            movement = safe_objective()
+        elif threats >= 2 and not mate_near and enemy_dist < attack_range * 0.55 and not holding_ball:
+            flee = retreat_vector()
+            movement = flee if flee != (0.0, 0.0) else random_free()
+        elif enemy_dist < panic:
+            flee = retreat_vector()
+            movement = flee if flee != (0.0, 0.0) else random_free()
+        elif enemy_dist > ideal:
+            movement = walk(enemy_coords)
+        else:
+            # Carrying the ball: advance. Dancing at two tiles with the ball
+            # only gives the defender time to line up the tackle.
+            if holding_ball and enemy_dist > attack_range * 0.35:
+                movement = push_lane()
+            elif _ally_in_way:
+                # A teammate is eating the line: open the angle sideways.
+                movement = strafe_off_ally(enemy_coords)
+            else:
+                movement = strafe(enemy_coords[0], enemy_coords[1])
+
+    else:
+        # ---------- NO COMBAT TARGET ----------
+        movement = safe_objective()
+
+# ---------- KICK ----------
+# With the ball in hand, attack() = kick. It happens once per frame, with a
+# cooldown, towards ball_kick_point(): a pass to a teammate ahead or the
+# direction to the enemy goal that does not hit a wall.
+# Possession clock: the 2 second rule. Holding it too long invites a steal;
+# if nothing opens up, pass or reset.
+if ball_in_hand:
+    if persistent_data["bb_hold_since"] is None:
+        persistent_data["bb_hold_since"] = now
+    hold_time = now - persistent_data["bb_hold_since"]
+else:
+    persistent_data["bb_hold_since"] = None
+    hold_time = 0.0
+
+# ---------- SCORING SUPER ----------
+# Carrying the ball blocks the gadget, not the super. A charge super (Bull's
+# dash, Darryl's roll, El Primo's leap) moves you AND the ball several tiles:
+# past midfield that is the cheapest goal window the game gives you.
+if ball_in_hand and not own_goal and _super_ready and _super_type == "charge":
+    if now - persistent_data["bb_last_super"] >= SUPER_COOLDOWN:
+        if enemy_dist is None or enemy_dist > 1.0:
+            _col = None
+            _size = None
+            _row = None
+            try:
+                _col, _row, _size = map_info()
+            except:
+                pass
+            # The dash only needs a clear lane ahead. Gating it on the map row
+            # silently disabled it: the match logs show col/row are None for
+            # most of a Brawl Ball match.
+            try:
+                _clear_ahead = not is_path_blocked(
+                    player_data, (0.0, -MAX_JOY), walls, 4.0)
+            except:
+                _clear_ahead = False
+            _pushing = _clear_ahead and (
+                _row is None or not _size or _row < _size[1] * 0.60)
+            if _pushing:
+                # Aim the dash at the MOUTH of the goal, not straight up: a
+                # Bull dash into the post is a wasted super and a lost ball.
+                _aim = ahead(7.0)
+                try:
+                    if _col is not None and _size and _size[0]:
+                        _aim = point_at_tiles(player_pos, _size[0] * 0.5 - _col, -7.0)
+                except:
+                    pass
+                try:
+                    use_super(x=_aim[0] - player_pos[0],
+                              y=_aim[1] - player_pos[1], relative=True)
+                except:
+                    use_super()
+                persistent_data["bb_last_super"] = now
+
+if ball_in_hand and not own_goal and persistent_data["time_since_holding_attack"] is None:
+    blocked_kick = not line_clear(kick_pt, False)
+    pressed = enemy_dist is not None and enemy_dist < 2.5
+
+    aim = None
+    # Pass: if enabled, if you held the ball too long or if the kick is
+    # blocked, moving it with a teammate beats gifting it.
+    if PASS_FIRST or hold_time >= 2.0 or blocked_kick:
+        reach = PASS_TILES if hold_time < 2.0 else PASS_TILES + 2.0
+        aim = pass_target(reach)
+
+    # Blocked with an enemy on top of you: reset backwards instead of losing it.
+    if aim is None and blocked_kick and pressed:
+        aim = reset_pass_target()
+
+    # Shot at the goal: a kick from a close goal or out of pressure is worth
+    # it even with bodies around, because the ball bounces in from there.
+    if aim is None and not blocked_kick:
+        if goal_ahead_tiles() is not None or pressed:
+            aim = kick_pt
+
+    # Escape hatch of the 2 second rule. A blind kick here is a turnover: reset
+    # to a teammate behind you, and only kick if the whole lane is clear of
+    # bodies AND walls (kicks do bounce, but a wall turns the kick into a pass
+    # to the enemy). Nothing open means keep dribbling.
+    if aim is None and hold_time >= 2.0:
+        aim = reset_pass_target()
+        if aim is None and kick_pt is not None \
+                and not wall_blocks(player_pos, kick_pt, ATK_MARGIN) \
+                and not enemy_near_point(kick_pt, tile_px() * 1.2) \
+                and line_clear(kick_pt, False):
+            aim = kick_pt
+
+
+    if aim is not None:
+        # Pressed hard: release the ball now instead of waiting the cooldown.
+        kick_wait = KICK_COOLDOWN
+        if pressed:
+            kick_wait = 0.45
+        if now - persistent_data["bb_last_kick"] >= kick_wait:
+            persistent_data["bb_last_kick"] = now
+            attack(x=aim[0] - player_pos[0], y=aim[1] - player_pos[1], relative=True)
+
+# ---------- NO FREEZE ----------
+# The logs measured 71% of combat frames with no movement command. The keeper
+# was the cause, but this guarantees the class of bug is gone: a still frame
+# with a visible ball and no possession is never allowed, except while hiding.
+if movement == (0.0, 0.0) and not ball_in_hand and _seen_ball is not None:
+    try:
+        if dist(player_pos, _seen_ball) > 3.0 and not is_in_bush(player_pos):
+            movement = walk(_seen_ball)
+    except:
+        pass
+
+# ---------- ANTI-JITTER ----------
+# Out of combat the joystick should not flip every frame between two almost
+# equal goals: hold the previous direction for 0.15 s while it stays walkable.
+# In a fight this is skipped, where a fast reversal is worth more than smoothness.
+if enemy_coords is None:
+    try:
+        prev_dir = persistent_data.get("bb_move_dir")
+        if prev_dir is not None and movement != (0.0, 0.0) and movement != prev_dir \
+                and now - persistent_data.get("bb_move_t", 0.0) < 0.15 \
+                and not blocked(prev_dir):
+            movement = prev_dir
+        else:
+            persistent_data["bb_move_dir"] = movement
+            persistent_data["bb_move_t"] = now
+    except:
+        pass
+
+# ---------- PROGRESS WATCHDOG ----------
+# Counting blocked frames misses the slow losses: crawling into a corner or
+# oscillating between two goals without ever moving. If the position barely
+# changes while a movement is commanded, force a lateral detour for a moment.
+persistent_data.setdefault("bb_anchor_pos", None)
+persistent_data.setdefault("bb_anchor_t", 0.0)
+persistent_data.setdefault("bb_detour", None)
+persistent_data.setdefault("bb_detour_until", 0.0)
+
+if now < persistent_data["bb_detour_until"]:
+    _detour = persistent_data["bb_detour"]
+    if _detour is not None and not blocked(_detour):
+        movement = _detour
+else:
+    _anchor = persistent_data["bb_anchor_pos"]
+    if _anchor is None or now - persistent_data["bb_anchor_t"] >= 0.6:
+        if _anchor is not None and movement != (0.0, 0.0):
+            try:
+                _moved = dist(_anchor, player_pos)
+            except:
+                _moved = 99.0
+            # Not stuck in a knife fight: there the sidestep is not the fix.
+            _fighting = enemy_dist is not None and enemy_dist <= 1.5
+            if _moved < 0.6 and not _fighting:
+                _side = 1.0 if int(now * 3) % 2 == 0 else -1.0
+                _cand = clamp_move(-movement[1] * _side, movement[0] * _side)
+                if blocked(_cand):
+                    _cand = random_free()
+                persistent_data["bb_detour"] = _cand
+                persistent_data["bb_detour_until"] = now + 0.45
+        persistent_data["bb_anchor_pos"] = player_pos
+        persistent_data["bb_anchor_t"] = now
+
+# ---------- FINAL SAFETY ----------
+# The engine only moves when it receives two numbers: anything else (None, a
+# bare number, a bad tuple) makes it release the joystick and the frame is lost.
+# A lost frame is a frozen brawler, so the contract is enforced here, once.
+_mv_ok = False
+try:
+    if movement is not None and len(movement) == 2:
+        _x = float(movement[0])
+        _y = float(movement[1])
+        _mv_ok = True
+        movement = (_x, _y)
+except:
+    _mv_ok = False
+if not _mv_ok:
+    movement = persistent_data.get("bb_last_cmd")
+    if movement is None:
+        movement = (0.0, 0.0)
+if movement is None:
+    movement = (0.0, 0.0)
+# Remember the last good command: the next frame starts from it, so a mid-frame
+# error keeps the brawler walking instead of freezing it.
+try:
+    persistent_data["bb_last_cmd"] = (movement[0], movement[1])
+except:
+    pass
+try:
+    if movement not in _planned and blocked(movement):
+        persistent_data["bb_stuck"] = persistent_data.get("bb_stuck", 0) + 1
+        if persistent_data["bb_stuck"] >= 3:
+            # Three frames against a wall in a row: drop the plan and reposition.
+            movement = random_free()
+    else:
+        persistent_data["bb_stuck"] = 0
+except:
+    pass

@@ -1,0 +1,86 @@
+"""Build dist/VANTA.exe.
+
+One file, no console, playstyles bundled, with a Windows version resource so
+the exe's properties say what it is. Run from anywhere:
+
+    python scripts/build_exe.py
+"""
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+
+from vanta import __version__  # noqa: E402
+
+NAME = "VANTA"
+
+VERSION_INFO = """VSVersionInfo(
+  ffi=FixedFileInfo(
+    filevers=({major}, {minor}, {patch}, 0),
+    prodvers=({major}, {minor}, {patch}, 0),
+    mask=0x3f, flags=0x0, OS=0x40004, fileType=0x1, subtype=0x0,
+    date=(0, 0)
+  ),
+  kids=[
+    StringFileInfo([
+      StringTable('040904B0', [
+        StringStruct('CompanyName', 'ezur'),
+        StringStruct('FileDescription', 'VANTA - screen-only Brawl Stars bot'),
+        StringStruct('FileVersion', '{version}'),
+        StringStruct('InternalName', 'VANTA'),
+        StringStruct('LegalCopyright', 'MIT'),
+        StringStruct('OriginalFilename', 'VANTA.exe'),
+        StringStruct('ProductName', 'VANTA'),
+        StringStruct('ProductVersion', '{version}')
+      ])
+    ]),
+    VarFileInfo([VarStruct('Translation', [1033, 1200])])
+  ]
+)
+"""
+
+
+def write_version_file() -> str:
+    major, minor, patch = (list(map(int, __version__.split("."))) + [0, 0, 0])[:3]
+    folder = os.path.join(ROOT, "build")
+    os.makedirs(folder, exist_ok=True)
+    path = os.path.join(folder, "version_info.txt")
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(VERSION_INFO.format(major=major, minor=minor, patch=patch,
+                                     version=__version__))
+    return path
+
+
+def main() -> int:
+    args = [
+        sys.executable, "-m", "PyInstaller",
+        "--noconfirm", "--clean", "--onefile", "--windowed",
+        "--name", NAME,
+        "--add-data", os.path.join(ROOT, "playstyles") + os.pathsep + "playstyles",
+        "--add-data", os.path.join(ROOT, "assets") + os.pathsep + "assets",
+        # Pillow is only used by scripts/make_icon.py to build the .ico.
+        "--exclude-module", "PIL",
+        "--version-file", write_version_file(),
+    ]
+    icon = os.path.join(ROOT, "assets", "icon.ico")
+    if os.path.exists(icon):
+        args += ["--icon", icon]
+    args.append(os.path.join(ROOT, "run_gui.py"))
+
+    print("building %s %s..." % (NAME, __version__))
+    subprocess.run(args, cwd=ROOT, check=True)
+    exe = os.path.join(ROOT, "dist", NAME + ".exe")
+    if not os.path.exists(exe):
+        print("FAIL: %s was not produced" % exe)
+        return 1
+    size = os.path.getsize(exe) / (1024 * 1024)
+    print("OK: %s (%.1f MB)" % (exe, size))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,39 @@
+import unittest
+
+from vanta import i18n, modes
+
+
+class TranslationTests(unittest.TestCase):
+    def test_every_key_has_every_language(self):
+        for key, row in i18n.STRINGS.items():
+            for code in i18n.LANGUAGES:
+                self.assertTrue(row.get(code), "%s is missing %s" % (key, code))
+
+    def test_every_mode_win_condition_is_a_key_in_three_languages(self):
+        """A mode that carries its prose shows English in a Spanish page."""
+        for mode in modes.MODES.values():
+            self.assertTrue(mode.win.startswith("mode."), mode.id)
+            for language in i18n.LANGUAGES:
+                text = i18n.tr(language, mode.win)
+                self.assertNotEqual(text, mode.win, (mode.id, language))
+                self.assertTrue(text.strip())
+
+    def test_unknown_language_uses_the_default_and_keys_survive(self):
+        self.assertEqual(i18n.tr("xx", "nav.home"), "Inicio")
+        self.assertEqual(i18n.tr("en", "not-a-key"), "not-a-key")
+
+    def test_named_placeholders_are_filled(self):
+        text = i18n.tr("es", "brawlers.reco", mode="Solo Showdown",
+                       playstyle="universal.pyla")
+        self.assertIn("Solo Showdown", text)
+        self.assertIn("universal.pyla", text)
+
+    def test_normalise_keeps_known_codes_and_defaults_the_rest(self):
+        self.assertEqual(i18n.normalise("EN"), "en")
+        self.assertEqual(i18n.normalise("pt"), "pt")
+        self.assertEqual(i18n.normalise("fr"), i18n.DEFAULT_LANGUAGE)
+        self.assertEqual(i18n.normalise(None), i18n.DEFAULT_LANGUAGE)
+
+
+if __name__ == "__main__":
+    unittest.main()

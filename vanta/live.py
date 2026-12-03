@@ -1,0 +1,1502 @@
+"""The live route: a real frame in, real touches out, and guards around both.
+
+Three pieces, each replaceable on its own:
+
+* `AdbSource` captures the device's own framebuffer (`screencap`), which is
+  exact: no window chrome, no screen recording overlay, no scaling.
+* `WindowSource` captures the MuMu window's client area with `mss`, which is
+  skips the device's PNG encoder, and that decode is what measured 33 ms
+of a 1080p frame; the transfer itself is unmeasured.
+* `AdbDevice` (already in `input.py`) keeps one `adb shell` open and streams
+  swipes and taps down it.
+
+The safety is not a warning in a file: a live run is *shadow* by default, the
+brain only sends input while `StageManager` says a match is on screen, the
+device is wrapped in an `InputPolicy` that can be told to allow only attacks,
+and the session ends on its own when the player bar is lost for two seconds.
+
+    python -m vanta.live --check
+    python -m vanta.live --shot frame.png
+    python -m vanta.live --shadow 20
+    python -m vanta.live --live 20 --arm --allow attack
+
+Nothing here reads or writes the game's memory or files. It is a screen and a
+finger, which is why `HACKING.AGENTS.md` applies to the tooling around it and
+not to a client patch.
+
+Every preflight line also carries the next step for it: `NOT READY` on its own
+is a verdict, and the day a run fails at the capture the only useful thing is
+which knob to turn. The checks name the failure, the hint names the fix, and
+`--json` carries both.
+"""
+from __future__ import annotations
+
+import ctypes
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from dataclasses import dataclass
+
+from . import format, report
+from .hud import HudReader
+from .input import AdbDevice
+from .loop import Bot
+from .sandbox import load
+from .screenvision import BarDetector, describe, pick_player
+from .stage import StageManager
+
+PACKAGE = "com.supercell.brawlstars"
+DEFAULT_SERIAL = "127.0.0.1:16384"
+DEFAULT_MANAGER = r"C:\Program Files\Netease\MuMuPlayer\nx_main\MuMuManager.exe"
+# Live play has no objective detection: no ball, gems, safe or zone. Marching
+# to a goal the detector cannot see is worse than fighting what is on screen,
+# so the default is the fight-first mode. `--mode` sets the real one; the
+# objective still is not visible to the detector.
+LIVE_MODE = "bounty"
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+DEFAULT_PLAYSTYLE = os.path.join(HERE, "..", "playstyles", "universal.pyla")
+
+
+# ---------------------------------------------------------------- tooling
+@dataclass
+class Tools:
+    """Where adb and the MuMu manager are, and which serial to talk to."""
+
+    manager: str | None = None
+    adb: str | None = None
+    serial: str | None = None
+    how: str = "missing"
+
+    @property
+    def ready(self) -> bool:
+        return bool(self.adb)
+
+
+def _manager_info(manager: str, index: int = 0, timeout: float = 8.0) -> dict:
+    try:
+        done = subprocess.run([manager, "info", "-v", str(index)],
+                              capture_output=True, text=True, timeout=timeout,
+                              errors="replace")
+        data = json.loads(done.stdout or "{}")
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return {}
+
+
+def find_tools(manager: str | None = None) -> Tools:
+    """Resolve adb the way this machine actually has it.
+
+    MuMu ships its own adb and its own port; looking for `adb` on PATH first
+    would either find nothing or find a different Android install.
+    """
+    manager = manager or os.environ.get("VANTA_MUMU_MANAGER") or DEFAULT_MANAGER
+    if not os.path.exists(manager):
+        manager = None
+    adb = os.environ.get("VANTA_ADB") or None
+    how = "env"
+    if not adb and manager:
+        candidate = os.path.join(os.path.dirname(manager), "adb.exe")
+        if os.path.exists(candidate):
+            adb, how = candidate, "mumu"
+    if not adb:
+        adb = shutil.which("adb")
+        how = "path" if adb else "missing"
+    serial = os.environ.get("VANTA_ADB_SERIAL") or None
+    if not serial and manager:
+        info = _manager_info(manager)
+        port = info.get("adb_port")
+        host = info.get("adb_host_ip") or "127.0.0.1"
+        if port:
+            serial = "%s:%s" % (host, port)
+    return Tools(manager=manager, adb=adb, serial=serial or DEFAULT_SERIAL, how=how)
+
+
+class Adb:
+    """One-shot adb calls, for state, size, the game pid and screencap."""
+
+    def __init__(self, path: str, serial: str | None = None, timeout: float = 8.0):
+        self.path = path
+        self.serial = serial
+        self.timeout = timeout
+
+    def argv(self, *args) -> list[str]:
+        cmd = [self.path]
+        if self.serial:
+            cmd += ["-s", self.serial]
+        return cmd + list(args)
+
+    def run(self, *args, timeout: float | None = None) -> tuple[int, str]:
+        try:
+            done = subprocess.run(self.argv(*args), capture_output=True, text=True,
+                                  timeout=timeout or self.timeout, errors="replace")
+            return done.returncode, (done.stdout or "") + (done.stderr or "")
+        except (OSError, subprocess.SubprocessError) as error:
+            return 1, "%s: %s" % (type(error).__name__, error)
+
+    def raw(self, *args, timeout: float | None = None) -> tuple[int, bytes]:
+        try:
+            done = subprocess.run(self.argv(*args), capture_output=True,
+                                  timeout=timeout or self.timeout)
+            return done.returncode, done.stdout or b""
+        except (OSError, subprocess.SubprocessError):
+            return 1, b""
+
+    def connect(self) -> bool:
+        if not self.serial:
+            return False
+        code, _out = self.run("connect", self.serial, timeout=10)
+        return code == 0
+
+    def state(self) -> str:
+        code, out = self.run("get-state", timeout=6)
+        if code != 0:
+            return "error"
+        lines = [line.strip() for line in out.splitlines() if line.strip()]
+        state = lines[-1] if lines else ""
+        return state if state in ("device", "offline", "unauthorized", "bootloader") else "absent"
+
+    def size(self) -> tuple[int, int] | None:
+        """The drawable screen: an override wins, because that is what is drawn."""
+        _code, out = self.run("shell", "wm", "size", timeout=6)
+        override = physical = None
+        for line in out.splitlines():
+            if ":" not in line:
+                continue
+            label = line.split(":", 1)[0].strip().lower()
+            value = line.split(":", 1)[1].strip()
+            try:
+                width, height = value.split("x")
+                pair = (int(width), int(height))
+            except ValueError:
+                continue
+            if label.startswith("override"):
+                override = pair
+            elif label.startswith("physical"):
+                physical = pair
+        return override or physical
+
+    def game_pid(self) -> int | None:
+        code, out = self.run("shell", "pidof", PACKAGE, timeout=6)
+        text = out.strip().split()
+        if code == 0 and text:
+            try:
+                return int(text[0])
+            except ValueError:
+                pass
+        # pidof is restricted on some Android builds; ps -A still lists apps.
+        code, out = self.run("shell", "ps", "-A", timeout=8)
+        if code != 0:
+            return None
+        for line in out.splitlines():
+            if PACKAGE in line:
+                parts = line.split()
+                if len(parts) > 1 and parts[1].isdigit():
+                    return int(parts[1])
+        return None
+
+    def screencap(self) -> tuple[int, bytes]:
+        return self.raw("exec-out", "screencap", "-p", timeout=10)
+
+    def screencap_raw(self) -> tuple[int, bytes]:
+        """The framebuffer without the PNG step, for the live route's pace.
+
+        `screencap -p` encodes PNG on the device and `grab` decodes it: about
+        0.6 s a frame, so the live route runs at ~1.5 fps. The raw form is
+        the same pixels with a header and no encoder: the decode measured
+        0.0-2 ms against the PNG's 33 ms, and the transfer is unmeasured.
+        Older devices answer it empty, and `AdbSource` falls back once.
+        """
+        return self.raw("exec-out", "screencap", timeout=15)
+
+
+# ---------------------------------------------------------------- capture
+def decode_png(data: bytes):
+    """PNG bytes to a BGR numpy frame, with OpenCV or Pillow."""
+    if not data:
+        return None
+    try:
+        import cv2
+        import numpy as np
+    except ImportError:
+        cv2 = None
+    if cv2 is not None:
+        image = cv2.imdecode(np.frombuffer(data, dtype=np.uint8), cv2.IMREAD_COLOR)
+        return image
+    try:
+        import io
+
+        import numpy as np
+        from PIL import Image
+    except ImportError:      # pragma: no cover - live extras are optional
+        return None
+    with Image.open(io.BytesIO(data)) as handle:
+        rgb = np.asarray(handle.convert("RGB"), dtype=np.uint8)
+    return rgb[:, :, ::-1].copy()
+
+
+_PIXEL_BPP = {1: 4, 2: 4, 3: 3}
+
+
+def decode_raw(data: bytes):
+    """The device's raw `screencap` to a BGR numpy frame, with numpy only.
+
+    The header is three little-endian uint32 (width, height, format), then
+    the pixmap. RGBA_8888 (1) and RGBX_8888 (2) are 4 bytes a pixel,
+    RGB_888 (3) is 3. Anything else answers `None`, and the caller takes
+    the PNG path, so a 565 device is slow instead of wrong.
+    """
+    import struct
+
+    import numpy as np
+
+    if len(data) < 12:
+        return None
+    width, height, fmt = struct.unpack_from("<III", data)
+    if not width or not height or width > 20000 or height > 20000:
+        return None
+    bpp = _PIXEL_BPP.get(fmt, 0)
+    if not bpp:
+        return None
+    pixels = width * height * bpp
+    if len(data) < 12 + pixels:
+        return None
+    # The header is 12 bytes on Android 8 and 16 on 9+ (a pixmap offset):
+    # reading it from the end fits both and any future field.
+    offset = len(data) - pixels
+    plane = np.frombuffer(data, dtype=np.uint8, count=pixels, offset=offset)
+    if bpp == 3:
+        return plane.reshape(height, width, 3)[:, :, ::-1]
+    return plane.reshape(height, width, 4)[:, :, :3][:, :, ::-1]
+
+
+def png_bytes(frame) -> bytes:
+    """A frame back to PNG, for --shot and for calibration captures."""
+    try:
+        import cv2
+    except ImportError:
+        cv2 = None
+    if cv2 is not None:
+        ok, buffer = cv2.imencode(".png", frame)
+        return buffer.tobytes() if ok else b""
+    import io
+
+    from PIL import Image
+    image = Image.fromarray(frame[:, :, ::-1])
+    out = io.BytesIO()
+    image.save(out, format="PNG")
+    return out.getvalue()
+
+
+class AdbSource:
+    """Exact frames from the device framebuffer. Slower than a window grab."""
+
+    name = "adb screencap"
+
+    def __init__(self, adb: Adb):
+        self.adb = adb
+        self.frames = 0
+        self.errors = 0
+        self.raw = True
+        self.last_error: str | None = None
+
+    def close(self) -> None:
+        return None
+
+    def grab(self):
+        raw = getattr(self.adb, "screencap_raw", None)
+        if self.raw and raw is not None:
+            frame = None
+            for _attempt in range(2):
+                # An adb hiccup is transient, so a failed raw is retried
+                # once before the slower path is taken; the rest of the
+                # project retries the same way.
+                code, data = raw()
+                frame = decode_raw(data) if code == 0 else None
+                if frame is not None:
+                    break
+            if frame is not None:
+                self.frames += 1
+                return frame
+            # A device or shim that only answers PNG: one slower path, kept.
+            self.raw = False
+        code, data = self.adb.screencap()
+        if code != 0 or not data:
+            self.errors += 1
+            self.last_error = "screencap failed (adb exit %d)" % code
+            raise OSError(self.last_error)
+        frame = decode_png(data)
+        if frame is None:
+            self.errors += 1
+            self.last_error = "screencap did not decode (install numpy + opencv or Pillow)"
+            raise OSError(self.last_error)
+        self.frames += 1
+        return frame
+
+
+def _windows():
+    try:
+        import ctypes.wintypes  # noqa: F401
+        return ctypes.windll.user32
+    except (AttributeError, ImportError):   # pragma: no cover - non-Windows
+        return None
+
+
+_DPI_SET = False
+
+
+def dpi_aware() -> None:
+    """Match GetClientRect to mss pixels.
+
+    A scaled desktop (this machine is 3440x1440 at 150%) virtualises every
+    window coordinate for a DPI-unaware process, and mss grabs in physical
+    pixels: the client rect then points at a different part of the screen and
+    a capture of "the emulator" is a picture of whatever sits there. The
+    manifest is per-monitor aware, so this only matters for a source run, but
+    it matters completely when it does.
+    """
+    global _DPI_SET
+    if _DPI_SET:
+        return
+    _DPI_SET = True
+    try:
+        ctypes.windll.shcore.SetProcessDpiAwareness(2)
+        return
+    except (AttributeError, OSError):
+        pass
+    try:
+        ctypes.windll.user32.SetProcessDPIAware()
+    except (AttributeError, OSError):
+        pass
+
+
+# MuMu's player window is titled "Android Device" by default; older builds
+# say MuMu. Both exist in the wild, so both are accepted, and VANTA_WINDOW
+# overrides the search when a build uses something else.
+WINDOW_TITLES = ("Android Device", "MuMu")
+
+
+def _process_image(hwnd) -> str | None:
+    """The executable behind a window, so a title collision cannot pass."""
+    user32 = _windows()
+    if user32 is None:
+        return None
+    wintypes = ctypes.wintypes
+    pid = wintypes.DWORD()
+    user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    if not pid.value:
+        return None
+    kernel32 = ctypes.windll.kernel32
+    handle = kernel32.OpenProcess(0x1000, False, pid.value)   # QUERY_LIMITED
+    if not handle:
+        return None
+    try:
+        size = wintypes.DWORD(1024)
+        buffer = ctypes.create_unicode_buffer(1024)
+        if kernel32.QueryFullProcessImageNameW(handle, 0, buffer, ctypes.byref(size)):
+            return buffer.value
+        return None
+    finally:
+        kernel32.CloseHandle(handle)
+
+
+def _window_on_top(hwnd) -> bool:
+    """True when the emulator is what is actually visible at its own centre.
+
+    mss reads the composited screen, not a window's backing store: if another
+    window covers MuMu, a capture is a picture of that window. Detecting a
+    green bar in it and sending the tap to the game behind is exactly the
+    failure this prevents.
+    """
+    user32 = _windows()
+    if user32 is None or not hwnd:
+        return True
+    wintypes = ctypes.wintypes
+    rect = wintypes.RECT()
+    if not user32.GetClientRect(hwnd, ctypes.byref(rect)):
+        return False
+    origin = wintypes.POINT(0, 0)
+    if not user32.ClientToScreen(hwnd, ctypes.byref(origin)):
+        return False
+    point = wintypes.POINT(origin.x + (rect.right - rect.left) // 2,
+                           origin.y + (rect.bottom - rect.top) // 2)
+    top = user32.WindowFromPoint(point)
+    if not top:
+        return False
+    return user32.GetAncestor(top, 2) == hwnd or top == hwnd
+
+
+def find_window_region(title: str | None = None,
+                       exclude: tuple[str, ...] = ()) -> dict | None:
+    """The client rect of the emulator window, so chrome is never in the frame."""
+    dpi_aware()
+    user32 = _windows()
+    if user32 is None:
+        return None
+    wanted = [title] if title else [
+        os.environ.get("VANTA_WINDOW") or ""] + list(WINDOW_TITLES)
+    wanted = [part for part in wanted if part]
+    found: list[dict] = []
+    wintypes = ctypes.wintypes
+
+    @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+    def callback(hwnd, _lparam):
+        if not user32.IsWindowVisible(hwnd):
+            return True
+        length = user32.GetWindowTextLengthW(hwnd)
+        if length <= 0:
+            return True
+        text = ctypes.create_unicode_buffer(length + 1)
+        user32.GetWindowTextW(hwnd, text, length + 1)
+        name = text.value
+        if not any(part.lower() in name.lower() for part in wanted):
+            return True
+        if any(part.lower() in name.lower() for part in exclude):
+            return True
+        image = _process_image(hwnd) or ""
+        # Window capture is MuMu-only: a real phone over scrcpy has no such
+        # process and belongs on --source adb.
+        if "mumu" not in image.lower():
+            return True
+        rect = wintypes.RECT()
+        if not user32.GetClientRect(hwnd, ctypes.byref(rect)):
+            return True
+        width, height = rect.right - rect.left, rect.bottom - rect.top
+        if width < 320 or height < 240:
+            return True
+        origin = wintypes.POINT(0, 0)
+        if not user32.ClientToScreen(hwnd, ctypes.byref(origin)):
+            return True
+        found.append({"left": int(origin.x), "top": int(origin.y),
+                      "width": int(width), "height": int(height),
+                      "title": name, "hwnd": int(hwnd),
+                      "process": image,
+                      "minimized": bool(user32.IsIconic(hwnd))})
+        return True
+
+    user32.EnumWindows(callback, 0)
+    if not found:
+        return None
+    region = max(found, key=lambda item: item["width"] * item["height"])
+    return None if region["minimized"] else region
+
+
+class WindowSource:
+    """Fast frames from the emulator window, cropped to its client area."""
+
+    name = "window (mss)"
+
+    def __init__(self, region: dict | None = None, title: str | None = None):
+        import mss
+        dpi_aware()
+        self.region = region or find_window_region(title)
+        if not self.region:
+            raise OSError("no emulator window found: start MuMu or use --source adb")
+        # mss.MSS is the modern name; mss.mss is deprecated but still what
+        # older installs ship.
+        opener = getattr(mss, "MSS", None) or mss.mss
+        self._sct = opener()
+        self.frames = 0
+        self.errors = 0
+        self.last_error: str | None = None
+        self._hwnd = self.region.get("hwnd")
+
+    def close(self) -> None:
+        try:
+            self._sct.close()
+        except Exception:
+            pass
+
+    def grab(self):
+        # Cheap enough per frame, and the only thing that notices the user
+        # pulling another window over the game mid-run.
+        if self._hwnd and not _window_on_top(self._hwnd):
+            self.errors += 1
+            self.last_error = "the emulator window is covered or not in front"
+            raise OSError(self.last_error)
+        try:
+            shot = self._sct.grab(self.region)
+        except Exception as error:
+            self.errors += 1
+            self.last_error = "window grab failed: %s" % error
+            raise OSError(self.last_error) from error
+        import numpy as np
+        # mss hands back BGRA; the engine reads BGR.
+        self.frames += 1
+        return np.array(shot)[:, :, :3].copy()
+
+
+class ImageSource:
+    """A saved frame, repeated. Rehearse the whole route with no device.
+
+    A capture from the real game replayed through the real detector, HUD
+    reader and brain is the strongest safe test there is: every stage runs,
+    nothing is sent. `crop_top` removes a window's title bar from a screenshot
+    that still has one.
+    """
+
+    name = "image replay"
+
+    def __init__(self, path: str, crop_top: int = 0):
+        with open(path, "rb") as handle:
+            data = handle.read()
+        frame = decode_png(data)
+        if frame is None:
+            try:
+                import numpy as np
+                from PIL import Image
+                with Image.open(path) as image:
+                    rgb = np.asarray(image.convert("RGB"), dtype=np.uint8)
+                frame = rgb[:, :, ::-1].copy()
+            except Exception as error:
+                raise OSError("cannot read %s: %s" % (path, error)) from error
+        if crop_top:
+            frame = frame[max(0, int(crop_top)):]
+        if frame is None or frame.shape[0] < 40:
+            raise OSError("%s is not a usable frame" % path)
+        self.frame = frame
+        self.frames = 0
+
+    def close(self) -> None:
+        return None
+
+    def grab(self):
+        self.frames += 1
+        return self.frame
+
+
+def open_source(tools: Tools, kind: str = "auto", window: str | None = None):
+    """Pick a capture path and say which one, instead of failing mysteriously."""
+    notes = []
+    if kind in ("auto", "window"):
+        try:
+            return WindowSource(title=window), "window"
+        except OSError as error:
+            notes.append(str(error))
+    if kind in ("auto", "adb") and tools.adb:
+        adb = Adb(tools.adb, tools.serial)
+        if adb.state() != "device" and not adb.connect():
+            notes.append("adb device is %s" % adb.state())
+        elif adb.state() == "device":
+            return AdbSource(adb), "adb"
+    raise OSError("; ".join(notes) or "no capture source")
+
+
+# ---------------------------------------------------------------- layout
+@dataclass(frozen=True)
+class Layout:
+    """Touch targets as fractions of the captured viewport.
+
+    Measured on a real 1297x752 MuMu viewport: joystick at (0.085, 0.780),
+    attack at (0.889, 0.747), super at (0.848, 0.894). A different in-game
+    layout or a different emulator window will move them: `--layout` loads a
+    JSON with these three pairs and every target is checked against the frame
+    before a live run is allowed.
+    """
+
+    joystick: tuple[float, float] = (0.085, 0.780)
+    attack: tuple[float, float] = (0.889, 0.747)
+    super_: tuple[float, float] = (0.848, 0.894)
+    gadget: tuple[float, float] | None = None
+    hypercharge: tuple[float, float] | None = None
+
+    @classmethod
+    def load(cls, path: str | None) -> "Layout":
+        if not path:
+            return cls()
+        with open(path, encoding="utf-8") as handle:
+            data = json.load(handle)
+        def pair(name, default=None):
+            value = data.get(name, default)
+            return tuple(float(v) for v in value) if value else None
+        return cls(joystick=pair("joystick", cls.joystick),
+                   attack=pair("attack", cls.attack),
+                   super_=pair("super", cls.super_),
+                   gadget=pair("gadget"), hypercharge=pair("hypercharge"))
+
+    def point(self, pair: tuple[float, float], width: int, height: int):
+        return (pair[0] * width, pair[1] * height)
+
+    def origin(self, width: int, height: int):
+        return self.point(self.joystick, width, height)
+
+    def buttons(self, width: int, height: int) -> dict:
+        out = {"attack": self.point(self.attack, width, height),
+               "super": self.point(self.super_, width, height)}
+        if self.gadget:
+            out["gadget"] = self.point(self.gadget, width, height)
+        if self.hypercharge:
+            out["hypercharge"] = self.point(self.hypercharge, width, height)
+        return out
+
+    def validate(self, width: int, height: int) -> list[str]:
+        problems = []
+        if width < 320 or height < 240:
+            problems.append("frame is %dx%d: too small to hold a HUD" % (width, height))
+        for name, pair in (("joystick", self.joystick), ("attack", self.attack),
+                           ("super", self.super_), ("gadget", self.gadget),
+                           ("hypercharge", self.hypercharge)):
+            if pair and not (0.0 <= pair[0] <= 1.0 and 0.0 <= pair[1] <= 1.0):
+                problems.append("%s is outside the frame" % name)
+        # Two targets inside the classifier's radius would make the allow-list
+        # decide by dictionary order: a super 10 px from attack would pass as
+        # an attack. Separate them or refuse the layout.
+        targets = [(name, pair) for name, pair in (
+            ("attack", self.attack), ("super", self.super_),
+            ("gadget", self.gadget), ("hypercharge", self.hypercharge)) if pair]
+        for i, (name, pair) in enumerate(targets):
+            for other_name, other in targets[i + 1:]:
+                dx = (pair[0] - other[0]) * width
+                dy = (pair[1] - other[1]) * height
+                if (dx * dx + dy * dy) ** 0.5 < 2 * KIND_RADIUS:
+                    problems.append("%s and %s are on top of each other"
+                                    % (name, other_name))
+        return problems
+
+    def as_dict(self) -> dict:
+        return {"joystick": self.joystick, "attack": self.attack,
+                "super": self.super_, "gadget": self.gadget,
+                "hypercharge": self.hypercharge}
+
+
+# ---------------------------------------------------------------- input
+KIND_RADIUS = 24.0     # px around a button's centre that still counts as it
+
+
+class InputPolicy:
+    """The one gate between the brain and the device.
+
+    It counts what it sends, refuses kinds that were not allowed, and can be
+    stopped by the session. Both taps and drags are classified by coordinates:
+    a hypercharge tap that the brain aimed at the legacy button offset matches
+    nothing here and is refused, and a super cannot slip through a run that
+    only allowed attacks.
+    """
+
+    KEEP = 40
+
+    def __init__(self, device, layout: Layout, width: int, height: int,
+                 allow=("attack",), max_actions: int = 400):
+        self.device = device
+        self.buttons = layout.buttons(width, height)
+        self.allow = set(allow)
+        self.max_actions = max(0, int(max_actions))
+        self.moves = 0
+        self.actions = 0
+        self.blocked = 0
+        self.sent: list[str] = []
+
+    def _note(self, text: str) -> None:
+        if len(self.sent) < self.KEEP:
+            self.sent.append(text)
+
+    def _kind_at(self, center) -> str:
+        best, gap = "unknown", KIND_RADIUS
+        for kind, point in self.buttons.items():
+            distance = ((point[0] - center[0]) ** 2 + (point[1] - center[1]) ** 2) ** 0.5
+            if distance <= gap:
+                best, gap = kind, distance
+        return best
+
+    def _check_channel(self) -> None:
+        """A dead adb pipe must stop the run, not play silently.
+
+        `AdbChannel` records its failure instead of raising, so every frame
+        would otherwise keep "playing" with nothing reaching the game.
+        """
+        channel = getattr(self.device, "channel", None)
+        if channel is None:
+            return
+        if not channel.alive:
+            raise OSError("input channel closed: %s" % (channel.error or "no shell"))
+
+    def move(self, origin, movement, radius: float = 100.0):
+        self._check_channel()
+        if self.moves == 0 and self.actions == 0:
+            self._note("move %s" % (tuple(round(v, 1) for v in movement),))
+        self.moves += 1
+        self.device.move(origin, movement, radius)
+
+    def tap(self, x, y):
+        kind = self._kind_at((x, y))
+        if kind == "unknown":
+            self.blocked += 1        # a tap on no known button is not an attack
+            return
+        if kind not in self.allow or self.actions >= self.max_actions:
+            self.blocked += 1
+            return
+        self.actions += 1
+        self._note("tap %s %.0f,%.0f" % (kind, x, y))
+        self.device.tap(x, y)
+
+    def ability(self, center, angle=None, rng=None, reach: float = 120.0):
+        kind = self._kind_at(center)
+        if kind not in self.allow or self.actions >= self.max_actions:
+            self.blocked += 1
+            return
+        self.actions += 1
+        self._note("%s %s" % (kind, "aim" if angle is not None else "tap"))
+        self.device.ability(center, angle=angle, rng=rng, reach=reach)
+
+    def close(self) -> None:
+        closer = getattr(self.device, "close", None)
+        if closer is not None:
+            closer()
+
+    def summary(self) -> dict:
+        return {"moves": self.moves, "actions": self.actions,
+                "blocked": self.blocked, "allow": sorted(self.allow)}
+
+
+class ShadowDevice:
+    """A device that records the command it would have sent and sends nothing.
+
+    This is what makes a rehearsal honest: the same brain, the same frames,
+    the same decisions, zero touches.
+    """
+
+    KEEP = 40
+
+    def __init__(self, layout: Layout, width: int, height: int):
+        self.buttons = layout.buttons(width, height)
+        self.moves = 0
+        self.actions = 0
+        self.total = 0
+        self.commands: list[str] = []
+
+    def _record(self, command: str) -> None:
+        self.total += 1
+        if len(self.commands) < self.KEEP and (not self.commands
+                                               or self.commands[-1] != command):
+            self.commands.append(command)
+
+    def move(self, origin, movement, radius: float = 100.0):
+        self.moves += 1
+        mag = (movement[0] ** 2 + movement[1] ** 2) ** 0.5
+        if mag < 1e-6:
+            return
+        scale = min(1.0, mag / 75.0) * radius
+        tx = origin[0] + movement[0] / mag * scale
+        ty = origin[1] + movement[1] / mag * scale
+        self._record("swipe %d,%d -> %d,%d"
+                     % (origin[0], origin[1], round(tx), round(ty)))
+
+    def tap(self, x, y):
+        self.actions += 1
+        self._record("tap %d,%d" % (x, y))
+
+    def ability(self, center, angle=None, rng=None, reach: float = 120.0):
+        self.actions += 1
+        self._record("ability %.0f,%.0f %s" % (
+            center[0], center[1], "aimed" if angle is not None else "tap"))
+
+    def summary(self) -> dict:
+        return {"moves": self.moves, "actions": self.actions,
+                "would_send": self.total, "shown": len(self.commands)}
+
+
+# ---------------------------------------------------------------- session
+STOP_FILE = os.path.join(tempfile.gettempdir(), "vanta.stop")
+
+
+def abort_pressed() -> bool:
+    """A stop that does not need console focus.
+
+    ESC is read from the console when it has focus. During a live run the
+    user is watching the emulator, so focus is usually elsewhere and a
+    console-only key is not a deadman switch. Creating the stop file works
+    from any window:
+
+        echo stop > %TEMP%\\vanta.stop
+    """
+    if os.path.exists(STOP_FILE):
+        try:
+            os.remove(STOP_FILE)
+        except OSError:
+            pass
+        return True
+    if os.name != "nt":
+        return False
+    try:
+        import msvcrt
+    except ImportError:                      # pragma: no cover - non-Windows
+        return False
+    while msvcrt.kbhit():
+        if msvcrt.getwch() == "\x1b":
+            return True
+    return False
+
+
+class LiveSession:
+    """One live run: frames through the brain, with every guard in one place."""
+
+    def __init__(self, source, detector, bot, seconds: float = 20.0,
+                 fps: float = 30.0, player_grace: float = 2.0, stop=None,
+                 on_report=None, size: tuple[int, int] | None = None):
+        self.source = source
+        self.detector = detector
+        self.bot = bot
+        self.seconds = max(0.5, float(seconds))
+        self.fps = max(1.0, float(fps))
+        self.player_grace = max(0.5, float(player_grace))
+        self.stop = stop
+        self.on_report = on_report
+        self.size = size
+        self.seen_player = False
+        self.started = 0.0
+        self.frames = 0
+        self.reason = "time"
+        self.lost_at: float | None = None
+
+    def _halt(self, reason: str) -> None:
+        self.reason = reason
+        if self.stop is not None:
+            self.stop.set()
+
+    def run(self) -> dict:
+        self.started = time.perf_counter()
+        period = 1.0 / self.fps
+        deadline = self.started + self.seconds
+        while time.perf_counter() < deadline:
+            if self.stop is not None and self.stop.is_set():
+                break
+            if abort_pressed():
+                self._halt("ESC pressed")
+                break
+            tick = time.perf_counter()
+            try:
+                self.bot.step()
+            except KeyboardInterrupt:
+                self._halt("ESC pressed")
+                break
+            except Exception as error:
+                self._halt("engine: %s" % (str(error) or type(error).__name__))
+                break
+            self.frames += 1
+            world = self.bot.api.world
+            # The buttons were measured on the first frame. A resize moves
+            # every touch target, so the run stops instead of tapping where
+            # the attack button used to be.
+            if self.size and (world.width, world.height) != self.size:
+                self._halt("frame size changed")
+                break
+            if world.player is None:
+                self.lost_at = self.lost_at or time.perf_counter()
+                if self.seen_player and time.perf_counter() - self.lost_at > self.player_grace:
+                    self._halt("player lost")
+                    break
+            else:
+                self.seen_player = True
+                self.lost_at = None
+            if self.bot.stats.device_errors:
+                self._halt("device: %s" % (self.bot.stats.last_device_error or "error"))
+                break
+            if self.on_report is not None and self.frames % 15 == 0:
+                self.on_report(self)
+            left = period - (time.perf_counter() - tick)
+            if left > 0:
+                try:
+                    time.sleep(left)
+                except KeyboardInterrupt:
+                    self._halt("ESC pressed")
+                    break
+        elapsed = max(1e-6, time.perf_counter() - self.started)
+        return {
+            "frames": self.frames,
+            "seconds": round(elapsed, 2),
+            "fps": round(self.frames / elapsed, 1),
+            "reason": "stopped" if (self.stop is not None and self.stop.is_set()
+                                    and self.reason == "time") else self.reason,
+            "seen_match": self.seen_player,
+            "stage": getattr(getattr(self.bot, "stage", None), "stage", None),
+            "actions": int(getattr(self.bot, "stats", None).actions) if self.bot.stats else 0,
+            # Identity, from the detector the run actually used: two enemies
+            # for a whole match should be a handful of ids, and a handful per
+            # frame is a detector that is not tracking anything.
+            "bars": len(getattr(self.detector, "bars", []) or []),
+            "held": len(getattr(self.detector, "hold", []) or []),
+            "identified": int(getattr(self.detector, "ids", 0) or 0),
+        }
+
+
+def build_session(source, layout: Layout, playstyle_path: str, brawler: str = "bull",
+                  mode: str = LIVE_MODE, shadow: bool = True,
+                  allow=("attack",), max_actions: int = 400):
+    """Wire a real frame source to the real brain. No simulator anywhere."""
+    import time as _time
+
+    from .brawlers import kit_for
+
+    try:
+        frame = source.grab()
+    except Exception as error:
+        raise OSError("capture failed: %s" % (error,)) from error
+    if not hasattr(frame, "shape") or len(frame.shape) < 2:
+        raise OSError("capture returned no pixel array: install numpy + opencv or Pillow")
+    width, height = int(frame.shape[1]), int(frame.shape[0])
+    song = load(playstyle_path)
+    detector = BarDetector(width, height)
+    device = None
+    if not shadow:
+        tools = find_tools()
+        if not tools.adb:
+            raise RuntimeError("no adb binary: install MuMu or set VANTA_ADB")
+        # AdbDevice's first parameter is the serial, not the binary.
+        device = AdbDevice(serial=tools.serial, adb=tools.adb)
+    buttons = layout.buttons(width, height)
+    bot = Bot(song, source, detector, device=device, brawler=brawler,
+              brawlers_info={brawler: kit_for(brawler)}, humanize=True,
+              mode=mode, clock=_time.monotonic,
+              # Once the player's bar is gone, three frames are enough to know
+              # the body is not there: live input stops in ~0.1 s, not after
+              # the two seconds a death is given in the sandbox.
+              stage=StageManager(lobby_after=12, leave_after=3),
+              hud_reader=HudReader(),
+              joystick_origin=layout.origin(width, height),
+              arena={"buttons": buttons})
+    # A button this layout does not define is not somewhere to tap: point it
+    # off-screen so InputPolicy classifies it as unknown and refuses it.
+    for name in ("gadget", "hypercharge"):
+        bot.buttons[name] = buttons.get(name, (-1.0, -1.0))
+    return song, detector, bot, device, (width, height)
+
+
+# ---------------------------------------------------------------- checks
+@dataclass
+class Check:
+    name: str
+    state: str          # ok | warn | fail
+    detail: str
+    # What to do about it, when it is not OK. "NOT READY" without a next
+    # step is a wall: every line says which knob to turn, so a failed
+    # preflight is a list of things to fix rather than a verdict.
+    hint: str = ""
+
+    @property
+    def ok(self) -> bool:
+        return self.state != "fail"
+
+
+# One `adb shell echo` this slow would lag the joystick by most of a frame at
+# 30 fps once a fresh process is started for every command.
+INPUT_WARN_MS = 120.0
+
+
+def label_bars(bars) -> str:
+    """`describe()` with each bar's identity, for --shot and --check.
+
+    The size alone cannot say whether the same two bodies were followed for a
+    whole run; the id can, and an id that changes every frame is a detector
+    that is not tracking anything.
+    """
+    if not bars:
+        return describe(bars)
+    parts = []
+    for bar in bars:
+        # The kind, not the ally flag: a cyan teammate has ally False, and
+        # labelling it "enemy" in --shot and --check was a lie about the one
+        # frame the operator uses to judge the detector.
+        fill = "" if bar.fill >= 0.99 else " %d%%" % round(bar.fill * 100)
+        parts.append("%s#%d %dx%d%s%s" % (
+            bar.kind, int(getattr(bar, "id", 0)),
+            int(bar.rect.width), int(bar.rect.height), fill,
+            " +%dpips" % bar.pips if bar.pips else ""))
+    return ", ".join(parts)
+
+
+def input_latency(adb, rounds: int = 2):
+    """One harmless `adb shell echo` round trip, in ms. Sends no touch.
+
+    A tap is one more process on a fresh adb, and on a machine where that
+    takes 150 ms the joystick lags the game by most of a second. `echo` is the
+    cheapest command that measures the same path without touching the screen,
+    which is why `--check` can run it. The fastest round is reported: the
+    first pays for starting the process, and the channel starts it once.
+    """
+    if adb is None:
+        return None
+    best = None
+    for _round in range(max(1, int(rounds))):
+        started = time.perf_counter()
+        try:
+            code, _out = adb.run("shell", "echo", "vanta", timeout=4.0)
+        except (OSError, subprocess.SubprocessError):
+            return None
+        if code != 0:
+            return None
+        gap = (time.perf_counter() - started) * 1000.0
+        if best is None or gap < best:
+            best = gap
+    return best
+
+
+def preflight(tools: Tools | None = None, capture_seconds: float = 0.0,
+              window: str | None = None, source_kind: str = "auto",
+              layout: Layout | None = None) -> list[Check]:
+    """Everything a live run needs, in the order it fails.
+
+    It checks the source and the layout the run will actually use, not the
+    defaults: a READY from the window while the run captures through adb is a
+    READY for a different geometry.
+    """
+    layout = layout or Layout()
+    tools = tools or find_tools()
+    checks: list[Check] = []
+    checks.append(Check(
+        "adb", "ok" if tools.adb else "fail",
+        tools.adb or "not found (set VANTA_ADB or install MuMu)",
+        "" if tools.adb else
+        "install MuMu, or point VANTA_ADB at adb.exe (platform-tools)"))
+    if not tools.adb:
+        checks.append(Check("device", "fail", "no adb, so no device",
+                            "fix the adb line first: nothing below can run"))
+        checks.append(Check("game", "fail", "no device",
+                            "fix the adb line first: nothing below can run"))
+        return checks
+    adb = Adb(tools.adb, tools.serial)
+    state = adb.state()
+    if state != "device":
+        adb.connect()
+        state = adb.state()
+    checks.append(Check("device", "ok" if state == "device" else "fail",
+                        "%s · %s" % (state, tools.serial or "default"),
+                        "" if state == "device" else
+                        "start MuMu instance 0, then adb connect %s"
+                        % (tools.serial or DEFAULT_SERIAL)))
+    if state != "device":
+        checks.append(Check("game", "fail", "the device is not online",
+                            "the game needs the device: fix the line above"))
+        return checks
+    size = adb.size()
+    checks.append(Check("screen", "ok" if size else "warn",
+                        "%dx%d" % size if size else "wm size did not answer",
+                        "" if size else
+                        "pass --layout with the viewport this window really draws"))
+    pid = adb.game_pid()
+    checks.append(Check("game", "ok" if pid else "fail",
+                        "pid %d" % pid if pid else "%s is not running" % PACKAGE,
+                        "" if pid else
+                        "open Brawl Stars on the emulator (%s)" % PACKAGE))
+    # One harmless echo: a tap costs the same process, so this is how slow a
+    # fresh command is on this machine. No touch is ever sent by --check.
+    latency = input_latency(adb)
+    if latency is None:
+        checks.append(Check("input", "warn",
+                            "one `shell echo` did not answer",
+                            "the device answers get-state but not shell: check "
+                            "adb devices for this serial"))
+    else:
+        slow = latency > INPUT_WARN_MS
+        checks.append(Check(
+            "input", "warn" if slow else "ok",
+            "%.0f ms for one `shell echo` (no touch is sent)" % latency,
+            "commands this slow lag the joystick: use the long-lived shell "
+            "the run keeps open, and a shorter adb path" if slow else ""))
+    width, height = size if size else (0, 0)
+    try:
+        source, _kind = open_source(tools, source_kind, window)
+    except OSError as error:
+        checks.append(Check("capture", "fail", str(error),
+                            "start the emulator window (--source window), or "
+                            "connect the device and use --source adb"))
+        return checks
+    started = time.perf_counter()
+    frames = 0
+    frame = None
+    # Identity over the whole burst, not just the last frame: two enemies
+    # walking should be two ids after a dozen frames, and an id per frame is
+    # a detector that is not tracking anything.
+    detector = BarDetector(width, height)
+    try:
+        while time.perf_counter() - started < (capture_seconds or 0.4):
+            frame = source.grab()
+            detector.detect(frame)
+            frames += 1
+    except OSError as error:
+        source.close()
+        checks.append(Check("capture", "fail", str(error),
+                            "the burst stopped: the window may have been "
+                            "covered or the device disconnected"))
+        return checks
+    elapsed = max(1e-6, time.perf_counter() - started)
+    fps = frames / elapsed
+    fw, fh = int(frame.shape[1]), int(frame.shape[0])
+    # A capture that cannot keep up is not a live route: the joystick would
+    # lag the game by most of a second. The budget is what a session needs,
+    # and it is the reason screencap is not the default for a live run.
+    capture_state = "ok" if fps >= 5 else "fail"
+    checks.append(Check(
+        "capture", capture_state,
+        "%s · %dx%d · %.0f fps%s" % (source.name, fw, fh, fps,
+                                     "" if fps >= 30 else
+                                     " · under 30: use --source window"),
+        "" if capture_state == "ok" else
+        "the capture cannot keep up: use --source window (mss), not adb screencap"))
+    # The layout is validated against the frame the run will actually tap
+    # on, not against `wm size`: `build_session` divides the captured
+    # width and height, and on this machine the two disagree (a landscape
+    # game on a portrait display), so a layout that fits `wm size` can be
+    # wrong for every tap the run sends.
+    problems = layout.validate(fw, fh)
+    checks.append(Check("layout", "ok" if not problems else "fail",
+                        " · ".join(problems) or
+                        "joystick and abilities inside the %dx%d frame" % (fw, fh),
+                        "" if not problems else
+                        "re-measure with --shot on a viewport capture, then "
+                        "write the fractions to a --layout JSON"))
+    # No `wm size` is not a geometry: the frame above is the only one the
+    # run taps on, and it already passed the layout's own checks.
+    if width and height:
+        if (abs(fh - width) <= width * 0.15
+                and abs(fw - height) <= height * 0.15):
+            # `wm size` reports the display, the capture is what the game
+            # draws. On MuMu here that is portrait against landscape, so
+            # saying "window chrome" would send someone to hide a title bar
+            # that is not there.
+            checks.append(Check(
+                "geometry", "warn",
+                "captured %dx%d but wm size reports %dx%d: the capture is "
+                "the other orientation" % (fw, fh, width, height),
+                "the game runs landscape while wm size answers portrait: "
+                "the layout is checked against the frame, which is what the "
+                "run taps on"))
+        elif abs(fw - width) > width * 0.15 or abs(fh - height) > height * 0.15:
+            checks.append(Check(
+                "geometry", "warn",
+                "captured %dx%d but the device reports %dx%d: check "
+                "for letterboxing or window chrome" % (fw, fh, width, height),
+                "hide the key overlay and the title bar, or capture "
+                "the viewport itself with --source adb"))
+    bars = detector.bars
+    player = pick_player(bars, fw, fh)
+    if player is None:
+        checks.append(Check(
+            "hud", "warn",
+            "no player bar: not in a match, or the player is respawning",
+            "a lobby and a respawn both hide the bar: start a match, or "
+            "wait for the player to be back"))
+    else:
+        hud = HudReader().read(frame, player.body, fw, fh)
+        # Arming needs the magazine too: a green strip with no pips can be a
+        # teammate's bar or a UI line, and a wrong player is worse than a
+        # refused arm.
+        armed = hud.hp is not None and player.pips >= 2
+        if armed:
+            hint = ""
+        elif hud.hp is None:
+            hint = ("the bar over the player cannot be read: an effect over "
+                    "it, or a layout that is not 16:9")
+        else:
+            hint = ("the magazine is nearly empty: that is a reload, not a "
+                    "failed check -- run --check again once it is full")
+        checks.append(Check("hud", "ok" if armed else "warn",
+                            "%s · hp %s · ammo %s · %d ids in %d frames"
+                            % (label_bars(bars), _pct(hud.hp), _ammo(hud.ammo),
+                               detector.ids, frames), hint))
+    source.close()
+    return checks
+
+
+# A status line for the app: probing adb blocks for up to a few seconds, and
+# a Tk page must never wait for that. The last answer is returned at once and
+# a daemon thread refreshes it.
+_DEVICE_STATUS: dict = {"value": None, "at": 0.0, "thread": None}
+
+
+def _probe_device() -> None:
+    try:
+        tools = find_tools()
+        if not tools.adb:
+            value = (False, "adb not found · sandbox only")
+        else:
+            adb = Adb(tools.adb, tools.serial, timeout=3.0)
+            state = adb.state()
+            if state != "device":
+                adb.connect()
+                state = adb.state()
+            if state != "device":
+                value = (False, "device.offline", (state,))
+            elif adb.game_pid():
+                value = (True, "device.live", (tools.serial or "device",))
+            else:
+                value = (False, "device.closed", ())
+    except Exception as error:               # a probe must never break the page
+        value = (False, "device.failed", (str(error),))
+    _DEVICE_STATUS["value"] = value
+    _DEVICE_STATUS["at"] = time.monotonic()
+
+
+def device_status(max_age: float = 20.0) -> tuple[bool, str, tuple]:
+    """Last known device state; refreshes itself in the background."""
+    import threading
+
+    now = time.monotonic()
+    value = _DEVICE_STATUS["value"]
+    if value is not None and now - _DEVICE_STATUS["at"] < max_age:
+        return value
+    thread = _DEVICE_STATUS["thread"]
+    if thread is None or not thread.is_alive():
+        thread = threading.Thread(target=_probe_device, name="vanta-device",
+                                  daemon=True)
+        _DEVICE_STATUS["thread"] = thread
+        thread.start()
+    return value or (False, "device.checking", ())
+
+
+def _pct(value):
+    return "n/a" if value is None else "%d%%" % round(value * 100)
+
+
+def _ammo(value):
+    return format.ammo(value)
+
+
+def ready_to_arm(checks: list[Check]) -> tuple[bool, str]:
+    """A live run needs the device, the game, a bar and a readable HUD."""
+    failing = [check for check in checks if check.state == "fail"]
+    if failing:
+        return False, "; ".join("%s: %s" % (check.name, check.detail) for check in failing)
+    hud = next((check for check in checks if check.name == "hud"), None)
+    if hud is None or hud.state != "ok":
+        return False, "not in a match: the player's health bar was not found"
+    return True, "device, game, capture and HUD are live"
+
+
+# ---------------------------------------------------------------- cli
+def _open_report(live: bool, source_name: str, seconds: float, fps: float,
+                 allow: tuple, max_actions: int) -> None:
+    """The banner, and for a live run the input contract, before frame one."""
+    print("\n" + format.banner(
+        "LIVE INPUT" if live else "SHADOW (no input)", source_name,
+        "%.1f s at up to %.0f fps" % (seconds, fps)))
+    if live:
+        print("  allow   %s · max %d actions · stops when the player bar is lost"
+              % (", ".join(allow) or "none", max_actions))
+
+
+def save_frame(frame, path: str) -> int:
+    data = png_bytes(frame)
+    if not data:
+        print("cannot encode a PNG: install opencv-python or Pillow")
+        return 1
+    folder = os.path.dirname(os.path.abspath(path))
+    if folder:
+        os.makedirs(folder, exist_ok=True)
+    with open(path, "wb") as handle:
+        handle.write(data)
+    print("saved %s (%d bytes)" % (path, len(data)))
+    return 0
+
+
+def _frame_report(detector, player, frame, width: int, height: int) -> None:
+    """`--shot`'s block: what was seen, what has an identity, what was read."""
+    print(format.banner("frame %dx%d" % (width, height)))
+    print("  bars    %s" % label_bars(detector.bars))
+    print("  ids     %d handed out · %d held"
+          % (detector.ids, len(detector.hold)))
+    if player is None:
+        print("  player  not found (not in a match, or the layout is not 16:9)")
+        return
+    hud = HudReader().read(frame, player.body, width, height)
+    held = ("held: %s" % ", ".join(hud.stale)) if hud.stale else "fresh"
+    print("  player  %dx%d at %d,%d · hp %s · ammo %s · %s"
+          % (player.rect.width, player.rect.height, player.rect.x1,
+             player.rect.y1, _pct(hud.hp), _ammo(hud.ammo), held))
+
+
+def main(argv=None) -> int:
+    import argparse
+
+    parser = argparse.ArgumentParser(
+        prog="vanta.live",
+        description="Run the real route: device frames, real input, guarded.")
+    parser.add_argument("--version", action="version", version=format.banner())
+    parser.add_argument("--check", action="store_true",
+                        help="preflight the device, game, capture and HUD")
+    parser.add_argument("--shot", default=None, metavar="PATH",
+                        help="save one real frame and report what was detected")
+    parser.add_argument("--replay", default=None, metavar="PATH",
+                        help="run the route on a saved frame (no device, no input)")
+    parser.add_argument("--crop", type=int, default=0,
+                        help="with --replay: rows to drop from the top")
+    parser.add_argument("--shadow", type=float, default=None, metavar="SECONDS",
+                        help="play the frames through the brain, send no input")
+    parser.add_argument("--live", type=float, default=None, metavar="SECONDS",
+                        help="send real input; requires --arm")
+    parser.add_argument("--arm", action="store_true",
+                        help="allow --live to touch the device")
+    parser.add_argument("--allow", default="attack",
+                        help="comma list of attack, super, gadget (default: attack)")
+    parser.add_argument("--max-actions", type=int, default=200)
+    parser.add_argument("--source", choices=("auto", "window", "adb"), default="auto")
+    parser.add_argument("--window", default=None,
+                        help="window title to capture (default: Android Device / MuMu)")
+    parser.add_argument("--serial", default=None,
+                        help="adb serial (default: MuMu instance 0's port)")
+    parser.add_argument("--layout", default=None, help="JSON with joystick/attack/super fractions")
+    parser.add_argument("--playstyle", default=None)
+    parser.add_argument("--brawler", default="bull")
+    parser.add_argument("--mode", default=LIVE_MODE,
+                        help="the mode being played (live sees no objective; default: %s)"
+                        % LIVE_MODE)
+    parser.add_argument("--fps", type=float, default=30.0)
+    parser.add_argument("--json", action="store_true", help="machine-readable --check")
+    args = parser.parse_args(argv)
+
+    try:
+        layout = Layout.load(args.layout)
+    except (OSError, ValueError) as error:
+        print("layout: %s" % error)
+        return 9
+
+    # A replay reads a saved frame, so it asks the machine for nothing: no
+    # adb, no MuMuManager. Only a route that can capture needs the tools.
+    tools = None
+    if not args.replay or args.check or args.shot:
+        tools = find_tools()
+        if args.serial:
+            tools.serial = args.serial
+
+    if args.check:
+        checks = preflight(tools, window=args.window, source_kind=args.source,
+                           layout=layout)
+        if args.json:
+            print(json.dumps([check.__dict__ for check in checks], indent=2))
+        else:
+            print(format.banner("preflight"))
+            report.print_checks(checks)
+            ok, why = ready_to_arm(checks)
+            print("\n%s: %s" % ("READY" if ok else "NOT READY", why))
+        return 0 if all(check.ok for check in checks) else 5
+
+    if args.shot:
+        try:
+            source, _kind = open_source(tools, args.source, args.window)
+        except OSError as error:
+            print("capture: %s" % error)
+            return 4
+        try:
+            frame = source.grab()
+        except OSError as error:
+            print("capture: %s" % error)
+            return 4
+        height, width = int(frame.shape[0]), int(frame.shape[1])
+        # Identity comes from a detector, not from `find_bars`: one frame has
+        # no history, and the ids are what says whether the same bodies were
+        # followed from one capture to the next.
+        detector = BarDetector(width, height)
+        detector.detect(frame)
+        player = pick_player(detector.bars, width, height)
+        _frame_report(detector, player, frame, width, height)
+        return save_frame(frame, args.shot)
+
+    if args.replay and (args.shadow is None and args.live is None):
+        args.shadow = 5.0
+    if args.replay and args.live is not None:
+        print("--replay never sends input: use --shadow")
+        return 6
+    if args.shadow is not None and args.live is not None:
+        print("--shadow and --live at once is ambiguous: pick one")
+        return 6
+
+    if args.shadow is None and args.live is None:
+        parser.print_help()
+        return 0
+
+    if args.live is not None and not args.arm:
+        print("--live needs --arm. The safe rehearsal is:\n"
+              "  python -m vanta.live --shadow 20")
+        return 6
+
+    checks = []
+    if args.replay:
+        # A replay reads a saved frame. The device checks are about the live
+        # source and would report a capture failure for a route that never
+        # captures; the run still goes through every other guard.
+        print("\nreplaying %s · no device is touched" % args.replay)
+    else:
+        checks = preflight(tools, window=args.window, source_kind=args.source,
+                           layout=layout)
+        report.print_checks(checks)
+    if args.live is not None:
+        ok, why = ready_to_arm(checks)
+        if not ok:
+            print("\nrefusing to arm: %s" % why)
+            return 7
+    try:
+        if args.replay:
+            source = ImageSource(args.replay, crop_top=args.crop)
+        else:
+            source, _kind = open_source(tools, args.source, args.window)
+    except OSError as error:
+        print("\ncapture: %s" % error)
+        return 4
+
+    seconds = args.shadow if args.shadow is not None else args.live
+    allow = tuple(part.strip() for part in args.allow.split(",") if part.strip())
+    try:
+        song, detector, bot, device, (width, height) = build_session(
+            source, layout, args.playstyle or DEFAULT_PLAYSTYLE, brawler=args.brawler,
+            mode=args.mode, shadow=args.live is None, allow=allow,
+            max_actions=args.max_actions)
+    except (OSError, RuntimeError, SyntaxError, ValueError) as error:
+        source.close()
+        print("cannot start: %s" % error)
+        return 4
+    if args.live is not None:
+        policy = InputPolicy(device, layout, width, height,
+                             allow=allow, max_actions=args.max_actions)
+        bot.device = policy
+    else:
+        shadow = ShadowDevice(layout, width, height)
+        bot.device = shadow
+
+    session = LiveSession(source, detector, bot, seconds=seconds, fps=args.fps,
+                          size=(width, height),
+                          on_report=lambda s: print(
+                              "  %.0fs · %d frames · stage %s · hp %s"
+                              % (time.perf_counter() - s.started, s.frames,
+                                 report.stage(getattr(bot.stage, "stage", None)),
+                                 _pct(bot.api.world.player_hp)), flush=True))
+    # The contract is read before the first frame, not after the run.
+    _open_report(args.live is not None, getattr(source, "name", "?"), seconds,
+                 args.fps, allow, args.max_actions)
+    try:
+        summary = session.run()
+    finally:
+        closer = getattr(bot.device, "close", None)
+        if closer is not None:
+            closer()
+        source.close()
+    device_part = bot.device.summary() if hasattr(bot.device, "summary") else {}
+    print("  frames  %d · %.1f fps · %.1f s · %s"
+          % (summary["frames"], summary["fps"], summary["seconds"], summary["reason"]))
+    print("  match   %s · stage %s"
+          % ("seen" if summary["seen_match"] else "not seen",
+             report.stage(summary["stage"])))
+    print("  bars    %d in the last frame · %d held · %d ids handed out"
+          % (summary["bars"], summary["held"], summary["identified"]))
+    print("  device  %s" % report.device_line(device_part))
+    if args.live is None:
+        commands = getattr(bot.device, "commands", [])
+        if commands:
+            print("  send    first %d of %d:"
+                  % (min(12, len(commands)),
+                     device_part.get("would_send", len(commands))))
+            for command in commands[:12]:
+                print("            " + command)
+            if len(commands) > 12:
+                print("            ... and %d more distinct commands"
+                      % (len(commands) - 12))
+        else:
+            print("  send    none: the brain asked for nothing (or no match "
+                  "was seen)")
+    return 0 if summary["frames"] else 8
+
+
+if __name__ == "__main__":
+    sys.exit(main())

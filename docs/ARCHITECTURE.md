@@ -1,0 +1,209 @@
+# Architecture
+
+```
+screen ──► capture ──► detector ──► build_world ──► PlaystyleAPI ──► playstyle
+                                                        │
+                                                        ▼
+                                              movement (joystick)
+                                                        │
+                                              humanize ──► ADB
+```
+
+## Modules
+
+- `geometry.py` — rects, Liang-Barsky segment/rect tests, line of sight. No game
+  knowledge.
+- `tracking.py` — enemy identity across frames: `nearest` and `pair` match
+  by position with one radius, because NMS reorders detections.
+- `world.py` — one frame: player, enemies, teammates, walls, bushes, ball, plus
+  the new health/ammo fields. Everything in pixels of the captured frame; the
+  tile size scales with height.
+- `nav.py` — wall raster with the body radius inflated, A* with no corner
+  cutting, walk distance in tiles, collision check for a direction.
+- `api.py` — the playstyle contract. Same names and units as the paid client
+  (`get_brawler_range` answers tiles, `move_towards` answers joystick units),
+  plus `find_path`, `player_hp`, `ammo`.
+- `sandbox.py` — compiles and runs a playstyle with a whitelisted builtin set,
+  validates `movement` (finite, clamped, two numbers).
+- `humanize.py` — reaction delay, tremor, curved swipes.
+- `vision.py` — detection dataclass, class-wise NMS, YOLO decoder, world
+  assembly.
+- `track.py` — the dark track behind a health bar as one rule: the three
+  thresholds, `track_like` and `close_to`, shared by the HUD's pixel walk and
+  the scan's numpy rows. It used to be two copies that could drift apart.
+- `screenvision.py` — a model-free detector for the live route: the three
+  health-bar colours (green player, cyan teammate, red enemy), bar identity
+  across frames, and the body under each bar. Runs are found for the whole
+  frame at once and the open groups are bucketed by their left edge: an
+  interleaved A/B measured the scan 7-28% cheaper than the code before it,
+  and it now measures 19.7 ms (~50 fps) for a 1080p frame on this machine.
+  The live route's slow number is the capture, not the scan: `screencap -p`
+  encodes PNG on the device and measured ~1.5 fps, the raw `screencap` and
+  `decode_raw` skip that encoder (the decode measured 0.0 ms against the
+  PNG's 33 ms on a 1080p frame, and the transfer is unmeasured), and the
+  window source's `mss` frame rate has not been measured here.
+- `live.py` — the real route: screencap/window/image capture, preflight with a
+  hint per failure, the touch layout, the input allow-list and the session
+  watchdog. Shadow is the default; `--live` needs `--arm`.
+- `report.py` — the words every command prints: one banner (`VANTA <version> ·
+  section`), one stage spelling (`MATCH` from `Stage.MATCH`), and a device
+  summary rendered as a line instead of a dictionary. Both entry points and
+  the live preflight read the same helpers.
+- `portraits.py` — the brawler faces as pre-scaled PNGs read by Tk itself, so
+  the packaged app never needs Pillow.
+- `input.py` — ADB channel: one persistent shell, coalesced joystick, ordered taps and aims, latency stats.
+- `modes.py` — a mode is data: objective, win condition, weights, and the
+  objective tracker the brain reads.
+- `hud.py` — pixel readers for health, ammo, super charge, clock and enemy
+  bars. `None` over a guess, enemy bars are tracked by position, and a field
+  that goes unreadable is held for up to 12 frames with `Hud.stale` saying so.
+- `threats.py` — shells in the air: velocity from two frames, closest
+  approach, a dodge that clears every incoming shell (not only the nearest),
+  and the enemy's firing cadence and per-body reload.
+- `actions.py` — attack/super pacing on an injectable clock; a playstyle
+  cannot spam the device.
+- `stage.py` — lobby / match / result state machine; the playstyle only runs
+  in MATCH.
+- `logger.py` — JSONL match log: frame, health, ammo, ball, enemies, stage.
+- `history.py` — the History index: newest-first session rows and disk totals,
+  with a mtime+size cache so a night of logs is parsed once, not on every open.
+- `learning.py` — the coach: per-mode, per-brawler sessions and results, an
+  edge shrunk by its sample and decayed by age, and the evidence line the
+  Brawlers card prints.
+- `sim.py` — a synthetic match and the HUD it renders, so the app, the bench
+  and the selftest exercise the real reader and brain without a device. Shots
+  on both sides are bodies in flight: spawned at a brawler, they only damage
+  what they reach, so the aim is scored instead of a wide cone. Enemies close
+  to a standoff, fire at the nearest friendly body and leash back to their
+  base; a friendly brawler holds the point and shoots back, because one player
+  against two enemies is a war of attrition and the modes are 3v3. Enemies
+  lead their shots at the body's walk (`LEAD_SHARE` 0.75 of a perfect
+  prediction), so a straight line is no longer a free dodge and the bench
+  measures survival instead of assuming it.
+- `bench.py` — seeded runs per mode on simulated time; a seed plays the same
+  on any machine. The match table reports `hit%`, damage dealt and taken;
+  `--bench-aim` fires real projectiles at a crossing enemy and scores the
+  lead against aiming at the body, per distance. `--solo` removes the ally
+  from the same seed, so the row is the bot's own work and not the team's.
+- `scripts/pyla_lint.py` — runs a real Pyla `.pyla` file against the installed
+  `skeleton.py` API with realistic stubs (boxes to centres, pixels to ground
+  tiles, a 1/60 s clock) over fixed scenarios: idle, one enemy near and far,
+  two enemies, a clump, teammates, poison gas, a power cube at its feet, a cube
+  inside the gas (walking left into it fails, the map centre is to the right),
+  a gas cube next to a safe one (the safe one is up, so the nearest-cube pick
+  fails), the native finder's own gas cube, and a cube whose mask answers
+  `None` (the harvest must go on: fail open). It catches exceptions the game
+  would swallow into a silent no-op, counts the attacks and supers each
+  scenario fires and names the direction the last frame had to take.
+- `scripts/pyla_api.py` — textbook-thin client for Pyla's local UI
+  (127.0.0.1:5185): scrapes the `X-Pyla-UI-Token` meta tag, keeps the cookie
+  jar, and refreshes the page on a 403 because Pyla mints a new token on every
+  start. Only stdlib, so it runs with the interpreter the machine already has.
+- `scripts/pyla_queue.py` — the farm queue built from the brawlers the account
+  owns (`/api/player-info` lists them; the catalogue in `/api/bootstrap` has all
+  109 and Pyla accepts any of them, owned or not, which stalls the run). Owned
+  brawlers go closest-to-target first and the snapshot in `.pyla-queue.json` is
+  what the guard replays. Rows ship with `automatically_pick: false`: with it on
+  Pyla opens the brawler menu before every match, and after the game's menu
+  changed that detector never saw it open. `--auto-pick` opts back in.
+- `scripts/pyla_guard.py` — the overnight watchdog. It only restarts a run Pyla
+  stopped with an error (a manual stop has no `last_error`), replays the queue
+  snapshot and the playstyle first, restarts a run that has been alive with no
+  frames for minutes, relaunches the app when it is gone, and caps itself at
+  eight restarts an hour with a 150 s cooldown. The rules are pure functions and
+  live in `tests/test_pyla_guard.py`.
+- `runner.py` — the session worker: builds one pipeline, steps it, writes the
+  log and emits frames plus one terminal summary. No Tk import, so it can run
+  headless. The app discards messages whose session number is old. `_summary()`
+  is the one place a terminal record is shaped, and it enforces the invariant
+  every consumer relies on: a session that failed is `open`, never `won` and
+  never `ended`, even when the detector had already decided the match.
+- `ui.py` — the tkinter app: the `App` (the window, the state, the page
+  tick, `_status` and `_stalled`, and the handles `build_shell` returns), the
+  selftest that builds the widgets in a withdrawn window and plays one
+  session, the CLI helpers (`run_ui`, `selftest_ui`) and a facade that
+  re-exports the widgets and the pages, so `from vanta import ui` keeps its
+  public surface. The app is the one thing that owns a window.
+  `_status(text, tone)` paints the pill, the rail label and the rail dot from a
+  single call, so one state cannot show two colours; `_stalled()` is the only
+  place that decides a stall: a live thread that stopped sending frames. A tab
+  press glides the new page in from the side the tab moved towards, so the
+  motion agrees with the rail's order instead of ignoring it; re-clicking the
+  tab you are on refreshes it without moving it.
+- `ui_session.py` — the session loop: `SessionController.start` (a playstyle
+  that will not load, a missing capture backend or a thread that will not spawn
+  is a named *Failed* state with its log line, not an exception raised into
+  the Tk callback with the window still green), stop, the retry timer, the
+  watchdog and the auto-next timer. The window keeps the session's number, its
+  runner and the frames, so a page still reads `app.runner` and nothing else
+  has to know this class exists.
+- `ui_selftest.py` — the UI's own smoke test: a `Report` (its lines, its
+  claims and its verdict) and one section per area (the pages, the grid, the
+  queue, the palette, the session, the field, the view, the stop, the data
+  pages and the idle shell). It builds the real shell and runs a real
+  session, so it is what runs when nobody can open a window.
+- `ui_tokens.py` — the numbers the widgets share: the sizes (the rail gutter,
+  the bars, the hero stage), the tones, the timing constants and the
+  formatters, so a height cannot drift between two widgets.
+- `ui_widgets.py` — the cards, the rows and the pitch: every reading the
+  app draws. The live pulse only re-tints the chip's own dot
+  (`Pill.set_dot_tone`), in the chip's own colour, so a paused session never
+  breathes green. The situation chip is tinted by stage (`STAGE_TONE`), so on
+  the dashboard green means a live match and nothing else: a lobby or a
+  decided match cannot borrow the colour.
+- `ui_shell.py` — the frame around every page: `build_shell` builds the rail,
+  the header and the page host once and hands the app its handle on each piece
+  (`Shell`); the page header, the empty state, the link row, the command pill,
+  the command palette and the rule under the title live here.
+- `ui_hero.py` — the home's lit stage: the backdrop, the mark with its
+  glint and the wordmark, which `HeroStage` sizes to fit the stage at
+  every display scale.
+- `ui_pages.py` — the nine pages (home, dashboard, queue, playstyles, history,
+  logs, brawlers, profile, settings); each one only reads the app's state and
+  never starts a session of its own.
+- `resources.py` — where bundled files live in development and inside the
+  .exe, plus `engine_status()` (what the app can actually reach: capture, adb,
+  bars, models) and `list_playstyles()` (the `.pyla` files on disk), so the
+  pages never own engine probes.
+- `session.py` — one builder wiring playstyle, HUD reader, stage and bot for
+  both the app and the bench.
+- `loop.py` — the wiring; everything injectable, so it runs against a screen, a
+  video or a simulator.
+
+## Quality gate
+
+`python -m ruff check .` runs the rules declared once in `pyproject.toml`
+(`E4`, `E7`, `E9`, `F`, `I`, `B`): import order, unused names, exception
+chaining, mutable defaults and the bugbear checks. `tests/test_quality.py` runs
+the same command inside the suite, so a change that breaks the gate fails the
+tests on any machine with `ruff` installed (it skips otherwise, and the skip is
+itself tested). `.github/workflows/quality.yml` runs on a Windows runner, the
+platform the app targets: `ruff`, then `scripts/headless_suite.py` as the fast
+gate, then the whole suite of about 700 tests (which builds real Tk windows, lays
+them out at 1120x700 and checks every page fits it), also blocking, then
+the coverage floor.
+
+Line coverage of `vanta/` measured with `coverage.py` is 87% of about 10,960
+statements, about 1,800 missed (the exact counts move with any edit, so the
+percentage is the durable number; CI fails under 80%). The live route is the
+largest remaining gap, at about 70%:
+its `preflight()` is driven by injected fakes in the tests (offline device,
+missing game, a capture that will not open, a burst that dies, no `wm size`,
+both geometry warnings, a capture under 5 fps, an `echo` that does not answer,
+a layout outside the frame, no bar, a reload, an unreadable bar and the one case
+that arms), and `--shot` is run end to end on a saved frame, but the window and
+adb sources themselves still need the emulator.
+
+## Units
+
+- Pixels: everything in `World`.
+- Tiles: everything a playstyle asks for. `get_brawler_range` divides the config
+  pixels by 60 (the authoring tile), never by the captured tile size.
+- Joystick: -75..75, like the paid client.
+
+## Design rules
+
+1. The engine never trusts a playstyle: a broken frame returns `(0, 0)`.
+2. The engine never trusts a detector: a missing box is a missing box, not a
+   crash.
+3. Anything that can be tested without a game is tested without a game.

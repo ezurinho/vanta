@@ -1,0 +1,43 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vanta"
+version = "0.3.1"
+description = "VANTA: screen-only Brawl Stars bot, one brain for every mode"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "ezur" }]
+keywords = ["brawl-stars", "bot", "computer-vision", "onnx"]
+dependencies = []
+
+[project.optional-dependencies]
+# Only needed to play for real. The engine needs nothing; the full test
+# suite uses `test` for the real-frame and HUD checks.
+live = ["numpy>=1.26", "onnxruntime>=1.17", "mss>=9.0"]
+# The real-frame tests decode captures and read pixels: numpy + Pillow.
+test = ["numpy>=1.26", "pillow>=10.0"]
+train = ["ultralytics>=8.2"]
+# The gate: lint, the suite and the coverage floor, pinned so a new ruff or
+# coverage cannot move the bar on its own.
+dev = ["coverage>=7.6,<8", "ruff==0.17.6"]
+
+[project.scripts]
+vanta = "vanta.__main__:main"
+vanta-gui = "vanta.gui:main"
+
+[tool.setuptools.packages.find]
+include = ["vanta*"]
+
+[tool.ruff]
+# Used by the import formatter (I001), not by E501, which is not selected.
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+# The gate this repo is held to: pycodestyle errors and warnings, pyflakes,
+# import order and bugbear. Line length is not part of it: the code is written
+# in prose-width comments and the formatter is not imposed on it.
+select = ["E4", "E7", "E9", "F", "I", "B"]
