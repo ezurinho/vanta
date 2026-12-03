@@ -1435,10 +1435,11 @@ class SettingsPage(tk.Frame):
         else:
             self._right_panels[3].pack_forget()
 
-    def _fit_left(self, event):
+    def _fit_left(self, event=None):
+        height = event.height if event is not None else self.left.winfo_height()
         need = sum(panel.winfo_reqheight()
                    for panel in self._left_panels) + 16
-        want = event.height >= need
+        want = height >= need
         if want == self._shortcuts_shown:
             return
         self._shortcuts_shown = want
@@ -1522,6 +1523,10 @@ class SettingsPage(tk.Frame):
                 text = text % args
             self.engine_rows[key + "_state"].configure(
                 text=text, fg=T.OK if ok else T.DIM)
+        # The playstyle panel grows with its name and description: the first
+        # pass over the column came before that text existed, so which panel
+        # has to give way is decided again once the content is in.
+        self.after_idle(self._fit_left)
 
     def refresh_persistence(self):
         message = save_error_text(self.app)
