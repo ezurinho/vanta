@@ -1132,6 +1132,8 @@ class ShellTest(unittest.TestCase):
             palette.open()
             app.update()
             first = palette.rows[0]
+            self.assertEqual(first[0].winfo_reqheight(), 36,
+                             "the row lost the height the palette is laid out for")
             palette.entry.insert(0, "settings")
             palette._refresh()
             app.update()

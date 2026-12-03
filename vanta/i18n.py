@@ -237,6 +237,38 @@ STRINGS = {
               "\u00b7  % enemy  \u00b7  dashed/dimmed = held",
         "pt": "anel vida  \u00b7  pips muni\u00e7\u00e3o  \u00b7  arco super  "
               "\u00b7  % inimigo  \u00b7  tracejado/esmaecido = retido"},
+    "palette.hint": {
+        "es": "Escribe para filtrar  \u00b7  \u2191\u2193 para mover  "
+              "\u00b7  Enter para ejecutar  \u00b7  Esc para cerrar",
+        "en": "Type to filter  \u00b7  \u2191\u2193 to move  \u00b7  "
+              "Enter to run  \u00b7  Esc to close",
+        "pt": "Digite para filtrar  \u00b7  \u2191\u2193 para mover  "
+              "\u00b7  Enter para executar  \u00b7  Esc para fechar"},
+    "palette.empty": {"es": "Ning\u00fan comando coincide",
+                      "en": "No command matches that",
+                      "pt": "Nenhum comando corresponde"},
+    "palette.open": {"es": "Abrir", "en": "Open", "pt": "Abrir"},
+    "palette.start": {"es": "Iniciar sesi\u00f3n", "en": "Start session",
+                      "pt": "Iniciar sess\u00e3o"},
+    "palette.stop": {"es": "Detener sesi\u00f3n", "en": "Stop session",
+                     "pt": "Parar sess\u00e3o"},
+    "palette.autopick_on": {"es": "Autoelecci\u00f3n on", "en": "Auto pick on",
+                            "pt": "Escolha autom\u00e1tica on"},
+    "palette.autopick_off": {"es": "Autoelecci\u00f3n off",
+                             "en": "Auto pick off",
+                             "pt": "Escolha autom\u00e1tica off"},
+    "palette.logs_folder": {"es": "Abrir la carpeta de logs",
+                            "en": "Open the logs folder",
+                            "pt": "Abrir a pasta de logs"},
+    "palette.data_folder": {"es": "Abrir la carpeta de datos",
+                            "en": "Open the data folder",
+                            "pt": "Abrir a pasta de dados"},
+    "palette.reload": {"es": "Recargar playstyles", "en": "Reload playstyles",
+                       "pt": "Recarregar playstyles"},
+    "palette.repo": {"es": "Abrir la p\u00e1gina de GitHub",
+                     "en": "Open the GitHub page",
+                     "pt": "Abrir a p\u00e1gina do GitHub"},
+    "palette.play": {"es": "Jugar", "en": "Play", "pt": "Jogar"},
     "profile.badge": {"es": "APRENDIZAJE AUTO", "en": "AUTO-LEARNING",
                        "pt": "APRENDIZAGEM AUTO"},
     "profile.open": {

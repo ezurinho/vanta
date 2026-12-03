@@ -180,8 +180,9 @@ class Pitch(tk.Canvas):
         self.snap = None
         self.trail = []
         self.goal_alpha = 0.0
-        self.idle_title = "No session yet"
-        self.idle_hint = "Press start and the sandbox plays here"
+        # Filled by the live card from the i18n; empty draws nothing.
+        self.idle_title = ""
+        self.idle_hint = ""
         self.bind("<Configure>", self._on_resize)
 
     def _on_resize(self, event):
@@ -1486,7 +1487,7 @@ class CommandPalette(tk.Frame):
         self.list = tk.Frame(self, bg=T.SURFACE)
         self.list.pack(fill="both", expand=True, pady=6)
         self.list.grid_columnconfigure(0, weight=1)
-        self.empty = tk.Label(self.list, text="No command matches that",
+        self.empty = tk.Label(self.list, text=app.t("palette.empty"),
                               bg=T.SURFACE, fg=T.DIM, font=(UI, T.BODY),
                               anchor="w")
         # Eight rows, built once: a refresh rewrites them in place. Rebuilding
@@ -1495,8 +1496,7 @@ class CommandPalette(tk.Frame):
         self.rows = [self._make_row(index) for index in range(8)]
         self._bind_keys(self)
         self._bind_keys(self.list)
-        self.hint = tk.Label(self, text="Type to filter  \u00b7  \u2191\u2193 to move  \u00b7  "
-                                        "Enter to run  \u00b7  Esc to close",
+        self.hint = tk.Label(self, text=app.t("palette.hint"),
                              bg=T.SURFACE, fg=T.DIM, font=(UI, T.EYEBROW),
                              anchor="w")
         self.hint.pack(fill="x", padx=16, pady=(0, 10))
@@ -1504,27 +1504,40 @@ class CommandPalette(tk.Frame):
     def build_commands(self):
         app = self.app
         self._query = None
+
+        def open_page(key):
+            return "%s %s" % (app.t("palette.open"),
+                              app.t("page.%s.title" % key))
+
         commands = [
-            ("Start session", "SESSION", app.start),
-            ("Stop session", "SESSION", app.stop),
-            ("Open Dashboard", "PAGE", lambda: app.show_page("dashboard")),
-            ("Open Queue", "PAGE", lambda: app.show_page("queue")),
-            ("Open Brawlers", "PAGE", lambda: app.show_page("brawlers")),
-            ("Auto pick on", "BRAWLER", lambda: app.set_autopick(True)),
-            ("Auto pick off", "BRAWLER", lambda: app.set_autopick(False)),
-            ("Open Playstyles", "PAGE", lambda: app.show_page("playstyles")),
-            ("Open History", "PAGE", lambda: app.show_page("history")),
-            ("Open Profile", "PAGE", lambda: app.show_page("profile")),
-            ("Open Logs", "PAGE", lambda: app.show_page("logs")),
-            ("Open Settings", "PAGE", lambda: app.show_page("settings")),
-            ("Open the logs folder", "ACTION", app.open_logs),
-            ("Open the data folder", "ACTION", app.open_data),
-            ("Reload playstyles", "ACTION", app.reload_playstyles),
-            ("Open the GitHub page", "ACTION", app.open_repo),
+            (app.t("palette.start"), "SESSION", app.start),
+            (app.t("palette.stop"), "SESSION", app.stop),
+            (open_page("dashboard"), "PAGE",
+             lambda: app.show_page("dashboard")),
+            (open_page("queue"), "PAGE", lambda: app.show_page("queue")),
+            (open_page("brawlers"), "PAGE",
+             lambda: app.show_page("brawlers")),
+            (app.t("palette.autopick_on"), "BRAWLER",
+             lambda: app.set_autopick(True)),
+            (app.t("palette.autopick_off"), "BRAWLER",
+             lambda: app.set_autopick(False)),
+            (open_page("playstyles"), "PAGE",
+             lambda: app.show_page("playstyles")),
+            (open_page("history"), "PAGE",
+             lambda: app.show_page("history")),
+            (open_page("profile"), "PAGE",
+             lambda: app.show_page("profile")),
+            (open_page("logs"), "PAGE", lambda: app.show_page("logs")),
+            (open_page("settings"), "PAGE",
+             lambda: app.show_page("settings")),
+            (app.t("palette.logs_folder"), "ACTION", app.open_logs),
+            (app.t("palette.data_folder"), "ACTION", app.open_data),
+            (app.t("palette.reload"), "ACTION", app.reload_playstyles),
+            (app.t("palette.repo"), "ACTION", app.open_repo),
         ]
         for mode in MODES.values():
-            commands.append(("Play %s" % mode.name, "MODE",
-                             lambda m=mode.id: app.set_mode(m)))
+            commands.append(("%s %s" % (app.t("palette.play"), mode.name),
+                             "MODE", lambda m=mode.id: app.set_mode(m)))
         self.commands = commands
         return commands
 
@@ -1572,7 +1585,9 @@ class CommandPalette(tk.Frame):
         """One row, built once: a refresh only rewrites its labels."""
         row = tk.Frame(self.list, bg=T.SURFACE, height=36, cursor="hand2")
         row.grid(row=index, column=0, sticky="ew", padx=8, pady=1)
-        row.grid_propagate(False)
+        # The children pack inside the row, so pack_propagate is the switch
+        # that keeps the 36 px height; grid_propagate silently did nothing.
+        row.pack_propagate(False)
         bar = tk.Frame(row, bg=T.ACCENT, width=2)
         text = tk.Label(row, text="", bg=T.SURFACE, fg=T.TEXT,
                         font=(UI, T.BODY), anchor="w")
