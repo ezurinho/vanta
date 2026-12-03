@@ -9,13 +9,14 @@ from __future__ import annotations
 import json
 import os
 import tempfile
+import threading
 import time
 import tkinter as tk
 import unittest
 from types import SimpleNamespace
 from unittest import mock
 
-from vanta import dpi, gui, history, i18n, modes, resources, theme, ui, ui_tokens
+from vanta import dpi, gui, history, i18n, live, modes, resources, theme, ui, ui_tokens
 from vanta import runner as runner_module
 from vanta.brawlers import ROSTER
 
@@ -809,6 +810,36 @@ class ShellTest(unittest.TestCase):
                 self.assertTrue(any(word in line for line in lines), lines)
             finally:
                 app.destroy()
+
+    def test_settings_paints_before_the_manager_query_lands(self):
+        """The engine rows ask a subprocess: the first click on Settings
+        must paint the page and fill the rows when the worker lands."""
+        gate = threading.Event()
+        real = live.find_tools
+
+        def slow(*args, **kwargs):
+            gate.wait(3.0)
+            return real(*args, **kwargs)
+
+        app = ui.App("bounty", persist=False, hidden=True, language="en")
+        try:
+            with mock.patch.object(live, "find_tools", slow):
+                begin = time.perf_counter()
+                app.show_page("settings")
+                app.update()
+                self.assertLess(time.perf_counter() - begin, 0.25)
+                gate.set()
+                page = app.pages["settings"]
+                for _ in range(80):
+                    app.update()
+                    time.sleep(0.02)
+                    if page._engine_states is not None:
+                        break
+                self.assertIsNotNone(page._engine_states)
+                self.assertTrue(page.engine_rows["simulator_state"].cget("text"))
+        finally:
+            gate.set()
+            app.destroy()
 
     def test_a_hidden_dashboard_does_not_repaint_the_pitch(self):
         """Iconic/withdrawn means there is no pixel to update: no draw job."""

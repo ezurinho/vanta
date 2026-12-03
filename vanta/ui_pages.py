@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import os
+import queue
+import threading
 import tkinter as tk
 
 from . import APP_NAME, __version__, resources
@@ -1197,6 +1199,14 @@ class SettingsPage(tk.Frame):
     def __init__(self, master, app):
         super().__init__(master, bg=T.STAGE)
         self.app = app
+        # The engine rows ask the MuMu manager, which is a subprocess. The
+        # page paints with the last answer it got and fills the rows when
+        # the worker lands: the first click on Settings waits for neither.
+        self._engine_states = None
+        self._engine_thread = None
+        self._engine_results = queue.Queue()
+        self._engine_poll_job = None
+        self.bind("<Destroy>", self._stop_engine, add="+")
         pad = GUTTER
         gx = GUTTER_X
         self.grid_columnconfigure(0, weight=1, uniform="set")
@@ -1531,18 +1541,61 @@ class SettingsPage(tk.Frame):
         self._fit_logs(room)
         self.refresh_persistence()
         self._build_language_buttons()
-        states = engine_status()
+        if self._engine_states is not None:
+            self._paint_engine(self._engine_states)
+        self._read_engine()
+        # The card was fitted before it had a name or a description. The
+        # wrapped lines it grew here made its box a line short, so its
+        # rounded foot was cut at the default size. Fit it again now that
+        # the words it has to hold are in it.
+        self.play_panel.fit()
+
+    def _paint_engine(self, states):
         for key, (ok, state_key, args) in states.items():
             text = self.app.t(state_key)
             if args:
                 text = text % args
             self.engine_rows[key + "_state"].configure(
                 text=text, fg=T.OK if ok else T.DIM)
-        # The card was fitted before it had a name or a description. The
-        # wrapped lines it grew here made its box a line short, so its
-        # rounded foot was cut at the default size. Fit it again now that
-        # the words it has to hold are in it.
-        self.play_panel.fit()
+
+    def _read_engine(self):
+        """Ask the worker for the engine rows; the page keeps painting."""
+        thread = self._engine_thread
+        if thread is None or not thread.is_alive():
+            self._engine_thread = threading.Thread(
+                target=self._probe_engine, name="vanta-engine", daemon=True)
+            self._engine_thread.start()
+        if self._engine_poll_job is None:
+            self._engine_poll_job = self.after(40, self._poll_engine)
+
+    def _probe_engine(self):
+        try:
+            self._engine_results.put(engine_status())
+        except Exception:                      # a probe must never raise
+            self._engine_results.put(None)
+
+    def _poll_engine(self):
+        self._engine_poll_job = None
+        if not self.winfo_exists():
+            return
+        try:
+            states = self._engine_results.get_nowait()
+        except queue.Empty:
+            self._engine_poll_job = self.after(40, self._poll_engine)
+            return
+        if states:
+            self._engine_states = states
+            self._paint_engine(states)
+
+    def _stop_engine(self, event=None):
+        if event is not None and event.widget is not self:
+            return
+        job, self._engine_poll_job = self._engine_poll_job, None
+        if job is not None:
+            try:
+                self.after_cancel(job)
+            except tk.TclError:
+                pass
 
     def refresh_persistence(self):
         message = save_error_text(self.app)

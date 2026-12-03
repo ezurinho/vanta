@@ -287,6 +287,24 @@ class App(tk.Tk):
         # No session: 20 Hz is plenty for the idle shell. Starting a match
         # accelerates the next tick to the 60 Hz frame loop on its own.
         self._tick_job = self.after(50, self._tick)
+        # The first click on History pays for the first log scan and the
+        # first click on Settings for the MuMu manager query. Both run here,
+        # in a worker, while the window is still drawing its first frame.
+        self._warm = threading.Thread(target=self._warm_caches,
+                                      name="vanta-warm", daemon=True)
+        self._warm.start()
+
+    def _warm_caches(self):
+        """Read what the first clicks would read, off the paint path."""
+        try:
+            scan_history()
+        except Exception:                       # a warm-up never raises
+            pass
+        try:
+            from .live import find_tools
+            find_tools(fresh=True)
+        except Exception:
+            pass
 
     # ---------- shell ----------
     def _build_shell(self):
