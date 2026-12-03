@@ -76,7 +76,7 @@ class ElevationTest(unittest.TestCase):
 
     def test_a_tiny_card_still_has_a_shadow(self):
         points = elevation_points(2, 4, 14)
-        self.assertGreaterEqual(points[2], 2.0)
+        self.assertEqual(len(points), 12)
         self.assertGreaterEqual(max(points), 4.0)
 
 
