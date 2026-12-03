@@ -21,6 +21,56 @@ GLINT_PERIOD = 16.0         # phase units between passes: about 18 s live
 GLINT_SWEEP = 1.2           # phase units a pass takes: about 1.3 s
 
 
+class PageBackdrop(tk.Canvas):
+    """The quiet stage behind a data page: a vertical wash, a faint grid and
+    the same vignette the Home uses.
+
+    The Home's two lights put the eye on the stage and the button; on a page
+    of readings they would compete with the numbers, so this one keeps the
+    room and leaves the light out.
+    """
+
+    def __init__(self, master):
+        super().__init__(master, bg=T.BG, highlightthickness=0, bd=0)
+        self._resize_job = None
+        self.bind("<Configure>", self._resize)
+
+    def _resize(self, event):
+        if event.width < 120 or event.height < 120:
+            return
+        if self._resize_job is not None:
+            try:
+                self.after_cancel(self._resize_job)
+            except tk.TclError:
+                pass
+        self._resize_job = self.after(90, self._build)
+
+    def _build(self):
+        self._resize_job = None
+        if not self.winfo_exists():
+            return
+        self.delete("all")
+        w, h = max(2, self.winfo_width()), max(2, self.winfo_height())
+        # A shade less wash than the Home: a page reads on its cards, and
+        # the room is only there so the cards have somewhere to sit.
+        for y in range(0, h, 4):
+            t = y / float(max(1, h))
+            wash = T.mix(T.BG, "#0C121C", 0.34 * (1.0 - abs(t - 0.42)))
+            self.create_rectangle(0, y, w, y + 4, fill=wash, outline="")
+        grid = T.mix(T.BG, T.LINE, 0.20)
+        for x in range(0, w, 64):
+            self.create_line(x, 0, x, h, fill=grid)
+        for y in range(0, h, 64):
+            self.create_line(0, y, w, y, fill=grid)
+        edge = max(T.VIGNETTE_MIN, int(min(w, h) * T.VIGNETTE_EDGE))
+        for i in range(3):
+            band = T.mix(T.BG, "#000000", T.VIGNETTE * (1.0 - i / 2.0) * 0.6)
+            inset = i * edge
+            self.create_rectangle(0, inset, w, inset + 2, fill=band, outline="")
+            self.create_rectangle(0, h - inset - 2, w, h - inset,
+                                  fill=band, outline="")
+
+
 class HomeBackdrop(tk.Canvas):
     """The stage behind Home: a deep gradient, a faint grid and two soft lights.
 

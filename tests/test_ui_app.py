@@ -2511,6 +2511,20 @@ class ScaledLayoutTest(unittest.TestCase):
         self.assertLessEqual(value.winfo_reqwidth(), value.winfo_width() + 2,
                              "the duration is cut: %r" % value.cget("text"))
 
+    def test_every_data_page_sits_on_the_same_quiet_stage(self):
+        app = self._window(1320, 860, 1.333)
+        for key in ("dashboard", "queue", "brawlers", "playstyles",
+                    "history", "profile", "logs", "settings"):
+            page = app.pages[key]
+            backdrops = [child for child in page.winfo_children()
+                         if isinstance(child, ui.PageBackdrop)]
+            self.assertEqual(len(backdrops), 1, key)
+            self.assertLessEqual(backdrops[0].winfo_y(), 0,
+                                 "a backdrop is above its page's cards: " + key)
+        home = [child for child in app.pages["home"].winfo_children()
+                if isinstance(child, ui.PageBackdrop)]
+        self.assertEqual(home, [], "the home has its own stage")
+
     def test_the_settings_copy_fits_its_column_at_the_minimum(self):
         app = self._window(1120, 700, 1.333)
         page = app.pages["settings"]
