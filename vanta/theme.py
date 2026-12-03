@@ -539,11 +539,29 @@ def icon(cv, name, x, y, size=18, color=MUTED, width=1.6):
 
 
 # ---------------------------------------------------------------- widgets
+def floor(master) -> str:
+    """The colour a widget stands on, as #rrggbb.
+
+    A card or a chip that paints its own box in the page's colour instead
+    of its parent's leaves a rectangle of the wrong floor around every
+    rounded corner. Tk answers a *named* system colour for a widget whose
+    root never set one ("SystemButtonFace"), and a named colour cannot be
+    mixed, so it is resolved to the hex Tk reports for it.
+    """
+    try:
+        raw = str(master.cget("bg"))
+        r, g, b = master.winfo_rgb(raw)
+    except (tk.TclError, ValueError):
+        return BG
+    return "#%02x%02x%02x" % (r >> 8, g >> 8, b >> 8)
+
+
 class Panel(tk.Frame):
     """A rounded card. Put children in `.body`, not in the panel itself."""
 
     def __init__(self, master, *, fill=SURFACE, border=EDGE, radius=RADIUS_CARD,
-                 pad=PAD_CARD, bg=BG, height=None):
+                 pad=PAD_CARD, bg=None, height=None):
+        bg = floor(master) if bg is None else bg
         super().__init__(master, bg=bg)
         self.fill = fill
         self.border = border
@@ -619,7 +637,8 @@ class Button(tk.Canvas):
     """Rounded button that glides on hover and dips on press."""
 
     def __init__(self, master, text, command=None, *, variant="primary", width=132,
-                 height=38, icon_name=None, font_size=LABEL, bg=BG):
+                 height=38, icon_name=None, font_size=LABEL, bg=None):
+        bg = floor(master) if bg is None else bg
         super().__init__(master, width=width, height=height, bg=bg,
                          highlightthickness=0, bd=0, cursor="hand2")
         self.text = text
@@ -761,7 +780,8 @@ class Button(tk.Canvas):
 
 class IconButton(tk.Canvas):
     def __init__(self, master, icon_name, command=None, *, size=34, tone=MUTED,
-                 bg=BG):
+                 bg=None):
+        bg = floor(master) if bg is None else bg
         super().__init__(master, width=size, height=size, bg=bg,
                          highlightthickness=0, bd=0, cursor="hand2")
         self.icon_name = icon_name
@@ -919,7 +939,8 @@ class Pill(tk.Canvas):
     """A small status chip. `set` recolours it in place."""
 
     def __init__(self, master, text="", *, tone=MUTED, fill=SURFACE2,
-                 border=LINE, dot=True, bg=BG, size=SMALL):
+                 border=LINE, dot=True, bg=None, size=SMALL):
+        bg = floor(master) if bg is None else bg
         super().__init__(master, height=24, bg=bg, highlightthickness=0, bd=0)
         self.text = text
         self.tone = tone

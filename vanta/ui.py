@@ -164,6 +164,12 @@ def dark_title_bar(win):
 class App(tk.Tk):
     def __init__(self, mode_id: str | None = None, *, persist: bool = True,
                  hidden: bool = False, language: str | None = None):
+        # Before Tk exists: when Windows thinks the process cannot see its
+        # real DPI, it draws the window at 96 dpi and stretches the bitmap,
+        # and every hairline, card edge and letter comes out soft. Tk reads
+        # the display's DPI when its interpreter starts, so the call has to
+        # land before the root is made, not after.
+        dpi_aware()
         super().__init__()
         # The theme fonts belong to whichever Tk root Tkinter saw first. When
         # a host creates its own root before the app (a test harness, the
@@ -177,7 +183,6 @@ class App(tk.Tk):
             # Withdraw before the first update: building the shell calls
             # update_idletasks, which would map a visible window for a moment.
             self.withdraw()
-        dpi_aware()
         self.title(banner())
         self.geometry("1320x860")
         self.minsize(1120, 700)

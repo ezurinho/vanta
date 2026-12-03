@@ -62,15 +62,25 @@ class PageBackdrop(tk.Canvas):
 
 
 class HomeBackdrop(tk.Canvas):
-    """The stage behind Home: a deep gradient, a faint grid and two soft lights.
+    """The stage behind Home: a deep wash, two soft lights and the room's grid.
 
     The whole scene is static on purpose. Moving two 500 px ovals invalidated
     a huge part of the canvas every frame; the hero and the button carry the
     motion instead, and the page stays smooth on a laptop.
+
+    Each light is mixed into the room's own colour at its centre, not into
+    BG: a BG-based ring painted the glow as a darker disc, and its rim read
+    as a hard ellipse across the page. The grid is drawn over the lights, so
+    the floor's texture does not vanish where they are, and the frame is left
+    to the page's hairline: four hard bands read as a black border with three
+    stripes, not as a room settling into its edges.
     """
 
+    GLOW_RINGS = 56      # the steps a light is walked in
+    GLOW_RIM = 0.16      # the innermost ring's radius, share of the light's
+
     def __init__(self, master):
-        super().__init__(master, bg=T.BG, highlightthickness=0, bd=0)
+        super().__init__(master, bg=T.STAGE, highlightthickness=0, bd=0)
         self._resize_job = None
         self.bind("<Configure>", self._resize)
 
@@ -90,41 +100,36 @@ class HomeBackdrop(tk.Canvas):
             return
         self.delete("all")
         w, h = max(2, self.winfo_width()), max(2, self.winfo_height())
-        # Vertical wash: near-black at the edges, a little blue in the middle.
-        for y in range(0, h, 4):
-            t = y / float(max(1, h))
-            wash = T.mix(T.BG, "#0D1420", 0.55 * (1.0 - abs(t - 0.42)))
-            self.create_rectangle(0, y, w, y + 4, fill=wash, outline="")
+        # Two-pixel rows: four-pixel steps read as bands on a dark ramp.
+        for y in range(0, h, 2):
+            self.create_rectangle(0, y, w, y + 2, fill=self._wash(y, h),
+                                  outline="")
+        spread = (HOME_STAGE_W + HOME_GAP) / 2.0
+        lights = ((w / 2.0 - spread, h * 0.30, min(w, h) * 0.52, T.ACCENT),
+                  (w / 2.0 + spread, h * 0.76, min(w, h) * 0.44, T.INFO))
+        for cx, cy, radius, color in lights:
+            # The light is added to the room, not painted over it: the outer
+            # ring is the room's own colour, so the light has no rim, and the
+            # strength grows toward the centre as a square, so the falloff
+            # reads as light rather than as a set of discs.
+            base = self._wash(cy, h)
+            for i in range(self.GLOW_RINGS):
+                t = (i + 1) / float(self.GLOW_RINGS)
+                r = radius * (1.0 - (1.0 - self.GLOW_RIM) * t)
+                self.create_oval(cx - r, cy - r, cx + r, cy + r, outline="",
+                                 fill=T.mix(base, color, 0.13 * t * t))
+        # The room's grid over the light: the floor's texture cannot vanish
+        # where the light is, or the lit half of the page has no floor.
         grid = T.mix(T.BG, T.LINE, 0.32)
         for x in range(0, w, 64):
             self.create_line(x, 0, x, h, fill=grid)
         for y in range(0, h, 64):
             self.create_line(0, y, w, y, fill=grid)
-        # The frame's own edge is the darkest line on the page: four
-        # gradient bands drop the corners a step below the page, so the
-        # stage sits in the middle of a lit room instead of a flat sheet.
-        edge = max(T.VIGNETTE_MIN, int(min(w, h) * T.VIGNETTE_EDGE))
-        for i in range(4):
-            band = T.mix(T.BG, "#000000", T.VIGNETTE * (1.0 - i / 3.0))
-            inset = i * edge
-            self.create_rectangle(0, inset, w, inset + 2, fill=band, outline="")
-            self.create_rectangle(0, h - inset - 2, w, h - inset,
-                                  fill=band, outline="")
-            self.create_rectangle(inset, 0, inset + 2, h, fill=band, outline="")
-            self.create_rectangle(w - inset - 2, 0, w - inset, h,
-                                  fill=band, outline="")
-        spread = (HOME_STAGE_W + HOME_GAP) / 2.0
-        self._add_glow(w / 2.0 - spread, h * 0.30, min(w, h) * 0.52, T.ACCENT)
-        self._add_glow(w / 2.0 + spread, h * 0.76, min(w, h) * 0.44, T.INFO)
 
-    def _add_glow(self, cx, cy, radius, color):
-        rings = 24
-        for i in range(rings):
-            t = (i + 1) / float(rings)
-            r = radius * (1.0 - 0.76 * t)
-            wash = T.mix(T.BG, color, 0.025 + 0.095 * t)
-            self.create_oval(cx - r, cy - r, cx + r, cy + r,
-                             fill=wash, outline="")
+    def _wash(self, y, h):
+        """The room's colour at a row: near-black at the edges, blue inside."""
+        t = y / float(max(1, h))
+        return T.mix(T.BG, "#0D1420", 0.55 * (1.0 - abs(t - 0.42)))
 
 
 def inward(a, b):
