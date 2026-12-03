@@ -8,6 +8,7 @@ from __future__ import annotations
 
 GOLD = "#F2764A"
 INK = "#0B0C0E"
+BORDER = "#23272E"
 
 # Normalised to a 256 x 256 box.
 BODY = [
@@ -22,27 +23,35 @@ EYES = [
 ]
 
 
+def rgb(color: str) -> tuple[int, int, int]:
+    """A `#rrggbb` colour as the three bytes Pillow paints with."""
+    return (int(color[1:3], 16), int(color[3:5], 16), int(color[5:7], 16))
+
+
 def render(size: int = 256):
     """RGBA image: rounded dark tile, soft gold glow, hooded body, eye slits."""
     from PIL import Image, ImageDraw, ImageFilter
 
+    # One gold, not two: the tile, the glow and the hood all paint from the
+    # constants above, so changing the mark's colour changes the .ico too.
     s = size / 256.0
+    ink, gold = rgb(INK), rgb(GOLD)
     img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
     d.rounded_rectangle([0, 0, size - 1, size - 1], radius=int(56 * s),
-                        fill=(11, 12, 14, 255), outline=(35, 39, 46, 255),
+                        fill=ink + (255,), outline=rgb(BORDER) + (255,),
                         width=max(1, int(3 * s)))
 
     body = [(x * s, y * s) for x, y in BODY]
     glow = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    ImageDraw.Draw(glow).polygon(body, fill=(242, 118, 74, 95))
+    ImageDraw.Draw(glow).polygon(body, fill=gold + (95,))
     glow = glow.filter(ImageFilter.GaussianBlur(max(1, size // 24)))
     img = Image.alpha_composite(img, glow)
 
     d = ImageDraw.Draw(img)
-    d.polygon(body, fill=(242, 118, 74, 255))
+    d.polygon(body, fill=gold + (255,))
     for eye in EYES:
-        d.polygon([(x * s, y * s) for x, y in eye], fill=(11, 12, 14, 255))
+        d.polygon([(x * s, y * s) for x, y in eye], fill=ink + (255,))
     return img
 
 

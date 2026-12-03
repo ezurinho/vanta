@@ -17,7 +17,7 @@ from vanta.theme import (
     rounded_points,
     stroke_for,
 )
-from vanta.ui_widgets import wordmark_size, wordmark_span
+from vanta.ui_hero import wordmark_size, wordmark_span
 
 
 def linear(pixels_per_point):

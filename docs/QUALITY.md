@@ -12,14 +12,16 @@ UX **9.7**, docs **9.4**, CI **9.3** (the whole suite is the gate),
 startup **9.5**,
 openness/privacy **10**, live perception **4.5**. The live route is the low
 score, and it is why this is not a 9+. As a live bot rather than an
-engineering product, the honest number is **6.3 / 10**. The structure is 8.0
-and not more: the `App` still owns about 700 lines of window, tick and status, and
-the UI is five modules, the biggest 2,487 lines. The bullets below are
+engineering product, the honest number is **6.3 / 10**. The structure is 8.1
+and not more: the `App` still owns about 700 lines of window, tick and status,
+and the UI is seven modules, the biggest 1,665 lines. This pass took that
+biggest down from 2,487: the shell (`ui_shell.py`, 569 lines) and the home's
+lit stage (`ui_hero.py`, 262) left `ui_widgets.py`. The bullets below are
 measurements; the score itself is a judgment built on them.
 
 ## What was measured
 
-- about 700 tests in about 155 s, all green: about 580 headless in about 19 s, and ~115
+- 711 tests in about 145 s, all green: about 590 headless and ~115
   Tk-window checks that build real windows and lay them out at 1120x700
   (Profile, Settings, Dashboard and QueueCard). A short page now drops its
   prose, its meters and its panels in a named order with a measured margin
@@ -35,6 +37,10 @@ measurements; the score itself is a judgment built on them.
   settings' left column and the live legend do not fit the minimum yet.
 - 84% line coverage of about 10,807 statements; ruff clean; the coverage floor
   in CI is 80%.
+- The dataset's only writer, the auto choice and the app's face have tests
+  now: `recorder.py` 67% (the PNG round-trips, a repeated frame is saved
+  once and a used folder is refused), `recommend.py` 93% and `mark.py` 100%
+  (they were 61/52/53); `ui_shell.py` and `ui_hero.py` land at 92% each.
 - Startup: `python -m vanta --selftest` 164 ms; a cold UI import measured
   about 200 ms and the Tk app builds in about 151 ms once the module is
   loaded; numpy and Pillow are not on the UI import path.
@@ -66,6 +72,7 @@ measurements; the score itself is a judgment built on them.
 | One header per page: the page's `PageHeader` is its one sentence (from `i18n.py`) and the top bar keeps the icon, the title and a static rule; the `SheenBar`, the `Button`'s ambient halo and the backdrop's dust are gone, and the mode switch steps with `chevron_left`/`chevron` | A Spanish screen is no longer half English (the bar was translated, the page under it was not), a page no longer repeats its own name, the title's rule stops looking like a loading bar, and the shell keeps its motion for what changes |
 | The pick inset sizes from its two fonts (a fixed 54 px box cut the file's line at 150%), the settings' sandbox sentence wraps to its panel, the data path fills its column and re-cuts itself on its own width (using the label's box, not the body's border-inclusive width), and `_fit_playstyle` asks for the file's whole line, not three quarters of it | Every mapped label keeps its own text at 1120x700 at 100% and 150%, now including the ones the type's own height provision had to guess before; the `fit()` cut walks back to a word when the words keep 60% of the room |
 | The playstyles, history, logs, profile and settings pages read their copy from `i18n.py` too (Reload, Open folder, ACTIVE, use, the history's four totals and its row meta, the profile's five cards, its form and legend, the edge and its four rows, the coach note and foot, the corroborated sandbox notes, the settings' six panels, its shortcuts, its engine rows and its about line) | Every page a user opens is now the app's language, not only the dashboard: the app has no English body left under a Spanish header |
+| `ui_shell.py` (the rail, the header, the page host, the palette and the rule) and `ui_hero.py` (the backdrop, the mark and the wordmark) leave `ui_widgets.py`; the recorder, the recommendation and the mark get tests | The biggest UI module is 1,665 lines instead of 2,487, and the three modules no test covered (the dataset's only writer, the frame that saves it, the auto choice and the app's face) now have one: a PNG that did not round-trip or the mark's gold drifting from its constant fails the suite |
 | The dashboard's words, the palette's categories and the top status read from `i18n.py` (the four card eyebrows, the state and badge words, the meter names, the footer, `+N modos`, `espacio · empezar / parar`), and the first paint does too (the top bar and the rail's status, the card badges and `Ready`, the `simulator` hint, the four stat cards, the weight strip's four labels, the `SPACE` key and the field's `GOL` flash); the shell tests that assert the copy open the app in English | A Spanish screen is Spanish past its header on the screen a user looks at most, at launch and after a session: the card under `SESIÓN` no longer says `IDLE`/`Ready`/`match clock`, and the window opens on `Inactivo`, not `Idle` |
 
 ## The comparison

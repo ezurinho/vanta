@@ -20,6 +20,8 @@ from .resources import (
     playstyles_dirs,
 )
 from .sandbox import read_meta
+from .ui_hero import HeroStage, HomeBackdrop
+from .ui_shell import EmptyState, PageHeader
 from .ui_tokens import (
     GUTTER,
     GUTTER_X,
@@ -38,14 +40,10 @@ from .ui_tokens import (
 from .ui_widgets import (
     BrawlerCard,
     CoachRow,
-    EmptyState,
     FormStrip,
-    HeroStage,
     HistoryRow,
-    HomeBackdrop,
     LiveCard,
     ModeRow,
-    PageHeader,
     PlaystyleRow,
     QueueCard,
     SessionCard,

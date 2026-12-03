@@ -140,14 +140,18 @@ screen ──► capture ──► detector ──► build_world ──► Play
 - `ui_tokens.py` — the numbers the widgets share: the sizes (the rail gutter,
   the bars, the hero stage), the tones, the timing constants and the
   formatters, so a height cannot drift between two widgets.
-- `ui_widgets.py` — the shared visual pieces: the cards, the pitch canvas, the
-  command palette, the hero and `build_shell`, which builds the rail, the
-  header and the page host once and hands the app its handle on each piece.
-  The live pulse only re-tints the chip's own dot (`Pill.set_dot_tone`), in
-  the chip's own colour, so a paused session never breathes green. The
-  situation chip is tinted by stage (`STAGE_TONE`), so on the dashboard green
-  means a live match and nothing else: a lobby or a decided match cannot
-  borrow the colour.
+- `ui_widgets.py` — the cards, the rows and the pitch: every reading the
+  app draws. The live pulse only re-tints the chip's own dot
+  (`Pill.set_dot_tone`), in the chip's own colour, so a paused session never
+  breathes green. The situation chip is tinted by stage (`STAGE_TONE`), so on
+  the dashboard green means a live match and nothing else: a lobby or a
+  decided match cannot borrow the colour.
+- `ui_shell.py` — the frame around every page: `build_shell` builds the rail,
+  the header and the page host once and hands the app its handle on each piece
+  (`Shell`); the page header, the empty state, the link row, the command pill,
+  the command palette and the rule under the title live here.
+- `ui_hero.py` — the home's lit stage: the backdrop, the mark and the
+  wordmark, which `HeroStage` sizes to fit the stage at every display scale.
 - `ui_pages.py` — the nine pages (home, dashboard, queue, playstyles, history,
   logs, brawlers, profile, settings); each one only reads the app's state and
   never starts a session of its own.

@@ -39,6 +39,7 @@ from .resources import (
     settings_path,
 )
 from .runner import Runner
+from .ui_hero import HeroStage, HomeBackdrop
 from .ui_pages import (
     BrawlersPage,
     DashboardPage,
@@ -52,6 +53,15 @@ from .ui_pages import (
     save_error_text,
 )
 from .ui_session import SessionController
+from .ui_shell import (
+    CommandPalette,
+    CommandPill,
+    EmptyState,
+    LinkRow,
+    PageHeader,
+    TitleRule,
+    build_shell,
+)
 from .ui_tokens import (
     ARENA,
     AUTO_NEXT_MS,
@@ -114,28 +124,19 @@ from .ui_widgets import (
     _ORPHAN_IMAGE_TK,
     BrawlerCard,
     CoachRow,
-    CommandPalette,
-    CommandPill,
-    EmptyState,
     FormStrip,
-    HeroStage,
     HistoryRow,
-    HomeBackdrop,
-    LinkRow,
     LiveCard,
     ModeMini,
     ModeRow,
-    PageHeader,
     Pitch,
     PlaystyleRow,
     QueueCard,
     SessionCard,
     SettingRow,
     SituationCard,
-    TitleRule,
     WeightsStrip,
     _OrphanImageTk,
-    build_shell,
 )
 
 
