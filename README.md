@@ -158,6 +158,11 @@ python -m ruff check .    # the gate on its own
 python scripts/build_exe.py      # dist/VANTA.exe
 ```
 
+The full `discover` run also builds real Tk windows: about ten layout checks
+at 1120x700 are still red there, and the headless slice (everything except
+`test_ui_app` and `test_persistence_ui`) is green. `docs/QUALITY.md` names the
+pages and why.
+
 Twenty modes are data, not twenty files: one brain reads the mode's win
 condition and weights. Playstyles use the Pyla format, so `ball_hawk.pyla` runs
 unchanged. Details in `docs/FEATURES.md`.

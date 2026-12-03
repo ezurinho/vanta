@@ -7,18 +7,23 @@ VANTA 0.3.1, on this Windows machine.
 ## The number
 
 **8.4 / 10 overall.** The structure is the useful part: code structure **8.0**,
-testing **9.3**, UX **9.5**, docs **9.3**, CI **9.2**, startup **9.5**,
+testing **9.0** (the 574 headless tests pass; the Tk geometry
+checks below do not), UX **9.5**, docs **9.3**, CI **9.2**, startup **9.5**,
 openness/privacy **10**, live perception **4.5**. The live route is the low
 score, and it is why this is not a 9+. As a live bot rather than an
 engineering product, the honest number is **6.3 / 10**. The structure is 8.0
-and not more: the `App` still owns 1,000 lines of pages, tick and status, and
-the UI is five modules, the biggest 2,548 lines. The bullets below are
+and not more: the `App` still owns about 700 lines of window, tick and status, and
+the UI is five modules, the biggest 2,552 lines. The bullets below are
 measurements; the score itself is a judgment built on them.
 
 ## What was measured
 
-- 685 tests in about 160 s; 83% line coverage of about 10,770 statements; ruff
-  clean; the coverage floor in CI is 80%.
+- 574 headless tests in about 19 s, all green; the documented 685-test suite
+  adds 111 Tk-window checks and it is **not all green**: about 10 geometry
+  checks at 1120x700 fail in the Profile, Settings, Dashboard and QueueCard
+  pages, and those are not part of the headless gate.
+- 83% line coverage of about 10,770 statements; ruff clean; the coverage floor
+  in CI is 80%.
 - Startup: `python -m vanta --selftest` 164 ms; a cold UI import measured
   about 200 ms and the Tk app builds in about 151 ms once the module is
   loaded; numpy and Pillow are not on the UI import path.
@@ -33,10 +38,12 @@ measurements; the score itself is a judgment built on them.
 | `save_settings` returns a bool and records `LAST_SAVE_ERROR`; `Learning` exposes `last_save_error` | A full disk no longer loses settings or coach data silently |
 | Settings page shows **Not saved: ...** in red; the moment it happens the error is also written to Logs | The failure is visible where the setting was changed and from anywhere in the app |
 | `.test` extra (numpy, Pillow), CI installs `.[dev,test]`, coverage floor | The gate runs on a clean checkout with the packages the tests actually use |
-| Version consistency test; docs corrected to 83% / ~19,100 / 685 | The docs stop lying as the code moves |
+| Version consistency test; docs corrected to 83% / ~10,770 / 685 | The docs stop lying as the code moves |
 | This page and the README link | The score and the comparison are reproducible, not a claim in chat |
-| `ui.py` split into `ui_tokens.py` (378 lines, the numbers), `theme.py` (1,340, the palette, the type and the card's shadow), `ui_widgets.py` (2,548, the cards and `build_shell`), `ui_pages.py` (1,402), the engine probes in `resources.py` and a 1,273-line facade | A 5,370-line file became modules with no API change: `from vanta import ui` still exposes the same 107 names, the shell is one `build_shell(app)` call and `engine_status`/`list_playstyles` left the pages |
+| `ui.py` split into `ui_tokens.py` (378 lines, the numbers), `theme.py` (1,343, the palette, the type and the card's shadow), `ui_widgets.py` (2,552, the cards and `build_shell`), `ui_pages.py` (1,424), the engine probes in `resources.py` and a 1,273-line facade | A 5,370-line file became modules with no API change: `from vanta import ui` still exposes the same 107 names, the shell is one `build_shell(app)` call and `engine_status`/`list_playstyles` left the pages |
 | The session loop moved to `ui_session.py` (442 lines, `SessionController`); a start failure is a named *Failed* state (status pill, badge and the error log) instead of an exception in the Tk callback; the page glides in the direction of the tab; `build_shell` returns a `Shell` the app assigns | A failing start can no longer leave the window saying *Running* with no runner; the tab's direction is no longer ignored; one owner per state |
+| `BrawlersPage._resize` budgets the page's `PageHeader`; the roster decodes on an idle task | The supported 1120x700 minimum fits again (it was 313 px against 348), and the Home paints before 36 faces decode |
+| `theme.Panel` tags its shadow `shadow`; the two language tests open the app with `language="en"` | A borderless card draws one shape, and a test no longer asserts English against the app's Spanish default |
 
 ## The comparison
 
