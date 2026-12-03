@@ -439,11 +439,16 @@ class SessionCard(T.Panel):
             bg=T.SURFACE, height=max(54, 8 + name_line + file_line + 2))
         card.pack(fill="x", pady=(8, 0))
         inner = card.body
-        avatar = tk.Canvas(inner, width=36, height=36, bg=mini_fill,
-                           highlightthickness=0, bd=0)
+        avatar = self.avatar = tk.Canvas(inner, width=36, height=36,
+                                        bg=mini_fill, highlightthickness=0,
+                                        bd=0)
         avatar.pack(side="left")
-        T.rounded(avatar, 1, 1, 35, 35, 9, fill=T.ACCENT_TINT, outline="")
-        markart.draw(avatar, 24, 6, 6, color=markart.GOLD)
+        # The pick's own face, not the app's mark: a card that says «Darryl»
+        # over the brand reads as a mock-up. The mark stays when the art is
+        # missing, so a slot is never blank.
+        self._face = None
+        self._face_id = ""
+        self._draw_face()
         names = tk.Frame(inner, bg=mini_fill)
         names.pack(side="left", padx=(10, 0), fill="y")
         self.brawler = tk.Label(names, text="Bull", bg=mini_fill, fg=T.TEXT,
@@ -531,11 +536,30 @@ class SessionCard(T.Panel):
             else:
                 self.sub.pack_forget()
 
-    def set_mode(self, mode):
-        self.sub.configure(text=fit("%s \u00b7 %s" % (mode.name, mode.win), 540, T.SMALL))
+    def _draw_face(self):
+        """The pick's portrait on its tint, or the mark when it is missing."""
+        avatar = self.avatar
+        avatar.delete("all")
+        T.rounded(avatar, 1, 1, 35, 35, 9, fill=T.ACCENT_TINT, outline="")
+        if self._face is not None:
+            avatar.create_image(18, 18, image=self._face)
+        else:
+            markart.draw(avatar, 24, 6, 6, color=markart.GOLD)
 
-    def set_brawler(self, name):
-        self.brawler.configure(text=name)
+    def set_mode(self, mode):
+        # The win condition in the reader's words: a card that says
+        # «mode.brawl_ball.win» is showing its translation key.
+        self.sub.configure(text=fit("%s \u00b7 %s" % (
+            mode.name, self.app.t(mode.win)), 540, T.SMALL))
+
+    def set_brawler(self, pick):
+        """The pick's name and its face: the card shows who plays."""
+        self.brawler.configure(text=pick.name)
+        if pick.id == self._face_id:
+            return
+        self._face_id = pick.id
+        self._face = self.app.portrait(pick.id, 34)
+        self._draw_face()
 
     def set_playstyle(self, label):
         self.playstyle.configure(text=fit(label, 240, T.SMALL))

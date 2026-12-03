@@ -545,6 +545,29 @@ class ShellTest(unittest.TestCase):
                 app.stop()
                 app.destroy()
 
+    def test_the_session_card_wears_the_pick_face(self):
+        """A card that says «Darryl» over the app's mark reads as a mock-up."""
+        app = ui.App("brawl_ball", persist=False, hidden=True, language="en")
+        try:
+            card = app.session_card
+            self.assertEqual(card._face_id, app.pick.id)
+            self.assertIsNotNone(card._face)      # the art ships with the app
+            app.set_pinned("darryl")
+            self.assertEqual(card._face_id, "darryl")
+            self.assertEqual(card.brawler.cget("text"), "Darryl")
+            self.assertIsNotNone(card._face)
+        finally:
+            app.destroy()
+
+    def test_the_session_card_says_the_win_condition_in_words(self):
+        app = ui.App("brawl_ball", persist=False, hidden=True, language="es")
+        try:
+            text = app.session_card.sub.cget("text")
+            self.assertIn("Marca dos goles", text)
+            self.assertNotIn("mode.", text)
+        finally:
+            app.destroy()
+
     def test_the_mark_catches_the_light_once_a_pass(self):
         """The mark is the one still thing: one pass of light, then still."""
         app = ui.App("brawl_ball", persist=False, hidden=True, language="en")

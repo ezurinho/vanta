@@ -561,7 +561,7 @@ class App(tk.Tk):
                                        auto=self.autopick,
                                        learning=self.learning)
         if hasattr(self, "session_card"):
-            self.session_card.set_brawler(self.pick.name)
+            self.session_card.set_brawler(self.pick)
         page = getattr(self, "pages", {}).get("brawlers")
         if page is not None:
             page.refresh()
