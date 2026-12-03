@@ -253,6 +253,10 @@ class App(tk.Tk):
         self.paused = False
         self.current_page = None
         self._slide_id = 0
+        # The pending step of a live transition, so a window that closes
+        # mid-slide cancels it instead of leaving Tk an alarm whose command
+        # was already deleted ("invalid command name ...step").
+        self._slide_job = None
 
         self._build_shell()
         self._build_pages()
@@ -275,6 +279,7 @@ class App(tk.Tk):
         self.bind("<Key-p>", self._pause_key)
         self.bind_all("<Control-k>", lambda e: self.toggle_palette())
         self.bind("<Escape>", lambda e: self.palette_open and self.close_palette())
+        self.bind("<Destroy>", self._stop_slide, add="+")
         self.controller = SessionController(self)
         self._poll_job = self.after(60, self.controller._poll)
         # No session: 20 Hz is plenty for the idle shell. Starting a match
@@ -308,7 +313,10 @@ class App(tk.Tk):
             "settings": SettingsPage(self.content, self),
         }
         for key, page in self.pages.items():
-            page.grid(row=0, column=0, sticky="nsew")
+            # Placed, not gridded: `place` moves a page without laying it
+            # out again, so the glide is a position change and not six
+            # full reflows of every widget on the page.
+            page.place(x=0, y=0, relwidth=1, relheight=1)
             if key != "home":
                 # The Home has its own stage; every other page gets the
                 # same room in a quieter mix, so a data page sits on the
@@ -343,8 +351,8 @@ class App(tk.Tk):
         previous = self.pages.get(self.current_page) if self.current_page else None
         if previous is not None and previous is not page:
             # A transition can be interrupted by another tab press. The old
-            # page must go back to a zero margin before it is hidden.
-            previous.grid_configure(padx=(0, 0))
+            # page must go back to its place before it is hidden.
+            previous.place_configure(x=0)
             if hasattr(previous, "on_hide"):
                 previous.on_hide()
         direction = 1
@@ -393,29 +401,46 @@ class App(tk.Tk):
         token = self._slide_id
         steps = 6
         span = 14 * (1 if direction >= 0 else -1)
+        # The window owns one pending step: the previous transition is
+        # cancelled before this one starts, and closing the window cancels
+        # what is left (see `_stop_slide`). The `after` id, not a closure,
+        # is what Tk needs to drop an alarm whose page is already gone.
+        self._stop_slide()
+        page.place_configure(x=span)
+        self._slide_job = self.after(16, self._slide_step, page, token,
+                                     direction, steps)
 
-        def step(index):
-            if token != self._slide_id or not page.winfo_exists():
-                return
-            if self.pages.get(self.current_page) is not page:
-                return
-            # A quadratic settle, not a linear one: the page covers most of
-            # the 14 px in the first frames and eases the last few, which
-            # reads as the page coming to rest instead of being parked.
-            progress = index / float(steps)
-            shift = abs(int(round(span * (progress ** 2))))
-            if direction >= 0:
-                page.grid_configure(padx=(shift, 0))
-            else:
-                page.grid_configure(padx=(0, shift))
-            if index > 0:
-                self.after(16, step, index - 1)
-
-        if direction >= 0:
-            page.grid_configure(padx=(14, 0))
+    def _slide_step(self, page, token, direction, index):
+        """One 16 ms frame of the tab transition."""
+        if token != self._slide_id or not page.winfo_exists():
+            return
+        if self.pages.get(self.current_page) is not page:
+            return
+        # A quadratic settle, not a linear one: the page covers most of
+        # the 14 px in the first frames and eases the last few, which
+        # reads as the page coming to rest instead of being parked.
+        progress = index / 6.0
+        shift = abs(int(round(14 * (1 if direction >= 0 else -1)
+                              * (progress ** 2))))
+        # `place` moves the settled window: the page's own widgets keep
+        # their geometry, so each frame costs a move and not a relayout.
+        page.place_configure(x=shift if direction >= 0 else -shift)
+        if index > 1:
+            self._slide_job = self.after(16, self._slide_step, page, token,
+                                         direction, index - 1)
         else:
-            page.grid_configure(padx=(0, 14))
-        self.after(16, step, steps)
+            self._slide_job = None
+
+    def _stop_slide(self, event=None):
+        """Drop the pending step: the window, or the page, is going."""
+        if event is not None and event.widget is not self:
+            return
+        job, self._slide_job = self._slide_job, None
+        if job is not None:
+            try:
+                self.after_cancel(job)
+            except tk.TclError:
+                pass
 
     # ---------- actions ----------
     def _space(self, _event):

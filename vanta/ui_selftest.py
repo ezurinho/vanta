@@ -98,6 +98,13 @@ def _picks(app, report: Report):
                % (len(page.cards), app.pick.name, app.pick.match, app.pick.why))
     report.check(len(page.cards) == len(ROSTER) and app.pick.id == best.id,
                  "FAIL: the brawler grid or the auto pick is not ready")
+    # The roster photo of every card: the packaged app used to ship a build
+    # whose cards had initials and no images, and the shell is English now,
+    # so the smoke test paints the photos in English by name.
+    photos = sum(1 for card in page.cards if card._photo_loaded)
+    report.add("brawler photos: %d of %d" % (photos, len(page.cards)))
+    report.check(photos == len(page.cards),
+                 "FAIL: a brawler card is missing its photo")
     app.set_pinned("bull")
     app.update()
     report.add("pinned: %s  session card: %s"

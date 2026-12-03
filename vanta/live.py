@@ -62,6 +62,10 @@ LIVE_MODE = "bounty"
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_PLAYSTYLE = os.path.join(HERE, "..", "playstyles", "universal.pyla")
 
+# One `find_tools` result per manager, kept for a moment (see `find_tools`).
+_TOOLS_CACHE: dict = {}
+_TOOLS_TTL = 2.0
+
 
 # ---------------------------------------------------------------- tooling
 @dataclass
@@ -89,12 +93,21 @@ def _manager_info(manager: str, index: int = 0, timeout: float = 8.0) -> dict:
         return {}
 
 
-def find_tools(manager: str | None = None) -> Tools:
+def find_tools(manager: str | None = None, *, fresh: bool = False) -> Tools:
     """Resolve adb the way this machine actually has it.
 
     MuMu ships its own adb and its own port; looking for `adb` on PATH first
     would either find nothing or find a different Android install.
     """
+    # `find_tools` runs a MuMu manager query (a subprocess) and the Settings
+    # page asks for it on every show. One result is kept for a couple of
+    # seconds so moving between pages is instant, and an emulator started
+    # after that window is picked up by the next show.
+    key = manager or ""
+    now = time.monotonic()
+    cached = _TOOLS_CACHE.get(key)
+    if not fresh and cached is not None and now - cached[0] < _TOOLS_TTL:
+        return cached[1]
     manager = manager or os.environ.get("VANTA_MUMU_MANAGER") or DEFAULT_MANAGER
     if not os.path.exists(manager):
         manager = None
@@ -114,7 +127,10 @@ def find_tools(manager: str | None = None) -> Tools:
         host = info.get("adb_host_ip") or "127.0.0.1"
         if port:
             serial = "%s:%s" % (host, port)
-    return Tools(manager=manager, adb=adb, serial=serial or DEFAULT_SERIAL, how=how)
+    tools = Tools(manager=manager, adb=adb, serial=serial or DEFAULT_SERIAL,
+                  how=how)
+    _TOOLS_CACHE[key] = (now, tools)
+    return tools
 
 
 class Adb:

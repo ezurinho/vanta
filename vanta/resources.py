@@ -23,7 +23,7 @@ SETTINGS_DEFAULTS = {
     "auto_next": True,
     "autopick": True,
     "pinned": "",
-    "language": "es",
+    "language": "en",
 }
 
 # The last settings write that failed, for the Settings page. A failed write
