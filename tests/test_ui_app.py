@@ -2440,6 +2440,19 @@ class ScaledLayoutTest(unittest.TestCase):
                     "the %s page cuts %r at %dx%d@%s"
                     % (name, stuck, width, height, scaling))
 
+    def test_a_settings_column_that_must_cut_keeps_its_panels_whole(self):
+        """The playstyle grows after the first pass: the shortcuts give way."""
+        app = self._window(1120, 700, 1.333)
+        page = app.pages["settings"]
+        app.show_page("settings")
+        app.update()
+        app.update()
+        self.assertFalse(page._shortcuts_shown)
+        for panel in page._left_panels[:2]:
+            self.assertGreaterEqual(
+                panel.winfo_height(), panel.winfo_reqheight(),
+                "a kept panel is cut by the column")
+
     def test_the_settings_copy_fits_its_column_at_the_minimum(self):
         app = self._window(1120, 700, 1.333)
         page = app.pages["settings"]

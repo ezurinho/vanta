@@ -35,7 +35,7 @@ measurements; the score itself is a judgment built on them.
   built for, and the minimum is the safety size the tests pin. 100-150% are
   the supported display scales: above that the app still runs, but the
   settings' left column and the live legend do not fit the minimum yet.
-- 87% line coverage of about 10,990 statements; ruff clean; the coverage floor
+- 87% line coverage of about 10,991 statements; ruff clean; the coverage floor
   in CI is 84%.
 - The UI's selftest is its own module now (`ui_selftest.py`, about
   230 statements, 81%): the pages, the grid, the queue, the palette, the session, the field,
