@@ -202,7 +202,6 @@ STRINGS = {
               "em %s e recarrega. Os arquivos inclu\u00eddos vivem em %s."},
     "history.sessions": {"es": "Sesiones", "en": "Sessions", "pt": "Sess\u00f5es"},
     "history.recorded": {"es": "Grabado", "en": "Recorded", "pt": "Gravado"},
-    "history.rec": {"es": "REC", "en": "REC", "pt": "REC"},
     "history.frames": {"es": "Cuadros", "en": "Frames", "pt": "Quadros"},
     "history.disk": {"es": "En disco", "en": "On disk", "pt": "No disco"},
     "history.open_folder": {"es": "Abrir carpeta", "en": "Open folder",
