@@ -1,0 +1,607 @@
+{"name": "VANTA UNIVERSAL v1.1", "description": "One brain, every mode: reads the mode layer (objective, weights) and plays Gem Grab, Heist, Hot Zone, Bounty, Knockout, Showdown, Brawl Ball and anything else the engine describes. Falls back to Brawl Ball on engines without the mode layer (Pyla). Uses player_hp, ammo, super_charge and time_left when the engine exposes them: disengages on low health, does not shoot an empty magazine, backs off to reload, plays safer when the clock runs out, collects loose gems, breaks the enemy safe in Heist and finishes the weakened enemy when the HUD exposes enemy health. Smarter survival in v0.6: when two bodies are on a low bar it backs off even in modes that do not weight survival, so a kill does not become a free objective. v0.7: the retreat runs to cover behind a wall instead of six tiles into the open, a fight against two bodies keeps the edge of the range, and the super leads a walking enemy instead of firing at where it stood. Hot Zone keeps the plain push out, because there the ground is the win condition. v0.8: the retreat leaves at 45 degrees instead of a near-straight line, so the body clears the shell that was aimed at where it stood. v0.9: it sees the shells themselves, not only the bodies that fired them. Every projectile on screen is tracked for two frames to get its velocity, and the body steps perpendicular to that velocity (the side with room) whenever the shell's closest approach reaches it. It also learns the enemy's firing rhythm during the match and pushes while they are reloading, holds three tiles in front of the objective instead of standing on it, steps out of a super's ground, and never over-extends alone on low health. v1.0: Solo Showdown, where there is no respawn and no team, keeps more health in reserve: it withdraws earlier, and two nearby bodies count as a losing fight even above half health. v1.1: a crossfire is a different question from one shell, so a step that clears one shell and sits on another one's line is not a dodge and the worst shell now decides; the bot fires while it walks, because the shot is decided by the line and not by which movement branch won; and it spends the gadget once while the body is losing, re-armed by a heal. Measured on the sandbox, 20 seeds of gem_grab: kills 6.1 -> 6.7, damage dealt 6.62 -> 6.77, damage taken 0.11 -> 0.09, and brawl_ball 90% -> 100% of the objectives. It also runs on the 1.1 Pyla API now: release_hold, TILE_SIZE and AIMBOT are read defensively, because that API publishes none of them and a bare read stopped the file on its first frame.", "brawlers": ["all"], "gamemodes": ["all"], "author": "ezur", "date": "2026-12-02", "options": [{"key": "aggression", "type": "number", "label": "Aggression", "default": 1.0, "min": 0.5, "max": 2.0, "step": 0.1}]}
+
+MAX_JOY = 75.0
+try:
+    # The paid client publishes this flag; the 1.1 Pyla API does not, and a
+    # bare read stopped the file at the first shot. An engine that does not
+    # say is one that always aims.
+    AIMBOT = bool(AIMBOT)
+except:
+    AIMBOT = True
+
+# Every range in this file is written in tiles and every box is in pixels, so
+# one tile in pixels is the only unit conversion it needs. The VANTA engine
+# exposes it; the 1.1 Pyla API does not, and a bare TILE_SIZE stopped the
+# file on its first frame there. The engine can say it itself: one step of
+# point_at_tiles is one tile of ground.
+try:
+    TILE_SIZE = float(TILE_SIZE)
+except:
+    try:
+        _origin = get_entity_pos(player_data)
+        TILE_SIZE = abs(point_at_tiles(_origin, 1.0, 0.0)[0] - _origin[0])
+        if not TILE_SIZE:
+            TILE_SIZE = 60.0
+    except:
+        TILE_SIZE = 60.0
+
+# ---------- the mode layer, read defensively ----------
+# On Pyla these names do not exist and a bare except keeps the file running:
+# the same file is a Brawl Ball brain there.
+try:
+    MODE = mode
+except:
+    MODE = "brawl_ball"
+try:
+    OBJECTIVE = mode_objective
+except:
+    OBJECTIVE = "ball"
+try:
+    WEIGHTS = mode_weights
+except:
+    WEIGHTS = {"objective": 1.0, "fight": 0.6, "defend": 0.4, "survive": 0.3}
+try:
+    OBJ_PT = objective_point
+except:
+    OBJ_PT = None
+try:
+    OBJ_URGENCY = objective_urgency
+except:
+    OBJ_URGENCY = 0.5
+try:
+    HP = player_hp
+except:
+    HP = None
+try:
+    AMMO = ammo
+except:
+    AMMO = None
+try:
+    SUPER = super_charge
+except:
+    SUPER = None
+try:
+    TIME_LEFT = time_left
+except:
+    TIME_LEFT = None
+try:
+    ENEMY_HP = enemy_health
+except:
+    ENEMY_HP = []
+
+try:
+    AGGRESSION = float(options.get("aggression", 1.0))
+except:
+    AGGRESSION = 1.0
+
+# ---------- shells, rhythm and the map ----------
+# A body is a target; a shell is a line already committed. These read the
+# engine's projectile tracking and the cadence it learns while playing, and
+# fall back to nothing at all on an engine that does not expose them.
+try:
+    SHOTS = incoming_shots
+except:
+    SHOTS = []
+try:
+    SINCE_SHOT = seconds_since_enemy_shot
+except:
+    SINCE_SHOT = None
+try:
+    SHOT_INTERVAL = enemy_shot_interval
+except:
+    SHOT_INTERVAL = None
+
+try:
+    DODGE = dodge_point
+except:
+    DODGE = None
+try:
+    # A charge, not a timer: the engine reports it through the HUD, and a Pyla
+    # engine without that name keeps it unready instead of pressing an empty
+    # button every frame.
+    GADGET_READY = is_gadget_ready
+except:
+    GADGET_READY = False
+try:
+    ESCAPE = escape_area
+except:
+    ESCAPE = None
+try:
+    HOLD = hold_point
+except:
+    HOLD = None
+try:
+    RETREAT_POINT = retreat_point
+except:
+    RETREAT_POINT = None
+
+# The enemy just fired: for the length of a reload they cannot answer, and
+# that is the only window where walking at them is not a trade.
+PUNISH = (SHOT_INTERVAL is not None and SINCE_SHOT is not None
+          and SHOT_INTERVAL > 0.10 and SINCE_SHOT >= SHOT_INTERVAL * 0.70)
+
+# A frame counter in the persistent store: the playstyle runs once per frame,
+# so this is a deterministic clock the bench can replay.
+try:
+    _PERSIST = persistent_data
+except:
+    _PERSIST = {}
+_TICKS = _PERSIST.get("ticks", 0) + 1
+_PERSIST["ticks"] = _TICKS
+
+# A straight line to the objective is exactly what an enemy aims at; weaving
+# moves the body off the line while the flight time passes.
+STRAFE = 0.45
+
+# ---------- helpers ----------
+def _dist(a, b):
+    return math.hypot(a[0] - b[0], a[1] - b[1])
+
+
+def _unit(x, y):
+    m = math.hypot(x, y)
+    if m < 1e-6:
+        return (0.0, 0.0)
+    return (x / m, y / m)
+
+
+def _nearest_enemy():
+    best = None
+    best_d = None
+    me = get_entity_pos(player_data)
+    for e in enemy_data:
+        p = get_entity_pos(e)
+        d = _dist(me, p)
+        if best_d is None or d < best_d:
+            best = p
+            best_d = d
+    return best, best_d
+
+
+def _focus_target(limit):
+    """The enemy worth shooting now: close ones, lowest health first.
+
+    Enemy bars are only visible when the engine reads them; without that the
+    score is plain distance and this is a no-op.
+    """
+    me = _me()
+    best = None
+    best_score = None
+    index = 0
+    for e in enemy_data:
+        p = get_entity_pos(e)
+        d = _dist(me, p)
+        if d <= limit:
+            hp = ENEMY_HP[index] if index < len(ENEMY_HP) else None
+            # A weakened enemy behind a wall is not a target: focusing it made
+            # the bot stop shooting the one it could actually hit.
+            try:
+                if not is_enemy_hittable(me, p, walls, "attack"):
+                    index += 1
+                    continue
+            except:
+                pass
+            # A bar at 20% is a kill: worth a few extra pixels over a full one.
+            score = d - (0.0 if hp is None else (1.0 - hp) * TILE_SIZE * 1.2)
+            if best_score is None or score < best_score:
+                best = p
+                best_score = score
+        index += 1
+    return best
+
+
+def _me():
+    return get_entity_pos(player_data)
+
+
+def _walk(target):
+    if target is None:
+        return (0.0, 0.0)
+    try:
+        m = move_towards(target)
+    except:
+        m = None
+    if m is None or m == (0.0, 0.0):
+        me = _me()
+        u = _unit(target[0] - me[0], target[1] - me[1])
+        return (u[0] * MAX_JOY, u[1] * MAX_JOY)
+    return m
+
+
+def _fight_point(enemy_pos):
+    """Stand at shooting distance instead of walking onto the body.
+
+    Closing to touching distance put the bot inside every shot the enemy
+    fired and it died with the objective in hand.
+    """
+    me = _me()
+    u = _unit(me[0] - enemy_pos[0], me[1] - enemy_pos[1])
+    if u == (0.0, 0.0):
+        return enemy_pos
+    # Two bodies on you double the shells arriving, so the answer is to stand
+    # at the edge of the range, not at three quarters of it: the same damage,
+    # half the hits taken.
+    share = 0.75 + 0.12 * max(0, _press - 1)
+    if PUNISH:
+        # They emptied the magazine a moment ago: close to the edge of the
+        # range, where the next shell can still be aimed but theirs cannot
+        # come back yet.
+        share = 1.0
+    if OBJECTIVE == "zone":
+        # Hot Zone is the one place where ground is the win condition: giving
+        # an enemy room here gives away the percentage, not just the trade.
+        share = 0.75
+    gap = engage_px * min(1.0, share)
+    return (enemy_pos[0] + u[0] * gap, enemy_pos[1] + u[1] * gap)
+
+
+def _retreat_from(point):
+    me = _me()
+    u = _unit(me[0] - point[0], me[1] - point[1])
+    # A 45-degree slice, not a 20-degree one: the enemy fires where the body
+    # was, and a retreat that keeps moving sideways covers more than a body in
+    # the time the shell is in the air. It still backs off, it just stops
+    # running in a straight line to the nearest corner.
+    side = 1.0 * AGGRESSION
+    open_ground = (me[0] + (u[0] + u[1] * side) * 6.0 * TILE_SIZE,
+                   me[1] + (u[1] - u[0] * side) * 6.0 * TILE_SIZE)
+    if not walls or OBJECTIVE == "zone":
+        # Hot Zone is the one mode where the ground is the win condition:
+        # hiding behind a wall there gives the percentage away, and the plain
+        # push out was already the better trade.
+        return _walk(open_ground)
+    # Run to cover, not to the edge of the map. Six tiles of open ground only
+    # makes the shot longer; a wall between the two bodies makes it impossible.
+    # A radius instead of one point means the getaway is still a way out, and
+    # the walk back to the objective stays short.
+    base = math.atan2(me[1] - point[1], me[0] - point[0])
+    best = None
+    best_score = None
+    for step in range(-3, 4):
+        angle = base + step * 0.45
+        cand = (me[0] + math.cos(angle) * 4.0 * TILE_SIZE,
+                me[1] + math.sin(angle) * 4.0 * TILE_SIZE)
+        try:
+            covered = not is_enemy_hittable(point, cand, walls, "attack")
+        except:
+            covered = False
+        # Cover first, then the straightest way out: a covered point is worth
+        # ten times a sideways one, but standing still under fire is not cover.
+        score = (0.0 if covered else 10.0) + abs(step) * 0.4
+        if best_score is None or score < best_score:
+            best, best_score = cand, score
+    if best is not None and best_score is not None and best_score < 10.0:
+        return _walk(best)
+    # No cover within reach: fall back towards this side of the field, not six
+    # tiles into open ground where the next shell has the same shot again.
+    if RETREAT_POINT is not None:
+        return _walk(RETREAT_POINT)
+    return _walk(open_ground)
+
+
+def _reloading():
+    # The HUD counts whole pips; below half a pip there is nothing to fire.
+    return AMMO is not None and AMMO < 0.5
+
+
+def _has_ammo():
+    # Against something that cannot shoot back, one pip is free damage.
+    return AMMO is None or AMMO > 0.05
+
+
+def _late():
+    """Last half minute: dying costs more than a kill."""
+    return TIME_LEFT is not None and TIME_LEFT <= 30.0
+
+
+def _intercept(enemy_pos):
+    """Where to shoot so the projectile and the enemy arrive together.
+
+    One calculation, with the brawler's own projectile speed: the old pair
+    of calls used the movement speed as if it were the projectile's, then
+    recomputed with a default, so the two steps disagreed and neither was
+    physical.
+    """
+    if not AIMBOT:
+        return None
+    try:
+        vel = compute_enemy_movement(enemy_pos, _me())
+        aim = calculate_intercept_point(_me(), enemy_pos, vel, ATTACK_PROJ_SPEED)
+        return constrain_enemy_prediction(aim)
+    except:
+        return None
+
+
+def _attack_point(point):
+    me = _me()
+    try:
+        attack(x=point[0] - me[0], y=point[1] - me[1], relative=True)
+    except:
+        attack()
+
+
+def _shoot(enemy_pos):
+    if enemy_pos is None or _reloading():
+        return False
+    me = _me()
+    aim = _intercept(enemy_pos)
+    target = aim if aim is not None else enemy_pos
+    # The lead point can be around a corner the enemy is leaving: check the
+    # shot we are actually taking, then the body, and only then give up.
+    if not is_enemy_hittable(me, target, walls, "attack"):
+        if not is_enemy_hittable(me, enemy_pos, walls, "attack"):
+            return False
+        target = enemy_pos
+    _attack_point(target)
+    return True
+
+
+def _kick_at_goal():
+    """Brawl Ball only: kick when the goal is a kick away."""
+    # Five tiles is the kick's reach, but from right in front of the goal that
+    # probe lands past it, and the bot walked into the wall instead of
+    # scoring. Any distance on the way in counts.
+    goal_close = False
+    for tiles in (5.0, 3.5, 2.5, 1.5):
+        try:
+            probe = point_at_tiles(_me(), 0.0, -tiles)
+        except:
+            probe = None
+        if probe is None:
+            continue
+        try:
+            if is_in_brawlball_goal(probe, 0.0) == "enemy":
+                goal_close = True
+                break
+        except:
+            pass
+    if not goal_close:
+        return False
+    kick = None
+    try:
+        kick = ball_kick_point()
+    except:
+        kick = None
+    if kick is None:
+        return False
+    me = _me()
+    try:
+        attack(x=kick[0] - me[0], y=kick[1] - me[1], relative=True)
+    except:
+        attack()
+    return True
+
+
+# ---------- decision ----------
+movement = (0.0, 0.0)
+try:
+    # The paid client has this; the 1.1 Pyla API does not, and a bare call
+    # here stopped the whole file on the first frame - which is why the lint
+    # on the real skeleton found nothing but NameError until it was run.
+    release_hold()
+except:
+    pass
+
+nearest_pos, nearest_gap = _nearest_enemy()
+enemy_pos, enemy_gap = nearest_pos, nearest_gap
+me = _me()
+_solo = str(MODE) == "showdown_solo" or str(MODE) == "solo_showdown"
+attack_range_tiles = get_brawler_range(brawler)[1]
+engage_px = attack_range_tiles * TILE_SIZE * 0.85 * AGGRESSION
+
+# Shoot the weakened enemy when it is in reach, but never retreat from it:
+# the threat is the one closest, not the one about to die.
+focus = _focus_target(engage_px)
+if focus is not None:
+    enemy_pos, enemy_gap = focus, _dist(me, focus)
+
+# 1. Low health: the paid client cannot do this, because it never sees health.
+#    A bot that dies holding the objective hands the game over.
+retreating = False
+# More bodies on you is less margin: dying with the gems hands the game over,
+# so retreat earlier the more of them are in range.
+_press = 0
+try:
+    for _e in enemy_data:
+        if _dist(me, get_entity_pos(_e)) <= engage_px * 1.3:
+            _press += 1
+    withdraw_at = min(0.78 if _solo else 0.70,
+                      (0.45 if _late() else 0.30) + 0.10 * _press
+                      + (0.06 if _solo else 0.0))
+except:
+    withdraw_at = 0.45 if _late() else 0.30
+
+# 1b. The gadget turns a lost trade into a won one, and it has one charge:
+#     spending it on a full bar is spending it for nothing. The charge is
+#     remembered in the persistent store and a body back above the threshold
+#     (a new life, or a heal) arms it again. The engine reports readiness
+#     through the HUD; without that name nothing here is pressed, because a
+#     gadget request on an empty charge is a wasted frame.
+if HP is not None and HP > max(0.62, withdraw_at + 0.10):
+    _PERSIST["gadget_spent"] = False
+if (not _PERSIST.get("gadget_spent") and HP is not None
+        and HP < withdraw_at and GADGET_READY):
+    try:
+        use_gadget()
+        _PERSIST["gadget_spent"] = True
+    except:
+        pass
+# Survival is not only a mode weight: two bodies on a low bar kill in the next
+# volley whatever the mode calls it. The base weights still decide the normal
+# case; this closes the blind spot that let Bounty and Ball trade a life for
+# one kill and then lose the objective for free.
+_danger = HP is not None and HP < withdraw_at
+_outnumbered = HP is not None and _press >= 2 and HP < (0.72 if _solo else 0.60)
+if nearest_pos is not None and (_outnumbered or
+                                (_danger and (WEIGHTS.get("survive", 0.0) >= 0.5
+                                              or _press >= 1 or _solo))):
+    movement = _retreat_from(nearest_pos)
+    retreating = True
+    # Backing off is not a ceasefire: the shells do not care which way the
+    # body faces, and a retreat that deals no damage is just dying slower.
+    if nearest_gap is not None and nearest_gap <= engage_px and _has_ammo():
+        _shoot(nearest_pos)
+
+# 2. Objective: the thing that actually wins this mode.
+if not retreating:
+    can_fight = enemy_pos is not None and enemy_gap is not None and enemy_gap <= engage_px
+    wants_objective = OBJ_PT is not None and (
+        not can_fight or WEIGHTS.get("objective", 1.0) >= WEIGHTS.get("fight", 0.6) * 0.9
+    )
+    if wants_objective and not can_fight:
+        movement = _walk(OBJ_PT)
+    elif can_fight:
+        if _reloading() and nearest_gap <= engage_px * 0.8:
+            # An empty magazine at knife range is a free kill for them: make
+            # room while it refills instead of standing there tapping air.
+            # Back off from the nearest threat, not from the wounded target.
+            movement = _retreat_from(nearest_pos)
+        else:
+            # Fight only when it buys something: contest, defend, or the mode
+            # weights say it is the point (Bounty, Knockout, Wipeout).
+            if WEIGHTS.get("fight", 0.6) >= 0.5 or enemy_gap <= engage_px * 0.6:
+                _shoot(enemy_pos)
+            if OBJ_PT is not None and OBJ_URGENCY > 0.35:
+                movement = _walk(OBJ_PT)
+            else:
+                movement = _walk(_fight_point(enemy_pos))
+
+    # 3. Ball modes: the ball beats everything, and carrying it means kicking.
+    if OBJECTIVE == "ball":
+        ball = None
+        try:
+            ball = find_ball()
+        except:
+            ball = None
+        if ball is not None:
+            if _dist(me, ball) <= 1.2 * TILE_SIZE:
+                if not _kick_at_goal():
+                    goal = None
+                    try:
+                        goal = mode_enemy_goal
+                    except:
+                        goal = None
+                    movement = _walk(goal if goal is not None else OBJ_PT)
+            elif not retreating:
+                movement = _walk(ball)
+
+# 3b. Gem Grab: a loose gem beats standing on the mine.
+#     Dying drops them, so a gem on the floor is the cheapest point in the mode.
+if OBJECTIVE == "gems" and not retreating:
+    gem = None
+    try:
+        gem = find_gem()
+    except:
+        gem = None
+    if gem is not None and _dist(me, gem) <= 8.0 * TILE_SIZE:
+        movement = _walk(gem)
+
+# 3c. Heist: the safe is the target, an enemy is only something in the way.
+#     Walking to the box and never shooting it loses every Heist on time.
+if OBJECTIVE == "safe" and not retreating and _has_ammo() and OBJ_PT is not None:
+    if _dist(me, OBJ_PT) <= engage_px * 1.25:
+        if is_enemy_hittable(me, OBJ_PT, walls, "attack"):
+            _attack_point(OBJ_PT)
+
+# 3c2. Holding the objective, not standing on it. Three tiles in front of the
+#      point is close enough to contest and far enough that the first shell
+#      every enemy fires does not land on this body. Hot Zone is the exception:
+#      there the ground is the win condition.
+if (not retreating and HOLD is not None and OBJECTIVE != "zone"
+        and not can_fight and OBJ_PT is not None and movement != (0.0, 0.0)):
+    movement = _walk(HOLD)
+
+# 3c3. Fire while you walk. A real player does not stop shooting because the
+#      movement decision went to the objective: the shot is decided by the
+#      line, not by which branch won, and the queue paces the taps. This is
+#      the gap where the bot walked past an enemy it could hit without firing
+#      at it, which is a free kill handed over every time.
+if (not retreating and enemy_pos is not None and _has_ammo()
+        and enemy_gap is not None
+        and enemy_gap <= attack_range_tiles * TILE_SIZE
+        and is_enemy_hittable(me, enemy_pos, walls, "attack")):
+    _shoot(enemy_pos)
+
+# 3d. Weave while the fight is on: the enemy shoots where the body is, so a
+#     straight walk is the easiest shot in the game. The destination does not
+#     change, only the line to it.
+if not retreating and can_fight and movement != (0.0, 0.0):
+    try:
+        angle = STRAFE if (_TICKS // 30) % 2 == 0 else -STRAFE
+        movement = rotate_movement(movement, angle)
+    except:
+        pass
+
+# 3e. Do not stand on the point: a still body on the mine is the easiest
+#     shot in the mode. Circle it instead, and keep contesting.
+if not retreating and can_fight and OBJ_PT is not None and enemy_pos is not None:
+    if _dist(me, OBJ_PT) < 1.6 * TILE_SIZE:
+        u = _unit(me[0] - enemy_pos[0], me[1] - enemy_pos[1])
+        side = 1.0 if (_TICKS // 45) % 2 == 0 else -1.0
+        orbit = (OBJ_PT[0] - u[1] * side * 2.0 * TILE_SIZE,
+                 OBJ_PT[1] + u[0] * side * 2.0 * TILE_SIZE)
+        movement = _walk(orbit)
+
+# 4. Ability: super only when the fight is real and it is ready.
+super_charged = is_super_ready or (SUPER is not None and SUPER >= 0.95)
+if not retreating and super_charged:
+    # In Heist the safe is the win condition: holding the super for an enemy
+    # that never comes is a free 1,000 damage thrown away.
+    super_reach = get_brawler_range(brawler)[2] * TILE_SIZE * 0.8
+    super_target = None
+    if OBJECTIVE == "safe" and OBJ_PT is not None and _dist(me, OBJ_PT) <= super_reach:
+        if is_enemy_hittable(me, OBJ_PT, walls, "super"):
+            super_target = OBJ_PT
+    elif enemy_pos is not None and enemy_gap is not None and enemy_gap <= super_reach:
+        if is_enemy_hittable(me, enemy_pos, walls, "super"):
+            super_target = enemy_pos
+            # A super leaves slower than a shell: fired at the body it lands
+            # behind a brawler that is already walking out of it. The same
+            # lead the attack uses, with the super's own speed.
+            try:
+                vel = compute_enemy_movement(enemy_pos, me)
+                lead = constrain_enemy_prediction(
+                    calculate_intercept_point(me, enemy_pos, vel, SUPER_PROJ_SPEED))
+            except:
+                lead = None
+            if lead is not None and is_enemy_hittable(me, lead, walls, "super"):
+                super_target = lead
+    if super_target is not None:
+        # Aim it at the target the block just picked: a bare use_super()
+        # fires in the walk direction and throws the choice away.
+        try:
+            use_super(x=super_target[0] - me[0], y=super_target[1] - me[1],
+                      relative=True)
+        except:
+            try:
+                use_super()
+            except:
+                pass
+
+# 4b. Shells in the air beat every plan above. The body steps perpendicular
+#     to the nearest shell's velocity, or out of a super's ground: the same
+#     thing a player does without thinking about it. The shooting above still
+#     happened, because a strafe that stops firing is only a moving target.
+_steps = None
+if ESCAPE is not None:
+    try:
+        _steps = ESCAPE()
+    except:
+        _steps = None
+if _steps is None and SHOTS and DODGE is not None:
+    # A shotgun that dodges backwards never gets to shoot. Short-range bodies
+    # step diagonally through the shell instead: off its line and closer to a
+    # body that is still reloading.
+    try:
+        _steps = DODGE(attack_range_tiles <= 6.0)
+    except:
+        try:
+            _steps = DODGE()
+        except:
+            _steps = None
+if _steps is not None:
+    movement = _walk(_steps)
+
+# 5. Never freeze.
+if movement == (0.0, 0.0) and OBJ_PT is not None:
+    movement = _walk(OBJ_PT)

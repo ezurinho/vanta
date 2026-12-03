@@ -1,0 +1,126 @@
+# Quality, measured
+
+What VANTA is worth as an engineering product, what this pass changed, and how
+it compares with PylaAI and the local VvokAI copy. Measured on 2026-12-03,
+VANTA 0.3.1, on this Windows machine.
+
+## The number
+
+**8.8 / 10 overall.** The structure is the useful part: code structure **8.1**,
+testing **9.6** (all about 700 tests pass, the ~120 Tk layout checks included),
+UX **9.7**, docs **9.4**, CI **9.3** (the whole suite is the gate),
+startup **9.5**,
+openness/privacy **10**, live perception **4.5**. The live route is the low
+score, and it is why this is not a 9+. As a live bot rather than an
+engineering product, the honest number is **6.3 / 10**. The structure is 8.1
+and not more: the `App` still owns about 700 lines of window, tick and status,
+and the UI is nine modules, the biggest about 1,650 lines. This pass
+took that biggest down from 2,487: the shell (`ui_shell.py`, about 570 lines)
+and the home's lit stage (`ui_hero.py`, about 260) left `ui_widgets.py`. The bullets below are
+measurements; the score itself is a judgment built on them.
+
+## What was measured
+
+- about 700 tests in about 155 s, all green: about 600 headless and ~120
+  Tk-window checks that build real windows and lay them out at 1120x700
+  (Profile, Settings, Dashboard and QueueCard). A short page now drops its
+  prose, its meters and its panels in a named order with a measured margin
+  instead of clipping them, and every one of the nine pages fits the
+  1120x700 minimum at 100% and at 150%, in height and in width, with every
+  label keeping its own text (3 Dec 2026). A page says itself once: its
+  sentence is the page's header, in the app's own language, and the top bar
+  keeps its icon, its title and a static rule instead of a second summary.
+  At that minimum the field folds to a preview (the dashboard's four blocks
+  cannot give it more than its share); 1320x860 is the size the layout is
+  built for, and the minimum is the safety size the tests pin. 100-150% are
+  the supported display scales: above that the app still runs, but the
+  settings' left column and the live legend do not fit the minimum yet.
+- 87% line coverage of about 10,960 statements; ruff clean; the coverage floor
+  in CI is 84%.
+- The UI's selftest is its own module now (`ui_selftest.py`, about
+  230 statements, 81%): the pages, the grid, the queue, the palette, the session, the field,
+  the view, the data pages and the idle shell are nine sections, and a window
+  test runs it and reads the report. `ui.py` went from 59% to 84%, the
+  facade now only exposes names, and the coverage rose from 84% to 87%.
+- The recorder, the recommendation and the mark got more tests: `recorder.py`
+  67% (a PNG now round-trips every row, the dedup's small change and its
+  mismatched pair are pinned again, the grid's cells and the run's three
+  stops), `recommend.py` 93% (the resolver's missing and empty folders too)
+  and `mark.py` 100%; `ui_shell.py` and `ui_hero.py` land at 92% each.
+- Startup: `python -m vanta --selftest` 164 ms; a cold UI import measured
+  about 200 ms and the Tk app builds in about 151 ms once the module is
+  loaded; numpy and Pillow are not on the UI import path.
+- CI: Windows + Python 3.12, lint, the headless suite (about 580, the fast gate)
+  and the whole suite of about 700 tests (blocking) with the coverage floor.
+- Persistence: a failed settings or learning write now returns False, records
+  the error and shows it on Settings instead of disappearing.
+
+## What this pass changed
+
+| Change | Why it matters |
+|---|---|
+| `save_settings` returns a bool and records `LAST_SAVE_ERROR`; `Learning` exposes `last_save_error` | A full disk no longer loses settings or coach data silently |
+| Settings page shows **Not saved: ...** in red; the moment it happens the error is also written to Logs | The failure is visible where the setting was changed and from anywhere in the app |
+| `.test` extra (numpy, Pillow), CI installs `.[dev,test]`, coverage floor | The gate runs on a clean checkout with the packages the tests actually use |
+| Version consistency test; docs corrected to 83% / ~10,770 / 685 | The docs stop lying as the code moves |
+| This page and the README link | The score and the comparison are reproducible, not a claim in chat |
+| `ui.py` split into `ui_tokens.py` (378 lines, the numbers), `theme.py` (1,343, the palette, the type and the card's foot), `ui_widgets.py` (2,552, the cards and `build_shell`), `ui_pages.py` (1,424), the engine probes in `resources.py` and a 1,273-line facade | A 5,370-line file became modules with no API change: `from vanta import ui` still exposes the same 106 names, the shell is one `build_shell(app)` call and `engine_status`/`list_playstyles` left the pages |
+| The session loop moved to `ui_session.py` (442 lines, `SessionController`); a start failure is a named *Failed* state (status pill, badge and the error log) instead of an exception in the Tk callback; the page glides in the direction of the tab; `build_shell` returns a `Shell` the app assigns | A failing start can no longer leave the window saying *Running* with no runner; the tab's direction is no longer ignored; one owner per state |
+| `BrawlersPage._resize` budgets the page's `PageHeader`; the roster decodes on an idle task | The supported 1120x700 minimum fits again (it was 313 px against 348), and the Home paints before 36 faces decode |
+| `theme.Panel` tags its shadow `shadow`; the two language tests open the app with `language="en"` | A borderless card draws one shape, and a test no longer asserts English against the app's Spanish default |
+| `App` claims the default Tk root and drops the theme fonts built for another one | A host that creates a root first (the tests, the selftest, an embedder) no longer makes Tk substitute the default face: the window keeps its typeface and its size ladder |
+| The Settings page fits 1120x700 (right-column pads and gaps trimmed); the Situation radar is 64 px | The About panel leaves the column before its button is cut, and the copy still wraps and fits at the minimum |
+| The Session mode line, the Situation meters/footer and the Queue note decide from their real, font-scaled heights with a named margin | At 150 % a card keeps the reading a player acts on (Health) and drops the note, not a half-cut strip; the Queue trades its last modes for a whole note |
+| The dashboard's rows and the queue's rows now fit the app's own minimum: `Pitch` requests 420x160 and grows into its row, the dashboard's floors are 224 + 84, the queue's rows are 48 px under the header, and `ModeRow`/`ModeMini`/`WeightsStrip` ask for 1 px wide so the grid decides (the queue asked 1002 px in an 882 px slot before) | Every page, the dashboard and the queue included, now requests at most its 1120x700 slot at 100% and 150%, in height and in width; `test_every_page_fits_the_minimum_window` pins both |
+| The brawlers' hero re-fits after its note re-wraps (the canvas stayed 253 px against a 38 px note), the session's pick inset is 54 px (52 cut 3 px of the play file's descenders at 100%), and the data folder's path is cut to its column instead of claiming a 400 px wrap (a path has no spaces to wrap at) | Every mapped label keeps its own text at 1120x700 at 100% and 150%; the page test walks the labels as well as the page's edges |
+| CI runs the whole suite of about 700 tests as the gate; the headless slice stays the fast one | The workflow blocks on every check now, and the ratchet for the old layout reds is gone because there are none |
+| `scripts/headless_suite.py` names the headless slice and `tests/test_headless_suite.py` pins it | The fast gate cannot silently list nothing or run a window module |
+| One header per page: the page's `PageHeader` is its one sentence (from `i18n.py`) and the top bar keeps the icon, the title and a static rule; the `SheenBar`, the `Button`'s ambient halo and the backdrop's dust are gone, and the mode switch steps with `chevron_left`/`chevron` | A Spanish screen is no longer half English (the bar was translated, the page under it was not), a page no longer repeats its own name, the title's rule stops looking like a loading bar, and the shell keeps its motion for what changes |
+| The pick inset sizes from its two fonts (a fixed 54 px box cut the file's line at 150%), the settings' sandbox sentence wraps to its panel, the data path fills its column and re-cuts itself on its own width (using the label's box, not the body's border-inclusive width), and `_fit_playstyle` asks for the file's whole line, not three quarters of it | Every mapped label keeps its own text at 1120x700 at 100% and 150%, now including the ones the type's own height provision had to guess before; the `fit()` cut walks back to a word when the words keep 60% of the room |
+| The playstyles, history, logs, profile and settings pages read their copy from `i18n.py` too (Reload, Open folder, ACTIVE, use, the history's four totals and its row meta, the profile's five cards, its form and legend, the edge and its four rows, the coach note and foot, the corroborated sandbox notes, the settings' six panels, its shortcuts, its engine rows and its about line) | Every page a user opens is now the app's language, not only the dashboard: the app has no English body left under a Spanish header |
+| `ui_shell.py` (the rail, the header, the page host, the palette and the rule) and `ui_hero.py` (the backdrop, the mark with its glint and the wordmark) leave `ui_widgets.py`; the recorder, the recommendation and the mark get tests | The biggest UI module is about 1,600 lines instead of 2,487, and the recorder, the recommendation and the mark now pin behaviour no test did (a PNG's every row, the resolver's empty folder, the mark's gold): a PNG that did not round-trip or the mark's gold drifting from its constant fails the suite |
+| The dashboard's words, the palette's categories and the top status read from `i18n.py` (the four card eyebrows, the state and badge words, the meter names, the footer, `+N modos`, `espacio · empezar / parar`), and the first paint does too (the top bar and the rail's status, the card badges and `Ready`, the `simulator` hint, the four stat cards, the weight strip's four labels, the `SPACE` key and the field's `GOL` flash); the shell tests that assert the copy open the app in English | A Spanish screen is Spanish past its header on the screen a user looks at most, at launch and after a session: the card under `SESIÓN` no longer says `IDLE`/`Ready`/`match clock`, and the window opens on `Inactivo`, not `Idle` |
+
+## The comparison
+
+| | VANTA 0.3.1 | PylaAI | VvokAI |
+|---|---|---|---|
+| Licence | MIT | CC BY-NC 4.0 public; v0.9+ closed paid | no public product |
+| Tests / CI | about 700 tests, all green (about 600 headless + about 120 Tk-window checks), 87%, ruff, coverage gate | no public suite; docs thin | n/a |
+| Automation | sandbox; live = health bars only, shadow/arm gate, **no armed run** | full auto-play, four models, lobby/queue/result | local copy with six models (`docs/FORKS.md`) |
+| UX | Tk, 9 pages, one sentence per page in ES/EN/PT, command palette, focus rings | Flask dashboard | local panel |
+| Price | free / local | free v0.8; paid one-off roughly 3–50€ | n/a |
+| Safety | screen-only, no memory or client patch, shadow default, warning | screen-only; ToS/ban risk; self-published, inconsistent stats | n/a |
+| Score | **8.7** overall; **6.3** live | about **6.5** product; 8 live | not externally scoreable |
+
+The PylaAI and VvokAI figures are judgments from that public evidence, not
+measured benchmarks; the VANTA bullets above are the reproducible part.
+
+PylaAI sources: [GitHub](https://github.com/PylaAI/PylaAI),
+[README](https://raw.githubusercontent.com/PylaAI/PylaAI/main/README.md),
+[site](https://pyla-ai.angelfirela.dev/), [FAQ](https://pyla-ai.angelfirela.dev/faq),
+[pricing](https://pyla-ai.angelfirela.dev/premium),
+[Patreon](https://www.patreon.com/pyla), and Supercell's
+[fair-play policy](https://supercell.com/en/safe-and-fair-play). PylaAI has no
+test suite in the public repo, its ban/win numbers disagree between pages, and
+the v0.9+ builds are closed.
+
+VvokAI: the web search found no site, repository, store listing, Discord or
+third-party mention tied to Brawl Stars; the only VvokAI source is the local
+copy described in `docs/FORKS.md`. It cannot be rated from the outside without
+that copy's URL or build.
+
+## Verdict
+
+VANTA is the better **engineering** product: MIT, about 700 tests, 87% coverage, a
+real CI gate, docs, no account, no telemetry, local-first, and a UI a person can
+use. PylaAI is the more complete **live farmer** (models, lobby, queue) but has
+no public test suite, thin docs, closed paid builds, and self-published numbers
+that contradict each other. VvokAI cannot be compared publicly; if the local
+copy in `docs/FORKS.md` is the reference, it has more live models and VANTA is
+behind there.
+
+So: **better than PylaAI in quality, transparency, safety and UX; not yet
+better in live automation. Better than the local VvokAI copy in engineering;
+not yet in perception.** The next milestone is the only one that changes the
+live score: walls/entities/objective models, 30 fps, and the first armed run.

@@ -1,0 +1,424 @@
+# The live route
+
+The sandbox plays a synthetic match. The live route plays the real one: a
+frame from the emulator or the device, detections from that frame, the same
+`.pyla` brain, and touches sent back through ADB. It reads the screen and
+touches the screen. It does not read the game's memory, patch the client or
+open the game's files.
+
+```
+capture -> BarDetector -> build_world -> HudReader -> Bot/playstyle -> ADB
+```
+
+| Stage | Module | What it does |
+|---|---|---|
+| Capture | `vanta/live.py` `WindowSource` | `mss` grab of the emulator window's client area, DPI-aware, no title bar |
+| Capture | `vanta/live.py` `AdbSource` | raw `adb exec-out screencap` decoded to BGR; `screencap -p` is the fallback |
+| Replay | `vanta/live.py` `ImageSource` | repeats one saved frame, for rehearsals and calibration |
+| Detection | `vanta/screenvision.py` `BarDetector` | finds green, cyan and red health bars, answers `player`, `enemy` and `teammate` detections, and keeps each bar's identity across frames |
+| Assembly | `vanta/vision.py` `build_world` | the same `World` the sandbox produces |
+| HUD | `vanta/hud.py` `HudReader` | `hp` and `ammo` from the bar over the player; `super_charge` and `time_left` from fixed zones; a field that goes unreadable is held for a few frames and marked stale |
+| Brain | `vanta/loop.py` `Bot` | one playstyle, the same API as the sandbox, `StageManager` gating |
+| Input | `vanta/input.py` `AdbDevice` | one long-lived `adb shell`; `input swipe`, `input tap` |
+| Gate | `vanta/live.py` `InputPolicy` | allow-list, action cap and counters in front of the device |
+
+`vanta/live.py` also resolves the tools: `VANTA_MUMU_MANAGER` (default
+`C:\Program Files\Netease\MuMuPlayer\nx_main\MuMuManager.exe`), `VANTA_ADB`,
+`VANTA_ADB_SERIAL` (default `127.0.0.1:16384`). Without an explicit serial it
+asks `MuMuManager info -v 0` for `adb_host_ip` and `adb_port`. `VANTA_WINDOW`
+adds a title to accept, for a build that calls the window something other than
+`Android Device` or `MuMu`.
+
+## What the route remembers between frames
+
+A still frame is not a match: two frames are. Three small memories are what
+make the live route behave like a player instead of a screenshot analyser.
+
+- **Bar identity.** `BarDetector` matches each bar to the previous frame's bar
+  by position (`IDENTITY_RADIUS`, 90 px) and never across colours: a green
+  ally, a cyan teammate and a red enemy are three separate identities. A bar
+  that flashes out for up to `HOLD_FRAMES` (3) frames is held and keeps its id;
+  a bar that comes back across the map is a new brawler with a new id. The
+  detector reports `ids` handed out and the size of `hold`, so a run can tell a
+  stable match from a detector that is inventing a body per frame.
+- **The HUD's short hold.** `HudReader` serves an unreadable `hp`, `ammo` or
+  `super_charge` from the last good read for up to 12 frames (~0.4 s at 30 fps)
+  and marks it in `Hud.stale`; after that the field is `None` again. One effect
+  over the bar no longer reads as a reload, and a field that is gone for good
+  is still unknown instead of guessed.
+- **The enemy bars.** Read once every 6 frames and paired by position, because
+  a bar changes on a hit, not on a frame.
+
+The three bar colours are measured, not guessed: on a real 1080p
+`screencap` the player's bar is green (BGR 54/219/71), a teammate's is cyan
+(253/224/2) and an enemy's is red (58/31/205). The pink "Teams left" band
+(161/48/86) is not a bar: its red is only 75 above its blue, while a real bar
+is more than 120 above both other channels.
+
+## Commands
+
+Run from the repository root. The live extras are `numpy`, `mss` and a PNG
+decoder. `pip install -e .[live]` installs numpy, mss and onnxruntime; add
+`opencv-python` or `Pillow` explicitly for `AdbSource` and `--shot` to decode
+and encode PNG.
+
+### `--check`
+
+    python -m vanta.live --check
+    python -m vanta.live --check --json
+
+Runs `preflight()` in this order: `adb`, `device` (one `adb connect` retry),
+`screen` (`wm size`, override first), `game` (`pidof`, then `ps -A`), `input`
+(one `shell echo` round-trip, no touch is sent), `layout` (the `--layout` in
+use, or the default), a capture burst (0.4 s by default, `FAIL` under 5 fps,
+with the measured rate and the frame budget in the detail), an optional
+`geometry` warning when the captured frame and `wm size` disagree by more than
+15%, then `hud` (`find_bars` + `HudReader`). A player bar only counts as `OK`
+when the magazine shows at least two pips: a green strip without them can be a
+teammate. Early stops are deliberate: no adb returns `adb`/`device`/`game`; a
+device that is not `device` returns before capture; no screen size returns
+before capture.
+
+The report opens with `VANTA <version> · preflight`, so a pasted transcript
+says which build produced it. Each line is `OK`, `WARN` or `FAIL`; a line that
+is not `OK` also prints a `-> hint`, the next step (set `VANTA_ADB`, start MuMu, open the game, play a
+match, use `--source window`). A tally closes the list (`6 checks · 5 ok ·
+0 warn · 1 fail`), then the last line is `READY` or `NOT READY` from
+`ready_to_arm()`. `--json` prints the same list as
+`[{"name", "state", "detail", "hint"}]`.
+
+Exit codes: `0` when no check failed (a lobby is a `WARN`, so a lobby exits
+`0` and still says `NOT READY`); `5` when any check failed.
+
+### `--shot`
+
+    python -m vanta.live --shot frame.png
+
+Captures one frame from the selected source, saves the PNG, and prints the
+same block a person reads after any single frame:
+
+    VANTA 0.3.1 · frame 1920x1080
+      bars    ally#1 111x12 77% +3pips, enemy#2 94x6 40%
+      ids     2 handed out · 0 held
+      player  111x12 at 908,428 · hp 77% · ammo 3/3 · fresh
+
+`bars` is `label_bars`: kind, detector id, size, fill and pips where there are
+any. `ids` says how many identities the detector handed out and how many were
+served from the previous frame's hold. `player` gives the bar under the
+player, its hp and magazine (`fresh`, or `held: hp` when the HUD served a
+field from its hold), or the reason no player was found.
+
+Exit codes: `4` if the source cannot open or grab; `1` if the frame cannot be
+encoded; `0` otherwise. `--shot` never sends input.
+
+### `--replay`
+
+    python -m vanta.live --replay docs/calibration/mumu-default.webp --crop 28 --shadow 6
+
+Runs the whole route against one saved frame. `--crop N` drops N rows from the
+top, which removes the title bar from a window screenshot. `--replay` with no
+`--shadow`/`--live` defaults to `--shadow 5`. `--replay` with `--live` is
+refused (exit `6`): a still frame is not a match.
+
+This is the safe rehearsal: real pixels, real detector, real HUD reader, real
+brain, and `ShadowDevice` records what it would have sent. A replay never
+touches the device, so it skips the preflight and says so in its first line
+instead of printing a capture `FAIL` for a route that never captures. On this
+machine, with the real capture:
+
+    python -m vanta.live --replay docs/calibration/mumu-default.webp --crop 28 --shadow 4 --fps 15
+
+    replaying docs/calibration/mumu-default.webp · no device is touched
+
+    VANTA 0.3.1 · SHADOW (no input) · image replay · 4.0 s at up to 15 fps
+      frames  60 · 14.9 fps · 4.0 s · time
+      match   seen · stage MATCH
+      bars    3 in the last frame · 0 held · 3 ids handed out
+      device  60 moves · 0 actions · 57 commands (3 shown)
+      send    first 3 of 57:
+                swipe 110,586 -> 12,595
+                swipe 110,586 -> 13,595
+                swipe 110,586 -> 13,594
+
+Counts and endpoints depend on the frame and the machine; the shape of the
+block is what is fixed. `actions` is 0 there because the one enemy bar in
+that frame sits outside Bull's `engage` range (330 px against 174 px): the
+brain walks toward it and correctly holds fire. The synthetic frame shows the rest of the path:
+
+    python -m vanta.live --replay docs/calibration/drawn-720p.png --shadow 7
+
+    VANTA 0.3.1 · SHADOW (no input) · image replay · 7.0 s at up to 30 fps
+      frames  105 · 14.9 fps · 7.1 s · time
+      match   seen · stage MATCH
+      bars    3 in the last frame · 0 held · 3 ids handed out
+      device  105 moves · 14 actions · 116 commands (31 shown)
+      send    first 12 of 116:
+                ...
+                ability 1138,538 aimed
+                ...
+
+The `ability` line is an aimed attack recorded by the device wrapper (the
+attack button is at 0.889 x 0.747 of 1280x720 = 1138,538), not a super: the
+wrapper classifies the centre, `ShadowDevice` records it here, and a live run
+sends it through `InputPolicy`. `docs/calibration/drawn-720p.png` is drawn by
+`tests/test_screenvision.py`, not a game capture; the real frame is
+`mumu-default.webp`.
+
+`N commands` counts every command the brain asked for; `(M shown)` is the
+distinct list kept below it (consecutive duplicates collapsed, at most 40),
+of which the block prints 12.
+
+### `--shadow`
+
+    python -m vanta.live --shadow 20
+
+Captures from the live source (`--source auto` prefers the window), runs the
+brain, sends nothing. Prints preflight, then a progress line every 15 frames
+(`elapsed · frames · stage · hp`), then the summary and up to 12 would-be
+commands. Use it before `--live` on any new window, layout or brawler.
+
+### `--live`
+
+    python -m vanta.live --live 20 --arm --allow attack
+
+`--live` refuses to run without `--arm` (exit `6`) and refuses to arm unless
+`ready_to_arm()` passes on the preflight it just ran (exit `7`). It wraps the
+real `AdbDevice` in `InputPolicy`, prints the allowed kinds and the action cap,
+and stops on its own via `LiveSession`.
+
+`--allow` is a comma list: `attack` (default), `super`, `gadget`. `--max-actions`
+defaults to `200` total taps and abilities (movement is not counted).
+`--fps` defaults to `30`; `--brawler` to `bull`; `--playstyle` to
+`playstyles/universal.pyla`. `--mode` defaults to `bounty`, because live
+detection cannot see a ball, gems, a safe or a zone: a fight-first mode is
+safer than marching to a goal that is not being detected. Pass the real mode
+with `--mode`; the objective will still be absent until a model supplies it.
+
+Exit codes: `8` if the run produced no frames; `0` otherwise. A run that stops
+for a safety reason after at least one frame exits `0` and prints the reason;
+ESC before the first frame exits `8`.
+
+### Other flags
+
+| Flag | Effect |
+|---|---|
+| `--source window\|adb\|auto` | force a capture path; `auto` tries the window first |
+| `--window TITLE` | title substring for window capture (default `Android Device`, then `MuMu`) |
+| `--serial SERIAL` | adb serial, overriding the one read from MuMu instance 0 |
+| `--layout FILE` | JSON touch layout, see Calibration |
+| `--json` | machine-readable `--check` only |
+| `--version` | print `VANTA <version>` and exit `0` |
+
+`--shadow` and `--live` together are refused (`6`): the duration of one and
+the arming of the other would send real input for the wrong window.
+
+Exit codes across `main()`: `0` help, a clean `--check`, a successful
+`--shot`, or a run with frames; `1` PNG encoding failed; `4` capture or the
+session build failed; `5` a `--check` failed; `6` `--live` without `--arm`,
+`--replay` with `--live`, or `--shadow` with `--live`; `7` arming refused by
+preflight; `8` a run with zero frames; `9` a `--layout` file that is not JSON.
+
+## Safety model
+
+Every guard is in the run path, not in a warning.
+
+**Shadow is the default run mode.** `--shadow` builds the bot with no device
+and then attaches `ShadowDevice`, which records `swipe`, `tap` and `ability`
+strings and holds no process. `--live` is the only path that constructs an
+`AdbDevice`, and it needs `--arm`.
+
+**Arming needs evidence.** `ready_to_arm(checks)` returns false if any check is
+`FAIL`, or if the `hud` check is not `OK`. A device that is up but sitting in
+the lobby fails the second condition: `HudReader` needs the player's bar, which
+only exists in a match.
+
+**The brain only acts in a match.** `Bot.step()` calls
+`StageManager.observe(world.player is not None)` and returns
+`(0.0, 0.0)` before the device when the stage is not `MATCH`. The live build
+uses `StageManager(lobby_after=12, leave_after=3)`: a menu sends nothing, and
+a bar that disappears mid-match stops dispatch within three frames (~0.1 s at
+30 fps) instead of the two seconds a sandbox death is given. The session has
+its own `player lost` watchdog on top of that.
+
+**The allow-list and the cap.** Every call into the device is classified by
+coordinates, not by what the brain intended. `InputPolicy.tap()` finds the
+nearest layout button within `KIND_RADIUS` (24 px); a point that matches no
+button is refused, so the engine's legacy hypercharge offset cannot arrive as
+an "attack". `InputPolicy.ability()` classifies the button centre the same
+way. The resulting kind must be in `--allow` and `self.actions` must be under
+`max_actions`; otherwise the call is counted in `blocked` and dropped.
+`move()` is never blocked and never counted as an action.
+
+A gadget is only addressable when `--layout` gives it a `gadget` point; with
+the default layout a gadget request classifies as `unknown` and is blocked.
+Hypercharge is dispatched through `device.tap()`, so it is classified like any
+other tap: unconfigured it lands on no known button and is blocked, and
+configured it needs `hypercharge` in `--allow`.
+
+**A dead channel stops the run.** `AdbChannel` records a write/read failure
+instead of raising, so `InputPolicy` checks `channel.alive` on every `move()`
+and raises when it is gone. `Bot.step()` turns that into a device error and
+`LiveSession` halts with `device: ...` instead of playing on with no input.
+
+**A resized frame stops the run.** The buttons were measured on the first
+frame; `LiveSession(size=...)` halts with `frame size changed` when the world
+dimensions move, rather than tapping where the attack button used to be.
+
+**Stops that do not go through the brain.** `LiveSession.run()` calls
+`abort_pressed()` every iteration. It checks for `%TEMP%\vanta.stop` first
+(create it from any window when the console is not focused) and then for ESC
+in the console queue; Ctrl+C is caught around the frame and the sleep. The
+session also halts on `player lost` after the bar has been gone for
+`player_grace` (2.0 s by default) *after* it was first seen, on any
+`bot.stats.device_errors`, and on an engine exception. `--seconds` is a hard
+deadline regardless.
+
+The returned `reason` is one of `time`, `player lost`, `frame size changed`,
+`ESC pressed`, `engine: ...`, `device: ...`, or `stopped` when an external
+`stop` event ended the run.
+
+## Calibration
+
+`Layout` holds touch targets as fractions of the captured viewport, measured
+on a 1297x752 MuMu viewport:
+
+| Target | x | y |
+|---|---|---|
+| Joystick | 0.085 | 0.780 |
+| Attack | 0.889 | 0.747 |
+| Super | 0.848 | 0.894 |
+
+A different in-game control layout, window size or emulator moves them. Pass a
+JSON file:
+
+```json
+{
+  "joystick": [0.085, 0.780],
+  "attack": [0.889, 0.747],
+  "super": [0.848, 0.894],
+  "gadget": [0.930, 0.830],
+  "hypercharge": [0.960, 0.760]
+}
+```
+
+A missing `joystick`, `attack` or `super` keeps its default above; `gadget`
+and `hypercharge` stay `None` unless given, and their absence is meaningful
+(see above). The JSON key is `super`, not the Python field `super_`.
+`Layout.validate()` rejects a frame smaller than 320x240, any fraction outside
+`[0, 1]`, and two targets closer than 48 px (a 24 px classifier radius in each
+direction) so an overlapping super cannot be read as an attack. `preflight()`
+validates the layout the run will actually use: `--layout` is loaded before
+`--check` and before arming.
+
+Use `--shot` to check that detection and the HUD line up on the captured
+viewport. `describe()` prints one entry per bar with its size and pips
+(`ally 72x8 +3pips, enemy 64x6`), and the player line prints the bar's top-left
+corner. If the player is not found, the shot prints that instead of guessing.
+The touch targets are a separate question: only a shadow or live run shows
+whether a swipe moves the brawler and a tap fires.
+
+## What is verified, and what is not
+
+Verified:
+
+- **Detector and HUD on a real match frame.** `--shot --source adb` ran against
+  a live Duo Showdown match on this machine (1920x1080, Brawl Stars running):
+  it found the player's bar (112x12, three pips) and the teammate's cyan bar
+  (95x8, `mate`), picked the green bar as the player, and read hp 100% and ammo
+  3/3. That frame is `docs/calibration/showdown-duo-1080p.webp`, and
+  `tests/test_screenvision.py::RealDuoCaptureTest` pins it: the cyan teammate
+  is a `TEAMMATE`, the pink "Teams left" band is not an enemy bar, and two
+  scans of the same frame keep the same ids.
+- **A wounded player on a real frame.** A later `--shot --source adb` in the
+  same match caught the player at 77%: the 111 px bar has 86 px lit and the
+  trophy counter "4975" is printed in white right over it. That frame is
+  `docs/calibration/showdown-duo-damaged-1080p.webp`, pinned by
+  `RealDamagedCaptureTest`. It is the frame that broke the old HUD: scanning
+  down from 160 px above the body found the counter's bright outline first and
+  reported 13%, so a nearly dead player read as a healthy one. Health is now
+  read from the bar's dark track, which the counter does not have, and the
+  same frame reads 78% and a full magazine.
+- **A shadow run on the live device.** `--shadow 12 --source adb` captured the
+  match, read hp 61% and ammo 2/3, entered `Stage.MATCH`, and sent nothing
+  (the report's command count is what the brain asked for; `ShadowDevice`
+  holds no process). The run ended on `player lost` after the bar left the
+  screen.
+- **Detector and HUD on the calibration capture.**
+  `docs/calibration/mumu-default.webp` still finds the player's bar with
+  three pips, the teammate's cyan bar cut by the left edge of the screen, and
+  one enemy bar, picks the pip bar as the player, and reads hp 99% and ammo
+  3/3. That is the frame the HUD was calibrated on.
+- **The window capture path on this machine.** `--shot` ran here against the
+  MuMu window: the window source returned its 1280x760 client area and wrote a
+  PNG. The DPI fix in `dpi_aware()` exists because a scaled desktop otherwise
+  addresses the wrong screen region. Capture is MuMu-only (the window's owning
+  process must be a `MuMu*` image) and refuses when another window covers it:
+  `mss` reads the composited screen, not a window's backing store.
+- **The full route on a still frame.** `--replay ... --shadow` reaches
+  `StageManager.MATCH`, reads hp, runs the playstyle and records would-be
+  commands. `tests/test_live.py` covers the same route with a drawn frame plus
+  the policy, watchdog, ESC and arming rules.
+
+Not verified:
+
+- **No armed run has been made.** `--live --arm` has never touched the game:
+  this repository has not sent a swipe or a tap to Brawl Stars. The device
+  answers adb and the detector reads a live match, but the input path still
+  has only unit coverage (`tests/test_input.py`). The first armed run should be
+  a shadow first, then `--live --allow attack` for a few seconds.
+- **The window source has not carried a live match here.** `--check` failed
+  `capture` with "the emulator window is covered or not in front" while the
+  device itself answered: `mss` reads the composited desktop, so the MuMu
+  window has to be visible and in front. `screencap -p` works but measured
+  1.5 fps on this machine; the raw `screencap` skips the device's PNG encoder
+  and the window source's `mss` frame rate has not been measured here, so a
+  session wants the route it has measured.
+- **The mode, the score and the map are not detected.** `--mode` tells the
+  brain which win condition to assume and nothing reads the lobby or the
+  scoreboard, so a session never knows it is in a real match, who is
+  winning or where the objective is.
+- **Walls, bushes, the ball and the gems are not detected.** `BarDetector`
+  only finds health bars. `World.walls` is empty in live play, so
+  `line_of_sight()` is always true and a playstyle that uses cover cannot;
+  objectives are absent, so a brain that needs `objective_point` plays as if
+  there is none. That is a detection limit, not a tuning issue.
+- **Super charge and clock are not calibrated for live.** Both come from fixed
+  zones in `hud.DEFAULT_LAYOUT`, measured on a window capture;
+  `docs/CALIBRATION.md` records the super zone as uncalibrated and reading 25%
+  on that capture. Treat both as unknown until a charged and an empty frame
+  (and a mode with a clock) are captured from the same viewport used live.
+- **The input layout is measured, not confirmed in a match.** The fractions
+  above come from the same screenshot. A first live run should be
+  `--shadow`, then `--live --allow attack` for a short window, checking that
+  the swipes move the brawler and the taps fire.
+
+## Optional model path
+
+`vanta/vision.py` has `OnnxDetector` (YOLO on ONNX Runtime) and the class list
+includes `wall`, `bush`, `ball`, `gem`, `safe`, `zone` and `projectile`.
+`ui.engine_status()` looks for `assets/models/*.onnx` and `onnxruntime`.
+
+No model ships with the repository. `vanta.live.build_session()` always builds
+`BarDetector`; a model is not wired into the live route today, so the extra
+classes are not produced in a live run. Wiring it would mean choosing the
+detector in `build_session()` (and merging its boxes with the bar detector's),
+then validating it on captured frames before trusting it.
+
+## Before the first real match
+
+1. `python -m vanta.live --check` until it prints `READY`; every FAIL prints
+   the next step it wants.
+2. `python -m vanta.live --shadow 20 --source window` in a match (the window
+   has to be visible: `mss` reads the desktop): confirm `match seen: yes`,
+   a stable id count, sensible movement and no `player lost` in the first
+   seconds. `--source adb` works too, but it is the slow route here: the
+   raw `screencap` skips the PNG decode (0.0 ms against 33 ms on a 1080p
+   frame), and the 8.3 MB transfer is unmeasured on a device.
+3. `python -m vanta.live --live 15 --arm --allow attack`, then stop with ESC
+   and look at the summary. Add `super` only after that.
+4. Keep one hand on ESC. The session also stops after `--seconds`.
+
+Automating Brawl Stars breaks Supercell's terms of service and can get the
+account banned. Use an account you are willing to lose. The bot only sees what
+is on screen: it does not detect the mode, the score or the map, and `--mode`
+tells it which win condition to assume.

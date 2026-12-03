@@ -1,0 +1,138 @@
+"""CLI: python -m vanta --selftest
+
+Runs the engine with no game, no model and no emulator: a synthetic world, one
+playstyle, a fixed number of frames. If this fails, nothing else will work.
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+import time
+
+from .api import PlaystyleAPI
+from .format import banner
+from .geometry import Rect
+from .sandbox import load
+from .world import World
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+DEFAULT_PLAYSTYLE = os.path.join(HERE, "..", "playstyles", "ball_hawk.pyla")
+BENCH_PLAYSTYLE = os.path.join(HERE, "..", "playstyles", "universal.pyla")
+
+
+def selftest(path: str, frames: int) -> int:
+    song = load(path)
+    print(banner("selftest"))
+    print("playstyle: %s" % song.name)
+    world = World(width=1280, height=720)
+    world.player = Rect(600, 500, 680, 580)
+    world.ball = (930.0, 540.0)
+    world.enemies = [Rect(740, 500, 820, 580)]
+    world.walls = [Rect(500, 300, 560, 460)]
+    calls = {"attack": 0, "super": 0}
+    actions = {
+        "brawler": "bull",
+        "attack": lambda *a, **k: calls.__setitem__("attack", calls["attack"] + 1),
+        "super": lambda *a, **k: calls.__setitem__("super", calls["super"] + 1),
+        "gadget": lambda *a, **k: None,
+        "hypercharge": lambda *a, **k: None,
+        "gadget_ready": False, "super_ready": False, "hypercharge_ready": False,
+    }
+    info = {"bull": {"safe_range": 210, "attack_range": 341, "super_range": 704,
+                     "super_type": "charge", "attack_projectile_radius": 0}}
+    api = PlaystyleAPI(world, info, actions)
+    moved = 0
+    for _ in range(frames):
+        movement = song.run(api.globals())
+        api.last_movement = movement
+        if movement != (0.0, 0.0):
+            moved += 1
+    print("frames: %d | moved: %d | attacks: %d | exceptions: %d"
+          % (song.frames, moved, calls["attack"], song.exceptions))
+    if song.exceptions:
+        print("last error: %s" % song.last_error)
+        return 1
+    if not moved:
+        print("FAIL: the playstyle never moved")
+        return 1
+    print("OK")
+    return 0
+
+
+# The bench needs a device to measure against, but no emulator and no game:
+# this stand-in answers every command after a known cost.
+FAKE_SHELL = r'''
+import sys, time
+delay = float(sys.argv[1])
+for line in sys.stdin:
+    token = line.rsplit("echo", 1)[-1].strip()
+    time.sleep(delay)
+    print(token, flush=True)
+'''
+
+
+def input_bench(frames: int = 180, delay_ms: float = 12.0) -> int:
+    """Drive the channel at 60 fps and report the measured latency."""
+    from .input import AdbChannel
+
+    channel = AdbChannel([sys.executable, "-u", "-c", FAKE_SHELL,
+                          str(delay_ms / 1000.0)]).start()
+    started = time.monotonic()
+    for i in range(frames):
+        channel.move("input swipe 250 600 %d 600 45" % (250 + i % 60))
+        time.sleep(1.0 / 60.0)
+        if i % 30 == 29:
+            channel.run("input tap 1000 300")
+    offered = time.monotonic() - started
+    channel.drain(10.0)
+    print("frames offered: %d in %.2f s (%.0f fps)" % (frames, offered, frames / offered))
+    print("stand-in device: %.1f ms per command, no emulator and no game" % delay_ms)
+    print(channel.stats.report())
+    channel.close()
+    return 0
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(prog="vanta")
+    parser.add_argument("--version", action="version", version=banner())
+    parser.add_argument("--selftest", action="store_true", help="run the headless engine check")
+    parser.add_argument("--ui", action="store_true", help="open the desktop app")
+    parser.add_argument("--input-bench", action="store_true",
+                        help="measure the input channel against a stand-in device")
+    parser.add_argument("--bench", action="store_true",
+                        help="run seeded matches and report per mode")
+    parser.add_argument("--bench-aim", action="store_true",
+                        help="score the lead against aiming at the body")
+    parser.add_argument("--matches", type=int, default=5)
+    parser.add_argument("--mode", default="all")
+    parser.add_argument("--seed", type=int, default=1)
+    parser.add_argument("--playstyle", default=None)
+    parser.add_argument("--no-lead", action="store_true",
+                        help="bench only: aim at the body, the baseline for the lead")
+    parser.add_argument("--solo", action="store_true",
+                        help="bench only: no teammate, so the row is the bot's own work")
+    parser.add_argument("--frames", type=int, default=300)
+    args = parser.parse_args(argv)
+    if args.selftest:
+        return selftest(args.playstyle or DEFAULT_PLAYSTYLE, args.frames)
+    if args.bench:
+        from .bench import BENCH_MODES, run_bench
+        modes = BENCH_MODES if args.mode == "all" else tuple(
+            m.strip() for m in args.mode.split(",") if m.strip())
+        return run_bench(args.playstyle or BENCH_PLAYSTYLE, modes, args.matches,
+                         seed=args.seed, lead=not args.no_lead, ally=not args.solo)
+    if args.bench_aim:
+        from .bench import run_aim_bench
+        return run_aim_bench()
+    if args.input_bench:
+        return input_bench()
+    if args.ui:
+        from .ui import run_ui
+        return run_ui()
+    parser.print_help()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

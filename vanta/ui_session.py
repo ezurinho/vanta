@@ -1,0 +1,459 @@
+"""The session loop: start, stop, retries and the watchdog.
+
+The window owns the state and the page tick; this owns the loop. A
+session's number, its runner and its frames stay on the app, so a page
+keeps reading `app.runner` and nothing has to know this class exists.
+"""
+from __future__ import annotations
+
+import queue
+import threading
+import time
+
+from . import theme as T
+from .modes import get
+from .runner import Runner
+from .ui_tokens import (
+    AUTO_NEXT_MS,
+    MAX_SESSION_FAILURES,
+    RETRY_NEXT_MS,
+    STALL_SECONDS,
+    fmt_count,
+    fmt_time,
+)
+
+
+class SessionController:
+    """Run one sandbox session at a time and retry a failing engine.
+
+    Built once by the app, right after its widgets exist. The retry
+    timer, the failure count and the watchdog flag live here: the
+    window must not be able to hold two different ideas of a session.
+    """
+
+    def __init__(self, app):
+        self.app = app
+        self._auto_job = None
+        self._failures = 0
+        self._watchdogged = False
+        self._stop_requested = False
+        self._retry_pending = False
+        self._summarized = False
+
+    def start(self, *, _auto: bool = False):
+        if not _auto:
+            self._failures = 0
+        if self.app.runner:
+            return
+        if self._auto_job:
+            try:
+                self.app.after_cancel(self._auto_job)
+            except Exception:
+                pass
+            self._auto_job = None
+        self.app.session_card.set_pending_next(False)
+        mode = get(self.app.mode_id)
+        self.app.session += 1
+        self._summarized = False
+        self._watchdogged = False
+        self._stop_requested = False
+        self._retry_pending = False
+        self.app.paused = False
+        self.app._pause_event = threading.Event()
+        self.app.goals = 0
+        self.app.trail = []
+        self.app.snaps = []
+        self.app.view = {}
+        self.app.shown = {"fps": 0.0, "frames": 0.0, "actions": 0.0}
+        self.app.targets = {"fps": 0.0, "frames": 0.0, "actions": 0.0}
+        self.app.stat_cards[0].set("0")
+        self.app.stat_cards[0].set_label(self.app.t("stat.fps"))
+        self.app.stat_cards[1].set("0")
+        self.app.stat_cards[2].set("0")
+        self.app.stat_cards[3].set("0", tone=T.TEXT)
+        T.fit_stat_row(self.app.stat_cards)
+        self.app.stat_cards[0].spark.clear()
+        self.app._sync_home()
+        self.app.session_card.set_goals(0)
+        self.app.session_card.set_clock("0:00", 0.0)
+        self.app.situation_card.set_idle()
+        self.app._refresh_pick()
+        self.app._log(self.app.t("log.sandbox"), "dim")
+        self.app._log(self.app.t("log.starting", mode=mode.name), "dim")
+        self.app._log(self.app.t(
+            "log.pick",
+            kind=self.app.t("log.pinned" if self.app.pick.pinned
+                            else ("log.manual" if self.app.pick.manual
+                                  else "log.auto")),
+            brawler=self.app.pick.name, match=self.app.pick.match), "ok")
+        stop = threading.Event()
+        self.app._stop_event = stop
+        risk = self.app.learning.aggression(self.app.mode_id, self.app.pick.id)
+        volley = self.app.learning.cadence_prior(self.app.mode_id)
+        # A playstyle that cannot load, a missing capture backend or a
+        # thread that will not spawn used to raise straight into Tk's
+        # callback: the window stayed green and said Running with no runner
+        # behind it. The failure is a state now, named where it happened.
+        try:
+            self.app.runner = Runner(self.app.mode_id, self.app.playstyle_file,
+                                     self.app.events, stop,
+                                     record=self.app.recording,
+                                     session=self.app.session,
+                                     brawler=self.app.pick.id,
+                                     pause=self.app._pause_event,
+                                     aggression=risk, volley=volley)
+            if abs(risk - 1.0) > 1e-6:
+                self.app._log(self.app.t("log.coach_risk",
+                                      risk="%.2f" % risk,
+                                      brawler=self.app.pick.name), "dim")
+            if volley:
+                self.app._log(self.app.t("log.tempo",
+                                      seconds="%.2f" % volley), "dim")
+            self.app.runner.start()
+        except Exception as exc:
+            self.app.runner = None
+            self.app._log(self.app.t("log.start_failed", error=repr(exc)), "err")
+            self.app._live_ui(False)
+            self.app._status(self.app.t("state.failed"), T.BAD,
+                             fill=T.mix(T.SURFACE, T.BAD, 0.10),
+                             border=T.mix(T.LINE, T.BAD, 0.35))
+            self.app.session_card.set_state("state.failed", T.BAD)
+            self.app.session_card.set_badge("badge.fail", T.BAD,
+                                            fill=T.mix(T.SURFACE, T.BAD, 0.10),
+                                            border=T.mix(T.LINE, T.BAD, 0.35))
+            self.app._sync_home()
+            return
+        self.app._live_ui(True)
+
+    def _cancel_next(self, message: str | None = None):
+        """Cancel the pending timer and leave no stale Retrying state behind."""
+        if self._auto_job:
+            try:
+                self.app.after_cancel(self._auto_job)
+            except Exception:
+                pass
+            self._auto_job = None
+        self.app.session_card.set_pending_next(False)
+        if self._retry_pending:
+            self._retry_pending = False
+            self.app._status(self.app.t("stage.idle"), T.MUTED)
+            self.app.session_card.set_state("home.ready", T.TEXT)
+            self.app.session_card.set_badge("badge.idle", T.MUTED,
+                                        fill=T.SURFACE2, border=T.LINE)
+        self._failures = 0
+        if message:
+            self.app._log(message, "dim")
+
+    def stop(self):
+        if not self.app.runner:
+            if self._auto_job:
+                self._cancel_next(self.app.t("log.next_cancelled"))
+            return
+        self._stop_requested = True
+        self.app._stop_event.set()
+        runner = self.app.runner
+        runner.join(timeout=2.0)
+        if runner.is_alive():
+            # A blocked capture cannot be killed safely from Python. Do not
+            # let a second session compete with the old thread for the source.
+            self._watchdogged = True
+            self.app._log(self.app.t("log.stop_stuck"), "err")
+            self.app._status(self.app.t("state.stalled"), T.BAD,
+                             fill=T.mix(T.SURFACE, T.BAD, 0.10),
+                         border=T.mix(T.LINE, T.BAD, 0.35))
+            self.app.session_card.set_state("state.stalled", T.BAD)
+            self.app.session_card.set_badge("badge.stall", T.BAD,
+                                        fill=T.mix(T.SURFACE, T.BAD, 0.10),
+                                        border=T.mix(T.LINE, T.BAD, 0.35))
+            self.app.session_card.start_btn.set_enabled(False)
+            self.app.session_card.stop_btn.set_enabled(False)
+            self.app.session_card.pause_btn.set_enabled(False)
+            return
+        self.app.runner = None
+        self._failures = 0
+        self._watchdogged = False
+        self.app.paused = False
+        self.app._pause_event.clear()
+        self.app._live_ui(False)
+        self.app.live_card.set_live(False)
+
+    def toggle_pause(self):
+        """Pause the world, not the app: the clock and the taps stop."""
+        if not self.app.runner:
+            return
+        self.app.paused = not self.app.paused
+        if self.app.paused:
+            self.app._pause_event.set()
+            self.app.session_card.set_paused(True)
+            self.app._status(self.app.t("home.paused"), T.ACCENT,
+                             fill=T.ACCENT_TINT,
+                         border=T.mix(T.LINE, T.ACCENT, 0.4))
+            self.app._log(self.app.t("log.paused"), "dim")
+            # Home mirrors the app, so it has to hear about a pause as well:
+            # otherwise its own chip keeps saying the match is running, and a
+            # held clock is not a field that is drawing frames.
+            self.app._sync_home()
+            self.app.live_card.set_live(False)
+        else:
+            self.app._pause_event.clear()
+            if self.app.runner is not None:
+                self.app.runner.last_progress = time.monotonic()
+            self.app.session_card.set_paused(False)
+            self.app._live_ui(True)
+            self.app._log(self.app.t("log.resumed"), "dim")
+
+    def _schedule_next(self, delay_ms: int = AUTO_NEXT_MS, message: str | None = None):
+        if self._auto_job:
+            try:
+                self.app.after_cancel(self._auto_job)
+            except Exception:
+                pass
+        self._auto_job = self.app.after(delay_ms, self._auto_start)
+        if message is None:
+            message = self.app.t("log.next_in", seconds="%.1f" % (delay_ms / 1000.0))
+        self.app._log(message, "dim")
+
+    def _auto_start(self):
+        self._auto_job = None
+        if not self.app.auto_next or self.app.runner:
+            return
+        self.app._refresh_pick()
+        self.start(_auto=True)
+
+    def _poll(self):
+        try:
+            while True:
+                msg = self.app.events.get_nowait()
+                if msg.get("session") not in (None, self.app.session):
+                    continue            # the tail of a session we already replaced
+                try:
+                    self._handle(msg)
+                except Exception as exc:  # one bad frame must not stop the app
+                    self.app._log(self.app.t("log.ui_error", error=repr(exc)), "err")
+        except queue.Empty:
+            pass
+        self.app._poll_job = self.app.after(50, self._poll)
+
+    def _handle(self, msg):
+        kind = msg.get("type")
+        if kind == "frame":
+            self._frame(msg)
+        elif kind == "log":
+            if msg.get("key"):
+                self.app._log(msg["key"], msg.get("level", "txt"),
+                               **(msg.get("fmt") or {}))
+            else:
+                # An older engine may still send a sentence: relay it as written.
+                self.app._log_text(msg.get("text", ""), msg.get("level", "txt"))
+        elif kind == "stopped":
+            self._finish(msg.get("summary"), msg.get("session"))
+
+    def _frame(self, msg):
+        msg["_at"] = time.perf_counter()
+        self.app.snaps.append(msg)
+        if len(self.app.snaps) > 2:
+            self.app.snaps.pop(0)
+
+        self.app.targets["fps"] = msg["fps"]
+        self.app.targets["frames"] = msg["frames"]
+        self.app.targets["actions"] = msg["actions"]
+        self.app.stat_cards[3].set(msg["errors"],
+                               tone=T.BAD if msg["errors"] else T.TEXT)
+        T.fit_stat_row(self.app.stat_cards)
+        self.app.stat_cards[0].push(msg["fps"])
+        self.app.live_card.set_live(not self.app.paused)
+        self.app.session_card.set_goals(msg.get("goals", 0))
+        clock = msg.get("clock")
+        span = msg.get("match_len") or 150.0
+        if clock is not None:
+            self.app.session_card.set_clock(fmt_time(clock), 1.0 - clock / span)
+        else:
+            self.app.session_card.set_clock(fmt_time(msg.get("uptime")), 0.0)
+        note = (self.app.t("session.of_clock", clock=fmt_time(span))
+                if clock is not None else self.app.t("session.open"))
+        self.app.session_card.clock_note.configure(text=note)
+
+        now = time.perf_counter()
+        if now - self.app._ui_at >= 0.05:
+            self.app._ui_at = now
+            self.app.situation_card.update_from(msg)
+
+        goals = msg.get("goals", 0)
+        if goals != self.app.goals:
+            if goals > self.app.goals:
+                self.app.goal_at = now
+                self.app._log(self.app.t("log.goal", count=goals), "ok")
+            self.app.goals = goals
+
+        ball = msg.get("ball")
+        if not ball:
+            self.app.trail = []
+        else:
+            jump = 0.0
+            if self.app.trail:
+                jump = abs(ball[0] - self.app.trail[-1][0]) + abs(ball[1] - self.app.trail[-1][1])
+            if jump > 120:
+                self.app.trail = [ball]
+            elif not self.app.trail or jump > 10:
+                self.app.trail.append(ball)
+                if len(self.app.trail) > 6:
+                    self.app.trail.pop(0)
+
+    def _finish(self, summary, session=None):
+        if session is not None and session != self.app.session:
+            return
+        if self._summarized:
+            # Never touch the card twice for one terminal message: the second
+            # pass would wipe a result that is already on screen.
+            return
+        if self._watchdogged:
+            # The watchdog already declared this session stalled. A late
+            # summary from a blocked source is not a result we trust.
+            return
+        self.app.runner = None
+        self._watchdogged = False
+        self.app._live_ui(False)
+        self.app.session_card.set_state("home.ready")
+        if not summary:
+            self.app._log(self.app.t("log.ended"), "dim")
+            return
+        self._summarized = True
+        failed = bool(summary.get("failed"))
+        frames = summary.get("frames", 0)
+        actions = summary.get("actions", 0)
+        goals = summary.get("goals", 0)
+        avg = summary.get("avg_fps", 0.0)
+        # `0.0` active is a real value: a session paused before its first
+        # step must not fall back to wall time and teach the coach.
+        active = summary.get("active")
+        if active is None:
+            active = summary.get("uptime") or 0.0
+        ended = bool(summary.get("ended", summary.get("finished")))
+        result = summary.get("result")
+        if result not in ("win", "loss", "open"):
+            result = ("win" if summary.get("won")
+                      else ("loss" if summary.get("finished") else "open"))
+        if failed:
+            # A crash after the detector decided a result is not a victory.
+            # It is an open, failed session, and the coach must not learn it.
+            result = "open"
+            ended = False
+        if self._stop_requested and not ended:
+            # A manual Stop forbids a retry. An open/failed late message is
+            # stale UI noise; a decided win or loss below is still recorded.
+            return
+        finished = result in ("win", "loss")
+        won = result == "win"
+        self.app.stat_cards[0].set("%d" % round(avg))
+        self.app.stat_cards[0].set_label(self.app.t("stat.fps"))
+        self.app.stat_cards[1].set(fmt_count(frames))
+        self.app.stat_cards[2].set(fmt_count(actions))
+        T.fit_stat_row(self.app.stat_cards)
+        label = self.app.t({
+            "win": "log.result_won", "loss": "log.result_lost",
+            "open": "log.result_open" if ended else "log.result_session",
+        }[result])
+        count_goals = (self.app.t("log.one_goal") if goals == 1
+                       else self.app.t("log.n_goals", count=goals))
+        self.app._log(self.app.t(
+            "log.summary", result=label, goals=count_goals,
+            frames=fmt_count(frames), actions=fmt_count(actions),
+            avg=round(avg)), "ok")
+        if failed:
+            self._failures += 1
+        else:
+            self._failures = 0
+        retry = bool(failed and self.app._persist and self.app.auto_next
+                     and self._failures < MAX_SESSION_FAILURES)
+        if failed and not retry and self.app._persist and self.app.auto_next:
+            self.app._log(self.app.t("log.auto_stopped",
+                                  count=self._failures), "err")
+        pending = bool(retry or (not failed and ended and self.app._persist
+                                 and self.app.auto_next))
+        if self._stop_requested:
+            pending = False
+        self.app.session_card.set_result(result, ended=ended, pending=pending,
+                                     failed=failed)
+        if failed:
+            if pending:
+                self.app._status(self.app.t("state.retry"), T.ACCENT,
+                                 fill=T.ACCENT_TINT,
+                             border=T.mix(T.LINE, T.ACCENT, 0.4))
+            else:
+                self.app._status(self.app.t("state.failed"), T.BAD,
+                             fill=T.mix(T.SURFACE, T.BAD, 0.10),
+                             border=T.mix(T.LINE, T.BAD, 0.35))
+        elif ended and result == "open":
+            self.app._status(self.app.t("state.open"), T.MUTED)
+        elif finished:
+            color = T.OK if won else T.BAD
+            self.app._status(self.app.t("state.won") if won
+                             else self.app.t("state.lost"), color,
+                         fill=T.mix(T.SURFACE, color, 0.10),
+                         border=T.mix(T.LINE, color, 0.35))
+        # Only a failed session is waiting to be retried; the wait is a fact
+        # of this session, not something a button reads off the pill.
+        self._retry_pending = bool(failed and pending)
+        if self.app.current_page == "history":
+            self.app.pages["history"].on_show()
+        if self.app._persist and not failed:
+            # Keep the enemy rhythm this mode showed: the next session starts
+            # knowing it instead of learning it again from zero.
+            self.app.learning.note_cadence(summary.get("mode") or self.app.mode_id,
+                                       summary.get("volley"))
+        if self.app._persist and not failed and self.app.learning.record(
+                summary.get("mode") or self.app.mode_id,
+                summary.get("brawler") or self.app.pick.id,
+                goals, active, frames, actions,
+                finished=finished, won=won):
+            self.app._log(self.app.t(
+                "log.learned",
+                goals=(self.app.t("log.one_goal") if goals == 1
+                        else self.app.t("log.n_goals", count=goals)),
+                brawler=summary.get("brawler") or self.app.pick.name), "dim")
+            self.app._refresh_pick()
+            if self.app.current_page == "profile":
+                self.app.pages["profile"].refresh()
+        if self.app._persist:
+            self.app._note_save_errors()
+        if pending and not self.app.runner:
+            if failed:
+                self._schedule_next(
+                    RETRY_NEXT_MS,
+                    self.app.t("log.retry", count=self._failures,
+                               total=MAX_SESSION_FAILURES,
+                               seconds="%.1f" % (RETRY_NEXT_MS / 1000.0)))
+            else:
+                self._schedule_next()
+
+    def _watchdog(self):
+        """A source that stops answering must not look like a running match.
+
+        Python cannot safely kill a thread blocked inside a capture call, so
+        this stops the retry loop, keeps the Stop button available and tells
+        the truth. A real device may need the app restarted.
+        """
+        if not self.app.runner or self._watchdogged:
+            return
+        self._watchdogged = True
+        self.app._stop_event.set()
+        self.app._log(self.app.t("log.watchdog",
+                                  seconds="%.0f" % STALL_SECONDS), "err")
+        self.app._status(self.app.t("state.stalled"), T.BAD, fill=T.mix(T.SURFACE, T.BAD, 0.10),
+                     border=T.mix(T.LINE, T.BAD, 0.35))
+        self.app.session_card.set_state("state.stalled", T.BAD)
+        self.app.session_card.set_badge("badge.stall", T.BAD,
+                                    fill=T.mix(T.SURFACE, T.BAD, 0.10),
+                                    border=T.mix(T.LINE, T.BAD, 0.35))
+        self.app.session_card.start_btn.set_enabled(False)
+        self.app.session_card.stop_btn.set_enabled(True)
+        self.app.session_card.pause_btn.set_enabled(False)
+
+    def cancel_timer(self):
+        """Drop a pending next-match timer: the window is closing."""
+        if self._auto_job:
+            try:
+                self.app.after_cancel(self._auto_job)
+            except Exception:
+                pass
+        self._auto_job = None

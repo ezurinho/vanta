@@ -1,0 +1,77 @@
+# Feature audit
+
+What the paid client ships, what VANTA has today, and what the difference is
+worth. "Today" means this commit, not the roadmap.
+
+| Capability | Paid client | VANTA today | Notes |
+|---|---|---|---|
+| **Game modes** | Brawl Ball + Showdown only (its `playstyles/` folder: `shinys_ball_mode`, three `showdown_*`, a follower, two universals) | **20 modes as data**: Gem Grab, Brawl Ball, Heist, Bounty, Knockout, Hot Zone, Wipeout, Showdown (solo/duo/trio), Duels, Basket, Volley, Hold the Trophy, Spirit Wars, Robo Rumble, Boss Fight, Big Game, Takedown, 5v5 variant | Same brain, per-mode weights: data for all 20, **brains for the 3 playstyles** (`ball_hawk`, `trio_wraith_v4`, `universal`) and **4 bench modes** (Brawl Ball, Gem Grab, Heist, Hot Zone) |
+| Mode layer | none | `mode`, `mode_objective`, `mode_weights`, `objective_point`, `objective_urgency` | A playstyle can read what mode it is in |
+| Universal playstyle | `universal_smart_v5` (community) | `playstyles/universal.pyla` | Reads the mode layer, falls back to Brawl Ball without it |
+| Loop state | one instance per session | one instance per session | Same rule now: the API was rebuilt per frame and every playstyle cooldown reset (fixed) |
+| Action pacing | 0.5 s attack / 1.2 s ability | `ActionQueue`, same values, testable clock | A playstyle cannot spam the device |
+| Match logs | JSONL | JSONL (`logger.py`), replayable | Frame, HP, ammo, ball, enemies, movement, stage |
+| Lobby / result | menu automation | `stage.py` state machine + commands | Playstyle is gated to MATCH only |
+| Playstyle format | `.pyla`, JSON header + Python | same | Existing playstyles run unchanged |
+| Playstyle sandbox | exec with `__builtins__ = {}` | same, audited whitelist | `bool` is missing there too; we match it on purpose |
+| Brawl Ball API | `find_ball`, `ball_kick_point`, `is_in_brawlball_goal` | implemented | Kick point only exists while you actually hold the ball |
+| Pathfinding | `move_towards`, `find_path` | A* over walls, body-radius inflation | No corner cutting |
+| Screen capture | scrcpy / bettercam | `MssSource` interface | Same idea |
+| Touch input | ADB | one persistent shell; newest joystick direction wins, taps queue | Never spawns ADB per frame; latency measured |
+| Detection models | ONNX entity + wall models | `OnnxDetector` + NMS + YOLO decoder | **Model files not included** |
+| Lobby automation | yes | partial | `stage.py` gates the playstyle to MATCH; no menu navigation |
+| Match logging | yes | yes | `logger.py` writes JSONL per session, replayable |
+| Web UI | yes | no | Roadmap |
+| Auto update | yes | no | Roadmap |
+| **Health in the API** | **no** | **yes** (`player_hp`) | The paid client detects bars but never passes them |
+| **Ammo in the API** | **no** | **yes** (`ammo`) | Same |
+| **Ball velocity** | inferred from frames only | exposed | Interception gets a better input |
+| **Crossfire dodge** | perpendicular to the nearest shell | the worst shell decides; 16 directions x 3 lengths searched | Two crossing lines have no single perpendicular |
+| **Gadget** | never exposed to a playstyle | spent once below the withdraw threshold, re-armed by a heal | One charge, remembered per life |
+| **Live bar identity** | — | `Bar.id`/`frames`, 3-frame hold, never across colours | A cyan teammate and a red enemy are separate bodies |
+| **HUD hold** | — | 12 frames (~0.4 s) marked `Hud.stale`, then `None` | An effect over a bar is not a reload |
+| **Live preflight** | — | every check carries a next step; input round-trip measured | `--check` names the knob, not just the failure |
+| **Real match pixels** | — | two live Duo Showdown frames pinned in the tests | Green player, cyan teammate, pink band rejected, wounded bar at 77% |
+| **Coach confidence** | — | edge shrunk by sample, decayed by age, with its evidence on the card | Two lucky wins are not knowledge |
+| **Field detail** | — | green player ring, red enemy numbers, blue super halo, ammo pips under the body | The rings are the HUD's numbers, drawn where the eye already is, in shades derived from the palette; the numbers stay legible and move clear of the bar at the arena's edge, unknown health or super draws no gauge (zero draws an empty one), a held reading is dashed, dimmed and named by the card beside it even at zero, and an enemy never wears the player's green; the mark key takes whichever side (below or beside) leaves the bigger arena for the card's shape |
+| **Offline test suite** | none public | about 730 tests, all green: about 600 headless and about 120 Tk-window checks (layout at 1120x700 and every page's fit included), runs a real playstyle and three real captures | The point of this repo |
+| **Lint gate** | — | `ruff` (`E4,E7,E9,F,I,B`) inside the suite | Imports, unused names, exception chaining and bugbear, in `pyproject.toml` |
+| **Simulation harness** | no | yes (`--selftest`, `--bench-aim`) | Develop without the game; shots have real flight time, so the lead can be scored |
+
+## The audit finding
+
+The paid client does not play every mode. Its `playstyles/` folder ships one
+Brawl Ball brain (`shinys_ball_mode`), three Showdown brains, a follower and two
+universals; there is no Gem Grab, Heist, Bounty, Hot Zone or Knockout specialist.
+That is the gap the mode layer closes: the mode is data, not a new file per map
+rotation.
+
+## What "twice as good" needs
+
+1. Model files. Detection is the whole game: without boxes there is no world.
+   YOLO weights for entities, walls, bushes and the ball, trained on frames
+   captured from the same emulator resolution.
+2. HP and ammo wired end to end (interface exists, model classes do not).
+3. A Brawl Ball simulator so a playstyle can play thousands of matches a minute
+   instead of one every three minutes.
+
+Items 1 and 2 turn the two blind spots of the paid client into decisions. Item 3
+is what actually makes a playstyle good: iteration speed.
+
+## HUD reading
+
+`hud.py` reads the numbers the paid client never gives a playstyle:
+
+- **Health** from the bar above the player. No calibration: the bar's own dark
+  track is the ruler, so a wounded bar's short fill is measured against the
+  bar and not against itself, and a red (critical) bar reads as low instead
+  of unknown. On a real frame a wounded player's 86 px fill on a 111 px track
+  is 77%; the trophy counter printed over the bar is not read as health.
+- **Ammo**, **super charge** and the **clock** from a HUD layout, one profile
+  per resolution. The ammo pips under the bar share its width, so they are
+  read next to the bar, not from a corner zone.
+- Every reader returns `None` instead of guessing, so a playstyle never
+  retreats at full health because a bar was misread.
+
+The simulator renders its own HUD and the real reader parses it, so the app
+exercises the same path a live frame takes.
