@@ -8,7 +8,7 @@ import pathlib
 import unittest
 
 from vanta import theme as T
-from vanta.theme import elevation_points
+from vanta.theme import elevation_points, family, mono
 from vanta.ui_widgets import wordmark_size, wordmark_span
 
 
@@ -61,6 +61,14 @@ class LadderTest(unittest.TestCase):
                   T.METRIC, T.HERO]
         self.assertEqual(ladder, sorted(ladder))
         self.assertEqual(len(set(ladder)), len(ladder))
+
+
+class FamilyTest(unittest.TestCase):
+    """Without Tk the faces fall back to the ones Windows 10 has."""
+
+    def test_the_headless_has_no_display_face(self):
+        self.assertEqual(family(), "Segoe UI")
+        self.assertEqual(mono(), "Consolas")
 
 
 class ElevationTest(unittest.TestCase):

@@ -42,7 +42,8 @@ FOCUS = "#8FB7FF"
 
 FONT = "Segoe UI Variable Display"   # Windows 11's display face
 FALLBACK = "Segoe UI"                # Windows 10, or a missing face
-MONO = "Consolas"
+MONO = "Cascadia Mono"   # Windows 11's fixed-width face
+MONO_FALLBACK = "Consolas"  # Windows 10, or a missing face
 
 # ---------------------------------------------------------------- rhythm
 # One scale, read by every page: the page margin, the inset inside a card,
@@ -86,13 +87,15 @@ _FONT_ROOT = None
 
 def clear_fonts() -> None:
     """Drop cached Font objects while their interpreter is still alive."""
-    global _FONT_ROOT, _FAMILY
+    global _FONT_ROOT, _FAMILY, _MONO
     _FONT_CACHE.clear()
     _FONT_ROOT = None
     _FAMILY = None
+    _MONO = None
 
 
 _FAMILY: str | None = None
+_MONO: str | None = None
 
 
 def family() -> str:
@@ -117,6 +120,29 @@ def family() -> str:
     return _FAMILY
 
 
+def mono() -> str:
+    """The crispest fixed-width face this Windows has, resolved once.
+
+    Windows 11 ships `Cascadia Mono`, drawn for the screen and sharper in
+    the numbers; Windows 10 answers only `Consolas`, so the first is
+    preferred and the second is the floor. `font(face=MONO)` resolves
+    through here, so a caller names the mono once and not by its old name.
+    """
+    global _MONO
+    if _MONO is not None:
+        return _MONO
+    names: set = set()
+    root = tk._default_root
+    if root is not None:
+        try:
+            names = set(tkfont.families(root))
+        except tk.TclError:
+            names = set()
+    _MONO = next((name for name in (MONO, MONO_FALLBACK) if name in names),
+                 MONO_FALLBACK)
+    return _MONO
+
+
 def font(size: int, weight: str = "normal", face: str | None = None):
     """Cache fonts per interpreter: a Font dies with the Tk that made it."""
     global _FONT_ROOT
@@ -125,6 +151,8 @@ def font(size: int, weight: str = "normal", face: str | None = None):
         _FONT_ROOT = root
         _FONT_CACHE.clear()
     picked = face or family()
+    if picked == MONO:
+        picked = mono()
     key = (picked, size, weight)
     if key not in _FONT_CACHE:
         _FONT_CACHE[key] = tkfont.Font(family=picked, size=size, weight=weight)
