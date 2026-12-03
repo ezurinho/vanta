@@ -763,7 +763,13 @@ class App(tk.Tk):
         self.status_pill.beat(time.perf_counter())
 
     # ---------- logging ----------
-    def _log(self, text, level="txt"):
+    def _log(self, key, level="txt", **fmt):
+        """A `log.*` key translates here: no caller writes a sentence."""
+        self._log_text(self.t(key, **fmt) if key.startswith("log.") else key,
+                       level)
+
+    def _log_text(self, text, level="txt"):
+        """The engine's own line, relayed as written."""
         stamp = time.strftime("%H:%M:%S")
         widget = self.pages["logs"].text
         widget.configure(state="normal")

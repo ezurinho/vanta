@@ -493,9 +493,9 @@ def build_shell(app):
     rail_dot.create_oval(3, 3, 9, 9, fill=T.MUTED, outline="",
                               tags="dot")
 
-    LinkRow(bottom, "code", "Source code", app.open_repo).pack(
+    LinkRow(bottom, "code", app.t("rail.source"), app.open_repo).pack(
         fill="x", pady=(12, 2))
-    LinkRow(bottom, "external", "MIT license",
+    LinkRow(bottom, "external", app.t("rail.license"),
             lambda: app._open("https://opensource.org/license/mit")).pack(
         fill="x")
 
