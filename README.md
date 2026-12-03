@@ -1,6 +1,6 @@
 # VANTA
 
-![The VANTA dashboard, v0.3.1 — this screenshot predates the December redesign](docs/dashboard.png)
+![The VANTA home: the mark, the wordmark, the mode card and the button](docs/home.png)
 
 **The app plays the sandbox; the live route is a separate command.** The
 window runs a synthetic match and says **SANDBOX** on its start screen.
