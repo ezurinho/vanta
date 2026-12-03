@@ -118,18 +118,16 @@ class HomePage(tk.Frame):
         mode_card.pack(fill="x")
         row = tk.Frame(mode_card.body, bg=mode_fill)
         row.pack()
-        T.Button(row, "<", lambda: self.step_mode(-1), variant="quiet",
-                 width=30, height=30, bg=mode_fill,
-                 font_size=T.LABEL).pack(side="left")
+        T.IconButton(row, "chevron_left", lambda: self.step_mode(-1),
+                     size=30, bg=mode_fill).pack(side="left")
         self.mode_icon = tk.Canvas(row, width=30, height=30, bg=mode_fill,
                                    highlightthickness=0, bd=0)
         self.mode_icon.pack(side="left", padx=(6, 2))
         self.mode_lbl = T.label(row, "", size=T.TITLE, weight="bold", fg=T.TEXT,
                                 bg=mode_fill)
         self.mode_lbl.pack(side="left", padx=4)
-        T.Button(row, ">", lambda: self.step_mode(1), variant="quiet",
-                 width=30, height=30, bg=mode_fill,
-                 font_size=T.LABEL).pack(side="left")
+        T.IconButton(row, "chevron", lambda: self.step_mode(1),
+                     size=30, bg=mode_fill).pack(side="left")
         mode_card.fit()
 
         self.status = T.Pill(right, self.app.t("home.ready"), tone=T.MUTED,
@@ -138,15 +136,22 @@ class HomePage(tk.Frame):
 
         self.button = T.Button(right, self.app.t("home.start"), self.app.toggle,
                                variant="primary", width=HOME_STAGE_W, height=56,
-                               icon_name="play", font_size=T.TITLE, bg=T.SURFACE,
-                               ambient=app.animations)
+                               icon_name="play", font_size=T.TITLE,
+                               bg=T.SURFACE)
         self.button.pack()
 
         # The sandbox line stays under the button: the one promise a new
-        # user must read before pressing it.
-        T.label(right, self.app.t("home.sandbox"), size=T.EYEBROW, weight="bold",
-                fg=T.ACCENT, wraplength=HOME_STAGE_W, justify="center",
-                anchor="center").pack(pady=(9, 0))
+        # user must read before pressing it. It is a limit, not an action,
+        # so the shield and the quiet ink keep the copper for Start.
+        sandbox = tk.Frame(right, bg=T.SURFACE)
+        sandbox.pack(pady=(9, 0))
+        shield = tk.Canvas(sandbox, width=14, height=14, bg=T.SURFACE,
+                            highlightthickness=0, bd=0)
+        shield.pack(side="left", anchor="n")
+        T.icon(shield, "safe", 0, 0, size=13, color=T.DIM, width=1.4)
+        T.label(sandbox, self.app.t("home.sandbox"), size=T.EYEBROW,
+                fg=T.MUTED, wraplength=HOME_STAGE_W - 24,
+                justify="left").pack(side="left", padx=(6, 0))
 
         # The secondary row sits on the deck's foot, so both columns end
         # together at every scale.
@@ -196,12 +201,10 @@ class HomePage(tk.Frame):
 
     def on_show(self):
         self.stage.resume()
-        self.button.resume_ambient()
         self.sync()
 
     def on_hide(self):
         self.stage.pause()
-        self.button.pause_ambient()
 
     def _draw_mode_icon(self, mode):
         self.mode_icon.delete("all")

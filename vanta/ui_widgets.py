@@ -1696,8 +1696,8 @@ class HomeBackdrop(tk.Canvas):
     """The stage behind Home: a deep gradient, a faint grid and two soft lights.
 
     The whole scene is static on purpose. Moving two 500 px ovals invalidated
-    a huge part of the canvas every frame; the hero, button and sheen carry
-    the motion instead, and the page stays smooth on a laptop.
+    a huge part of the canvas every frame; the hero and the button carry the
+    motion instead, and the page stays smooth on a laptop.
     """
 
     def __init__(self, master):
@@ -1747,12 +1747,6 @@ class HomeBackdrop(tk.Canvas):
         spread = (HOME_STAGE_W + HOME_GAP) / 2.0
         self._add_glow(w / 2.0 - spread, h * 0.30, min(w, h) * 0.52, T.ACCENT)
         self._add_glow(w / 2.0 + spread, h * 0.76, min(w, h) * 0.44, T.INFO)
-        for i in range(16):
-            x = (i * 137.0 + 41.0) % max(1, w)
-            y = (i * 83.0 + 19.0) % max(1, h)
-            color = T.ACCENT if i % 3 == 0 else (T.INFO if i % 4 == 0 else T.TEXT)
-            color = T.mix(T.BG, color, 0.28)
-            self.create_oval(x - 1, y - 1, x + 1, y + 1, fill=color, outline="")
 
     def _add_glow(self, cx, cy, radius, color):
         rings = 24
@@ -1915,8 +1909,6 @@ class HeroStage(tk.Canvas):
                 x, y, text=ch, anchor="nw", fill=T.TEXT,
                 font=T.font(size, "bold")))
             x += width + tracking
-        self.create_text(w - 8, 10, text="v%s" % __version__, anchor="ne",
-                         fill=T.DIM, font=T.font(T.EYEBROW, face=T.MONO))
 
     def _draw(self):
         self._build_stage()
@@ -2006,70 +1998,6 @@ class TitleRule(tk.Canvas):
             self.create_line(x0, 1.5, x1, 1.5,
                              fill=T.mix(T.ACCENT, T.mix(T.BG, T.ACCENT, 0.55), t),
                              width=2)
-
-
-
-class SheenBar(tk.Canvas):
-    """A two-pixel catch of light that travels across the top of the window."""
-
-    def __init__(self, master, app):
-        super().__init__(master, height=2, bg=T.BG, highlightthickness=0, bd=0)
-        self.app = app
-        self._phase = 0.0
-        self._job = None
-        self._light = None
-        self._span = 1
-        self.bind("<Configure>", self._build)
-        self.bind("<Destroy>", self._stop, add="+")
-        self.bind("<Unmap>", self._stop, add="+")
-        self.bind("<Map>", self._resume, add="+")
-        self._build()
-        if self.app.animations:
-            self._job = self.after(80, self._loop)
-
-    def _build(self, _event=None):
-        try:
-            w = max(2, self.winfo_width())
-        except tk.TclError:
-            return
-        self._span = w
-        self.delete("all")
-        steps = 64
-        for i in range(steps):
-            t = i / float(steps - 1)
-            color = T.mix(T.mix(T.BG, T.ACCENT, 0.28),
-                          T.mix(T.BG, T.INFO, 0.18), t)
-            x0 = w * i / steps
-            x1 = w * (i + 1) / steps + 0.8
-            self.create_line(x0, 1, x1, 1, fill=color)
-        self._light = self.create_line(0, 1, 0, 1, fill=T.ACCENT_HI, width=2)
-
-    def _loop(self):
-        try:
-            if not self.winfo_exists() or self._light is None:
-                return
-            if self.winfo_toplevel().state() == "iconic":
-                self._job = self.after(500, self._loop)
-                return
-            self._phase = (self._phase + 0.014) % 1.0
-            x = self._phase * (self._span + 180) - 90
-            self.coords(self._light, x - 72, 1, x + 72, 1)
-            self._job = self.after(80, self._loop)
-        except tk.TclError:
-            self._job = None
-
-    def _resume(self, _event=None):
-        if (self.app.animations and self._job is None
-                and self.winfo_exists() and self.winfo_ismapped()):
-            self._job = self.after(80, self._loop)
-
-    def _stop(self, _event=None):
-        if self._job is not None:
-            try:
-                self.after_cancel(self._job)
-            except tk.TclError:
-                pass
-            self._job = None
 
 
 
@@ -2413,7 +2341,6 @@ class Shell:
     page_icon: tk.Canvas
     status_pill: T.Pill
     content: tk.Frame
-    sheen: SheenBar | None = None
 
 
 def build_shell(app):
@@ -2462,20 +2389,16 @@ def build_shell(app):
 
     bottom = tk.Frame(rail, bg=T.RAIL)
     bottom.pack(side="bottom", fill="x", padx=14, pady=(0, 16))
-    # A quiet version card, clearly lifted off the rail so it is a card
-    # and not a patch of the same colour.
+    # A quiet version footer, no second mark: the brand already carries
+    # the ghost 200 px above, so the foot is the version and the state.
     rail_fill = T.RAISED
     card = T.Panel(bottom, fill=rail_fill, border=None,
                    radius=T.RADIUS_INSET, pad=T.PAD_TIGHT, bg=T.RAIL,
                    height=58)
     card.pack(fill="x")
     inner = card.body
-    tiny = tk.Canvas(inner, width=26, height=26, bg=rail_fill,
-                     highlightthickness=0)
-    tiny.pack(side="left")
-    markart.draw(tiny, 26, 0, 0, color=T.ACCENT)
     copy = tk.Frame(inner, bg=rail_fill)
-    copy.pack(side="left", padx=(8, 0))
+    copy.pack(side="left")
     tk.Label(copy, text="%s v%s" % (APP_NAME, __version__), bg=rail_fill,
              fg=T.TEXT, font=T.font(T.SMALL, "bold"), anchor="w").pack(anchor="w")
     rail_state = tk.Label(copy, text="Idle", bg=rail_fill, fg=T.MUTED,
@@ -2553,10 +2476,6 @@ def build_shell(app):
     content.grid_rowconfigure(0, weight=1)
     content.grid_columnconfigure(0, weight=1)
 
-    sheen = None
-    if app.animations:
-        sheen = SheenBar(main, app)
-        sheen.place(x=0, y=0, relwidth=1, height=2)
     return Shell(
         content=content,
         nav=nav,
@@ -2564,7 +2483,6 @@ def build_shell(app):
         page_icons=page_icons,
         rail_dot=rail_dot,
         rail_state=rail_state,
-        sheen=sheen,
         status_pill=status_pill,
         sub_lbl=sub_lbl,
         title_lbl=title_lbl,

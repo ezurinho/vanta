@@ -131,7 +131,6 @@ from .ui_widgets import (
     QueueCard,
     SessionCard,
     SettingRow,
-    SheenBar,
     SituationCard,
     TitleRule,
     WeightsStrip,
@@ -283,7 +282,6 @@ class App(tk.Tk):
         self.page_icon = shell.page_icon
         self.status_pill = shell.status_pill
         self.content = shell.content
-        self.sheen = shell.sheen
 
     def _build_pages(self):
         self.pages = {
@@ -1237,7 +1235,6 @@ __all__ = [
     "SessionCard",
     "SettingRow",
     "SettingsPage",
-    "SheenBar",
     "SituationCard",
     "TRAIT_KEYS",
     "TitleRule",

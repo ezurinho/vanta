@@ -360,6 +360,10 @@ def _icon_chevron(cv, x, y, s, color, w):
     _stroke(cv, (x + 9, y + 7, x + 15, y + 12, x + 9, y + 17), color, w)
 
 
+def _icon_chevron_left(cv, x, y, s, color, w):
+    _stroke(cv, (x + 11, y + 7, x + 5, y + 12, x + 11, y + 17), color, w)
+
+
 def _icon_chevron_down(cv, x, y, s, color, w):
     _stroke(cv, (x + 7, y + 10, x + 12, y + 15, x + 17, y + 10), color, w)
 
@@ -464,6 +468,7 @@ ICONS = {
     "stop": _icon_stop, "pause": _icon_pause, "profile": _icon_profile,
     "search": _icon_search, "folder": _icon_folder,
     "external": _icon_external, "power": _icon_power, "chevron": _icon_chevron,
+    "chevron_left": _icon_chevron_left,
     "chevron_down": _icon_chevron_down, "check": _icon_check,
     "refresh": _icon_refresh, "ball": _icon_ball, "gem": _icon_gem,
     "star": _icon_star, "safe": _icon_safe, "zone": _icon_zone,
@@ -600,10 +605,10 @@ class Panel(tk.Frame):
 
 
 class Button(tk.Canvas):
-    """Rounded button that glides on hover and springs on press."""
+    """Rounded button that glides on hover and dips on press."""
 
     def __init__(self, master, text, command=None, *, variant="primary", width=132,
-                 height=38, icon_name=None, font_size=LABEL, bg=BG, ambient=False):
+                 height=38, icon_name=None, font_size=LABEL, bg=BG):
         super().__init__(master, width=width, height=height, bg=bg,
                          highlightthickness=0, bd=0, cursor="hand2")
         self.text = text
@@ -619,17 +624,7 @@ class Button(tk.Canvas):
         self._target = 0.0
         self._enabled = True
         self._glide_job = None
-        self._halo_item = None
-        self._shine_item = None
-        self.ambient = bool(ambient)
-        self._phase = 0.0
-        self._ambient_job = None
         self.bind("<Destroy>", self._stop_glide, add="+")
-        if self.ambient:
-            self.bind("<Destroy>", self._stop_ambient, add="+")
-            self.bind("<Unmap>", self._stop_ambient, add="+")
-            self.bind("<Map>", self.resume_ambient, add="+")
-            self._ambient_job = self.after(40, self._ambient_loop)
         self.bind("<Enter>", self._enter)
         self.bind("<Leave>", self._leave)
         self.bind("<Button-1>", self._press)
@@ -659,37 +654,13 @@ class Button(tk.Canvas):
         outline = fill if self.variant in ("primary", "quiet") else LINE
         if not self._enabled:
             outline = LINE_SOFT
-        # The ambient phase changes two items per frame. Keep their ids and
-        # update them in place instead of deleting and rebuilding the button.
-        self._halo_item = None
-        self._shine_item = None
-        ambient_on = (self.ambient and self._enabled
-                      and self.variant == "primary")
-        pad = 3.0 if ambient_on else 0.5
-        if ambient_on:
-            wave = 0.5 + 0.5 * math.sin(self._phase * math.tau)
-            glow = mix(str(self.cget("bg")), ACCENT, 0.24 + 0.18 * wave)
-            self._halo_item = rounded(self, 0.5, 0.5, self.w - 0.5,
-                                      self.h - 0.5, self._radius + 3, fill="",
-                                      outline=glow, width=2)
-        rounded(self, pad, pad, self.w - pad, self.h - pad, self._radius,
+        rounded(self, 0.5, 0.5, self.w - 0.5, self.h - 0.5, self._radius,
                 fill=fill, outline=outline)
-        if ambient_on:
-            # A slow specular band. It is drawn before the words, so the label
-            # stays crisp; the band only ever crosses the fill.
-            span = max(1.0, self.w - 2 * pad)
-            sx = pad + (self._phase * span) % span
-            visible = 22 < sx < self.w - pad - 22
-            self._shine_item = self.create_polygon(
-                sx - 18, pad + 2, sx - 2, pad + 2,
-                sx - 18, self.h - pad - 2, sx - 34, self.h - pad - 2,
-                fill=mix(fill, TEXT, 0.16), outline="",
-                state="normal" if visible else "hidden", tags="shine")
         # A lit edge, not a second border: the top of the fill catches the
         # light and its foot falls into the card. Drawn on the straight spans
         # only, so the corners keep the silhouette.
         if (self._enabled and self.variant != "quiet"
-                and self.w - 2 * pad > 2 * self._radius + 2):
+                and self.w - 1 > 2 * self._radius + 2):
             if self.variant == "primary":
                 lit, foot = mix(fill, TEXT, 0.20), mix(fill, ACCENT_INK, 0.35)
             else:
@@ -697,11 +668,11 @@ class Button(tk.Canvas):
             # A bordered button keeps a pixel of fill between its LINE and
             # the lit edge, so the two do not merge into one 2 px rim.
             edge = 0.6 if self.variant == "primary" else 1.5
-            self.create_line(pad + self._radius, pad + edge,
-                             self.w - pad - self._radius, pad + edge,
+            self.create_line(0.5 + self._radius, 0.5 + edge,
+                             self.w - 0.5 - self._radius, 0.5 + edge,
                              fill=lit)
-            self.create_line(pad + self._radius, self.h - pad - edge,
-                             self.w - pad - self._radius, self.h - pad - edge,
+            self.create_line(0.5 + self._radius, self.h - 0.5 - edge,
+                             self.w - 0.5 - self._radius, self.h - 0.5 - edge,
                              fill=foot)
         weight = "bold" if self.variant == "primary" else "normal"
         if self.icon_name:
@@ -771,67 +742,12 @@ class Button(tk.Canvas):
     def set_enabled(self, on: bool):
         self._enabled = bool(on)
         self.configure(cursor="hand2" if on else "arrow")
-        if self.ambient:
-            if on:
-                self.resume_ambient()
-            else:
-                self._stop_ambient()
         self._draw()
-
-    def _ambient_loop(self):
-        try:
-            if not self.winfo_exists():
-                return
-            if not self._enabled:
-                # A disabled Start/Restart button does not need a 25 Hz job.
-                self._ambient_job = None
-                return
-            if not self.winfo_ismapped():
-                self._ambient_job = self.after(250, self._ambient_loop)
-                return
-            self._phase = (self._phase + 0.018) % 1.0
-            ambient_on = (self.ambient and self._enabled
-                          and self.variant == "primary")
-            if ambient_on and self._halo_item is not None:
-                wave = 0.5 + 0.5 * math.sin(self._phase * math.tau)
-                glow = mix(str(self.cget("bg")), ACCENT, 0.24 + 0.18 * wave)
-                self.itemconfigure(self._halo_item, outline=glow)
-            if ambient_on and self._shine_item is not None:
-                pad = 3.0
-                span = max(1.0, self.w - 2 * pad)
-                sx = pad + (self._phase * span) % span
-                visible = 22 < sx < self.w - pad - 22
-                self.itemconfigure(self._shine_item,
-                                   state="normal" if visible else "hidden")
-                if visible:
-                    self.coords(self._shine_item,
-                                sx - 18, pad + 2, sx - 2, pad + 2,
-                                sx - 18, self.h - pad - 2,
-                                sx - 34, self.h - pad - 2)
-            self._ambient_job = self.after(40, self._ambient_loop)
-        except tk.TclError:
-            self._ambient_job = None
-
-    def _stop_ambient(self, _event=None):
-        if self._ambient_job is not None:
-            try:
-                self.after_cancel(self._ambient_job)
-            except tk.TclError:
-                pass
-            self._ambient_job = None
-
-    def pause_ambient(self):
-        self._stop_ambient()
-
-    def resume_ambient(self, _event=None):
-        if (self.ambient and self._enabled and self._ambient_job is None
-                and self.winfo_exists() and self.winfo_ismapped()):
-            self._ambient_job = self.after(40, self._ambient_loop)
 
 
 class IconButton(tk.Canvas):
     def __init__(self, master, icon_name, command=None, *, size=34, tone=MUTED,
-                 bg=BG, tooltip=""):
+                 bg=BG):
         super().__init__(master, width=size, height=size, bg=bg,
                          highlightthickness=0, bd=0, cursor="hand2")
         self.icon_name = icon_name
