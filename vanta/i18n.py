@@ -216,6 +216,8 @@ STRINGS = {
                       "pt": "{count} abate{s}"},
     "history.deaths": {"es": "{count} muerte{s}", "en": "{count} death{s}",
                        "pt": "{count} morte{s}"},
+    "history.damage": {"es": "{count} de da\u00f1o", "en": "{count} damage",
+                       "pt": "{count} de dano"},
     "history.n_frames": {"es": "{count} cuadros", "en": "{count} frames",
                           "pt": "{count} quadros"},
     "logs.clear": {"es": "Limpiar", "en": "Clear", "pt": "Limpar"},

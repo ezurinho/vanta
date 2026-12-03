@@ -12,7 +12,11 @@ import time
 
 # One list for the last line's fields: the writer and the index agree.
 END_FIELDS = ("mode", "brawler", "result", "goals", "kills", "deaths",
-              "frames", "failed")
+              "frames", "failed", "damage")
+
+# The file holds one line for every three frames: the index needs the rate
+# to read an older log that carries no record.
+FRAMES_PER_LINE = 3
 
 
 class MatchLogger:
