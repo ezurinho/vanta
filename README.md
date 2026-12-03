@@ -164,7 +164,7 @@ python scripts/build_exe.py      # dist/VANTA.exe
 ```
 
 The full `discover` run also builds real Tk windows and lays them out at
-1120x700: the whole 773-test suite is green (615 headless in about 20 s,
+1120x700: the whole 775-test suite is green (617 headless in about 20 s,
 then the 158 window checks, every page's fit included). CI runs both as
 the gate, and `docs/QUALITY.md` names the pages and how they fold.
 

@@ -914,12 +914,27 @@ PLURAL_SUFFIX = {"s": "s", "s_g": "s", "es": "es", "es_g": "es"}
 
 def _fill_plurals(text: str, fmt: dict) -> None:
     """Name the plural suffixes a string asks for and the caller did not."""
-    count = fmt.get("count", fmt.get("n"))
-    if not isinstance(count, (int, float)):
+    count = _count_of(fmt.get("count", fmt.get("n")))
+    if count is None:
         return
     for _literal, field, _spec, _conv in string.Formatter().parse(text):
         if field in PLURAL_SUFFIX and field not in fmt:
             fmt[field] = "" if count == 1 else PLURAL_SUFFIX[field]
+
+
+def _count_of(value) -> float | None:
+    """The number a count argument means, even when it is already formatted.
+
+    The pages pass `count=fmt_count(n)`, so the value arrives as "1,234"; the
+    suffix depends on the number, not on the string, and a value with no
+    digits at all reads as plural (a suffix is better than a brace).
+    """
+    if isinstance(value, (int, float)):
+        return value
+    if isinstance(value, str):
+        digits = "".join(ch for ch in value if ch.isdigit())
+        return float(digits) if digits else 2.0
+    return None
 
 
 def normalise(language: str | None) -> str:
