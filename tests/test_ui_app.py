@@ -17,6 +17,7 @@ from unittest import mock
 
 from vanta import gui, history, i18n, modes, resources, theme, ui
 from vanta import runner as runner_module
+from vanta.brawlers import ROSTER
 
 
 def luminance(color: str) -> float:
@@ -1220,6 +1221,22 @@ class RadarTest(unittest.TestCase):
             self.assertIsNone(radar.state.get("player"))
         finally:
             root.destroy()
+
+class SelftestTest(unittest.TestCase):
+    """The UI's own smoke test: it is what runs when no window can open."""
+
+    def test_the_selftest_passes_and_its_report_names_every_section(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "ui-selftest.txt")
+            self.assertEqual(ui.selftest_ui(path), 0)
+            with open(path, encoding="utf-8") as fh:
+                report = fh.read()
+        self.assertIn("pages: %d" % len(ui.NAV), report)
+        self.assertIn("nav items: %d" % len(ui.NAV), report)
+        self.assertIn("brawler cards: %d" % len(ROSTER), report)
+        self.assertIn("queue title: Queue  rows: %d" % len(modes.MODES), report)
+        self.assertEqual(report.splitlines()[-1], "OK")
+
 
 class PitchDetailTest(unittest.TestCase):
     """The field's detail: its pips, its two colour families and its numbers."""

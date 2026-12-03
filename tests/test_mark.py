@@ -7,6 +7,7 @@ import tkinter as tk
 import unittest
 
 from vanta import mark
+from vanta import theme as T
 
 try:
     import PIL  # noqa: F401  (only the icon build needs it)
@@ -15,12 +16,21 @@ except ImportError:                             # pragma: no cover - optional
 
 
 class MarkColourTest(unittest.TestCase):
+    def test_the_marks_gold_is_the_apps_copper(self):
+        self.assertEqual(mark.GOLD, T.ACCENT,
+                         "the .ico's gold and the rail's gold are two")
+
     @unittest.skipUnless(PIL is not None, "Pillow is in the test extra")
     def test_the_rendered_mark_is_the_marks_own_gold(self):
         image = mark.render(64)
         # The hood's centre, well inside the twenty-point body and clear of
         # both eye slits: the pixel a person recognises the mark by.
         self.assertEqual(image.getpixel((32, 25)), mark.rgb(mark.GOLD) + (255,))
+
+    @unittest.skipUnless(PIL is not None, "Pillow is in the test extra")
+    def test_the_rendered_mark_is_the_marks_own_border(self):
+        image = mark.render(64)
+        self.assertEqual(image.getpixel((32, 0)), mark.rgb(mark.BORDER) + (255,))
 
     @unittest.skipUnless(PIL is not None, "Pillow is in the test extra")
     def test_the_rendered_mark_is_the_marks_own_ink_at_its_eyes(self):

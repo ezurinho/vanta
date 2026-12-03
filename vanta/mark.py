@@ -6,7 +6,9 @@ still reads at 16 px.
 """
 from __future__ import annotations
 
-GOLD = "#F2764A"
+from .theme import ACCENT
+
+GOLD = ACCENT          # the app's own copper: one gold, not two
 INK = "#0B0C0E"
 BORDER = "#23272E"
 
