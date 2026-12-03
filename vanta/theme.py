@@ -13,13 +13,10 @@ import tkinter.font as tkfont
 # names, so every call site keeps its import.
 from .shapes import (  # noqa: F401
     ARC_STEPS,
-    DEPTH,
-    DEPTH_INK,
     LIGHT_INSET,
     VIGNETTE,
     VIGNETTE_EDGE,
     VIGNETTE_MIN,
-    elevation_points,
     glow_steps,
     lit_corner_points,
     lit_edge_points,
@@ -545,11 +542,9 @@ class Panel(tk.Frame):
     """A rounded card. Put children in `.body`, not in the panel itself."""
 
     def __init__(self, master, *, fill=SURFACE, border=EDGE, radius=RADIUS_CARD,
-                 pad=PAD_CARD,
-                 bg=BG, height=None, depth=True):
+                 pad=PAD_CARD, bg=BG, height=None):
         super().__init__(master, bg=bg)
         self.fill = fill
-        self.depth = depth and bg == BG and not isinstance(master, Panel)
         self.border = border
         self.radius = radius
         self.pad = pad
@@ -574,22 +569,18 @@ class Panel(tk.Frame):
         self._size = (w, h)
         if self._shape is not None:
             self._canvas.delete("shape")
-            self._canvas.delete("shadow")
-        # The card floats a step above the page: a shadow two pixels below
-        # the shape, mixed out of the page's own colour, so the card lifts
-        # off it instead of sharing its flat plane. A card on a raised
-        # parent gets no shadow at all, or the two steps would stack.
-        if self.depth:
-            drop = mix(self.cget("bg"), "#000000", DEPTH_INK)
-            # The shadow is not the card: it gets its own tag, or a test that
-            # asks for one shape finds two and reads the shadow's outline.
-            shadow = self._canvas.create_polygon(
-                elevation_points(w, h, self.radius), fill=drop,
-                outline="", tags="shadow")
-            self._canvas.tag_lower(shadow)
         self._shape = rounded(self._canvas, 0, 0, max(2, w - 1), max(2, h - 1),
                               self.radius, fill=self.fill,
                               outline=self.border or "", tags="shape")
+        # The card's foot: a step of shade along its own bottom edge, where
+        # it meets the page. Its shadow was a silhouette inside its own box,
+        # which the card then covered: it painted no pixel, so the card read
+        # flat, lifted by nothing.
+        if self.border and w > self.radius * 2 + 6:
+            foot = mix(self.fill, self.cget("bg"), 0.35)
+            self._canvas.create_line(
+                self.radius, h - 2, w - 1 - self.radius, h - 2,
+                fill=foot, tags="shape")
         # A catch of light that fades from the copper edge into the border:
         # the card reads lit from the left, not outlined by a uniform line.
         # A borderless card has no edge to catch it, so it stays a clean fill.

@@ -10,7 +10,6 @@ import unittest
 
 from vanta import theme as T
 from vanta.theme import (
-    elevation_points,
     family,
     glow_steps,
     lit_corner_points,
@@ -119,7 +118,7 @@ class CrispTest(unittest.TestCase):
 
 
 class ElevationTest(unittest.TestCase):
-    """The card's shadow keeps its step at every size."""
+    """The card's outline keeps its corners and its radius at every size."""
 
     def test_a_rounded_outline_is_the_outline_it_asks_for(self):
         x1, y1, x2, y2, r = 3, 4, 203, 124, 14
@@ -149,18 +148,6 @@ class ElevationTest(unittest.TestCase):
         self.assertAlmostEqual(points[1], 0.0)
         self.assertEqual(rounded_points(0, 0, 10, 10, 0),
                          [0, 0, 10, 0, 10, 10, 0, 10])   # a plain rectangle
-
-    def test_the_shadow_follows_the_card(self):
-        small = elevation_points(120, 90, 14)
-        big = elevation_points(640, 480, 14)
-        self.assertAlmostEqual(small[1], big[1])      # the same drop
-        self.assertAlmostEqual(small[0], 1.5 + 14)    # its own corner's end
-        self.assertEqual(len(small) % 2, 0)
-        # It never bleeds past the card's own box, at any size.
-        self.assertLessEqual(max(small[2::2]), 119.0)
-        self.assertLessEqual(max(small[3::2]), 89.0)
-        self.assertLessEqual(max(elevation_points(2, 4, 14)[2::2]), 2.0)
-
 
 class RawSizeTest(unittest.TestCase):
     """A raw type size outside the ladder fails the build, not a review.

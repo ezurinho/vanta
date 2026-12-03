@@ -95,22 +95,9 @@ def glow_steps(span: float) -> int:
     return max(14, min(64, int(span / 16.0) + 1))
 
 
-DEPTH = 1.5        # the card's shadow step: two pixels, one inset
-DEPTH_INK = 0.55   # how far the shadow drops into the page's own colour
 VIGNETTE = 0.40     # how dark the stage's frame goes at the edge
 VIGNETTE_EDGE = 0.035  # the frame's share of the smaller side
 VIGNETTE_MIN = 9    # its floor: a small window still gets a visible edge
-
-
-def elevation_points(w: int, h: int, r: int, drop: float = DEPTH) -> list:
-    """The points of a card's shadow: the card's own shape, pushed down.
-
-    The shadow ends inside the card's own box, so it never bleeds past the
-    card on any side, and it keeps the same step at every size: a big card
-    does not get a thicker one than a small card.
-    """
-    return rounded_points(drop, drop + 0.5, max(2.0, w - 1.0),
-                          max(2.0, h - 1.0), r)
 
 
 def rounded(cv, x1, y1, x2, y2, r, **kw):
