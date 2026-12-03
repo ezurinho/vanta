@@ -599,6 +599,8 @@ class SessionCard(T.Panel):
 
     def set_live(self, live: bool):
         self._live = bool(live)
+        if live:
+            self.note.configure(text=self.app.t("session.note"), fg=T.DIM)
         if not live:
             self._paused = False
         self.state.configure(text=self.app.t("home.running") if live
@@ -621,7 +623,7 @@ class SessionCard(T.Panel):
             self.set_paused(True)
 
     def set_result(self, result: str, ended: bool = False, pending: bool = False,
-                   failed: bool = False):
+                   failed: bool = False, summary: dict | None = None):
         """A finished sandbox match leaves its result on the card.
 
         `open` with `ended` is a clock timeout with no decidable winner: the
@@ -670,6 +672,9 @@ class SessionCard(T.Panel):
         text, fg, badge, tone, fill, border = row
         self.state.configure(text=text, fg=fg)
         self.badge.set(badge, tone=tone, fill=fill, border=border)
+        numbers = record_numbers(self.app, summary or {})
+        self.note.configure(text=numbers or self.app.t("session.note"),
+                            fg=T.DIM)
         self.start_btn.set_enabled(True)
         self.stop_btn.set_enabled(False)
         self.pause_btn.set_enabled(False)
@@ -1295,6 +1300,18 @@ class PlaystyleRow(tk.Canvas):
         T.draw_ring(self, w, h, 11)
 
 
+def record_numbers(app, entry) -> str:
+    """The goals, kills and deaths of a record, in the page's words."""
+    parts = []
+    for key in ("goals", "kills", "deaths"):
+        count = entry.get(key) or 0
+        if count:
+            parts.append(app.t("history." + key, count=fmt_count(count),
+                               es="" if count == 1 else "es",
+                               s="" if count == 1 else "s"))
+    return "  \u00b7  ".join(parts)
+
+
 class HistoryRow(tk.Canvas):
     """One recorded session. It opens the file it stands for.
 
@@ -1363,28 +1380,23 @@ class HistoryRow(tk.Canvas):
                   else self.app.t("history.n_frames",
                                   count=fmt_count(self.entry["frames"])))
         meta = self.app.t("history.row_meta") % (frames, fmt_size(self.entry["size"]))
-        record = []
-        if self.entry.get("goals"):
-            record.append(self.app.t("history.goals",
-                                      count=fmt_count(self.entry["goals"])))
-        if self.entry.get("kills"):
-            record.append(self.app.t("history.kills",
-                                      count=fmt_count(self.entry["kills"])))
-        if self.entry.get("deaths"):
-            record.append(self.app.t("history.deaths",
-                                      count=fmt_count(self.entry["deaths"])))
-        if record:
-            meta = "%s  \u00b7  %s" % (meta, "  \u00b7  ".join(record))
+        numbers = record_numbers(self.app, self.entry)
+        if numbers:
+            meta = "%s  \u00b7  %s" % (meta, numbers)
         self.create_text(84, 36, text=meta,
                          anchor="w", fill=T.DIM, font=T.font(T.EYEBROW, face=T.MONO))
         result = self.entry.get("result")
-        if result in ("win", "loss"):
-            label = self.app.t("history.result_" + result)
-            color = T.ACCENT if result == "win" else T.BAD
+        if self.entry.get("failed"):
+            # A broken session is not a silent stop: the row says so.
+            result = "fail"
+        if result in ("win", "loss", "fail"):
+            color = T.BAD if result == "loss" else (
+                T.OK if result == "win" else T.MUTED)
             T.rounded(self, w - 268, 12, w - 204, 30, 9,
                       fill=T.mix(color, T.BG, 0.82), outline="")
-            self.create_text(w - 236, 21, text=label, anchor="center",
-                             fill=color, font=T.font(T.EYEBROW, "bold"))
+            self.create_text(w - 236, 21, text=self.app.t("badge." + result),
+                             anchor="center", fill=color,
+                             font=T.font(T.EYEBROW, "bold"))
         self.create_text(w - 90, 19, text=fmt_duration(self.entry["seconds"]),
                          anchor="e", fill=T.TEXT, font=T.font(T.BODY, face=T.MONO))
         T.draw_ring(self, w, h, 9)

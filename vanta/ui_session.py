@@ -373,7 +373,7 @@ class SessionController:
         if self._stop_requested:
             pending = False
         self.app.session_card.set_result(result, ended=ended, pending=pending,
-                                     failed=failed)
+                                     failed=failed, summary=summary)
         if failed:
             if pending:
                 self.app._status(self.app.t("state.retry"), T.ACCENT,

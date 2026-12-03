@@ -40,8 +40,7 @@ class LoggerTest(unittest.TestCase):
             log.frame(w, (0.0, 0.0), "gem_grab")
             log.close({"mode": "gem_grab", "brawler": "darryl",
                        "result": "win", "goals": 2, "kills": 3,
-                       "deaths": 1, "damage": 400.0, "uptime": 120.0,
-                       "frames": 10, "actions": 4})
+                       "deaths": 1, "frames": 10, "failed": False})
         records = list(read(log.path))
         self.assertTrue(records[-1].get("end"))
         self.assertEqual(records[-1]["result"], "win")

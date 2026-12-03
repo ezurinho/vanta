@@ -71,7 +71,9 @@ def _scan_log(path: str) -> dict:
         "goals": int(end.get("goals") or 0),
         "kills": int(end.get("kills") or 0),
         "deaths": int(end.get("deaths") or 0),
-        "damage": round(float(end.get("damage") or 0.0), 1),
+        "failed": bool(end.get("failed")),
+        # The engine counts every frame; the file holds one line in three.
+        "frames_real": int(end.get("frames") or frames),
     }
     _CACHE[path] = (key, data)
     return data
@@ -89,7 +91,7 @@ def scan_history(limit: int = 8) -> tuple:
             data = _scan_log(path)
         except (OSError, ValueError):
             continue
-        totals["frames"] += data["frames"]
+        totals["frames"] += data["frames_real"]
         totals["size"] += data["size"]
         totals["seconds"] += data["seconds"]
         if len(entries) >= limit:
@@ -105,7 +107,6 @@ def scan_history(limit: int = 8) -> tuple:
             "mode": get(str(mode)).name,
             "when": when,
             "time": time.strftime("%H:%M", when),
-            "frames": data["frames"],
             "seconds": data["seconds"],
             "size": data["size"],
             "result": data["result"],
@@ -113,6 +114,7 @@ def scan_history(limit: int = 8) -> tuple:
             "goals": data["goals"],
             "kills": data["kills"],
             "deaths": data["deaths"],
-            "damage": data["damage"],
+            "failed": data["failed"],
+            "frames": data["frames_real"],
         })
     return entries, totals
