@@ -373,6 +373,10 @@ Not verified:
   1.5 fps on this machine; the raw `screencap` skips the device's PNG encoder
   (2-5x faster) and the window source is the 25-30 fps route a session
   wants.
+- **The mode, the score and the map are not detected.** `--mode` tells the
+  brain which win condition to assume and nothing reads the lobby or the
+  scoreboard, so a session never knows it is in a real match, who is
+  winning or where the objective is.
 - **Walls, bushes, the ball and the gems are not detected.** `BarDetector`
   only finds health bars. `World.walls` is empty in live play, so
   `line_of_sight()` is always true and a playstyle that uses cover cannot;
@@ -407,8 +411,9 @@ then validating it on captured frames before trusting it.
 2. `python -m vanta.live --shadow 20 --source window` in a match (the window
    has to be visible: `mss` reads the desktop): confirm `match seen: yes`,
    a stable id count, sensible movement and no `player lost` in the first
-   seconds. `--source adb` works too, but it is the slow route here (raw
-   `screencap`, still ~2-5x slower than the window's `mss`).
+   seconds. `--source adb` works too, but it is the slow route here: the
+   raw `screencap` skips the PNG decode (0.0 ms against 33 ms on a 1080p
+   frame), and the 8.3 MB transfer is unmeasured on a device.
 3. `python -m vanta.live --live 15 --arm --allow attack`, then stop with ESC
    and look at the summary. Add `super` only after that.
 4. Keep one hand on ESC. The session also stops after `--seconds`.

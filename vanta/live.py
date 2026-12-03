@@ -237,6 +237,9 @@ def decode_png(data: bytes):
     return rgb[:, :, ::-1].copy()
 
 
+_PIXEL_BPP = {1: 4, 2: 4, 3: 3}
+
+
 def decode_raw(data: bytes):
     """The device's raw `screencap` to a BGR numpy frame, with numpy only.
 
@@ -254,7 +257,7 @@ def decode_raw(data: bytes):
     width, height, fmt = struct.unpack_from("<III", data)
     if not width or not height or width > 20000 or height > 20000:
         return None
-    bpp = 3 if fmt == 3 else 4 if fmt in (1, 2) else 0
+    bpp = _PIXEL_BPP.get(fmt, 0)
     if not bpp:
         return None
     pixels = width * height * bpp

@@ -38,8 +38,10 @@ screen ──► capture ──► detector ──► build_world ──► Play
   interleaved A/B measured the scan 7-28% cheaper than the code before it,
   and it now measures 19.7 ms (~50 fps) for a 1080p frame on this machine.
   The live route's slow number is the capture, not the scan: `screencap -p`
-  encodes PNG on the device and measured ~1.5 fps, the raw `screencap` skips
-  that encoder (2-5x), and the window source's `mss` is the 25-30 fps route.
+  encodes PNG on the device and measured ~1.5 fps, the raw `screencap` and
+  `decode_raw` skip that encoder (the decode measured 0.0 ms against the
+  PNG's 33 ms on a 1080p frame, and the transfer is unmeasured), and the
+  window source's `mss` frame rate has not been measured here.
 - `live.py` — the real route: screencap/window/image capture, preflight with a
   hint per failure, the touch layout, the input allow-list and the session
   watchdog. Shadow is the default; `--live` needs `--arm`.
