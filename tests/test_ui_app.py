@@ -1382,7 +1382,7 @@ class HistoryScanTest(unittest.TestCase):
                 fh.write(json.dumps({"t": 13.0, "end": True, "mode": "bounty",
                                       "result": "win", "brawler": "darryl",
                                       "goals": 2, "kills": 3, "deaths": 1,
-                                      "frames": 3}) + "\n")
+                                      "frames": 3, "damage": 1200.4}) + "\n")
             with mock.patch.object(history, "logs_dir", return_value=tmp):
                 entries, totals = ui.scan_history(limit=7)
             self.assertEqual(entries[0]["frames"], 3)
@@ -1391,6 +1391,7 @@ class HistoryScanTest(unittest.TestCase):
             self.assertEqual(entries[0]["goals"], 2)
             self.assertEqual(entries[0]["kills"], 3)
             self.assertEqual(entries[0]["deaths"], 1)
+            self.assertEqual(entries[0]["damage"], 1200)
             self.assertFalse(entries[0]["failed"])
             self.assertEqual(totals["frames"], 3)
 
@@ -1434,7 +1435,8 @@ class HistoryScanTest(unittest.TestCase):
                 fh.write(json.dumps({"t": 12.0, "mode": "bounty"}) + "\n")
                 fh.write(json.dumps({"t": 13.0, "end": True, "mode": "bounty",
                                       "result": "win", "brawler": "darryl",
-                                      "kills": 3, "deaths": 1}) + "\n")
+                                      "kills": 3, "deaths": 1,
+                                      "damage": 1200.0}) + "\n")
             with mock.patch.object(history, "logs_dir", return_value=tmp):
                 app = ui.App("bounty", persist=False, hidden=True, language="es")
                 try:
@@ -1454,6 +1456,8 @@ class HistoryScanTest(unittest.TestCase):
                     self.assertTrue(any("VICTORIA" in str(t) for t in texts), texts)
                     self.assertTrue(any("3 bajas" in str(t) for t in texts), texts)
                     self.assertTrue(any("1 muerte" in str(t) for t in texts), texts)
+                    self.assertTrue(any("1 200 de da\u00f1o" in str(t)
+                                        for t in texts), texts)
                     self.assertTrue(any("Darryl" in str(t) or "darryl" in str(t)
                                         for t in texts), texts)
                 finally:
