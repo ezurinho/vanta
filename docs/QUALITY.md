@@ -24,10 +24,13 @@ measurements; the score itself is a judgment built on them.
   (Profile, Settings, Dashboard and QueueCard). A short page now drops its
   prose, its meters and its panels in a named order with a measured margin
   instead of clipping them, and every one of the nine pages fits the
-  1120x700 minimum at 100% and at 150%, in height and in width (3 Dec 2026).
+  1120x700 minimum at 100% and at 150%, in height and in width, with every
+  label keeping its own text (3 Dec 2026).
   At that minimum the field folds to a preview (the dashboard's four blocks
   cannot give it more than its share); 1320x860 is the size the layout is
-  built for, and the minimum is the safety size the tests pin.
+  built for, and the minimum is the safety size the tests pin. 100-150% are
+  the supported display scales: above that the app still runs, but the
+  settings' left column and the live legend do not fit the minimum yet.
 - 83% line coverage of about 10,770 statements; ruff clean; the coverage floor
   in CI is 80%.
 - Startup: `python -m vanta --selftest` 164 ms; a cold UI import measured
