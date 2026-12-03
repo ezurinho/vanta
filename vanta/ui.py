@@ -51,8 +51,7 @@ from .ui_pages import (
     SettingsPage,
     save_error_text,
 )
-from .ui_widgets import (
-    _ORPHAN_IMAGE_TK,
+from .ui_palette import (
     ARENA,
     AUTO_NEXT_MS,
     BAR_H,
@@ -87,6 +86,29 @@ from .ui_widgets import (
     STALL_SECONDS,
     TRAIT_KEYS,
     UI,
+    _clamp01,
+    bar_boxes,
+    ease_enemies,
+    enemy_tone,
+    field_view,
+    fit,
+    fmt_ammo,
+    fmt_count,
+    fmt_duration,
+    fmt_pct,
+    fmt_size,
+    fmt_time,
+    held_style,
+    held_tone,
+    hp_tone,
+    local_reach,
+    local_reasons,
+    local_role,
+    mark,
+    normalise_snap,
+)
+from .ui_widgets import (
+    _ORPHAN_IMAGE_TK,
     BrawlerCard,
     CoachRow,
     CommandPalette,
@@ -107,31 +129,11 @@ from .ui_widgets import (
     SessionCard,
     SettingRow,
     SheenBar,
-    Shell,
     SituationCard,
     TitleRule,
     WeightsStrip,
-    _clamp01,
     _OrphanImageTk,
-    bar_boxes,
-    ease_enemies,
-    enemy_tone,
-    field_view,
-    fit,
-    fmt_ammo,
-    fmt_count,
-    fmt_duration,
-    fmt_pct,
-    fmt_size,
-    fmt_time,
-    held_style,
-    held_tone,
-    hp_tone,
-    local_reach,
-    local_reasons,
-    local_role,
-    mark,
-    normalise_snap,
+    build_shell,
 )
 
 
@@ -241,7 +243,7 @@ class App(tk.Tk):
         self.current_page = None
         self._slide_job = None
 
-        self._build_shell()
+        build_shell(self)
         self._build_pages()
         self.show_page("home")
         self._apply_mode(self.mode_id, restart=False, save=not override)
@@ -266,9 +268,6 @@ class App(tk.Tk):
         self._tick_job = self.after(50, self._tick)
 
     # ---------- shell ----------
-    def _build_shell(self):
-        Shell(self)
-
     def _build_pages(self):
         self.pages = {
             "home": HomePage(self.content, self),

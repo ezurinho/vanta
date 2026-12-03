@@ -20,7 +20,7 @@ from .resources import (
     playstyles_dirs,
 )
 from .sandbox import read_meta
-from .ui_widgets import (
+from .ui_palette import (
     GUTTER,
     GUTTER_X,
     HOME_GAP,
@@ -29,6 +29,15 @@ from .ui_widgets import (
     HOME_STAGE_W,
     MONO,
     UI,
+    fit,
+    fmt_count,
+    fmt_duration,
+    fmt_size,
+    local_reach,
+    local_reasons,
+    local_role,
+)
+from .ui_widgets import (
     BrawlerCard,
     CoachRow,
     EmptyState,
@@ -44,13 +53,6 @@ from .ui_widgets import (
     SessionCard,
     SettingRow,
     SituationCard,
-    fit,
-    fmt_count,
-    fmt_duration,
-    fmt_size,
-    local_reach,
-    local_reasons,
-    local_role,
 )
 
 
