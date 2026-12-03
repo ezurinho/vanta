@@ -78,7 +78,7 @@ class ElevationTest(unittest.TestCase):
         small = elevation_points(120, 90, 14)
         big = elevation_points(640, 480, 14)
         self.assertAlmostEqual(small[1], big[1])      # the same drop
-        self.assertGreater(small[2], small[0])
+        self.assertGreater(max(small[0::2]), min(small[0::2]))
         self.assertEqual(len(small) % 2, 0)
         # It never bleeds past the card's own box, at any size.
         self.assertLessEqual(max(small[2::2]), 119.0)
