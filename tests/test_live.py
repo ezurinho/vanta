@@ -588,6 +588,11 @@ class PreflightTest(unittest.TestCase):
         if tools.adb:
             self.assertTrue(os.path.exists(tools.adb))
 
+    def test_the_last_tools_answer_is_readable_without_a_query(self):
+        """A page that paints reads the cache; the query is a worker's."""
+        tools = find_tools(fresh=True)
+        self.assertIs(live.tools_cached(), tools)
+
 
 class CaptureTest(unittest.TestCase):
     def payload(self):
