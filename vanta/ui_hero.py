@@ -205,7 +205,7 @@ class HeroStage(tk.Canvas):
             color = T.ACCENT_HI if i == 0 else T.mix(T.SURFACE, T.INFO, 0.65)
             self._dots.append(self.create_oval(0, 0, 0, 0, fill=color, outline=""))
         before = set(self.find_all())
-        markart.draw(self, 52, cx - 26, cy - 26, color=T.ACCENT)
+        markart.draw(self, 52, cx - 26, cy - 26, color=markart.GOLD)
         for item in self.find_all():
             if item not in before:
                 self.addtag_withtag("mark", item)

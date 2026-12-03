@@ -1,15 +1,29 @@
-"""The playstyle each mode asks for, and what happens when it is missing.
-
-The auto choice picks the file before a match starts: a mode that silently
-falls back, or a missing file that stops the start, is a match not played.
-"""
 import os
 import shutil
 import tempfile
 import unittest
 from unittest import mock
 
+from vanta import recommend
 from vanta.recommend import DEFAULT_PLAYSTYLE, playstyle_name, playstyle_path_for
+
+
+class RecommendationTests(unittest.TestCase):
+    def test_each_special_mode_names_a_real_bundled_file(self):
+        for mode_id, name in recommend.PLAYSTYLE_BY_MODE.items():
+            path = recommend.playstyle_path_for(mode_id)
+            self.assertTrue(os.path.isfile(path), "%s: %s" % (mode_id, path))
+            self.assertEqual(os.path.basename(path), name)
+
+    def test_solo_showdown_and_unknown_modes_fall_back_to_universal(self):
+        for mode_id in ("showdown_solo", "gem_grab", "not-a-mode"):
+            path = recommend.playstyle_path_for(mode_id)
+            self.assertEqual(os.path.basename(path), "universal.pyla")
+
+    def test_the_name_is_known_before_the_file_is(self):
+        self.assertEqual(recommend.playstyle_name("showdown_trio"),
+                         "trio_wraith_v4.pyla")
+        self.assertEqual(recommend.playstyle_name("bounty"), "universal.pyla")
 
 
 class PlaystyleNameTest(unittest.TestCase):
@@ -52,3 +66,7 @@ class PlaystylePathTest(unittest.TestCase):
     def test_no_file_at_all_is_empty_not_a_crash(self):
         self.folders()
         self.assertEqual(playstyle_path_for("brawl_ball"), "")
+
+
+if __name__ == "__main__":
+    unittest.main()

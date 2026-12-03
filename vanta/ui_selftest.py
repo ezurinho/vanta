@@ -2,8 +2,9 @@
 
 This is not a test module: it builds the real shell, runs a real session and
 checks what a person would see, so it is what runs when nobody can open a
-window. Each section adds its own lines and checks its own claim, and a failed
-claim names what was expected; the report is the file a failed build prints.
+window. Each section adds its own lines and makes its own claims, and a
+failed claim names what was expected; the report is the file a failed build
+prints, and it counts the claims it made, so deleting one is visible.
 """
 from __future__ import annotations
 
@@ -16,16 +17,18 @@ from .ui_tokens import HALO_R, NAV, bar_boxes
 
 
 class Report:
-    """The selftest's lines and its verdict: a check names its own failure."""
+    """The selftest's lines, its claims and its verdict."""
 
     def __init__(self):
         self.lines = []
         self.ok = True
+        self.checks = 0
 
     def add(self, text):
         self.lines.append(text)
 
     def check(self, holds, fail):
+        self.checks += 1
         if not holds:
             self.ok = False
             self.lines.append(fail)
@@ -52,6 +55,7 @@ def run(App, out_path: str = "ui-selftest.txt") -> int:
     except Exception as exc:  # noqa: BLE001 - selftest reports everything
         report.ok = False
         report.add("EXCEPTION: %r" % (exc,))
+    report.add("checks: %d" % report.checks)
     report.add("OK" if report.ok else "FAILED")
     with open(out_path, "w", encoding="utf-8") as fh:
         fh.write(report.text() + "\n")
@@ -191,22 +195,19 @@ def _pitch(app, report: Report):
     want = [m for m in live if m[2] is not None]
     live_bars = pitch.find_withtag("enemy_hp")
     report.add("live health bars: %d of %d" % (len(live_bars), len(want)))
-    if len(live_bars) != len(want):
-        report.ok = False
-        report.add("FAIL: live health bars do not match the enemies")
-    else:
-        s, ox, oy = pitch._scale()
-        for item, (ex, ey, hp) in zip(live_bars, want, strict=True):
-            x1, y1, x2, y2 = pitch.coords(item)
-            _track, fill = bar_boxes(ox + ex * s, oy + ey * s, s, hp)
-            if (abs(x1 - fill[0]) > 0.01 or abs(y1 - fill[1]) > 0.01
-                    or abs(x2 - fill[2]) > 0.01
-                    or abs(y2 - fill[3]) > 0.01):
-                report.ok = False
-                report.add("FAIL: a live health bar is not on its enemy")
-            if y2 > oy + ey * s - HALO_R:
-                report.ok = False
-                report.add("FAIL: a live health bar sits inside the halo")
+    report.check(len(live_bars) == len(want),
+                 "FAIL: live health bars do not match the enemies")
+    problems = []
+    s, ox, oy = pitch._scale()
+    for item, (ex, ey, hp) in zip(live_bars, want, strict=False):
+        x1, y1, x2, y2 = pitch.coords(item)
+        _track, fill = bar_boxes(ox + ex * s, oy + ey * s, s, hp)
+        if (abs(x1 - fill[0]) > 0.01 or abs(y1 - fill[1]) > 0.01
+                or abs(x2 - fill[2]) > 0.01 or abs(y2 - fill[3]) > 0.01):
+            problems.append("FAIL: a live health bar is not on its enemy")
+        if y2 > oy + ey * s - HALO_R:
+            problems.append("FAIL: a live health bar sits inside the halo")
+    report.check(not problems, "\n".join(problems))
 
     s, ox, oy = pitch._scale()
     known = [(400.0, 300.0, 1.0), (700.0, 350.0, 0.5)]
@@ -216,27 +217,23 @@ def _pitch(app, report: Report):
     tracks = pitch.find_withtag("enemy_hp_track")
     report.add("drawn health bars: %d of 2" % len(bars))
     report.add("health tracks: %d of 2" % len(tracks))
-    if len(bars) != 2 or len(tracks) != 2:
-        report.ok = False
-        report.add("FAIL: an unknown health must not draw a bar")
-    else:
-        for item, (ex, ey, hp) in zip(bars, known, strict=True):
-            x1, y1, x2, y2 = pitch.coords(item)  # exact, bbox rounds out
-            cx, cy = ox + ex * s, oy + ey * s
-            track, fill = bar_boxes(cx, cy, s, hp)
-            if (abs(x1 - fill[0]) > 0.01 or abs(x2 - fill[2]) > 0.01
-                    or abs(y1 - fill[1]) > 0.01 or abs(y2 - fill[3]) > 0.01):
-                report.ok = False
-                report.add("FAIL: a health bar is not on its enemy")
-            if abs((x2 - x1) - (track[2] - track[0]) * hp) > 0.01:
-                report.ok = False
-                report.add("FAIL: the fill is not the health fraction")
-            if (x2 - x1) < 8.0 or (y2 - y1) < 3.0:
-                report.ok = False
-                report.add("FAIL: a health bar is too small to read")
-            if y2 > cy - HALO_R:
-                report.ok = False
-                report.add("FAIL: a health bar sits inside the halo")
+    report.check(len(bars) == 2 and len(tracks) == 2,
+                 "FAIL: an unknown health must not draw a bar")
+    problems = []
+    for item, (ex, ey, hp) in zip(bars, known, strict=False):
+        x1, y1, x2, y2 = pitch.coords(item)  # exact, bbox rounds out
+        cx, cy = ox + ex * s, oy + ey * s
+        track, fill = bar_boxes(cx, cy, s, hp)
+        if (abs(x1 - fill[0]) > 0.01 or abs(x2 - fill[2]) > 0.01
+                or abs(y1 - fill[1]) > 0.01 or abs(y2 - fill[3]) > 0.01):
+            problems.append("FAIL: a health bar is not on its enemy")
+        if abs((x2 - x1) - (track[2] - track[0]) * hp) > 0.01:
+            problems.append("FAIL: the fill is not the health fraction")
+        if (x2 - x1) < 8.0 or (y2 - y1) < 3.0:
+            problems.append("FAIL: a health bar is too small to read")
+        if y2 > cy - HALO_R:
+            problems.append("FAIL: a health bar sits inside the halo")
+    report.check(not problems, "\n".join(problems))
 
     pitch.set_view({"player": (450.0, 400.0), "teammates": [(520.0, 380.0)],
                     "aim": (600.0, 400.0)}, [], 0.0)
@@ -244,21 +241,17 @@ def _pitch(app, report: Report):
     mates = len(pitch.find_withtag("mate"))
     aims = len(pitch.find_withtag("aim"))
     report.add("teammate marks: %d  aim marks: %d" % (mates, aims))
-    if mates != 2 or aims < 2:
-        report.ok = False
-        report.add("FAIL: the ally or the aim point is not drawn")
+    report.check(mates == 2 and aims >= 2,
+                 "FAIL: the ally or the aim point is not drawn")
 
     try:
         pitch.set_view({"enemies": [(500.0, 400.0)]}, [], 0.0)
         pitch.update_idletasks()
         two = len(pitch.find_withtag("enemy_hp"))
         report.add("two-field mark: %d bars" % two)
-        if two:
-            report.ok = False
-            report.add("FAIL: a position-only mark drew a bar")
+        report.check(not two, "FAIL: a position-only mark drew a bar")
     except Exception as exc:  # noqa: BLE001 - the selftest reports it
-        report.ok = False
-        report.add("FAIL: a position-only mark crashed: %r" % (exc,))
+        report.check(False, "FAIL: a position-only mark crashed: %r" % (exc,))
 
 
 def _view(app, report: Report):
@@ -267,29 +260,25 @@ def _view(app, report: Report):
     app._ease_view({"enemies": [(700.0, 350.0, 0.75), (400.0, 300.0, 0.25)]})
     held = [m[2] for m in app.view["enemies"]]
     report.add("health after reorder: %s" % held)
-    if held != [0.25, 0.75]:
-        report.ok = False
-        report.add("FAIL: health followed the index, not the enemy")
+    report.check(held == [0.25, 0.75],
+                 "FAIL: health followed the index, not the enemy")
 
     app.view = {}
     app._ease_view({"player": (450.0, 400.0), "hp": 0.5, "stale": ["hp"]})
     report.add("held reading reaches the view: %s" % (app.view.get("stale"),))
-    if app.view.get("stale") != ["hp"]:
-        report.ok = False
-        report.add("FAIL: the view dropped the held readings")
+    report.check(app.view.get("stale") == ["hp"],
+                 "FAIL: the view dropped the held readings")
     app._ease_view({"player": (460.0, 400.0), "hp": 0.4, "stale": []})
-    if app.view.get("stale") != []:
-        report.ok = False
-        report.add("FAIL: a fresh frame did not clear the held readings")
+    report.check(app.view.get("stale") == [],
+                 "FAIL: a fresh frame did not clear the held readings")
 
     app.view = {"enemies": [(400.0, 300.0, 0.25), (700.0, 350.0, 0.75)]}
     app._ease_view({"enemies": [(404.0, 300.0, 0.25)]})
     rest = app.view["enemies"]
     report.add("one enemy leaves: %d at x=%.1f"
                % (len(rest), rest[0][0] if rest else -1.0))
-    if len(rest) != 1 or rest[0][2] != 0.25 or rest[0][0] > 402.0:
-        report.ok = False
-        report.add("FAIL: a count change teleported the survivors")
+    report.check(len(rest) == 1 and rest[0][2] == 0.25 and rest[0][0] <= 402.0,
+                 "FAIL: a count change teleported the survivors")
 
 
 def _stop(app, report: Report):
@@ -298,10 +287,9 @@ def _stop(app, report: Report):
     app.update()
     report.add("stop state: %s  top status: %s"
                % (app.session_card.state.cget("text"), app.status_pill.text))
-    if (app.session_card.state.cget("text") != "Ready"
-            or app.status_pill.text != "Idle"):
-        report.ok = False
-        report.add("FAIL: stopping did not return the app to idle")
+    report.check(app.session_card.state.cget("text") == "Ready"
+                 and app.status_pill.text == "Idle",
+                 "FAIL: stopping did not return the app to idle")
 
 
 def _data(app, report: Report):
@@ -314,12 +302,10 @@ def _data(app, report: Report):
     report.add("profile sessions: %s"
                % app.pages["profile"].cards["sessions"].value.cget("text"))
     report.add("engine: %s" % {k: v[1] for k, v in engine_status().items()})
-    if not app.pages["playstyles"].rows:
-        report.ok = False
-        report.add("FAIL: no playstyle was listed")
-    if not app.pages["logs"].text.get("1.0", "end").strip():
-        report.ok = False
-        report.add("FAIL: the session wrote nothing to the log page")
+    report.check(bool(app.pages["playstyles"].rows),
+                 "FAIL: no playstyle was listed")
+    report.check(bool(app.pages["logs"].text.get("1.0", "end").strip()),
+                 "FAIL: the session wrote nothing to the log page")
 
 
 def _idle(app, report: Report):
@@ -330,6 +316,4 @@ def _idle(app, report: Report):
         app.update()
         time.sleep(0.01)
     report.add("draws idle: %d (before: %d)" % (app.draws, before))
-    if app.draws != before:
-        report.ok = False
-        report.add("FAIL: still redrawing with no session")
+    report.check(app.draws == before, "FAIL: still redrawing with no session")

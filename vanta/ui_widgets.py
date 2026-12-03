@@ -443,7 +443,7 @@ class SessionCard(T.Panel):
                            highlightthickness=0, bd=0)
         avatar.pack(side="left")
         T.rounded(avatar, 1, 1, 35, 35, 9, fill=T.ACCENT_TINT, outline="")
-        markart.draw(avatar, 24, 6, 6, color=T.ACCENT)
+        markart.draw(avatar, 24, 6, 6, color=markart.GOLD)
         names = tk.Frame(inner, bg=mini_fill)
         names.pack(side="left", padx=(10, 0), fill="y")
         self.brawler = tk.Label(names, text="Bull", bg=mini_fill, fg=T.TEXT,

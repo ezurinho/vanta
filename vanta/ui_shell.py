@@ -448,7 +448,7 @@ def build_shell(app):
     mark = tk.Canvas(brand, width=40, height=40, bg=T.RAIL, highlightthickness=0)
     mark.pack(side="left")
     T.rounded(mark, 1, 1, 39, 39, 10, fill=T.ACCENT_TINT, outline=T.LINE)
-    markart.draw(mark, 26, 7, 7, color=T.ACCENT)
+    markart.draw(mark, 26, 7, 7, color=markart.GOLD)
     names = tk.Frame(brand, bg=T.RAIL)
     names.pack(side="left", padx=(10, 0))
     tk.Label(names, text=APP_NAME, bg=T.RAIL, fg=T.TEXT,

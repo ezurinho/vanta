@@ -137,6 +137,11 @@ screen ──► capture ──► detector ──► build_world ──► Play
   watchdog and the auto-next timer. The window keeps the session's number, its
   runner and the frames, so a page still reads `app.runner` and nothing else
   has to know this class exists.
+- `ui_selftest.py` — the UI's own smoke test: a `Report` (its lines, its
+  claims and its verdict) and one section per area (the pages, the grid, the
+  queue, the palette, the session, the field, the view, the stop, the data
+  pages and the idle shell). It builds the real shell and runs a real
+  session, so it is what runs when nobody can open a window.
 - `ui_tokens.py` — the numbers the widgets share: the sizes (the rail gutter,
   the bars, the hero stage), the tones, the timing constants and the
   formatters, so a height cannot drift between two widgets.
@@ -177,7 +182,7 @@ gate, then the whole suite of about 700 tests (which builds real Tk windows, lay
 them out at 1120x700 and checks every page fits it), also blocking, then
 the coverage floor.
 
-Line coverage of `vanta/` measured with `coverage.py` is 86% of about 10,870
+Line coverage of `vanta/` measured with `coverage.py` is 87% of about 10,850
 statements, about 1,800 missed (the exact counts move with any edit, so the
 percentage is the durable number; CI fails under 80%). The live route is the
 largest remaining gap, at about 70%:

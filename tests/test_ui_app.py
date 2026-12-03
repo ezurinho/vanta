@@ -1235,6 +1235,8 @@ class SelftestTest(unittest.TestCase):
         self.assertIn("nav items: %d" % len(ui.NAV), report)
         self.assertIn("brawler cards: %d" % len(ROSTER), report)
         self.assertIn("queue title: Queue  rows: %d" % len(modes.MODES), report)
+        # The report counts its claims: a deleted check must fail here.
+        self.assertIn("checks: 27", report)
         self.assertEqual(report.splitlines()[-1], "OK")
 
 
