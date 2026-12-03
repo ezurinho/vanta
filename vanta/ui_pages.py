@@ -62,7 +62,7 @@ class HomePage(tk.Frame):
     """
 
     def __init__(self, master, app):
-        super().__init__(master, bg=T.BG)
+        super().__init__(master, bg=T.STAGE)
         self.app = app
 
         self.backdrop = HomeBackdrop(self)
@@ -75,7 +75,7 @@ class HomePage(tk.Frame):
         # behind the controls.
         hero = T.Panel(self, fill=T.SURFACE,
                        border=T.mix(T.LINE, T.ACCENT, 0.26),
-                       radius=T.RADIUS_HERO, pad=HOME_PAD, bg=T.BG)
+                       radius=T.RADIUS_HERO, pad=HOME_PAD, bg=T.STAGE)
         hero.place(relx=0.5, rely=0.5, anchor="center", width=HOME_HERO_W)
         self.hero = hero
         body = hero.body
@@ -270,7 +270,7 @@ class HomePage(tk.Frame):
 
 class DashboardPage(tk.Frame):
     def __init__(self, master, app):
-        super().__init__(master, bg=T.BG)
+        super().__init__(master, bg=T.STAGE)
         self.app = app
         self.grid_columnconfigure(0, weight=5, uniform="dash")
         self.grid_columnconfigure(1, weight=3, uniform="dash")
@@ -298,7 +298,7 @@ class DashboardPage(tk.Frame):
         self.situation.grid(row=1, column=1, sticky="nsew", padx=(T.GAP_CARD // 2, gx), pady=(0, 0))
         app.situation_card = self.situation
 
-        stats = tk.Frame(self, bg=T.BG)
+        stats = tk.Frame(self, bg=T.STAGE)
         stats.grid(row=2, column=0, columnspan=2, sticky="nsew",
                    padx=(gx, gx), pady=(8, 0))
         for i in range(4):
@@ -332,7 +332,7 @@ class DashboardPage(tk.Frame):
 
 class QueuePage(tk.Frame):
     def __init__(self, master, app):
-        super().__init__(master, bg=T.BG)
+        super().__init__(master, bg=T.STAGE)
         self.app = app
         pad = GUTTER
         gx = GUTTER_X
@@ -348,7 +348,7 @@ class QueuePage(tk.Frame):
                              tone=T.MUTED)
         self.count.pack(side="right", pady=(2, 0))
 
-        grid = tk.Frame(self, bg=T.BG)
+        grid = tk.Frame(self, bg=T.STAGE)
         grid.grid(row=1, column=0, columnspan=2, sticky="nsew", padx=gx, pady=(6, pad))
         for i in range(2):
             grid.grid_columnconfigure(i, weight=1, uniform="modes")
@@ -372,7 +372,7 @@ class QueuePage(tk.Frame):
 
 class PlaystylesPage(tk.Frame):
     def __init__(self, master, app):
-        super().__init__(master, bg=T.BG)
+        super().__init__(master, bg=T.STAGE)
         self.app = app
         pad = GUTTER
         gx = GUTTER_X
@@ -391,13 +391,13 @@ class PlaystylesPage(tk.Frame):
                  font_size=T.SMALL).pack(side="right", padx=(0, T.GAP_ROW),
                                          pady=(2, 0))
 
-        self.list = tk.Frame(self, bg=T.BG)
+        self.list = tk.Frame(self, bg=T.STAGE)
         self.list.grid(row=1, column=0, sticky="nsew", padx=gx, pady=(4, 0))
         self.empty = EmptyState(
             self.list, "playstyle", app.t("empty.playstyles.title"),
             app.t("empty.playstyles.hint"), action=app.t("empty.folder"),
             command=app.open_playstyles)
-        self.note = tk.Label(self, text="", bg=T.BG, fg=T.DIM, font=T.font(T.EYEBROW),
+        self.note = tk.Label(self, text="", bg=T.STAGE, fg=T.DIM, font=T.font(T.EYEBROW),
                              anchor="w", justify="left")
         self.note.grid(row=2, column=0, sticky="ew", padx=gx, pady=(8, pad))
         self.note.bind("<Configure>", self._wrap_note)
@@ -440,7 +440,7 @@ class PlaystylesPage(tk.Frame):
 
 class HistoryPage(tk.Frame):
     def __init__(self, master, app):
-        super().__init__(master, bg=T.BG)
+        super().__init__(master, bg=T.STAGE)
         self.app = app
         pad = GUTTER
         gx = GUTTER_X
@@ -457,7 +457,7 @@ class HistoryPage(tk.Frame):
 
         # The same four cards the Profile shows, at the same size and in the
         # same order: a total is a total whichever page states it.
-        self.summary = tk.Frame(self, bg=T.BG)
+        self.summary = tk.Frame(self, bg=T.STAGE)
         self.summary.grid(row=1, column=0, sticky="ew", padx=gx,
                           pady=(T.GAP_CARD, 6))
         self.summary_cards = {}
@@ -480,7 +480,7 @@ class HistoryPage(tk.Frame):
         self.summary_labels = {key: card.value
                                for key, card in self.summary_cards.items()}
 
-        self.list = tk.Frame(self, bg=T.BG)
+        self.list = tk.Frame(self, bg=T.STAGE)
         self.list.grid(row=2, column=0, sticky="nsew", padx=gx, pady=(0, 6))
         self.empty = EmptyState(
             self.list, "history", app.t("empty.history.title"),
@@ -519,7 +519,7 @@ class HistoryPage(tk.Frame):
 
 class LogsPage(tk.Frame):
     def __init__(self, master, app):
-        super().__init__(master, bg=T.BG)
+        super().__init__(master, bg=T.STAGE)
         self.app = app
         pad = GUTTER
         gx = GUTTER_X
@@ -538,7 +538,7 @@ class LogsPage(tk.Frame):
                  font_size=T.SMALL).pack(side="right", padx=(0, T.GAP_ROW),
                                          pady=(2, 0))
 
-        wrap = tk.Frame(self, bg=T.BG)
+        wrap = tk.Frame(self, bg=T.STAGE)
         wrap.grid(row=1, column=0, sticky="nsew", padx=gx, pady=(0, pad))
         panel = T.Panel(wrap, pad=2)
         panel.pack(fill="both", expand=True)
@@ -576,7 +576,7 @@ class BrawlersPage(tk.Frame):
     """The pick, why it won, and the whole roster as one tap-away grid."""
 
     def __init__(self, master, app):
-        super().__init__(master, bg=T.BG)
+        super().__init__(master, bg=T.STAGE)
         self.app = app
         pad = GUTTER
         gx = GUTTER_X
@@ -643,7 +643,7 @@ class BrawlersPage(tk.Frame):
         # A packed Panel sizes from its canvas: without this the hero is 1 px.
         self.hero.fit()
 
-        self.roster = tk.Frame(self, bg=T.BG)
+        self.roster = tk.Frame(self, bg=T.STAGE)
         self.roster.pack(fill="x", padx=gx, pady=(6, pad))
         for index in range(6):
             self.roster.grid_columnconfigure(index, weight=1, uniform="col")
@@ -857,7 +857,7 @@ class ProfilePage(tk.Frame):
     """The coach: what the bot actually learned from its sessions."""
 
     def __init__(self, master, app):
-        super().__init__(master, bg=T.BG)
+        super().__init__(master, bg=T.STAGE)
         self.app = app
         pad = GUTTER
         gx = GUTTER_X
@@ -870,7 +870,7 @@ class ProfilePage(tk.Frame):
         self.badge = T.Pill(self.header.right, app.t("profile.badge"), tone=T.OK)
         self.badge.pack(side="right", pady=(2, 0))
 
-        stats = tk.Frame(self, bg=T.BG)
+        stats = tk.Frame(self, bg=T.STAGE)
         stats.grid(row=1, column=0, sticky="ew", padx=gx)
         for index in range(5):
             stats.grid_columnconfigure(index * 2, weight=1, uniform="pstat")
@@ -891,17 +891,17 @@ class ProfilePage(tk.Frame):
 
         self.record_note = tk.Label(
             self, text=app.t("profile.no_matches"),
-            bg=T.BG, fg=T.DIM, font=T.font(T.EYEBROW), anchor="w")
+            bg=T.STAGE, fg=T.DIM, font=T.font(T.EYEBROW), anchor="w")
         self.record_note.grid(row=2, column=0, sticky="ew", padx=gx, pady=(6, 0))
 
-        body = tk.Frame(self, bg=T.BG)
+        body = tk.Frame(self, bg=T.STAGE)
         self.body = body
         body.grid(row=3, column=0, sticky="nsew", padx=gx, pady=(8, 0))
         body.grid_columnconfigure(0, weight=4, uniform="coach")
         body.grid_columnconfigure(1, weight=6, uniform="coach")
         body.grid_rowconfigure(0, weight=1)
 
-        left_col = tk.Frame(body, bg=T.BG)
+        left_col = tk.Frame(body, bg=T.STAGE)
         left_col.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
         form = T.Panel(left_col, pad=T.PAD_TIGHT)
         form.pack(fill="x")
@@ -1002,7 +1002,7 @@ class ProfilePage(tk.Frame):
             panel.fit()
 
         note = tk.Label(self, text=self.app.t("profile.sandbox_note"),
-                        bg=T.BG, fg=T.DIM, font=T.font(T.EYEBROW), anchor="w")
+                        bg=T.STAGE, fg=T.DIM, font=T.font(T.EYEBROW), anchor="w")
         note.grid(row=4, column=0, sticky="ew", padx=gx, pady=(6, pad))
 
     def _fit_edge(self, event):
@@ -1190,7 +1190,7 @@ def save_error_text(app) -> str:
 
 class SettingsPage(tk.Frame):
     def __init__(self, master, app):
-        super().__init__(master, bg=T.BG)
+        super().__init__(master, bg=T.STAGE)
         self.app = app
         pad = GUTTER
         gx = GUTTER_X
@@ -1202,9 +1202,9 @@ class SettingsPage(tk.Frame):
         self.header.grid(row=0, column=0, columnspan=2, sticky="ew", padx=gx,
                          pady=(pad, T.GAP_ROW))
 
-        left = self.left = tk.Frame(self, bg=T.BG)
+        left = self.left = tk.Frame(self, bg=T.STAGE)
         left.grid(row=1, column=0, sticky="nsew", padx=(gx, 6), pady=(0, pad))
-        right = self.right = tk.Frame(self, bg=T.BG)
+        right = self.right = tk.Frame(self, bg=T.STAGE)
         right.grid(row=1, column=1, sticky="nsew", padx=(6, gx), pady=(0, pad))
 
         session = T.Panel(left, pad=12)
@@ -1284,17 +1284,17 @@ class SettingsPage(tk.Frame):
         # Language is a strip, not a card: three buttons and the restart they
         # need. At the 700 px minimum the right column has no room for another
         # panel, and a page that has to scroll is not a settings page.
-        lang = tk.Frame(right, bg=T.BG)
+        lang = tk.Frame(right, bg=T.STAGE)
         lang.pack(fill="x", pady=(0, 6))
-        lang_top = tk.Frame(lang, bg=T.BG)
+        lang_top = tk.Frame(lang, bg=T.STAGE)
         lang_top.pack(fill="x")
         T.label(lang_top, self.app.t("settings.language"), T.EYEBROW,
                 weight="bold", fg=T.DIM).pack(side="left")
-        self.lang_row = tk.Frame(lang_top, bg=T.BG)
+        self.lang_row = tk.Frame(lang_top, bg=T.STAGE)
         self.lang_row.pack(side="left", padx=(10, 0))
         T.Button(lang_top, self.app.t("settings.restart"), app.restart_app,
                  variant="ghost", width=96, height=26, font_size=T.EYEBROW,
-                 bg=T.BG).pack(side="right")
+                 bg=T.STAGE).pack(side="right")
         self.lang_note = T.label(lang, "", T.EYEBROW, fg=T.DIM)
         self.lang_note.pack(anchor="w", pady=(3, 0))
         self._build_language_buttons()
@@ -1474,7 +1474,7 @@ class SettingsPage(tk.Frame):
             T.Button(self.lang_row, code.upper(),
                      lambda c=code: self.app.set_language(c),
                      variant="primary" if code == saved else "quiet",
-                     width=44, height=26, font_size=T.EYEBROW, bg=T.BG).pack(
+                     width=44, height=26, font_size=T.EYEBROW, bg=T.STAGE).pack(
                 side="left", padx=(0, 5))
         self.lang_note.configure(
             text="%s  \u00b7  %s" % (LANGUAGES[saved],

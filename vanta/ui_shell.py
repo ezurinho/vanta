@@ -32,15 +32,15 @@ class PageHeader(tk.Frame):
     """
 
     def __init__(self, master, sub):
-        super().__init__(master, bg=T.BG)
+        super().__init__(master, bg=T.STAGE)
         self.columnconfigure(0, weight=1)
-        left = tk.Frame(self, bg=T.BG)
+        left = tk.Frame(self, bg=T.STAGE)
         left.grid(row=0, column=0, sticky="w")
         self.sub = T.label(left, sub, size=T.BODY, fg=T.MUTED)
         self.sub.pack(anchor="w")
         # The controls sit on the sentence's own line, so a pill or a button
         # never pushes it down.
-        self.right = tk.Frame(self, bg=T.BG)
+        self.right = tk.Frame(self, bg=T.STAGE)
         self.right.grid(row=0, column=1, sticky="e")
 
 
@@ -54,7 +54,7 @@ class EmptyState(tk.Frame):
     it; a page whose empty state is a hint over a panel keeps its own.
     """
 
-    def __init__(self, master, icon_name, title, hint, *, bg=T.BG,
+    def __init__(self, master, icon_name, title, hint, *, bg=T.STAGE,
                  tone=T.MUTED, action="", command=None, pad=T.PAD_CARD):
         super().__init__(master, bg=bg)
         row = tk.Frame(self, bg=bg)
@@ -128,7 +128,7 @@ class LinkRow(tk.Canvas):
 
 class CommandPill(tk.Canvas):
     def __init__(self, master, command, text):
-        super().__init__(master, width=170, height=30, bg=T.BG,
+        super().__init__(master, width=170, height=30, bg=T.STAGE,
                          highlightthickness=0, bd=0, cursor="hand2")
         self.command = command
         self.text = text
@@ -381,7 +381,7 @@ class TitleRule(tk.Canvas):
     """The short copper rule under the page's title, sized to it."""
 
     def __init__(self, master, app):
-        super().__init__(master, width=1, height=2, bg=T.BG,
+        super().__init__(master, width=1, height=2, bg=T.STAGE,
                          highlightthickness=0, bd=0)
         self.app = app
         self._width = 1.0
@@ -499,19 +499,19 @@ def build_shell(app):
             lambda: app._open("https://opensource.org/license/mit")).pack(
         fill="x")
 
-    main = tk.Frame(app, bg=T.BG)
+    main = tk.Frame(app, bg=T.STAGE)
     main.grid(row=0, column=1, sticky="nsew")
     main.grid_rowconfigure(1, weight=1)
     main.grid_columnconfigure(0, weight=1)
 
-    top = tk.Frame(main, bg=T.BG)
+    top = tk.Frame(main, bg=T.STAGE)
     top.grid(row=0, column=0, sticky="ew")
     top.grid_columnconfigure(0, weight=1)
-    titles = tk.Frame(top, bg=T.BG)
+    titles = tk.Frame(top, bg=T.STAGE)
     titles.grid(row=0, column=0, sticky="w", padx=GUTTER_X, pady=(11, 0))
-    texts = tk.Frame(titles, bg=T.BG)
+    texts = tk.Frame(titles, bg=T.STAGE)
     texts.grid(row=0, column=1, sticky="nw")
-    title_lbl = tk.Label(texts, text="Dashboard", bg=T.BG, fg=T.TEXT,
+    title_lbl = tk.Label(texts, text="Dashboard", bg=T.STAGE, fg=T.TEXT,
                               font=T.font(T.DISPLAY, "bold"), anchor="w")
     title_lbl.pack(anchor="w")
     title_rule = TitleRule(texts, app)
@@ -520,11 +520,11 @@ def build_shell(app):
     # title now say the same thing with the same tile. The badge is as
     # tall as the title's line and the tile is centred in it, so it
     # tracks the type at any DPI instead of sitting six pixels high.
-    badge = tk.Frame(titles, bg=T.BG, width=24,
+    badge = tk.Frame(titles, bg=T.STAGE, width=24,
                      height=title_lbl.winfo_reqheight())
     badge.grid(row=0, column=0, sticky="n", padx=(0, 9))
     badge.pack_propagate(False)
-    page_icon = tk.Canvas(badge, width=24, height=24, bg=T.BG,
+    page_icon = tk.Canvas(badge, width=24, height=24, bg=T.STAGE,
                                highlightthickness=0, bd=0)
     page_icon.place(x=0, rely=0.5, anchor="w")
     T.rounded(page_icon, 0.5, 0.5, 23.5, 23.5, T.RADIUS_BADGE,
@@ -536,7 +536,7 @@ def build_shell(app):
         7.5, 1.5, 16.5, 1.5, width=1,
         fill=T.mix(T.ACCENT_TINT, T.ACCENT, 0.32))
 
-    actions = tk.Frame(top, bg=T.BG)
+    actions = tk.Frame(top, bg=T.STAGE)
     actions.grid(row=0, column=1, sticky="e", padx=GUTTER_X, pady=(16, 0))
     CommandPill(actions, app.toggle_palette,
                 app.t("home.commands")).pack(side="left", padx=(0, 10))
@@ -551,7 +551,7 @@ def build_shell(app):
     # page are bounded at one strength.
     tk.Frame(top, bg=T.EDGE, height=1).place(
         x=0, rely=1.0, anchor="sw", relwidth=1, height=1)
-    content = tk.Frame(main, bg=T.BG)
+    content = tk.Frame(main, bg=T.STAGE)
     content.grid(row=1, column=0, sticky="nsew")
     content.grid_rowconfigure(0, weight=1)
     content.grid_columnconfigure(0, weight=1)

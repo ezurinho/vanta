@@ -2519,8 +2519,10 @@ class ScaledLayoutTest(unittest.TestCase):
             backdrops = [child for child in page.winfo_children()
                          if isinstance(child, ui.PageBackdrop)]
             self.assertEqual(len(backdrops), 1, key)
-            self.assertLessEqual(backdrops[0].winfo_y(), 0,
-                                 "a backdrop is above its page's cards: " + key)
+            # The stack is the creation order: the backdrop is made first,
+            # so it is the page's first child and every card sits over it.
+            self.assertIs(page.winfo_children()[0], backdrops[0],
+                          "a backdrop is above its page's cards: " + key)
         home = [child for child in app.pages["home"].winfo_children()
                 if isinstance(child, ui.PageBackdrop)]
         self.assertEqual(home, [], "the home has its own stage")
