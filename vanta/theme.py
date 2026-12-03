@@ -64,14 +64,14 @@ GAP_ROW = 4             # between two rows of a list
         # the page's own title, a page metric and a page headline. A block picks
         # one of these instead of its own size, so a control, a card and a page
         # share one ladder instead of three guesses at the same numbers.
-EYEBROW = 7
-SMALL = 8
-BODY = 9
+EYEBROW = 8
+SMALL = 9
+BODY = 10
 LABEL = 11               # a control's own word: an arrow, a compact button
 TITLE = 13               # a mode's or a card's title above its label
-DISPLAY = 17             # the page's own title in the top bar
-METRIC = 20             # the one big number a card shows
-HERO = 25                # a page's hero figure
+DISPLAY = 18             # the page's own title in the top bar
+METRIC = 22             # the one big number a card shows
+HERO = 26                # a page's hero figure
 # One radius scale for panels: the page badge, an inset inside a card, a
 # page card or control, and the Home hero. A button's corner follows its
 # height; rows and avatars keep their own small radii; a pill is half its
@@ -556,10 +556,17 @@ class Panel(tk.Frame):
         self.body = tk.Frame(self._canvas, bg=fill)
         self._win = self._canvas.create_window(pad, pad, anchor="nw", window=self.body)
         self._shape = None
+        self._size = (0, 0)
         self._canvas.bind("<Configure>", self._resize)
 
     def _resize(self, event):
         w, h = event.width, event.height
+        # A Configure also arrives when the card is only moved or re-ordered:
+        # the shape and its glow are the size's, so they are not redrawn
+        # until the size really changes.
+        if (w, h) == self._size:
+            return
+        self._size = (w, h)
         if self._shape is not None:
             self._canvas.delete("shape")
             self._canvas.delete("shadow")
@@ -583,7 +590,7 @@ class Panel(tk.Frame):
         # A borderless card has no edge to catch it, so it stays a clean fill.
         if self.border and w > self.radius * 2 + 6:
             x0, x1 = self.radius, w - self.radius
-            steps = 28
+            steps = 14
             for i in range(steps):
                 t = i / (steps - 1.0)
                 start = x0 + (x1 - x0) * i / steps

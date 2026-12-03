@@ -143,7 +143,7 @@ def fit(text: str, width: int, size: int = T.BODY, weight: str = "normal") -> st
     # bad cut: walk back one more when the word before it keeps half.
     if len(cut.rsplit(" ", 1)[-1]) <= 3:
         head, _, _tail = cut.rpartition(" ")
-        if head and T.measure(head + "\u2026", size, weight) >= width * 0.5:
+        if head and T.measure(head + "\u2026", size, weight) >= width * 0.35:
             cut = head
     return cut + "\u2026"
 

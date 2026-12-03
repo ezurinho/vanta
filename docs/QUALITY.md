@@ -33,7 +33,7 @@ measurements; the score itself is a judgment built on them.
   built for, and the minimum is the safety size the tests pin. 100-150% are
   the supported display scales: above that the app still runs, but the
   settings' left column and the live legend do not fit the minimum yet.
-- 84% line coverage of about 10,803 statements; ruff clean; the coverage floor
+- 84% line coverage of about 10,807 statements; ruff clean; the coverage floor
   in CI is 80%.
 - Startup: `python -m vanta --selftest` 164 ms; a cold UI import measured
   about 200 ms and the Tk app builds in about 151 ms once the module is
