@@ -1397,7 +1397,8 @@ class PlaystyleRow(tk.Canvas):
         entry = self.entry
         self.create_text(70, 20, text=entry["name"], anchor="w", fill=T.TEXT,
                          font=T.font(T.LABEL, "bold"))
-        self.create_text(70, 40, text=fit(entry["description"] or "No description.",
+        self.create_text(70, 40, text=fit(entry["description"]
+                                          or self.app.t("playstyles.no_description"),
                                           w - 210, T.SMALL), anchor="w", fill=T.MUTED,
                          font=T.font(T.SMALL))
         meta = "%s%s  \u00b7  %s" % (entry["author"], "  \u00b7  " + entry["date"]
@@ -1407,10 +1408,12 @@ class PlaystyleRow(tk.Canvas):
         if self.active:
             T.rounded(self, w - 86, 18, w - 14, 36, 9, fill=T.mix(T.SURFACE, T.OK, 0.12),
                       outline=T.mix(T.LINE, T.OK, 0.35))
-            self.create_text(w - 50, 27, text="ACTIVE", fill=T.OK,
+            self.create_text(w - 50, 27, text=self.app.t("playstyles.active"),
+                              fill=T.OK,
                              font=T.font(T.EYEBROW, "bold"))
         else:
-            self.create_text(w - 16, h / 2, text="use", anchor="e", fill=T.DIM,
+            self.create_text(w - 16, h / 2, text=self.app.t("playstyles.use"),
+                              anchor="e", fill=T.DIM,
                              font=T.font(T.SMALL))
         T.draw_ring(self, w, h, 11)
 
@@ -1469,7 +1472,7 @@ class HistoryRow(tk.Canvas):
                          font=T.font(T.SMALL, face=T.MONO))
         self.create_text(84, 19, text=self.entry["mode"], anchor="w", fill=T.TEXT,
                          font=T.font(T.LABEL, "bold"))
-        self.create_text(84, 36, text="%s frames  \u00b7  %s" %
+        self.create_text(84, 36, text=self.app.t("history.row_meta") %
                          (fmt_count(self.entry["frames"]), fmt_size(self.entry["size"])),
                          anchor="w", fill=T.DIM, font=T.font(T.EYEBROW, face=T.MONO))
         self.create_text(w - 90, 19, text=fmt_duration(self.entry["seconds"]),

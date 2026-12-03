@@ -379,10 +379,11 @@ class PlaystylesPage(tk.Frame):
         self.header = PageHeader(self, app.t("page.playstyles.sub"))
         self.header.grid(row=0, column=0, sticky="ew", padx=gx,
                          pady=(pad, T.GAP_ROW))
-        T.Button(self.header.right, "Reload", app.reload_playstyles,
+        T.Button(self.header.right, app.t("playstyles.reload"), app.reload_playstyles,
                  variant="ghost", width=96, height=30, icon_name="refresh",
                  font_size=T.SMALL).pack(side="right", pady=(2, 0))
-        T.Button(self.header.right, "Open folder", app.open_playstyles,
+        T.Button(self.header.right, app.t("playstyles.open_folder"),
+                 app.open_playstyles,
                  variant="quiet", width=102, height=30, icon_name="folder",
                  font_size=T.SMALL).pack(side="right", padx=(0, T.GAP_ROW),
                                          pady=(2, 0))
@@ -430,9 +431,7 @@ class PlaystylesPage(tk.Frame):
             self.empty.pack(fill="x", pady=(6, 0))
         bundled = playstyles_dirs()[0]
         self.note.configure(
-            text="Sandboxed: no imports, no files, no network. Drop a .pyla in "
-                 "%s and hit reload. Bundled files live in %s."
-                 % (playstyles_dirs()[1], bundled))
+            text=self.app.t("playstyles.note") % (playstyles_dirs()[1], bundled))
 
 
 
@@ -448,7 +447,8 @@ class HistoryPage(tk.Frame):
         self.header = PageHeader(self, app.t("page.history.sub"))
         self.header.grid(row=0, column=0, sticky="ew", padx=gx,
                          pady=(pad, T.GAP_ROW))
-        T.Button(self.header.right, "Open folder", app.open_logs, variant="ghost",
+        T.Button(self.header.right, app.t("history.open_folder"), app.open_logs,
+                 variant="ghost",
                  width=108, height=30, icon_name="folder",
                  font_size=T.SMALL).pack(side="right", pady=(2, 0))
 
@@ -458,9 +458,11 @@ class HistoryPage(tk.Frame):
         self.summary.grid(row=1, column=0, sticky="ew", padx=gx,
                           pady=(T.GAP_CARD, 6))
         self.summary_cards = {}
-        for index, (key, label_text) in enumerate(
-                (("sessions", "Sessions"), ("time", "Recorded"),
-                 ("frames", "Frames"), ("disk", "On disk"))):
+        for index, (key, label_text) in enumerate((
+                ("sessions", app.t("history.sessions")),
+                ("time", app.t("history.recorded")),
+                ("frames", app.t("history.frames")),
+                ("disk", app.t("history.disk")))):
             self.summary.grid_columnconfigure(index * 2, weight=1, uniform="hist")
             if index:
                 self.summary.grid_columnconfigure(index * 2 - 1,
@@ -524,11 +526,12 @@ class LogsPage(tk.Frame):
         self.header = PageHeader(self, app.t("page.logs.sub"))
         self.header.grid(row=0, column=0, sticky="ew", padx=gx,
                          pady=(pad, T.GAP_ROW))
-        T.Button(self.header.right, "Clear", app.clear_log, variant="quiet",
+        T.Button(self.header.right, app.t("logs.clear"), app.clear_log,
+                 variant="quiet",
                  width=72, height=30, font_size=T.SMALL).pack(side="right",
                                                               pady=(2, 0))
-        T.Button(self.header.right, "Open folder", app.open_logs, variant="ghost",
-                 width=108, height=30, icon_name="folder",
+        T.Button(self.header.right, app.t("logs.open_folder"), app.open_logs,
+                 variant="ghost", width=108, height=30, icon_name="folder",
                  font_size=T.SMALL).pack(side="right", padx=(0, T.GAP_ROW),
                                          pady=(2, 0))
 
