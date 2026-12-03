@@ -51,7 +51,7 @@ STRINGS = {
     "page.queue.count": {"es": "%d modos", "en": "%d modes", "pt": "%d modos"},
     "page.brawlers.title": {"es": "Brawlers", "en": "Brawlers", "pt": "Brawlers"},
     "page.brawlers.sub": {
-        "es": "El auto pick, por qu\u00e9 gan\u00f3 y los 36 brawlers.",
+        "es": "La elecci\u00f3n autom\u00e1tica, por qu\u00e9 gan\u00f3 y los 36 brawlers.",
         "en": "The auto pick, why it won and the 36-brawler roster.",
         "pt": "A escolha autom\u00e1tica, por que venceu e os 36 brawlers."},
     "page.playstyles.title": {"es": "Playstyles", "en": "Playstyles", "pt": "Playstyles"},
@@ -66,7 +66,8 @@ STRINGS = {
         "pt": "Um arquivo JSONL por sess\u00e3o, a cada tr\u00eas quadros."},
     "page.profile.title": {"es": "Perfil", "en": "Profile", "pt": "Perfil"},
     "page.profile.sub": {
-        "es": "Cada sesi\u00f3n terminada deja un resultado que el auto pick usa.",
+        "es": "Cada sesi\u00f3n terminada deja un resultado que la elecci\u00f3n "
+              "autom\u00e1tica usa.",
         "en": "Every finished session leaves a result the auto pick can use.",
         "pt": "Cada sess\u00e3o conclu\u00edda deixa um resultado que a escolha autom\u00e1tica usa."},
     "page.logs.title": {"es": "Registros", "en": "Logs", "pt": "Registros"},
@@ -471,8 +472,8 @@ STRINGS = {
     # ---- empty states: a page that has nothing yet says what starts it
     "empty.start": {"es": "Empezar una sesi\u00f3n", "en": "Start a session",
                      "pt": "Iniciar uma sess\u00e3o"},
-    "empty.folder": {"es": "Abrir la carpeta", "en": "Open folder",
-                      "pt": "Abrir a pasta"},
+    "empty.folder": {"es": "Abrir carpeta", "en": "Open folder",
+                      "pt": "Abrir pasta"},
     "empty.history.title": {"es": "Todav\u00eda no hay sesiones",
                              "en": "No sessions yet",
                              "pt": "Ainda n\u00e3o h\u00e1 sess\u00f5es"},
@@ -563,8 +564,8 @@ STRINGS = {
     "action.pause": {"es": "Pausar", "en": "Pause", "pt": "Pausar"},
     "action.resume": {"es": "Seguir", "en": "Resume", "pt": "Retomar"},
     "action.cancel": {"es": "Cancelar", "en": "Cancel", "pt": "Cancelar"},
-    "profile.badge": {"es": "APRENDIZAJE AUTO", "en": "AUTO-LEARNING",
-                       "pt": "APRENDIZAGEM AUTO"},
+    "profile.badge": {"es": "APRENDIZAJE AUTOM\u00c1TICO", "en": "AUTO-LEARNING",
+                       "pt": "APRENDIZAGEM AUTOM\u00c1TICA"},
     "profile.open": {
         "es": "Ning\u00fan partido terminado  \u00b7  una parada temprana es "
               "abierta, no una derrota",
