@@ -1,12 +1,14 @@
 """Where bundled files live, in development and inside the .exe."""
 from __future__ import annotations
 
+import glob
 import json
 import os
 import shutil
 import sys
 
 from .modes import DEFAULT_MODE
+from .sandbox import read_meta
 
 APP_DIR = "Vanta"
 # Every name this folder has had. A rename keeps the settings, the learning
@@ -162,3 +164,80 @@ def resolve_playstyle(value: str) -> str:
             if name.endswith(".pyla"):
                 return os.path.join(folder, name)
     return fallback
+
+
+def engine_status() -> dict:
+    """What the app can actually reach, checked instead of promised."""
+    status = {}
+    status["simulator"] = (True, "active")
+    try:
+        import mss  # noqa: F401
+        capture = True
+    except Exception:
+        capture = False
+    try:
+        from .live import find_tools
+        adb = bool(find_tools().adb)
+    except Exception:
+        adb = False
+    if capture:
+        status["capture"] = (True, "window" + (" + adb" if adb else "") + " ready")
+    else:
+        status["capture"] = (False, "mss not installed")
+    try:
+        import numpy  # noqa: F401
+        bars = True
+    except Exception:
+        bars = False
+    models = glob.glob(asset_path("models", "*.onnx"))
+    try:
+        import onnxruntime  # noqa: F401
+        runtime = True
+    except Exception:
+        runtime = False
+    if bars:
+        # The live route reads health bars from real frames; no model is
+        # needed for that. A model would only add walls and objectives, and
+        # the live runner does not build one yet.
+        status["detector"] = (True, "live health bars"
+                              + (" \u00b7 %d model(s) on disk" % len(models)
+                                 if models and runtime else ""))
+    else:
+        status["detector"] = (True, "built-in sim")
+    # The probe runs in the background: a Settings page must not block on adb.
+    try:
+        from .live import device_status
+        status["device"] = device_status()
+    except Exception:
+        status["device"] = (False, "none \u00b7 sandbox only")
+    return status
+
+
+
+def list_playstyles() -> list:
+    entries = []
+    seen = set()
+    for folder in playstyles_dirs():
+        try:
+            names = sorted(os.listdir(folder))
+        except OSError:
+            continue
+        for name in names:
+            if not name.endswith(".pyla") or name in seen:
+                continue
+            path = os.path.join(folder, name)
+            try:
+                meta, _code = read_meta(path)
+                size = os.path.getsize(path)
+            except OSError:
+                continue
+            seen.add(name)
+            entries.append({
+                "path": path,
+                "name": str(meta.get("name") or name[:-5]),
+                "description": str(meta.get("description") or ""),
+                "author": str(meta.get("author") or "unknown"),
+                "date": str(meta.get("date") or ""),
+                "size": size,
+            })
+    return entries

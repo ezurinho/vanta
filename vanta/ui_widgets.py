@@ -5,7 +5,7 @@ import math
 import tkinter as tk
 import tkinter.font as tkfont
 
-from . import __version__
+from . import APP_NAME, __version__
 from . import mark as markart
 from . import theme as T
 from .brawlers import ROLE_COLOR, TRAIT_LABEL
@@ -2587,3 +2587,145 @@ class CoachRow(tk.Canvas):
             T.rounded(self, 58, h - 11, 58 + bar, h - 7, 2,
                       fill=color, outline="")
 
+
+class Shell:
+    """The rail, the header and the page host the window sits in.
+
+    Built once, right after the window exists. It sets the app's handle
+    on each piece (nav, titles, status pill, content), so the app keeps
+    owning the state while this class owns the drawing.
+    """
+
+    def __init__(self, app):
+        app.grid_columnconfigure(1, weight=1)
+        app.grid_rowconfigure(0, weight=1)
+
+        rail = tk.Frame(app, bg=T.RAIL, width=238)
+        rail.grid(row=0, column=0, sticky="ns")
+        rail.grid_propagate(False)
+        rail.pack_propagate(False)   # its children are packed: keep 238 px
+        # The rail, the header and the cards share one edge strength.
+        tk.Frame(app, bg=T.EDGE, width=1).grid(row=0, column=0, sticky="nse")
+
+        brand = tk.Frame(rail, bg=T.RAIL)
+        brand.pack(fill="x", padx=18, pady=(22, 18))
+        mark = tk.Canvas(brand, width=40, height=40, bg=T.RAIL, highlightthickness=0)
+        mark.pack(side="left")
+        T.rounded(mark, 1, 1, 39, 39, 10, fill=T.ACCENT_TINT, outline=T.LINE)
+        markart.draw(mark, 26, 7, 7, color=T.ACCENT)
+        names = tk.Frame(brand, bg=T.RAIL)
+        names.pack(side="left", padx=(10, 0))
+        tk.Label(names, text=APP_NAME, bg=T.RAIL, fg=T.TEXT,
+                 font=(UI, 14, "bold"), anchor="w").pack(anchor="w")
+        tk.Label(names, text="Brawl Stars \u00b7 sandbox", bg=T.RAIL, fg=T.DIM,
+                 font=(UI, 8), anchor="w").pack(anchor="w")
+
+        app.nav = {}
+        app._page_icons = dict(NAV)
+        for index, (key, icon_name) in enumerate(NAV):
+            label_text = app.t("nav." + key)
+            if index == NAV_SPLIT:
+                T.divider(rail).pack(fill="x", padx=20, pady=(14, 12))
+            badge = str(len(MODES)) if key == "queue" else ""
+            item = T.NavItem(rail, icon_name, label_text,
+                             lambda k=key: app.show_page(k), badge=badge,
+                             quiet=index >= NAV_SPLIT,
+                             animate=app.animations)
+            item.pack(fill="x", padx=10, pady=2)
+            app.nav[key] = item
+
+        bottom = tk.Frame(rail, bg=T.RAIL)
+        bottom.pack(side="bottom", fill="x", padx=14, pady=(0, 16))
+        # A quiet version card, clearly lifted off the rail so it is a card
+        # and not a patch of the same colour.
+        rail_fill = T.RAISED
+        card = T.Panel(bottom, fill=rail_fill, border=None,
+                       radius=T.RADIUS_INSET, pad=T.PAD_TIGHT, bg=T.RAIL,
+                       height=58)
+        card.pack(fill="x")
+        inner = card.body
+        tiny = tk.Canvas(inner, width=26, height=26, bg=rail_fill,
+                         highlightthickness=0)
+        tiny.pack(side="left")
+        markart.draw(tiny, 26, 0, 0, color=T.ACCENT)
+        copy = tk.Frame(inner, bg=rail_fill)
+        copy.pack(side="left", padx=(8, 0))
+        tk.Label(copy, text="%s v%s" % (APP_NAME, __version__), bg=rail_fill,
+                 fg=T.TEXT, font=(UI, 8, "bold"), anchor="w").pack(anchor="w")
+        app.rail_state = tk.Label(copy, text="Idle", bg=rail_fill, fg=T.MUTED,
+                                   font=(UI, 7), anchor="w")
+        app.rail_state.pack(anchor="w")
+        app.rail_dot = tk.Canvas(inner, width=12, height=12, bg=rail_fill,
+                                  highlightthickness=0)
+        app.rail_dot.pack(side="right")
+        app.rail_dot.create_oval(3, 3, 9, 9, fill=T.MUTED, outline="",
+                                  tags="dot")
+
+        LinkRow(bottom, "code", "Source code", app.open_repo).pack(
+            fill="x", pady=(12, 2))
+        LinkRow(bottom, "external", "MIT license",
+                lambda: app._open("https://opensource.org/license/mit")).pack(
+            fill="x")
+
+        main = tk.Frame(app, bg=T.BG)
+        main.grid(row=0, column=1, sticky="nsew")
+        main.grid_rowconfigure(1, weight=1)
+        main.grid_columnconfigure(0, weight=1)
+
+        top = tk.Frame(main, bg=T.BG)
+        top.grid(row=0, column=0, sticky="ew")
+        top.grid_columnconfigure(0, weight=1)
+        titles = tk.Frame(top, bg=T.BG)
+        titles.grid(row=0, column=0, sticky="w", padx=GUTTER_X, pady=(11, 0))
+        texts = tk.Frame(titles, bg=T.BG)
+        texts.grid(row=0, column=1, sticky="nw")
+        app.title_lbl = tk.Label(texts, text="Dashboard", bg=T.BG, fg=T.TEXT,
+                                  font=(UI, 17, "bold"), anchor="w")
+        app.title_lbl.pack(anchor="w")
+        app.sub_lbl = tk.Label(texts, text="", bg=T.BG, fg=T.MUTED,
+                                font=(UI, 8), anchor="w")
+        app.sub_lbl.pack(anchor="w")
+        app.title_rule = TitleRule(texts, app)
+        app.title_rule.pack(anchor="w", pady=(3, 0))
+        # The page's own mark, in the header: the active nav item and the
+        # title now say the same thing with the same tile. The badge is as
+        # tall as the title's line and the tile is centred in it, so it
+        # tracks the type at any DPI instead of sitting six pixels high.
+        badge = tk.Frame(titles, bg=T.BG, width=24,
+                         height=app.title_lbl.winfo_reqheight())
+        badge.grid(row=0, column=0, sticky="n", padx=(0, 9))
+        badge.pack_propagate(False)
+        app.page_icon = tk.Canvas(badge, width=24, height=24, bg=T.BG,
+                                   highlightthickness=0, bd=0)
+        app.page_icon.place(x=0, rely=0.5, anchor="w")
+        T.rounded(app.page_icon, 0.5, 0.5, 23.5, 23.5, T.RADIUS_BADGE,
+                  fill=T.ACCENT_TINT,
+                  outline=T.mix(T.LINE, T.ACCENT, 0.22))
+        # A 1 px catch of copper on the straight top: the badge is a small
+        # card and gets the same lit edge as every other card.
+        app.page_icon.create_line(
+            7.5, 1.5, 16.5, 1.5, width=1,
+            fill=T.mix(T.ACCENT_TINT, T.ACCENT, 0.32))
+
+        actions = tk.Frame(top, bg=T.BG)
+        actions.grid(row=0, column=1, sticky="e", padx=GUTTER_X, pady=(16, 0))
+        CommandPill(actions, app.toggle_palette).pack(side="left", padx=(0, 10))
+        # The status chip owns its own dot; a second free-floating dot beside it
+        # was saying the same thing twice, one accent apart.
+        app.status_pill = T.Pill(actions, "Idle", tone=T.MUTED)
+        app.status_pill.pack(side="left", padx=(0, 12))
+        T.IconButton(actions, "power", app.toggle, size=32).pack(side="left")
+        # The header band is closed by a hairline drawn inside the bar's own
+        # height, so every page keeps the height the adaptive thresholds
+        # count on. It uses the cards' EDGE: the rail, the header and the
+        # page are bounded at one strength.
+        tk.Frame(top, bg=T.EDGE, height=1).place(
+            x=0, rely=1.0, anchor="sw", relwidth=1, height=1)
+        app.content = tk.Frame(main, bg=T.BG)
+        app.content.grid(row=1, column=0, sticky="nsew")
+        app.content.grid_rowconfigure(0, weight=1)
+        app.content.grid_columnconfigure(0, weight=1)
+
+        if app.animations:
+            app.sheen = SheenBar(main, app)
+            app.sheen.place(x=0, y=0, relwidth=1, height=2)
