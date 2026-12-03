@@ -1367,6 +1367,24 @@ class ShellTest(unittest.TestCase):
 
 
 class FormatTest(unittest.TestCase):
+    """The words every page prints: one duration, one count, one spelling."""
+
+    def test_the_profile_speaks_every_language_with_one_finished_session(self):
+        for code in ("es", "en", "pt"):
+            app = ui.App("bounty", persist=False, hidden=True, language=code)
+            try:
+                app.learning.enabled = True
+                app.learning.record("bounty", "bull", 0, 30.0, 60, 0)
+                app.learning.record("bounty", "bull", 1, 30.0, 60, 1)
+                app.show_page("profile")
+                app.update()
+                page = app.pages["profile"]
+                for label in (page.best_role, page.best_rate):
+                    text = label.cget("text")
+                    self.assertNotIn("{", text, code)
+            finally:
+                app.destroy()
+
     def test_the_counts_agree_with_a_single_number(self):
         strings = i18n.STRINGS
         self.assertEqual(
@@ -1385,8 +1403,6 @@ class FormatTest(unittest.TestCase):
             strings["profile.best_goals"]["es"].format(
                 role="Tanque", goals=1, n=1, es="", es_g=""),
             "Tanque \u00b7 1 gol en 1 sesi\u00f3n")
-
-    """The words every page prints: one duration, one count, one spelling."""
 
     def test_a_duration_reads_like_a_person_says_it(self):
         self.assertEqual(ui.fmt_duration(42), "42 s")
