@@ -123,13 +123,23 @@ STALL_SECONDS = 15.0      # a frame gap this long is a stalled source, not slow 
 
 
 def fit(text: str, width: int, size: int = T.BODY, weight: str = "normal") -> str:
-    """Shorten to fit a pixel width, with an ellipsis. Never splits a word badly."""
+    """Shorten to fit a pixel width, with an ellipsis, never mid-word.
+
+    The cut walks back to the last space when the words before it keep at
+    least 60% of the room, so a sentence ends on a whole word ("primera
+    linea...") instead of through one ("primera line..."); a path or one
+    long word has no space to walk back to and keeps the character cut.
+    """
     text = str(text)
     if T.measure(text, size, weight) <= width:
         return text
     while text and T.measure(text + "\u2026", size, weight) > width:
         text = text[:-1]
-    return text.rstrip() + "\u2026"
+    cut = text.rstrip()
+    head, _, _tail = cut.rpartition(" ")
+    if head and T.measure(head + "\u2026", size, weight) >= width * 0.6:
+        cut = head
+    return cut + "\u2026"
 
 
 

@@ -1482,8 +1482,13 @@ class SettingsPage(tk.Frame):
                              % (state, pick.name, pick.match))
         self._logs_dir = logs_dir()
         # The body's Configure cuts the line to the real width; this is the
-        # first cut for a page shown before that event arrives.
-        self._fit_logs(self.logs_path.master.winfo_width())
+        # first cut for a page shown before that event arrives. The label's
+        # own box is the room, so use it when it is already sized: a cut to
+        # the body's width is a border too wide and sticks out of the line.
+        room = self.logs_path.winfo_width()
+        if room <= 1:
+            room = self.logs_path.master.winfo_width()
+        self._fit_logs(room)
         self.refresh_persistence()
         self._build_language_buttons()
         states = engine_status()

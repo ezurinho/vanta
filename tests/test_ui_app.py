@@ -393,7 +393,7 @@ class ShellTest(unittest.TestCase):
             app.destroy()
 
     def test_pause_holds_the_world_and_resumes(self):
-        app = ui.App("brawl_ball", persist=False, hidden=True)
+        app = ui.App("brawl_ball", persist=False, hidden=True, language="en")
         try:
             # A real click needs a mapped widget; this mapping is invisible:
             # transparent, borderless and 16,000 px off the desktop.
@@ -630,7 +630,7 @@ class ShellTest(unittest.TestCase):
             app.destroy()
 
     def test_stop_keeps_a_blocked_runner_from_restarting(self):
-        app = ui.App("bounty", persist=True, hidden=True)
+        app = ui.App("bounty", persist=True, hidden=True, language="en")
         try:
             class Blocked:
                 def is_alive(self):
@@ -650,7 +650,7 @@ class ShellTest(unittest.TestCase):
             app.destroy()
 
     def test_a_failure_after_a_decided_result_is_not_a_win(self):
-        app = ui.App("bounty", persist=True, hidden=True)
+        app = ui.App("bounty", persist=True, hidden=True, language="en")
         try:
             app.controller._finish({"frames": 100, "actions": 10, "errors": 0,
                          "goals": 2, "uptime": 60.0, "active": 60.0,
@@ -667,7 +667,7 @@ class ShellTest(unittest.TestCase):
             app.destroy()
 
     def test_a_late_summary_after_stop_does_not_start_auto_next(self):
-        app = ui.App("bounty", persist=True, hidden=True)
+        app = ui.App("bounty", persist=True, hidden=True, language="en")
         try:
             app.set_recording(False)
             app.playstyle_file = "missing-playstyle.pyla"
@@ -699,7 +699,7 @@ class ShellTest(unittest.TestCase):
                 return False
 
         for result in ("win", "loss"):
-            app = ui.App("bounty", persist=True, hidden=True)
+            app = ui.App("bounty", persist=True, hidden=True, language="en")
             try:
                 app.set_recording(False)
                 with tempfile.TemporaryDirectory() as tmp:
@@ -737,7 +737,7 @@ class ShellTest(unittest.TestCase):
                 app.destroy()
 
     def test_a_second_terminal_summary_does_not_erase_the_first(self):
-        app = ui.App("bounty", persist=False, hidden=True)
+        app = ui.App("bounty", persist=False, hidden=True, language="en")
         try:
             summary = {"frames": 600, "actions": 20, "errors": 0,
                        "goals": 2, "uptime": 60.0, "active": 60.0,
@@ -753,7 +753,7 @@ class ShellTest(unittest.TestCase):
             app.destroy()
 
     def test_a_failed_session_uses_one_failed_state(self):
-        app = ui.App("bounty", persist=False, hidden=True)
+        app = ui.App("bounty", persist=False, hidden=True, language="en")
         try:
             app.controller._finish({"frames": 0, "actions": 0, "errors": 0, "goals": 0,
                          "uptime": 0.0, "active": 0.0, "avg_fps": 0.0,
@@ -769,7 +769,7 @@ class ShellTest(unittest.TestCase):
             app.destroy()
 
     def test_cancelling_a_retry_clears_the_retry_state(self):
-        app = ui.App("bounty", persist=True, hidden=True)
+        app = ui.App("bounty", persist=True, hidden=True, language="en")
         try:
             app.set_recording(False)
             app.controller._finish({"frames": 0, "actions": 0, "errors": 0, "goals": 0,
@@ -1256,7 +1256,8 @@ class PitchDetailTest(unittest.TestCase):
         root = tk.Tk()
         root.withdraw()
         try:
-            card = ui.SituationCard(root, SimpleNamespace())
+            card = ui.SituationCard(root, SimpleNamespace(
+                t=lambda key: i18n.tr("en", key)))
             card.update_from({"hp": 0.5, "ammo": 2 / 3, "pressure": 0.4,
                               "stale": ["hp"], "stage": "match"})
             self.assertIn("held: hp", card.footer.cget("text"))

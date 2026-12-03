@@ -111,7 +111,7 @@ class SessionController:
             self.app.runner = None
             self.app._log("could not start: %r" % (exc,), "err")
             self.app._live_ui(False)
-            self.app._status("Failed", T.BAD,
+            self.app._status(self.app.t("state.failed"), T.BAD,
                              fill=T.mix(T.SURFACE, T.BAD, 0.10),
                              border=T.mix(T.LINE, T.BAD, 0.35))
             self.app.session_card.state.configure(text="Failed", fg=T.BAD)
@@ -133,7 +133,7 @@ class SessionController:
         self.app.session_card.set_pending_next(False)
         if self._retry_pending:
             self._retry_pending = False
-            self.app._status("Idle", T.MUTED)
+            self.app._status(self.app.t("stage.idle"), T.MUTED)
             self.app.session_card.state.configure(text="Ready", fg=T.TEXT)
             self.app.session_card.badge.set("IDLE", tone=T.MUTED,
                                         fill=T.SURFACE2, border=T.LINE)
@@ -155,7 +155,8 @@ class SessionController:
             # let a second session compete with the old thread for the source.
             self._watchdogged = True
             self.app._log("engine did not stop; close the app to release it", "err")
-            self.app._status("Stalled", T.BAD, fill=T.mix(T.SURFACE, T.BAD, 0.10),
+            self.app._status(self.app.t("state.stalled"), T.BAD,
+                             fill=T.mix(T.SURFACE, T.BAD, 0.10),
                          border=T.mix(T.LINE, T.BAD, 0.35))
             self.app.session_card.state.configure(text="Stalled", fg=T.BAD)
             self.app.session_card.badge.set("STALL", tone=T.BAD,
@@ -181,7 +182,8 @@ class SessionController:
         if self.app.paused:
             self.app._pause_event.set()
             self.app.session_card.set_paused(True)
-            self.app._status("Paused", T.ACCENT, fill=T.ACCENT_TINT,
+            self.app._status(self.app.t("home.paused"), T.ACCENT,
+                             fill=T.ACCENT_TINT,
                          border=T.mix(T.LINE, T.ACCENT, 0.4))
             self.app._log("session paused \u00b7 clock holds", "dim")
             # Home mirrors the app, so it has to hear about a pause as well:
@@ -362,17 +364,19 @@ class SessionController:
                                      failed=failed)
         if failed:
             if pending:
-                self.app._status("Retry", T.ACCENT, fill=T.ACCENT_TINT,
+                self.app._status(self.app.t("state.retry"), T.ACCENT,
+                                 fill=T.ACCENT_TINT,
                              border=T.mix(T.LINE, T.ACCENT, 0.4))
             else:
-                self.app._status("Failed", T.BAD,
+                self.app._status(self.app.t("state.failed"), T.BAD,
                              fill=T.mix(T.SURFACE, T.BAD, 0.10),
                              border=T.mix(T.LINE, T.BAD, 0.35))
         elif ended and result == "open":
-            self.app._status("Open", T.MUTED)
+            self.app._status(self.app.t("state.open"), T.MUTED)
         elif finished:
             color = T.OK if won else T.BAD
-            self.app._status("Won" if won else "Lost", color,
+            self.app._status(self.app.t("state.won") if won
+                             else self.app.t("state.lost"), color,
                          fill=T.mix(T.SURFACE, color, 0.10),
                          border=T.mix(T.LINE, color, 0.35))
         # Only a failed session is waiting to be retried; the wait is a fact

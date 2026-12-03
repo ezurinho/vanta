@@ -559,7 +559,8 @@ class SessionCard(T.Panel):
         b = self.body
         head = self.head = tk.Frame(b, bg=T.SURFACE)
         head.pack(fill="x")
-        T.label(head, "SESSION", size=T.EYEBROW, weight="bold", fg=T.DIM).pack(side="left")
+        T.label(head, app.t("card.session"), size=T.EYEBROW, weight="bold",
+                fg=T.DIM).pack(side="left")
         self.badge = T.Pill(head, "IDLE", tone=T.MUTED)
         self.badge.pack(side="right")
 
@@ -572,7 +573,7 @@ class SessionCard(T.Panel):
         self.clock = tk.Label(clock, text="0:00", bg=T.SURFACE, fg=T.TEXT,
                               font=T.font(T.DISPLAY, "bold", face=T.MONO), anchor="e")
         self.clock.pack(anchor="e")
-        self.clock_note = tk.Label(clock, text="match clock", bg=T.SURFACE,
+        self.clock_note = tk.Label(clock, text=app.t("session.clock"), bg=T.SURFACE,
                                    fg=T.DIM, font=T.font(T.EYEBROW), anchor="e")
         self.clock_note.pack(anchor="e")
 
@@ -613,7 +614,7 @@ class SessionCard(T.Panel):
         self.goals = tk.Label(goals, text="0", bg=mini_fill, fg=T.TEXT,
                               font=T.font(T.TITLE, "bold"))
         self.goals.pack(side="left")
-        tk.Label(goals, text="GOALS", bg=mini_fill, fg=T.DIM,
+        tk.Label(goals, text=app.t("session.goals"), bg=mini_fill, fg=T.DIM,
                  font=T.font(T.EYEBROW, "bold")).pack(side="left", padx=(5, 0))
 
         # width=1: the card's width decides, not the canvas default.
@@ -623,7 +624,7 @@ class SessionCard(T.Panel):
         self.progress.bind("<Configure>", lambda e: self._draw_progress())
         self._progress = 0.0
 
-        self.note = tk.Label(b, text="Sandbox \u00b7 no device attached, nothing reaches the game",
+        self.note = tk.Label(b, text=app.t("session.note"),
                              bg=T.SURFACE, fg=T.DIM, font=T.font(T.EYEBROW), anchor="w")
         self.note.pack(side="bottom", fill="x", pady=(5, 0))
         self.buttons = tk.Frame(b, bg=T.SURFACE)
@@ -639,9 +640,9 @@ class SessionCard(T.Panel):
                                  width=100, height=30, icon_name="stop",
                                  bg=T.SURFACE)
         self.stop_btn.pack(side="left", padx=(8, 0))
-        tk.Label(self.buttons, text="space", bg=T.SURFACE, fg=T.DIM,
+        tk.Label(self.buttons, text=app.t("session.space"), bg=T.SURFACE, fg=T.DIM,
                  font=T.font(T.EYEBROW, face=T.MONO)).pack(side="right")
-        tk.Label(self.buttons, text="start / stop", bg=T.SURFACE, fg=T.DIM,
+        tk.Label(self.buttons, text=app.t("session.space_hint"), bg=T.SURFACE, fg=T.DIM,
                  font=T.font(T.EYEBROW)).pack(side="right", padx=(0, 4))
         self.bind("<Configure>", self._fit_note)
 
@@ -717,9 +718,11 @@ class SessionCard(T.Panel):
         self._live = bool(live)
         if not live:
             self._paused = False
-        self.state.configure(text="Running" if live else "Ready")
+        self.state.configure(text=self.app.t("home.running") if live
+                             else self.app.t("home.ready"))
         self.state.configure(fg=T.TEXT)
-        self.badge.set("LIVE" if live else "IDLE",
+        self.badge.set(self.app.t("badge.live") if live
+                       else self.app.t("badge.idle"),
                        tone=T.OK if live else T.MUTED,
                        fill=T.mix(T.SURFACE, T.OK, 0.10) if live else T.SURFACE2,
                        border=T.mix(T.LINE, T.OK, 0.35) if live else T.LINE)
@@ -750,9 +753,11 @@ class SessionCard(T.Panel):
         # badge fill, badge border). The buttons and the pending-next tail are
         # the same for all of them, so they are written once below.
         if failed:
-            row = ("Retrying" if pending else "Failed",
+            row = (self.app.t("state.retrying") if pending
+                   else self.app.t("state.failed"),
                    T.ACCENT if pending else T.BAD,
-                   "RETRY" if pending else "FAIL",
+                   self.app.t("badge.retry") if pending
+                   else self.app.t("badge.fail"),
                    T.ACCENT if pending else T.BAD,
                    T.ACCENT_TINT if pending else T.mix(T.SURFACE, T.BAD, 0.10),
                    (T.mix(T.LINE, T.ACCENT, 0.4) if pending
@@ -760,18 +765,23 @@ class SessionCard(T.Panel):
         elif result == "open" and not ended:
             # An early Stop returns to Ready; an engine failure with auto-next
             # on is a Retry, and the same Stop button cancels the wait.
-            row = ("Retrying" if pending else "Ready",
+            row = (self.app.t("state.retrying") if pending
+                   else self.app.t("home.ready"),
                    T.ACCENT if pending else T.TEXT,
-                   "RETRY" if pending else "IDLE",
+                   self.app.t("badge.retry") if pending
+                   else self.app.t("badge.idle"),
                    T.ACCENT if pending else T.MUTED,
                    T.ACCENT_TINT if pending else T.SURFACE2,
                    T.mix(T.LINE, T.ACCENT, 0.4) if pending else T.LINE)
         elif result == "open":
-            row = ("Open", T.MUTED, "OPEN", T.MUTED, T.SURFACE2, T.LINE)
+            row = (self.app.t("state.open"), T.MUTED, self.app.t("badge.open"),
+                   T.MUTED, T.SURFACE2, T.LINE)
         else:
             color = T.OK if result == "win" else T.BAD
-            row = ("Won" if result == "win" else "Lost", color,
-                   "WIN" if result == "win" else "LOSS", color,
+            row = (self.app.t("state.won") if result == "win"
+                   else self.app.t("state.lost"), color,
+                   self.app.t("badge.win") if result == "win"
+                   else self.app.t("badge.loss"), color,
                    T.mix(T.SURFACE, color, 0.10),
                    T.mix(T.LINE, color, 0.35))
         text, fg, badge, tone, fill, border = row
@@ -798,14 +808,14 @@ class SessionCard(T.Panel):
             return
         self._paused = bool(paused)
         if paused:
-            self.state.configure(text="Paused")
-            self.badge.set("PAUSED", tone=T.ACCENT,
+            self.state.configure(text=self.app.t("home.paused"))
+            self.badge.set(self.app.t("badge.paused"), tone=T.ACCENT,
                            fill=T.ACCENT_TINT,
                            border=T.mix(T.LINE, T.ACCENT, 0.4))
             self.pause_btn.set_label(self.app.t("action.resume"), "play")
         else:
-            self.state.configure(text="Running")
-            self.badge.set("LIVE", tone=T.OK,
+            self.state.configure(text=self.app.t("home.running"))
+            self.badge.set(self.app.t("badge.live"), tone=T.OK,
                            fill=T.mix(T.SURFACE, T.OK, 0.10),
                            border=T.mix(T.LINE, T.OK, 0.35))
             self.pause_btn.set_label(self.app.t("action.pause"), "pause")
@@ -822,7 +832,8 @@ class SituationCard(T.Panel):
         b = self.body
         head = self.head = tk.Frame(b, bg=T.SURFACE)
         head.pack(fill="x")
-        T.label(head, "SITUATION", size=T.EYEBROW, weight="bold", fg=T.DIM).pack(side="left")
+        T.label(head, app.t("card.situation"), size=T.EYEBROW, weight="bold",
+                fg=T.DIM).pack(side="left")
         self.badge = T.Pill(head, "IDLE", tone=T.MUTED, size=T.EYEBROW)
         self.badge.pack(side="right")
 
@@ -830,28 +841,29 @@ class SituationCard(T.Panel):
         mid.pack(fill="x", pady=(2, 1))
         left = tk.Frame(mid, bg=T.SURFACE)
         left.pack(side="left", fill="both", expand=True)
-        tk.Label(left, text="OBJECTIVE", bg=T.SURFACE, fg=T.MUTED,
+        tk.Label(left, text=app.t("situation.objective").upper(), bg=T.SURFACE, fg=T.MUTED,
                  font=T.font(T.SMALL), anchor="w").pack(anchor="w", pady=(6, 0))
         self.big = tk.Label(left, text="\u2014", bg=T.SURFACE, fg=T.TEXT,
                             font=T.font(T.METRIC, "bold"), anchor="w")
         self.big.pack(anchor="w")
-        self.big_note = tk.Label(left, text="waiting for a frame", bg=T.SURFACE,
+        self.big_note = tk.Label(left, text=app.t("situation.waiting"), bg=T.SURFACE,
                                  fg=T.DIM, font=T.font(T.EYEBROW), anchor="w")
         self.big_note.pack(anchor="w")
         self.radar = T.Radar(mid, size=64, bg=T.SURFACE)
         self.radar.pack(side="right", padx=(6, 0))
 
         self.meters = {}
-        for key, label_text, color in (("objective", "Objective", T.ACCENT),
-                                       ("threat", "Threat", T.BAD),
-                                       ("health", "Health", T.OK),
-                                       ("super", "Super", T.INFO)):
+        for key, label_text, color in (("objective", app.t("situation.objective"), T.ACCENT),
+                                       ("threat", app.t("situation.threat"), T.BAD),
+                                       ("health", app.t("situation.health"), T.OK),
+                                       ("super", app.t("situation.super"), T.INFO)):
             meter = T.Meter(b, label_text, bg=T.SURFACE, color=color, height=4)
             meter.pack(fill="x")
             self.meters[key] = meter
         self._meters_shown = tuple(self.meters)
 
-        self.footer = tk.Label(b, text="Health \u2014  \u00b7  Ammo \u2014  \u00b7  Pressure 0.0",
+        self.footer = tk.Label(b, text=app.t("situation.meters")
+                               % ("\u2014", "\u2014", 0.0, ""),
                                bg=T.SURFACE, fg=T.DIM, font=T.font(T.EYEBROW), anchor="w")
         self.footer.pack(side="bottom", fill="x", pady=(2, 0))
         self.bind("<Configure>", self._fit_footer)
@@ -895,16 +907,18 @@ class SituationCard(T.Panel):
             self.footer.pack_forget()
 
     def set_idle(self):
-        self.badge.set("IDLE", tone=T.MUTED, fill=T.SURFACE2, border=T.LINE)
+        self.badge.set(self.app.t("badge.idle"), tone=T.MUTED, fill=T.SURFACE2,
+                       border=T.LINE)
         self.big.configure(text="\u2014")
-        self.big_note.configure(text="waiting for a frame")
+        self.big_note.configure(text=self.app.t("situation.waiting"))
         for meter in self.meters.values():
             meter.set(0.0, "\u2014")
             # A session that ended while a reading was held must not leave the
             # card looking held into the next idle.
             meter.val.configure(fg=T.TEXT)
         self.radar.set_state({})
-        self.footer.configure(text="Health \u2014  \u00b7  Ammo \u2014  \u00b7  Pressure 0.0")
+        self.footer.configure(text=self.app.t("situation.meters")
+                              % ("\u2014", "\u2014", 0.0, ""))
 
     def update_from(self, msg):
         # The chip says which stage the bot is in, so its colour must mean that
@@ -912,8 +926,7 @@ class SituationCard(T.Panel):
         # decided one, blue is the lobby, and nothing else is grey.
         stage = msg.get("stage")
         tone = STAGE_TONE.get(stage, T.MUTED)
-        self.badge.set("Thinking" if stage == "match" else
-                       (stage or "idle").title(), tone=tone,
+        self.badge.set(self.app.t("stage.%s" % (stage or "idle")), tone=tone,
                        fill=T.mix(T.SURFACE, tone, 0.10),
                        border=T.mix(T.LINE, tone, 0.35))
         urgency = msg.get("urgency")
@@ -921,7 +934,8 @@ class SituationCard(T.Panel):
             self.big.configure(text="%d%%" % round(urgency * 100))
         distance = msg.get("distance")
         self.big_note.configure(
-            text="\u2014" if distance is None else "%.1f tiles to the objective" % distance)
+            text="\u2014" if distance is None
+            else self.app.t("situation.tiles") % distance)
         self.meters["objective"].set(urgency or 0.0,
                                      fmt_pct(urgency))
         threat = msg.get("threat") or 0.0
@@ -953,8 +967,9 @@ class SituationCard(T.Panel):
         self.meters["super"].set(sup or 0.0, fmt_pct(sup))
         self.meters["super"].val.configure(
             fg=T.MUTED if "super" in held else T.TEXT)
-        suffix = "  \u00b7  held: %s" % ", ".join(held) if held else ""
-        self.footer.configure(text="Health %s  \u00b7  Ammo %s  \u00b7  Pressure %.1f%s"
+        suffix = ("  \u00b7  " + self.app.t("situation.held") % ", ".join(held)
+                  if held else "")
+        self.footer.configure(text=self.app.t("situation.meters")
                                    % (fmt_pct(hp), fmt_ammo(msg.get("ammo")),
                                       msg.get("pressure") or 0.0, suffix))
 
@@ -967,7 +982,7 @@ class LiveCard(T.Panel):
         b = self.body
         self.head = tk.Frame(b, bg=T.SURFACE)
         self.head.pack(fill="x", pady=(0, 10))
-        T.label(self.head, "LIVE FIELD", size=T.EYEBROW, weight="bold",
+        T.label(self.head, app.t("card.live"), size=T.EYEBROW, weight="bold",
                 fg=T.DIM).pack(side="left")
         self.hint = tk.Label(self.head, text="simulator", bg=T.SURFACE, fg=T.DIM,
                              font=T.font(T.EYEBROW))
@@ -1038,7 +1053,9 @@ class LiveCard(T.Panel):
     def set_live(self, live: bool):
         # Same fill and border rule as the session chip, so the three chips on
         # the dashboard read as one family.
-        self.badge.set("LIVE" if live else "IDLE", tone=T.OK if live else T.MUTED,
+        self.badge.set(self.app.t("badge.live") if live
+                       else self.app.t("badge.idle"),
+                       tone=T.OK if live else T.MUTED,
                        fill=T.mix(T.SURFACE, T.OK, 0.10) if live else T.SURFACE2,
                        border=T.mix(T.LINE, T.OK, 0.35) if live else T.LINE)
         # The frame rate lives on the stat card above, once and at one size.
@@ -1166,9 +1183,9 @@ class QueueCard(T.Panel):
         b = self.body
         self.head = tk.Frame(b, bg=T.SURFACE)
         self.head.pack(fill="x", pady=(0, 8))
-        T.label(self.head, "QUEUE", size=T.EYEBROW, weight="bold",
+        T.label(self.head, app.t("card.queue"), size=T.EYEBROW, weight="bold",
                 fg=T.DIM).pack(side="left")
-        T.Button(self.head, "Edit", lambda: app.show_page("queue"),
+        T.Button(self.head, app.t("queue.edit"), lambda: app.show_page("queue"),
                  variant="quiet", width=54, height=24, font_size=T.SMALL,
                  bg=T.SURFACE).pack(side="right")
 
@@ -1247,7 +1264,7 @@ class QueueCard(T.Panel):
         self.detail_win.configure(text=active.win)
         self.weights.set_weights(active.weights)
         rest = len(MODES) - self.ROWS
-        self.more.configure(text="+%d more modes  \u2192" % max(0, rest))
+        self.more.configure(text=self.app.t("queue.more") % max(0, rest))
 
 
 
@@ -1541,30 +1558,33 @@ class CommandPalette(tk.Frame):
                               app.t("page.%s.title" % key))
 
         commands = [
-            (app.t("palette.start"), "SESSION", app.start),
-            (app.t("palette.stop"), "SESSION", app.stop),
-            (open_page("dashboard"), "PAGE",
+            (app.t("palette.start"), app.t("palette.cat.session"), app.start),
+            (app.t("palette.stop"), app.t("palette.cat.session"), app.stop),
+            (open_page("dashboard"), app.t("palette.cat.page"),
              lambda: app.show_page("dashboard")),
-            (open_page("queue"), "PAGE", lambda: app.show_page("queue")),
-            (open_page("brawlers"), "PAGE",
+            (open_page("queue"), app.t("palette.cat.page"), lambda: app.show_page("queue")),
+            (open_page("brawlers"), app.t("palette.cat.page"),
              lambda: app.show_page("brawlers")),
-            (app.t("palette.autopick_on"), "BRAWLER",
+            (app.t("palette.autopick_on"), app.t("palette.cat.brawler"),
              lambda: app.set_autopick(True)),
-            (app.t("palette.autopick_off"), "BRAWLER",
+            (app.t("palette.autopick_off"), app.t("palette.cat.brawler"),
              lambda: app.set_autopick(False)),
-            (open_page("playstyles"), "PAGE",
+            (open_page("playstyles"), app.t("palette.cat.page"),
              lambda: app.show_page("playstyles")),
-            (open_page("history"), "PAGE",
+            (open_page("history"), app.t("palette.cat.page"),
              lambda: app.show_page("history")),
-            (open_page("profile"), "PAGE",
+            (open_page("profile"), app.t("palette.cat.page"),
              lambda: app.show_page("profile")),
-            (open_page("logs"), "PAGE", lambda: app.show_page("logs")),
-            (open_page("settings"), "PAGE",
+            (open_page("logs"), app.t("palette.cat.page"), lambda: app.show_page("logs")),
+            (open_page("settings"), app.t("palette.cat.page"),
              lambda: app.show_page("settings")),
-            (app.t("palette.logs_folder"), "ACTION", app.open_logs),
-            (app.t("palette.data_folder"), "ACTION", app.open_data),
-            (app.t("palette.reload"), "ACTION", app.reload_playstyles),
-            (app.t("palette.repo"), "ACTION", app.open_repo),
+            (app.t("palette.logs_folder"), app.t("palette.cat.action"),
+             app.open_logs),
+            (app.t("palette.data_folder"), app.t("palette.cat.action"),
+             app.open_data),
+            (app.t("palette.reload"), app.t("palette.cat.action"),
+             app.reload_playstyles),
+            (app.t("palette.repo"), app.t("palette.cat.action"), app.open_repo),
         ]
         for mode in MODES.values():
             commands.append(("%s %s" % (app.t("palette.play"), mode.name),

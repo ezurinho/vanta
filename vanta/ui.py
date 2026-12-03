@@ -443,11 +443,11 @@ class App(tk.Tk):
             self._pause_event.clear()
         self.session_card.set_live(live)
         if live:
-            self._status("Running", T.OK,
+            self._status(self.t("home.running"), T.OK,
                          fill=T.mix(T.SURFACE, T.OK, 0.10),
                          border=T.mix(T.LINE, T.OK, 0.35), rail=T.TEXT)
         else:
-            self._status("Idle", T.MUTED)
+            self._status(self.t("stage.idle"), T.MUTED)
         self.live_card.set_live(live)
         if not live:
             self.session_card.state.configure(text="Ready")
