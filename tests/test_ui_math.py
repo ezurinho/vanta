@@ -9,7 +9,7 @@ import pathlib
 import unittest
 
 from vanta import theme as T
-from vanta.theme import elevation_points, family, mono, rounded_points
+from vanta.theme import elevation_points, family, glow_steps, mono, rounded_points, stroke_for
 from vanta.ui_widgets import wordmark_size, wordmark_span
 
 
@@ -70,6 +70,21 @@ class FamilyTest(unittest.TestCase):
     def test_the_headless_has_no_display_face(self):
         self.assertEqual(family(), "Segoe UI")
         self.assertEqual(mono(), "Consolas")
+
+
+class CrispTest(unittest.TestCase):
+    """The two rules a probe of the drawn rows settled: stroke and ramp."""
+
+    def test_an_icon_stroke_is_a_whole_row_at_its_size(self):
+        self.assertEqual(stroke_for(13), 1)     # a 1.6 px stroke read two
+        self.assertEqual(stroke_for(18), 1)
+        self.assertEqual(stroke_for(23), 2)
+        self.assertEqual(stroke_for(48), 3)
+
+    def test_a_card_takes_a_step_every_sixteen_pixels(self):
+        self.assertEqual(glow_steps(900), 57)
+        self.assertEqual(glow_steps(40), 14)    # a small card's floor
+        self.assertEqual(glow_steps(4000), 64)  # a big card's ceiling
 
 
 class ElevationTest(unittest.TestCase):

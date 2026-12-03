@@ -19,8 +19,10 @@ from .shapes import (  # noqa: F401
     VIGNETTE_EDGE,
     VIGNETTE_MIN,
     elevation_points,
+    glow_steps,
     rounded,
     rounded_points,
+    stroke_for,
 )
 
 # ---------------------------------------------------------------- palette
@@ -518,11 +520,10 @@ def icon(cv, name, x, y, size=18, color=MUTED, width=1.6):
         return
     k = size / 24.0
     # The stroke is the 24 box's too: a 13 px icon gets its own hairline
-    # where an 18 px one gets a line, on a whole pixel so it is one row
-    # instead of the two a fractional width is drawn in.
-    stroke = max(1, int(round(width * k)))
+    # where an 18 px one gets a line, and it is a whole pixel, so it is
+    # one row instead of the two a fractional width is drawn in.
     draw(_Scaled(cv, x - 12 * k, y - 12 * k, k), 0.0, 0.0, size, color,
-         stroke)
+         stroke_for(size, width))
 
 
 # ---------------------------------------------------------------- widgets
@@ -580,8 +581,7 @@ class Panel(tk.Frame):
         # A borderless card has no edge to catch it, so it stays a clean fill.
         if self.border and w > self.radius * 2 + 6:
             x0, x1 = self.radius, w - self.radius
-            # One step every 32 px: fourteen steps banded a wide card.
-            steps = max(14, min(48, int((x1 - x0) / 32) + 1))
+            steps = glow_steps(x1 - x0)
             for i in range(steps):
                 t = i / (steps - 1.0)
                 start = x0 + (x1 - x0) * i / steps
@@ -1200,17 +1200,15 @@ class Radar(tk.Canvas):
     def _draw(self):
         self.delete("all")
         s = self.size
-        # The instrument sits on whole pixels: a canvas draws without any
-        # smoothing, so a circle on a fraction of one comes out lopsided.
-        c = round(s / 2.0)
-        r = round(c - 6)
+        c = s / 2.0
+        r = c - 6
         # The glass: a disc and a rim turn the rings into an instrument set
         # into the card, not rings floating on it.
         self.create_oval(c - r, c - r, c + r, c + r,
                          fill=mix(SURFACE, BG, 0.35), outline="")
         self.create_oval(c - r - 2, c - r - 2, c + r + 2, c + r + 2,
                          outline=mix(LINE, TEXT, 0.10))
-        for rr in (r, round(r * 2 / 3), round(r / 3)):
+        for rr in (r, r * 0.66, r * 0.33):
             self.create_oval(c - rr, c - rr, c + rr, c + rr, outline=LINE,
                              width=1)
         self.create_line(c - r, c, c + r, c, fill=LINE_SOFT)
@@ -1246,22 +1244,23 @@ class Radar(tk.Canvas):
 
         for enemy in self.state.get("enemies") or []:
             x, y = place(enemy)
-            x, y = round(x), round(y)
-            self.create_oval(x - 3, y - 3, x + 3, y + 3, fill=BAD, outline="")
+            self.create_oval(x - 3.4, y - 3.4, x + 3.4, y + 3.4, fill=BAD,
+                             outline="")
         for mate in self.state.get("teammates") or []:
             x, y = place(mate)
-            x, y = round(x), round(y)
-            self.create_oval(x - 3, y - 3, x + 3, y + 3, fill=OK, outline="")
+            self.create_oval(x - 2.8, y - 2.8, x + 2.8, y + 2.8, fill=OK,
+                             outline="")
         if self.state.get("ball"):
             x, y = place(self.state["ball"])
-            x, y = round(x), round(y)
-            self.create_oval(x - 3, y - 3, x + 3, y + 3, fill=TEXT, outline="")
+            self.create_oval(x - 3.0, y - 3.0, x + 3.0, y + 3.0, fill=TEXT,
+                             outline="")
         if self.state.get("objective"):
             x, y = place(self.state["objective"])
             self.create_polygon(x, y - 6, x + 6, y, x, y + 6, x - 6, y,
                                 outline=ACCENT, fill=ACCENT_TINT, width=1.4)
             self.create_line(c, c, x, y, fill=mix(SURFACE, ACCENT, 0.35), dash=(2, 3))
 
-        self.create_oval(c - 4, c - 4, c + 4, c + 4, fill=ACCENT, outline="")
-        self.create_oval(c - 8, c - 8, c + 8, c + 8,
+        self.create_oval(c - 4.5, c - 4.5, c + 4.5, c + 4.5, fill=ACCENT,
+                         outline="")
+        self.create_oval(c - 8.5, c - 8.5, c + 8.5, c + 8.5,
                          outline=mix(SURFACE, ACCENT, 0.35))

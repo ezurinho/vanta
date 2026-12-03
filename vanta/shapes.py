@@ -35,6 +35,24 @@ def rounded_points(x1, y1, x2, y2, r) -> list:
     return points
 
 
+def stroke_for(size: float, width: float = 1.6) -> int:
+    """An icon's stroke at this size: the 24 box's width, on a whole pixel.
+
+    A canvas draws a fractional width in two rows, so a 13 px icon read
+    two rows wide over thirteen of geometry where a 48 px one read thin.
+    """
+    return max(1, int(round(width * size / 24.0)))
+
+
+def glow_steps(span: float) -> int:
+    """The steps of a card's lit edge: one every 16 px, so no band shows.
+
+    Fourteen steps banded a 1120 px card in eleven grey levels, which the
+    eye separates on a dark ramp; at 16 px a step it is about three.
+    """
+    return max(14, min(64, int(span / 16.0) + 1))
+
+
 DEPTH = 1.5        # the card's shadow step: two pixels, one inset
 DEPTH_INK = 0.55   # how far the shadow drops into the page's own colour
 VIGNETTE = 0.40     # how dark the stage's frame goes at the edge
