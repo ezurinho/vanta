@@ -389,6 +389,38 @@ STRINGS = {
         "es": "Destruye la caja del rival o supera su daño antes del tiempo",
         "en": "Destroy the enemy safe, or out-damage it before time",
         "pt": "Destrua o cofre inimigo ou supere o dano antes do tempo"},
+    "mode.basket_brawl.win": {
+        "es": "Mete el balón en la canasta: 2 cerca, 3 desde detrás de la línea",
+        "en": "Shoot the ball into the basket: 2 close, 3 from behind the line",
+        "pt": "Coloque a bola na cesta: 2 perto, 3 de trás da linha"},
+    "mode.volley_brawl.win": {
+        "es": "Pasa el balón por encima de la red; no se cruza al otro campo",
+        "en": "Put the ball over the net; no walking into the other half",
+        "pt": "Passe a bola por cima da rede; não se atravessa para o outro lado"},
+    "mode.hold_the_trophy.win": {
+        "es": "Lleva el trofeo más tiempo que el rival",
+        "en": "Carry the trophy longer than the enemy",
+        "pt": "Carregue o troféu por mais tempo que o inimigo"},
+    "mode.spirit_wars.win": {
+        "es": "Destruye la base enemiga",
+        "en": "Destroy the enemy base",
+        "pt": "Destrua a base inimiga"},
+    "mode.robo_rumble.win": {
+        "es": "Sobrevive a las oleadas y defiende la caja",
+        "en": "Survive the waves and defend the safe",
+        "pt": "Sobreviva às ondas e defenda o cofre"},
+    "mode.boss_fight.win": {
+        "es": "Mata al jefe antes de que acabe el tiempo",
+        "en": "Kill the boss before the timer",
+        "pt": "Mate o chefe antes do tempo"},
+    "mode.big_game.win": {
+        "es": "Cinco jugadores cazan a un jefe",
+        "en": "Five players hunt one boss",
+        "pt": "Cinco jogadores caçam um chefe"},
+    "mode.takedown.win": {
+        "es": "Hazle al jefe más daño que nadie",
+        "en": "Deal the most damage to the boss",
+        "pt": "Cause o maior dano ao chefe"},
     "mode.bounty.win": {
         "es": "Más estrellas al final; las rachas valen más, así que morir pesa",
         "en": "Most stars at the end; streaks are worth more, so not dying matters",

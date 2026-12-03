@@ -559,6 +559,22 @@ class ShellTest(unittest.TestCase):
         finally:
             app.destroy()
 
+    def test_the_session_card_falls_back_to_the_mark_without_art(self):
+        app = ui.App("brawl_ball", persist=False, hidden=True, language="en")
+        try:
+            card = app.session_card
+            ghost = type("Pick", (), {"id": "no_such_brawler",
+                                      "name": "Ghost"})()
+            card.set_brawler(ghost)
+            self.assertIsNone(card._face)
+            self.assertEqual(card.brawler.cget("text"), "Ghost")
+            # The tinted slot and the three mark shapes: no image.
+            kinds = [card.avatar.type(item) for item in card.avatar.find_all()]
+            self.assertEqual(len(kinds), 4)
+            self.assertNotIn("image", kinds)
+        finally:
+            app.destroy()
+
     def test_the_session_card_says_the_win_condition_in_words(self):
         app = ui.App("brawl_ball", persist=False, hidden=True, language="es")
         try:

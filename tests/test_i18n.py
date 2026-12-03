@@ -1,6 +1,6 @@
 import unittest
 
-from vanta import i18n
+from vanta import i18n, modes
 
 
 class TranslationTests(unittest.TestCase):
@@ -8,6 +8,15 @@ class TranslationTests(unittest.TestCase):
         for key, row in i18n.STRINGS.items():
             for code in i18n.LANGUAGES:
                 self.assertTrue(row.get(code), "%s is missing %s" % (key, code))
+
+    def test_every_mode_win_condition_is_a_key_in_three_languages(self):
+        """A mode that carries its prose shows English in a Spanish page."""
+        for mode in modes.MODES.values():
+            self.assertTrue(mode.win.startswith("mode."), mode.id)
+            for language in i18n.LANGUAGES:
+                text = i18n.tr(language, mode.win)
+                self.assertNotEqual(text, mode.win, (mode.id, language))
+                self.assertTrue(text.strip())
 
     def test_unknown_language_uses_the_default_and_keys_survive(self):
         self.assertEqual(i18n.tr("xx", "nav.home"), "Inicio")

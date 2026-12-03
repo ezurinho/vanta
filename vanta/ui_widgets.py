@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+import os
 import tkinter as tk
 import tkinter.font as tkfont
 
@@ -451,11 +452,13 @@ class SessionCard(T.Panel):
         self._draw_face()
         names = tk.Frame(inner, bg=mini_fill)
         names.pack(side="left", padx=(10, 0), fill="y")
-        self.brawler = tk.Label(names, text="Bull", bg=mini_fill, fg=T.TEXT,
+        self.brawler = tk.Label(names, text=app.pick.name, bg=mini_fill,
+                                fg=T.TEXT,
                                 font=T.font(T.LABEL, "bold"), anchor="w")
         self.brawler.pack(anchor="w")
-        self.playstyle = tk.Label(names, text="universal.pyla", bg=mini_fill,
-                                  fg=T.DIM, font=T.font(T.SMALL), anchor="w")
+        self.playstyle = tk.Label(names, text=os.path.basename(app.playstyle_file),
+                                  bg=mini_fill, fg=T.DIM, font=T.font(T.SMALL),
+                                  anchor="w")
         self.playstyle.pack(anchor="w")
         self._playstyle_shown = True
         inner.bind("<Configure>", self._fit_playstyle)
@@ -1201,7 +1204,8 @@ class ModeRow(tk.Canvas):
                   outline="")
         T.rounded(self, w - bar_w - 14, 27, w - 14 - bar_w * (1.0 - weight), 31,
                   2, fill=T.ACCENT if self.active else T.MUTED, outline="")
-        self.create_text(w - 14, 40, text="objective %.1f" % weight, anchor="e",
+        self.create_text(w - 14, 40, text="%s %.1f" % (
+            self.app.t("weights.objective"), weight), anchor="e",
                          fill=T.DIM, font=T.font(T.EYEBROW, face=T.MONO))
         T.draw_ring(self, w, h, 9)
 
