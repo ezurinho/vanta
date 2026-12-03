@@ -257,6 +257,9 @@ class App(tk.Tk):
         # mid-slide cancels it instead of leaving Tk an alarm whose command
         # was already deleted ("invalid command name ...step").
         self._slide_job = None
+        # Bound before the first page is built: the startup slide is a
+        # transition too, and a close during it must cancel it as well.
+        self.bind("<Destroy>", self._stop_slide, add="+")
 
         self._build_shell()
         self._build_pages()
@@ -279,7 +282,6 @@ class App(tk.Tk):
         self.bind("<Key-p>", self._pause_key)
         self.bind_all("<Control-k>", lambda e: self.toggle_palette())
         self.bind("<Escape>", lambda e: self.palette_open and self.close_palette())
-        self.bind("<Destroy>", self._stop_slide, add="+")
         self.controller = SessionController(self)
         self._poll_job = self.after(60, self.controller._poll)
         # No session: 20 Hz is plenty for the idle shell. Starting a match
@@ -389,45 +391,43 @@ class App(tk.Tk):
     def _slide_page(self, page, direction=1):
         """The new page settles from the side the tab came from.
 
-        A vertical drop reads as the page falling into place; a 14 px glide
-        from the side the tab moved towards reads as the tab itself moving,
-        and it matches the rail's order instead of ignoring it.
+        A 14 px glide from the side the tab moved towards reads as the tab
+        itself moving, and it matches the rail's order instead of ignoring
+        it. Ten 14 ms frames, not six 16 ms ones: the settle lands on 1-3
+        px steps instead of 4-6 px jumps, and 140 ms is still a flick.
         """
         # Each transition takes a token; a step from an older one sees the
-        # token move and stops. Cancelling Tk's alarm instead deletes a
-        # command whose alarm may already be queued, and every `after`
-        # cancel in that race prints "invalid command name" when it fires.
+        # token move and stops. The window also keeps the id of its one
+        # pending step (`_stop_slide`): a new transition cancels the old
+        # alarm, and so does a close, instead of leaving Tk a command that
+        # `destroy` already deleted ("invalid command name ...step").
         self._slide_id += 1
         token = self._slide_id
-        steps = 6
+        total = 10
         span = 14 * (1 if direction >= 0 else -1)
-        # The window owns one pending step: the previous transition is
-        # cancelled before this one starts, and closing the window cancels
-        # what is left (see `_stop_slide`). The `after` id, not a closure,
-        # is what Tk needs to drop an alarm whose page is already gone.
         self._stop_slide()
         page.place_configure(x=span)
-        self._slide_job = self.after(16, self._slide_step, page, token,
-                                     direction, steps)
+        self._slide_job = self.after(14, self._slide_step, page, token,
+                                     total, span, total)
 
-    def _slide_step(self, page, token, direction, index):
-        """One 16 ms frame of the tab transition."""
-        if token != self._slide_id or not page.winfo_exists():
+    def _slide_step(self, page, token, total, span, index):
+        """One 14 ms frame of the tab transition."""
+        if token != self._slide_id:
             return
-        if self.pages.get(self.current_page) is not page:
+        if not page.winfo_exists() or self.pages.get(self.current_page) is not page:
+            self._slide_job = None
             return
         # A quadratic settle, not a linear one: the page covers most of
         # the 14 px in the first frames and eases the last few, which
         # reads as the page coming to rest instead of being parked.
-        progress = index / 6.0
-        shift = abs(int(round(14 * (1 if direction >= 0 else -1)
-                              * (progress ** 2))))
+        progress = index / float(total)
+        shift = int(round(span * (progress ** 2)))
         # `place` moves the settled window: the page's own widgets keep
         # their geometry, so each frame costs a move and not a relayout.
-        page.place_configure(x=shift if direction >= 0 else -shift)
+        page.place_configure(x=shift)
         if index > 1:
-            self._slide_job = self.after(16, self._slide_step, page, token,
-                                         direction, index - 1)
+            self._slide_job = self.after(14, self._slide_step, page, token,
+                                         total, span, index - 1)
         else:
             self._slide_job = None
 

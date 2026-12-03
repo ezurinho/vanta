@@ -103,7 +103,11 @@ def find_tools(manager: str | None = None, *, fresh: bool = False) -> Tools:
     # page asks for it on every show. One result is kept for a couple of
     # seconds so moving between pages is instant, and an emulator started
     # after that window is picked up by the next show.
-    key = manager or ""
+    # The environment is part of the key: pointing VANTA at another adb has
+    # to be seen at once, not after the cache's two seconds.
+    key = (manager or "", os.environ.get("VANTA_ADB", ""),
+           os.environ.get("VANTA_ADB_SERIAL", ""),
+           os.environ.get("VANTA_MUMU_MANAGER", ""))
     now = time.monotonic()
     cached = _TOOLS_CACHE.get(key)
     if not fresh and cached is not None and now - cached[0] < _TOOLS_TTL:
