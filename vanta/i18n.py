@@ -89,6 +89,8 @@ STRINGS = {
     "home.paused": {"es": "En pausa", "en": "Paused", "pt": "Em pausa"},
     "home.start": {"es": "Empezar", "en": "Start", "pt": "Iniciar"},
     "home.stop": {"es": "Parar", "en": "Stop", "pt": "Parar"},
+    "home.commands": {"es": "Comandos", "en": "Commands",
+                      "pt": "Comandos"},
     "home.advanced": {
         "es": "Ajustes avanzados \u203a",
         "en": "Advanced settings \u203a",

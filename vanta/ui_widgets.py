@@ -511,10 +511,11 @@ _ORPHAN_IMAGE_TK = _OrphanImageTk()
 
 
 class CommandPill(tk.Canvas):
-    def __init__(self, master, command):
+    def __init__(self, master, command, text):
         super().__init__(master, width=170, height=30, bg=T.BG,
                          highlightthickness=0, bd=0, cursor="hand2")
         self.command = command
+        self.text = text
         self._hover = False
         self.bind("<Enter>", self._enter)
         self.bind("<Leave>", self._leave)
@@ -535,7 +536,7 @@ class CommandPill(tk.Canvas):
         fill = T.SURFACE2 if self._hover else T.SURFACE
         T.rounded(self, 0.5, 0.5, 169.5, 29.5, 9, fill=fill, outline=T.LINE)
         T.icon(self, "search", 17, 15, size=14, color=T.MUTED, width=1.5)
-        self.create_text(30, 15.5, text="Commands", anchor="w", fill=T.MUTED,
+        self.create_text(30, 15.5, text=self.text, anchor="w", fill=T.MUTED,
                          font=(UI, T.BODY))
         T.rounded(self, 118, 7, 163, 23, 5, fill=T.BG, outline=T.LINE)
         self.create_text(140, 15.5, text="Ctrl K", fill=T.DIM, font=(MONO, 7))
@@ -2466,7 +2467,8 @@ def build_shell(app):
 
     actions = tk.Frame(top, bg=T.BG)
     actions.grid(row=0, column=1, sticky="e", padx=GUTTER_X, pady=(16, 0))
-    CommandPill(actions, app.toggle_palette).pack(side="left", padx=(0, 10))
+    CommandPill(actions, app.toggle_palette,
+                app.t("home.commands")).pack(side="left", padx=(0, 10))
     # The status chip owns its own dot; a second free-floating dot beside it
     # was saying the same thing twice, one accent apart.
     status_pill = T.Pill(actions, "Idle", tone=T.MUTED)
