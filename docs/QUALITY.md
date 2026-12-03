@@ -6,18 +6,20 @@ VANTA 0.3.1, on this Windows machine.
 
 ## The number
 
-**8.6 / 10 overall.** The split is the useful part: engineering **9.2**, UX
-**9.5**, docs **9.3**, CI **9.2**, startup **9.5**, openness/privacy **10**,
-live perception **4.5**. The live route is the one low score, and it is why
-this is not a 9+. As a live bot rather than an engineering product, the honest
-number is **6.4 / 10**.
+**8.3 / 10 overall.** The split is the useful part: code structure **6.5**,
+testing **9.3**, UX **9.5**, docs **9.3**, CI **9.2**, startup **9.5**,
+openness/privacy **10**, live perception **4.5**. The live route is the one
+low score, and it is why this is not a 9+. As a live bot rather than an
+engineering product, the honest number is **6.3 / 10**. The bullets below are
+measurements; the score itself is a judgment built on them.
 
 ## What was measured
 
-- 663 tests in about 75 s; 83% line coverage of 19,052 statements; ruff
+- 664 tests in about 75 s; 83% line coverage of about 19,100 statements; ruff
   clean; the coverage floor in CI is 80%.
-- Startup: `python -m vanta --selftest` 164 ms; the Tk app built in about
-  151 ms; numpy and Pillow are not on the UI import path.
+- Startup: `python -m vanta --selftest` 164 ms; a cold UI import measured
+  about 200 ms and the Tk app builds in about 151 ms once the module is
+  loaded; numpy and Pillow are not on the UI import path.
 - CI: Windows + Python 3.12, lint, the suite and the coverage floor.
 - Persistence: a failed settings or learning write now returns False, records
   the error and shows it on Settings instead of disappearing.
@@ -27,9 +29,9 @@ number is **6.4 / 10**.
 | Change | Why it matters |
 |---|---|
 | `save_settings` returns a bool and records `LAST_SAVE_ERROR`; `Learning` exposes `last_save_error` | A full disk no longer loses settings or coach data silently |
-| Settings page shows **Not saved: ...** in red | The failure is visible where the setting was changed |
+| Settings page shows **Not saved: ...** in red; the moment it happens the error is also written to Logs | The failure is visible where the setting was changed and from anywhere in the app |
 | `.test` extra (numpy, Pillow), CI installs `.[dev,test]`, coverage floor | The gate runs on a clean checkout with the packages the tests actually use |
-| Version consistency test; docs corrected to 83% / 19,052 / 663 | The docs stop lying as the code moves |
+| Version consistency test; docs corrected to 83% / ~19,100 / 664 | The docs stop lying as the code moves |
 | This page and the README link | The score and the comparison are reproducible, not a claim in chat |
 
 ## The comparison
@@ -37,12 +39,15 @@ number is **6.4 / 10**.
 | | VANTA 0.3.1 | PylaAI | VvokAI |
 |---|---|---|---|
 | Licence | MIT | CC BY-NC 4.0 public; v0.9+ closed paid | no public product |
-| Tests / CI | 663 tests, 83%, ruff, coverage gate | no public suite; docs thin | n/a |
+| Tests / CI | 664 tests, 83%, ruff, coverage gate | no public suite; docs thin | n/a |
 | Automation | sandbox; live = health bars only, shadow/arm gate, **no armed run** | full auto-play, four models, lobby/queue/result | local copy with six models (`docs/FORKS.md`) |
 | UX | Tk, 9 pages, command palette, ES/EN/PT, focus rings | Flask dashboard | local panel |
 | Price | free / local | free v0.8; paid one-off roughly 3–50€ | n/a |
 | Safety | screen-only, no memory or client patch, shadow default, warning | screen-only; ToS/ban risk; self-published, inconsistent stats | n/a |
-| Score | **8.6** engineering; **6.4** live | about **6.5** product; 8 automation | not externally scoreable |
+| Score | **8.3** overall; **6.3** live | about **6.5** product; 8 live | not externally scoreable |
+
+The PylaAI and VvokAI figures are judgments from that public evidence, not
+measured benchmarks; the VANTA bullets above are the reproducible part.
 
 PylaAI sources: [GitHub](https://github.com/PylaAI/PylaAI),
 [README](https://raw.githubusercontent.com/PylaAI/PylaAI/main/README.md),
@@ -60,7 +65,7 @@ that copy's URL or build.
 
 ## Verdict
 
-VANTA is the better **engineering** product: MIT, 663 tests, 82% coverage, a
+VANTA is the better **engineering** product: MIT, 664 tests, 83% coverage, a
 real CI gate, docs, no account, no telemetry, local-first, and a UI a person can
 use. PylaAI is the more complete **live farmer** (models, lobby, queue) but has
 no public test suite, thin docs, closed paid builds, and self-published numbers

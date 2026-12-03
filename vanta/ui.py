@@ -3860,6 +3860,7 @@ class App(tk.Tk):
         dark_title_bar(self)
 
         self._persist = persist
+        self._noted_save_error = None
         # Widgets ask this before starting an animation loop. Hidden windows
         # (tests, the selftest) stay completely still and deterministic.
         self.animations = not hidden
@@ -4538,9 +4539,24 @@ class App(tk.Tk):
         if not self._persist:
             return
         save_settings(self.settings)
+        self._note_save_errors()
+
+    def _note_save_errors(self):
+        """Make a failed save visible outside Settings the moment it happens."""
+        learning = getattr(self, "learning", None)
+        errors = [error for error in (resources.LAST_SAVE_ERROR,
+                                      getattr(learning, "last_save_error", None))
+                  if error]
         page = getattr(self, "pages", {}).get("settings")
         if page is not None:
             page.refresh_persistence()
+        message = " | ".join(errors)
+        if not message:
+            self._noted_save_error = None
+        elif (message != getattr(self, "_noted_save_error", None)
+              and "logs" in getattr(self, "pages", {})):
+            self._noted_save_error = message
+            self._log("not saved: %s" % message, "err")
 
     # ---------- data ----------
     def _poll(self):
@@ -4724,6 +4740,8 @@ class App(tk.Tk):
             self._refresh_pick()
             if self.current_page == "profile":
                 self.pages["profile"].refresh()
+        if self._persist:
+            self._note_save_errors()
         if pending and not self.runner:
             if failed:
                 self._schedule_next(
