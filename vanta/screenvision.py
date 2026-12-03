@@ -9,10 +9,10 @@ edges do not move from row to row, and it is about as wide as the brawler,
 which is 0.09 of the frame height, while a bush strip measured 0.037 on a
 real 1080p capture. All three are cheap and all three are needed.
 
-What this does not find: walls, bushes, the ball and the gems. Those need a
-trained model. `OnnxDetector` in `vision.py` can read one, but no model ships
-with the project and the live runner does not build one, so a live session
-has bodies and a HUD and no objective. `docs/LIVE.md` says so before a run.
+What this does not find: the map. `vanta/scene.py` reads that from the same
+pixels - the floor, the walls, the bushes, and the ball or the gems the mode
+names - and the live runner composes the two detectors there. This scan stays
+about bodies, which is one job and a full one. `docs/LIVE.md` has the limits.
 
 The scan is numpy row work, but it is not free: a map full of foliage lights
 most rows of the green mask (537 of 540 on the damaged capture, whose enemy
