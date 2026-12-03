@@ -1001,8 +1001,9 @@ class ModeMini(tk.Canvas):
         self.create_text(40, 13, text=name, anchor="w",
                          fill=T.TEXT if self.active else T.MUTED,
                          font=T.font(T.BODY, "bold" if self.active else "normal"))
-        self.create_text(40, 27, text="%s \u00b7 %s" % (self.mode.team.upper(),
-                                                       self.mode.objective.upper()),
+        self.create_text(40, 27, text="%s \u00b7 %s" % (
+                             self.mode.team.upper(),
+                             self.app.t("objective.%s" % self.mode.objective)),
                          anchor="w", fill=T.DIM, font=T.font(T.EYEBROW))
         weight = float(self.mode.weights.get("objective", 1.0))
         bar_w = 42
@@ -1273,7 +1274,8 @@ class PlaystyleRow(tk.Canvas):
                          font=T.font(T.LABEL, "bold"))
         self.create_text(70, 40, text=fit(
                              local_description(self.app, entry["path"],
-                                               entry["description"]),
+                                               entry["description"],
+                                               entry.get("bundled", False)),
                              w - 210, T.SMALL), anchor="w", fill=T.MUTED,
                          font=T.font(T.SMALL))
         meta = "%s%s  \u00b7  %s" % (entry["author"], "  \u00b7  " + entry["date"]
@@ -1351,8 +1353,12 @@ class HistoryRow(tk.Canvas):
                          font=T.font(T.SMALL, face=T.MONO))
         self.create_text(84, 19, text=self.entry["mode"], anchor="w", fill=T.TEXT,
                          font=T.font(T.LABEL, "bold"))
+        frames = (self.app.t("history.one_frame")
+                  if self.entry["frames"] == 1
+                  else self.app.t("history.n_frames",
+                                  count=fmt_count(self.entry["frames"])))
         self.create_text(84, 36, text=self.app.t("history.row_meta") %
-                         (fmt_count(self.entry["frames"]), fmt_size(self.entry["size"])),
+                         (frames, fmt_size(self.entry["size"])),
                          anchor="w", fill=T.DIM, font=T.font(T.EYEBROW, face=T.MONO))
         self.create_text(w - 90, 19, text=fmt_duration(self.entry["seconds"]),
                          anchor="e", fill=T.TEXT, font=T.font(T.BODY, face=T.MONO))

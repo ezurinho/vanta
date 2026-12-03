@@ -34,7 +34,7 @@ worth. "Today" means this commit, not the roadmap.
 | **Real match pixels** | — | two live Duo Showdown frames pinned in the tests | Green player, cyan teammate, pink band rejected, wounded bar at 77% |
 | **Coach confidence** | — | edge shrunk by sample, decayed by age, with its evidence on the card | Two lucky wins are not knowledge |
 | **Field detail** | — | green player ring, red enemy numbers, blue super halo, ammo pips under the body | The rings are the HUD's numbers, drawn where the eye already is, in shades derived from the palette; the numbers stay legible and move clear of the bar at the arena's edge, unknown health or super draws no gauge (zero draws an empty one), a held reading is dashed, dimmed and named by the card beside it even at zero, and an enemy never wears the player's green; the mark key takes whichever side (below or beside) leaves the bigger arena for the card's shape |
-| **Offline test suite** | none public | about 700 tests, all green: about 600 headless and about 120 Tk-window checks (layout at 1120x700 and every page's fit included), runs a real playstyle and three real captures | The point of this repo |
+| **Offline test suite** | none public | about 730 tests, all green: about 600 headless and about 120 Tk-window checks (layout at 1120x700 and every page's fit included), runs a real playstyle and three real captures | The point of this repo |
 | **Lint gate** | — | `ruff` (`E4,E7,E9,F,I,B`) inside the suite | Imports, unused names, exception chaining and bugbear, in `pyproject.toml` |
 | **Simulation harness** | no | yes (`--selftest`, `--bench-aim`) | Develop without the game; shots have real flight time, so the lead can be scored |
 

@@ -82,8 +82,12 @@ def local_reach(app, reach: str) -> str:
 
 
 
-def local_description(app, path, description="") -> str:
+def local_description(app, path, description="", bundled=False) -> str:
     """A shipped playstyle speaks the page's language; a user's file as written."""
+    if not bundled:
+        # A downloaded file can share a shipped file's name: the folder, not
+        # the stem, decides whose words it is.
+        return description or app.t("playstyles.no_description")
     name = str(path or "").replace("\\", "/").rsplit("/", 1)[-1]
     name = name[:-5] if name.endswith(".pyla") else name
     key = "pyla.%s.desc" % name

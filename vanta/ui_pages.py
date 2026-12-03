@@ -1490,8 +1490,11 @@ class SettingsPage(tk.Frame):
             meta = {}
         self.play_name.configure(text=str(meta.get("name") or
                                           os.path.basename(self.app.playstyle_file)))
-        description = local_description(self.app, self.app.playstyle_file,
-                                        str(meta.get("description") or ""))
+        description = local_description(
+            self.app, self.app.playstyle_file,
+            str(meta.get("description") or ""),
+            os.path.dirname(os.path.abspath(self.app.playstyle_file)) ==
+            os.path.abspath(playstyles_dirs()[0]))
         self._play_desc_text = description
         self._fit_play_desc(self.play_desc.master.winfo_width())
         self.record.control.set(self.app.recording)

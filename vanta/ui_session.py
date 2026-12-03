@@ -147,7 +147,7 @@ class SessionController:
     def stop(self):
         if not self.app.runner:
             if self._auto_job:
-                self._cancel_next("auto next cancelled")
+                self._cancel_next(self.app.t("log.next_cancelled"))
             return
         self._stop_requested = True
         self.app._stop_event.set()
@@ -415,9 +415,9 @@ class SessionController:
             if failed:
                 self._schedule_next(
                     RETRY_NEXT_MS,
-                    "engine retry %d/%d in %.1f s"
-                    % (self._failures, MAX_SESSION_FAILURES,
-                       RETRY_NEXT_MS / 1000.0))
+                    self.app.t("log.retry", count=self._failures,
+                               total=MAX_SESSION_FAILURES,
+                               seconds="%.1f" % (RETRY_NEXT_MS / 1000.0)))
             else:
                 self._schedule_next()
 

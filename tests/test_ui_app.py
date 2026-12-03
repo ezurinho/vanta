@@ -567,7 +567,7 @@ class ShellTest(unittest.TestCase):
         try:
             path = os.path.join("playstyles", "ball_hawk.pyla")
             shipped = ui_tokens.local_description(app, path,
-                                                  "Native Brawl Ball")
+                                                  "Native Brawl Ball", True)
             self.assertIn("Brawl Ball de Pyla", shipped)
             self.assertNotIn("Native Brawl Ball", shipped)
             mine = ui_tokens.local_description(app, "mine.pyla",

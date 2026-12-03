@@ -239,6 +239,7 @@ def list_playstyles() -> list:
             seen.add(name)
             entries.append({
                 "path": path,
+                "bundled": folder == playstyles_dirs()[0],
                 "name": str(meta.get("name") or name[:-5]),
                 "description": str(meta.get("description") or ""),
                 "author": str(meta.get("author") or "unknown"),
