@@ -273,6 +273,24 @@ class SupervisorTest(unittest.TestCase):
         self.assertNotIn("start-game", actions)      # no second match
         self.assertTrue(any("adb-unreachable" in name for name in self.bundles()))
 
+    def test_an_adb_outage_is_one_bundle_until_it_recovers(self):
+        self.supervisor.step()
+        self.system.device = "offline"
+        self.system.game = None
+        self.system.connect_results = [False] * 16
+        self.supervisor.step()
+        self.supervisor.step()          # the clock moved, adb still down
+        bundles = [name for name in self.bundles() if "adb-unreachable" in name]
+        self.assertEqual(len(bundles), 1)
+        self.system.connect_results = [True]
+        self.supervisor.step()          # adb is back: the failure is over
+        self.system.device = "offline"
+        self.system.game = None
+        self.system.connect_results = [False] * 16
+        self.supervisor.step()          # a new outage is a new bundle
+        bundles = [name for name in self.bundles() if "adb-unreachable" in name]
+        self.assertEqual(len(bundles), 2)
+
     def test_restart_budget_stops_a_loop(self):
         self.supervisor.limit = 1
         self.supervisor.step()

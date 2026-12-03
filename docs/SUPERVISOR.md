@@ -49,6 +49,11 @@ the next pass instead of shutting MuMu down. It also never starts the game
 through an unreachable device, so a live match is not opened a second time. A
 relaunch is only for an emulator the manager says exited.
 
+A bundle is written once per failure: an ADB outage that lasts minutes
+leaves one bundle (copying its dump once), and only a new failure after the
+connection returns leaves another. Writing one per five-second pass would
+copy the same dump until the disk filled.
+
 `--once` follows the whole chain: a relaunch that comes up also starts the
 game, so one call leaves a complete session. Budgets: 6 emulator relaunches per
 hour, 10 game starts per hour. A budget that runs out writes a bundle and the

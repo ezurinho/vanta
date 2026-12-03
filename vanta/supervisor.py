@@ -382,6 +382,7 @@ class Supervisor:
     _game_starts: list[float] = field(default_factory=list)
     _last: Status | None = None
     _fatal: str = ""
+    _bundled: tuple[str, str] | None = None
     log_lines: list[str] = field(default_factory=list)
 
     def __post_init__(self):
@@ -447,6 +448,14 @@ class Supervisor:
         return len(kept) < limit, kept
 
     # ---------- forensics ----------
+    def _bundle_once(self, reason: str, device: str) -> None:
+        """One bundle per failure state, not one per watch pass."""
+        key = (reason, device)
+        if self._bundled == key:
+            return
+        self._bundled = key
+        self.bundle(reason, "device state: %s" % device)
+
     def _await_dump(self, since: float, seconds: float = DUMP_WAIT) -> bool:
         """Windows writes the dump after the process is gone, so the bundle is
         not allowed to run until *the emulator's* dump exists (or time is up).
@@ -463,7 +472,9 @@ class Supervisor:
         if self.dry_run:
             self.log("[dry-run] would write a crash bundle: %s" % reason)
             return None
-        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        # The state uses the injectable clock, so the bundle does too: two
+        # failures in a scripted session must not share a folder.
+        stamp = datetime.fromtimestamp(self.system.now()).strftime("%Y%m%d-%H%M%S")
         path = os.path.join(self.crashes_dir, "%s-%s" % (stamp, reason))
         try:
             os.makedirs(path, exist_ok=True)
@@ -473,7 +484,8 @@ class Supervisor:
         data = {
             "reason": reason,
             "detail": detail,
-            "at": datetime.now().isoformat(timespec="seconds"),
+            "at": datetime.fromtimestamp(self.system.now()).isoformat(
+                timespec="seconds"),
             "platform": platform.platform(),
             "python": platform.python_version(),
             "driver": self.system.driver(),
@@ -645,11 +657,16 @@ class Supervisor:
             actions.append("repair-adb" if repaired else "adb-unreachable")
             status = self.status()
             if not repaired:
-                self.bundle("adb-unreachable", "device state: %s" % status.device)
+                # One bundle per failure, not one per pass: an outage that
+                # lasts minutes is the same outage, and copying the dump
+                # every five seconds is a disk-filling loop.
+                self._bundle_once("adb-unreachable", status.device)
                 # MuMu is up: an ADB hiccup is not a dead emulator, and
                 # relaunching it would kill (or re-open) a live match. The
                 # next pass repairs the connection in place instead.
                 self.log("adb is unreachable but MuMu is up: keeping the game")
+        if status.device == "device":
+            self._bundled = None
         if status.emulator and status.device == "device" and not status.game_alive:
             if self._start_game():
                 actions.append("start-game")
