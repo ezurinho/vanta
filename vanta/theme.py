@@ -98,48 +98,36 @@ _FAMILY: str | None = None
 _MONO: str | None = None
 
 
-def family() -> str:
-    """The crispest face this Windows has, resolved once.
+def _pick(names) -> str:
+    """The first name this Windows has, or the last one as the floor.
 
-    Windows 11 ships `Segoe UI Variable Display`, drawn for the big sizes and
-    sharper than the old `Segoe UI`; Windows 10 answers only the old name, so
-    the first is preferred and the second is the floor.
+    `names` is a preference order: the crisp face of Windows 11 first and
+    the one Windows 10 answers last, so a missing face never leaves Tk to
+    substitute a font nobody chose.
     """
-    global _FAMILY
-    if _FAMILY is not None:
-        return _FAMILY
-    names: set = set()
+    faces: set = set()
     root = tk._default_root
     if root is not None:
         try:
-            names = set(tkfont.families(root))
+            faces = set(tkfont.families(root))
         except tk.TclError:
-            names = set()
-    _FAMILY = next((name for name in (FONT, FALLBACK) if name in names),
-                   FALLBACK)
+            faces = set()
+    return next((name for name in names if name in faces), names[-1])
+
+
+def family() -> str:
+    """The crispest face this Windows has, resolved once."""
+    global _FAMILY
+    if _FAMILY is None:
+        _FAMILY = _pick((FONT, FALLBACK))
     return _FAMILY
 
 
 def mono() -> str:
-    """The crispest fixed-width face this Windows has, resolved once.
-
-    Windows 11 ships `Cascadia Mono`, drawn for the screen and sharper in
-    the numbers; Windows 10 answers only `Consolas`, so the first is
-    preferred and the second is the floor. `font(face=MONO)` resolves
-    through here, so a caller names the mono once and not by its old name.
-    """
+    """The crispest fixed-width face this Windows has, resolved once."""
     global _MONO
-    if _MONO is not None:
-        return _MONO
-    names: set = set()
-    root = tk._default_root
-    if root is not None:
-        try:
-            names = set(tkfont.families(root))
-        except tk.TclError:
-            names = set()
-    _MONO = next((name for name in (MONO, MONO_FALLBACK) if name in names),
-                 MONO_FALLBACK)
+    if _MONO is None:
+        _MONO = _pick((MONO, MONO_FALLBACK))
     return _MONO
 
 

@@ -92,11 +92,11 @@ def local_reasons(app, reasons) -> str:
 
 
 
-UI = T.FONT
+UI = T.family()
 
 
 
-MONO = T.MONO
+MONO = T.mono()
 
 
 

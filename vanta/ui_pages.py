@@ -333,8 +333,8 @@ class QueuePage(tk.Frame):
         self.grid_columnconfigure(1, weight=1)
         self.grid_rowconfigure(1, weight=1)
 
-        self.header = PageHeader(self, "MODES",
-                                  "Pick the win condition. The brain is the same file.")
+        self.header = PageHeader(self, "QUEUE",
+                                  "The 20 modes, in the brain's own order. Pick the next.")
         self.header.grid(row=0, column=0, columnspan=2, sticky="ew", padx=gx,
                          pady=(pad, T.GAP_ROW))
         self.count = T.Pill(self.header.right, "%d modes" % len(MODES),
