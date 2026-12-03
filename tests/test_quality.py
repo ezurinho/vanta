@@ -27,7 +27,8 @@ class LintGateTest(unittest.TestCase):
         result = subprocess.run(
             [sys.executable, "-m", "ruff", "check", ".", "--no-cache"],
             cwd=ROOT, capture_output=True, text=True)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        output = (result.stdout or "") + (result.stderr or "")
+        self.assertEqual(result.returncode, 0, output)
 
     def test_a_checkout_without_ruff_skips_instead_of_passing(self):
         # The skip is the honest outcome, not a silent green: the runner shows

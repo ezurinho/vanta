@@ -19,7 +19,11 @@ class TranslationTests(unittest.TestCase):
                 self.assertTrue(text.strip())
 
     def test_unknown_language_uses_the_default_and_keys_survive(self):
-        self.assertEqual(i18n.tr("xx", "nav.home"), "Inicio")
+        # English is the shell's default: an unknown code falls back to it,
+        # not to a hardcoded Spanish word.
+        self.assertEqual(i18n.tr("xx", "nav.home"),
+                         i18n.tr(i18n.DEFAULT_LANGUAGE, "nav.home"))
+        self.assertEqual(i18n.tr("xx", "nav.home"), "Home")
         self.assertEqual(i18n.tr("en", "not-a-key"), "not-a-key")
 
     def test_named_placeholders_are_filled(self):

@@ -18,7 +18,7 @@ LANGUAGES = {
     "pt": "Portugu\u00eas",
 }
 
-DEFAULT_LANGUAGE = "es"
+DEFAULT_LANGUAGE = "en"
 
 STRINGS = {
     # ---- navigation

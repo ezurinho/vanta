@@ -2,6 +2,10 @@
 
 ![The VANTA home: the mark, the wordmark, the mode card and the button](docs/home.png)
 
+| The 36 brawlers and their photos | What the coach has learned |
+| --- | --- |
+| ![Every brawler on the roster with its photo and its edge](docs/brawlers.png) | ![The profile: sessions, form and the per-brawler coach](docs/profile.png) |
+
 **The app plays the sandbox; the live route is a separate command.** The
 window runs a synthetic match and says **SANDBOX** on its start screen.
 `python -m vanta.live` is the real route: emulator or ADB capture, health-bar
@@ -24,7 +28,7 @@ yet. The safety model, the calibration and the limits are in
 Windows SmartScreen warns about unsigned programs: choose **More info → Run
 anyway**. The binary is built from this repository by `scripts/build_exe.py`.
 
-The window opens on **Home** (Inicio in Spanish): the name, the mode and one
+The window opens on **Home** in English: the name, the mode and one
 button. Press **Start** and the engine plays a synthetic match; the button never
 opens Brawl Stars, and the line under it says **SANDBOX**. The arrows around the
 mode name switch it, and **Advanced settings** opens the dashboard for
@@ -32,9 +36,10 @@ everything else.
 
 The rail is one menu with one break in it: **Home, Dashboard, Modes, Brawlers,
 Playstyles** are the match, and below the rule **History, Profile, Logs,
-Settings** are what it left behind. The shell speaks Spanish, English and
-Portuguese; Settings has an ES/EN/PT strip and applying a language restarts
-VANTA. The technical pages stay in English.
+Settings** are what it left behind. The shell opens in **English**, and Settings
+has an EN/ES/PT strip that restarts VANTA in the chosen language (Spanish keeps
+`Inicio` and the Spanish names; English and Portuguese name every page the same
+way). The technical pages stay in English.
 
 | Page | What it is |
 |---|---|
@@ -159,8 +164,8 @@ python scripts/build_exe.py      # dist/VANTA.exe
 ```
 
 The full `discover` run also builds real Tk windows and lays them out at
-1120x700: the whole 687-test suite is green (575 headless in about 19 s,
-then the 112 window checks, every page's fit included). CI runs both as
+1120x700: the whole 766-test suite is green (611 headless in about 19 s,
+then the 155 window checks, every page's fit included). CI runs both as
 the gate, and `docs/QUALITY.md` names the pages and how they fold.
 
 Twenty modes are data, not twenty files: one brain reads the mode's win
@@ -171,5 +176,20 @@ unchanged. Details in `docs/FEATURES.md`.
 
 Automating Brawl Stars breaks Supercell's terms of service and can get the
 account banned. Use an account you are willing to lose.
+
+## Skills
+
+The design and anti-slop skills this project was built with live in
+`.codex/skills/`: `antislop` (the seven anti-slop filters), `ui-ux-pro-max` and
+its six design skills, `design-taste-frontend`, `impeccable` and `unslop`. They
+are plain `SKILL.md` folders: an agent that reads `.codex/skills/` picks them up
+with no other setup.
+
+## Author
+
+<img src="docs/author.png" width="96" height="96" alt="ezurinho (ezur)">
+
+**ezurinho** (`ezur`) — the app, the engine, the live route and the docs. The
+history, the credits and the pull requests carry this one name.
 
 MIT
