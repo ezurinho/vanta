@@ -9,7 +9,7 @@ import tkinter.font as tkfont
 
 from . import mark as markart
 from . import theme as T
-from .brawlers import ROLE_COLOR
+from .brawlers import BY_ID, ROLE_COLOR
 from .format import ammo_pips
 from .modes import MODES, get
 from .sim import BUSHES, FIELD_H, FIELD_W, WALLS
@@ -1351,15 +1351,40 @@ class HistoryRow(tk.Canvas):
                          font=T.font(T.EYEBROW, "bold"))
         self.create_text(14, 35, text=self.entry["time"], anchor="w", fill=T.MUTED,
                          font=T.font(T.SMALL, face=T.MONO))
-        self.create_text(84, 19, text=self.entry["mode"], anchor="w", fill=T.TEXT,
+        mode = self.entry["mode"]
+        if self.entry.get("brawler"):
+            known = BY_ID.get(self.entry["brawler"])
+            name = known.name if known else self.entry["brawler"]
+            mode = "%s  ·  %s" % (mode, name)
+        self.create_text(84, 19, text=mode, anchor="w", fill=T.TEXT,
                          font=T.font(T.LABEL, "bold"))
         frames = (self.app.t("history.one_frame")
                   if self.entry["frames"] == 1
                   else self.app.t("history.n_frames",
                                   count=fmt_count(self.entry["frames"])))
-        self.create_text(84, 36, text=self.app.t("history.row_meta") %
-                         (frames, fmt_size(self.entry["size"])),
+        meta = self.app.t("history.row_meta") % (frames, fmt_size(self.entry["size"]))
+        record = []
+        if self.entry.get("goals"):
+            record.append(self.app.t("history.goals",
+                                      count=fmt_count(self.entry["goals"])))
+        if self.entry.get("kills"):
+            record.append(self.app.t("history.kills",
+                                      count=fmt_count(self.entry["kills"])))
+        if self.entry.get("deaths"):
+            record.append(self.app.t("history.deaths",
+                                      count=fmt_count(self.entry["deaths"])))
+        if record:
+            meta = "%s  \u00b7  %s" % (meta, "  \u00b7  ".join(record))
+        self.create_text(84, 36, text=meta,
                          anchor="w", fill=T.DIM, font=T.font(T.EYEBROW, face=T.MONO))
+        result = self.entry.get("result")
+        if result in ("win", "loss"):
+            label = self.app.t("history.result_" + result)
+            color = T.ACCENT if result == "win" else T.BAD
+            T.rounded(self, w - 268, 12, w - 204, 30, 9,
+                      fill=T.mix(color, T.BG, 0.82), outline="")
+            self.create_text(w - 236, 21, text=label, anchor="center",
+                             fill=color, font=T.font(T.EYEBROW, "bold"))
         self.create_text(w - 90, 19, text=fmt_duration(self.entry["seconds"]),
                          anchor="e", fill=T.TEXT, font=T.font(T.BODY, face=T.MONO))
         T.draw_ring(self, w, h, 9)
