@@ -5,7 +5,8 @@ Three pieces, each replaceable on its own:
 * `AdbSource` captures the device's own framebuffer (`screencap`), which is
   exact: no window chrome, no screen recording overlay, no scaling.
 * `WindowSource` captures the MuMu window's client area with `mss`, which is
-  several times faster and is what a 60 fps session needs.
+  skips the device's PNG encoder, and that decode is what measured 33 ms
+of a 1080p frame; the transfer itself is unmeasured.
 * `AdbDevice` (already in `input.py`) keeps one `adb shell` open and streams
   swipes and taps down it.
 
@@ -206,8 +207,9 @@ class Adb:
 
         `screencap -p` encodes PNG on the device and `grab` decodes it: about
         0.6 s a frame, so the live route runs at ~1.5 fps. The raw form is
-        the same pixels with a 12-byte header and no encoder, 2-5x faster;
-        older devices answer it empty, and `AdbSource` falls back once.
+        the same pixels with a header and no encoder: the decode measured
+        0.0-2 ms against the PNG's 33 ms, and the transfer is unmeasured.
+        Older devices answer it empty, and `AdbSource` falls back once.
         """
         return self.raw("exec-out", "screencap", timeout=15)
 
