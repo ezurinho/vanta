@@ -8,6 +8,7 @@ import pathlib
 import unittest
 
 from vanta import theme as T
+from vanta.theme import elevation_points
 from vanta.ui_widgets import wordmark_size, wordmark_span
 
 
@@ -60,6 +61,23 @@ class LadderTest(unittest.TestCase):
                   T.METRIC, T.HERO]
         self.assertEqual(ladder, sorted(ladder))
         self.assertEqual(len(set(ladder)), len(ladder))
+
+
+class ElevationTest(unittest.TestCase):
+    """The card's shadow keeps its step at every size."""
+
+    def test_the_shadow_follows_the_card(self):
+        small = elevation_points(120, 90, 14)
+        big = elevation_points(640, 480, 14)
+        self.assertAlmostEqual(small[1], big[1])      # the same drop
+        self.assertLess(small[1], big[1] + 1e-9)
+        self.assertGreater(small[2], small[0])
+        self.assertEqual(len(small) % 2, 0)
+
+    def test_a_tiny_card_still_has_a_shadow(self):
+        points = elevation_points(2, 4, 14)
+        self.assertGreaterEqual(points[2], 2.0)
+        self.assertGreaterEqual(points[5], 4.0)
 
 
 class RawSizeTest(unittest.TestCase):

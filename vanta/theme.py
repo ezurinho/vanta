@@ -159,6 +159,17 @@ def rounded_points(x1, y1, x2, y2, r) -> list:
             x2 - r, y2, x1 + r, y2, x1, y2, x1, y2 - r, x1, y1 + r, x1, y1]
 
 
+def elevation_points(w: int, h: int, r: int, drop: float = 1.5) -> list:
+    """The points of a card's shadow: the card two pixels lower.
+
+    The shape is the card's own, pushed down by `drop` and pulled in on
+    the right and the bottom so the lit edge keeps the same width at
+    every size: a big card does not get a thicker step than a small one.
+    """
+    return rounded_points(drop, drop + 1.5, max(2.0, w - 0.5),
+                          max(4.0, h + drop - 1.0), r)
+
+
 def rounded(cv, x1, y1, x2, y2, r, **kw):
     return cv.create_polygon(rounded_points(x1, y1, x2, y2, r), smooth=True, **kw)
 
@@ -506,7 +517,6 @@ class Panel(tk.Frame):
         super().__init__(master, bg=bg)
         self.fill = fill
         self.depth = depth and bg == BG
-        self._shadow = None
         self.border = border
         self.radius = radius
         self.pad = pad
@@ -530,11 +540,10 @@ class Panel(tk.Frame):
         # parent gets no shadow at all, or the two steps would stack.
         if self.depth:
             drop = mix(self.cget("bg"), "#000000", 0.55)
-            self._shadow = self._canvas.create_polygon(
-                rounded_points(1.5, 3.0, max(2, w - 0.5), max(4, h - 1.0),
-                               self.radius),
-                fill=drop, outline="", tags="shape")
-            self._canvas.tag_lower(self._shadow)
+            shadow = self._canvas.create_polygon(
+                elevation_points(w, h, self.radius), fill=drop,
+                outline="", tags="shape")
+            self._canvas.tag_lower(shadow)
         self._shape = rounded(self._canvas, 0.5, 0.5, max(2, w - 1), max(2, h - 1),
                               self.radius, fill=self.fill,
                               outline=self.border or "", tags="shape")
