@@ -21,7 +21,6 @@ from .shapes import (  # noqa: F401
     elevation_points,
     rounded,
     rounded_points,
-    snap,
 )
 
 # ---------------------------------------------------------------- palette
@@ -519,11 +518,11 @@ def icon(cv, name, x, y, size=18, color=MUTED, width=1.6):
         return
     k = size / 24.0
     # The stroke is the 24 box's too: a 13 px icon gets its own hairline
-    # where an 18 px one gets a line, on a whole pixel so it is one row.
+    # where an 18 px one gets a line, on a whole pixel so it is one row
+    # instead of the two a fractional width is drawn in.
     stroke = max(1, int(round(width * k)))
-    # Its box starts on the half pixel: its hairlines land on one row too.
-    draw(_Scaled(cv, snap(x - 12 * k), snap(y - 12 * k), k),
-         0.0, 0.0, size, color, stroke)
+    draw(_Scaled(cv, x - 12 * k, y - 12 * k, k), 0.0, 0.0, size, color,
+         stroke)
 
 
 # ---------------------------------------------------------------- widgets
@@ -581,7 +580,8 @@ class Panel(tk.Frame):
         # A borderless card has no edge to catch it, so it stays a clean fill.
         if self.border and w > self.radius * 2 + 6:
             x0, x1 = self.radius, w - self.radius
-            steps = 14
+            # One step every 32 px: fourteen steps banded a wide card.
+            steps = max(14, min(48, int((x1 - x0) / 32) + 1))
             for i in range(steps):
                 t = i / (steps - 1.0)
                 start = x0 + (x1 - x0) * i / steps
@@ -666,12 +666,12 @@ class Button(tk.Canvas):
             # A bordered button keeps a pixel of fill between its LINE and
             # the lit edge, so the two do not merge into one 2 px rim.
             edge = 0.6 if self.variant == "primary" else 1.5
-            self.create_line(0.5 + self._radius, snap(0.5 + edge),
-                             self.w - 0.5 - self._radius, snap(0.5 + edge),
+            self.create_line(0.5 + self._radius, 0.5 + edge,
+                             self.w - 0.5 - self._radius, 0.5 + edge,
                              fill=lit)
-            self.create_line(0.5 + self._radius, snap(self.h - 0.5 - edge),
-                             self.w - 0.5 - self._radius,
-                             snap(self.h - 0.5 - edge), fill=foot)
+            self.create_line(0.5 + self._radius, self.h - 0.5 - edge,
+                             self.w - 0.5 - self._radius, self.h - 0.5 - edge,
+                             fill=foot)
         weight = "bold" if self.variant == "primary" else "normal"
         if self.icon_name:
             text_w = measure(self.text, self.font_size, weight)
@@ -1200,31 +1200,35 @@ class Radar(tk.Canvas):
     def _draw(self):
         self.delete("all")
         s = self.size
-        c = s / 2.0
-        r = c - 6
+        # The instrument sits on whole pixels: a canvas draws without any
+        # smoothing, so a circle on a fraction of one comes out lopsided.
+        c = round(s / 2.0)
+        r = round(c - 6)
         # The glass: a disc and a rim turn the rings into an instrument set
         # into the card, not rings floating on it.
         self.create_oval(c - r, c - r, c + r, c + r,
                          fill=mix(SURFACE, BG, 0.35), outline="")
         self.create_oval(c - r - 2, c - r - 2, c + r + 2, c + r + 2,
                          outline=mix(LINE, TEXT, 0.10))
-        for ring in (1.0, 0.66, 0.33):
-            rr = r * ring
+        for rr in (r, round(r * 2 / 3), round(r / 3)):
             self.create_oval(c - rr, c - rr, c + rr, c + rr, outline=LINE,
                              width=1)
-        # The crosshair is one pixel: on the half pixel it is one row and
-        # one column, not two half-lit ones.
-        self.create_line(c - r, snap(c), c + r, snap(c), fill=LINE_SOFT)
-        self.create_line(snap(c), c - r, snap(c), c + r, fill=LINE_SOFT)
+        self.create_line(c - r, c, c + r, c, fill=LINE_SOFT)
+        self.create_line(c, c - r, c, c + r, fill=LINE_SOFT)
 
         # A slow sweep, only while a session runs: a still radar on idle.
+        # Its trail is six filled slices, not a fan of hairlines, which
+        # overlap into a moire at the rim.
         if self.state.get("live"):
-            for i in range(24):
-                a = self.sweep - i * 0.05
-                fade = 1.0 - i / 24.0
-                x = c + math.cos(a) * r
-                y = c + math.sin(a) * r
-                self.create_line(c, c, x, y, fill=mix(SURFACE, ACCENT, fade * 0.5))
+            for i in range(6):
+                start = self.sweep - i * 0.05
+                end = start - 0.05
+                fade = 1.0 - i / 6.0
+                self.create_polygon(
+                    c, c,
+                    c + math.cos(start) * r, c + math.sin(start) * r,
+                    c + math.cos(end) * r, c + math.sin(end) * r,
+                    fill=mix(SURFACE, ACCENT, fade * 0.14), outline="")
 
         player = self.state.get("player")
         if not player:
@@ -1242,18 +1246,22 @@ class Radar(tk.Canvas):
 
         for enemy in self.state.get("enemies") or []:
             x, y = place(enemy)
-            self.create_oval(x - 3.4, y - 3.4, x + 3.4, y + 3.4, fill=BAD, outline="")
+            x, y = round(x), round(y)
+            self.create_oval(x - 3, y - 3, x + 3, y + 3, fill=BAD, outline="")
         for mate in self.state.get("teammates") or []:
             x, y = place(mate)
-            self.create_oval(x - 2.8, y - 2.8, x + 2.8, y + 2.8, fill=OK, outline="")
+            x, y = round(x), round(y)
+            self.create_oval(x - 3, y - 3, x + 3, y + 3, fill=OK, outline="")
         if self.state.get("ball"):
             x, y = place(self.state["ball"])
-            self.create_oval(x - 3.0, y - 3.0, x + 3.0, y + 3.0, fill=TEXT, outline="")
+            x, y = round(x), round(y)
+            self.create_oval(x - 3, y - 3, x + 3, y + 3, fill=TEXT, outline="")
         if self.state.get("objective"):
             x, y = place(self.state["objective"])
             self.create_polygon(x, y - 6, x + 6, y, x, y + 6, x - 6, y,
                                 outline=ACCENT, fill=ACCENT_TINT, width=1.4)
             self.create_line(c, c, x, y, fill=mix(SURFACE, ACCENT, 0.35), dash=(2, 3))
 
-        self.create_oval(c - 4.5, c - 4.5, c + 4.5, c + 4.5, fill=ACCENT, outline="")
-        self.create_oval(c - 8.5, c - 8.5, c + 8.5, c + 8.5, outline=mix(SURFACE, ACCENT, 0.35))
+        self.create_oval(c - 4, c - 4, c + 4, c + 4, fill=ACCENT, outline="")
+        self.create_oval(c - 8, c - 8, c + 8, c + 8,
+                         outline=mix(SURFACE, ACCENT, 0.35))

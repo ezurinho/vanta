@@ -1207,6 +1207,20 @@ class RadarTest(unittest.TestCase):
         import gc
         gc.collect()
 
+    def test_the_radar_sits_on_whole_pixels(self):
+        root = tk.Tk()
+        root.withdraw()
+        self.addCleanup(root.destroy)
+        radar = theme.Radar(root, size=76)
+        radar.set_state({"live": True, "player": [640, 360], "range": 500,
+                         "enemies": [[700, 400]], "ball": [650, 380]})
+        for item in radar.find_all():
+            if radar.type(item) != "oval":
+                continue
+            coords = radar.coords(item)
+            self.assertEqual(coords, [round(v) for v in coords],
+                             msg="a circle on a fraction of a pixel reads soft")
+
     def test_radar_without_a_player_only_draws_rings(self):
         root = tk.Tk()
         root.withdraw()

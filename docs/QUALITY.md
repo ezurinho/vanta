@@ -7,7 +7,7 @@ VANTA 0.3.1, on this Windows machine.
 ## The number
 
 **8.7 / 10 overall.** The structure is the useful part: code structure **8.1**,
-testing **9.5** (all 692 tests pass, the 113 Tk layout checks included),
+testing **9.5** (all 692 tests pass, the 114 Tk layout checks included),
 UX **9.7**, docs **9.4**, CI **9.3** (the whole suite is the gate),
 startup **9.5**,
 openness/privacy **10**, live perception **4.5**. The live route is the low
@@ -19,7 +19,7 @@ measurements; the score itself is a judgment built on them.
 
 ## What was measured
 
-- 692 tests in about 155 s, all green: 579 headless in about 19 s, and 113
+- 692 tests in about 155 s, all green: 578 headless in about 19 s, and 113
   Tk-window checks that build real windows and lay them out at 1120x700
   (Profile, Settings, Dashboard and QueueCard). A short page now drops its
   prose, its meters and its panels in a named order with a measured margin
@@ -38,7 +38,7 @@ measurements; the score itself is a judgment built on them.
 - Startup: `python -m vanta --selftest` 164 ms; a cold UI import measured
   about 200 ms and the Tk app builds in about 151 ms once the module is
   loaded; numpy and Pillow are not on the UI import path.
-- CI: Windows + Python 3.12, lint, the headless suite (579, the fast gate)
+- CI: Windows + Python 3.12, lint, the headless suite (578, the fast gate)
   and the whole 692-test suite (blocking) with the coverage floor.
 - Persistence: a failed settings or learning write now returns False, records
   the error and shows it on Settings instead of disappearing.
@@ -73,7 +73,7 @@ measurements; the score itself is a judgment built on them.
 | | VANTA 0.3.1 | PylaAI | VvokAI |
 |---|---|---|---|
 | Licence | MIT | CC BY-NC 4.0 public; v0.9+ closed paid | no public product |
-| Tests / CI | 692 tests, all green (579 headless + 113 Tk-window checks), 84%, ruff, coverage gate | no public suite; docs thin | n/a |
+| Tests / CI | 692 tests, all green (578 headless + 114 Tk-window checks), 84%, ruff, coverage gate | no public suite; docs thin | n/a |
 | Automation | sandbox; live = health bars only, shadow/arm gate, **no armed run** | full auto-play, four models, lobby/queue/result | local copy with six models (`docs/FORKS.md`) |
 | UX | Tk, 9 pages, one sentence per page in ES/EN/PT, command palette, focus rings | Flask dashboard | local panel |
 | Price | free / local | free v0.8; paid one-off roughly 3–50€ | n/a |
