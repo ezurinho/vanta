@@ -92,11 +92,9 @@ def local_reasons(app, reasons) -> str:
 
 
 
-UI = T.family()
 
 
 
-MONO = T.mono()
 
 
 
@@ -363,3 +361,18 @@ def enemy_tone(hp) -> str:
 ENEMY_NUMBER = T.mix(T.BAD, T.TEXT, 0.22)
 
 
+
+
+def __getattr__(name):
+    """The public face, read when asked instead of frozen at import.
+
+    `ui_tokens` is imported before Tk exists, so a module-level
+    `UI = T.family()` would answer "Segoe UI" on every Windows, including
+    the 11 that has the display face. A module `__getattr__` (PEP 562)
+    resolves the name at the read, when the root exists.
+    """
+    if name == "UI":
+        return T.family()
+    if name == "MONO":
+        return T.mono()
+    raise AttributeError("module %r has no attribute %r" % (__name__, name))
