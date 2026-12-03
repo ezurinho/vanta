@@ -8,7 +8,7 @@ import pathlib
 import unittest
 
 from vanta import theme as T
-from vanta.theme import elevation_points, family, mono
+from vanta.theme import elevation_points, family, mono, rounded_points
 from vanta.ui_widgets import wordmark_size, wordmark_span
 
 
@@ -74,10 +74,44 @@ class FamilyTest(unittest.TestCase):
 class ElevationTest(unittest.TestCase):
     """The card's shadow keeps its step at every size."""
 
+    def test_a_rounded_outline_is_the_outline_it_asks_for(self):
+        x1, y1, x2, y2, r = 3, 4, 203, 124, 14
+        points = rounded_points(x1, y1, x2, y2, r)
+        xs, ys = points[0::2], points[1::2]
+        self.assertEqual(len(points), 72)            # eight segments a corner
+        self.assertAlmostEqual(min(xs), x1)           # an edge is the edge
+        self.assertAlmostEqual(max(xs), x2)
+        self.assertAlmostEqual(min(ys), y1)
+        self.assertAlmostEqual(max(ys), y2)
+        # The top edge is straight from one tangent point to the other.
+        top = [(x, y) for x, y in zip(xs, ys, strict=True) if y == y1]
+        self.assertAlmostEqual(min(x for x, _ in top), x1 + r)
+        self.assertAlmostEqual(max(x for x, _ in top), x2 - r)
+        # Every corner point is the radius away from its own centre.
+        corners = ((x1 + r, y1 + r), (x2 - r, y1 + r),
+                   (x2 - r, y2 - r), (x1 + r, y2 - r))
+        for x, y in zip(xs, ys, strict=True):
+            if (x, y) in ((x1, y1), (x2, y1), (x2, y2), (x1, y2)):
+                continue                            # the corners' own ends
+            if y == y1 or y == y2 or x == x1 or x == x2:
+                continue                            # the straight edges
+            nearest = min(corners, key=lambda c: (c[0] - x) ** 2 +
+                          (c[1] - y) ** 2)
+            self.assertAlmostEqual(((x - nearest[0]) ** 2 +
+                                    (y - nearest[1]) ** 2) ** 0.5, r, places=6)
+
+    def test_a_rounded_outline_clamps_its_radius(self):
+        points = rounded_points(0, 0, 40, 20, 99)
+        self.assertAlmostEqual(points[0], 10.0)      # half the short side
+        self.assertAlmostEqual(points[1], 0.0)
+        self.assertEqual(rounded_points(0, 0, 10, 10, 0),
+                         [0, 0, 10, 0, 10, 10, 0, 10])   # a plain rectangle
+
     def test_the_shadow_follows_the_card(self):
         small = elevation_points(120, 90, 14)
         big = elevation_points(640, 480, 14)
         self.assertAlmostEqual(small[1], big[1])      # the same drop
+        self.assertAlmostEqual(small[0], 1.5 + 14)    # its own corner's end
         self.assertGreater(max(small[0::2]), min(small[0::2]))
         self.assertEqual(len(small) % 2, 0)
         # It never bleeds past the card's own box, at any size.

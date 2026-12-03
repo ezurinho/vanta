@@ -217,10 +217,9 @@ def elevation_points(w: int, h: int, r: int, drop: float = DEPTH) -> list:
 
 
 def rounded(cv, x1, y1, x2, y2, r, **kw):
-    # A smooth polygon is a B-spline through the corner points: the edges
-    # bow inward and the radius comes out smaller than it asked for. The
-    # points are the arc itself now, so the polygon is drawn as it is.
-    return cv.create_polygon(rounded_points(x1, y1, x2, y2, r), smooth=False, **kw)
+    # Not smooth: a smooth polygon is a B-spline through the points, and
+    # these points are the arc itself, so it is drawn as it is.
+    return cv.create_polygon(rounded_points(x1, y1, x2, y2, r), **kw)
 
 
 def divider(master, *, bg=None):
