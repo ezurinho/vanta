@@ -1707,6 +1707,19 @@ class HomeBackdrop(tk.Canvas):
             self.create_line(x, 0, x, h, fill=grid)
         for y in range(0, h, 64):
             self.create_line(0, y, w, y, fill=grid)
+        # The frame's own edge is the darkest line on the page: four
+        # gradient bands drop the corners a step below the page, so the
+        # stage sits in the middle of a lit room instead of a flat sheet.
+        edge = max(9, int(min(w, h) * 0.035))
+        for i in range(4):
+            band = T.mix(T.BG, "#000000", 0.40 * (1.0 - i / 3.0))
+            inset = i * edge
+            self.create_rectangle(0, inset, w, inset + 2, fill=band, outline="")
+            self.create_rectangle(0, h - inset - 2, w, h - inset,
+                                  fill=band, outline="")
+            self.create_rectangle(inset, 0, inset + 2, h, fill=band, outline="")
+            self.create_rectangle(w - inset - 2, 0, w - inset, h,
+                                  fill=band, outline="")
         spread = (HOME_STAGE_W + HOME_GAP) / 2.0
         self._add_glow(w / 2.0 - spread, h * 0.30, min(w, h) * 0.52, T.ACCENT)
         self._add_glow(w / 2.0 + spread, h * 0.76, min(w, h) * 0.44, T.INFO)

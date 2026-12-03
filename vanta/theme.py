@@ -516,7 +516,7 @@ class Panel(tk.Frame):
                  bg=BG, height=None, depth=True):
         super().__init__(master, bg=bg)
         self.fill = fill
-        self.depth = depth and bg == BG
+        self.depth = depth and bg == BG and not isinstance(master, Panel)
         self.border = border
         self.radius = radius
         self.pad = pad
