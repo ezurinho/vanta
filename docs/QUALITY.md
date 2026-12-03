@@ -49,7 +49,8 @@ measurements; the score itself is a judgment built on them.
 | `BrawlersPage._resize` budgets the page's `PageHeader`; the roster decodes on an idle task | The supported 1120x700 minimum fits again (it was 313 px against 348), and the Home paints before 36 faces decode |
 | `theme.Panel` tags its shadow `shadow`; the two language tests open the app with `language="en"` | A borderless card draws one shape, and a test no longer asserts English against the app's Spanish default |
 | CI runs the 575 headless tests as the gate and the full Tk-window suite with `continue-on-error`; the coverage floor still reads the full run | The workflow no longer fails on the known layout reds, and the gate is the slice the repo can hold green |
-| `scripts/headless_suite.py` names the gate, `tests/test_headless_suite.py` pins it, and the Tk-window step fails when its reds grow past 9 | The gate cannot silently list nothing or run a window module, and a layout regression cannot hide in a red report |
+| `scripts/headless_suite.py` names the gate, `tests/test_headless_suite.py` pins it, and the Tk-window step fails when its reds grow past 9 (failures plus
+errors, and it requires the `Ran` line) | The gate cannot silently list nothing or run a window module, and a layout regression cannot hide in a red report |
 
 ## The comparison
 
@@ -82,7 +83,7 @@ that copy's URL or build.
 
 ## Verdict
 
-VANTA is the better **engineering** product: MIT, 685 tests, 83% coverage, a
+VANTA is the better **engineering** product: MIT, 686 tests, 83% coverage, a
 real CI gate, docs, no account, no telemetry, local-first, and a UI a person can
 use. PylaAI is the more complete **live farmer** (models, lobby, queue) but has
 no public test suite, thin docs, closed paid builds, and self-published numbers

@@ -29,6 +29,13 @@ class HeadlessSuiteTest(unittest.TestCase):
         self.assertNotIn("tests.test_ui_app", listed)
         self.assertNotIn("tests.test_persistence_ui", listed)
         self.assertIn("tests.test_i18n", listed)
+        # If one of the two is renamed, the gate would include the new
+        # name silently: the module it promises to leave out must exist.
+        for name in load().WINDOW_MODULES:
+            with self.subTest(name=name):
+                self.assertTrue(
+                    os.path.isfile(os.path.join(ROOT, "tests", name + ".py")),
+                    "%s is not a test module any more" % name)
         for name in listed:
             with self.subTest(name=name):
                 self.assertIsNotNone(importlib.util.find_spec(name), name)

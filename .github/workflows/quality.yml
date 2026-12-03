@@ -45,12 +45,17 @@ jobs:
       - name: The Tk-window reds do not grow
         # The baseline is 9 reds at 1120x700 (3 Dec 2026, measured). A fix
         # takes the number down and this step blesses it; a regression
-        # raises it and fails here instead of hiding in a red report.
+        # raises it and fails here instead of hiding in a red report. Errors
+        # count too: a run that could not even start must not pass as a fix.
         shell: bash
         run: |
+          grep -qE '^Ran [0-9]+ tests' tk-window.txt \
+            || { echo "the Tk-window run said no result"; exit 1; }
           summary=$(grep -E '^(OK|FAILED)' tk-window.txt | tail -1 || true)
           [ -n "$summary" ] || { echo "the Tk-window run said no result"; exit 1; }
           echo "$summary"
-          reds=$(printf '%s\n' "$summary" | sed -n 's/.*failures=\([0-9][0-9]*\).*/\1/p')
-          echo "reds: ${reds:-0}; the baseline is 9"
-          [ "${reds:-0}" -le 9 ]
+          failures=$(printf '%s\n' "$summary" | sed -n 's/.*failures=\([0-9][0-9]*\).*/\1/p')
+          errors=$(printf '%s\n' "$summary" | sed -n 's/.*errors=\([0-9][0-9]*\).*/\1/p')
+          reds=$(( ${failures:-0} + ${errors:-0} ))
+          echo "reds: ${failures:-0} failures + ${errors:-0} errors = $reds"
+          [ "$reds" -le 9 ]
