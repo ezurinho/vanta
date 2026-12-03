@@ -12,7 +12,7 @@ from .brawlers import ROLE_COLOR
 from .format import ammo_pips
 from .modes import MODES, get
 from .sim import BUSHES, FIELD_H, FIELD_W, WALLS
-from .ui_palette import (
+from .ui_tokens import (
     ARENA,
     BAR_TRACK,
     BAR_TRACK_EDGE,

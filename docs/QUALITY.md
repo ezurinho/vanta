@@ -35,7 +35,7 @@ measurements; the score itself is a judgment built on them.
 | `.test` extra (numpy, Pillow), CI installs `.[dev,test]`, coverage floor | The gate runs on a clean checkout with the packages the tests actually use |
 | Version consistency test; docs corrected to 83% / ~19,100 / 665 | The docs stop lying as the code moves |
 | This page and the README link | The score and the comparison are reproducible, not a claim in chat |
-| `ui.py` split into `ui_palette.py` (358 lines, the numbers), `ui_widgets.py` (2,415, the cards and `build_shell`), `ui_pages.py` (1,392), the engine probes in `resources.py` and a 1,574-line facade | A 5,370-line file became modules with no API change: `from vanta import ui` still exposes the same 105 names, the shell is one `build_shell(app)` call and `engine_status`/`list_playstyles` left the pages |
+| `ui.py` split into `ui_tokens.py` (358 lines, the numbers), `ui_widgets.py` (2,415, the cards and `build_shell`), `ui_pages.py` (1,392), the engine probes in `resources.py` and a 1,574-line facade | A 5,370-line file became modules with no API change: `from vanta import ui` still exposes the same 105 names, the shell is one `build_shell(app)` call and `engine_status`/`list_playstyles` left the pages |
 
 ## The comparison
 

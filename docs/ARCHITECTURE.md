@@ -122,7 +122,7 @@ screen ──► capture ──► detector ──► build_world ──► Play
   `_status(text, tone)` paints the pill, the rail label and the rail dot from a
   single call, so one state cannot show two colours; `_stalled()` is the only
   place that decides a stall: a live thread that stopped sending frames.
-- `ui_palette.py` — the numbers the widgets share: the sizes (the rail gutter,
+- `ui_tokens.py` — the numbers the widgets share: the sizes (the rail gutter,
   the bars, the hero stage), the tones, the timing constants and the
   formatters, so a height cannot drift between two widgets.
 - `ui_widgets.py` — the shared visual pieces: the cards, the pitch canvas, the

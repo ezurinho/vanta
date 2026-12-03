@@ -20,7 +20,7 @@ from .resources import (
     playstyles_dirs,
 )
 from .sandbox import read_meta
-from .ui_palette import (
+from .ui_tokens import (
     GUTTER,
     GUTTER_X,
     HOME_GAP,

@@ -51,7 +51,7 @@ from .ui_pages import (
     SettingsPage,
     save_error_text,
 )
-from .ui_palette import (
+from .ui_tokens import (
     ARENA,
     AUTO_NEXT_MS,
     BAR_H,
