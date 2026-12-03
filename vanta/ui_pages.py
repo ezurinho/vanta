@@ -1103,12 +1103,18 @@ class SettingsPage(tk.Frame):
         gx = GUTTER_X
         self.grid_columnconfigure(0, weight=1, uniform="set")
         self.grid_columnconfigure(1, weight=1, uniform="set")
-        self.grid_rowconfigure(0, weight=1)
+        self.grid_rowconfigure(1, weight=1)
+
+        self.header = PageHeader(
+            self, "SETTINGS",
+            "The session, the engine and the data folder; the rest defaults.")
+        self.header.grid(row=0, column=0, columnspan=2, sticky="ew", padx=gx,
+                         pady=(pad, T.GAP_ROW))
 
         left = self.left = tk.Frame(self, bg=T.BG)
-        left.grid(row=0, column=0, sticky="nsew", padx=(gx, 6), pady=(pad, pad))
+        left.grid(row=1, column=0, sticky="nsew", padx=(gx, 6), pady=(0, pad))
         right = self.right = tk.Frame(self, bg=T.BG)
-        right.grid(row=0, column=1, sticky="nsew", padx=(6, gx), pady=(pad, pad))
+        right.grid(row=1, column=1, sticky="nsew", padx=(6, gx), pady=(0, pad))
 
         session = T.Panel(left, pad=12)
         session.pack(fill="x")
