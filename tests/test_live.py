@@ -1180,5 +1180,23 @@ class RealCaptureRouteTest(unittest.TestCase):
         self.assertEqual(bot.stage.stage, Stage.MATCH)
 
 
+    def test_the_cli_preflight_answers_json_without_a_device(self):
+        """The biggest blind region: --check --json runs with no phone."""
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = live.main(["--check", "--json"])
+        checks = json.loads(out.getvalue())
+        self.assertTrue(checks)
+        self.assertIn(checks[0]["state"], ("ok", "warn"))
+        self.assertIn(code, (0, 5))
+
+    def test_the_cli_refuses_a_replay_that_would_send_input(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = live.main(["--replay", "x.png", "--live", "5"])
+        self.assertEqual(code, 6)
+        self.assertIn("never sends input", out.getvalue())
+
+
 if __name__ == "__main__":
     unittest.main()
