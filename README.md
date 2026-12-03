@@ -2,9 +2,9 @@
 
 ![The VANTA home: the mark, the wordmark, the mode card and the button](docs/home.png)
 
-| The 36 brawlers and their photos | What the coach has learned |
+| The 36 brawlers and their photos | The session, the live field and the queue |
 | --- | --- |
-| ![Every brawler on the roster with its photo and its edge](docs/brawlers.png) | ![The profile: sessions, form and the per-brawler coach](docs/profile.png) |
+| ![Every brawler on the roster with its photo and its edge](docs/brawlers.png) | ![The dashboard: the session, the live field and the queue](docs/dashboard.png) |
 
 **The app plays the sandbox; the live route is a separate command.** The
 window runs a synthetic match and says **SANDBOX** on its start screen.
@@ -164,8 +164,8 @@ python scripts/build_exe.py      # dist/VANTA.exe
 ```
 
 The full `discover` run also builds real Tk windows and lays them out at
-1120x700: the whole 766-test suite is green (611 headless in about 19 s,
-then the 155 window checks, every page's fit included). CI runs both as
+1120x700: the whole 770-test suite is green (613 headless in about 20 s,
+then the 157 window checks, every page's fit included). CI runs both as
 the gate, and `docs/QUALITY.md` names the pages and how they fold.
 
 Twenty modes are data, not twenty files: one brain reads the mode's win

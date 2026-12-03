@@ -354,7 +354,8 @@ class SessionController:
             "open": "log.result_open" if ended else "log.result_session",
         }[result])
         count_goals = (self.app.t("log.one_goal") if goals == 1
-                       else self.app.t("log.n_goals", count=goals))
+                       else self.app.t("log.n_goals", count=goals,
+                                       es="es", s="s"))
         self.app._log(self.app.t(
             "log.summary", result=label, goals=count_goals,
             frames=fmt_count(frames), actions=fmt_count(actions),
@@ -409,7 +410,8 @@ class SessionController:
             self.app._log(self.app.t(
                 "log.learned",
                 goals=(self.app.t("log.one_goal") if goals == 1
-                        else self.app.t("log.n_goals", count=goals)),
+                        else self.app.t("log.n_goals", count=goals,
+                                        es="es", s="s")),
                 brawler=summary.get("brawler") or self.app.pick.name), "dim")
             self.app._refresh_pick()
             if self.app.current_page == "profile":
