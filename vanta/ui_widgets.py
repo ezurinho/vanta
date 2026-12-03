@@ -1129,6 +1129,11 @@ class QueueCard(T.Panel):
         # gives up the last modes to keep the note whole, and only falls
         # back to the modes when even the shortest list cannot hold it.
         body_h = event.height - 2 * self.pad
+        # The note is a sentence on the card's own width: a fixed 290
+        # wrap left half of the card empty as soon as the type grew.
+        wrap = max(120, self.body.winfo_width() - 2 * self.pad)
+        if int(str(self.detail_win.cget("wraplength"))) != wrap:
+            self.detail_win.configure(wraplength=wrap)
         room_for = body_h - self.head.winfo_reqheight() - 8
         row_h = self.minis[0].H
         capacity = max(1, min(self.ROWS, int(room_for // row_h)))
