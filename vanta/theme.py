@@ -193,7 +193,7 @@ def draw_ring(control, w, h, radius=None, inset=None):
                default_inset if inset is None else inset)
 
 
-def label(parent, text, size=9, weight="normal", fg=TEXT, bg=None,
+def label(parent, text, size=BODY, weight="normal", fg=TEXT, bg=None,
           anchor="w", justify="left", **kw):
     if bg is None:
         try:
@@ -526,7 +526,7 @@ class Button(tk.Canvas):
     """Rounded button that glides on hover and springs on press."""
 
     def __init__(self, master, text, command=None, *, variant="primary", width=132,
-                 height=38, icon_name=None, font_size=10, bg=BG, ambient=False):
+                 height=38, icon_name=None, font_size=LABEL, bg=BG, ambient=False):
         super().__init__(master, width=width, height=height, bg=bg,
                          highlightthickness=0, bd=0, cursor="hand2")
         self.text = text

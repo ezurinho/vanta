@@ -17,7 +17,7 @@ measurements; the score itself is a judgment built on them.
 
 ## What was measured
 
-- 679 tests in about 135 s; 83% line coverage of about 19,360 statements; ruff
+- 679 tests in about 135 s; 83% line coverage of about 10,770 statements; ruff
   clean; the coverage floor in CI is 80%.
 - Startup: `python -m vanta --selftest` 164 ms; a cold UI import measured
   about 200 ms and the Tk app builds in about 151 ms once the module is

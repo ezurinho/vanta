@@ -555,7 +555,7 @@ class SessionCard(T.Panel):
         b = self.body
         head = self.head = tk.Frame(b, bg=T.SURFACE)
         head.pack(fill="x")
-        T.label(head, "SESSION", size=7, weight="bold", fg=T.DIM).pack(side="left")
+        T.label(head, "SESSION", size=T.EYEBROW, weight="bold", fg=T.DIM).pack(side="left")
         self.badge = T.Pill(head, "IDLE", tone=T.MUTED)
         self.badge.pack(side="right")
 
@@ -572,7 +572,7 @@ class SessionCard(T.Panel):
                                    fg=T.DIM, font=(UI, T.EYEBROW), anchor="e")
         self.clock_note.pack(anchor="e")
 
-        self.sub = T.label(b, "", size=8, fg=T.MUTED)
+        self.sub = T.label(b, "", size=T.SMALL, fg=T.MUTED)
         self.sub.pack(fill="x", pady=(2, 0))
 
         # A raised pick row on the session card: one clear fill step, no
@@ -807,8 +807,8 @@ class SituationCard(T.Panel):
         b = self.body
         head = self.head = tk.Frame(b, bg=T.SURFACE)
         head.pack(fill="x")
-        T.label(head, "SITUATION", size=7, weight="bold", fg=T.DIM).pack(side="left")
-        self.badge = T.Pill(head, "IDLE", tone=T.MUTED, size=7)
+        T.label(head, "SITUATION", size=T.EYEBROW, weight="bold", fg=T.DIM).pack(side="left")
+        self.badge = T.Pill(head, "IDLE", tone=T.MUTED, size=T.EYEBROW)
         self.badge.pack(side="right")
 
         mid = self.mid = tk.Frame(b, bg=T.SURFACE)
@@ -951,12 +951,12 @@ class LiveCard(T.Panel):
         b = self.body
         self.head = tk.Frame(b, bg=T.SURFACE)
         self.head.pack(fill="x", pady=(0, 10))
-        T.label(self.head, "LIVE FIELD", size=7, weight="bold",
+        T.label(self.head, "LIVE FIELD", size=T.EYEBROW, weight="bold",
                 fg=T.DIM).pack(side="left")
         self.hint = tk.Label(self.head, text="simulator", bg=T.SURFACE, fg=T.DIM,
                              font=(UI, T.EYEBROW))
         self.hint.pack(side="right")
-        self.badge = T.Pill(self.head, "IDLE", tone=T.MUTED, size=7)
+        self.badge = T.Pill(self.head, "IDLE", tone=T.MUTED, size=T.EYEBROW)
         self.badge.pack(side="right", padx=(0, 8))
         # The field is 16:9 and the card is not: the key can sit under the
         # field (full width, one row less height) or beside it (full height,
@@ -1148,10 +1148,10 @@ class QueueCard(T.Panel):
         b = self.body
         self.head = tk.Frame(b, bg=T.SURFACE)
         self.head.pack(fill="x", pady=(0, 8))
-        T.label(self.head, "QUEUE", size=7, weight="bold",
+        T.label(self.head, "QUEUE", size=T.EYEBROW, weight="bold",
                 fg=T.DIM).pack(side="left")
         T.Button(self.head, "Edit", lambda: app.show_page("queue"),
-                 variant="quiet", width=54, height=24, font_size=8,
+                 variant="quiet", width=54, height=24, font_size=T.SMALL,
                  bg=T.SURFACE).pack(side="right")
 
         self.minis = []
@@ -1436,8 +1436,8 @@ class SettingRow(tk.Frame):
         self.pack(fill="x", pady=6)
         self.left = tk.Frame(self, bg=T.SURFACE)
         self.left.pack(side="left", fill="x", expand=True)
-        T.label(self.left, label_text, size=9, fg=T.TEXT).pack(anchor="w")
-        self.value = T.label(self.left, value, size=7, fg=T.DIM)
+        T.label(self.left, label_text, size=T.BODY, fg=T.TEXT).pack(anchor="w")
+        self.value = T.label(self.left, value, size=T.EYEBROW, fg=T.DIM)
         self.value.pack(anchor="w")
         self.control = None
 
