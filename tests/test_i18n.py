@@ -39,6 +39,17 @@ class TranslationTests(unittest.TestCase):
             self.assertNotIn("{", text, code)
             self.assertIn("2", text, code)
 
+    def test_a_missing_plural_suffix_is_filled_from_the_count(self):
+        """`tr` names the suffix its string asks for: a call site that
+        passes only the count cannot print the template's own braces."""
+        self.assertEqual(i18n.tr("en", "log.n_goals", count=2), "2 goals")
+        self.assertEqual(i18n.tr("es", "log.n_goals", count=2), "2 goles")
+        self.assertEqual(i18n.tr("en", "log.n_goals", count=1), "1 goal")
+        self.assertEqual(i18n.tr("es", "log.n_goals", count=1), "1 gol")
+        # An explicit suffix still wins: the call site stays in charge.
+        self.assertEqual(i18n.tr("en", "log.n_goals", count=2, s=""),
+                         "2 goal")
+
     def test_named_placeholders_are_filled(self):
         text = i18n.tr("es", "brawlers.reco", mode="Solo Showdown",
                        playstyle="universal.pyla")

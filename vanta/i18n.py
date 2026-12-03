@@ -12,6 +12,8 @@ string is a visible key, never a crash.
 """
 from __future__ import annotations
 
+import string
+
 LANGUAGES = {
     "es": "Espa\u00f1ol",
     "en": "English",
@@ -896,11 +898,28 @@ def tr(language: str, key: str, **fmt) -> str:
         return key
     text = table.get(language) or table.get("en") or key
     if fmt:
+        _fill_plurals(text, fmt)
         try:
             text = text.format(**fmt)
         except (KeyError, IndexError, ValueError):
             pass
     return text
+
+
+# The noun suffix a string asks for when the caller only passed the count:
+# `{s}` is "goal" + "s", `{es}` is "gol" + "es". Filling them here means
+# no string can print its own braces, whatever a call site forgets.
+PLURAL_SUFFIX = {"s": "s", "s_g": "s", "es": "es", "es_g": "es"}
+
+
+def _fill_plurals(text: str, fmt: dict) -> None:
+    """Name the plural suffixes a string asks for and the caller did not."""
+    count = fmt.get("count", fmt.get("n"))
+    if not isinstance(count, (int, float)):
+        return
+    for _literal, field, _spec, _conv in string.Formatter().parse(text):
+        if field in PLURAL_SUFFIX and field not in fmt:
+            fmt[field] = "" if count == 1 else PLURAL_SUFFIX[field]
 
 
 def normalise(language: str | None) -> str:

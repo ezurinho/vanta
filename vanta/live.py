@@ -67,6 +67,23 @@ _TOOLS_CACHE: dict = {}
 _TOOLS_TTL = 2.0
 
 
+def _tools_key(manager: str | None) -> tuple:
+    """What a cached `find_tools` answer belongs to: the manager and the env."""
+    return (manager or "", os.environ.get("VANTA_ADB", ""),
+            os.environ.get("VANTA_ADB_SERIAL", ""),
+            os.environ.get("VANTA_MUMU_MANAGER", ""))
+
+
+def tools_cached(manager: str | None = None) -> Tools | None:
+    """The last `find_tools` answer, or None when nothing is cached.
+
+    A page that paints must not run the manager query: it paints with this
+    and asks `find_tools` from a worker.
+    """
+    cached = _TOOLS_CACHE.get(_tools_key(manager))
+    return cached[1] if cached is not None else None
+
+
 # ---------------------------------------------------------------- tooling
 @dataclass
 class Tools:
@@ -105,9 +122,7 @@ def find_tools(manager: str | None = None, *, fresh: bool = False) -> Tools:
     # after that window is picked up by the next show.
     # The environment is part of the key: pointing VANTA at another adb has
     # to be seen at once, not after the cache's two seconds.
-    key = (manager or "", os.environ.get("VANTA_ADB", ""),
-           os.environ.get("VANTA_ADB_SERIAL", ""),
-           os.environ.get("VANTA_MUMU_MANAGER", ""))
+    key = _tools_key(manager)
     now = time.monotonic()
     cached = _TOOLS_CACHE.get(key)
     if not fresh and cached is not None and now - cached[0] < _TOOLS_TTL:
