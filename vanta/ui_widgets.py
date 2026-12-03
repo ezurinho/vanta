@@ -773,11 +773,15 @@ class SituationCard(T.Panel):
         meters = self.meters
         head = self.head.winfo_reqheight() + 2 + self.mid.winfo_reqheight()
         footer = self.footer.winfo_reqheight() + 1
+        # One pixel is the price of a border, not a reason to hide a meter:
+        # the drop below and the footer above have to give it the same
+        # slack, or the card kept Super off for want of one pixel.
+        slack = 2
         hidden = set()
         while len(hidden) < len(self.METER_DROP):
             total = head + sum(m.winfo_reqheight()
                                for key, m in meters.items() if key not in hidden)
-            if body >= total + footer:
+            if body + slack >= total + footer:
                 break
             hidden.add(self.METER_DROP[len(hidden)])
         shown = tuple(key for key in meters if key not in hidden)
@@ -789,7 +793,7 @@ class SituationCard(T.Panel):
                 meters[key].pack(fill="x")
         # The footer only returns when every meter and the footer fit.
         need = head + sum(m.winfo_reqheight() for m in meters.values()) + footer
-        want = len(shown) == len(meters) and body >= need - 2
+        want = len(shown) == len(meters) and body + slack >= need
         if want == self._footer_shown:
             return
         self._footer_shown = want
