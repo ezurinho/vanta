@@ -900,11 +900,11 @@ class NavItem(tk.Canvas):
              color=tone, width=1.6)
         self.create_text(38, h / 2 + 0.5, text=self.text, anchor="w",
                          fill=mix(rest, TEXT, max(a, hover * 0.85)),
-                         font=(FONT, 9 if self.quiet else 10,
+                         font=(FONT, SMALL if self.quiet else BODY,
                                "bold" if a > 0.5 else "normal"))
         if self.badge:
             self.create_text(w - 12, h / 2, text=self.badge, anchor="e",
-                             fill=DIM, font=(MONO, 8))
+                             fill=DIM, font=(MONO, SMALL))
         draw_ring(self, w, h, 9)
 
 
@@ -912,7 +912,7 @@ class Pill(tk.Canvas):
     """A small status chip. `set` recolours it in place."""
 
     def __init__(self, master, text="", *, tone=MUTED, fill=SURFACE2,
-                 border=LINE, dot=True, bg=BG, size=8):
+                 border=LINE, dot=True, bg=BG, size=SMALL):
         super().__init__(master, height=24, bg=bg, highlightthickness=0, bd=0)
         self.text = text
         self.tone = tone
@@ -984,10 +984,10 @@ class Meter(tk.Frame):
         self.top = tk.Frame(self, bg=bg)
         self.top.pack(fill="x")
         self.name = tk.Label(self.top, text=label_text, bg=bg, fg=MUTED,
-                             font=(FONT, 8), anchor="w")
+                             font=(FONT, SMALL), anchor="w")
         self.name.pack(side="left")
         self.val = tk.Label(self.top, text=text, bg=bg, fg=TEXT,
-                            font=(MONO, 8), anchor="e")
+                            font=(MONO, SMALL), anchor="e")
         self.val.pack(side="right")
         self.track = tk.Canvas(self, height=height + 1, bg=bg, highlightthickness=0,
                               bd=0, width=width)

@@ -122,7 +122,7 @@ class HomePage(tk.Frame):
         row.pack()
         T.Button(row, "<", lambda: self.step_mode(-1), variant="quiet",
                  width=30, height=30, bg=mode_fill,
-                 font_size=11).pack(side="left")
+                 font_size=T.LABEL).pack(side="left")
         self.mode_icon = tk.Canvas(row, width=30, height=30, bg=mode_fill,
                                    highlightthickness=0, bd=0)
         self.mode_icon.pack(side="left", padx=(6, 2))
@@ -131,7 +131,7 @@ class HomePage(tk.Frame):
         self.mode_lbl.pack(side="left", padx=4)
         T.Button(row, ">", lambda: self.step_mode(1), variant="quiet",
                  width=30, height=30, bg=mode_fill,
-                 font_size=11).pack(side="left")
+                 font_size=T.LABEL).pack(side="left")
         mode_card.fit()
 
         self.status = T.Pill(right, self.app.t("home.ready"), tone=T.MUTED,
@@ -140,7 +140,7 @@ class HomePage(tk.Frame):
 
         self.button = T.Button(right, self.app.t("home.start"), self.app.toggle,
                                variant="primary", width=HOME_STAGE_W, height=56,
-                               icon_name="play", font_size=14, bg=T.SURFACE,
+                               icon_name="play", font_size=T.TITLE, bg=T.SURFACE,
                                ambient=app.animations)
         self.button.pack()
 
@@ -161,7 +161,7 @@ class HomePage(tk.Frame):
         hints = tk.Frame(right, bg=T.SURFACE)
         hints.pack(side="bottom", pady=(9, 0))
         tk.Label(hints, text="SPACE", bg=T.SURFACE2, fg=T.MUTED,
-                 font=(MONO, 7), padx=5, pady=1).pack(side="left")
+                 font=(MONO, T.EYEBROW), padx=5, pady=1).pack(side="left")
         T.label(hints, self.app.t("home.space"), size=T.EYEBROW,
                 fg=T.DIM).pack(side="left", padx=(6, 0))
 
@@ -225,7 +225,7 @@ class HomePage(tk.Frame):
             self._pick_photo = photo
         else:
             self.pick_avatar.create_text(16, 16, text=brawler.initials,
-                                         fill=color, font=(UI, 9, "bold"))
+                                         fill=color, font=(UI, T.BODY, "bold"))
 
     def sync(self):
         """One repaint from the app's own state, never a second copy of it."""
@@ -387,7 +387,7 @@ class PlaystylesPage(tk.Frame):
             self.list, "playstyle", app.t("empty.playstyles.title"),
             app.t("empty.playstyles.hint"), action=app.t("empty.folder"),
             command=app.open_playstyles)
-        self.note = tk.Label(self, text="", bg=T.BG, fg=T.DIM, font=(UI, 7),
+        self.note = tk.Label(self, text="", bg=T.BG, fg=T.DIM, font=(UI, T.EYEBROW),
                              anchor="w", justify="left")
         self.note.grid(row=2, column=0, sticky="ew", padx=gx, pady=(8, pad))
         self.note.bind("<Configure>", self._wrap_note)
@@ -535,7 +535,7 @@ class LogsPage(tk.Frame):
         panel = T.Panel(wrap, pad=2)
         panel.pack(fill="both", expand=True)
         self.text = tk.Text(panel.body, bg=T.SURFACE, fg=T.MUTED, bd=0, relief="flat",
-                            highlightthickness=0, font=(MONO, 9), padx=14, pady=12,
+                            highlightthickness=0, font=(MONO, T.BODY), padx=14, pady=12,
                             wrap="word", insertbackground=T.BG, state="disabled",
                             selectbackground=T.SURFACE3,
                             selectforeground=T.TEXT)
@@ -578,7 +578,7 @@ class BrawlersPage(tk.Frame):
 
         head = tk.Frame(b, bg=T.SURFACE)
         head.pack(fill="x")
-        T.label(head, app.t("brawlers.auto"), size=7, weight="bold",
+        T.label(head, app.t("brawlers.auto"), T.EYEBROW, weight="bold",
                 fg=T.DIM).pack(side="left")
         self.toggle = T.Toggle(head, app.autopick, app.set_autopick)
         self.toggle.pack(side="right")
@@ -587,7 +587,7 @@ class BrawlersPage(tk.Frame):
         self.unpin = T.Button(head, app.t("brawlers.unpin"),
                               lambda: app.set_pinned(""),
                               variant="ghost", width=64, height=24,
-                              font_size=7, bg=T.SURFACE)
+                              font_size=T.EYEBROW, bg=T.SURFACE)
 
         row = tk.Frame(b, bg=T.SURFACE)
         row.pack(fill="x", pady=(7, 0))
@@ -597,34 +597,34 @@ class BrawlersPage(tk.Frame):
         names = tk.Frame(row, bg=T.SURFACE)
         names.pack(side="left", padx=(12, 0), fill="y")
         self.name = tk.Label(names, text="", bg=T.SURFACE, fg=T.TEXT,
-                             font=(UI, 19, "bold"), anchor="w")
+                             font=(UI, T.METRIC, "bold"), anchor="w")
         self.name.pack(anchor="w")
         self.role = tk.Label(names, text="", bg=T.SURFACE, fg=T.MUTED,
-                             font=(UI, 8), anchor="w")
+                             font=(UI, T.SMALL), anchor="w")
         self.role.pack(anchor="w")
         self.why = tk.Label(names, text="", bg=T.SURFACE, fg=T.DIM,
-                            font=(UI, 8), anchor="w")
+                            font=(UI, T.SMALL), anchor="w")
         self.why.pack(anchor="w", pady=(2, 0))
         right = tk.Frame(row, bg=T.SURFACE)
         right.pack(side="right")
         self.match = tk.Label(right, text="", bg=T.SURFACE, fg=T.ACCENT,
-                              font=(UI, 26, "bold"), anchor="e")
+                              font=(UI, T.HERO, "bold"), anchor="e")
         self.match.pack(anchor="e")
         self.fit_note = tk.Label(right, text="", bg=T.SURFACE, fg=T.MUTED,
-                                 font=(UI, 8), anchor="e")
+                                 font=(UI, T.SMALL), anchor="e")
         self.fit_note.pack(anchor="e")
         self.next = tk.Label(right, text="", bg=T.SURFACE, fg=T.DIM,
-                             font=(UI, 7), anchor="e")
+                             font=(UI, T.EYEBROW), anchor="e")
         self.next.pack(anchor="e", pady=(2, 0))
 
         self.hint = tk.Label(b, text="", bg=T.SURFACE, fg=T.DIM,
-                             font=(UI, 7), anchor="w")
+                             font=(UI, T.EYEBROW), anchor="w")
         self.hint.pack(fill="x", pady=(7, 0))
         self.reco = tk.Label(b, text="", bg=T.SURFACE, fg=T.MUTED,
-                             font=(UI, 7), anchor="w")
+                             font=(UI, T.EYEBROW), anchor="w")
         self.reco.pack(fill="x", pady=(6, 0))
         self.note = tk.Label(b, text="", bg=T.SURFACE, fg=T.DIM,
-                             font=(UI, 7), anchor="w")
+                             font=(UI, T.EYEBROW), anchor="w")
         self.note.pack(fill="x", pady=(2, 0))
         # A scaled font makes the hint wider than the card: wrap it instead
         # of letting Tk cut the last words off.
@@ -764,7 +764,7 @@ class BrawlersPage(tk.Frame):
             self._tile_photo = photo
         else:
             self.tile.create_text(29, 29, text=brawler.initials,
-                                  fill=color, font=(UI, 16, "bold"))
+                                  fill=color, font=(UI, T.DISPLAY, "bold"))
 
 
 
@@ -805,7 +805,7 @@ class ProfilePage(tk.Frame):
 
         self.record_note = tk.Label(
             self, text="No finished matches yet \u00b7 early stops are open, not losses",
-            bg=T.BG, fg=T.DIM, font=(UI, 7), anchor="w")
+            bg=T.BG, fg=T.DIM, font=(UI, T.EYEBROW), anchor="w")
         self.record_note.grid(row=2, column=0, sticky="ew", padx=gx, pady=(6, 0))
 
         body = tk.Frame(self, bg=T.BG)
@@ -821,7 +821,7 @@ class ProfilePage(tk.Frame):
         form.pack(fill="x")
         self._title(form.body, "RECENT FORM")
         self.form_note = tk.Label(form.body, text="", bg=T.SURFACE, fg=T.DIM,
-                                  font=(UI, 7), anchor="w")
+                                  font=(UI, T.EYEBROW), anchor="w")
         self.form_note.pack(fill="x", pady=(0, 5))
         self.form = FormStrip(form.body, height=30)
         self.form.pack(fill="x")
@@ -834,9 +834,9 @@ class ProfilePage(tk.Frame):
             dot.pack(side="left")
             T.rounded(dot, 1, 1, 7, 7, 2, fill=color, outline="")
             tk.Label(legend, text=text, bg=T.SURFACE, fg=T.DIM,
-                     font=(UI, 7)).pack(side="left", padx=(4, 10))
+                     font=(UI, T.EYEBROW)).pack(side="left", padx=(4, 10))
         tk.Label(legend, text="last 25", bg=T.SURFACE, fg=T.DIM,
-                 font=(UI, 7)).pack(side="right")
+                 font=(UI, T.EYEBROW)).pack(side="right")
 
         best = T.Panel(left_col, pad=T.PAD_TIGHT)
         best.pack(fill="x", pady=(8, 0))
@@ -849,13 +849,13 @@ class ProfilePage(tk.Frame):
         names = tk.Frame(row, bg=T.SURFACE)
         names.pack(side="left", padx=(10, 0), fill="x", expand=True)
         self.best_name = tk.Label(names, text="\u2014", bg=T.SURFACE, fg=T.TEXT,
-                                  font=(UI, 13, "bold"), anchor="w")
+                                  font=(UI, T.TITLE, "bold"), anchor="w")
         self.best_name.pack(anchor="w")
         self.best_role = tk.Label(names, text="waiting for two sessions",
-                                  bg=T.SURFACE, fg=T.DIM, font=(UI, 7), anchor="w")
+                                  bg=T.SURFACE, fg=T.DIM, font=(UI, T.EYEBROW), anchor="w")
         self.best_role.pack(anchor="w")
         self.best_rate = tk.Label(row, text="\u2014", bg=T.SURFACE, fg=T.ACCENT,
-                                  font=(MONO, 18, "bold"), anchor="e")
+                                  font=(MONO, T.METRIC, "bold"), anchor="e")
         self.best_rate.pack(side="right")
 
         edge = self.edge_panel = T.Panel(left_col, pad=T.PAD_TIGHT)
@@ -869,7 +869,7 @@ class ProfilePage(tk.Frame):
             edge.body,
             "A brawler above its mode's win rate breaks close auto-pick calls "
             "and tunes risk. Open sessions use goals instead.",
-            size=8, fg=T.MUTED, wraplength=280)
+            T.SMALL, fg=T.MUTED, wraplength=280)
         self.edge_copy.pack(anchor="w", pady=(1, 6))
         self.edge_rows = []
         for label_text, value_text in (("Sample", "2 sessions"),
@@ -879,8 +879,8 @@ class ProfilePage(tk.Frame):
             line = tk.Frame(edge.body, bg=T.SURFACE)
             line.pack(fill="x", pady=2)
             self.edge_rows.append(line)
-            T.label(line, label_text, size=7, fg=T.DIM).pack(side="left")
-            T.label(line, value_text, size=8, fg=T.TEXT).pack(side="right")
+            T.label(line, label_text, T.EYEBROW, fg=T.DIM).pack(side="left")
+            T.label(line, value_text, T.SMALL, fg=T.TEXT).pack(side="right")
 
         coach = T.Panel(body, pad=T.PAD_TIGHT)
         coach.grid(row=0, column=1, sticky="nsew", padx=(6, 0))
@@ -889,7 +889,7 @@ class ProfilePage(tk.Frame):
             coach.body,
             text="Win rate once a match finishes; goals until then. The edge "
                  "breaks close calls and nudges risk.",
-            bg=T.SURFACE, fg=T.DIM, font=(UI, 7), anchor="w")
+            bg=T.SURFACE, fg=T.DIM, font=(UI, T.EYEBROW), anchor="w")
         self.coach_note.pack(fill="x", pady=(0, 6))
         # Wrapped to the panel: at 150% the sentence was 13 px too wide for
         # the coach column and Tk cut it mid-word.
@@ -918,7 +918,7 @@ class ProfilePage(tk.Frame):
 
         note = tk.Label(self, text="Sandbox only \u00b7 W/L from simulated matches \u00b7 "
                                     "the coach never touches the game lobby",
-                        bg=T.BG, fg=T.DIM, font=(UI, 7), anchor="w")
+                        bg=T.BG, fg=T.DIM, font=(UI, T.EYEBROW), anchor="w")
         note.grid(row=4, column=0, sticky="ew", padx=gx, pady=(6, pad))
 
     def _fit_edge(self, event):
@@ -1083,7 +1083,7 @@ class ProfilePage(tk.Frame):
             self._best_photo = photo
         else:
             self.best_tile.create_text(23, 23, text=brawler.initials, fill=color,
-                                       font=(UI, 14, "bold"))
+                                       font=(UI, T.TITLE, "bold"))
 
 
 
@@ -1125,39 +1125,39 @@ class SettingsPage(tk.Frame):
         self.brawler_row.attach(T.Button(self.brawler_row, "Change",
                                          lambda: app.show_page("brawlers"),
                                          variant="ghost", width=78, height=28,
-                                         font_size=8, bg=T.SURFACE))
+                                         font_size=T.SMALL, bg=T.SURFACE))
         self.mode_row = SettingRow(session.body, "Default mode", "")
         self.mode_row.attach(T.Button(self.mode_row, "Change",
                                       lambda: app.show_page("queue"),
                                       variant="ghost", width=78, height=28,
-                                      font_size=8, bg=T.SURFACE))
+                                      font_size=T.SMALL, bg=T.SURFACE))
         self.playstyle_row = SettingRow(session.body, "Active playstyle", "")
         self.playstyle_row.attach(T.Button(self.playstyle_row, "Change",
                                            lambda: app.show_page("playstyles"),
                                            variant="ghost", width=78, height=28,
-                                           font_size=8, bg=T.SURFACE))
+                                           font_size=T.SMALL, bg=T.SURFACE))
 
         playstyle = T.Panel(left, pad=12)
         playstyle.pack(fill="x", pady=(8, 0))
         self._title(playstyle.body, "PLAY FILE")
         self.play_name = tk.Label(playstyle.body, text="", bg=T.SURFACE, fg=T.TEXT,
-                                  font=(UI, 11, "bold"), anchor="w")
+                                  font=(UI, T.LABEL, "bold"), anchor="w")
         self.play_name.pack(anchor="w")
-        self.play_desc = T.label(playstyle.body, "", size=8, fg=T.MUTED,
+        self.play_desc = T.label(playstyle.body, "", T.SMALL, fg=T.MUTED,
                                  wraplength=410)
         self.play_desc.pack(anchor="w", pady=(2, 0))
         self._play_desc_text = ""
         playstyle.body.bind("<Configure>", lambda e: self._fit_play_desc(e.width))
         T.label(playstyle.body, "Sandboxed: no imports, no files, no network. Loaded "
-                               "once at session start.", size=7, fg=T.DIM).pack(
+                               "once at session start.", T.EYEBROW, fg=T.DIM).pack(
             anchor="w", pady=(6, 0))
         play_row = tk.Frame(playstyle.body, bg=T.SURFACE)
         play_row.pack(fill="x", pady=(10, 0))
         T.Button(play_row, "Open folder", app.open_playstyles, variant="ghost",
-                 width=106, height=28, font_size=8, icon_name="folder",
+                 width=106, height=28, font_size=T.SMALL, icon_name="folder",
                  bg=T.SURFACE).pack(side="left")
         T.Button(play_row, "Change", lambda: app.show_page("playstyles"),
-                 variant="quiet", width=80, height=28, font_size=8,
+                 variant="quiet", width=80, height=28, font_size=T.SMALL,
                  bg=T.SURFACE).pack(side="left", padx=(6, 0))
 
         shortcuts = T.Panel(left, pad=12)
@@ -1169,8 +1169,8 @@ class SettingsPage(tk.Frame):
             row = tk.Frame(shortcuts.body, bg=T.SURFACE)
             row.pack(fill="x", pady=3)
             tk.Label(row, text=keys, bg=T.SURFACE2, fg=T.MUTED,
-                     font=(MONO, 7), padx=7, pady=2).pack(side="left")
-            T.label(row, action, size=8, fg=T.MUTED).pack(side="left", padx=(10, 0))
+                     font=(MONO, T.EYEBROW), padx=7, pady=2).pack(side="left")
+            T.label(row, action, T.SMALL, fg=T.MUTED).pack(side="left", padx=(10, 0))
 
         # Language is a strip, not a card: three buttons and the restart they
         # need. At the 700 px minimum the right column has no room for another
@@ -1179,14 +1179,14 @@ class SettingsPage(tk.Frame):
         lang.pack(fill="x", pady=(0, 8))
         lang_top = tk.Frame(lang, bg=T.BG)
         lang_top.pack(fill="x")
-        T.label(lang_top, self.app.t("settings.language"), size=7,
+        T.label(lang_top, self.app.t("settings.language"), T.EYEBROW,
                 weight="bold", fg=T.DIM).pack(side="left")
         self.lang_row = tk.Frame(lang_top, bg=T.BG)
         self.lang_row.pack(side="left", padx=(10, 0))
         T.Button(lang_top, self.app.t("settings.restart"), app.restart_app,
-                 variant="ghost", width=96, height=26, font_size=7,
+                 variant="ghost", width=96, height=26, font_size=T.EYEBROW,
                  bg=T.BG).pack(side="right")
-        self.lang_note = T.label(lang, "", size=7, fg=T.DIM)
+        self.lang_note = T.label(lang, "", T.EYEBROW, fg=T.DIM)
         self.lang_note.pack(anchor="w", pady=(4, 0))
         self._build_language_buttons()
 
@@ -1200,42 +1200,42 @@ class SettingsPage(tk.Frame):
                                 ("device", "Device")):
             row = tk.Frame(engine.body, bg=T.SURFACE)
             row.pack(fill="x", pady=4)
-            self.engine_rows[key] = T.label(row, label_text, size=9, fg=T.MUTED)
+            self.engine_rows[key] = T.label(row, label_text, T.BODY, fg=T.MUTED)
             self.engine_rows[key].pack(side="left")
-            self.engine_rows[key + "_state"] = T.label(row, "\u2014", size=8,
+            self.engine_rows[key + "_state"] = T.label(row, "\u2014", T.SMALL,
                                                        fg=T.DIM)
             self.engine_rows[key + "_state"].pack(side="right")
 
         data = T.Panel(right, pad=18)
         data.pack(fill="x", pady=(12, 0))
         self._title(data.body, "DATA")
-        self.logs_path = T.label(data.body, logs_dir(), size=8, fg=T.MUTED,
+        self.logs_path = T.label(data.body, logs_dir(), T.SMALL, fg=T.MUTED,
                                  wraplength=400)
         self.logs_path.pack(anchor="w", pady=(2, 0))
         self.persistence = T.label(data.body, "Settings and learning data saved",
-                                   size=7, fg=T.DIM, wraplength=380,
+                                   T.EYEBROW, fg=T.DIM, wraplength=380,
                                    justify="left")
         self.persistence.pack(anchor="w", pady=(6, 0))
         row = tk.Frame(data.body, bg=T.SURFACE)
         row.pack(fill="x", pady=(10, 0))
         T.Button(row, "Open logs", app.open_logs, variant="ghost", width=96,
-                 height=28, font_size=8, icon_name="folder",
+                 height=28, font_size=T.SMALL, icon_name="folder",
                  bg=T.SURFACE).pack(side="left")
         T.Button(row, "Open data", app.open_data, variant="quiet", width=92,
-                 height=28, font_size=8, bg=T.SURFACE).pack(side="left", padx=(6, 0))
+                 height=28, font_size=T.SMALL, bg=T.SURFACE).pack(side="left", padx=(6, 0))
 
         about = T.Panel(right, pad=18)
         about.pack(fill="x", pady=(12, 0))
         self._title(about.body, "ABOUT")
         tk.Label(about.body, text="%s v%s" % (APP_NAME, __version__), bg=T.SURFACE,
-                 fg=T.TEXT, font=(UI, 11, "bold"), anchor="w").pack(anchor="w")
+                 fg=T.TEXT, font=(UI, T.LABEL, "bold"), anchor="w").pack(anchor="w")
         T.label(about.body, "MIT licensed \u00b7 screen only \u00b7 no game files modified",
-                size=8, fg=T.MUTED).pack(anchor="w", pady=(2, 0))
+                T.SMALL, fg=T.MUTED).pack(anchor="w", pady=(2, 0))
         self.about_note = T.label(
             about.body,
             "Automating Brawl Stars breaks Supercell's terms and can get the "
             "account banned. Use an account you can lose.",
-            size=7, fg=T.DIM, wraplength=400)
+            T.EYEBROW, fg=T.DIM, wraplength=400)
         self.about_note.pack(anchor="w", pady=(6, 0))
         # Wrapped to the panel body, not to the label: the label's own width
         # is its text's width, so it would only ever narrow and never expand
@@ -1245,7 +1245,7 @@ class SettingsPage(tk.Frame):
         about.body.bind("<Configure>", lambda e: self._wrap_about(e))
 
         T.Button(about.body, "GitHub", app.open_repo, variant="quiet", width=84,
-                 height=28, font_size=8, icon_name="code",
+                 height=28, font_size=T.SMALL, icon_name="code",
                  bg=T.SURFACE).pack(anchor="w", pady=(8, 0))
 
         for panel in (session, playstyle, shortcuts, engine, data, about):
@@ -1340,7 +1340,7 @@ class SettingsPage(tk.Frame):
             T.Button(self.lang_row, code.upper(),
                      lambda c=code: self.app.set_language(c),
                      variant="primary" if code == saved else "quiet",
-                     width=44, height=26, font_size=7, bg=T.BG).pack(
+                     width=44, height=26, font_size=T.EYEBROW, bg=T.BG).pack(
                 side="left", padx=(0, 5))
         self.lang_note.configure(
             text="%s  \u00b7  %s" % (LANGUAGES[saved],
@@ -1351,7 +1351,7 @@ class SettingsPage(tk.Frame):
 
     @staticmethod
     def _title(parent, text):
-        T.label(parent, text, size=7, weight="bold", fg=T.DIM).pack(anchor="w",
+        T.label(parent, text, T.EYEBROW, weight="bold", fg=T.DIM).pack(anchor="w",
                                                                     pady=(0, 4))
 
     def on_show(self):
