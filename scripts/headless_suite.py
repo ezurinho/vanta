@@ -1,9 +1,9 @@
 """The headless gate: every test except the two that build a Tk window.
 
-The CI workflow runs this instead of `discover`: `test_ui_app` and
+The CI workflow also runs the full `discover`: `test_ui_app` and
 `test_persistence_ui` need a mapped window, and their layout checks at
-1120x700 are still red, so the workflow reports them in a separate,
-non-blocking step. The rule lives here, once, where a test can read it
+1120x700 are green, so the whole suite blocks like this slice. The rule
+lives here, once, where a test can read it
 (`tests/test_headless_suite.py`): a gate that silently listed nothing would
 exit 5, and a gate that listed the window modules would run them.
 """
