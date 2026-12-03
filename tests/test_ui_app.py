@@ -2498,6 +2498,19 @@ class ScaledLayoutTest(unittest.TestCase):
                 panel.winfo_height(), panel.winfo_reqheight(),
                 "a kept panel is cut by the column")
 
+    def test_a_long_duration_stays_whole_at_150_percent(self):
+        app = self._window(1120, 700, 1.667)
+        app.learning.enabled = True
+        for _ in range(20):
+            app.learning.record("bounty", "bull", 0, 60.0, 300, 0)
+        page = app.pages["profile"]
+        app.show_page("profile")
+        app.update()
+        app.update()
+        value = page.cards["time"].value
+        self.assertLessEqual(value.winfo_reqwidth(), value.winfo_width() + 2,
+                             "the duration is cut: %r" % value.cget("text"))
+
     def test_the_settings_copy_fits_its_column_at_the_minimum(self):
         app = self._window(1120, 700, 1.333)
         page = app.pages["settings"]
