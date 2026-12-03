@@ -71,7 +71,7 @@ def lit_edge_points(w: float, radius: float, inset: float = LIGHT_INSET,
     r = float(radius)
     x0, x1 = r, w - r
     steps = steps or glow_steps(x1 - x0)
-    corner = lit_corner_points(0.5, 0.5, r, inset)
+    corner = lit_corner_points(0.0, 0.0, r, inset)
     spans = [(x0 + (x1 - x0) * i / steps,
               x0 + (x1 - x0) * (i + 1) / steps + 0.6) for i in range(steps)]
     return corner, spans

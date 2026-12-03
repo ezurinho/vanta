@@ -1652,9 +1652,9 @@ class PanelLookTest(unittest.TestCase):
             button = theme.Button(root, "Go", height=height, bg=theme.BG)
             shape = button.find_all()[0]
             coords = button.coords(shape)
-            self.assertAlmostEqual(coords[0], 0.5 + radius, places=1,
+            self.assertAlmostEqual(coords[0], radius, places=1,
                                    msg="the drawn corner ignores the height")
-            self.assertAlmostEqual(coords[1], 0.5, places=1)
+            self.assertAlmostEqual(coords[1], 0, places=1)
 
     def test_an_icon_stroke_scales_with_its_size(self):
         root = tk.Tk()
@@ -1678,6 +1678,28 @@ class PanelLookTest(unittest.TestCase):
         item = theme.rounded(canvas, 0, 0, 100, 60, 12)
         self.assertIn(canvas.itemcget(item, "smooth").lower(), ("", "0", "false"),
                       msg="a smooth polygon would spline the arc away")
+
+    def test_the_card_is_drawn_in_its_own_box(self):
+        panel = self._panel()
+        canvas = panel._canvas
+        coords = canvas.coords(canvas.find_withtag("shape")[0])
+        w, h = panel._size
+        self.assertEqual(min(coords[0::2]), 0, "the card starts a row in")
+        self.assertEqual(max(coords[0::2]), w - 1, "the card ends a column in")
+        self.assertEqual(min(coords[1::2]), 0)
+        self.assertEqual(max(coords[1::2]), h - 1)
+
+    def test_a_button_is_drawn_in_its_own_box(self):
+        root = tk.Tk()
+        root.withdraw()
+        self.addCleanup(root.destroy)
+        button = theme.Button(root, "Go")
+        coords = button.coords(button.find_all()[0])
+        self.assertEqual(min(coords[0::2]), 0, "the button starts a row in")
+        self.assertEqual(max(coords[0::2]), button.w - 1,
+                         "the button ends a column in")
+        self.assertEqual(min(coords[1::2]), 0)
+        self.assertEqual(max(coords[1::2]), button.h - 1)
 
     def test_the_light_reaches_the_cards_corner(self):
         panel = self._panel()

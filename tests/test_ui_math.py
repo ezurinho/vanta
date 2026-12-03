@@ -90,20 +90,20 @@ class CrispTest(unittest.TestCase):
         self.assertEqual(stroke_for(48), 3)
 
     def test_a_lit_corner_walks_the_corners_own_arc(self):
-        points = lit_corner_points(0.5, 0.5, 14, 1.0)
+        points = lit_corner_points(0, 0, 14, 1.0)
         xs, ys = points[0::2], points[1::2]
         self.assertEqual(len(points), 14)        # six segments, seven points
         for x, y in zip(xs, ys, strict=True):
-            self.assertAlmostEqual(math.hypot(x - 14.5, y - 14.5), 13.0)
-        self.assertAlmostEqual(xs[0], 1.5)       # the left end, one in
-        self.assertAlmostEqual(ys[0], 14.5)
-        self.assertAlmostEqual(xs[-1], 14.5)     # the top end, one in
-        self.assertAlmostEqual(ys[-1], 1.5)
+            self.assertAlmostEqual(math.hypot(x - 14, y - 14), 13.0)
+        self.assertAlmostEqual(xs[0], 1.0)       # the left end, one in
+        self.assertAlmostEqual(ys[0], 14.0)
+        self.assertAlmostEqual(xs[-1], 14.0)     # the top end, one in
+        self.assertAlmostEqual(ys[-1], 1.0)
 
     def test_the_light_clears_the_border_it_runs_over(self):
         corner, spans = T.lit_edge_points(464, 14)
         for x, y in zip(corner[0::2], corner[1::2], strict=True):
-            self.assertAlmostEqual(math.hypot(x - 14.5, y - 14.5), 12.0)
+            self.assertAlmostEqual(math.hypot(x - 14, y - 14), 12.0)
         self.assertAlmostEqual(spans[0][0], 14.0)          # the tangent point
         self.assertAlmostEqual(spans[-1][1], 464 - 14 + 0.6)
 

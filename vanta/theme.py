@@ -587,7 +587,7 @@ class Panel(tk.Frame):
                 elevation_points(w, h, self.radius), fill=drop,
                 outline="", tags="shadow")
             self._canvas.tag_lower(shadow)
-        self._shape = rounded(self._canvas, 0.5, 0.5, max(2, w - 1), max(2, h - 1),
+        self._shape = rounded(self._canvas, 0, 0, max(2, w - 1), max(2, h - 1),
                               self.radius, fill=self.fill,
                               outline=self.border or "", tags="shape")
         # A catch of light that fades from the copper edge into the border:
@@ -599,7 +599,7 @@ class Panel(tk.Frame):
             # it, and its base fades out too, so it ends as the border.
             corner, spans = lit_edge_points(w, self.radius)
             steps = len(spans)
-            row = 0.5 + LIGHT_INSET
+            row = LIGHT_INSET
             self._canvas.create_line(
                 *corner, fill=lit_mix(self.border, TEXT, ACCENT, 0.0),
                 tags="shape")
@@ -673,7 +673,7 @@ class Button(tk.Canvas):
         outline = fill if self.variant in ("primary", "quiet") else LINE
         if not self._enabled:
             outline = LINE_SOFT
-        rounded(self, 0.5, 0.5, self.w - 0.5, self.h - 0.5, self._radius,
+        rounded(self, 0, 0, self.w - 1, self.h - 1, self._radius,
                 fill=fill, outline=outline)
         # A lit edge, not a second border: the top of the fill catches the
         # light and its foot falls into the card. Drawn on the straight spans
@@ -690,12 +690,11 @@ class Button(tk.Canvas):
             # The lit edge wraps its corner too: begun at the tangent
             # point, the corner's radius stayed dark.
             self.create_line(
-                *lit_corner_points(0.5, 0.5, self._radius, edge), fill=lit)
-            self.create_line(0.5 + self._radius, 0.5 + edge,
-                             self.w - 0.5 - self._radius, 0.5 + edge,
-                             fill=lit)
-            self.create_line(0.5 + self._radius, self.h - 0.5 - edge,
-                             self.w - 0.5 - self._radius, self.h - 0.5 - edge,
+                *lit_corner_points(0, 0, self._radius, edge), fill=lit)
+            self.create_line(self._radius, edge, self.w - 1 - self._radius,
+                             edge, fill=lit)
+            self.create_line(self._radius, self.h - 1 - edge,
+                             self.w - 1 - self._radius, self.h - 1 - edge,
                              fill=foot)
         weight = "bold" if self.variant == "primary" else "normal"
         if self.icon_name:
@@ -1282,7 +1281,7 @@ class Radar(tk.Canvas):
         if self.state.get("objective"):
             x, y = place(self.state["objective"])
             self.create_polygon(x, y - 6, x + 6, y, x, y + 6, x - 6, y,
-                                outline=ACCENT, fill=ACCENT_TINT, width=1.4)
+                                outline=ACCENT, fill=ACCENT_TINT, width=1)
             self.create_line(c, c, x, y, fill=mix(SURFACE, ACCENT, 0.35), dash=(2, 3))
 
         self.create_oval(c - 4.5, c - 4.5, c + 4.5, c + 4.5, fill=ACCENT,
