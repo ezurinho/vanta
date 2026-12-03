@@ -40,6 +40,13 @@ HOME_STAGE_W = 300
 
 
 
+HOME_STAGE_H = 158
+
+
+HOME_STAGE_TOP = 108
+
+
+
 HOME_GAP = 28
 
 
@@ -117,7 +124,7 @@ STALL_SECONDS = 15.0      # a frame gap this long is a stalled source, not slow 
 
 
 
-def fit(text: str, width: int, size: int = 9, weight: str = "normal") -> str:
+def fit(text: str, width: int, size: int = T.BODY, weight: str = "normal") -> str:
     """Shorten to fit a pixel width, with an ellipsis. Never splits a word badly."""
     text = str(text)
     if T.measure(text, size, weight) <= width:

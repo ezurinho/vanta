@@ -103,7 +103,7 @@ def font(size: int, weight: str = "normal", family: str = FONT):
     return _FONT_CACHE[key]
 
 
-def measure(text: str, size: int = 9, weight: str = "normal", family: str = FONT) -> int:
+def measure(text: str, size: int = BODY, weight: str = "normal", family: str = FONT) -> int:
     return font(size, weight, family).measure(text)
 
 

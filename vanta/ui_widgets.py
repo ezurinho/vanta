@@ -23,6 +23,8 @@ from .ui_tokens import (
     GUTTER_X,
     HALO_R,
     HOME_GAP,
+    HOME_STAGE_H,
+    HOME_STAGE_TOP,
     HOME_STAGE_W,
     MONO,
     NAV,
@@ -1734,26 +1736,26 @@ def wordmark_span(cx, widths, tracking):
     return cx - total / 2.0
 
 
-def wordmark_size(room, linespace, base=30):
-    """The point size whose line fits `room`, never above `base`.
+def wordmark_size(room, linespace, base=30, floor=6):
+    """The largest size at or below `base` whose line fits `room`.
 
-    The stage's height is fixed and the display scale is not: at 150% the
-    same 30 points set a line 72 px tall in a 48 px room, so the wordmark
-    shrinks to fit instead of losing its last line under the stage's edge.
+    A font rounds its ascent and descent, so the line does not shrink in
+    step with the points: `linespace` measures a size, and the fit is
+    checked at the size itself rather than estimated from the base.
     """
-    if linespace <= 0:
-        return base
-    return max(10, min(base, int(base * room / linespace)))
+    if room <= 0:
+        return floor
+    size = base
+    while size > floor and linespace(size) > room:
+        size -= 1
+    return size
 
 
 class HeroStage(tk.Canvas):
     """Animated mark and wordmark: the one piece of theatre in the app."""
 
-    HEIGHT = 158
-    WORD_TOP = 108
-
     def __init__(self, master, app):
-        super().__init__(master, width=HOME_STAGE_W, height=self.HEIGHT,
+        super().__init__(master, width=HOME_STAGE_W, height=HOME_STAGE_H,
                          bg=T.SURFACE, highlightthickness=0, bd=0)
         self.app = app
         self.phase = 0.0
@@ -1860,15 +1862,16 @@ class HeroStage(tk.Canvas):
         letters = "VANTA"
         # Display type is set with a hair of tracking, and it has to fit the
         # stage's room: both are settled before the letters are placed.
-        room = self.HEIGHT - self.WORD_TOP - 2
-        linespace = T.font(size, "bold").metrics("linespace") or 1
-        size = wordmark_size(room, linespace, size)
+        room = HOME_STAGE_H - HOME_STAGE_TOP - 2
+        size = wordmark_size(
+            room, lambda pt: T.font(pt, "bold").metrics("linespace") or 1,
+            size)
         widths = [T.measure(ch, size, "bold") for ch in letters]
         x = wordmark_span(cx, widths, tracking)
-        y = self.WORD_TOP
+        y = HOME_STAGE_TOP
         self._letters = []
         for ch, width in zip(letters, widths, strict=True):
-            self.create_text(x + 1, y + 2, text=ch, anchor="nw", fill="#05070A",
+            self.create_text(x + 1, y + 1, text=ch, anchor="nw", fill="#05070A",
                              font=(UI, size, "bold"))
             self._letters.append(self.create_text(
                 x, y, text=ch, anchor="nw", fill=T.TEXT,
