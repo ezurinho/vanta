@@ -1967,6 +1967,38 @@ class ScaledLayoutTest(unittest.TestCase):
         self.assertLess(page.edge_copy.winfo_y(), page.edge_rows[0].winfo_y(),
                         "the prose comes back above the numbers it explains")
 
+    def test_every_page_fits_the_minimum_window(self):
+        """Every page has to fit the 1120x700 minimum the app declares.
+
+        `App.minsize(1120, 700)` is a promise: a page that requests more
+        than the window gives it is clipped, and a clipped page is not a
+        page. The dashboard and the queue used to end 36 pixels below the
+        window at 100% (their rows asked for 256 px each) and the live
+        field was pinned at its request instead of growing into the row.
+        The pages fold their cards, so their request is what they need
+        once folded, and this pins that it never grows past the slot.
+        """
+        for width, height, scaling in ((1120, 700, 1.333),
+                                       (1120, 700, 1.667)):
+            app = self._window(width, height, scaling)
+            for name in ("home", "dashboard", "queue", "playstyles",
+                         "history", "brawlers", "profile", "settings",
+                         "logs"):
+                app.show_page(name)
+                app.update()
+                app.update()
+                page = app.pages[name]
+                bottom = max(child.winfo_y() + child.winfo_height()
+                             for child in page.winfo_children())
+                self.assertLessEqual(
+                    bottom, page.winfo_height(),
+                    "the %s page ends below the %dx%d window"
+                    % (name, width, height))
+                self.assertLessEqual(
+                    page.winfo_reqheight(), page.winfo_height() + 2,
+                    "the %s page asks for more than the %dx%d window has"
+                    % (name, width, height))
+
     def test_the_settings_copy_fits_its_column_at_the_minimum(self):
         app = self._window(1120, 700, 1.333)
         page = app.pages["settings"]

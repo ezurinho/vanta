@@ -177,7 +177,7 @@ class Pitch(tk.Canvas):
         s = cls.arena_scale(width, height)
         return FIELD_W * s, FIELD_H * s
 
-    def __init__(self, master, width=520, height=300):
+    def __init__(self, master, width=420, height=160):
         super().__init__(master, width=width, height=height, bg=T.SURFACE,
                          highlightthickness=0, bd=0)
         self.w, self.h = width, height
@@ -1242,7 +1242,9 @@ class QueueCard(T.Panel):
 
 
 class ModeRow(tk.Canvas):
-    H = 52
+    # Ten rows and their gaps have to fit the 1120x700 minimum under the
+    # header, and 48 px still holds the name, the map and the win line.
+    H = 48
 
     def __init__(self, master, app):
         super().__init__(master, bg=T.BG, height=self.H, highlightthickness=0,

@@ -271,12 +271,18 @@ class DashboardPage(tk.Frame):
         pad = GUTTER
         gx = GUTTER_X
         self.grid_rowconfigure(0, minsize=0)
-        self.grid_rowconfigure(1, minsize=256, weight=1)
+        # The floors are the smallest row each card can fold down to; the
+        # weights then hand every extra pixel to the field, so the dashboard
+        # fits 1120x700 at 100% and at 150% and grows the arena above it.
+        self.grid_rowconfigure(1, minsize=224, weight=1)
         self.grid_rowconfigure(2, minsize=76)
         # The field is the centrepiece: it gets the lion's share of any extra
         # height, so the arena grows when the window does instead of standing
         # still while the cards above and beside it stretch.
-        self.grid_rowconfigure(3, weight=4, minsize=256)
+        # The field gets the extra height (weight 4), but its floor is what
+        # the 1120x700 minimum can give it: the four rows have to fit one
+        # screen, and the field never asks for more than its share.
+        self.grid_rowconfigure(3, weight=4, minsize=84)
 
         self.session = SessionCard(self, app)
         self.header = PageHeader(
@@ -352,7 +358,7 @@ class QueuePage(tk.Frame):
         for index, mode in enumerate(items):
             row = ModeRow(grid, app)
             row.grid(row=index % 10, column=index // 10, sticky="nsew",
-                     padx=(0, 8) if index // 10 == 0 else (8, 0), pady=3)
+                     padx=(0, 8) if index // 10 == 0 else (8, 0), pady=2)
             row.set_mode(mode, mode.id == app.mode_id)
             self.rows.append(row)
 

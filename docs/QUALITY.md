@@ -7,7 +7,7 @@ VANTA 0.3.1, on this Windows machine.
 ## The number
 
 **8.6 / 10 overall.** The structure is the useful part: code structure **8.0**,
-testing **9.5** (all 686 tests pass, the 111 Tk layout checks included),
+testing **9.5** (all 687 tests pass, the 112 Tk layout checks included),
 UX **9.6**, docs **9.4**, CI **9.3** (the whole suite is the gate),
 startup **9.5**,
 openness/privacy **10**, live perception **4.5**. The live route is the low
@@ -19,18 +19,19 @@ measurements; the score itself is a judgment built on them.
 
 ## What was measured
 
-- 686 tests in about 140 s, all green: 575 headless in about 19 s, and 111
+- 687 tests in about 155 s, all green: 575 headless in about 19 s, and 112
   Tk-window checks that build real windows and lay them out at 1120x700
   (Profile, Settings, Dashboard and QueueCard). A short page now drops its
   prose, its meters and its panels in a named order with a measured margin
-  instead of clipping them (3 Dec 2026).
+  instead of clipping them, and every one of the nine pages fits the
+  1120x700 minimum at 100% and at 150% (3 Dec 2026).
 - 83% line coverage of about 10,770 statements; ruff clean; the coverage floor
   in CI is 80%.
 - Startup: `python -m vanta --selftest` 164 ms; a cold UI import measured
   about 200 ms and the Tk app builds in about 151 ms once the module is
   loaded; numpy and Pillow are not on the UI import path.
 - CI: Windows + Python 3.12, lint, the headless suite (575, the fast gate)
-  and the whole 686-test suite (blocking) with the coverage floor.
+  and the whole 687-test suite (blocking) with the coverage floor.
 - Persistence: a failed settings or learning write now returns False, records
   the error and shows it on Settings instead of disappearing.
 
@@ -50,7 +51,8 @@ measurements; the score itself is a judgment built on them.
 | `App` claims the default Tk root and drops the theme fonts built for another one | A host that creates a root first (the tests, the selftest, an embedder) no longer makes Tk substitute the default face: the window keeps its typeface and its size ladder |
 | The Settings page fits 1120x700 (right-column pads and gaps trimmed); the Situation radar is 64 px | The About panel leaves the column before its button is cut, and the copy still wraps and fits at the minimum |
 | The Session mode line, the Situation meters/footer and the Queue note decide from their real, font-scaled heights with a named margin | At 150 % a card keeps the reading a player acts on (Health) and drops the note, not a half-cut strip; the Queue trades its last modes for a whole note |
-| CI runs the whole 686-test suite as the gate; the headless slice stays the fast one | The workflow blocks on every check now, and the ratchet for the old layout reds is gone because there are none |
+| The dashboard's rows and the queue's rows now fit the app's own minimum: `Pitch` requests 420x160 and grows into its row, the dashboard's floors are 224 + 84, the queue's rows are 48 px under the header | Every page, the dashboard and the queue included, now requests at most its 1120x700 slot at 100% and 150%; `test_every_page_fits_the_minimum_window` pins it |
+| CI runs the whole 687-test suite as the gate; the headless slice stays the fast one | The workflow blocks on every check now, and the ratchet for the old layout reds is gone because there are none |
 | `scripts/headless_suite.py` names the headless slice and `tests/test_headless_suite.py` pins it | The fast gate cannot silently list nothing or run a window module |
 
 ## The comparison
@@ -58,7 +60,7 @@ measurements; the score itself is a judgment built on them.
 | | VANTA 0.3.1 | PylaAI | VvokAI |
 |---|---|---|---|
 | Licence | MIT | CC BY-NC 4.0 public; v0.9+ closed paid | no public product |
-| Tests / CI | 686 tests, all green (575 headless + 111 Tk-window checks), 83%, ruff, coverage gate | no public suite; docs thin | n/a |
+| Tests / CI | 687 tests, all green (575 headless + 112 Tk-window checks), 83%, ruff, coverage gate | no public suite; docs thin | n/a |
 | Automation | sandbox; live = health bars only, shadow/arm gate, **no armed run** | full auto-play, four models, lobby/queue/result | local copy with six models (`docs/FORKS.md`) |
 | UX | Tk, 9 pages, command palette, ES/EN/PT, focus rings | Flask dashboard | local panel |
 | Price | free / local | free v0.8; paid one-off roughly 3–50€ | n/a |
@@ -84,7 +86,7 @@ that copy's URL or build.
 
 ## Verdict
 
-VANTA is the better **engineering** product: MIT, 686 tests, 83% coverage, a
+VANTA is the better **engineering** product: MIT, 687 tests, 83% coverage, a
 real CI gate, docs, no account, no telemetry, local-first, and a UI a person can
 use. PylaAI is the more complete **live farmer** (models, lobby, queue) but has
 no public test suite, thin docs, closed paid builds, and self-published numbers
