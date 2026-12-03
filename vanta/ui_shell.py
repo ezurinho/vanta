@@ -166,11 +166,19 @@ class CommandPalette(tk.Frame):
     """A real Ctrl+K: every page, the session, and every mode by name."""
 
     def __init__(self, app):
+        # Over the page, not over the rail: the sheet centres on the
+        # content it covers, and the rail stays as the way out.
+        host = app.content
         # Square on purpose: Tk cannot make a widget's corners transparent,
         # and a rounded sheet left dark notches over the Home backdrop.
-        super().__init__(app, bg=T.SURFACE, highlightthickness=1,
+        super().__init__(host, bg=T.SURFACE, highlightthickness=1,
                          highlightbackground=T.EDGE)
         self.app = app
+        # Tk cannot dim a widget, so the page goes behind an opaque
+        # scrim instead of staying lit under the sheet; a click on it
+        # closes the palette like a tap on the page behind a modal.
+        self.scrim = tk.Frame(host, bg=T.mix(T.STAGE, "#000000", 0.55))
+        self.scrim.bind("<Button-1>", lambda e: self._escape())
         self.commands = []
         self.matches = []
         self.selected = 0
@@ -280,13 +288,16 @@ class CommandPalette(tk.Frame):
         self._query = None
         self.selected = 0          # the first row, not last time's row
         self._refresh()
-        self.place(relx=0.5, rely=0.12, anchor="n", width=560, height=410)
+        self.scrim.place(x=0, y=0, relwidth=1, relheight=1)
+        self.scrim.lift()
+        self.place(relx=0.5, rely=0.10, anchor="n", width=560, height=410)
         self.lift()
         self.entry.focus_set()
         self.app.palette_open = True
 
     def close(self):
         self.place_forget()
+        self.scrim.place_forget()
         self.app.palette_open = False
         self.app.focus_set()
 

@@ -177,7 +177,14 @@ class App(tk.Tk):
             # update_idletasks, which would map a visible window for a moment.
             self.withdraw()
         self.title(banner())
-        self.geometry("1320x860")
+        # The type scales with the display's DPI, so the window has to as
+        # well: at 96 dpi this is the 1320x860 it always was, and on a 150%
+        # laptop it opens at 1980x1290 (capped to the screen) instead of at
+        # two thirds of the size the layout is drawn for.
+        scale = self.winfo_fpixels("1i") / 96.0
+        width = min(round(1320 * scale), self.winfo_screenwidth() - 80)
+        height = min(round(860 * scale), self.winfo_screenheight() - 120)
+        self.geometry("%dx%d" % (width, height))
         self.minsize(1120, 700)
         self.configure(bg=T.BG)
         dark_title_bar(self)

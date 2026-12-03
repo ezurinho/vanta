@@ -1365,6 +1365,33 @@ class ShellTest(unittest.TestCase):
         finally:
             app.destroy()
 
+    def test_the_palette_dims_the_page_behind_it(self):
+        """The page goes dark, the content keeps its size, the rail stays."""
+        app = ui.App("bounty", persist=False, hidden=True, language="en")
+        try:
+            app.overrideredirect(True)
+            app.attributes("-alpha", 0.0)
+            app.geometry("1120x700+-16000+-16000")
+            app.deiconify()
+            app.update()
+            palette = app.palette
+            self.assertFalse(palette.scrim.winfo_ismapped())
+            palette.open()
+            app.update()
+            self.assertTrue(palette.scrim.winfo_ismapped(),
+                            "the page stays lit under the sheet")
+            self.assertEqual(palette.scrim.winfo_width(),
+                             app.content.winfo_width(),
+                             "the scrim misses part of the page")
+            self.assertEqual(palette.scrim.master, app.content,
+                             "the scrim would dim the rail too")
+            self.assertEqual(palette._escape(), "break")
+            app.update()
+            self.assertFalse(palette.scrim.winfo_ismapped(),
+                             "the scrim stayed over the page")
+        finally:
+            app.destroy()
+
 
 class FormatTest(unittest.TestCase):
     """The words every page prints: one duration, one count, one spelling."""
@@ -2146,6 +2173,34 @@ class DpiOrderTest(unittest.TestCase):
     exists has already read 96 dpi, so Windows stretches the whole window on
     a scaled display and every edge and letter comes out soft.
     """
+
+    def test_the_window_follows_the_display_dpi(self):
+        # 1320x860 is the size at 96 dpi; at 200% it has to be twice as
+        # big, or a high-DPI laptop opens the app at half the size its
+        # type is drawn for.
+        with mock.patch.object(tk.Tk, "winfo_fpixels", return_value=192.0), \
+                mock.patch.object(tk.Tk, "winfo_screenwidth", return_value=3840), \
+                mock.patch.object(tk.Tk, "winfo_screenheight", return_value=2160):
+            app = ui.App(hidden=True, persist=False)
+            try:
+                self.assertTrue(app.geometry().startswith("2640x1720"),
+                                "the window kept its 96 dpi size at 200%")
+                self.assertEqual(app.minsize(), (1120, 700))
+            finally:
+                app.destroy()
+
+    def test_the_window_never_opens_bigger_than_the_screen(self):
+        # At 200% on a 1080p screen, twice 1320x860 would not fit; the
+        # window takes the room the screen has, not the room it wants.
+        with mock.patch.object(tk.Tk, "winfo_fpixels", return_value=192.0), \
+                mock.patch.object(tk.Tk, "winfo_screenwidth", return_value=1920), \
+                mock.patch.object(tk.Tk, "winfo_screenheight", return_value=1080):
+            app = ui.App(hidden=True, persist=False)
+            try:
+                self.assertTrue(app.geometry().startswith("1840x960"),
+                                "the window is bigger than the screen")
+            finally:
+                app.destroy()
 
     def test_the_app_sets_dpi_awareness_before_it_makes_the_root(self):
         events = []
