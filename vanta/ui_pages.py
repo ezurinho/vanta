@@ -875,8 +875,11 @@ class ProfilePage(tk.Frame):
                 stats.grid_columnconfigure(index * 2 - 1, minsize=T.GAP_CARD)
         self.cards = {}
         for index, (key, label_text) in enumerate((
-                ("sessions", "Sessions"), ("won", "Won"), ("goals", "Goals"),
-                ("win", "Win rate"), ("time", "Time played"))):
+                ("sessions", app.t("profile.sessions")),
+                ("won", app.t("profile.won")),
+                ("goals", app.t("profile.goals")),
+                ("win", app.t("profile.win")),
+                ("time", app.t("profile.time")))):
             card = T.StatCard(stats, label_text, "0")
             card.grid(row=0, column=index * 2, sticky="nsew")
             self.cards[key] = card
@@ -884,7 +887,7 @@ class ProfilePage(tk.Frame):
         stats.grid_rowconfigure(0, minsize=78, weight=0)
 
         self.record_note = tk.Label(
-            self, text="No finished matches yet \u00b7 early stops are open, not losses",
+            self, text=app.t("profile.no_matches"),
             bg=T.BG, fg=T.DIM, font=T.font(T.EYEBROW), anchor="w")
         self.record_note.grid(row=2, column=0, sticky="ew", padx=gx, pady=(6, 0))
 
@@ -899,7 +902,7 @@ class ProfilePage(tk.Frame):
         left_col.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
         form = T.Panel(left_col, pad=T.PAD_TIGHT)
         form.pack(fill="x")
-        self._title(form.body, "RECENT FORM")
+        self._title(form.body, app.t("profile.form"))
         self.form_note = tk.Label(form.body, text="", bg=T.SURFACE, fg=T.DIM,
                                   font=T.font(T.EYEBROW), anchor="w")
         self.form_note.pack(fill="x", pady=(0, 5))
@@ -907,20 +910,21 @@ class ProfilePage(tk.Frame):
         self.form.pack(fill="x")
         legend = tk.Frame(form.body, bg=T.SURFACE)
         legend.pack(fill="x", pady=(7, 0))
-        for text, color in (("win", T.OK), ("loss", T.BAD),
-                            ("open", T.SURFACE3)):
+        for text, color in ((app.t("profile.win_legend"), T.OK),
+                            (app.t("profile.loss_legend"), T.BAD),
+                            (app.t("profile.open_legend"), T.SURFACE3)):
             dot = tk.Canvas(legend, width=8, height=8, bg=T.SURFACE,
                             highlightthickness=0)
             dot.pack(side="left")
             T.rounded(dot, 1, 1, 7, 7, 2, fill=color, outline="")
             tk.Label(legend, text=text, bg=T.SURFACE, fg=T.DIM,
                      font=T.font(T.EYEBROW)).pack(side="left", padx=(4, 10))
-        tk.Label(legend, text="last 25", bg=T.SURFACE, fg=T.DIM,
-                 font=T.font(T.EYEBROW)).pack(side="right")
+        tk.Label(legend, text=app.t("profile.last") % 25, bg=T.SURFACE,
+                 fg=T.DIM, font=T.font(T.EYEBROW)).pack(side="right")
 
         best = T.Panel(left_col, pad=T.PAD_TIGHT)
         best.pack(fill="x", pady=(8, 0))
-        self._title(best.body, "BEST BRAWLER")
+        self._title(best.body, app.t("profile.best"))
         row = tk.Frame(best.body, bg=T.SURFACE)
         row.pack(fill="x", pady=(3, 0))
         self.best_tile = tk.Canvas(row, width=46, height=46, bg=T.SURFACE,
@@ -931,8 +935,9 @@ class ProfilePage(tk.Frame):
         self.best_name = tk.Label(names, text="\u2014", bg=T.SURFACE, fg=T.TEXT,
                                   font=T.font(T.TITLE, "bold"), anchor="w")
         self.best_name.pack(anchor="w")
-        self.best_role = tk.Label(names, text="waiting for two sessions",
-                                  bg=T.SURFACE, fg=T.DIM, font=T.font(T.EYEBROW), anchor="w")
+        self.best_role = tk.Label(names, text=app.t("profile.waiting"),
+                                  bg=T.SURFACE, fg=T.DIM,
+                                  font=T.font(T.EYEBROW), anchor="w")
         self.best_role.pack(anchor="w")
         self.best_rate = tk.Label(row, text="\u2014", bg=T.SURFACE, fg=T.ACCENT,
                                   font=T.font(T.METRIC, "bold", face=T.MONO), anchor="e")
@@ -940,22 +945,21 @@ class ProfilePage(tk.Frame):
 
         edge = self.edge_panel = T.Panel(left_col, pad=T.PAD_TIGHT)
         edge.pack(fill="both", expand=True, pady=(8, 0))
-        self._title(edge.body, "THE EDGE")
+        self._title(edge.body, app.t("profile.edge"))
         self.form_panel = form
         self.best_panel = best
         self._edge_state = "full"
         self._edge_copy_shown = True
         self.edge_copy = T.label(
-            edge.body,
-            "A brawler above its mode's win rate breaks close auto-pick calls "
-            "and tunes risk. Open sessions use goals instead.",
+            edge.body, app.t("profile.edge_copy"),
             T.SMALL, fg=T.MUTED, wraplength=280)
         self.edge_copy.pack(anchor="w", pady=(1, 6))
         self.edge_rows = []
-        for label_text, value_text in (("Sample", "2 sessions"),
-                                       ("Ranking", "+6% cap"),
-                                       ("Risk", "\u00b18%"),
-                                       ("Pinned", "always wins")):
+        for label_text, value_text in (
+                (app.t("profile.sample"), app.t("profile.sample_value")),
+                (app.t("profile.ranking"), app.t("profile.ranking_value")),
+                (app.t("profile.risk"), app.t("profile.risk_value")),
+                (app.t("profile.pinned"), app.t("profile.pinned_value"))):
             line = tk.Frame(edge.body, bg=T.SURFACE)
             line.pack(fill="x", pady=2)
             self.edge_rows.append(line)
@@ -964,11 +968,9 @@ class ProfilePage(tk.Frame):
 
         coach = T.Panel(body, pad=T.PAD_TIGHT)
         coach.grid(row=0, column=1, sticky="nsew", padx=(6, 0))
-        self._title(coach.body, "WHAT EACH BRAWLER HAS LEARNED")
+        self._title(coach.body, app.t("profile.learned"))
         self.coach_note = tk.Label(
-            coach.body,
-            text="Win rate once a match finishes; goals until then. The edge "
-                 "breaks close calls and nudges risk.",
+            coach.body, text=app.t("profile.coach_note"),
             bg=T.SURFACE, fg=T.DIM, font=T.font(T.EYEBROW), anchor="w")
         self.coach_note.pack(fill="x", pady=(0, 6))
         # Wrapped to the panel: at 150% the sentence was 13 px too wide for
@@ -996,8 +998,7 @@ class ProfilePage(tk.Frame):
         for panel in (form, best, coach):
             panel.fit()
 
-        note = tk.Label(self, text="Sandbox only \u00b7 W/L from simulated matches \u00b7 "
-                                    "the coach never touches the game lobby",
+        note = tk.Label(self, text=self.app.t("profile.sandbox_note"),
                         bg=T.BG, fg=T.DIM, font=T.font(T.EYEBROW), anchor="w")
         note.grid(row=4, column=0, sticky="ew", padx=gx, pady=(6, pad))
 
@@ -1078,8 +1079,8 @@ class ProfilePage(tk.Frame):
         else:
             self.record_note.configure(text=self.app.t("profile.open"))
         self.form_note.configure(
-            text="No sessions yet" if not sessions
-            else "%d session%s%s \u00b7 newest first" % (
+            text=self.app.t("profile.no_sessions") if not sessions
+            else self.app.t("profile.form_note") % (
                 sessions, "" if sessions == 1 else "s",
                 " \u00b7 %d-%d" % (wins, losses) if finished else ""))
         self.form.set_items(summary["recent"])
@@ -1088,7 +1089,7 @@ class ProfilePage(tk.Frame):
         brawler = BY_ID.get(best["id"]) if best else None
         if best is None or brawler is None:
             self.best_name.configure(text="\u2014")
-            self.best_role.configure(text="waiting for two sessions")
+            self.best_role.configure(text=self.app.t("profile.waiting"))
             self.best_rate.configure(text="\u2014", fg=T.MUTED)
             self._draw_best_tile(None)
         else:
@@ -1138,10 +1139,11 @@ class ProfilePage(tk.Frame):
             self.empty.pack_forget()
             self._show_rows(True)
             self.coach_foot.configure(
-                text="%d brawler%s with data \u00b7 top 6 by %s"
+                text=self.app.t("profile.foot")
                      % (len(summary["brawlers"]),
                         "" if len(summary["brawlers"]) == 1 else "s",
-                        "win rate" if use_wins else "goals per session"))
+                        self.app.t("profile.win_label") if use_wins
+                        else self.app.t("profile.goals_label")))
         else:
             self._show_rows(False)
             self.empty.pack(fill="x", pady=(6, 0))
@@ -1198,32 +1200,35 @@ class SettingsPage(tk.Frame):
 
         session = T.Panel(left, pad=12)
         session.pack(fill="x")
-        self._title(session.body, "SESSION")
-        self.record = SettingRow(session.body, "Record every session",
-                                 "JSONL in the data folder")
+        self._title(session.body, app.t("settings.session"))
+        self.record = SettingRow(session.body, app.t("settings.record"),
+                                 app.t("settings.record_hint"))
         self.record.attach(T.Toggle(self.record, app.recording, app.set_recording))
-        self.next_row = SettingRow(session.body, "Auto next match",
-                                   "A new sandbox match starts after a result")
+        self.next_row = SettingRow(session.body, app.t("settings.auto_next"),
+                                   app.t("settings.auto_next_hint"))
         self.next_row.attach(T.Toggle(self.next_row, app.auto_next, app.set_auto_next))
-        self.brawler_row = SettingRow(session.body, "Brawler", "Auto pick")
-        self.brawler_row.attach(T.Button(self.brawler_row, "Change",
+        self.brawler_row = SettingRow(session.body, app.t("settings.brawler"),
+                                       app.t("settings.auto_pick"))
+        self.brawler_row.attach(T.Button(self.brawler_row, app.t("settings.change"),
                                          lambda: app.show_page("brawlers"),
                                          variant="ghost", width=78, height=28,
                                          font_size=T.SMALL, bg=T.SURFACE))
-        self.mode_row = SettingRow(session.body, "Default mode", "")
-        self.mode_row.attach(T.Button(self.mode_row, "Change",
+        self.mode_row = SettingRow(session.body, app.t("settings.mode"), "")
+        self.mode_row.attach(T.Button(self.mode_row, app.t("settings.change"),
                                       lambda: app.show_page("queue"),
                                       variant="ghost", width=78, height=28,
                                       font_size=T.SMALL, bg=T.SURFACE))
-        self.playstyle_row = SettingRow(session.body, "Active playstyle", "")
-        self.playstyle_row.attach(T.Button(self.playstyle_row, "Change",
+        self.playstyle_row = SettingRow(session.body, app.t("settings.playstyle"),
+                                         "")
+        self.playstyle_row.attach(T.Button(self.playstyle_row,
+                                           app.t("settings.change"),
                                            lambda: app.show_page("playstyles"),
                                            variant="ghost", width=78, height=28,
                                            font_size=T.SMALL, bg=T.SURFACE))
 
         playstyle = T.Panel(left, pad=12)
         playstyle.pack(fill="x", pady=(8, 0))
-        self._title(playstyle.body, "PLAY FILE")
+        self._title(playstyle.body, app.t("settings.play_file"))
         self.play_name = tk.Label(playstyle.body, text="", bg=T.SURFACE, fg=T.TEXT,
                                   font=T.font(T.LABEL, "bold"), anchor="w")
         self.play_name.pack(anchor="w")
@@ -1235,26 +1240,31 @@ class SettingsPage(tk.Frame):
         # A sentence, not a path: it wraps to the panel instead of running
         # past its edge, and the wrap follows the same width as the name.
         self.play_sandbox = T.label(
-            playstyle.body,
-            "Sandboxed: no imports, no files, no network. Loaded once at "
-            "session start.", T.EYEBROW, fg=T.DIM, wraplength=410,
+            playstyle.body, app.t("settings.sandbox"), T.EYEBROW, fg=T.DIM,
+            wraplength=410,
             justify="left")
         self.play_sandbox.pack(anchor="w", pady=(6, 0))
         play_row = tk.Frame(playstyle.body, bg=T.SURFACE)
         play_row.pack(fill="x", pady=(10, 0))
-        T.Button(play_row, "Open folder", app.open_playstyles, variant="ghost",
+        T.Button(play_row, app.t("settings.open_folder"), app.open_playstyles,
+                 variant="ghost",
                  width=106, height=28, font_size=T.SMALL, icon_name="folder",
                  bg=T.SURFACE).pack(side="left")
-        T.Button(play_row, "Change", lambda: app.show_page("playstyles"),
+        T.Button(play_row, app.t("settings.change"),
+                 lambda: app.show_page("playstyles"),
                  variant="quiet", width=80, height=28, font_size=T.SMALL,
                  bg=T.SURFACE).pack(side="left", padx=(6, 0))
 
         shortcuts = T.Panel(left, pad=12)
         shortcuts.pack(fill="x", pady=(8, 0))
-        self._title(shortcuts.body, "SHORTCUTS")
-        for keys, action in (("Space / P", "start-stop / pause-resume"),
-                             ("Ctrl K", "commands, pages and every mode"),
-                             ("Esc", "close the command palette")):
+        self._title(shortcuts.body, app.t("settings.shortcuts"))
+        for keys, action in (
+                (app.t("settings.shortcut_start"),
+                 app.t("settings.shortcut_start_action")),
+                (app.t("settings.shortcut_palette"),
+                 app.t("settings.shortcut_palette_action")),
+                (app.t("settings.shortcut_close"),
+                 app.t("settings.shortcut_close_action"))):
             row = tk.Frame(shortcuts.body, bg=T.SURFACE)
             row.pack(fill="x", pady=3)
             tk.Label(row, text=keys, bg=T.SURFACE2, fg=T.MUTED,
@@ -1281,12 +1291,12 @@ class SettingsPage(tk.Frame):
 
         engine = T.Panel(right, pad=14)
         engine.pack(fill="x", pady=(4, 0))
-        self._title(engine.body, "ENGINE")
+        self._title(engine.body, app.t("settings.engine"))
         self.engine_rows = {}
-        for key, label_text in (("simulator", "Simulator"),
-                                ("capture", "Screen capture"),
-                                ("detector", "Detector model"),
-                                ("device", "Device")):
+        for key, label_text in (("simulator", app.t("settings.simulator")),
+                                ("capture", app.t("settings.capture")),
+                                ("detector", app.t("settings.detector")),
+                                ("device", app.t("settings.device"))):
             row = tk.Frame(engine.body, bg=T.SURFACE)
             row.pack(fill="x", pady=3)
             self.engine_rows[key] = T.label(row, label_text, T.BODY, fg=T.MUTED)
@@ -1297,7 +1307,7 @@ class SettingsPage(tk.Frame):
 
         data = T.Panel(right, pad=14)
         data.pack(fill="x", pady=(8, 0))
-        self._title(data.body, "DATA")
+        self._title(data.body, app.t("settings.data"))
         # A path has no spaces: wrapping does nothing and its line sticks
         # out of the column, so the label is cut to the panel instead.
         self._logs_dir = logs_dir()
@@ -1311,24 +1321,26 @@ class SettingsPage(tk.Frame):
         # a pass that arrives before the panel's Configure still cuts the
         # line to the box instead of leaving it wider than the panel.
         self.logs_path.bind("<Configure>", lambda e: self._fit_logs(e.width))
-        self.persistence = T.label(data.body, "Settings and learning data saved",
+        self.persistence = T.label(data.body, app.t("settings.saved"),
                                    T.EYEBROW, fg=T.DIM, wraplength=380,
                                    justify="left")
         self.persistence.pack(anchor="w", pady=(4, 0))
         row = tk.Frame(data.body, bg=T.SURFACE)
         row.pack(fill="x", pady=(8, 0))
-        T.Button(row, "Open logs", app.open_logs, variant="ghost", width=96,
+        T.Button(row, app.t("settings.open_logs"), app.open_logs,
+                 variant="ghost", width=96,
                  height=28, font_size=T.SMALL, icon_name="folder",
                  bg=T.SURFACE).pack(side="left")
-        T.Button(row, "Open data", app.open_data, variant="quiet", width=92,
+        T.Button(row, app.t("settings.open_data"), app.open_data,
+                 variant="quiet", width=92,
                  height=28, font_size=T.SMALL, bg=T.SURFACE).pack(side="left", padx=(6, 0))
 
         about = T.Panel(right, pad=14)
         about.pack(fill="x", pady=(8, 0))
-        self._title(about.body, "ABOUT")
+        self._title(about.body, app.t("settings.about"))
         tk.Label(about.body, text="%s v%s" % (APP_NAME, __version__), bg=T.SURFACE,
                  fg=T.TEXT, font=T.font(T.LABEL, "bold"), anchor="w").pack(anchor="w")
-        T.label(about.body, "MIT licensed \u00b7 screen only \u00b7 no game files modified",
+        T.label(about.body, app.t("settings.about_note"),
                 T.SMALL, fg=T.MUTED).pack(anchor="w", pady=(2, 0))
         self.about_note = T.label(
             about.body,

@@ -181,6 +181,149 @@ STRINGS = {
     "logs.clear": {"es": "Limpiar", "en": "Clear", "pt": "Limpar"},
     "logs.open_folder": {"es": "Abrir carpeta", "en": "Open folder",
                           "pt": "Abrir pasta"},
+    # ---- the profile page
+    "profile.sessions": {"es": "Sesiones", "en": "Sessions", "pt": "Sess\u00f5es"},
+    "profile.won": {"es": "Ganadas", "en": "Won", "pt": "Vencidas"},
+    "profile.goals": {"es": "Goles", "en": "Goals", "pt": "Gols"},
+    "profile.win": {"es": "Win rate", "en": "Win rate", "pt": "Taxa de vit\u00f3rias"},
+    "profile.time": {"es": "Tiempo jugado", "en": "Time played",
+                       "pt": "Tempo jogado"},
+    "profile.no_matches": {
+        "es": "Todav\u00eda no hay partidas terminadas  \u00b7  los paros "
+              "tempranos est\u00e1n abiertos, no son derrotas",
+        "en": "No finished matches yet  \u00b7 early stops are open, not losses",
+        "pt": "Ainda n\u00e3o h\u00e1 partidas terminadas  \u00b7  as paradas "
+              "cedo est\u00e3o abertas, n\u00e3o s\u00e3o derrotas"},
+    "profile.form": {"es": "FORMA RECIENTE", "en": "RECENT FORM",
+                       "pt": "FORMA RECENTE"},
+    "profile.win_legend": {"es": "victoria", "en": "win", "pt": "vit\u00f3ria"},
+    "profile.loss_legend": {"es": "derrota", "en": "loss", "pt": "derrota"},
+    "profile.open_legend": {"es": "abierta", "en": "open", "pt": "aberta"},
+    "profile.last": {"es": "\u00faltimas %d", "en": "last %d",
+                      "pt": "\u00faltimas %d"},
+    "profile.best": {"es": "MEJOR BRAWLER", "en": "BEST BRAWLER",
+                      "pt": "MELHOR BRAWLER"},
+    "profile.waiting": {"es": "esperando dos sesiones", "en": "waiting for two sessions",
+                         "pt": "esperando duas sess\u00f5es"},
+    "profile.edge": {"es": "LA VENTAJA", "en": "THE EDGE", "pt": "A VANTAGEM"},
+    "profile.edge_copy": {
+        "es": "Un brawler por encima del win rate de su modo rompe los "
+              "autopicks ajustados y afina el riesgo. Las sesiones abiertas "
+              "usan goles.",
+        "en": "A brawler above its mode's win rate breaks close auto-pick "
+              "calls and tunes risk. Open sessions use goals instead.",
+        "pt": "Um brawler acima da taxa de vit\u00f3rias do seu modo quebra "
+              "os autopicks apertados e ajusta o risco. As sess\u00f5es abertas "
+              "usam gols."},
+    "profile.sample": {"es": "Muestra", "en": "Sample", "pt": "Amostra"},
+    "profile.sample_value": {"es": "2 sesiones", "en": "2 sessions",
+                              "pt": "2 sess\u00f5es"},
+    "profile.ranking": {"es": "Ranking", "en": "Ranking", "pt": "Ranking"},
+    "profile.ranking_value": {"es": "+6% tope", "en": "+6% cap",
+                               "pt": "+6% limite"},
+    "profile.risk": {"es": "Riesgo", "en": "Risk", "pt": "Risco"},
+    "profile.risk_value": {"es": "\u00b18%", "en": "\u00b18%", "pt": "\u00b18%"},
+    "profile.pinned": {"es": "Fijado", "en": "Pinned", "pt": "Fixado"},
+    "profile.pinned_value": {"es": "siempre gana", "en": "always wins",
+                              "pt": "sempre ganha"},
+    "profile.learned": {"es": "LO QUE APRENDI\u00d3 CADA BRAWLER",
+                         "en": "WHAT EACH BRAWLER HAS LEARNED",
+                         "pt": "O QUE CADA BRAWLER APRENDEU"},
+    "profile.coach_note": {
+        "es": "Win rate cuando termina una partida; goles hasta entonces. "
+              "La ventaja rompe los empates y afina el riesgo.",
+        "en": "Win rate once a match finishes; goals until then. The edge "
+              "breaks close calls and nudges risk.",
+        "pt": "Taxa de vit\u00f3rias quando uma partida termina; gols at\u00e9 "
+              "ent\u00e3o. A vantagem quebra os empates e ajusta o risco."},
+    "profile.foot": {"es": "%d brawler%s con datos  \u00b7  top 6 por %s",
+                      "en": "%d brawler%s with data  \u00b7  top 6 by %s",
+                      "pt": "%d brawler%s com dados  \u00b7  top 6 por %s"},
+    "profile.win_label": {"es": "win rate", "en": "win rate", "pt": "taxa de vit\u00f3rias"},
+    "profile.goals_label": {"es": "goles por sesi\u00f3n", "en": "goals per session",
+                             "pt": "gols por sess\u00e3o"},
+    "profile.no_sessions": {"es": "Todav\u00eda no hay sesiones",
+                             "en": "No sessions yet", "pt": "Ainda n\u00e3o h\u00e1 sess\u00f5es"},
+    "profile.form_note": {"es": "%d sesi\u00f3n%s%s  \u00b7  las m\u00e1s nuevas primero",
+                           "en": "%d session%s%s  \u00b7  newest first",
+                           "pt": "%d sess\u00e3o%s%s  \u00b7  as mais novas primeiro"},
+    "profile.sandbox_note": {
+        "es": "Solo sandbox  \u00b7  W/L de partidas simuladas  \u00b7  el coach "
+              "nunca toca el lobby del juego",
+        "en": "Sandbox only  \u00b7  W/L from simulated matches  \u00b7  the coach "
+              "never touches the game lobby",
+        "pt": "S\u00f3 sandbox  \u00b7  W/L de partidas simuladas  \u00b7  o coach "
+              "nunca toca o lobby do jogo"},
+    # ---- the settings page
+    "settings.session": {"es": "SESI\u00d3N", "en": "SESSION", "pt": "SESS\u00c3O"},
+    "settings.play_file": {"es": "ARCHIVO DE JUEGO", "en": "PLAY FILE",
+                            "pt": "ARQUIVO DE JOGO"},
+    "settings.shortcuts": {"es": "ATAJOS", "en": "SHORTCUTS", "pt": "ATALHOS"},
+    "settings.engine": {"es": "MOTOR", "en": "ENGINE", "pt": "MOTOR"},
+    "settings.data": {"es": "DATOS", "en": "DATA", "pt": "DADOS"},
+    "settings.about": {"es": "ACERCA DE", "en": "ABOUT", "pt": "SOBRE"},
+    "settings.record": {"es": "Grabar cada sesi\u00f3n", "en": "Record every session",
+                          "pt": "Gravar cada sess\u00e3o"},
+    "settings.record_hint": {"es": "JSONL en la carpeta de datos",
+                              "en": "JSONL in the data folder",
+                              "pt": "JSONL na pasta de dados"},
+    "settings.auto_next": {"es": "Siguiente partida autom\u00e1tica",
+                            "en": "Auto next match",
+                            "pt": "Pr\u00f3xima partida autom\u00e1tica"},
+    "settings.auto_next_hint": {"es": "Una nueva partida sandbox empieza tras un "
+                                        "resultado",
+                                  "en": "A new sandbox match starts after a result",
+                                  "pt": "Uma nova partida sandbox come\u00e7a ap\u00f3s um "
+                                        "resultado"},
+    "settings.brawler": {"es": "Brawler", "en": "Brawler", "pt": "Brawler"},
+    "settings.auto_pick": {"es": "Auto pick", "en": "Auto pick",
+                            "pt": "Auto pick"},
+    "settings.change": {"es": "Cambiar", "en": "Change", "pt": "Mudar"},
+    "settings.mode": {"es": "Modo por defecto", "en": "Default mode",
+                       "pt": "Modo padr\u00e3o"},
+    "settings.playstyle": {"es": "Playstyle activo", "en": "Active playstyle",
+                            "pt": "Playstyle ativo"},
+    "settings.sandbox": {
+        "es": "Sin importaciones, sin archivos, sin red. Se carga una vez al "
+              "empezar la sesi\u00f3n.",
+        "en": "Sandboxed: no imports, no files, no network. Loaded once at "
+              "session start.",
+        "pt": "Sem importa\u00e7\u00f5es, sem arquivos, sem rede. Carregado uma vez "
+              "ao iniciar a sess\u00e3o."},
+    "settings.open_folder": {"es": "Abrir carpeta", "en": "Open folder",
+                              "pt": "Abrir pasta"},
+    "settings.shortcut_start": {"es": "Espacio / P", "en": "Space / P",
+                                 "pt": "Espa\u00e7o / P"},
+    "settings.shortcut_start_action": {
+        "es": "empezar-parar / pausar-seguir",
+        "en": "start-stop / pause-resume",
+        "pt": "iniciar-parar / pausar-retomar"},
+    "settings.shortcut_palette": {"es": "Ctrl K", "en": "Ctrl K", "pt": "Ctrl K"},
+    "settings.shortcut_palette_action": {
+        "es": "comandos, p\u00e1ginas y cada modo",
+        "en": "commands, pages and every mode",
+        "pt": "comandos, p\u00e1ginas e cada modo"},
+    "settings.shortcut_close": {"es": "Esc", "en": "Esc", "pt": "Esc"},
+    "settings.shortcut_close_action": {
+        "es": "cerrar la paleta de comandos", "en": "close the command palette",
+        "pt": "fechar a paleta de comandos"},
+    "settings.simulator": {"es": "Simulador", "en": "Simulator", "pt": "Simulador"},
+    "settings.capture": {"es": "Captura de pantalla", "en": "Screen capture",
+                          "pt": "Captura de tela"},
+    "settings.detector": {"es": "Modelo detector", "en": "Detector model",
+                            "pt": "Modelo detector"},
+    "settings.device": {"es": "Dispositivo", "en": "Device", "pt": "Dispositivo"},
+    "settings.saved": {"es": "Ajustes y datos de aprendizaje guardados",
+                        "en": "Settings and learning data saved",
+                        "pt": "Ajustes e dados de aprendizado salvos"},
+    "settings.open_logs": {"es": "Abrir logs", "en": "Open logs", "pt": "Abrir logs"},
+    "settings.open_data": {"es": "Abrir datos", "en": "Open data", "pt": "Abrir dados"},
+    "settings.about_note": {
+        "es": "Licencia MIT  \u00b7  solo pantalla  \u00b7  ning\u00fan archivo del "
+              "juego modificado",
+        "en": "MIT licensed  \u00b7  screen only  \u00b7  no game files modified",
+        "pt": "Licen\u00e7a MIT  \u00b7  s\u00f3 tela  \u00b7  nenhum arquivo do jogo "
+              "modificado"},
     "queue.more": {"es": "+%d modos m\u00e1s  \u2192", "en": "+%d more modes  \u2192",
                    "pt": "+%d modos a mais  \u2192"},
     "palette.cat.session": {"es": "SESI\u00d3N", "en": "SESSION",
