@@ -618,7 +618,7 @@ class ShellTest(unittest.TestCase):
             def is_alive(self):
                 return False
 
-        app = ui.App("bounty", persist=False, hidden=True)
+        app = ui.App("bounty", persist=False, hidden=True, language="en")
         try:
             app.runner = Finished()
             self.assertFalse(app._stalled())

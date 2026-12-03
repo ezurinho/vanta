@@ -163,7 +163,7 @@ class HomePage(tk.Frame):
 
         hints = tk.Frame(right, bg=T.SURFACE)
         hints.pack(side="bottom", pady=(9, 0))
-        tk.Label(hints, text="SPACE", bg=T.SURFACE2, fg=T.MUTED,
+        tk.Label(hints, text=self.app.t("key.space"), bg=T.SURFACE2, fg=T.MUTED,
                  font=T.font(T.EYEBROW, face=T.MONO), padx=5, pady=1).pack(side="left")
         T.label(hints, self.app.t("home.space"), size=T.EYEBROW,
                 fg=T.DIM).pack(side="left", padx=(6, 0))
@@ -302,10 +302,10 @@ class DashboardPage(tk.Frame):
             stats.grid_columnconfigure(i * 2, weight=1, uniform="stat")
         for i in range(3):
             stats.grid_columnconfigure(i * 2 + 1, minsize=T.GAP_CARD)
-        self.fps = T.StatCard(stats, "Frame rate", "0", spark=True)
-        self.frames = T.StatCard(stats, "Frames", "0")
-        self.actions = T.StatCard(stats, "Actions", "0")
-        self.errors = T.StatCard(stats, "Errors", "0")
+        self.fps = T.StatCard(stats, self.app.t("stat.fps"), "0", spark=True)
+        self.frames = T.StatCard(stats, self.app.t("stat.frames"), "0")
+        self.actions = T.StatCard(stats, self.app.t("stat.actions"), "0")
+        self.errors = T.StatCard(stats, self.app.t("stat.errors"), "0")
         stats.grid_rowconfigure(0, weight=1)
         for i, card in enumerate((self.fps, self.frames, self.actions, self.errors)):
             card.grid(row=0, column=i * 2, sticky="nsew")

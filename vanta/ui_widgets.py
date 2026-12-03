@@ -177,7 +177,8 @@ class Pitch(tk.Canvas):
         s = cls.arena_scale(width, height)
         return FIELD_W * s, FIELD_H * s
 
-    def __init__(self, master, width=420, height=160):
+    def __init__(self, master, width=420, height=160, app=None):
+        self.app = app
         super().__init__(master, width=width, height=height, bg=T.SURFACE,
                          highlightthickness=0, bd=0)
         self.w, self.h = width, height
@@ -372,7 +373,8 @@ class Pitch(tk.Canvas):
             self._draw_player_detail(x, y, snap)
 
         if self.goal_alpha > 0.01:
-            self.create_text(self.w / 2, 26, text="GOAL",
+            self.create_text(self.w / 2, 26,
+                             text=self.app.t("live.goal") if self.app else "GOAL",
                              fill=T.mix("#0E1217", T.ACCENT, self.goal_alpha),
                              font=T.font(T.TITLE, "bold", face=T.MONO))
 
@@ -561,12 +563,13 @@ class SessionCard(T.Panel):
         head.pack(fill="x")
         T.label(head, app.t("card.session"), size=T.EYEBROW, weight="bold",
                 fg=T.DIM).pack(side="left")
-        self.badge = T.Pill(head, "IDLE", tone=T.MUTED)
+        self.badge = T.Pill(head, app.t("badge.idle"), tone=T.MUTED)
         self.badge.pack(side="right")
 
         row = self.row = tk.Frame(b, bg=T.SURFACE)
         row.pack(fill="x", pady=(6, 0))
-        self.state = T.label(row, "Ready", size=T.METRIC, weight="bold", fg=T.TEXT)
+        self.state = T.label(row, app.t("home.ready"), size=T.METRIC,
+                              weight="bold", fg=T.TEXT)
         self.state.pack(side="left", anchor="s")
         clock = tk.Frame(row, bg=T.SURFACE)
         clock.pack(side="right", anchor="s")
@@ -834,7 +837,8 @@ class SituationCard(T.Panel):
         head.pack(fill="x")
         T.label(head, app.t("card.situation"), size=T.EYEBROW, weight="bold",
                 fg=T.DIM).pack(side="left")
-        self.badge = T.Pill(head, "IDLE", tone=T.MUTED, size=T.EYEBROW)
+        self.badge = T.Pill(head, app.t("badge.idle"), tone=T.MUTED,
+                            size=T.EYEBROW)
         self.badge.pack(side="right")
 
         mid = self.mid = tk.Frame(b, bg=T.SURFACE)
@@ -984,16 +988,18 @@ class LiveCard(T.Panel):
         self.head.pack(fill="x", pady=(0, 10))
         T.label(self.head, app.t("card.live"), size=T.EYEBROW, weight="bold",
                 fg=T.DIM).pack(side="left")
-        self.hint = tk.Label(self.head, text="simulator", bg=T.SURFACE, fg=T.DIM,
+        self.hint = tk.Label(self.head, text=app.t("live.sandbox"), bg=T.SURFACE,
+                               fg=T.DIM,
                              font=T.font(T.EYEBROW))
         self.hint.pack(side="right")
-        self.badge = T.Pill(self.head, "IDLE", tone=T.MUTED, size=T.EYEBROW)
+        self.badge = T.Pill(self.head, app.t("badge.idle"), tone=T.MUTED,
+                            size=T.EYEBROW)
         self.badge.pack(side="right", padx=(0, 8))
         # The field is 16:9 and the card is not: the key can sit under the
         # field (full width, one row less height) or beside it (full height,
         # one column less width). Which one leaves a bigger arena depends on
         # the card, so the card measures both and picks the winner.
-        self.pitch = Pitch(b)
+        self.pitch = Pitch(b, app=app)
         self.pitch.idle_title = app.t("live.idle.title")
         self.pitch.idle_hint = app.t("live.idle.hint")
         self.legend = tk.Label(b, text=app.t("live.legend"), bg=T.SURFACE,
@@ -1137,7 +1143,8 @@ class ModeMini(tk.Canvas):
 class WeightsStrip(tk.Canvas):
     """The mode's four drives as tiny bars: data the brain really reads."""
 
-    def __init__(self, master):
+    def __init__(self, master, app):
+        self.app = app
         # width=1: the card's width decides, not the canvas default.
         super().__init__(master, height=48, width=1, bg=T.SURFACE,
                          highlightthickness=0, bd=0)
@@ -1153,8 +1160,9 @@ class WeightsStrip(tk.Canvas):
         w = self.winfo_width()
         if w <= 2 or not self.weights:
             return
-        items = (("objective", "OBJECTIVE", T.ACCENT), ("fight", "FIGHT", T.BAD),
-                 ("defend", "DEFEND", T.OK), ("survive", "SURVIVE", T.INFO))
+        items = tuple((key, self.app.t("weights." + key), color) for key, color
+                       in (("objective", T.ACCENT), ("fight", T.BAD),
+                           ("defend", T.OK), ("survive", T.INFO)))
         cell_w = w / 2.0
         cell_h = 24.0
         for index, (key, text, color) in enumerate(items):
@@ -1210,7 +1218,7 @@ class QueueCard(T.Panel):
                                    font=T.font(T.EYEBROW), anchor="w", justify="left",
                                    wraplength=290)
         self.detail_win.pack(fill="x", pady=(2, 0))
-        self.weights = WeightsStrip(self.detail)
+        self.weights = WeightsStrip(self.detail, app)
         self.weights.pack(fill="x", pady=(8, 0))
         self._detail_shown = False
         self.bind("<Configure>", self._fit_detail)
@@ -2402,7 +2410,7 @@ def build_shell(app):
     copy.pack(side="left")
     tk.Label(copy, text="%s v%s" % (APP_NAME, __version__), bg=rail_fill,
              fg=T.TEXT, font=T.font(T.SMALL, "bold"), anchor="w").pack(anchor="w")
-    rail_state = tk.Label(copy, text="Idle", bg=rail_fill, fg=T.MUTED,
+    rail_state = tk.Label(copy, text=app.t("stage.idle"), bg=rail_fill, fg=T.MUTED,
                                font=T.font(T.EYEBROW), anchor="w")
     rail_state.pack(anchor="w")
     rail_dot = tk.Canvas(inner, width=12, height=12, bg=rail_fill,
@@ -2460,7 +2468,7 @@ def build_shell(app):
                 app.t("home.commands")).pack(side="left", padx=(0, 10))
     # The status chip owns its own dot; a second free-floating dot beside it
     # was saying the same thing twice, one accent apart.
-    status_pill = T.Pill(actions, "Idle", tone=T.MUTED)
+    status_pill = T.Pill(actions, app.t("stage.idle"), tone=T.MUTED)
     status_pill.pack(side="left", padx=(0, 12))
     T.IconButton(actions, "power", app.toggle, size=32).pack(side="left")
     # The header band is closed by a hairline drawn inside the bar's own
