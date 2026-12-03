@@ -45,8 +45,13 @@ def _scan_log(path: str) -> dict:
     frames = 0
     first = last = None
     mode = None
+    end = {}
     for record in read_log(path):
         if not isinstance(record, dict):
+            continue
+        if record.get("end"):
+            # The last line is the session's record, not one more frame.
+            end = record
             continue
         frames += 1
         stamp = record.get("t")
@@ -61,6 +66,12 @@ def _scan_log(path: str) -> dict:
         "seconds": (last - first) if (first is not None and last is not None) else 0.0,
         "mode": mode,
         "mtime": stat.st_mtime,
+        "result": end.get("result"),
+        "brawler": end.get("brawler") if isinstance(end.get("brawler"), str) else None,
+        "goals": int(end.get("goals") or 0),
+        "kills": int(end.get("kills") or 0),
+        "deaths": int(end.get("deaths") or 0),
+        "damage": round(float(end.get("damage") or 0.0), 1),
     }
     _CACHE[path] = (key, data)
     return data
@@ -97,5 +108,11 @@ def scan_history(limit: int = 8) -> tuple:
             "frames": data["frames"],
             "seconds": data["seconds"],
             "size": data["size"],
+            "result": data["result"],
+            "brawler": data["brawler"],
+            "goals": data["goals"],
+            "kills": data["kills"],
+            "deaths": data["deaths"],
+            "damage": data["damage"],
         })
     return entries, totals

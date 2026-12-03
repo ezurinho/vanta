@@ -39,7 +39,28 @@ class MatchLogger:
         self._fh.flush()
         self.frames += 1
 
-    def close(self) -> None:
+    def close(self, summary: dict | None = None) -> None:
+        """Write how the session went, then close: the record outlives it."""
+        if summary is not None:
+            record = {
+                "t": round(time.time(), 4),
+                "end": True,
+                "mode": summary.get("mode"),
+                "brawler": summary.get("brawler"),
+                "result": summary.get("result"),
+                "goals": summary.get("goals"),
+                "kills": summary.get("kills"),
+                "deaths": summary.get("deaths"),
+                "damage": summary.get("damage"),
+                "uptime": round(float(summary.get("uptime") or 0.0), 3),
+                "frames": summary.get("frames"),
+                "actions": summary.get("actions"),
+            }
+            try:
+                self._fh.write(json.dumps(record, separators=(",", ":")) + "\n")
+                self._fh.flush()
+            except (OSError, ValueError):
+                pass
         try:
             self._fh.close()
         except ValueError:

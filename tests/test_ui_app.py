@@ -1372,6 +1372,62 @@ class FormatTest(unittest.TestCase):
 
 
 class HistoryScanTest(unittest.TestCase):
+    def test_a_finished_session_says_how_it_went(self):
+        history.clear_cache()
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "match_test_bounty.jsonl")
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write(json.dumps({"t": 10.0, "mode": "bounty"}) + "\n")
+                fh.write(json.dumps({"t": 12.0, "mode": "bounty"}) + "\n")
+                fh.write(json.dumps({"t": 13.0, "end": True, "mode": "bounty",
+                                      "result": "win", "brawler": "darryl",
+                                      "goals": 2, "kills": 3, "deaths": 1,
+                                      "damage": 400.0}) + "\n")
+            with mock.patch.object(history, "logs_dir", return_value=tmp):
+                entries, totals = ui.scan_history(limit=7)
+            self.assertEqual(entries[0]["frames"], 2)
+            self.assertEqual(entries[0]["result"], "win")
+            self.assertEqual(entries[0]["brawler"], "darryl")
+            self.assertEqual(entries[0]["goals"], 2)
+            self.assertEqual(entries[0]["kills"], 3)
+            self.assertEqual(entries[0]["deaths"], 1)
+            self.assertAlmostEqual(entries[0]["damage"], 400.0)
+            self.assertEqual(totals["frames"], 2)
+
+    def test_a_history_row_says_how_the_session_went(self):
+        history.clear_cache()
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "match_test_bounty.jsonl")
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write(json.dumps({"t": 10.0, "mode": "bounty"}) + "\n")
+                fh.write(json.dumps({"t": 12.0, "mode": "bounty"}) + "\n")
+                fh.write(json.dumps({"t": 13.0, "end": True, "mode": "bounty",
+                                      "result": "win", "brawler": "darryl",
+                                      "kills": 3}) + "\n")
+            with mock.patch.object(history, "logs_dir", return_value=tmp):
+                app = ui.App("bounty", persist=False, hidden=True, language="es")
+                try:
+                    page = app.pages["history"]
+                    page.reload()
+                    texts = []
+                    for row in page.rows:
+                        # A hidden window has no geometry: give the row the
+                        # width the list would have and let it draw.
+                        with mock.patch.object(row, "winfo_width",
+                                               return_value=800),                                 mock.patch.object(row, "winfo_height",
+                                                  return_value=54):
+                            row._draw()
+                        texts += [row.itemcget(i, "text")
+                                  for i in row.find_all()
+                                  if row.type(i) == "text"]
+                    self.assertTrue(any("GANADA" in str(t) for t in texts), texts)
+                    self.assertTrue(any("3 bajas" in str(t) for t in texts), texts)
+                    self.assertTrue(any("Darryl" in str(t) or "darryl" in str(t)
+                                        for t in texts), texts)
+                finally:
+                    app.destroy()
+        history.clear_cache()
+
     def test_a_log_is_parsed_once_and_reused(self):
         history.clear_cache()
         with tempfile.TemporaryDirectory() as tmp:
@@ -1385,6 +1441,7 @@ class HistoryScanTest(unittest.TestCase):
                 self.assertEqual(read.call_count, 1)
                 again, totals_again = ui.scan_history(limit=7)
                 self.assertEqual(read.call_count, 1)
+            self.assertIsNone(entries[0]["result"])
             self.assertEqual(entries[0]["mode"], "Bounty")
             self.assertEqual(totals["frames"], 2)
             self.assertAlmostEqual(totals_again["seconds"], 2.5)
