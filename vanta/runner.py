@@ -123,11 +123,12 @@ class Runner(threading.Thread):
                        fmt={"ratio": self.aggression,
                             "brawler": self.brawler})
 
+        summary = None
         try:
-            self._loop(bot, detector, log)
+            summary = self._loop(bot, detector, log)
         finally:
             if log is not None:
-                log.close()
+                log.close(summary)
 
     def _loop(self, bot, detector, log):
         frame = 0
@@ -229,6 +230,7 @@ class Runner(threading.Thread):
                    fmt={"frames": bot.stats.frames,
                         "actions": bot.stats.actions})
         self._emit("stopped", summary=summary)
+        return summary
 
     def _report_playstyle_error(self, bot, previous):
         """Emit a playstyle failure once, not on every 30 fps report."""

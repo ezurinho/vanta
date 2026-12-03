@@ -34,6 +34,20 @@ class LoggerTest(unittest.TestCase):
         self.assertEqual(frames[0]["move"], [12.5, -3.0])
         self.assertEqual(frames[0]["hp"], 0.8)
 
+    def test_the_result_is_the_last_line_of_the_record(self):
+        w = World(width=1280, height=720)
+        with MatchLogger(self.dir, "gem_grab", prefix="m") as log:
+            log.frame(w, (0.0, 0.0), "gem_grab")
+            log.close({"mode": "gem_grab", "brawler": "darryl",
+                       "result": "win", "goals": 2, "kills": 3,
+                       "deaths": 1, "damage": 400.0, "uptime": 120.0,
+                       "frames": 10, "actions": 4})
+        records = list(read(log.path))
+        self.assertTrue(records[-1].get("end"))
+        self.assertEqual(records[-1]["result"], "win")
+        self.assertEqual(records[-1]["brawler"], "darryl")
+        self.assertEqual(records[-1]["kills"], 3)
+
     def test_torn_line_is_skipped(self):
         path = os.path.join(self.dir, "x.jsonl")
         with open(path, "w", encoding="utf-8") as fh:
