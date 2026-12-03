@@ -100,6 +100,18 @@ class CrispTest(unittest.TestCase):
         self.assertAlmostEqual(xs[-1], 14.5)     # the top end, one in
         self.assertAlmostEqual(ys[-1], 1.5)
 
+    def test_the_light_clears_the_border_it_runs_over(self):
+        corner, spans = T.lit_edge_points(464, 14)
+        for x, y in zip(corner[0::2], corner[1::2], strict=True):
+            self.assertAlmostEqual(math.hypot(x - 14.5, y - 14.5), 12.0)
+        self.assertAlmostEqual(spans[0][0], 14.0)          # the tangent point
+        self.assertAlmostEqual(spans[-1][1], 464 - 14 + 0.6)
+
+    def test_the_light_ends_as_the_border(self):
+        end = T.lit_mix(T.EDGE, T.TEXT, T.ACCENT, 1.0)
+        self.assertEqual(end, T.EDGE.lower())
+        self.assertNotEqual(T.lit_mix(T.EDGE, T.TEXT, T.ACCENT, 0.0), end)
+
     def test_a_card_takes_a_step_every_sixteen_pixels(self):
         self.assertEqual(glow_steps(900), 57)
         self.assertEqual(glow_steps(40), 14)    # a small card's floor

@@ -36,6 +36,7 @@ def rounded_points(x1, y1, x2, y2, r) -> list:
 
 
 LIT_STEPS = 6       # the segments a lit corner is wrapped in
+LIGHT_INSET = 2.0   # how far inside its outline a lit edge sits
 
 
 def lit_corner_points(x1, y1, radius: float, inset: float,
@@ -56,6 +57,24 @@ def lit_corner_points(x1, y1, radius: float, inset: float,
         points.append(cx + inner * math.cos(angle))
         points.append(cy + inner * math.sin(angle))
     return points
+
+
+def lit_edge_points(w: float, radius: float, inset: float = LIGHT_INSET,
+                    steps: int | None = None):
+    """The points of a lit top edge: its corner's quarter and its spans.
+
+    The corner is walked on the line its inset makes, so the light clears
+    the one pixel border underneath it, and the spans run from the corner's
+    tangent point to the other's, overlapping a little so the hairline has
+    no gap.
+    """
+    r = float(radius)
+    x0, x1 = r, w - r
+    steps = steps or glow_steps(x1 - x0)
+    corner = lit_corner_points(0.5, 0.5, r, inset)
+    spans = [(x0 + (x1 - x0) * i / steps,
+              x0 + (x1 - x0) * (i + 1) / steps + 0.6) for i in range(steps)]
+    return corner, spans
 
 
 def stroke_for(size: float, width: float = 1.6) -> int:

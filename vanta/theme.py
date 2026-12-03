@@ -15,12 +15,14 @@ from .shapes import (  # noqa: F401
     ARC_STEPS,
     DEPTH,
     DEPTH_INK,
+    LIGHT_INSET,
     VIGNETTE,
     VIGNETTE_EDGE,
     VIGNETTE_MIN,
     elevation_points,
     glow_steps,
     lit_corner_points,
+    lit_edge_points,
     rounded,
     rounded_points,
     stroke_for,
@@ -183,6 +185,17 @@ def ease(current: float, target: float, k: float = 0.28) -> float:
 
 def clamp(value: float, low: float = 0.0, high: float = 1.0) -> float:
     return max(low, min(high, value))
+
+
+def lit_mix(border, ink, accent, t: float) -> str:
+    """The light's own colour at `t`: the border at the end, lit at the start.
+
+    The base fades out with the accent too, or the last span stayed at its
+    strength and ended the light in a step of twenty levels short of the
+    corner.
+    """
+    base = mix(border, ink, 0.10 * (1.0 - t) ** 2)
+    return mix(base, accent, 0.34 * (1.0 - t) ** 2)
 
 
 def divider(master, *, bg=None):
@@ -581,23 +594,20 @@ class Panel(tk.Frame):
         # the card reads lit from the left, not outlined by a uniform line.
         # A borderless card has no edge to catch it, so it stays a clean fill.
         if self.border and w > self.radius * 2 + 6:
-            x0, x1 = self.radius, w - self.radius
-            # The light starts on the corner's own arc: begun at the
-            # tangent point, the corner's radius stayed dark in a notch.
-            glow = mix(self.border, TEXT, 0.10)
-            glow = mix(glow, ACCENT, 0.34)
+            # The light is one path: the corner's own quarter, then the
+            # top edge. It runs two pixels in, clear of the border under
+            # it, and its base fades out too, so it ends as the border.
+            corner, spans = lit_edge_points(w, self.radius)
+            steps = len(spans)
+            row = 0.5 + LIGHT_INSET
             self._canvas.create_line(
-                *lit_corner_points(0.5, 0.5, self.radius, 1.0),
-                fill=glow, tags="shape")
-            steps = glow_steps(x1 - x0)
-            for i in range(steps):
+                *corner, fill=lit_mix(self.border, TEXT, ACCENT, 0.0),
+                tags="shape")
+            for i, (start, end) in enumerate(spans):
                 t = i / (steps - 1.0)
-                start = x0 + (x1 - x0) * i / steps
-                end = x0 + (x1 - x0) * (i + 1) / steps + 0.6
-                glow = mix(self.border, TEXT, 0.10)
-                glow = mix(glow, ACCENT, 0.34 * (1.0 - t) ** 2)
-                self._canvas.create_line(start, 1.5, end, 1.5, fill=glow,
-                                         tags="shape")
+                self._canvas.create_line(
+                    start, row, end, row, tags="shape",
+                    fill=lit_mix(self.border, TEXT, ACCENT, t))
         # Below the body's window, above the shadow: lowering the shape to
         # the bottom of the canvas left the shadow over the card's surface,
         # so the card was drawn as its own shadow.
