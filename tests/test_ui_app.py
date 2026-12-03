@@ -1062,7 +1062,9 @@ class ShellTest(unittest.TestCase):
             self.assertEqual(home.status.text, app.t("home.running"))
             self.assertEqual(home.status.tone, theme.OK)
             app.toggle_pause()
-            app.update()
+            for _ in range(10):
+                app.update()
+                time.sleep(0.01)
             # A held clock is not a live match: copper, never green.
             self.assertEqual(home.status.text, app.t("home.paused"))
             self.assertEqual(home.status.tone, theme.ACCENT)

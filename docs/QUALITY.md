@@ -8,8 +8,8 @@ VANTA 0.3.1, on this Windows machine.
 
 **8.3 / 10 overall.** The split is the useful part: code structure **6.5**,
 testing **9.3**, UX **9.5**, docs **9.3**, CI **9.2**, startup **9.5**,
-openness/privacy **10**, live perception **4.5**. The live route is the one
-low score, and it is why this is not a 9+. As a live bot rather than an
+openness/privacy **10**, live perception **4.5**. The live route is one of
+the two low scores, and it is why this is not a 9+. As a live bot rather than an
 engineering product, the honest number is **6.3 / 10**. The bullets below are
 measurements; the score itself is a judgment built on them.
 

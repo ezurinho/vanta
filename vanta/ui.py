@@ -980,6 +980,9 @@ class SessionCard(T.Panel):
             self.stop_btn.set_label("Stop", "stop")
         if not live:
             self.pause_btn.set_label("Pause", "pause")
+        elif self._paused:
+            # A tick must not relabel a held clock as running.
+            self.set_paused(True)
 
     def set_result(self, result: str, ended: bool = False, pending: bool = False,
                    failed: bool = False):
@@ -3545,6 +3548,15 @@ class ProfilePage(tk.Frame):
                                        font=(UI, 14, "bold"))
 
 
+def save_error_text(app) -> str:
+    """The failed writes currently being reported, ready for one line."""
+    learning = getattr(app, "learning", None)
+    errors = [error for error in (resources.LAST_SAVE_ERROR,
+                                  getattr(learning, "last_save_error", None))
+              if error]
+    return " | ".join(errors)
+
+
 class SettingsPage(tk.Frame):
     def __init__(self, master, app):
         super().__init__(master, bg=T.BG)
@@ -3831,13 +3843,10 @@ class SettingsPage(tk.Frame):
                 text=value, fg=T.OK if ok else T.DIM)
 
     def refresh_persistence(self):
-        learning = getattr(self.app, "learning", None)
-        errors = [error for error in (resources.LAST_SAVE_ERROR,
-                                      getattr(learning, "last_save_error", None))
-                  if error]
-        if errors:
+        message = save_error_text(self.app)
+        if message:
             self.persistence.configure(
-                text="Not saved: %s" % " | ".join(errors), fg=T.BAD)
+                text="Not saved: %s" % message, fg=T.BAD)
         else:
             self.persistence.configure(
                 text="Settings and learning data saved", fg=T.DIM)
@@ -4543,14 +4552,10 @@ class App(tk.Tk):
 
     def _note_save_errors(self):
         """Make a failed save visible outside Settings the moment it happens."""
-        learning = getattr(self, "learning", None)
-        errors = [error for error in (resources.LAST_SAVE_ERROR,
-                                      getattr(learning, "last_save_error", None))
-                  if error]
         page = getattr(self, "pages", {}).get("settings")
         if page is not None:
             page.refresh_persistence()
-        message = " | ".join(errors)
+        message = save_error_text(self)
         if not message:
             self._noted_save_error = None
         elif (message != getattr(self, "_noted_save_error", None)
@@ -4595,7 +4600,7 @@ class App(tk.Tk):
                                tone=T.BAD if msg["errors"] else T.TEXT)
         T.fit_stat_row(self.stat_cards)
         self.stat_cards[0].push(msg["fps"])
-        self.live_card.set_live(True)
+        self.live_card.set_live(not self.paused)
         self.session_card.set_goals(msg.get("goals", 0))
         clock = msg.get("clock")
         span = msg.get("match_len") or 150.0
@@ -4908,6 +4913,7 @@ class App(tk.Tk):
         widget.delete("1.0", "end")
         widget.configure(state="disabled")
         self.pages["logs"].placeholder()
+        self._noted_save_error = None
 
     # ---------- folders and links ----------
     def _open(self, path):
