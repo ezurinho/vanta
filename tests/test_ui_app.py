@@ -2588,6 +2588,19 @@ class ScaledLayoutTest(unittest.TestCase):
             last.winfo_y() + last.H, card.body.winfo_height() + 1,
             "the queue claims more rows than fit in the card")
 
+    def test_the_situation_keeps_super_and_its_numbers_at_150(self):
+        # The card is one pixel short of the four meters and the legend at
+        # the design size, and that pixel is the border, not a reading.
+        app = self._window(1979, 1290, 2.0)
+        app.show_page("dashboard")
+        app.update()
+        card = app.pages["dashboard"].situation
+        self.assertEqual(card._meters_shown,
+                         ("objective", "threat", "health", "super"),
+                         "a meter the card can hold is still hidden")
+        self.assertTrue(card._footer_shown,
+                        "the numbers stayed off for want of a pixel")
+
     def test_the_session_buttons_keep_their_edge_at_150(self):
         app = self._window(1120, 700, 1.667)
         card = app.session_card
