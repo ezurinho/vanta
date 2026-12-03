@@ -7,7 +7,7 @@ VANTA 0.3.1, on this Windows machine.
 ## The number
 
 **8.8 / 10 overall.** The structure is the useful part: code structure **8.1**,
-testing **9.5** (all about 700 tests pass, the ~115 Tk layout checks included),
+testing **9.6** (all about 700 tests pass, the ~120 Tk layout checks included),
 UX **9.7**, docs **9.4**, CI **9.3** (the whole suite is the gate),
 startup **9.5**,
 openness/privacy **10**, live perception **4.5**. The live route is the low
