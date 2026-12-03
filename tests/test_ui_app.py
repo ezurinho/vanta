@@ -453,6 +453,16 @@ class ShellTest(unittest.TestCase):
         finally:
             app.destroy()
 
+    def test_the_goal_word_agrees_with_its_number(self):
+        app = ui.App("bounty", persist=False, hidden=True, language="es")
+        try:
+            app.session_card.set_goals(1)
+            self.assertEqual(app.session_card.goal_word.cget("text"), "GOL")
+            app.session_card.set_goals(2)
+            self.assertEqual(app.session_card.goal_word.cget("text"), "GOLES")
+        finally:
+            app.destroy()
+
     def test_finishing_a_session_teaches_the_next_pick(self):
         app = ui.App("bounty", persist=True, hidden=True, language="en")
         try:
@@ -1357,6 +1367,25 @@ class ShellTest(unittest.TestCase):
 
 
 class FormatTest(unittest.TestCase):
+    def test_the_counts_agree_with_a_single_number(self):
+        strings = i18n.STRINGS
+        self.assertEqual(
+            strings["profile.record"]["es"].format(
+                finished=1, wins=1, losses=0, es=""),
+            "1 terminado  \u00b7  1-0")
+        self.assertEqual(
+            strings["coach.sessions_record"]["es"].format(
+                sessions=1, wins=1, losses=0, es=""),
+            "1 sesi\u00f3n  \u00b7  1-0")
+        self.assertEqual(
+            strings["coach.sessions_goals"]["es"].format(
+                sessions=1, goals=1, es="", es_g=""),
+            "1 sesi\u00f3n  \u00b7  1 gol")
+        self.assertEqual(
+            strings["profile.best_goals"]["es"].format(
+                role="Tanque", goals=1, n=1, es="", es_g=""),
+            "Tanque \u00b7 1 gol en 1 sesi\u00f3n")
+
     """The words every page prints: one duration, one count, one spelling."""
 
     def test_a_duration_reads_like_a_person_says_it(self):

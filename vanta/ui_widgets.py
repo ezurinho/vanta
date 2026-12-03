@@ -469,8 +469,10 @@ class SessionCard(T.Panel):
         self.goals = tk.Label(goals, text="0", bg=mini_fill, fg=T.TEXT,
                               font=T.font(T.TITLE, "bold"))
         self.goals.pack(side="left")
-        tk.Label(goals, text=app.t("session.goals"), bg=mini_fill, fg=T.DIM,
-                 font=T.font(T.EYEBROW, "bold")).pack(side="left", padx=(5, 0))
+        self.goal_word = tk.Label(goals, text=app.t("session.goals"),
+                                  bg=mini_fill, fg=T.DIM,
+                                  font=T.font(T.EYEBROW, "bold"))
+        self.goal_word.pack(side="left", padx=(5, 0))
 
         # width=1: the card's width decides, not the canvas default.
         self.progress = tk.Canvas(b, height=4, width=1, bg=T.SURFACE,
@@ -585,6 +587,8 @@ class SessionCard(T.Panel):
 
     def set_goals(self, goals):
         self.goals.configure(text=str(goals))
+        self.goal_word.configure(
+            text=self.app.t("session.goal" if goals == 1 else "session.goals"))
 
     def _draw_progress(self):
         cv = self.progress
@@ -1402,8 +1406,8 @@ class HistoryRow(tk.Canvas):
         self.create_text(w - 90, 19, text=fmt_duration(self.entry["seconds"]),
                          anchor="e", fill=T.TEXT, font=T.font(T.BODY, face=T.MONO))
         T.draw_ring(self, w, h, 9)
-        self.create_text(w - 16, 19, text="REC", anchor="e", fill=T.DIM,
-                         font=T.font(T.EYEBROW, "bold"))
+        self.create_text(w - 16, 19, text=self.app.t("history.rec"), anchor="e",
+                         fill=T.DIM, font=T.font(T.EYEBROW, "bold"))
         T.rounded(self, w - 90, 32, w - 16, 36, 2, fill=T.SURFACE3, outline="")
         share = min(1.0, self.entry["seconds"] / 210.0)
         if share > 0.01:
@@ -1678,8 +1682,9 @@ class FormStrip(tk.Canvas):
 class CoachRow(tk.Canvas):
     """One brawler's learned line: sessions, goals and a growing bar."""
 
-    def __init__(self, master, *, bg=T.SURFACE, height=38):
+    def __init__(self, master, app, *, bg=T.SURFACE, height=38):
         super().__init__(master, height=height, bg=bg, highlightthickness=0, bd=0)
+        self.app = app
         self._data = None
         self._value = 0.0
         self._target = 0.0
@@ -1738,15 +1743,22 @@ class CoachRow(tk.Canvas):
                          font=T.font(T.SMALL, "bold"))
         self.create_text(58, h / 2 - 7, text=fit(brawler.name, w - 150, T.SMALL, "bold"),
                          anchor="w", fill=T.TEXT, font=T.font(T.SMALL, "bold"))
+        one = "" if sessions == 1 else "es"
         if finished:
-            sub = "%d sessions  \u00b7  %d-%d" % (sessions, wins, finished - wins)
+            sub = self.app.t("coach.sessions_record", sessions=sessions,
+                             wins=wins, losses=finished - wins, es=one,
+                             s="" if sessions == 1 else "s")
             value = "%d%%" % round(win_rate * 100)
         elif use_wins:
-            sub = "%d sessions  \u00b7  open" % sessions
+            sub = self.app.t("coach.sessions_open", sessions=sessions, es=one,
+                             s="" if sessions == 1 else "s")
             value = "\u2014"
         else:
-            sub = "%d sessions  \u00b7  %d goals" % (sessions, goals)
-            value = "%.1f /s" % rate
+            sub = self.app.t("coach.sessions_goals", sessions=sessions, goals=goals,
+                             es=one, s="" if sessions == 1 else "s",
+                             es_g="" if goals == 1 else "es",
+                             s_g="" if goals == 1 else "s")
+            value = self.app.t("profile.rate", rate="%.1f" % rate)
         self.create_text(58, h / 2 + 5, text=sub,
                          anchor="w", fill=T.DIM, font=T.font(T.EYEBROW))
         self.create_text(w - 4, h / 2 - 6, text=value, anchor="e",
