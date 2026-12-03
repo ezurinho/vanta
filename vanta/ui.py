@@ -51,6 +51,7 @@ from .ui_pages import (
     SettingsPage,
     save_error_text,
 )
+from .ui_session import SessionController
 from .ui_tokens import (
     ARENA,
     AUTO_NEXT_MS,
@@ -202,15 +203,6 @@ class App(tk.Tk):
         # writes nothing; the real app loads the saved learning file.
         self.learning = Learning(enabled=self._persist)
         self.auto_next = bool(self.settings.get("auto_next", True))
-        self._auto_job = None
-        self._failures = 0
-        self._watchdogged = False
-        # Set when this session was stopped on purpose or by the watchdog.
-        # A terminal message that arrives afterwards must not start another.
-        self._stop_requested = False
-        # A failed session waiting for its retry. Explicit so cancelling the
-        # wait never has to read the pill's copy to know what it is cancelling.
-        self._retry_pending = False
         self.autopick = bool(self.settings.get("autopick", True))
         self.pinned = str(self.settings.get("pinned") or "") if self.autopick else ""
         if self.pinned not in BY_ID:
@@ -233,7 +225,6 @@ class App(tk.Tk):
         self.goals = 0
         self.draws = 0
         self.palette_open = False
-        self._summarized = False
         self._ui_at = 0.0
         self._pulse_at = 0.0
         self._ticks = 0
@@ -243,7 +234,7 @@ class App(tk.Tk):
         self.current_page = None
         self._slide_job = None
 
-        build_shell(self)
+        self._build_shell()
         self._build_pages()
         self.show_page("home")
         self._apply_mode(self.mode_id, restart=False, save=not override)
@@ -262,12 +253,28 @@ class App(tk.Tk):
         self.bind("<Key-p>", self._pause_key)
         self.bind_all("<Control-k>", lambda e: self.toggle_palette())
         self.bind("<Escape>", lambda e: self.palette_open and self.close_palette())
-        self._poll_job = self.after(60, self._poll)
+        self.controller = SessionController(self)
+        self._poll_job = self.after(60, self.controller._poll)
         # No session: 20 Hz is plenty for the idle shell. Starting a match
         # accelerates the next tick to the 60 Hz frame loop on its own.
         self._tick_job = self.after(50, self._tick)
 
     # ---------- shell ----------
+    def _build_shell(self):
+        """Take the handles: the widgets build, the app owns them."""
+        shell = build_shell(self)
+        self.nav = shell.nav
+        self._page_icons = shell.page_icons
+        self.rail_state = shell.rail_state
+        self.rail_dot = shell.rail_dot
+        self.title_lbl = shell.title_lbl
+        self.sub_lbl = shell.sub_lbl
+        self.title_rule = shell.title_rule
+        self.page_icon = shell.page_icon
+        self.status_pill = shell.status_pill
+        self.content = shell.content
+        self.sheen = shell.sheen
+
     def _build_pages(self):
         self.pages = {
             "home": HomePage(self.content, self),
@@ -302,9 +309,17 @@ class App(tk.Tk):
         if previous is not None and previous is not page:
             # A transition can be interrupted by another tab press. The old
             # page must go back to a zero margin before it is hidden.
-            previous.grid_configure(pady=(0, 0))
+            previous.grid_configure(padx=(0, 0))
             if hasattr(previous, "on_hide"):
                 previous.on_hide()
+        direction = 1
+        if self.current_page is not None:
+            order = [name for name, _ in NAV]
+            try:
+                direction = (1 if order.index(key) > order.index(self.current_page)
+                             else -1)
+            except ValueError:
+                direction = 1
         page.tkraise()
         self.current_page = key
         title = self.t("page.%s.title" % key)
@@ -322,30 +337,44 @@ class App(tk.Tk):
         for name, item in self.nav.items():
             item.set_active(name == key)
         if self.animations:
-            self._slide_page(page)
+            self._slide_page(page, direction)
         if hasattr(page, "on_show"):
             page.on_show()
 
-    def _slide_page(self, page):
+    def _slide_page(self, page, direction=1):
+        """The new page settles from the side the tab came from.
+
+        A vertical drop reads as the page falling into place; a 14 px glide
+        from the side the tab moved towards reads as the tab itself moving,
+        and it matches the rail's order instead of ignoring it.
+        """
         if self._slide_job is not None:
             try:
                 self.after_cancel(self._slide_job)
             except tk.TclError:
                 pass
             self._slide_job = None
-        steps = 7
+        steps = 6
+        span = 14 * (1 if direction >= 0 else -1)
 
         def step(index):
             self._slide_job = None
             if (not page.winfo_exists()
                     or self.pages.get(self.current_page) is not page):
                 return
-            page.grid_configure(pady=(max(0, int(10 * (index / float(steps)))), 0))
+            shift = max(0, int(round(span * index / float(steps))))
+            if direction >= 0:
+                page.grid_configure(padx=(shift, 0))
+            else:
+                page.grid_configure(padx=(0, shift))
             if index > 0:
-                self._slide_job = self.after(18, step, index - 1)
+                self._slide_job = self.after(16, step, index - 1)
 
-        page.grid_configure(pady=(10, 0))
-        self._slide_job = self.after(18, step, steps)
+        if direction >= 0:
+            page.grid_configure(padx=(14, 0))
+        else:
+            page.grid_configure(padx=(0, 14))
+        self._slide_job = self.after(16, step, steps)
 
     # ---------- actions ----------
     def _space(self, _event):
@@ -358,146 +387,27 @@ class App(tk.Tk):
             return
         self.toggle_pause()
 
+    def start(self, *, _auto: bool = False):
+        """Start a session; the controller owns the loop."""
+        self.controller.start(_auto=_auto)
+
+    def stop(self):
+        """Stop the session and wait for its thread."""
+        self.controller.stop()
+
+    def toggle_pause(self):
+        """Pause the world, not the app: the clock and the taps stop."""
+        self.controller.toggle_pause()
+
     def toggle(self):
         if self.runner:
             self.stop()
         else:
             self.start()
 
-    def start(self, *, _auto: bool = False):
-        if not _auto:
-            self._failures = 0
-        if self.runner:
-            return
-        if self._auto_job:
-            try:
-                self.after_cancel(self._auto_job)
-            except Exception:
-                pass
-            self._auto_job = None
-        if hasattr(self, "session_card"):
-            self.session_card.set_pending_next(False)
-        mode = get(self.mode_id)
-        self.session += 1
-        self._summarized = False
-        self._watchdogged = False
-        self._stop_requested = False
-        self._retry_pending = False
-        self.paused = False
-        self._pause_event = threading.Event()
-        self.goals = 0
-        self.trail = []
-        self.snaps = []
-        self.view = {}
-        self.shown = {"fps": 0.0, "frames": 0.0, "actions": 0.0}
-        self.targets = {"fps": 0.0, "frames": 0.0, "actions": 0.0}
-        self.stat_cards[0].set("0")
-        self.stat_cards[0].set_label("Frame rate")
-        self.stat_cards[1].set("0")
-        self.stat_cards[2].set("0")
-        self.stat_cards[3].set("0", tone=T.TEXT)
-        T.fit_stat_row(self.stat_cards)
-        self.stat_cards[0].spark.clear()
-        self._sync_home()
-        self.session_card.set_goals(0)
-        self.session_card.set_clock("0:00", 0.0)
-        self.situation_card.set_idle()
-        self._refresh_pick()
-        self._log("sandbox \u00b7 no device attached, nothing reaches the game", "dim")
-        self._log("starting simulator \u00b7 %s" % mode.name, "dim")
-        self._log("%s \u00b7 %s \u00b7 %d%% match"
-                  % ("pinned pick" if self.pick.pinned
-                     else ("manual pick" if self.pick.manual else "auto pick"),
-                     self.pick.name, self.pick.match), "ok")
-        stop = threading.Event()
-        self._stop_event = stop
-        risk = self.learning.aggression(self.mode_id, self.pick.id)
-        volley = self.learning.cadence_prior(self.mode_id)
-        self.runner = Runner(self.mode_id, self.playstyle_file, self.events, stop,
-                             record=self.recording, session=self.session,
-                             brawler=self.pick.id, pause=self._pause_event,
-                             aggression=risk, volley=volley)
-        if abs(risk - 1.0) > 1e-6:
-            self._log("coach risk \u00d7%.2f for %s" % (risk, self.pick.name), "dim")
-        if volley:
-            self._log("enemy tempo from earlier matches \u00b7 %.2f s" % volley, "dim")
-        self.runner.start()
-        self._live_ui(True)
 
-    def _cancel_next(self, message: str | None = None):
-        """Cancel the pending timer and leave no stale Retrying state behind."""
-        if self._auto_job:
-            try:
-                self.after_cancel(self._auto_job)
-            except Exception:
-                pass
-            self._auto_job = None
-        self.session_card.set_pending_next(False)
-        if self._retry_pending:
-            self._retry_pending = False
-            self._status("Idle", T.MUTED)
-            self.session_card.state.configure(text="Ready", fg=T.TEXT)
-            self.session_card.badge.set("IDLE", tone=T.MUTED,
-                                        fill=T.SURFACE2, border=T.LINE)
-        self._failures = 0
-        if message:
-            self._log(message, "dim")
 
-    def stop(self):
-        if not self.runner:
-            if self._auto_job:
-                self._cancel_next("auto next cancelled")
-            return
-        self._stop_requested = True
-        self._stop_event.set()
-        runner = self.runner
-        runner.join(timeout=2.0)
-        if runner.is_alive():
-            # A blocked capture cannot be killed safely from Python. Do not
-            # let a second session compete with the old thread for the source.
-            self._watchdogged = True
-            self._log("engine did not stop; close the app to release it", "err")
-            self._status("Stalled", T.BAD, fill=T.mix(T.SURFACE, T.BAD, 0.10),
-                         border=T.mix(T.LINE, T.BAD, 0.35))
-            self.session_card.state.configure(text="Stalled", fg=T.BAD)
-            self.session_card.badge.set("STALL", tone=T.BAD,
-                                        fill=T.mix(T.SURFACE, T.BAD, 0.10),
-                                        border=T.mix(T.LINE, T.BAD, 0.35))
-            self.session_card.start_btn.set_enabled(False)
-            self.session_card.stop_btn.set_enabled(False)
-            self.session_card.pause_btn.set_enabled(False)
-            return
-        self.runner = None
-        self._failures = 0
-        self._watchdogged = False
-        self.paused = False
-        self._pause_event.clear()
-        self._live_ui(False)
-        self.live_card.set_live(False)
 
-    def toggle_pause(self):
-        """Pause the world, not the app: the clock and the taps stop."""
-        if not self.runner:
-            return
-        self.paused = not self.paused
-        if self.paused:
-            self._pause_event.set()
-            self.session_card.set_paused(True)
-            self._status("Paused", T.ACCENT, fill=T.ACCENT_TINT,
-                         border=T.mix(T.LINE, T.ACCENT, 0.4))
-            self._log("session paused \u00b7 clock holds", "dim")
-            # Home mirrors the app, so it has to hear about a pause as well:
-            # otherwise its own chip keeps saying the match is running, and a
-            # held clock is not a field that is drawing frames.
-            self._sync_home()
-            self.live_card.set_live(False)
-        else:
-            self._pause_event.clear()
-            if self.runner is not None:
-                self.runner.last_progress = time.monotonic()
-            self.session_card.set_paused(False)
-            self._live_ui(True)
-            self._log("session resumed", "dim")
 
     def _status(self, text, tone, fill=None, border=None, rail=None):
         """One owner for the top status: pill, rail label and rail dot.
@@ -622,27 +532,11 @@ class App(tk.Tk):
         self.auto_next = bool(value)
         self.settings["auto_next"] = self.auto_next
         self._save()
-        if not self.auto_next and self._auto_job:
-            self._cancel_next()
+        if not self.auto_next and self.controller._auto_job:
+            self.controller._cancel_next()
         self._log("auto next %s" % ("on" if value else "off"), "dim")
 
-    def _schedule_next(self, delay_ms: int = AUTO_NEXT_MS, message: str | None = None):
-        if self._auto_job:
-            try:
-                self.after_cancel(self._auto_job)
-            except Exception:
-                pass
-        self._auto_job = self.after(delay_ms, self._auto_start)
-        if message is None:
-            message = "next match in %.1f s \u00b7 auto next" % (delay_ms / 1000.0)
-        self._log(message, "dim")
 
-    def _auto_start(self):
-        self._auto_job = None
-        if not self.auto_next or self.runner:
-            return
-        self._refresh_pick()
-        self.start(_auto=True)
 
     # ---------- auto pick ----------
     def _refresh_pick(self):
@@ -734,198 +628,9 @@ class App(tk.Tk):
             self._log("not saved: %s" % message, "err")
 
     # ---------- data ----------
-    def _poll(self):
-        try:
-            while True:
-                msg = self.events.get_nowait()
-                if msg.get("session") not in (None, self.session):
-                    continue            # the tail of a session we already replaced
-                try:
-                    self._handle(msg)
-                except Exception as exc:  # one bad frame must not stop the app
-                    self._log("ui error: %r" % (exc,), "err")
-        except queue.Empty:
-            pass
-        self._poll_job = self.after(50, self._poll)
 
-    def _handle(self, msg):
-        kind = msg.get("type")
-        if kind == "frame":
-            self._frame(msg)
-        elif kind == "log":
-            self._log(msg.get("text", ""), msg.get("level", "txt"))
-        elif kind == "stopped":
-            self._finish(msg.get("summary"), msg.get("session"))
 
-    def _frame(self, msg):
-        msg["_at"] = time.perf_counter()
-        self.snaps.append(msg)
-        if len(self.snaps) > 2:
-            self.snaps.pop(0)
 
-        self.targets["fps"] = msg["fps"]
-        self.targets["frames"] = msg["frames"]
-        self.targets["actions"] = msg["actions"]
-        self.stat_cards[3].set(msg["errors"],
-                               tone=T.BAD if msg["errors"] else T.TEXT)
-        T.fit_stat_row(self.stat_cards)
-        self.stat_cards[0].push(msg["fps"])
-        self.live_card.set_live(not self.paused)
-        self.session_card.set_goals(msg.get("goals", 0))
-        clock = msg.get("clock")
-        span = msg.get("match_len") or 150.0
-        if clock is not None:
-            self.session_card.set_clock(fmt_time(clock), 1.0 - clock / span)
-        else:
-            self.session_card.set_clock(fmt_time(msg.get("uptime")), 0.0)
-        clock_note = "of %s" % fmt_time(span) if clock is not None else "session"
-        self.session_card.clock_note.configure(text=clock_note)
-
-        now = time.perf_counter()
-        if now - self._ui_at >= 0.05:
-            self._ui_at = now
-            self.situation_card.update_from(msg)
-
-        goals = msg.get("goals", 0)
-        if goals != self.goals:
-            if goals > self.goals:
-                self.goal_at = now
-                self._log("goal \u00b7 %d" % goals, "ok")
-            self.goals = goals
-
-        ball = msg.get("ball")
-        if not ball:
-            self.trail = []
-        else:
-            jump = 0.0
-            if self.trail:
-                jump = abs(ball[0] - self.trail[-1][0]) + abs(ball[1] - self.trail[-1][1])
-            if jump > 120:
-                self.trail = [ball]
-            elif not self.trail or jump > 10:
-                self.trail.append(ball)
-                if len(self.trail) > 6:
-                    self.trail.pop(0)
-
-    def _finish(self, summary, session=None):
-        if session is not None and session != self.session:
-            return
-        if self._summarized:
-            # Never touch the card twice for one terminal message: the second
-            # pass would wipe a result that is already on screen.
-            return
-        if self._watchdogged:
-            # The watchdog already declared this session stalled. A late
-            # summary from a blocked source is not a result we trust.
-            return
-        self.runner = None
-        self._watchdogged = False
-        self._live_ui(False)
-        self.session_card.state.configure(text="Ready")
-        if not summary:
-            self._log("session ended", "dim")
-            return
-        self._summarized = True
-        failed = bool(summary.get("failed"))
-        frames = summary.get("frames", 0)
-        actions = summary.get("actions", 0)
-        goals = summary.get("goals", 0)
-        avg = summary.get("avg_fps", 0.0)
-        # `0.0` active is a real value: a session paused before its first
-        # step must not fall back to wall time and teach the coach.
-        active = summary.get("active")
-        if active is None:
-            active = summary.get("uptime") or 0.0
-        ended = bool(summary.get("ended", summary.get("finished")))
-        result = summary.get("result")
-        if result not in ("win", "loss", "open"):
-            result = ("win" if summary.get("won")
-                      else ("loss" if summary.get("finished") else "open"))
-        if failed:
-            # A crash after the detector decided a result is not a victory.
-            # It is an open, failed session, and the coach must not learn it.
-            result = "open"
-            ended = False
-        if self._stop_requested and not ended:
-            # A manual Stop forbids a retry. An open/failed late message is
-            # stale UI noise; a decided win or loss below is still recorded.
-            return
-        finished = result in ("win", "loss")
-        won = result == "win"
-        self.stat_cards[0].set("%d" % round(avg))
-        self.stat_cards[0].set_label("Avg fps")
-        self.stat_cards[1].set(fmt_count(frames))
-        self.stat_cards[2].set(fmt_count(actions))
-        T.fit_stat_row(self.stat_cards)
-        label = {"win": "match won", "loss": "match lost",
-                 "open": "match open" if ended else "session open"}[result]
-        self._log("summary \u00b7 %s \u00b7 %d goal%s \u00b7 %s frames \u00b7 "
-                  "%s actions \u00b7 %d avg fps"
-                  % (label, goals, "" if goals == 1 else "s",
-                     fmt_count(frames), fmt_count(actions), round(avg)), "ok")
-        if failed:
-            self._failures += 1
-        else:
-            self._failures = 0
-        retry = bool(failed and self._persist and self.auto_next
-                     and self._failures < MAX_SESSION_FAILURES)
-        if failed and not retry and self._persist and self.auto_next:
-            self._log("auto next stopped after %d engine failure%s"
-                      % (self._failures, "" if self._failures == 1 else "s"),
-                      "err")
-        pending = bool(retry or (not failed and ended and self._persist
-                                 and self.auto_next))
-        if self._stop_requested:
-            pending = False
-        self.session_card.set_result(result, ended=ended, pending=pending,
-                                     failed=failed)
-        if failed:
-            if pending:
-                self._status("Retry", T.ACCENT, fill=T.ACCENT_TINT,
-                             border=T.mix(T.LINE, T.ACCENT, 0.4))
-            else:
-                self._status("Failed", T.BAD,
-                             fill=T.mix(T.SURFACE, T.BAD, 0.10),
-                             border=T.mix(T.LINE, T.BAD, 0.35))
-        elif ended and result == "open":
-            self._status("Open", T.MUTED)
-        elif finished:
-            color = T.OK if won else T.BAD
-            self._status("Won" if won else "Lost", color,
-                         fill=T.mix(T.SURFACE, color, 0.10),
-                         border=T.mix(T.LINE, color, 0.35))
-        # Only a failed session is waiting to be retried; the wait is a fact
-        # of this session, not something a button reads off the pill.
-        self._retry_pending = bool(failed and pending)
-        if self.current_page == "history":
-            self.pages["history"].on_show()
-        if self._persist and not failed:
-            # Keep the enemy rhythm this mode showed: the next session starts
-            # knowing it instead of learning it again from zero.
-            self.learning.note_cadence(summary.get("mode") or self.mode_id,
-                                       summary.get("volley"))
-        if self._persist and not failed and self.learning.record(
-                summary.get("mode") or self.mode_id,
-                summary.get("brawler") or self.pick.id,
-                goals, active, frames, actions,
-                finished=finished, won=won):
-            self._log("coach \u00b7 learned from %d goal%s \u00b7 %s"
-                      % (goals, "" if goals == 1 else "s",
-                         summary.get("brawler") or self.pick.name), "dim")
-            self._refresh_pick()
-            if self.current_page == "profile":
-                self.pages["profile"].refresh()
-        if self._persist:
-            self._note_save_errors()
-        if pending and not self.runner:
-            if failed:
-                self._schedule_next(
-                    RETRY_NEXT_MS,
-                    "engine retry %d/%d in %.1f s"
-                    % (self._failures, MAX_SESSION_FAILURES,
-                       RETRY_NEXT_MS / 1000.0))
-            else:
-                self._schedule_next()
 
     # ---------- animation ----------
     def _visible(self) -> bool:
@@ -941,7 +646,7 @@ class App(tk.Tk):
         try:
             self._ticks += 1
             if self._stalled():
-                self._watchdog()
+                self.controller._watchdog()
             visible = self._visible()
             if self.runner and self.snaps:
                 self._ease_view(self.snaps[-1])
@@ -972,35 +677,13 @@ class App(tk.Tk):
         fake stall that throws the result away.
         """
         runner = self.runner
-        if not runner or self._watchdogged or self.paused:
+        if not runner or self.controller._watchdogged or self.paused:
             return False
         gap = time.monotonic() - getattr(runner, "last_progress", 0.0)
         if gap < STALL_SECONDS:
             return False
         return bool(getattr(runner, "is_alive", lambda: True)())
 
-    def _watchdog(self):
-        """A source that stops answering must not look like a running match.
-
-        Python cannot safely kill a thread blocked inside a capture call, so
-        this stops the retry loop, keeps the Stop button available and tells
-        the truth. A real device may need the app restarted.
-        """
-        if not self.runner or self._watchdogged:
-            return
-        self._watchdogged = True
-        self._stop_event.set()
-        self._log("watchdog \u00b7 no frame for %.0f s; session stalled"
-                  % STALL_SECONDS, "err")
-        self._status("Stalled", T.BAD, fill=T.mix(T.SURFACE, T.BAD, 0.10),
-                     border=T.mix(T.LINE, T.BAD, 0.35))
-        self.session_card.state.configure(text="Stalled", fg=T.BAD)
-        self.session_card.badge.set("STALL", tone=T.BAD,
-                                    fill=T.mix(T.SURFACE, T.BAD, 0.10),
-                                    border=T.mix(T.LINE, T.BAD, 0.35))
-        self.session_card.start_btn.set_enabled(False)
-        self.session_card.stop_btn.set_enabled(True)
-        self.session_card.pause_btn.set_enabled(False)
 
     def _ease_view(self, snap):
         """The field's view: positions glide, readings ease, keys are declared.
@@ -1123,14 +806,15 @@ class App(tk.Tk):
 
     def destroy(self):
         for job in (getattr(self, "_poll_job", None),
-                    getattr(self, "_tick_job", None),
-                    getattr(self, "_auto_job", None)):
+                    getattr(self, "_tick_job", None)):
             if job:
                 try:
                     self.after_cancel(job)
                 except Exception:
                     pass
-        self._auto_job = None
+        controller = getattr(self, "controller", None)
+        if controller is not None:
+            controller.cancel_timer()
         # Cached Font objects belong to this interpreter; let them finalize
         # before the root goes away (Tcl_AsyncDelete at process exit).
         T.clear_fonts()

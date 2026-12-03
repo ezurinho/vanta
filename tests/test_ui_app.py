@@ -460,7 +460,7 @@ class ShellTest(unittest.TestCase):
                        "uptime": 60.0, "active": 60.0, "fps": 60.0,
                        "avg_fps": 60.0, "mode": "bounty", "brawler": app.pick.id,
                        "finished": True, "won": True}
-            app._finish(summary)
+            app.controller._finish(summary)
             self.assertEqual(app.learning.summary()["sessions"], before + 1)
             self.assertEqual(app.learning.summary()["goals"], 2)
             self.assertEqual(app.learning.summary()["wins"], 1)
@@ -469,7 +469,7 @@ class ShellTest(unittest.TestCase):
             self.assertTrue(app.session_card.stop_btn._enabled)
             self.assertEqual(app.session_card.stop_btn.text, "Cancel")
             app.stop()
-            self.assertIsNone(app._auto_job)
+            self.assertIsNone(app.controller._auto_job)
             self.assertFalse(app.session_card.stop_btn._enabled)
         finally:
             app.destroy()
@@ -481,7 +481,7 @@ class ShellTest(unittest.TestCase):
                        "uptime": 60.0, "active": 0.0, "avg_fps": 30.0,
                        "mode": "bounty", "brawler": app.pick.id,
                        "finished": False, "won": False}
-            app._finish(summary)
+            app.controller._finish(summary)
             self.assertEqual(app.learning.summary()["sessions"], 0)
         finally:
             app.destroy()
@@ -507,11 +507,11 @@ class ShellTest(unittest.TestCase):
                 self.assertEqual(summary["losses"], 0)
                 self.assertEqual(summary["recent"][0]["result"], "open")
                 # A result arms the next match; the visible Stop cancels it.
-                self.assertIsNotNone(app._auto_job)
+                self.assertIsNotNone(app.controller._auto_job)
                 self.assertTrue(app.session_card.stop_btn._enabled)
                 self.assertEqual(app.session_card.stop_btn.text, "Cancel")
                 app.stop()
-                self.assertIsNone(app._auto_job)
+                self.assertIsNone(app.controller._auto_job)
                 self.assertFalse(app.session_card.stop_btn._enabled)
             finally:
                 app.stop()
@@ -520,7 +520,7 @@ class ShellTest(unittest.TestCase):
     def test_auto_next_retries_a_failing_engine_then_stops(self):
         # This exercises the real Runner -> poll -> _finish -> after() loop,
         # not a hand-called _finish with a fabricated summary.
-        with mock.patch.object(ui, "RETRY_NEXT_MS", 40):
+        with mock.patch("vanta.ui_session.RETRY_NEXT_MS", 40):
             app = ui.App("bounty", persist=True, hidden=True)
             try:
                 app.set_recording(False)
@@ -531,8 +531,8 @@ class ShellTest(unittest.TestCase):
                     app.update()
                     time.sleep(0.005)
                 self.assertEqual(app.status_pill.text, "Failed")
-                self.assertEqual(app._failures, ui.MAX_SESSION_FAILURES)
-                self.assertIsNone(app._auto_job)
+                self.assertEqual(app.controller._failures, ui.MAX_SESSION_FAILURES)
+                self.assertIsNone(app.controller._auto_job)
                 self.assertGreaterEqual(app.session, ui.MAX_SESSION_FAILURES)
                 logs = app.pages["logs"].text.get("1.0", "end")
                 self.assertIn("engine retry 1/3", logs)
@@ -593,7 +593,7 @@ class ShellTest(unittest.TestCase):
             self.assertEqual(app.status_pill.text, "Stalled")
             self.assertEqual(app.session_card.state.cget("text"), "Stalled")
             self.assertEqual(app.session_card.badge.text, "STALL")
-            self.assertIsNone(app._auto_job)
+            self.assertIsNone(app.controller._auto_job)
             self.assertFalse(app.session_card.start_btn._enabled)
             self.assertTrue(app.session_card.stop_btn._enabled)
         finally:
@@ -621,7 +621,7 @@ class ShellTest(unittest.TestCase):
             self.assertFalse(app._stalled())
             app._tick()
             self.assertEqual(app.status_pill.text, "Idle")
-            self.assertIsNone(app._auto_job)
+            self.assertIsNone(app.controller._auto_job)
         finally:
             app.runner = None
             app.destroy()
@@ -649,7 +649,7 @@ class ShellTest(unittest.TestCase):
     def test_a_failure_after_a_decided_result_is_not_a_win(self):
         app = ui.App("bounty", persist=True, hidden=True)
         try:
-            app._finish({"frames": 100, "actions": 10, "errors": 0,
+            app.controller._finish({"frames": 100, "actions": 10, "errors": 0,
                          "goals": 2, "uptime": 60.0, "active": 60.0,
                          "avg_fps": 60.0, "mode": "bounty",
                          "brawler": app.pick.id, "ended": True,
@@ -658,7 +658,7 @@ class ShellTest(unittest.TestCase):
             self.assertEqual(app.status_pill.text, "Retry")
             self.assertNotEqual(app.session_card.state.cget("text"), "Won")
             self.assertEqual(app.learning.summary()["sessions"], 0)
-            self.assertEqual(app._failures, 1)
+            self.assertEqual(app.controller._failures, 1)
         finally:
             app.stop()
             app.destroy()
@@ -673,10 +673,10 @@ class ShellTest(unittest.TestCase):
             for _ in range(80):
                 app.update()
                 time.sleep(0.005)
-            self.assertIsNone(app._auto_job)
+            self.assertIsNone(app.controller._auto_job)
             self.assertEqual(app.status_pill.text, "Idle")
             self.assertEqual(app.session_card.state.cget("text"), "Ready")
-            self.assertEqual(app._failures, 0)
+            self.assertEqual(app.controller._failures, 0)
         finally:
             app.stop()
             app.destroy()
@@ -703,7 +703,7 @@ class ShellTest(unittest.TestCase):
                     app.learning = ui.Learning(
                         path=os.path.join(tmp, "learning.json"), enabled=True)
                     before = app.learning.summary()
-                    with mock.patch.object(ui, "Runner", FakeRunner):
+                    with mock.patch("vanta.ui_session.Runner", FakeRunner):
                         app.start()
                     app.stop()
                     won = result == "win"
@@ -721,7 +721,7 @@ class ShellTest(unittest.TestCase):
                     for _ in range(20):
                         app.update()
                         time.sleep(0.005)
-                    self.assertIsNone(app._auto_job)
+                    self.assertIsNone(app.controller._auto_job)
                     self.assertEqual(app.status_pill.text,
                                      "Won" if won else "Lost")
                     self.assertEqual(app.session_card.state.cget("text"),
@@ -742,8 +742,8 @@ class ShellTest(unittest.TestCase):
                        "brawler": app.pick.id, "ended": True,
                        "finished": True, "won": True, "result": "win",
                        "failed": False, "error": None}
-            app._finish(summary)
-            app._finish(summary)
+            app.controller._finish(summary)
+            app.controller._finish(summary)
             self.assertEqual(app.status_pill.text, "Won")
             self.assertEqual(app.session_card.state.cget("text"), "Won")
         finally:
@@ -752,7 +752,7 @@ class ShellTest(unittest.TestCase):
     def test_a_failed_session_uses_one_failed_state(self):
         app = ui.App("bounty", persist=False, hidden=True)
         try:
-            app._finish({"frames": 0, "actions": 0, "errors": 0, "goals": 0,
+            app.controller._finish({"frames": 0, "actions": 0, "errors": 0, "goals": 0,
                          "uptime": 0.0, "active": 0.0, "avg_fps": 0.0,
                          "mode": "bounty", "brawler": app.pick.id,
                          "ended": False, "finished": False, "won": False,
@@ -769,15 +769,15 @@ class ShellTest(unittest.TestCase):
         app = ui.App("bounty", persist=True, hidden=True)
         try:
             app.set_recording(False)
-            app._finish({"frames": 0, "actions": 0, "errors": 0, "goals": 0,
+            app.controller._finish({"frames": 0, "actions": 0, "errors": 0, "goals": 0,
                          "uptime": 0.0, "active": 0.0, "avg_fps": 0.0,
                          "mode": "bounty", "brawler": app.pick.id,
                          "ended": False, "finished": False, "won": False,
                          "result": "open", "failed": True, "error": "boom"})
-            self.assertIsNotNone(app._auto_job)
+            self.assertIsNotNone(app.controller._auto_job)
             self.assertEqual(app.session_card.state.cget("text"), "Retrying")
             app.stop()
-            self.assertIsNone(app._auto_job)
+            self.assertIsNone(app.controller._auto_job)
             self.assertEqual(app.status_pill.text, "Idle")
             self.assertEqual(app.session_card.state.cget("text"), "Ready")
             self.assertEqual(app.session_card.badge.text, "IDLE")
@@ -876,7 +876,7 @@ class ShellTest(unittest.TestCase):
     def test_a_frame_without_a_player_does_not_raise(self):
         app = ui.App("brawl_ball", persist=False, hidden=True)
         try:
-            app._frame(_frame(player=None))
+            app.controller._frame(_frame(player=None))
             app.update_idletasks()
             self.assertIsNone(app.snaps[-1]["player"])
             self.assertEqual(app.snaps[-1]["frames"], 10)

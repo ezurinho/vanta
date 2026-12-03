@@ -4,6 +4,7 @@ from __future__ import annotations
 import math
 import tkinter as tk
 import tkinter.font as tkfont
+from dataclasses import dataclass
 
 from . import APP_NAME, __version__
 from . import mark as markart
@@ -2273,6 +2274,23 @@ class CoachRow(tk.Canvas):
 
 
 
+@dataclass
+class Shell:
+    """The handles the app takes on after `build_shell` built the rail."""
+
+    nav: dict
+    page_icons: dict
+    rail_state: tk.Label
+    rail_dot: tk.Canvas
+    title_lbl: tk.Label
+    sub_lbl: tk.Label
+    title_rule: TitleRule
+    page_icon: tk.Canvas
+    status_pill: T.Pill
+    content: tk.Frame
+    sheen: SheenBar | None = None
+
+
 def build_shell(app):
     """Build the rail, the header and the page host once.
 
@@ -2303,8 +2321,8 @@ def build_shell(app):
     tk.Label(names, text="Brawl Stars \u00b7 sandbox", bg=T.RAIL, fg=T.DIM,
              font=(UI, 8), anchor="w").pack(anchor="w")
 
-    app.nav = {}
-    app._page_icons = dict(NAV)
+    nav = {}
+    page_icons = dict(NAV)
     for index, (key, icon_name) in enumerate(NAV):
         label_text = app.t("nav." + key)
         if index == NAV_SPLIT:
@@ -2315,7 +2333,7 @@ def build_shell(app):
                          quiet=index >= NAV_SPLIT,
                          animate=app.animations)
         item.pack(fill="x", padx=10, pady=2)
-        app.nav[key] = item
+        nav[key] = item
 
     bottom = tk.Frame(rail, bg=T.RAIL)
     bottom.pack(side="bottom", fill="x", padx=14, pady=(0, 16))
@@ -2335,13 +2353,13 @@ def build_shell(app):
     copy.pack(side="left", padx=(8, 0))
     tk.Label(copy, text="%s v%s" % (APP_NAME, __version__), bg=rail_fill,
              fg=T.TEXT, font=(UI, 8, "bold"), anchor="w").pack(anchor="w")
-    app.rail_state = tk.Label(copy, text="Idle", bg=rail_fill, fg=T.MUTED,
+    rail_state = tk.Label(copy, text="Idle", bg=rail_fill, fg=T.MUTED,
                                font=(UI, 7), anchor="w")
-    app.rail_state.pack(anchor="w")
-    app.rail_dot = tk.Canvas(inner, width=12, height=12, bg=rail_fill,
+    rail_state.pack(anchor="w")
+    rail_dot = tk.Canvas(inner, width=12, height=12, bg=rail_fill,
                               highlightthickness=0)
-    app.rail_dot.pack(side="right")
-    app.rail_dot.create_oval(3, 3, 9, 9, fill=T.MUTED, outline="",
+    rail_dot.pack(side="right")
+    rail_dot.create_oval(3, 3, 9, 9, fill=T.MUTED, outline="",
                               tags="dot")
 
     LinkRow(bottom, "code", "Source code", app.open_repo).pack(
@@ -2362,31 +2380,31 @@ def build_shell(app):
     titles.grid(row=0, column=0, sticky="w", padx=GUTTER_X, pady=(11, 0))
     texts = tk.Frame(titles, bg=T.BG)
     texts.grid(row=0, column=1, sticky="nw")
-    app.title_lbl = tk.Label(texts, text="Dashboard", bg=T.BG, fg=T.TEXT,
+    title_lbl = tk.Label(texts, text="Dashboard", bg=T.BG, fg=T.TEXT,
                               font=(UI, 17, "bold"), anchor="w")
-    app.title_lbl.pack(anchor="w")
-    app.sub_lbl = tk.Label(texts, text="", bg=T.BG, fg=T.MUTED,
+    title_lbl.pack(anchor="w")
+    sub_lbl = tk.Label(texts, text="", bg=T.BG, fg=T.MUTED,
                             font=(UI, 8), anchor="w")
-    app.sub_lbl.pack(anchor="w")
-    app.title_rule = TitleRule(texts, app)
-    app.title_rule.pack(anchor="w", pady=(3, 0))
+    sub_lbl.pack(anchor="w")
+    title_rule = TitleRule(texts, app)
+    title_rule.pack(anchor="w", pady=(3, 0))
     # The page's own mark, in the header: the active nav item and the
     # title now say the same thing with the same tile. The badge is as
     # tall as the title's line and the tile is centred in it, so it
     # tracks the type at any DPI instead of sitting six pixels high.
     badge = tk.Frame(titles, bg=T.BG, width=24,
-                     height=app.title_lbl.winfo_reqheight())
+                     height=title_lbl.winfo_reqheight())
     badge.grid(row=0, column=0, sticky="n", padx=(0, 9))
     badge.pack_propagate(False)
-    app.page_icon = tk.Canvas(badge, width=24, height=24, bg=T.BG,
+    page_icon = tk.Canvas(badge, width=24, height=24, bg=T.BG,
                                highlightthickness=0, bd=0)
-    app.page_icon.place(x=0, rely=0.5, anchor="w")
-    T.rounded(app.page_icon, 0.5, 0.5, 23.5, 23.5, T.RADIUS_BADGE,
+    page_icon.place(x=0, rely=0.5, anchor="w")
+    T.rounded(page_icon, 0.5, 0.5, 23.5, 23.5, T.RADIUS_BADGE,
               fill=T.ACCENT_TINT,
               outline=T.mix(T.LINE, T.ACCENT, 0.22))
     # A 1 px catch of copper on the straight top: the badge is a small
     # card and gets the same lit edge as every other card.
-    app.page_icon.create_line(
+    page_icon.create_line(
         7.5, 1.5, 16.5, 1.5, width=1,
         fill=T.mix(T.ACCENT_TINT, T.ACCENT, 0.32))
 
@@ -2395,8 +2413,8 @@ def build_shell(app):
     CommandPill(actions, app.toggle_palette).pack(side="left", padx=(0, 10))
     # The status chip owns its own dot; a second free-floating dot beside it
     # was saying the same thing twice, one accent apart.
-    app.status_pill = T.Pill(actions, "Idle", tone=T.MUTED)
-    app.status_pill.pack(side="left", padx=(0, 12))
+    status_pill = T.Pill(actions, "Idle", tone=T.MUTED)
+    status_pill.pack(side="left", padx=(0, 12))
     T.IconButton(actions, "power", app.toggle, size=32).pack(side="left")
     # The header band is closed by a hairline drawn inside the bar's own
     # height, so every page keeps the height the adaptive thresholds
@@ -2404,12 +2422,25 @@ def build_shell(app):
     # page are bounded at one strength.
     tk.Frame(top, bg=T.EDGE, height=1).place(
         x=0, rely=1.0, anchor="sw", relwidth=1, height=1)
-    app.content = tk.Frame(main, bg=T.BG)
-    app.content.grid(row=1, column=0, sticky="nsew")
-    app.content.grid_rowconfigure(0, weight=1)
-    app.content.grid_columnconfigure(0, weight=1)
+    content = tk.Frame(main, bg=T.BG)
+    content.grid(row=1, column=0, sticky="nsew")
+    content.grid_rowconfigure(0, weight=1)
+    content.grid_columnconfigure(0, weight=1)
 
+    sheen = None
     if app.animations:
-        app.sheen = SheenBar(main, app)
-        app.sheen.place(x=0, y=0, relwidth=1, height=2)
-
+        sheen = SheenBar(main, app)
+        sheen.place(x=0, y=0, relwidth=1, height=2)
+    return Shell(
+        content=content,
+        nav=nav,
+        page_icon=page_icon,
+        page_icons=page_icons,
+        rail_dot=rail_dot,
+        rail_state=rail_state,
+        sheen=sheen,
+        status_pill=status_pill,
+        sub_lbl=sub_lbl,
+        title_lbl=title_lbl,
+        title_rule=title_rule,
+    )

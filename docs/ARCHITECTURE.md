@@ -114,14 +114,24 @@ screen ──► capture ──► detector ──► build_world ──► Play
   is the one place a terminal record is shaped, and it enforces the invariant
   every consumer relies on: a session that failed is `open`, never `won` and
   never `ended`, even when the detector had already decided the match.
-- `ui.py` — the tkinter app: the `App` (state, the live tick, `_status` and
-  `_stalled`), the selftest that builds the widgets in a withdrawn window and
-  plays one session, the CLI helpers (`run_ui`, `selftest_ui`) and a facade
-  that re-exports the widgets and the pages, so `from vanta import ui` keeps
-  its public surface. The app is the one thing that owns a window.
+- `ui.py` — the tkinter app: the `App` (the window, the state, the page
+  tick, `_status` and `_stalled`, and the handles `build_shell` returns), the
+  selftest that builds the widgets in a withdrawn window and plays one
+  session, the CLI helpers (`run_ui`, `selftest_ui`) and a facade that
+  re-exports the widgets and the pages, so `from vanta import ui` keeps its
+  public surface. The app is the one thing that owns a window.
   `_status(text, tone)` paints the pill, the rail label and the rail dot from a
   single call, so one state cannot show two colours; `_stalled()` is the only
-  place that decides a stall: a live thread that stopped sending frames.
+  place that decides a stall: a live thread that stopped sending frames. A tab
+  press glides the new page in from the side the tab moved towards, so the
+  motion agrees with the rail's order instead of ignoring it.
+- `ui_session.py` — the session loop: `SessionController.start` (a playstyle
+  that will not load, a missing capture backend or a thread that will not spawn
+  is a named *Failed* state with its log line, not an exception raised into
+  the Tk callback with the window still green), stop, the retry timer, the
+  watchdog and the auto-next timer. The window keeps the session's number, its
+  runner and the frames, so a page still reads `app.runner` and nothing else
+  has to know this class exists.
 - `ui_tokens.py` — the numbers the widgets share: the sizes (the rail gutter,
   the bars, the hero stage), the tones, the timing constants and the
   formatters, so a height cannot drift between two widgets.
