@@ -9,7 +9,15 @@ import pathlib
 import unittest
 
 from vanta import theme as T
-from vanta.theme import elevation_points, family, glow_steps, mono, rounded_points, stroke_for
+from vanta.theme import (
+    elevation_points,
+    family,
+    glow_steps,
+    lit_corner_points,
+    mono,
+    rounded_points,
+    stroke_for,
+)
 from vanta.ui_widgets import wordmark_size, wordmark_span
 
 
@@ -80,6 +88,17 @@ class CrispTest(unittest.TestCase):
         self.assertEqual(stroke_for(18), 1)
         self.assertEqual(stroke_for(23), 2)
         self.assertEqual(stroke_for(48), 3)
+
+    def test_a_lit_corner_walks_the_corners_own_arc(self):
+        points = lit_corner_points(0.5, 0.5, 14, 1.0)
+        xs, ys = points[0::2], points[1::2]
+        self.assertEqual(len(points), 14)        # six segments, seven points
+        for x, y in zip(xs, ys, strict=True):
+            self.assertAlmostEqual(math.hypot(x - 14.5, y - 14.5), 13.0)
+        self.assertAlmostEqual(xs[0], 1.5)       # the left end, one in
+        self.assertAlmostEqual(ys[0], 14.5)
+        self.assertAlmostEqual(xs[-1], 14.5)     # the top end, one in
+        self.assertAlmostEqual(ys[-1], 1.5)
 
     def test_a_card_takes_a_step_every_sixteen_pixels(self):
         self.assertEqual(glow_steps(900), 57)

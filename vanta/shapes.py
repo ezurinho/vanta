@@ -35,6 +35,29 @@ def rounded_points(x1, y1, x2, y2, r) -> list:
     return points
 
 
+LIT_STEPS = 6       # the segments a lit corner is wrapped in
+
+
+def lit_corner_points(x1, y1, radius: float, inset: float,
+                      start: float = 180.0, steps: int = LIT_STEPS) -> list:
+    """A lit corner: the shape's own arc, drawn `inset` inside the outline.
+
+    A light that begins at the corner's tangent point leaves the corner's
+    own radius dark, which reads as a notch between the corner and the
+    edge. This walks the corner's quarter from `start`, on the line the
+    inset makes: an inset rounded rectangle keeps the centres of its
+    corners and loses the inset from their radii.
+    """
+    cx, cy = x1 + radius, y1 + radius
+    inner = radius - inset
+    points = []
+    for step in range(steps + 1):
+        angle = math.radians(start + 90.0 * step / steps)
+        points.append(cx + inner * math.cos(angle))
+        points.append(cy + inner * math.sin(angle))
+    return points
+
+
 def stroke_for(size: float, width: float = 1.6) -> int:
     """An icon's stroke at this size: the 24 box's width, on a whole pixel.
 

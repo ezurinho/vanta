@@ -20,6 +20,7 @@ from .shapes import (  # noqa: F401
     VIGNETTE_MIN,
     elevation_points,
     glow_steps,
+    lit_corner_points,
     rounded,
     rounded_points,
     stroke_for,
@@ -581,6 +582,13 @@ class Panel(tk.Frame):
         # A borderless card has no edge to catch it, so it stays a clean fill.
         if self.border and w > self.radius * 2 + 6:
             x0, x1 = self.radius, w - self.radius
+            # The light starts on the corner's own arc: begun at the
+            # tangent point, the corner's radius stayed dark in a notch.
+            glow = mix(self.border, TEXT, 0.10)
+            glow = mix(glow, ACCENT, 0.34)
+            self._canvas.create_line(
+                *lit_corner_points(0.5, 0.5, self.radius, 1.0),
+                fill=glow, tags="shape")
             steps = glow_steps(x1 - x0)
             for i in range(steps):
                 t = i / (steps - 1.0)
@@ -669,6 +677,10 @@ class Button(tk.Canvas):
             # A bordered button keeps a pixel of fill between its LINE and
             # the lit edge, so the two do not merge into one 2 px rim.
             edge = 0.6 if self.variant == "primary" else 1.5
+            # The lit edge wraps its corner too: begun at the tangent
+            # point, the corner's radius stayed dark.
+            self.create_line(
+                *lit_corner_points(0.5, 0.5, self._radius, edge), fill=lit)
             self.create_line(0.5 + self._radius, 0.5 + edge,
                              self.w - 0.5 - self._radius, 0.5 + edge,
                              fill=lit)

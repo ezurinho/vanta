@@ -1679,6 +1679,26 @@ class PanelLookTest(unittest.TestCase):
         self.assertIn(canvas.itemcget(item, "smooth").lower(), ("", "0", "false"),
                       msg="a smooth polygon would spline the arc away")
 
+    def test_the_light_reaches_the_cards_corner(self):
+        panel = self._panel()
+        canvas = panel._canvas
+        lines = [item for item in canvas.find_withtag("shape")
+                 if canvas.type(item) == "line"]
+        left = min(min(canvas.coords(item)[0::2]) for item in lines)
+        self.assertLess(left, panel.radius,
+                        msg="the light begins at the tangent point")
+
+    def test_the_light_reaches_the_buttons_corner(self):
+        root = tk.Tk()
+        root.withdraw()
+        self.addCleanup(root.destroy)
+        button = theme.Button(root, "Go")
+        lines = [item for item in button.find_all()
+                 if button.type(item) == "line"]
+        left = min(min(button.coords(item)[0::2]) for item in lines)
+        self.assertLess(left, button._radius,
+                        msg="the light begins at the tangent point")
+
     def test_a_card_keeps_its_surface_over_its_shadow(self):
         panel = self._panel()
         canvas = panel._canvas
