@@ -453,7 +453,7 @@ class ShellTest(unittest.TestCase):
             app.destroy()
 
     def test_finishing_a_session_teaches_the_next_pick(self):
-        app = ui.App("bounty", persist=True, hidden=True)
+        app = ui.App("bounty", persist=True, hidden=True, language="en")
         try:
             before = app.learning.summary()["sessions"]
             summary = {"frames": 100, "actions": 10, "errors": 0, "goals": 2,
@@ -521,7 +521,7 @@ class ShellTest(unittest.TestCase):
         # This exercises the real Runner -> poll -> _finish -> after() loop,
         # not a hand-called _finish with a fabricated summary.
         with mock.patch("vanta.ui_session.RETRY_NEXT_MS", 40):
-            app = ui.App("bounty", persist=True, hidden=True)
+            app = ui.App("bounty", persist=True, hidden=True, language="en")
             try:
                 app.set_recording(False)
                 app.playstyle_file = "missing-playstyle.pyla"

@@ -17,7 +17,7 @@ measurements; the score itself is a judgment built on them.
 
 ## What was measured
 
-- 578 tests in about 135 s; 83% line coverage of about 10,770 statements; ruff
+- 685 tests in about 160 s; 83% line coverage of about 10,770 statements; ruff
   clean; the coverage floor in CI is 80%.
 - Startup: `python -m vanta --selftest` 164 ms; a cold UI import measured
   about 200 ms and the Tk app builds in about 151 ms once the module is
@@ -33,7 +33,7 @@ measurements; the score itself is a judgment built on them.
 | `save_settings` returns a bool and records `LAST_SAVE_ERROR`; `Learning` exposes `last_save_error` | A full disk no longer loses settings or coach data silently |
 | Settings page shows **Not saved: ...** in red; the moment it happens the error is also written to Logs | The failure is visible where the setting was changed and from anywhere in the app |
 | `.test` extra (numpy, Pillow), CI installs `.[dev,test]`, coverage floor | The gate runs on a clean checkout with the packages the tests actually use |
-| Version consistency test; docs corrected to 83% / ~19,100 / 665 | The docs stop lying as the code moves |
+| Version consistency test; docs corrected to 83% / ~19,100 / 685 | The docs stop lying as the code moves |
 | This page and the README link | The score and the comparison are reproducible, not a claim in chat |
 | `ui.py` split into `ui_tokens.py` (378 lines, the numbers), `theme.py` (1,340, the palette, the type and the card's shadow), `ui_widgets.py` (2,548, the cards and `build_shell`), `ui_pages.py` (1,402), the engine probes in `resources.py` and a 1,273-line facade | A 5,370-line file became modules with no API change: `from vanta import ui` still exposes the same 107 names, the shell is one `build_shell(app)` call and `engine_status`/`list_playstyles` left the pages |
 | The session loop moved to `ui_session.py` (442 lines, `SessionController`); a start failure is a named *Failed* state (status pill, badge and the error log) instead of an exception in the Tk callback; the page glides in the direction of the tab; `build_shell` returns a `Shell` the app assigns | A failing start can no longer leave the window saying *Running* with no runner; the tab's direction is no longer ignored; one owner per state |
@@ -43,7 +43,7 @@ measurements; the score itself is a judgment built on them.
 | | VANTA 0.3.1 | PylaAI | VvokAI |
 |---|---|---|---|
 | Licence | MIT | CC BY-NC 4.0 public; v0.9+ closed paid | no public product |
-| Tests / CI | 578 tests, 83%, ruff, coverage gate | no public suite; docs thin | n/a |
+| Tests / CI | 685 tests, 83%, ruff, coverage gate | no public suite; docs thin | n/a |
 | Automation | sandbox; live = health bars only, shadow/arm gate, **no armed run** | full auto-play, four models, lobby/queue/result | local copy with six models (`docs/FORKS.md`) |
 | UX | Tk, 9 pages, command palette, ES/EN/PT, focus rings | Flask dashboard | local panel |
 | Price | free / local | free v0.8; paid one-off roughly 3–50€ | n/a |
@@ -69,7 +69,7 @@ that copy's URL or build.
 
 ## Verdict
 
-VANTA is the better **engineering** product: MIT, 578 tests, 83% coverage, a
+VANTA is the better **engineering** product: MIT, 685 tests, 83% coverage, a
 real CI gate, docs, no account, no telemetry, local-first, and a UI a person can
 use. PylaAI is the more complete **live farmer** (models, lobby, queue) but has
 no public test suite, thin docs, closed paid builds, and self-published numbers
