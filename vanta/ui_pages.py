@@ -1235,7 +1235,7 @@ class SettingsPage(tk.Frame):
                                            variant="ghost", width=78, height=28,
                                            font_size=T.SMALL, bg=T.SURFACE))
 
-        playstyle = T.Panel(left, pad=12)
+        self.play_panel = playstyle = T.Panel(left, pad=12)
         playstyle.pack(fill="x", pady=(8, 0))
         self._title(playstyle.body, app.t("settings.play_file"))
         self.play_name = tk.Label(playstyle.body, text="", bg=T.SURFACE, fg=T.TEXT,
@@ -1532,6 +1532,11 @@ class SettingsPage(tk.Frame):
                 text = text % args
             self.engine_rows[key + "_state"].configure(
                 text=text, fg=T.OK if ok else T.DIM)
+        # The card was fitted before it had a name or a description. The
+        # wrapped lines it grew here made its box a line short, so its
+        # rounded foot was cut at the default size. Fit it again now that
+        # the words it has to hold are in it.
+        self.play_panel.fit()
 
     def refresh_persistence(self):
         message = save_error_text(self.app)

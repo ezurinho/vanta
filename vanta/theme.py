@@ -14,9 +14,6 @@ import tkinter.font as tkfont
 from .shapes import (  # noqa: F401
     ARC_STEPS,
     LIGHT_INSET,
-    VIGNETTE,
-    VIGNETTE_EDGE,
-    VIGNETTE_MIN,
     glow_steps,
     lit_corner_points,
     lit_edge_points,

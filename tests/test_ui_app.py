@@ -2164,6 +2164,43 @@ class DpiOrderTest(unittest.TestCase):
 
 
 @unittest.skipUnless(TK, "needs a real Tk")
+class HomeStageTest(unittest.TestCase):
+    """The room is one piece: the grid is tinted by the light, not cut by it.
+
+    A flat grid drawn over the lights was 26 levels darker than the lit
+    floor it crossed, so it cut the glow into stripes; drawn at x=0 it
+    doubled the page's 1 px contour into a 2 px border; and drawn under the
+    lights it vanished wherever a light was.
+    """
+
+    def test_the_grid_is_lit_by_the_room_and_off_the_frame(self):
+        root = tk.Tk()
+        root.withdraw()
+        self.addCleanup(root.destroy)
+        room = ui.HomeBackdrop(root)
+        room.place(x=0, y=0, width=420, height=360)
+        root.overrideredirect(True)
+        root.attributes("-alpha", 0.0)
+        root.geometry("420x360+-16000+-16000")
+        root.deiconify()
+        root.update()
+        room._build()
+        kinds = [room.type(item) for item in room.find_all()]
+        self.assertGreater(kinds.index("line"), kinds.index("oval"),
+                           "the light paints over the grid and erases it")
+        verticals = [item for item in room.find_all()
+                     if room.type(item) == "line" and room.coords(item)[1] == 0]
+        self.assertNotIn(0, [room.coords(item)[0] for item in verticals],
+                         "a line on the edge doubles the frame")
+        first = next(item for item in verticals
+                     if room.coords(item)[0] == 64)
+        mid = (room.coords(first)[1] + room.coords(first)[3]) / 2.0
+        self.assertGreater(luminance(room.itemcget(first, "fill")),
+                           luminance(room._room(64, mid, 420, 360)),
+                           "a grid line in the light is darker than the floor")
+
+
+@unittest.skipUnless(TK, "needs a real Tk")
 class PageGlideTest(unittest.TestCase):
     """A page settles from the side the tab moved, and a re-click stays still.
 
