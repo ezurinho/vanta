@@ -6,8 +6,9 @@ tested while that is true. This process does the boring part:
 
 * asks MuMuManager whether the instance and Android are up, then ADB whether
   the game is running;
-* relaunches what died, with budgets so neither a crash loop nor a broken game
-  install can spin forever;
+* relaunches an emulator that actually exited, with budgets so neither a crash
+  loop nor a broken game install can spin forever; a failed ADB is repaired in
+  place, so a live match is never killed or opened a second time;
 * on every unexpected death writes a forensic bundle - driver version, MuMu
   build, Windows error events and any minidump left on disk - before the
   relaunch overwrites the evidence.
@@ -645,9 +646,10 @@ class Supervisor:
             status = self.status()
             if not repaired:
                 self.bundle("adb-unreachable", "device state: %s" % status.device)
-                if status.android and self._restart_emulator("adb unreachable"):
-                    actions.append("launch-emulator")
-                    status = self.status()
+                # MuMu is up: an ADB hiccup is not a dead emulator, and
+                # relaunching it would kill (or re-open) a live match. The
+                # next pass repairs the connection in place instead.
+                self.log("adb is unreachable but MuMu is up: keeping the game")
         if status.emulator and status.device == "device" and not status.game_alive:
             if self._start_game():
                 actions.append("start-game")

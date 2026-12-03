@@ -36,12 +36,18 @@ cannot answer.
 |---|---|---|
 | Emulator | `is_process_started` | shutdown, relaunch, wait for boot and ADB |
 | Android | `is_android_started` | wait: booting is not a fault |
-| Device | `adb devices` for the serial | restart the adb server if adb failed, then `adb connect`; relaunch only if Android is up and never reachable |
+| Device | `adb devices` for the serial | restart the adb server if adb failed, then `adb connect` again on the next pass; never relaunch MuMu or open a second match for an ADB hiccup |
 | Game | `pidof com.supercell.brawlstars`, else `ps -A` | `am start` the game activity |
 
 Every ADB call goes through `MuMuManager adb -v <instance> --cmd ...`, so the
 instance flag is the same one the manager uses and there is no fixed serial to
 get wrong. The direct `adb connect` remains only for instance 0.
+
+A device the manager says is up but ADB cannot reach is an **ADB problem**: the
+game is the user's, so the supervisor keeps it and repairs the connection on
+the next pass instead of shutting MuMu down. It also never starts the game
+through an unreachable device, so a live match is not opened a second time. A
+relaunch is only for an emulator the manager says exited.
 
 `--once` follows the whole chain: a relaunch that comes up also starts the
 game, so one call leaves a complete session. Budgets: 6 emulator relaunches per

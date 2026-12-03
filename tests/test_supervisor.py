@@ -260,13 +260,17 @@ class SupervisorTest(unittest.TestCase):
         self.assertIn("restart-adb", self.system.calls)
         self.assertNotIn("shutdown", self.system.calls)
 
-    def test_unreachable_device_restarts_the_emulator(self):
+    def test_unreachable_device_keeps_a_live_emulator(self):
         self.supervisor.step()
         self.system.device = "offline"
         self.system.game = None
         self.system.connect_results = [False, False, False]
         actions = self.supervisor.step()
-        self.assertIn("launch-emulator", actions)
+        self.assertIn("adb-unreachable", actions)
+        self.assertNotIn("launch", self.system.calls)
+        self.assertNotIn("shutdown", self.system.calls)
+        self.assertTrue(self.system.emulator)       # MuMu is still up
+        self.assertNotIn("start-game", actions)      # no second match
         self.assertTrue(any("adb-unreachable" in name for name in self.bundles()))
 
     def test_restart_budget_stops_a_loop(self):
