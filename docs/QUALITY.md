@@ -17,7 +17,7 @@ measurements; the score itself is a judgment built on them.
 
 ## What was measured
 
-- 681 tests in about 135 s; 83% line coverage of about 10,770 statements; ruff
+- 683 tests in about 135 s; 83% line coverage of about 10,770 statements; ruff
   clean; the coverage floor in CI is 80%.
 - Startup: `python -m vanta --selftest` 164 ms; a cold UI import measured
   about 200 ms and the Tk app builds in about 151 ms once the module is
@@ -43,7 +43,7 @@ measurements; the score itself is a judgment built on them.
 | | VANTA 0.3.1 | PylaAI | VvokAI |
 |---|---|---|---|
 | Licence | MIT | CC BY-NC 4.0 public; v0.9+ closed paid | no public product |
-| Tests / CI | 681 tests, 83%, ruff, coverage gate | no public suite; docs thin | n/a |
+| Tests / CI | 683 tests, 83%, ruff, coverage gate | no public suite; docs thin | n/a |
 | Automation | sandbox; live = health bars only, shadow/arm gate, **no armed run** | full auto-play, four models, lobby/queue/result | local copy with six models (`docs/FORKS.md`) |
 | UX | Tk, 9 pages, command palette, ES/EN/PT, focus rings | Flask dashboard | local panel |
 | Price | free / local | free v0.8; paid one-off roughly 3–50€ | n/a |
@@ -69,7 +69,7 @@ that copy's URL or build.
 
 ## Verdict
 
-VANTA is the better **engineering** product: MIT, 681 tests, 83% coverage, a
+VANTA is the better **engineering** product: MIT, 683 tests, 83% coverage, a
 real CI gate, docs, no account, no telemetry, local-first, and a UI a person can
 use. PylaAI is the more complete **live farmer** (models, lobby, queue) but has
 no public test suite, thin docs, closed paid builds, and self-published numbers

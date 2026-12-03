@@ -95,7 +95,7 @@ uses `universal.pyla`. A custom file outside the bundled folder is kept.
 ## The live route
 
 `python -m vanta.live` is the separate command that plays the real game:
-`screencap` or `mss` capture, health-bar detection, the same playstyle, and
+raw `screencap` or `mss` capture, health-bar detection, the same playstyle, and
 ADB touches behind a shadow/arm gate. It sees the three bar colours (green
 player, cyan teammate, red enemy), keeps each bar's id across frames, and holds
 a HUD field for 0.4 s through a flash instead of reading it as zero. `--check`
