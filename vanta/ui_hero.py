@@ -51,24 +51,15 @@ class PageBackdrop(tk.Canvas):
             return
         self.delete("all")
         w, h = max(2, self.winfo_width()), max(2, self.winfo_height())
-        # A shade less wash than the Home: a page reads on its cards, and
-        # the room is only there so the cards have somewhere to sit.
-        for y in range(0, h, 4):
-            t = y / float(max(1, h))
-            wash = T.mix(T.BG, "#0C121C", 0.34 * (1.0 - abs(t - 0.42)))
-            self.create_rectangle(0, y, w, y + 4, fill=wash, outline="")
-        grid = T.mix(T.BG, T.LINE, 0.20)
+        # One floor and one texture: the page and the room share the colour,
+        # so there is no seam where a page's own frame starts, and the grid
+        # is the room. A gradient wash was the seam.
+        self.configure(bg=T.STAGE)
+        grid = T.mix(T.STAGE, T.LINE, 0.26)
         for x in range(0, w, 64):
             self.create_line(x, 0, x, h, fill=grid)
         for y in range(0, h, 64):
             self.create_line(0, y, w, y, fill=grid)
-        edge = max(T.VIGNETTE_MIN, int(min(w, h) * T.VIGNETTE_EDGE))
-        for i in range(3):
-            band = T.mix(T.BG, "#000000", T.VIGNETTE * (1.0 - i / 2.0) * 0.6)
-            inset = i * edge
-            self.create_rectangle(0, inset, w, inset + 2, fill=band, outline="")
-            self.create_rectangle(0, h - inset - 2, w, h - inset,
-                                  fill=band, outline="")
 
 
 class HomeBackdrop(tk.Canvas):

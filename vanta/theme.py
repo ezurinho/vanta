@@ -27,6 +27,7 @@ from .shapes import (  # noqa: F401
 
 # ---------------------------------------------------------------- palette
 BG = "#07090E"          # page, a shade deeper than the old flat black
+STAGE = "#090C12"       # the floor every page sits on, under its grid
 RAIL = "#0A0C12"        # sidebar
 SURFACE = "#0F131B"     # card
 SURFACE2 = "#151A24"    # raised: buttons, active rows
