@@ -878,8 +878,8 @@ STRINGS = {
         "es": "{sessions} sesi\u00f3n{es}  \u00b7  {goals} gol{es_g}",
         "en": "{sessions} session{s}  \u00b7  {goals} goal{s_g}",
         "pt": "{sessions} sess\u00e3o{es}  \u00b7  {goals} gol{es_g}"},
-    "profile.rate": {"es": "{rate} /sesi\u00f3n", "en": "{rate} /session",
-                     "pt": "{rate} /sess\u00e3o"},
+    "coach.rate": {"es": "{rate} /sesi\u00f3n", "en": "{rate} /session",
+                    "pt": "{rate} /sess\u00e3o"},
     "profile.best_goals": {
         "es": "{role} \u00b7 {goals} gol{es_g} en {n} sesi\u00f3n{es}",
         "en": "{role} \u00b7 {goals} goal{s_g} over {n} session{s}",
