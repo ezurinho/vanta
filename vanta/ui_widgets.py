@@ -34,6 +34,7 @@ from .ui_tokens import (
     held_style,
     held_tone,
     hp_tone,
+    local_description,
     local_reasons,
     local_role,
     normalise_snap,
@@ -1270,9 +1271,10 @@ class PlaystyleRow(tk.Canvas):
         entry = self.entry
         self.create_text(70, 20, text=entry["name"], anchor="w", fill=T.TEXT,
                          font=T.font(T.LABEL, "bold"))
-        self.create_text(70, 40, text=fit(entry["description"]
-                                          or self.app.t("playstyles.no_description"),
-                                          w - 210, T.SMALL), anchor="w", fill=T.MUTED,
+        self.create_text(70, 40, text=fit(
+                             local_description(self.app, entry["path"],
+                                               entry["description"]),
+                             w - 210, T.SMALL), anchor="w", fill=T.MUTED,
                          font=T.font(T.SMALL))
         meta = "%s%s  \u00b7  %s" % (entry["author"], "  \u00b7  " + entry["date"]
                                       if entry["date"] else "", fmt_size(entry["size"]))

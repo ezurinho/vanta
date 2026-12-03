@@ -82,6 +82,17 @@ def local_reach(app, reach: str) -> str:
 
 
 
+def local_description(app, path, description="") -> str:
+    """A shipped playstyle speaks the page's language; a user's file as written."""
+    name = str(path or "").replace("\\", "/").rsplit("/", 1)[-1]
+    name = name[:-5] if name.endswith(".pyla") else name
+    key = "pyla.%s.desc" % name
+    text = app.t(key)
+    if text == key:
+        return description or app.t("playstyles.no_description")
+    return text
+
+
 def local_reasons(app, reasons) -> str:
     """The picker returns English labels; show them in the app language."""
     parts = []

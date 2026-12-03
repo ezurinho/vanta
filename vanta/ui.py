@@ -495,7 +495,7 @@ class App(tk.Tk):
         if changed and self.pinned:
             self.pinned = ""
             self.settings["pinned"] = ""
-            self._log(self.t("log.pin_auto"), "dim")
+            self._log(self.t("log.pin_clear"), "dim")
         # Outside `changed`: selecting the mode already active is how a user
         # repairs a stale file. A custom file outside the bundled folder is
         # still theirs and is never replaced.

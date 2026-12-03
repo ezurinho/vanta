@@ -174,7 +174,7 @@ STRINGS = {
     "playstyles.open_folder": {"es": "Abrir carpeta", "en": "Open folder",
                                "pt": "Abrir pasta"},
     "playstyles.active": {"es": "ACTIVO", "en": "ACTIVE", "pt": "ATIVO"},
-    "playstyles.use": {"es": "usar", "en": "use", "pt": "usar"},
+    "playstyles.use": {"es": "Usar", "en": "Use", "pt": "Usar"},
     "playstyles.no_description": {"es": "Sin descripci\u00f3n",
                                    "en": "No description",
                                    "pt": "Sem descri\u00e7\u00e3o"},
@@ -378,7 +378,8 @@ STRINGS = {
     "settings.saved": {"es": "Ajustes y datos de aprendizaje guardados",
                         "en": "Settings and learning data saved",
                         "pt": "Ajustes e dados de aprendizado salvos"},
-    "settings.open_logs": {"es": "Abrir logs", "en": "Open logs", "pt": "Abrir logs"},
+    "settings.open_logs": {"es": "Abrir registros", "en": "Open logs",
+                          "pt": "Abrir registros"},
     "settings.open_data": {"es": "Abrir datos", "en": "Open data", "pt": "Abrir dados"},
     "settings.about_note": {
         "es": "Licencia MIT  \u00b7  solo pantalla  \u00b7  ning\u00fan archivo del "
@@ -451,11 +452,8 @@ STRINGS = {
     "log.pinned": {"es": "pin fijado", "en": "pinned pick", "pt": "pin fixado"},
     "log.manual": {"es": "elegido a mano", "en": "manual pick",
                    "pt": "escolhido \u00e0 m\u00e3o"},
-    "log.auto": {"es": "auto elecci\u00f3n", "en": "auto pick",
+    "log.auto": {"es": "elecci\u00f3n autom\u00e1tica", "en": "auto pick",
                  "pt": "escolha auto"},
-    "log.pin_auto": {"es": "pin liberado \u00b7 ahora elige el modo",
-                     "en": "pin cleared \u00b7 the mode picks now",
-                     "pt": "pin liberado \u00b7 agora escolhe o modo"},
     "log.pin_clear": {"es": "pin liberado \u00b7 el auto vuelve a elegir",
                       "en": "pin cleared \u00b7 auto picks again",
                       "pt": "pin liberado \u00b7 a auto volta a escolher"},
@@ -551,6 +549,18 @@ STRINGS = {
         "es": "vig\u00eda \u00b7 sin un cuadro en {seconds} s; sesi\u00f3n estancada",
         "en": "watchdog \u00b7 no frame for {seconds} s; session stalled",
         "pt": "vigia \u00b7 sem um quadro em {seconds} s; sess\u00e3o parada"},
+    "pyla.ball_hawk.desc": {
+        "es": "Brawl Ball de Pyla 1.1: se queda el bal\u00f3n en los pies, solo chuta al gol dentro de 8 casillas o bajo presi\u00f3n, y prefiere pasar o resetear antes que chutar.",
+        "en": "Native Brawl Ball for Pyla 1.1: keeps the ball at its feet, only kicks at the goal within 8 tiles or under pressure, and prefers a pass or a reset before kicking.",
+        "pt": "Brawl Ball nativo para Pyla 1.1: mant\u00e9m a bola nos p\u00e9s, s\u00f3 chuta ao gol dentro de 8 casas ou sob press\u00e3o, e prefere passar ou recuar antes de chutar."},
+    "pyla.universal.desc": {
+        "es": "Un cerebro, todos los modos: lee la capa de modo y juega Gem Grab, Heist, Hot Zone, Bounty, Knockout, Showdown, Brawl Ball y lo que el motor describa.",
+        "en": "One brain, every mode: reads the mode layer and plays Gem Grab, Heist, Hot Zone, Bounty, Knockout, Showdown, Brawl Ball and anything else the engine describes.",
+        "pt": "Um c\u00e9rebro, todos os modos: l\u00ea a camada de modo e joga Gem Grab, Heist, Hot Zone, Bounty, Knockout, Showdown, Brawl Ball e o que o motor descrever."},
+    "pyla.trio_wraith_v4.desc": {
+        "es": "Showdown en tr\u00edo para Pyla 1.1: distancias en casillas, navegaci\u00f3n nativa, escape del gas y reagrupaci\u00f3n con el equipo.",
+        "en": "Trio Showdown for Pyla 1.1: tile distances, native pathfinding, gas escape and regrouping with the team.",
+        "pt": "Showdown em trio para Pyla 1.1: dist\u00e2ncias em casas, navega\u00e7\u00e3o nativa, fuga do g\u00e1s e reagrupamento com a equipa."},
     "mode.bounty.win": {
         "es": "Más estrellas al final; las rachas valen más, así que morir pesa",
         "en": "Most stars at the end; streaks are worth more, so not dying matters",
@@ -632,7 +642,8 @@ STRINGS = {
     "brawlers.in_form": {"es": "en forma +{n}", "en": "in form +{n}", "pt": "em forma +{n}"},
     "brawlers.coach": {"es": "coach {n}", "en": "coach {n}", "pt": "coach {n}"},
 
-    "brawlers.auto": {"es": "ELECCI\u00d3N AUTO", "en": "AUTO PICK", "pt": "ESCOLHA AUTO"},
+    "brawlers.auto": {"es": "ELECCI\u00d3N AUTOM\u00c1TICA", "en": "AUTO PICK",
+                      "pt": "ESCOLHA AUTOM\u00c1TICA"},
     "brawlers.pinned": {"es": "FIJADO", "en": "PINNED", "pt": "FIXADO"},
     "brawlers.manual": {"es": "MANUAL", "en": "MANUAL", "pt": "MANUAL"},
     "brawlers.best_fit": {"es": "MEJOR ENCAJE", "en": "BEST FIT", "pt": "MELHOR ENCAIXE"},

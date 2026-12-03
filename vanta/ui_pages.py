@@ -33,6 +33,7 @@ from .ui_tokens import (
     fmt_count,
     fmt_duration,
     fmt_size,
+    local_description,
     local_reach,
     local_reasons,
     local_role,
@@ -1489,7 +1490,8 @@ class SettingsPage(tk.Frame):
             meta = {}
         self.play_name.configure(text=str(meta.get("name") or
                                           os.path.basename(self.app.playstyle_file)))
-        description = str(meta.get("description") or "No description in the header.")
+        description = local_description(self.app, self.app.playstyle_file,
+                                        str(meta.get("description") or ""))
         self._play_desc_text = description
         self._fit_play_desc(self.play_desc.master.winfo_width())
         self.record.control.set(self.app.recording)

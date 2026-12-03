@@ -15,7 +15,7 @@ import unittest
 from types import SimpleNamespace
 from unittest import mock
 
-from vanta import gui, history, i18n, modes, resources, theme, ui
+from vanta import gui, history, i18n, modes, resources, theme, ui, ui_tokens
 from vanta import runner as runner_module
 from vanta.brawlers import ROSTER
 
@@ -558,6 +558,23 @@ class ShellTest(unittest.TestCase):
             self.assertEqual(card._face_id, "darryl")
             self.assertEqual(card.brawler.cget("text"), "Darryl")
             self.assertIsNotNone(card._face)
+        finally:
+            app.destroy()
+
+    def test_a_shipped_playstyle_says_what_it_does_in_the_page_language(self):
+        """A bundled file is UI copy; the user's own file stays as written."""
+        app = ui.App("brawl_ball", persist=False, hidden=True, language="es")
+        try:
+            path = os.path.join("playstyles", "ball_hawk.pyla")
+            shipped = ui_tokens.local_description(app, path,
+                                                  "Native Brawl Ball")
+            self.assertIn("Brawl Ball de Pyla", shipped)
+            self.assertNotIn("Native Brawl Ball", shipped)
+            mine = ui_tokens.local_description(app, "mine.pyla",
+                                               "My own words")
+            self.assertEqual(mine, "My own words")
+            missing = ui_tokens.local_description(app, "mine.pyla")
+            self.assertEqual(missing, app.t("playstyles.no_description"))
         finally:
             app.destroy()
 
