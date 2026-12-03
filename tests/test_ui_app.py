@@ -1120,6 +1120,35 @@ class ShellTest(unittest.TestCase):
         finally:
             app.destroy()
 
+    def test_the_palette_rewrites_its_rows_instead_of_rebuilding_them(self):
+        app = ui.App("bounty", persist=False, hidden=True, language="en")
+        try:
+            app.overrideredirect(True)
+            app.attributes("-alpha", 0.0)
+            app.geometry("1120x700+-16000+-16000")
+            app.deiconify()
+            app.update()
+            palette = app.palette
+            palette.open()
+            app.update()
+            first = palette.rows[0]
+            palette.entry.insert(0, "settings")
+            palette._refresh()
+            app.update()
+            self.assertIs(palette.rows[0], first,
+                          "a keystroke rebuilt the rows")
+            self.assertIn("Settings", first[2].cget("text"))
+            palette.entry.delete(0, "end")
+            palette.entry.insert(0, "zzzz")
+            palette._refresh()
+            app.update()
+            self.assertEqual(first[0].grid_info(), {},
+                             "an empty match still shows a row")
+            self.assertTrue(palette.empty.grid_info(),
+                            "the empty state is not where the rows were")
+        finally:
+            app.destroy()
+
 
 class FormatTest(unittest.TestCase):
     """The words every page prints: one duration, one count, one spelling."""

@@ -225,6 +225,11 @@ STRINGS = {
                      "pt": "simulador"},
     "live.field": {"es": "campo real", "en": "live field",
                     "pt": "campo real"},
+    "live.idle.title": {"es": "Sin sesi\u00f3n", "en": "No session yet",
+                        "pt": "Sem sess\u00e3o"},
+    "live.idle.hint": {"es": "Pulsa Start y el sandbox juega aqu\u00ed",
+                       "en": "Press start and the sandbox plays here",
+                       "pt": "Pressione Start e o sandbox joga aqui"},
     "live.legend": {
         "es": "anillo vida  \u00b7  pips munición  \u00b7  arco super  "
               "\u00b7  % enemigo  \u00b7  discontinuo/atenuado = retenido",

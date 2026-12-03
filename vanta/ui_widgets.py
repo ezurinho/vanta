@@ -180,6 +180,8 @@ class Pitch(tk.Canvas):
         self.snap = None
         self.trail = []
         self.goal_alpha = 0.0
+        self.idle_title = "No session yet"
+        self.idle_hint = "Press start and the sandbox plays here"
         self.bind("<Configure>", self._on_resize)
 
     def _on_resize(self, event):
@@ -491,10 +493,9 @@ class Pitch(tk.Canvas):
 
     def _idle_overlay(self):
         markart.draw(self, 46, self.w / 2 - 23, self.h / 2 - 52, color="#1C222B")
-        self.create_text(self.w / 2, self.h / 2 + 8, text="No session yet",
+        self.create_text(self.w / 2, self.h / 2 + 8, text=self.idle_title,
                          fill=T.MUTED, font=(UI, 11, "bold"))
-        self.create_text(self.w / 2, self.h / 2 + 30,
-                         text="Press start and the sandbox plays here",
+        self.create_text(self.w / 2, self.h / 2 + 30, text=self.idle_hint,
                          fill=T.DIM, font=(UI, 8))
 
 
@@ -960,6 +961,8 @@ class LiveCard(T.Panel):
         # one column less width). Which one leaves a bigger arena depends on
         # the card, so the card measures both and picks the winner.
         self.pitch = Pitch(b)
+        self.pitch.idle_title = app.t("live.idle.title")
+        self.pitch.idle_hint = app.t("live.idle.hint")
         self.legend = tk.Label(b, text=app.t("live.legend"), bg=T.SURFACE,
                                fg=T.DIM, font=(UI, 7), justify="left",
                                anchor="nw")
@@ -1458,7 +1461,6 @@ class CommandPalette(tk.Frame):
         self.app = app
         self.commands = []
         self.matches = []
-        self.visible_rows = []
         self.selected = 0
 
         # The sheet catches the cards' light along its top edge.
@@ -1483,9 +1485,14 @@ class CommandPalette(tk.Frame):
 
         self.list = tk.Frame(self, bg=T.SURFACE)
         self.list.pack(fill="both", expand=True, pady=6)
+        self.list.grid_columnconfigure(0, weight=1)
         self.empty = tk.Label(self.list, text="No command matches that",
                               bg=T.SURFACE, fg=T.DIM, font=(UI, T.BODY),
                               anchor="w")
+        # Eight rows, built once: a refresh rewrites them in place. Rebuilding
+        # them on every keystroke and every arrow was the palette's visible
+        # churn, and the widgets it threw away were garbage milliseconds later.
+        self.rows = [self._make_row(index) for index in range(8)]
         self._bind_keys(self)
         self._bind_keys(self.list)
         self.hint = tk.Label(self, text="Type to filter  \u00b7  \u2191\u2193 to move  \u00b7  "
@@ -1561,62 +1568,71 @@ class CommandPalette(tk.Frame):
         return [c for c in self.commands if query in c[0].lower()
                 or query in c[1].lower()]
 
-    def _refresh(self, _event=None):
-        query = self.entry.get().strip().lower()
-        if query != getattr(self, "_query", None):
-            self._query = query
-            self.selected = 0
-        for row in self.visible_rows:
-            row.destroy()
-        self.visible_rows = []
-        matches = self.matches = self._matches()
-        if not matches:
-            # Not a command: a row here would be selectable, and Enter would
-            # close the palette having run nothing at all.
-            self.selected = 0
-            self.empty.pack(fill="x", padx=20, pady=12)
-            return
-        self.empty.pack_forget()
-        self.selected = max(0, min(self.selected, min(len(matches), 8) - 1))
-        for index, (label, hint, run) in enumerate(matches[:8]):
-            self.visible_rows.append(self._row(index, label, hint, run))
-
-    def _row(self, index, label, hint, run):
-        selected = index == self.selected
-        row = tk.Frame(self.list, bg=T.SURFACE2 if selected else T.SURFACE,
-                       height=36, cursor="hand2")
-        row.pack(fill="x", padx=8, pady=1)
-        row.pack_propagate(False)
-        bar = None
-        if selected:
-            bar = tk.Frame(row, bg=T.ACCENT, width=2)
-            bar.pack(side="left", fill="y")
-        text = tk.Label(row, text=label, bg=row.cget("bg"), fg=T.TEXT,
+    def _make_row(self, index):
+        """One row, built once: a refresh only rewrites its labels."""
+        row = tk.Frame(self.list, bg=T.SURFACE, height=36, cursor="hand2")
+        row.grid(row=index, column=0, sticky="ew", padx=8, pady=1)
+        row.grid_propagate(False)
+        bar = tk.Frame(row, bg=T.ACCENT, width=2)
+        text = tk.Label(row, text="", bg=T.SURFACE, fg=T.TEXT,
                         font=(UI, T.BODY), anchor="w")
         text.pack(side="left", padx=(12, 0))
-        tag = tk.Label(row, text=hint, bg=row.cget("bg"), fg=T.DIM,
+        tag = tk.Label(row, text="", bg=T.SURFACE, fg=T.DIM,
                        font=(MONO, T.EYEBROW), anchor="e")
         tag.pack(side="right", padx=12)
         # The accent bar is what the eye reads as selected: a click on it
         # must run the row, not land on a dead 2 px edge.
         for widget in (row, bar, text, tag):
-            if widget is None:
-                continue
-            widget.bind("<Button-1>", lambda e, r=run: self._run(r))
+            widget.bind("<Button-1>", lambda e, i=index: self._run_at(i))
             self._bind_keys(widget)
-        return row
+        return row, bar, text, tag
+
+    def _refresh(self, _event=None):
+        query = self.entry.get().strip().lower()
+        if query != getattr(self, "_query", None):
+            self._query = query
+            self.selected = 0
+        matches = self.matches = self._matches()
+        if not matches:
+            # Not a command: a row here would be selectable, and Enter would
+            # close the palette having run nothing at all.
+            self.selected = 0
+            for row, _bar, _text, _tag in self.rows:
+                row.grid_remove()
+            self.empty.grid(row=0, column=0, sticky="ew", padx=20, pady=12)
+            return
+        self.empty.grid_remove()
+        shown = min(len(matches), len(self.rows))
+        self.selected = max(0, min(self.selected, shown - 1))
+        for index, (row, bar, text, tag) in enumerate(self.rows):
+            if index >= shown:
+                row.grid_remove()
+                continue
+            row.grid()
+            label, hint, _run = matches[index]
+            selected = index == self.selected
+            bg = T.SURFACE2 if selected else T.SURFACE
+            row.configure(bg=bg)
+            text.configure(text=label, bg=bg)
+            tag.configure(text=hint, bg=bg)
+            if selected:
+                bar.pack(side="left", fill="y", before=text)
+            else:
+                bar.pack_forget()
+
+    def _run_at(self, index):
+        if 0 <= index < len(self.matches):
+            self._run(self.matches[index][2])
 
     def _move(self, step):
-        count = min(len(self.matches), 8)
+        count = min(len(self.matches), len(self.rows))
         if count:
             self.selected = (self.selected + step) % count
         self._refresh()
         return "break"
 
     def _run_selected(self, _event=None):
-        if self.matches:
-            self._run(self.matches[min(self.selected,
-                                       len(self.matches) - 1)][2])
+        self._run_at(self.selected)
         return "break"
 
     def _run(self, run):
