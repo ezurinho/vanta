@@ -923,6 +923,13 @@ class App(tk.Tk):
                 pass
             icon.tk = _ORPHAN_IMAGE_TK
             self._icon = None
+        # The portraits are the same hazard, and there are up to 36 of them:
+        # a face whose __del__ runs after the root is gone aborts the
+        # interpreter (Tcl_AsyncDelete) in the tests, which open and close a
+        # window per case. Delete them while Tcl is alive, then orphan them.
+        portraits.forget(_ORPHAN_IMAGE_TK)
+        if getattr(self, "_portraits", None):
+            self._portraits.clear()
         super().destroy()
 
     def _close(self):

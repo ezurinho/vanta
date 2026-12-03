@@ -7,6 +7,9 @@ Three pieces, each replaceable on its own:
 * `WindowSource` captures the MuMu window's client area with `mss`, which is
   skips the device's PNG encoder, and that decode is what measured 33 ms
 of a 1080p frame; the transfer itself is unmeasured.
+* `SceneReader` reads the map from the same frame (floor, walls, bushes and
+  the objective the mode names), so a playstyle can use cover and walk around
+  a wall instead of into it.
 * `AdbDevice` (already in `input.py`) keeps one `adb shell` open and streams
   swipes and taps down it.
 
@@ -46,17 +49,18 @@ from .dpi import aware as _dpi_aware
 from .hud import HudReader
 from .input import AdbDevice
 from .loop import Bot
+from .model import find_model, load_into, load_model
 from .sandbox import load
+from .scene import SceneDetector
 from .screenvision import BarDetector, describe, pick_player
 from .stage import StageManager
 
 PACKAGE = "com.supercell.brawlstars"
 DEFAULT_SERIAL = "127.0.0.1:16384"
 DEFAULT_MANAGER = r"C:\Program Files\Netease\MuMuPlayer\nx_main\MuMuManager.exe"
-# Live play has no objective detection: no ball, gems, safe or zone. Marching
-# to a goal the detector cannot see is worse than fighting what is on screen,
-# so the default is the fight-first mode. `--mode` sets the real one; the
-# objective still is not visible to the detector.
+# A fight-first mode by default: the scene reader can see the ball and the
+# gems the mode names, but it cannot see a safe or a zone, and marching to a
+# goal nothing detects is worse than fighting what is on screen.
 LIVE_MODE = "bounty"
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -941,11 +945,14 @@ class LiveSession:
             "bars": len(getattr(self.detector, "bars", []) or []),
             "held": len(getattr(self.detector, "hold", []) or []),
             "identified": int(getattr(self.detector, "ids", 0) or 0),
+            "scene": getattr(self.detector, "scene", None),
+            "model_errors": int(getattr(self.detector, "errors", 0) or 0),
         }
 
 
 def build_session(source, layout: Layout, playstyle_path: str, brawler: str = "bull",
-                  mode: str = LIVE_MODE, shadow: bool = True):
+                  mode: str = LIVE_MODE, shadow: bool = True,
+                  model: str | None = None, classes=None):
     """Wire a real frame source to the real brain. No simulator anywhere."""
     import time as _time
 
@@ -959,7 +966,11 @@ def build_session(source, layout: Layout, playstyle_path: str, brawler: str = "b
         raise OSError("capture returned no pixel array: install numpy + opencv or Pillow")
     width, height = int(frame.shape[1]), int(frame.shape[0])
     song = load(playstyle_path)
-    detector = BarDetector(width, height)
+    # The bars say where the bodies are; the scene reader adds the map and,
+    # when the mode has one, the objective. `--mode` is what tells it which
+    # objective to look for: a white round prop on a Showdown map is not a
+    # ball, and only the mode can say the difference.
+    detector = build_detector(width, height, mode, model, classes)
     device = None
     if not shadow:
         tools = find_tools()
@@ -1004,6 +1015,38 @@ class Check:
 # One `adb shell echo` this slow would lag the joystick by most of a frame at
 # 30 fps once a fresh process is started for every command.
 INPUT_WARN_MS = 120.0
+
+
+def objective_for(mode: str) -> str | None:
+    """The scene reader's objective, from the mode the run was told.
+
+    `modes.get()` already owns what each mode wins on; the scene reader only
+    knows how to answer two of those values. A `safe` or a `zone` stays None
+    until a detector exists, which is the honest answer for a brain that
+    would otherwise march to the middle of the map for nothing.
+    """
+    from . import modes
+
+    return {"ball": "ball", "gems": "gems"}.get(modes.get(mode).objective)
+
+
+def build_detector(width: int, height: int, mode: str = LIVE_MODE,
+                   model: str | None = None, classes=None):
+    """Bars and scene, plus a trained model when the operator has one.
+
+    `model` is a path from `--model`; without it `find_model()` looks for the
+    first `.onnx` in `models/`. No file means the rule-based route, so
+    a checkout with no weights behaves exactly as it did before.
+    """
+    detector = SceneDetector(width, height, objective=objective_for(mode))
+    return load_into(detector, model=model, classes=classes)
+
+
+def model_classes_arg(text: str | None):
+    """`--model-classes a,b,c` as a list, or None."""
+    if not text:
+        return None
+    return [name.strip() for name in text.split(",") if name.strip()]
 
 
 def label_bars(bars) -> str:
@@ -1056,7 +1099,8 @@ def input_latency(adb, rounds: int = 2):
 
 def preflight(tools: Tools | None = None, capture_seconds: float = 0.0,
               window: str | None = None, source_kind: str = "auto",
-              layout: Layout | None = None) -> list[Check]:
+              layout: Layout | None = None, model: str | None = None,
+              classes=None) -> list[Check]:
     """Everything a live run needs, in the order it fails.
 
     It checks the source and the layout the run will actually use, not the
@@ -1101,6 +1145,31 @@ def preflight(tools: Tools | None = None, capture_seconds: float = 0.0,
                         "pid %d" % pid if pid else "%s is not running" % PACKAGE,
                         "" if pid else
                         "open Brawl Stars on the emulator (%s)" % PACKAGE))
+    # The model is optional and its absence is not a failure: the bars and the
+    # scene run without it. A model that is there but cannot load is a FAIL,
+    # because a run that thinks it has a model and does not is worse than one
+    # that knows it is only using rules.
+    path = model or find_model()
+    if not path:
+        checks.append(Check(
+            "model", "warn", "none in models: bars + scene only",
+            "drop an .onnx in models, pass --model, or set VANTA_MODEL; "
+            "Pyla's entity model is CC BY-NC and has to be downloaded by you"))
+    else:
+        try:
+            probe = load_model(path, classes)
+        except (OSError, RuntimeError, ValueError) as error:
+            checks.append(Check("model", "fail",
+                                "%s: %s" % (os.path.basename(path), error),
+                                "install the [live] extra (onnxruntime) and point "
+                                "at an .onnx that exists"))
+        else:
+            checks.append(Check(
+                "model", "ok", "%s · %d classes · %s"
+                % (os.path.basename(path), len(probe.classes),
+                   ",".join(probe.classes[:4]) +
+                   ("..." if len(probe.classes) > 4 else "")),
+                ""))
     # One harmless echo: a tap costs the same process, so this is how slow a
     # fresh command is on this machine. No touch is ever sent by --check.
     latency = input_latency(adb)
@@ -1318,6 +1387,9 @@ def _frame_report(detector, player, frame, width: int, height: int) -> None:
     print("  bars    %s" % label_bars(detector.bars))
     print("  ids     %d handed out · %d held"
           % (detector.ids, len(detector.hold)))
+    scene = getattr(detector, "scene", None)
+    if scene is not None:
+        print("  scene   %s" % scene.describe())
     if player is None:
         print("  player  not found (not in a match, or the layout is not 16:9)")
         return
@@ -1361,9 +1433,15 @@ def main(argv=None) -> int:
     parser.add_argument("--playstyle", default=None)
     parser.add_argument("--brawler", default="bull")
     parser.add_argument("--mode", default=LIVE_MODE,
-                        help="the mode being played (live sees no objective; default: %s)"
+                        help="the mode being played (sets the objective: %s)"
                         % LIVE_MODE)
     parser.add_argument("--fps", type=float, default=30.0)
+    parser.add_argument("--model", default=None, metavar="PATH",
+                        help="an ONNX detector to read beside the bars and the scene "
+                             "(default: the first .onnx in models)")
+    parser.add_argument("--model-classes", default=None, metavar="A,B,C",
+                        help="the model's export order (default: enemy,teammate,player, "
+                             "or classes.json beside the model)")
     parser.add_argument("--json", action="store_true", help="machine-readable --check")
     args = parser.parse_args(argv)
 
@@ -1383,7 +1461,8 @@ def main(argv=None) -> int:
 
     if args.check:
         checks = preflight(tools, window=args.window, source_kind=args.source,
-                           layout=layout)
+                           layout=layout, model=args.model,
+                           classes=model_classes_arg(args.model_classes))
         if args.json:
             print(json.dumps([check.__dict__ for check in checks], indent=2))
         else:
@@ -1408,7 +1487,8 @@ def main(argv=None) -> int:
         # Identity comes from a detector, not from `find_bars`: one frame has
         # no history, and the ids are what says whether the same bodies were
         # followed from one capture to the next.
-        detector = BarDetector(width, height)
+        detector = build_detector(width, height, args.mode, args.model,
+                                  model_classes_arg(args.model_classes))
         detector.detect(frame)
         player = pick_player(detector.bars, width, height)
         _frame_report(detector, player, frame, width, height)
@@ -1440,7 +1520,8 @@ def main(argv=None) -> int:
         print("\nreplaying %s · no device is touched" % args.replay)
     else:
         checks = preflight(tools, window=args.window, source_kind=args.source,
-                           layout=layout)
+                           layout=layout, model=args.model,
+                           classes=model_classes_arg(args.model_classes))
         report.print_checks(checks)
     if args.live is not None:
         ok, why = ready_to_arm(checks)
@@ -1461,7 +1542,8 @@ def main(argv=None) -> int:
     try:
         song, detector, bot, device, (width, height) = build_session(
             source, layout, args.playstyle or DEFAULT_PLAYSTYLE, brawler=args.brawler,
-            mode=args.mode, shadow=args.live is None)
+            mode=args.mode, shadow=args.live is None, model=args.model,
+            classes=model_classes_arg(args.model_classes))
     except (OSError, RuntimeError, SyntaxError, ValueError) as error:
         source.close()
         print("cannot start: %s" % error)
@@ -1499,6 +1581,13 @@ def main(argv=None) -> int:
              report.stage(summary["stage"])))
     print("  bars    %d in the last frame · %d held · %d ids handed out"
           % (summary["bars"], summary["held"], summary["identified"]))
+    scene = summary.get("scene")
+    if scene is not None:
+        print("  scene   %s" % scene.describe())
+    models = getattr(detector, "extra", None)
+    if models:
+        print("  model   %d loaded · %d errors"
+              % (len(models), summary["model_errors"]))
     print("  device  %s" % report.device_line(device_part))
     if args.live is None:
         commands = getattr(bot.device, "commands", [])

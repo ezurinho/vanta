@@ -9,15 +9,19 @@
 **The app plays the sandbox; the live route is a separate command.** The
 window runs a synthetic match and says **SANDBOX** on its start screen.
 `python -m vanta.live` is the real route: emulator or ADB capture, health-bar
-detection, the same `.pyla` playstyle, and ADB touch input — shadow by default,
-real input only with `--arm`. See [`docs/LIVE.md`](docs/LIVE.md). No memory
-reading, no client patching, no game files touched.
+detection, the scene reader (the floor, the walls, the bushes and the ball or
+the gems the mode names), the same `.pyla` playstyle, and ADB touch input —
+shadow by default, real input only with `--arm`. See
+[`docs/LIVE.md`](docs/LIVE.md). No memory reading, no client patching, no game
+files touched.
 
-The project is built toward an open Brawl Stars bot. The live route detects
-health bars only: walls, bushes, the ball and the gems are not seen yet. It has
-read a real Duo Showdown frame on this machine (the player's green bar, the
-teammate's cyan bar and the HUD), and no armed input has been sent to the game
-yet. The safety model, the calibration and the limits are in
+The project is built toward an open Brawl Stars bot. The live route reads the
+map from the pixels: 64 wall boxes and 83 bush boxes on the 1080p Duo Showdown
+frame below, the player's green bar, the teammate's cyan bar and the HUD, with
+no model to install. A safe and a zone are still invisible, and on a green
+Brawl Ball pitch the colour rule cannot tell grass from bush, so it reports no
+cover there rather than the whole field. No armed input has been sent to the
+game yet. The safety model, the calibration and the limits are in
 [`docs/LIVE.md`](docs/LIVE.md).
 
 ## Install (Windows)
@@ -100,12 +104,19 @@ uses `universal.pyla`. A custom file outside the bundled folder is kept.
 ## The live route
 
 `python -m vanta.live` is the separate command that plays the real game:
-raw `screencap` or `mss` capture, health-bar detection, the same playstyle, and
-ADB touches behind a shadow/arm gate. It sees the three bar colours (green
-player, cyan teammate, red enemy), keeps each bar's id across frames, and holds
-a HUD field for 0.4 s through a flash instead of reading it as zero. `--check`
-names the failing stage and the next step, `--shadow` sends nothing, and
-`--live` needs `--arm`. Details and the honest limits are in
+raw `screencap` or `mss` capture, health-bar detection, the scene reader, the
+same playstyle, and ADB touches behind a shadow/arm gate. It sees the three bar
+colours (green player, cyan teammate, red enemy), keeps each bar's id across
+frames, and holds a HUD field for 0.4 s through a flash instead of reading it
+as zero. The scene reader turns the frame's dominant colour into the floor, the
+greener cells into bushes, the cells brighter than the floor into walls, and
+`--mode brawl_ball` or `--mode gem_grab` also looks for the mode's objective;
+the walls reach the playstyle, so `line_of_sight` and `walk_around` finally have
+something to work with. Drop a YOLO `.onnx` in `models/` (or pass `--model`)
+and its boxes are merged with the rules; none ships with the repository,
+because the community weights are CC BY-NC and VANTA is MIT. `--check` names
+the failing stage and the next step, `--shadow` sends nothing, and `--live`
+needs `--arm`. Details and the honest limits are in
 [`docs/LIVE.md`](docs/LIVE.md).
 
 ## Coach
@@ -164,8 +175,8 @@ python scripts/build_exe.py      # dist/VANTA.exe
 ```
 
 The full `discover` run also builds real Tk windows and lays them out at
-1120x700: the whole 775-test suite is green (617 headless in about 20 s,
-then the 158 window checks, every page's fit included). CI runs both as
+1120x700: the whole 813-test suite is green (655 headless in about 26 s,
+then the 156 window checks, every page's fit included). CI runs both as
 the gate, and `docs/QUALITY.md` names the pages and how they fold.
 
 Twenty modes are data, not twenty files: one brain reads the mode's win

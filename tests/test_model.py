@@ -1,0 +1,206 @@
+"""The model socket: finding a file, reading its classes, merging its boxes."""
+import json
+import os
+import tempfile
+import unittest
+from unittest import mock
+
+from vanta.geometry import Rect
+from vanta.model import (
+    DEFAULT_MODEL_CLASSES,
+    CompositeDetector,
+    find_model,
+    load_into,
+    merge,
+    model_classes,
+    same_body,
+)
+from vanta.vision import BUSH, ENEMY, PLAYER, WALL, Detection
+
+
+class FakeDetector:
+    def __init__(self, detections=None, error=None):
+        self.detections = detections or []
+        self.error = error
+        self.calls = 0
+
+    def detect(self, frame):
+        self.calls += 1
+        if self.error is not None:
+            raise self.error
+        return list(self.detections)
+
+
+class FakePrimary(FakeDetector):
+    def __init__(self, detections=None):
+        super().__init__(detections)
+        self.bars = ["a bar"]
+        self.ids = 7
+        self.hold = [{"id": 7}]
+        self.frames = 3
+        self.scene = "a scene"
+
+
+class MergeTest(unittest.TestCase):
+    def box(self, x=100, y=100, size=60):
+        return Rect(x, y, x + size, y + size)
+
+    def test_a_model_box_on_a_bar_body_is_the_same_body(self):
+        base = [Detection(ENEMY, self.box(100, 100), 0.90)]
+        extra = [Detection(ENEMY, self.box(106, 104, 56), 0.80)]
+        self.assertTrue(same_body(base[0], extra[0]))
+        self.assertEqual(len(merge(base, extra)), 1)
+
+    def test_a_model_box_away_from_the_bar_is_a_second_body(self):
+        base = [Detection(ENEMY, self.box(100, 100), 0.90)]
+        extra = [Detection(ENEMY, self.box(400, 300), 0.80)]
+        self.assertEqual(len(merge(base, extra)), 2)
+
+    def test_the_bar_detector_wins_the_duplicate(self):
+        base = [Detection(ENEMY, self.box(100, 100), 0.90, fill=0.42)]
+        extra = [Detection(ENEMY, self.box(104, 104), 0.99)]
+        merged = merge(base, extra)
+        self.assertEqual(len(merged), 1)
+        self.assertAlmostEqual(merged[0].fill, 0.42)
+
+    def test_an_enemy_box_never_merges_with_a_teammate(self):
+        base = [Detection(PLAYER, self.box(100, 100), 0.99)]
+        extra = [Detection(ENEMY, self.box(100, 100), 0.99)]
+        self.assertEqual(len(merge(base, extra)), 2)
+
+    def test_a_model_wall_and_a_rule_bush_are_added(self):
+        base = [Detection(BUSH, self.box(10, 10, 30), 0.85)]
+        extra = [Detection(WALL, self.box(200, 200, 40), 0.80)]
+        merged = merge(base, extra)
+        self.assertEqual(len(merged), 2)
+        self.assertIn(WALL, {det.cls for det in merged})
+
+
+class CompositeTest(unittest.TestCase):
+    def test_identity_and_scene_are_forwarded(self):
+        primary = FakePrimary([Detection(PLAYER, Rect(0, 0, 40, 40), 0.99)])
+        composite = CompositeDetector(primary, [FakeDetector([])])
+        composite.detect(None)
+        self.assertEqual(composite.bars, ["a bar"])
+        self.assertEqual(composite.ids, 7)
+        self.assertEqual(composite.hold, [{"id": 7}])
+        self.assertEqual(composite.frames, 3)
+        self.assertEqual(composite.scene, "a scene")
+
+    def test_a_broken_model_is_counted_and_skipped(self):
+        primary = FakePrimary([Detection(PLAYER, Rect(0, 0, 40, 40), 0.99)])
+        model = FakeDetector(error=RuntimeError("bad tensor"))
+        composite = CompositeDetector(primary, [model])
+        detections = composite.detect(None)
+        self.assertEqual([det.cls for det in detections], [PLAYER])
+        self.assertEqual(composite.errors, 1)
+        self.assertIn("bad tensor", composite.last_error)
+        self.assertEqual(composite.summary()["errors"], 1)
+
+    def test_every_model_box_reaches_the_output(self):
+        primary = FakePrimary([])
+        extra = FakeDetector([Detection(WALL, Rect(5, 5, 20, 20), 0.7)])
+        self.assertEqual(len(CompositeDetector(primary, [extra]).detect(None)), 1)
+
+
+class FindModelTest(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.mkdtemp(prefix="vanta-model-")
+
+    def tearDown(self):
+        import shutil
+
+        shutil.rmtree(self.folder, ignore_errors=True)
+
+    def write(self, name="entities.onnx"):
+        path = os.path.join(self.folder, name)
+        with open(path, "wb") as handle:
+            handle.write(b"not really a model")
+        return path
+
+    def test_the_first_onnx_in_the_folder_is_the_model(self):
+        path = self.write()
+        self.assertEqual(find_model(self.folder), path)
+
+    def test_an_empty_folder_has_no_model(self):
+        self.assertIsNone(find_model(self.folder))
+
+    def test_the_environment_variable_wins(self):
+        path = self.write()
+        with mock.patch.dict(os.environ, {"VANTA_MODEL": path}):
+            self.assertEqual(find_model(self.folder), path)
+
+    def test_a_missing_environment_path_is_ignored(self):
+        with mock.patch.dict(os.environ, {"VANTA_MODEL": os.path.join(self.folder, "gone.onnx")}):
+            self.assertIsNone(find_model(self.folder))
+
+    def test_classes_json_beside_the_model_is_used(self):
+        path = self.write()
+        with open(os.path.join(self.folder, "classes.json"), "w", encoding="utf-8") as handle:
+            json.dump(["wall", "bush", "ball"], handle)
+        self.assertEqual(model_classes(None, path), ["wall", "bush", "ball"])
+
+    def test_the_argument_beats_the_sidecar(self):
+        path = self.write()
+        with open(os.path.join(self.folder, "classes.json"), "w", encoding="utf-8") as handle:
+            json.dump(["wall"], handle)
+        self.assertEqual(model_classes(["a", "b"], path), ["a", "b"])
+
+    def test_the_default_is_the_entity_order(self):
+        self.assertEqual(model_classes(), DEFAULT_MODEL_CLASSES)
+
+
+class LoadIntoTest(unittest.TestCase):
+    def test_without_a_model_the_primary_is_returned_untouched(self):
+        primary = object()
+        with mock.patch("vanta.model.find_model", return_value=None):
+            self.assertIs(load_into(primary), primary)
+
+    def test_an_explicit_missing_model_is_an_error_not_a_silent_skip(self):
+        with self.assertRaises(FileNotFoundError):
+            load_into(object(), model=os.path.join("nowhere", "entities.onnx"))
+
+    def test_a_real_file_needs_onnxruntime(self):
+        from vanta.model import load_model
+
+        folder = tempfile.mkdtemp(prefix="vanta-model-")
+        try:
+            path = os.path.join(folder, "entities.onnx")
+            with open(path, "wb") as handle:
+                handle.write(b"\x00")
+            try:
+                load_model(path)
+            except RuntimeError as error:
+                self.assertIn("onnxruntime", str(error))
+            except Exception as error:  # an install with onnxruntime but no session
+                self.assertIn("onnx", str(error).lower())
+        finally:
+            import shutil
+
+            shutil.rmtree(folder, ignore_errors=True)
+
+
+class BuildDetectorTest(unittest.TestCase):
+    def test_without_a_model_the_live_route_is_the_rule_based_detector(self):
+        from vanta.live import build_detector
+        from vanta.scene import SceneDetector
+
+        with mock.patch("vanta.live.find_model", return_value=None):
+            detector = build_detector(1280, 720, "bounty")
+        self.assertIsInstance(detector, SceneDetector)
+        self.assertIsNone(detector.objective)
+
+    def test_the_mode_sets_the_objective_and_the_model_classes_arg_splits(self):
+        from vanta.live import build_detector, model_classes_arg
+
+        with mock.patch("vanta.live.find_model", return_value=None):
+            ball = build_detector(1280, 720, "brawl_ball")
+            gems = build_detector(1280, 720, "gem_grab")
+        self.assertEqual(ball.objective, "ball")
+        self.assertEqual(gems.objective, "gems")
+        self.assertEqual(model_classes_arg("enemy, player"), ["enemy", "player"])
+        self.assertIsNone(model_classes_arg(""))
+
+
+if __name__ == "__main__":
+    unittest.main()
