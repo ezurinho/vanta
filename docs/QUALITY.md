@@ -14,7 +14,7 @@ number is **6.4 / 10**.
 
 ## What was measured
 
-- 663 tests in about 75 s; 82% line coverage of about 19,000 statements; ruff
+- 663 tests in about 75 s; 83% line coverage of 19,052 statements; ruff
   clean; the coverage floor in CI is 80%.
 - Startup: `python -m vanta --selftest` 164 ms; the Tk app built in about
   151 ms; numpy and Pillow are not on the UI import path.
@@ -29,7 +29,7 @@ number is **6.4 / 10**.
 | `save_settings` returns a bool and records `LAST_SAVE_ERROR`; `Learning` exposes `last_save_error` | A full disk no longer loses settings or coach data silently |
 | Settings page shows **Not saved: ...** in red | The failure is visible where the setting was changed |
 | `.test` extra (numpy, Pillow), CI installs `.[dev,test]`, coverage floor | The gate runs on a clean checkout with the packages the tests actually use |
-| Version consistency test; docs corrected to 82% / ~19,000 / 663 | The docs stop lying as the code moves |
+| Version consistency test; docs corrected to 83% / 19,052 / 663 | The docs stop lying as the code moves |
 | This page and the README link | The score and the comparison are reproducible, not a claim in chat |
 
 ## The comparison
@@ -37,7 +37,7 @@ number is **6.4 / 10**.
 | | VANTA 0.3.1 | PylaAI | VvokAI |
 |---|---|---|---|
 | Licence | MIT | CC BY-NC 4.0 public; v0.9+ closed paid | no public product |
-| Tests / CI | 663 tests, 82%, ruff, coverage gate | no public suite; docs thin | n/a |
+| Tests / CI | 663 tests, 83%, ruff, coverage gate | no public suite; docs thin | n/a |
 | Automation | sandbox; live = health bars only, shadow/arm gate, **no armed run** | full auto-play, four models, lobby/queue/result | local copy with six models (`docs/FORKS.md`) |
 | UX | Tk, 9 pages, command palette, ES/EN/PT, focus rings | Flask dashboard | local panel |
 | Price | free / local | free v0.8; paid one-off roughly 3–50€ | n/a |
