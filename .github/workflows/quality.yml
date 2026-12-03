@@ -21,24 +21,36 @@ jobs:
       - name: Lint
         run: python -m ruff check .
       - name: Headless suite (the blocking gate)
-        # Every test except the two modules that build Tk windows. This is
-        # the slice the repo can hold green, so it is the gate.
-        shell: bash
-        run: |
-          modules=$(python -c 'import glob, os; print(" ".join("tests." + os.path.basename(p)[:-3] for p in sorted(glob.glob("tests/test_*.py")) if os.path.basename(p) not in ("test_ui_app.py", "test_persistence_ui.py")))')
-          python -m unittest $modules
+        # `scripts/headless_suite.py` names the slice: every test except the
+        # two modules that build a Tk window. It is the gate this repo can
+        # hold green, and `tests/test_headless_suite.py` pins the rule.
+        run: python scripts/headless_suite.py
         env:
           OPENBLAS_NUM_THREADS: "1"
           OMP_NUM_THREADS: "1"
       - name: The Tk-window checks, with coverage
-        # These build real windows and their layout checks at 1120x700 are
-        # not green yet: report them without blocking on them (the run is
-        # still where the 80% floor's coverage data comes from).
+        # These build real windows, and their layout checks at 1120x700 are
+        # not green yet: report them without blocking the job. The run is
+        # still where the coverage floor's data comes from.
         continue-on-error: true
+        shell: bash
         run: |
-          python -m coverage run -m unittest discover -s tests
+          set -o pipefail
+          python -m coverage run -m unittest discover -s tests 2>&1 | tee tk-window.txt
         env:
           OPENBLAS_NUM_THREADS: "1"
           OMP_NUM_THREADS: "1"
       - name: Coverage floor
         run: python -m coverage report --fail-under=80
+      - name: The Tk-window reds do not grow
+        # The baseline is 9 reds at 1120x700 (3 Dec 2026, measured). A fix
+        # takes the number down and this step blesses it; a regression
+        # raises it and fails here instead of hiding in a red report.
+        shell: bash
+        run: |
+          summary=$(grep -E '^(OK|FAILED)' tk-window.txt | tail -1 || true)
+          [ -n "$summary" ] || { echo "the Tk-window run said no result"; exit 1; }
+          echo "$summary"
+          reds=$(printf '%s\n' "$summary" | sed -n 's/.*failures=\([0-9][0-9]*\).*/\1/p')
+          echo "reds: ${reds:-0}; the baseline is 9"
+          [ "${reds:-0}" -le 9 ]

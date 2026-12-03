@@ -1,0 +1,38 @@
+"""The gate's rule: which test modules run without opening a window.
+
+`scripts/headless_suite.py` is the CI workflow's blocking step, and the
+modules it leaves out are the two that build a real Tk window. A change to
+that list is a change to what CI promises, so it is tested here.
+"""
+import importlib.util
+import os
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SCRIPT = os.path.join(ROOT, "scripts", "headless_suite.py")
+
+
+def load():
+    """Import `scripts/headless_suite.py` by path: scripts is not a package."""
+    spec = importlib.util.spec_from_file_location("headless_suite", SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class HeadlessSuiteTest(unittest.TestCase):
+    def test_the_gate_is_every_module_but_the_two_window_ones(self):
+        listed = load().names()
+        # An empty gate would make `python -m unittest` exit 5 with nothing
+        # run; a gate that lists a window module would run it.
+        self.assertGreater(len(listed), 30, "the gate names nothing")
+        self.assertNotIn("tests.test_ui_app", listed)
+        self.assertNotIn("tests.test_persistence_ui", listed)
+        self.assertIn("tests.test_i18n", listed)
+        for name in listed:
+            with self.subTest(name=name):
+                self.assertIsNotNone(importlib.util.find_spec(name), name)
+
+
+if __name__ == "__main__":
+    unittest.main()

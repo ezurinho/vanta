@@ -168,7 +168,7 @@ chaining, mutable defaults and the bugbear checks. `tests/test_quality.py` runs
 the same command inside the suite, so a change that breaks the gate fails the
 tests on any machine with `ruff` installed (it skips otherwise, and the skip is
 itself tested). `.github/workflows/quality.yml` runs on a Windows runner, the platform the
-app targets: `ruff`, then the headless suite as the blocking gate, then
+app targets: `ruff`, then `scripts/headless_suite.py` as the blocking gate, then
 the full suite (which builds real Tk windows) with `continue-on-error` so
 its known layout reds are reported without failing the job, then the
 coverage floor.
