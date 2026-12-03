@@ -61,9 +61,9 @@ STRINGS = {
         "pt": "O arquivo ativo \u00e9 carregado uma vez, no in\u00edcio da sess\u00e3o."},
     "page.history.title": {"es": "Historial", "en": "History", "pt": "Hist\u00f3rico"},
     "page.history.sub": {
-        "es": "Un archivo JSONL por sesi\u00f3n, cada tercer cuadro.",
-        "en": "One JSONL file per session, every third frame.",
-        "pt": "Um arquivo JSONL por sess\u00e3o, a cada tr\u00eas quadros."},
+        "es": "Cada sesi\u00f3n, su resultado y sus n\u00fameros.",
+        "en": "Every session, its result and its numbers.",
+        "pt": "Cada sess\u00e3o, seu resultado e seus n\u00fameros."},
     "page.profile.title": {"es": "Perfil", "en": "Profile", "pt": "Perfil"},
     "page.profile.sub": {
         "es": "Cada sesi\u00f3n terminada deja un resultado que la elecci\u00f3n "
@@ -101,6 +101,7 @@ STRINGS = {
     "session.clock": {"es": "reloj de la partida", "en": "match clock",
                       "pt": "rel\u00f3gio da partida"},
     "session.goals": {"es": "GOLES", "en": "GOALS", "pt": "GOLS"},
+    "session.goal": {"es": "GOL", "en": "GOAL", "pt": "GOL"},
     "session.of_clock": {"es": "de {clock}", "en": "of {clock}", "pt": "de {clock}"},
     "session.open": {"es": "sesión", "en": "session", "pt": "sessão"},
     "session.note": {"es": "Sandbox \u00b7 sin dispositivo, nada llega al juego",
@@ -201,6 +202,7 @@ STRINGS = {
               "em %s e recarrega. Os arquivos inclu\u00eddos vivem em %s."},
     "history.sessions": {"es": "Sesiones", "en": "Sessions", "pt": "Sess\u00f5es"},
     "history.recorded": {"es": "Grabado", "en": "Recorded", "pt": "Gravado"},
+    "history.rec": {"es": "REC", "en": "REC", "pt": "REC"},
     "history.frames": {"es": "Cuadros", "en": "Frames", "pt": "Quadros"},
     "history.disk": {"es": "En disco", "en": "On disk", "pt": "No disco"},
     "history.open_folder": {"es": "Abrir carpeta", "en": "Open folder",
@@ -762,11 +764,11 @@ STRINGS = {
                              "pt": "Ainda n\u00e3o h\u00e1 sess\u00f5es"},
     "empty.history.hint": {
         "es": "Cada sesi\u00f3n escribe un JSONL en la carpeta de datos; aqu\u00ed "
-              "aparecen la hora, el modo, los cuadros y el tama\u00f1o.",
-        "en": "Every session writes one JSONL to the data folder; its time, "
-              "mode, frames and size land here.",
-        "pt": "Cada sess\u00e3o escreve um JSONL na pasta de dados; a hora, o "
-              "modo, os quadros e o tamanho aparecem aqui."},
+              "aparecen su resultado y sus n\u00fameros.",
+        "en": "Every session writes one JSONL to the data folder; its result "
+              "and numbers land here.",
+        "pt": "Cada sess\u00e3o escreve um JSONL na pasta de dados; o resultado "
+              "e os n\u00fameros aparecem aqui."},
     "empty.logs.hint": {
         "es": "Nada todav\u00eda: cada l\u00ednea que el motor escribe aparece "
               "aqu\u00ed, la m\u00e1s nueva abajo.",
@@ -855,19 +857,35 @@ STRINGS = {
         "en": "No finished match yet  \u00b7  an early stop is open, not a loss",
         "pt": "Nenhuma partida terminada  \u00b7  uma parada cedo \u00e9 "
               "aberta, n\u00e3o uma derrota"},
-    "profile.record": {"es": "{finished} terminados  \u00b7  {wins}-{losses}",
-                        "en": "{finished} finished  \u00b7  {wins}-{losses}",
-                        "pt": "{finished} terminados  \u00b7  {wins}-{losses}"},
+    "profile.record": {
+        "es": "{finished} terminado{es}  \u00b7  {wins}-{losses}",
+        "en": "{finished} finished  \u00b7  {wins}-{losses}",
+        "pt": "{finished} terminado{es}  \u00b7  {wins}-{losses}"},
     "profile.streak": {"es": "racha de {n}", "en": "{n} win streak",
                         "pt": "sequ\u00eancia de {n}"},
     "profile.best_record": {
-        "es": "{role} \u00b7 {wins}-{losses} en {n} terminados",
+        "es": "{role} \u00b7 {wins}-{losses} en {n} terminado{es}",
         "en": "{role} \u00b7 {wins}-{losses} over {n} finished",
-        "pt": "{role} \u00b7 {wins}-{losses} em {n} terminados"},
+        "pt": "{role} \u00b7 {wins}-{losses} em {n} terminado{es}"},
+    "coach.sessions_record": {
+        "es": "{sessions} sesi\u00f3n{es}  \u00b7  {wins}-{losses}",
+        "en": "{sessions} session{s}  \u00b7  {wins}-{losses}",
+        "pt": "{sessions} sess\u00e3o{es}  \u00b7  {wins}-{losses}"},
+    "coach.sessions_open": {
+        "es": "{sessions} sesi\u00f3n{es}  \u00b7  abiertas",
+        "en": "{sessions} session{s}  \u00b7  open",
+        "pt": "{sessions} sess\u00e3o{es}  \u00b7  abertas"},
+    "coach.sessions_goals": {
+        "es": "{sessions} sesi\u00f3n{es}  \u00b7  {goals} gol{es_g}",
+        "en": "{sessions} session{s}  \u00b7  {goals} goal{s_g}",
+        "pt": "{sessions} sess\u00e3o{es}  \u00b7  {goals} gol{es_g}"},
+    "profile.rate": {"es": "{rate} /sesi\u00f3n", "en": "{rate} /session",
+                     "pt": "{rate} /sess\u00e3o"},
     "profile.best_goals": {
-        "es": "{role} \u00b7 {goals} goles en {n} sesiones",
-        "en": "{role} \u00b7 {goals} goals over {n} sessions",
-        "pt": "{role} \u00b7 {goals} gols em {n} sess\u00f5es"},
+        "es": "{role} \u00b7 {goals} gol{es_g} en {n} sesi\u00f3n{es}",
+        "en": "{role} \u00b7 {goals} goal{s_g} over {n} session{s}",
+        "pt": "{role} \u00b7 {goals} gol{es_g} em {n} sess\u00e3o{es}"},
+
 }
 
 

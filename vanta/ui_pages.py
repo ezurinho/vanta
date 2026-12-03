@@ -982,7 +982,7 @@ class ProfilePage(tk.Frame):
             wraplength=max(200, e.width - 2)))
         self.rows = []
         for _ in range(6):
-            self.rows.append(CoachRow(coach.body, height=38))
+            self.rows.append(CoachRow(coach.body, app, height=38))
         # Six empty rows are not a page: the grid stays hidden until it has
         # something to say, and the empty block takes its place.
         self.empty = EmptyState(
@@ -1074,7 +1074,8 @@ class ProfilePage(tk.Frame):
         T.fit_stat_row(self.cards.values())
         if finished:
             parts = [self.app.t("profile.record", finished=finished,
-                                 wins=wins, losses=losses)]
+                                 wins=wins, losses=losses,
+                                 es="" if finished == 1 else "es")]
             streak = summary["streak"]
             if streak:
                 parts.append(self.app.t("profile.streak", n=streak))
@@ -1103,15 +1104,20 @@ class ProfilePage(tk.Frame):
                 self.best_role.configure(
                     text=self.app.t("profile.best_record", role=role_text,
                                      wins=best["wins"], losses=best["losses"],
-                                     n=best["finished"]))
+                                     n=best["finished"],
+                                     es="" if best["finished"] == 1 else "es"))
                 self.best_rate.configure(text="%d%%" % round(best["win_rate"] * 100),
                                          fg=color)
             else:
                 self.best_role.configure(
                     text=self.app.t("profile.best_goals", role=role_text,
                                      goals=best["goals"],
-                                     n=best["sessions"]))
-                self.best_rate.configure(text="%.1f /s" % best["rate"], fg=color)
+                                     n=best["sessions"],
+                                     es="" if best["sessions"] == 1 else "es",
+                                     es_g="" if best["goals"] == 1 else "es"))
+                self.best_rate.configure(
+                    text=self.app.t("profile.rate", rate="%.1f" % best["rate"]),
+                    fg=color)
             self._draw_best_tile(brawler)
 
         rows = summary["brawlers"][:6]
@@ -1235,6 +1241,7 @@ class SettingsPage(tk.Frame):
         self.play_name = tk.Label(playstyle.body, text="", bg=T.SURFACE, fg=T.TEXT,
                                   font=T.font(T.LABEL, "bold"), anchor="w")
         self.play_name.pack(anchor="w")
+        self._play_name_text = ""
         self.play_desc = T.label(playstyle.body, "", T.SMALL, fg=T.MUTED,
                                  wraplength=410)
         self.play_desc.pack(anchor="w", pady=(2, 0))
@@ -1402,6 +1409,9 @@ class SettingsPage(tk.Frame):
         text = fit(self._play_desc_text, room, T.SMALL)
         if text != self.play_desc.cget("text"):
             self.play_desc.configure(text=text)
+        name = fit(self._play_name_text, room, T.LABEL, "bold")
+        if name != self.play_name.cget("text"):
+            self.play_name.configure(text=name)
 
     def _wrap_about(self, event):
         width = max(200, event.width - 2)
@@ -1487,8 +1497,8 @@ class SettingsPage(tk.Frame):
             meta, _code = read_meta(self.app.playstyle_file)
         except OSError:
             meta = {}
-        self.play_name.configure(text=str(meta.get("name") or
-                                          os.path.basename(self.app.playstyle_file)))
+        self._play_name_text = str(meta.get("name") or
+                                   os.path.basename(self.app.playstyle_file))
         description = local_description(
             self.app, self.app.playstyle_file,
             str(meta.get("description") or ""),
