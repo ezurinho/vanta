@@ -229,7 +229,7 @@ def label(parent, text, size=BODY, weight="normal", fg=TEXT, bg=None,
             bg = parent.cget("bg")
         except tk.TclError:
             bg = SURFACE
-    return tk.Label(parent, text=text, bg=bg, fg=fg, font=(FONT, size, weight),
+    return tk.Label(parent, text=text, bg=bg, fg=fg, font=font(size, weight),
                     anchor=anchor, justify=justify, **kw)
 
 
@@ -663,10 +663,10 @@ class Button(tk.Canvas):
                  color=ink, width=1.5)
             self.create_text(start + 20, self.h / 2 + 0.5, text=self.text,
                              anchor="w", fill=ink,
-                             font=(FONT, self.font_size, weight))
+                             font=font(self.font_size, weight))
         else:
             self.create_text(self.w / 2, self.h / 2 + 0.5, text=self.text, fill=ink,
-                             font=(FONT, self.font_size, weight))
+                             font=font(self.font_size, weight))
         draw_ring(self, self.w, self.h)
 
     def invoke(self):
@@ -929,11 +929,11 @@ class NavItem(tk.Canvas):
              color=tone, width=1.6)
         self.create_text(38, h / 2 + 0.5, text=self.text, anchor="w",
                          fill=mix(rest, TEXT, max(a, hover * 0.85)),
-                         font=(FONT, SMALL if self.quiet else BODY,
+                         font=font(SMALL if self.quiet else BODY,
                                "bold" if a > 0.5 else "normal"))
         if self.badge:
             self.create_text(w - 12, h / 2, text=self.badge, anchor="e",
-                             fill=DIM, font=(MONO, SMALL))
+                             fill=DIM, font=font(SMALL, face=MONO))
         draw_ring(self, w, h, 9)
 
 
@@ -997,7 +997,7 @@ class Pill(tk.Canvas):
             self.create_oval(9, h / 2 - 3, 15, h / 2 + 3, fill=self.tone, outline="",
                              tags="dot")
         self.create_text(10 + gap, h / 2, text=self.text, anchor="w", fill=self.tone,
-                         font=(FONT, self.size, "bold"))
+                         font=font(self.size, "bold"))
 
 
 class Meter(tk.Frame):
@@ -1013,10 +1013,10 @@ class Meter(tk.Frame):
         self.top = tk.Frame(self, bg=bg)
         self.top.pack(fill="x")
         self.name = tk.Label(self.top, text=label_text, bg=bg, fg=MUTED,
-                             font=(FONT, SMALL), anchor="w")
+                             font=font(SMALL), anchor="w")
         self.name.pack(side="left")
         self.val = tk.Label(self.top, text=text, bg=bg, fg=TEXT,
-                            font=(MONO, SMALL), anchor="e")
+                            font=font(SMALL, face=MONO), anchor="e")
         self.val.pack(side="right")
         self.track = tk.Canvas(self, height=height + 1, bg=bg, highlightthickness=0,
                               bd=0, width=width)
@@ -1103,12 +1103,12 @@ class StatCard(Panel):
         labels = tk.Frame(row, bg=SURFACE)
         labels.pack(side="left")
         self.caption = tk.Label(labels, text=label_text.upper(), bg=SURFACE,
-                                fg=MUTED, font=(FONT, SMALL, "bold"), anchor="w")
+                                fg=MUTED, font=font(SMALL, "bold"), anchor="w")
         self.caption.pack(anchor="w")
         # Monospaced on purpose: a counting figure is redrawn every frame,
         # and proportional digits make the number jump sideways as it counts.
         self.value = tk.Label(labels, text=value, bg=SURFACE, fg=tone,
-                              font=(MONO, HERO, "bold"), anchor="w")
+                              font=font(HERO, "bold", face=MONO), anchor="w")
         self.value.pack(anchor="w", pady=(1, 0))
         self.spark = None
         if spark:
@@ -1138,7 +1138,7 @@ class StatCard(Panel):
     def set_value_font(self, size):
         if size != self._value_size:
             self._value_size = size
-            self.value.configure(font=(MONO, size, "bold"))
+            self.value.configure(font=font(size, "bold", face=MONO))
 
     def set(self, value, tone=None):
         text = str(value)

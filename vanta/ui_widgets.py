@@ -26,7 +26,6 @@ from .ui_tokens import (
     HOME_STAGE_H,
     HOME_STAGE_TOP,
     HOME_STAGE_W,
-    MONO,
     NAV,
     NAV_SPLIT,
     PIP_EMPTY,
@@ -371,7 +370,7 @@ class Pitch(tk.Canvas):
         if self.goal_alpha > 0.01:
             self.create_text(self.w / 2, 26, text="GOAL",
                              fill=T.mix("#0E1217", T.ACCENT, self.goal_alpha),
-                             font=(MONO, T.TITLE, "bold"))
+                             font=T.font(T.TITLE, "bold", face=T.MONO))
 
     def _enemy_percent(self, track, hp):
         """The % of a health bar: above it if it fits, else beside it.
@@ -406,7 +405,7 @@ class Pitch(tk.Canvas):
 
     def _enemy_number(self, x, y, text, anchor):
         return self.create_text(x, y, text=text, anchor=anchor,
-                                fill=ENEMY_NUMBER, font=(MONO, T.EYEBROW),
+                                fill=ENEMY_NUMBER, font=T.font(T.EYEBROW, face=T.MONO),
                                 tags="enemy_hp_number")
 
     def _keep_inside(self, item):
@@ -540,7 +539,7 @@ class CommandPill(tk.Canvas):
         self.create_text(30, 15.5, text=self.text, anchor="w", fill=T.MUTED,
                          font=T.font(T.BODY))
         T.rounded(self, 118, 7, 163, 23, 5, fill=T.BG, outline=T.LINE)
-        self.create_text(140, 15.5, text="Ctrl K", fill=T.DIM, font=(MONO, T.EYEBROW))
+        self.create_text(140, 15.5, text="Ctrl K", fill=T.DIM, font=T.font(T.EYEBROW, face=T.MONO))
         T.draw_ring(self, 170, 30, 9)
 
 
@@ -567,7 +566,7 @@ class SessionCard(T.Panel):
         clock = tk.Frame(row, bg=T.SURFACE)
         clock.pack(side="right", anchor="s")
         self.clock = tk.Label(clock, text="0:00", bg=T.SURFACE, fg=T.TEXT,
-                              font=(MONO, T.DISPLAY, "bold"), anchor="e")
+                              font=T.font(T.DISPLAY, "bold", face=T.MONO), anchor="e")
         self.clock.pack(anchor="e")
         self.clock_note = tk.Label(clock, text="match clock", bg=T.SURFACE,
                                    fg=T.DIM, font=T.font(T.EYEBROW), anchor="e")
@@ -630,7 +629,7 @@ class SessionCard(T.Panel):
                                  bg=T.SURFACE)
         self.stop_btn.pack(side="left", padx=(8, 0))
         tk.Label(self.buttons, text="space", bg=T.SURFACE, fg=T.DIM,
-                 font=(MONO, T.EYEBROW)).pack(side="right")
+                 font=T.font(T.EYEBROW, face=T.MONO)).pack(side="right")
         tk.Label(self.buttons, text="start / stop", bg=T.SURFACE, fg=T.DIM,
                  font=T.font(T.EYEBROW)).pack(side="right", padx=(0, 4))
         self.bind("<Configure>", self._fit_note)
@@ -1097,7 +1096,7 @@ class ModeMini(tk.Canvas):
                   w - 10 - bar_w * (1.0 - weight), self.H - 12, 2,
                   fill=T.ACCENT if self.active else T.MUTED, outline="")
         self.create_text(w - 10, 12, text="%.1f" % weight, anchor="e",
-                         fill=T.MUTED, font=(MONO, T.EYEBROW))
+                         fill=T.MUTED, font=T.font(T.EYEBROW, face=T.MONO))
         T.draw_ring(self, w, self.H, 7)
 
 
@@ -1130,7 +1129,7 @@ class WeightsStrip(tk.Canvas):
             self.create_text(x, y, text=text, anchor="nw", fill=T.DIM,
                              font=T.font(T.EYEBROW, "bold"))
             self.create_text(x + cell_w - 14, y, text="%.2f" % value, anchor="ne",
-                             fill=T.MUTED, font=(MONO, T.EYEBROW))
+                             fill=T.MUTED, font=T.font(T.EYEBROW, face=T.MONO))
             bar = cell_w - 14
             T.rounded(self, x, y + 15, x + bar, y + 19, 2, fill=T.SURFACE3,
                       outline="")
@@ -1280,7 +1279,7 @@ class ModeRow(tk.Canvas):
         self.create_text(50, 35, text=fit(self.mode.win, w - 190, T.EYEBROW), anchor="w",
                          fill=T.MUTED, font=T.font(T.EYEBROW))
         self.create_text(w - 14, 15, text=self.mode.team, anchor="e",
-                         fill=T.MUTED, font=(MONO, T.SMALL))
+                         fill=T.MUTED, font=T.font(T.SMALL, face=T.MONO))
         weight = float(self.mode.weights.get("objective", 1.0))
         bar_w = 54
         T.rounded(self, w - bar_w - 14, 27, w - 14, 31, 2, fill=T.SURFACE3,
@@ -1288,7 +1287,7 @@ class ModeRow(tk.Canvas):
         T.rounded(self, w - bar_w - 14, 27, w - 14 - bar_w * (1.0 - weight), 31,
                   2, fill=T.ACCENT if self.active else T.MUTED, outline="")
         self.create_text(w - 14, 40, text="objective %.1f" % weight, anchor="e",
-                         fill=T.DIM, font=(MONO, T.EYEBROW))
+                         fill=T.DIM, font=T.font(T.EYEBROW, face=T.MONO))
         T.draw_ring(self, w, h, 9)
 
 
@@ -1349,7 +1348,7 @@ class PlaystyleRow(tk.Canvas):
         meta = "%s%s  \u00b7  %s" % (entry["author"], "  \u00b7  " + entry["date"]
                                       if entry["date"] else "", fmt_size(entry["size"]))
         self.create_text(70, 58, text=meta, anchor="w", fill=T.DIM,
-                         font=(MONO, T.EYEBROW))
+                         font=T.font(T.EYEBROW, face=T.MONO))
         if self.active:
             T.rounded(self, w - 86, 18, w - 14, 36, 9, fill=T.mix(T.SURFACE, T.OK, 0.12),
                       outline=T.mix(T.LINE, T.OK, 0.35))
@@ -1412,14 +1411,14 @@ class HistoryRow(tk.Canvas):
         self.create_text(14, 18, text=self.entry["day"], anchor="w", fill=T.DIM,
                          font=T.font(T.EYEBROW, "bold"))
         self.create_text(14, 35, text=self.entry["time"], anchor="w", fill=T.MUTED,
-                         font=(MONO, T.SMALL))
+                         font=T.font(T.SMALL, face=T.MONO))
         self.create_text(84, 19, text=self.entry["mode"], anchor="w", fill=T.TEXT,
                          font=T.font(T.LABEL, "bold"))
         self.create_text(84, 36, text="%s frames  \u00b7  %s" %
                          (fmt_count(self.entry["frames"]), fmt_size(self.entry["size"])),
-                         anchor="w", fill=T.DIM, font=(MONO, T.EYEBROW))
+                         anchor="w", fill=T.DIM, font=T.font(T.EYEBROW, face=T.MONO))
         self.create_text(w - 90, 19, text=fmt_duration(self.entry["seconds"]),
-                         anchor="e", fill=T.TEXT, font=(MONO, T.BODY))
+                         anchor="e", fill=T.TEXT, font=T.font(T.BODY, face=T.MONO))
         T.draw_ring(self, w, h, 9)
         self.create_text(w - 16, 19, text="REC", anchor="e", fill=T.DIM,
                          font=T.font(T.EYEBROW, "bold"))
@@ -1595,7 +1594,7 @@ class CommandPalette(tk.Frame):
                         font=T.font(T.BODY), anchor="w")
         text.pack(side="left", padx=(12, 0))
         tag = tk.Label(row, text="", bg=T.SURFACE, fg=T.DIM,
-                       font=(MONO, T.EYEBROW), anchor="e")
+                       font=T.font(T.EYEBROW, face=T.MONO), anchor="e")
         tag.pack(side="right", padx=12)
         # The accent bar is what the eye reads as selected: a click on it
         # must run the row, not land on a dead 2 px edge.
@@ -1880,7 +1879,7 @@ class HeroStage(tk.Canvas):
                 font=T.font(size, "bold")))
             x += width + tracking
         self.create_text(w - 8, 10, text="v%s" % __version__, anchor="ne",
-                         fill=T.DIM, font=(MONO, T.EYEBROW))
+                         fill=T.DIM, font=T.font(T.EYEBROW, face=T.MONO))
 
     def _draw(self):
         self._build_stage()
@@ -2166,7 +2165,7 @@ class BrawlerCard(tk.Canvas):
                          text=("%d%%" % self.match) if self.match else "\u2014",
                          anchor="e",
                          fill=T.ACCENT if self.best else (T.OK if self.form else T.MUTED),
-                         font=(MONO, T.EYEBROW, "bold"))
+                         font=T.font(T.EYEBROW, "bold", face=T.MONO))
         # Why this brawler fits the mode: the same line, in the same place,
         # on every card, so the grid can be read down a column as well as
         # across a row. The role is on the hero above; this is the reason.
@@ -2182,7 +2181,7 @@ class BrawlerCard(tk.Canvas):
             # by, not a second bar beside the one the bar already draws.
             self.create_text(w - 11, h / 2 - 2, text="%+d%%" % self.learned,
                              anchor="e", fill=T.OK,
-                             font=(MONO, T.EYEBROW, "bold"))
+                             font=T.font(T.EYEBROW, "bold", face=T.MONO))
         bar_w = 42
         x0 = w - 11 - bar_w
         T.rounded(self, x0, h / 2 + 12, w - 11, h / 2 + 16, 2,
@@ -2333,7 +2332,7 @@ class CoachRow(tk.Canvas):
         rank, brawler, sessions, goals, wins, finished, rate, win_rate, use_wins = self._data
         color = ROLE_COLOR.get(brawler.role, T.ACCENT)
         self.create_text(4, h / 2 - 3, text="%02d" % rank, anchor="w",
-                         fill=T.DIM, font=(MONO, T.EYEBROW))
+                         fill=T.DIM, font=T.font(T.EYEBROW, face=T.MONO))
         T.rounded(self, 26, h / 2 - 12, 50, h / 2 + 12, 7,
                   fill=T.mix(T.SURFACE2, color, 0.20), outline="")
         self.create_text(38, h / 2, text=brawler.initials, fill=color,
@@ -2353,7 +2352,7 @@ class CoachRow(tk.Canvas):
                          anchor="w", fill=T.DIM, font=T.font(T.EYEBROW))
         self.create_text(w - 4, h / 2 - 6, text=value, anchor="e",
                          fill=T.ACCENT if (finished or rate) else T.MUTED,
-                         font=(MONO, T.SMALL, "bold"))
+                         font=T.font(T.SMALL, "bold", face=T.MONO))
         T.rounded(self, 58, h - 11, w - 4, h - 7, 2,
                   fill=T.SURFACE3, outline="")
         bar = (w - 4 - 58) * self._value
