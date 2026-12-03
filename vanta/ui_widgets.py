@@ -1406,8 +1406,8 @@ class HistoryRow(tk.Canvas):
         self.create_text(w - 90, 19, text=fmt_duration(self.entry["seconds"]),
                          anchor="e", fill=T.TEXT, font=T.font(T.BODY, face=T.MONO))
         T.draw_ring(self, w, h, 9)
-        self.create_text(w - 16, 19, text=self.app.t("history.rec"), anchor="e",
-                         fill=T.DIM, font=T.font(T.EYEBROW, "bold"))
+        self.create_text(w - 16, 19, text="REC", anchor="e", fill=T.DIM,
+                         font=T.font(T.EYEBROW, "bold"))
         T.rounded(self, w - 90, 32, w - 16, 36, 2, fill=T.SURFACE3, outline="")
         share = min(1.0, self.entry["seconds"] / 210.0)
         if share > 0.01:
@@ -1764,9 +1764,9 @@ class CoachRow(tk.Canvas):
         self.create_text(w - 4, h / 2 - 6, text=value, anchor="e",
                          fill=T.ACCENT if (finished or rate) else T.MUTED,
                          font=T.font(T.SMALL, "bold", face=T.MONO))
-        T.rounded(self, 58, h - 11, w - 4, h - 7, 2,
+        T.rounded(self, 58, h - 6, w - 4, h - 2, 2,
                   fill=T.SURFACE3, outline="")
         bar = (w - 4 - 58) * self._value
         if bar > 2:
-            T.rounded(self, 58, h - 11, 58 + bar, h - 7, 2,
+            T.rounded(self, 58, h - 6, 58 + bar, h - 2, 2,
                       fill=color, outline="")

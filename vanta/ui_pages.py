@@ -1114,10 +1114,10 @@ class ProfilePage(tk.Frame):
                                      goals=best["goals"],
                                      n=best["sessions"],
                                      es="" if best["sessions"] == 1 else "es",
-                                     es_g="" if best["goals"] == 1 else "es"))
-                self.best_rate.configure(
-                    text=self.app.t("profile.rate", rate="%.1f" % best["rate"]),
-                    fg=color)
+                                     s="" if best["sessions"] == 1 else "s",
+                                     es_g="" if best["goals"] == 1 else "es",
+                                     s_g="" if best["goals"] == 1 else "s"))
+                self.best_rate.configure(text="%.1f" % best["rate"], fg=color)
             self._draw_best_tile(brawler)
 
         rows = summary["brawlers"][:6]
@@ -1445,11 +1445,10 @@ class SettingsPage(tk.Frame):
         else:
             self._right_panels[3].pack_forget()
 
-    def _fit_left(self, event=None):
-        height = event.height if event is not None else self.left.winfo_height()
+    def _fit_left(self, event):
         need = sum(panel.winfo_reqheight()
                    for panel in self._left_panels) + 16
-        want = height >= need
+        want = event.height >= need
         if want == self._shortcuts_shown:
             return
         self._shortcuts_shown = want
@@ -1533,10 +1532,6 @@ class SettingsPage(tk.Frame):
                 text = text % args
             self.engine_rows[key + "_state"].configure(
                 text=text, fg=T.OK if ok else T.DIM)
-        # The playstyle panel grows with its name and description: the first
-        # pass over the column came before that text existed, so which panel
-        # has to give way is decided again once the content is in.
-        self.after_idle(self._fit_left)
 
     def refresh_persistence(self):
         message = save_error_text(self.app)
