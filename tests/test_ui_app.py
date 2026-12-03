@@ -551,12 +551,55 @@ class ShellTest(unittest.TestCase):
         try:
             card = app.session_card
             self.assertEqual(card._face_id, app.pick.id)
+            kinds = [card.avatar.type(item) for item in card.avatar.find_all()]
+            self.assertIn("image", kinds)
             self.assertIsNotNone(card._face)      # the art ships with the app
             app.set_pinned("darryl")
             self.assertEqual(card._face_id, "darryl")
             self.assertEqual(card.brawler.cget("text"), "Darryl")
             self.assertIsNotNone(card._face)
         finally:
+            app.destroy()
+
+    def test_the_history_row_writes_the_month_in_the_page_language(self):
+        """The row is presentation: a C-locale month is an English leak."""
+        app = ui.App("brawl_ball", persist=False, hidden=True, language="es")
+        try:
+            app.show_page("history")
+            app.update()
+            row = ui.HistoryRow(app.pages["history"].list, app)
+            row.pack(fill="x")
+            when = time.localtime(time.mktime((2026, 12, 3, 12, 0, 0,
+                                               0, 0, -1)))
+            row.set_entry({"path": "x", "mode": "Brawl Ball", "when": when,
+                           "time": "12:00", "frames": 10, "seconds": 30.0,
+                           "size": 1024})
+            app.update()
+            row._draw()                     # a hidden window gets no Configure
+            texts = [row.itemcget(item, "text") for item in row.find_all()
+                     if row.type(item) == "text"]
+            self.assertIn("03 DIC", texts)
+        finally:
+            app.destroy()
+
+    def test_the_card_speaks_spanish_after_a_failure_and_a_stop(self):
+        app = ui.App("bounty", persist=True, hidden=True, language="es")
+        try:
+            app.set_recording(False)
+            app.controller._finish({"frames": 0, "actions": 0, "errors": 0,
+                         "goals": 0, "uptime": 0.0, "active": 0.0,
+                         "avg_fps": 0.0, "mode": "bounty",
+                         "brawler": app.pick.id, "ended": False,
+                         "finished": False, "won": False, "result": "open",
+                         "failed": True, "error": "boom"})
+            self.assertEqual(app.session_card.state.cget("text"),
+                             "Reintentando")
+            self.assertEqual(app.session_card.badge.text, "REINTENTO")
+            app.stop()
+            self.assertEqual(app.session_card.state.cget("text"), "Listo")
+            self.assertEqual(app.session_card.badge.text, "INACTIVO")
+        finally:
+            app.stop()
             app.destroy()
 
     def test_the_session_card_falls_back_to_the_mark_without_art(self):
@@ -657,9 +700,9 @@ class ShellTest(unittest.TestCase):
 
             app.runner = Stalled()
             app._tick()
-            self.assertEqual(app.status_pill.text, "Stalled")
-            self.assertEqual(app.session_card.state.cget("text"), "Stalled")
-            self.assertEqual(app.session_card.badge.text, "STALL")
+            self.assertEqual(app.status_pill.text, "Estancada")
+            self.assertEqual(app.session_card.state.cget("text"), "Estancada")
+            self.assertEqual(app.session_card.badge.text, "PARADA")
             self.assertIsNone(app.controller._auto_job)
             self.assertFalse(app.session_card.start_btn._enabled)
             self.assertTrue(app.session_card.stop_btn._enabled)
@@ -1929,7 +1972,7 @@ class StartFailureTest(unittest.TestCase):
             app.update()
             self.assertIsNone(app.runner)
             self.assertEqual(app.session_card.state.cget("text"), "Failed")
-            self.assertEqual(app.session_card.badge.text, "FAILED")
+            self.assertEqual(app.session_card.badge.text, "FAIL")
             self.assertTrue(app.session_card.start_btn._enabled)
             with mock.patch("vanta.ui_session.Runner",
                             side_effect=RuntimeError("no capture")):

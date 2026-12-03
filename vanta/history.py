@@ -92,7 +92,7 @@ def scan_history(limit: int = 8) -> tuple:
         entries.append({
             "path": path,
             "mode": get(str(mode)).name,
-            "day": time.strftime("%b %d", when).upper(),
+            "when": when,
             "time": time.strftime("%H:%M", when),
             "frames": data["frames"],
             "seconds": data["seconds"],

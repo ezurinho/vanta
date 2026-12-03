@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import math
 import os
+import time
 import tkinter as tk
 import tkinter.font as tkfont
 
@@ -548,6 +549,15 @@ class SessionCard(T.Panel):
             avatar.create_image(18, 18, image=self._face)
         else:
             markart.draw(avatar, 24, 6, 6, color=markart.GOLD)
+
+    def set_state(self, key, tone=None):
+        """The status line in the app's words; `tone` colours it."""
+        self.state.configure(text=self.app.t(key), fg=tone or T.TEXT)
+
+    def set_badge(self, key, tone=None, fill=None, border=None):
+        """The badge through its key, so no call site writes a literal."""
+        self.badge.set(self.app.t(key), tone=tone or T.MUTED, fill=fill,
+                       border=border)
 
     def set_mode(self, mode):
         # The win condition in the reader's words: a card that says
@@ -1328,7 +1338,12 @@ class HistoryRow(tk.Canvas):
         T.rounded(self, 1, 1, w - 1, h - 1, 10,
                   fill=T.mix(T.SURFACE, T.SURFACE2, 0.5 if self._hover else 0.0),
                   outline=T.mix(T.LINE_SOFT, T.LINE, 0.6 if self._hover else 0.0))
-        self.create_text(14, 18, text=self.entry["day"], anchor="w", fill=T.DIM,
+        when = self.entry["when"]
+        if isinstance(when, (int, float)):
+            when = time.localtime(when)
+        day = "%02d %s" % (when.tm_mday,
+                           self.app.t("month.%d" % when.tm_mon).upper())
+        self.create_text(14, 18, text=day, anchor="w", fill=T.DIM,
                          font=T.font(T.EYEBROW, "bold"))
         self.create_text(14, 35, text=self.entry["time"], anchor="w", fill=T.MUTED,
                          font=T.font(T.SMALL, face=T.MONO))

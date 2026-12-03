@@ -114,8 +114,8 @@ class SessionController:
             self.app._status(self.app.t("state.failed"), T.BAD,
                              fill=T.mix(T.SURFACE, T.BAD, 0.10),
                              border=T.mix(T.LINE, T.BAD, 0.35))
-            self.app.session_card.state.configure(text="Failed", fg=T.BAD)
-            self.app.session_card.badge.set("FAILED", tone=T.BAD,
+            self.app.session_card.set_state("state.failed", T.BAD)
+            self.app.session_card.set_badge("badge.fail", T.BAD,
                                             fill=T.mix(T.SURFACE, T.BAD, 0.10),
                                             border=T.mix(T.LINE, T.BAD, 0.35))
             self.app._sync_home()
@@ -134,8 +134,8 @@ class SessionController:
         if self._retry_pending:
             self._retry_pending = False
             self.app._status(self.app.t("stage.idle"), T.MUTED)
-            self.app.session_card.state.configure(text="Ready", fg=T.TEXT)
-            self.app.session_card.badge.set("IDLE", tone=T.MUTED,
+            self.app.session_card.set_state("home.ready", T.TEXT)
+            self.app.session_card.set_badge("badge.idle", T.MUTED,
                                         fill=T.SURFACE2, border=T.LINE)
         self._failures = 0
         if message:
@@ -158,8 +158,8 @@ class SessionController:
             self.app._status(self.app.t("state.stalled"), T.BAD,
                              fill=T.mix(T.SURFACE, T.BAD, 0.10),
                          border=T.mix(T.LINE, T.BAD, 0.35))
-            self.app.session_card.state.configure(text="Stalled", fg=T.BAD)
-            self.app.session_card.badge.set("STALL", tone=T.BAD,
+            self.app.session_card.set_state("state.stalled", T.BAD)
+            self.app.session_card.set_badge("badge.stall", T.BAD,
                                         fill=T.mix(T.SURFACE, T.BAD, 0.10),
                                         border=T.mix(T.LINE, T.BAD, 0.35))
             self.app.session_card.start_btn.set_enabled(False)
@@ -304,7 +304,7 @@ class SessionController:
         self.app.runner = None
         self._watchdogged = False
         self.app._live_ui(False)
-        self.app.session_card.state.configure(text="Ready")
+        self.app.session_card.set_state("home.ready")
         if not summary:
             self.app._log("session ended", "dim")
             return
@@ -425,10 +425,10 @@ class SessionController:
         self.app._stop_event.set()
         self.app._log("watchdog \u00b7 no frame for %.0f s; session stalled"
                   % STALL_SECONDS, "err")
-        self.app._status("Stalled", T.BAD, fill=T.mix(T.SURFACE, T.BAD, 0.10),
+        self.app._status(self.app.t("state.stalled"), T.BAD, fill=T.mix(T.SURFACE, T.BAD, 0.10),
                      border=T.mix(T.LINE, T.BAD, 0.35))
-        self.app.session_card.state.configure(text="Stalled", fg=T.BAD)
-        self.app.session_card.badge.set("STALL", tone=T.BAD,
+        self.app.session_card.set_state("state.stalled", T.BAD)
+        self.app.session_card.set_badge("badge.stall", T.BAD,
                                     fill=T.mix(T.SURFACE, T.BAD, 0.10),
                                     border=T.mix(T.LINE, T.BAD, 0.35))
         self.app.session_card.start_btn.set_enabled(False)

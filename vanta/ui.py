@@ -452,7 +452,7 @@ class App(tk.Tk):
             self._status(self.t("stage.idle"), T.MUTED)
         self.live_card.set_live(live)
         if not live:
-            self.session_card.state.configure(text="Ready")
+            self.session_card.set_state("home.ready")
         self._sync_home()
 
     def _sync_home(self):
