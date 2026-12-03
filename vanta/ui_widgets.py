@@ -1482,6 +1482,9 @@ class CommandPalette(tk.Frame):
 
         self.list = tk.Frame(self, bg=T.SURFACE)
         self.list.pack(fill="both", expand=True, pady=6)
+        self.empty = tk.Label(self.list, text="No command matches that",
+                              bg=T.SURFACE, fg=T.DIM, font=(UI, T.BODY),
+                              anchor="w")
         self._bind_keys(self)
         self._bind_keys(self.list)
         self.hint = tk.Label(self, text="Type to filter  \u00b7  \u2191\u2193 to move  \u00b7  "
@@ -1552,6 +1555,11 @@ class CommandPalette(tk.Frame):
         self.app.palette_open = False
         self.app.focus_set()
 
+    def _matches(self):
+        query = self.entry.get().strip().lower()
+        return [c for c in self.commands if query in c[0].lower()
+                or query in c[1].lower()]
+
     def _refresh(self, _event=None):
         query = self.entry.get().strip().lower()
         if query != getattr(self, "_query", None):
@@ -1560,12 +1568,15 @@ class CommandPalette(tk.Frame):
         for row in self.visible_rows:
             row.destroy()
         self.visible_rows = []
-        matches = [c for c in self.commands if query in c[0].lower()
-                   or query in c[1].lower()]
+        matches = self._matches()
         if not matches:
-            matches = [("No command matches that", "", lambda: None)]
-        self.selected = min(self.selected, min(len(matches), 8) - 1)
-        self.selected = max(0, self.selected)
+            # Not a command: a row here would be selectable, and Enter would
+            # close the palette having run nothing at all.
+            self.selected = 0
+            self.empty.pack(fill="x", padx=20, pady=12)
+            return
+        self.empty.pack_forget()
+        self.selected = max(0, min(self.selected, min(len(matches), 8) - 1))
         for index, (label, hint, run) in enumerate(matches[:8]):
             self.visible_rows.append(self._row(index, label, hint, run))
 
@@ -1589,21 +1600,17 @@ class CommandPalette(tk.Frame):
         return row
 
     def _move(self, step):
-        count = max(1, len(self.visible_rows))
-        self.selected = (self.selected + step) % count
+        count = min(len(self._matches()), 8)
+        if count:
+            self.selected = (self.selected + step) % count
         self._refresh()
         return "break"
 
     def _run_selected(self, _event=None):
-        if self.visible_rows:
-            self._run(self._visible_run(self.selected))
+        matches = self._matches()
+        if matches:
+            self._run(matches[min(self.selected, len(matches) - 1)][2])
         return "break"
-
-    def _visible_run(self, index):
-        query = self.entry.get().strip().lower()
-        matches = [c for c in self.commands if query in c[0].lower()
-                   or query in c[1].lower()] or [("", "", lambda: None)]
-        return matches[index][2]
 
     def _run(self, run):
         self.close()

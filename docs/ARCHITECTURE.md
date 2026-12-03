@@ -124,7 +124,8 @@ screen ──► capture ──► detector ──► build_world ──► Play
   single call, so one state cannot show two colours; `_stalled()` is the only
   place that decides a stall: a live thread that stopped sending frames. A tab
   press glides the new page in from the side the tab moved towards, so the
-  motion agrees with the rail's order instead of ignoring it.
+  motion agrees with the rail's order instead of ignoring it; re-clicking the
+  tab you are on refreshes it without moving it.
 - `ui_session.py` — the session loop: `SessionController.start` (a playstyle
   that will not load, a missing capture backend or a thread that will not spawn
   is a named *Failed* state with its log line, not an exception raised into

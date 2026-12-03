@@ -232,7 +232,7 @@ class App(tk.Tk):
         self._pause_event = threading.Event()
         self.paused = False
         self.current_page = None
-        self._slide_job = None
+        self._slide_id = 0
 
         self._build_shell()
         self._build_pages()
@@ -305,6 +305,12 @@ class App(tk.Tk):
         if key not in self.pages:
             return
         page = self.pages[key]
+        if key == self.current_page:
+            # Re-clicking the tab you are on refreshes the page; it must not
+            # slide the page you are already looking at.
+            if hasattr(page, "on_show"):
+                page.on_show()
+            return
         previous = self.pages.get(self.current_page) if self.current_page else None
         if previous is not None and previous is not page:
             # A transition can be interrupted by another tab press. The old
@@ -348,33 +354,33 @@ class App(tk.Tk):
         from the side the tab moved towards reads as the tab itself moving,
         and it matches the rail's order instead of ignoring it.
         """
-        if self._slide_job is not None:
-            try:
-                self.after_cancel(self._slide_job)
-            except tk.TclError:
-                pass
-            self._slide_job = None
+        # Each transition takes a token; a step from an older one sees the
+        # token move and stops. Cancelling Tk's alarm instead deletes a
+        # command whose alarm may already be queued, and every `after`
+        # cancel in that race prints "invalid command name" when it fires.
+        self._slide_id += 1
+        token = self._slide_id
         steps = 6
         span = 14 * (1 if direction >= 0 else -1)
 
         def step(index):
-            self._slide_job = None
-            if (not page.winfo_exists()
-                    or self.pages.get(self.current_page) is not page):
+            if token != self._slide_id or not page.winfo_exists():
                 return
-            shift = max(0, int(round(span * index / float(steps))))
+            if self.pages.get(self.current_page) is not page:
+                return
+            shift = abs(int(round(span * index / float(steps))))
             if direction >= 0:
                 page.grid_configure(padx=(shift, 0))
             else:
                 page.grid_configure(padx=(0, shift))
             if index > 0:
-                self._slide_job = self.after(16, step, index - 1)
+                self.after(16, step, index - 1)
 
         if direction >= 0:
             page.grid_configure(padx=(14, 0))
         else:
             page.grid_configure(padx=(0, 14))
-        self._slide_job = self.after(16, step, steps)
+        self.after(16, step, steps)
 
     # ---------- actions ----------
     def _space(self, _event):
@@ -805,6 +811,7 @@ class App(tk.Tk):
         self.palette.close()
 
     def destroy(self):
+        self._slide_id += 1
         for job in (getattr(self, "_poll_job", None),
                     getattr(self, "_tick_job", None)):
             if job:

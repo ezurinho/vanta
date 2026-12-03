@@ -1628,6 +1628,110 @@ class PanelLookTest(unittest.TestCase):
                          theme.EDGE.lower())
 
 
+@unittest.skipUnless(TK, "needs a real Tk")
+class PageGlideTest(unittest.TestCase):
+    """A page settles from the side the tab moved, and a re-click stays still.
+
+    The bug these pin: the negative direction slid with `max(0, ...)` over a
+    negative span, so going back jumped in one frame instead of gliding.
+    """
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.env = mock.patch.dict(os.environ, {"LOCALAPPDATA": self.tmp.name})
+        self.env.start()
+        resources.save_settings(dict(resources.SETTINGS_DEFAULTS))
+        app = ui.App(persist=False, hidden=True, language="en")
+        self.addCleanup(app.destroy)
+        # Offscreen and transparent, but laid out for real: a withdrawn
+        # window never computes geometry, and `hidden` also turns the
+        # animations off, so the slide is forced back on here.
+        app.animations = True
+        app.overrideredirect(True)
+        app.attributes("-alpha", 0.0)
+        app.geometry("1180x760+-16000+-16000")
+        app.deiconify()
+        app.update()
+        self.app = app
+
+    def tearDown(self):
+        # A slide is 6 x 16 ms; let the last one finish, or its alarm fires
+        # against Tk commands the destroy has already deleted.
+        self._settle()
+        self.env.stop()
+        self.tmp.cleanup()
+        import gc
+        gc.collect()
+
+    def _settle(self):
+        for _ in range(30):
+            self.app.update()
+            time.sleep(0.01)
+
+    def test_a_page_glides_in_from_the_left_moving_forward(self):
+        self.app.show_page("queue")
+        self._settle()
+        self.app.show_page("settings")
+        page = self.app.pages["settings"]
+        self.assertEqual(page.grid_info()["padx"], (14, 0))
+        self.app.show_page("queue")      # moving away resets its margin
+        self.assertEqual(page.grid_info()["padx"], 0)
+
+    def test_a_page_glides_in_from_the_right_moving_back(self):
+        self.app.show_page("settings")
+        self._settle()
+        self.app.show_page("queue")
+        page = self.app.pages["queue"]
+        self.assertEqual(page.grid_info()["padx"], (0, 14))
+        self.app.show_page("settings")
+        self.assertEqual(page.grid_info()["padx"], 0)
+
+    def test_reclicking_the_tab_leaves_the_page_still(self):
+        self.app.show_page("queue")
+        self._settle()
+        page = self.app.pages["queue"]
+        self.app.show_page("queue")
+        self.assertEqual(page.grid_info()["padx"], 0)
+        self.assertEqual(page.winfo_x(), 0)
+
+
+@unittest.skipUnless(TK, "needs a real Tk")
+class StartFailureTest(unittest.TestCase):
+    """A start that fails is a state, not an exception in the Tk callback."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.env = mock.patch.dict(os.environ, {"LOCALAPPDATA": self.tmp.name})
+        self.env.start()
+        resources.save_settings(dict(resources.SETTINGS_DEFAULTS))
+
+    def tearDown(self):
+        self.env.stop()
+        self.tmp.cleanup()
+        import gc
+        gc.collect()
+
+    def test_a_failed_start_names_the_state_and_can_retry(self):
+        app = ui.App(None, persist=False, hidden=True, language="en")
+        try:
+            with mock.patch("vanta.ui_session.Runner",
+                            side_effect=RuntimeError("no capture")):
+                app.start()
+            app.update()
+            self.assertIsNone(app.runner)
+            self.assertEqual(app.session_card.state.cget("text"), "Failed")
+            self.assertEqual(app.session_card.badge.text, "FAILED")
+            self.assertTrue(app.session_card.start_btn._enabled)
+            with mock.patch("vanta.ui_session.Runner",
+                            side_effect=RuntimeError("no capture")):
+                app.start()
+            app.update()
+            self.assertEqual(app.session_card.state.cget("text"), "Failed")
+            self.assertIsNone(app.runner)
+        finally:
+            app.destroy()
+
+
 class DefinitionTest(unittest.TestCase):
     """The contour and the small labels stay above their visibility floor.
 

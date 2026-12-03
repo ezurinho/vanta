@@ -51,8 +51,7 @@ class SessionController:
             except Exception:
                 pass
             self._auto_job = None
-        if hasattr(self.app, "session_card"):
-            self.app.session_card.set_pending_next(False)
+        self.app.session_card.set_pending_next(False)
         mode = get(self.app.mode_id)
         self.app.session += 1
         self._summarized = False
