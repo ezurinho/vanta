@@ -338,7 +338,7 @@ class App(tk.Tk):
         for item in self.page_icon.find_all():
             if item not in before:
                 self.page_icon.addtag_withtag("glyph", item)
-        self.title_rule.set_target(T.measure(title, 17, "bold"),
+        self.title_rule.set_target(T.measure(title, T.DISPLAY, "bold"),
                                    self.animations)
         for name, item in self.nav.items():
             item.set_active(name == key)

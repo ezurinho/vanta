@@ -1835,9 +1835,13 @@ class HeroStage(tk.Canvas):
                 self.addtag_withtag("mark", item)
         self._mark_y = cy
         size = 30
+        tracking = 1.4
         letters = "VANTA"
         widths = [T.measure(ch, size, "bold") for ch in letters]
-        x = cx - sum(widths) / 2.0
+        # Display type is set with a hair of tracking: five letters at 30 px
+        # read as a wordmark only when their gaps are paid for, and the
+        # centring pays for the four it adds.
+        x = cx - (sum(widths) + tracking * (len(letters) - 1)) / 2.0
         y = 108
         self._letters = []
         for ch, width in zip(letters, widths, strict=True):
@@ -1846,7 +1850,7 @@ class HeroStage(tk.Canvas):
             self._letters.append(self.create_text(
                 x, y, text=ch, anchor="nw", fill=T.TEXT,
                 font=(UI, size, "bold")))
-            x += width
+            x += width + tracking
         self.create_text(w - 8, 10, text="v%s" % __version__, anchor="ne",
                          fill=T.DIM, font=(MONO, 7))
 
@@ -2374,9 +2378,9 @@ def build_shell(app):
     names = tk.Frame(brand, bg=T.RAIL)
     names.pack(side="left", padx=(10, 0))
     tk.Label(names, text=APP_NAME, bg=T.RAIL, fg=T.TEXT,
-             font=(UI, 14, "bold"), anchor="w").pack(anchor="w")
+             font=(UI, T.TITLE, "bold"), anchor="w").pack(anchor="w")
     tk.Label(names, text="Brawl Stars \u00b7 sandbox", bg=T.RAIL, fg=T.DIM,
-             font=(UI, 8), anchor="w").pack(anchor="w")
+             font=(UI, T.SMALL), anchor="w").pack(anchor="w")
 
     nav = {}
     page_icons = dict(NAV)
@@ -2409,9 +2413,9 @@ def build_shell(app):
     copy = tk.Frame(inner, bg=rail_fill)
     copy.pack(side="left", padx=(8, 0))
     tk.Label(copy, text="%s v%s" % (APP_NAME, __version__), bg=rail_fill,
-             fg=T.TEXT, font=(UI, 8, "bold"), anchor="w").pack(anchor="w")
+             fg=T.TEXT, font=(UI, T.SMALL, "bold"), anchor="w").pack(anchor="w")
     rail_state = tk.Label(copy, text="Idle", bg=rail_fill, fg=T.MUTED,
-                               font=(UI, 7), anchor="w")
+                               font=(UI, T.EYEBROW), anchor="w")
     rail_state.pack(anchor="w")
     rail_dot = tk.Canvas(inner, width=12, height=12, bg=rail_fill,
                               highlightthickness=0)
@@ -2438,10 +2442,10 @@ def build_shell(app):
     texts = tk.Frame(titles, bg=T.BG)
     texts.grid(row=0, column=1, sticky="nw")
     title_lbl = tk.Label(texts, text="Dashboard", bg=T.BG, fg=T.TEXT,
-                              font=(UI, 17, "bold"), anchor="w")
+                              font=(UI, T.DISPLAY, "bold"), anchor="w")
     title_lbl.pack(anchor="w")
     sub_lbl = tk.Label(texts, text="", bg=T.BG, fg=T.MUTED,
-                            font=(UI, 8), anchor="w")
+                            font=(UI, T.SMALL), anchor="w")
     sub_lbl.pack(anchor="w")
     title_rule = TitleRule(texts, app)
     title_rule.pack(anchor="w", pady=(3, 0))

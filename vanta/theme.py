@@ -58,11 +58,16 @@ PAD_TIGHT = 12          # the inset inside a small card or a strip
 GAP_CARD = 12           # between two cards
 GAP_ROW = 4             # between two rows of a list
 # The type scale. An eyebrow is the 7 px label above a block, then the
-# small copy, the body copy, a page metric and a page headline. A block
-# picks one of these instead of its own size.
+# small copy, the body copy, the label on a control, the title above it,
+# the page's own title, a page metric and a page headline. A block picks
+# one of these instead of its own size, so a control, a card and a page
+# share one ladder instead of three guesses at the same numbers.
 EYEBROW = 7
 SMALL = 8
 BODY = 9
+LABEL = 11               # a control's own word: an arrow, a compact button
+TITLE = 13               # a mode's or a card's title above its label
+DISPLAY = 17             # the page's own title in the top bar
 METRIC = 20             # the one big number a card shows
 HERO = 25                # a page's hero figure
 # One radius scale for panels: the page badge, an inset inside a card, a
@@ -1069,7 +1074,7 @@ class StatCard(Panel):
         labels = tk.Frame(row, bg=SURFACE)
         labels.pack(side="left")
         self.caption = tk.Label(labels, text=label_text.upper(), bg=SURFACE,
-                                fg=MUTED, font=(FONT, 8, "bold"), anchor="w")
+                                fg=MUTED, font=(FONT, SMALL, "bold"), anchor="w")
         self.caption.pack(anchor="w")
         # Monospaced on purpose: a counting figure is redrawn every frame,
         # and proportional digits make the number jump sideways as it counts.

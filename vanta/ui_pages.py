@@ -91,7 +91,7 @@ class HomePage(tk.Frame):
 
         self.stage = HeroStage(left, app)
         self.stage.pack(fill="x")
-        T.label(left, self.app.t("home.tagline"), size=9, fg=T.MUTED,
+        T.label(left, self.app.t("home.tagline"), size=T.BODY, fg=T.MUTED,
                 wraplength=HOME_STAGE_W, justify="center",
                 anchor="center").pack(pady=(8, 0))
 
@@ -104,10 +104,10 @@ class HomePage(tk.Frame):
         self.pick_avatar.pack(side="left")
         names = tk.Frame(pick, bg=T.SURFACE)
         names.pack(side="left", padx=(8, 0))
-        self.pick_name = T.label(names, "", size=9, weight="bold", fg=T.TEXT,
+        self.pick_name = T.label(names, "", size=T.BODY, weight="bold", fg=T.TEXT,
                                  bg=T.SURFACE)
         self.pick_name.pack(anchor="w")
-        self.pick_file = T.label(names, "", size=7, fg=T.DIM, bg=T.SURFACE)
+        self.pick_file = T.label(names, "", size=T.EYEBROW, fg=T.DIM, bg=T.SURFACE)
         self.pick_file.pack(anchor="w")
         self._pick_photo = None
 
@@ -126,7 +126,7 @@ class HomePage(tk.Frame):
         self.mode_icon = tk.Canvas(row, width=30, height=30, bg=mode_fill,
                                    highlightthickness=0, bd=0)
         self.mode_icon.pack(side="left", padx=(6, 2))
-        self.mode_lbl = T.label(row, "", size=13, weight="bold", fg=T.TEXT,
+        self.mode_lbl = T.label(row, "", size=T.TITLE, weight="bold", fg=T.TEXT,
                                 bg=mode_fill)
         self.mode_lbl.pack(side="left", padx=4)
         T.Button(row, ">", lambda: self.step_mode(1), variant="quiet",
@@ -146,7 +146,7 @@ class HomePage(tk.Frame):
 
         # The sandbox line stays under the button: the one promise a new
         # user must read before pressing it.
-        T.label(right, self.app.t("home.sandbox"), size=7, weight="bold",
+        T.label(right, self.app.t("home.sandbox"), size=T.EYEBROW, weight="bold",
                 fg=T.ACCENT, wraplength=HOME_STAGE_W, justify="center",
                 anchor="center").pack(pady=(9, 0))
 
@@ -162,7 +162,7 @@ class HomePage(tk.Frame):
         hints.pack(side="bottom", pady=(9, 0))
         tk.Label(hints, text="SPACE", bg=T.SURFACE2, fg=T.MUTED,
                  font=(MONO, 7), padx=5, pady=1).pack(side="left")
-        T.label(hints, self.app.t("home.space"), size=7,
+        T.label(hints, self.app.t("home.space"), size=T.EYEBROW,
                 fg=T.DIM).pack(side="left", padx=(6, 0))
 
         def open_advanced(_event=None):
