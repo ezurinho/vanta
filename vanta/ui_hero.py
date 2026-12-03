@@ -54,10 +54,12 @@ class PageBackdrop(tk.Canvas):
         # One floor and one texture: the page and the room share the colour,
         # so there is no seam where a page's own frame starts, and the grid
         # is the room. A gradient wash was the seam.
+        # From 64, not 0: a line on the frame's own edge doubled the page's
+        # 1 px contour into a 2 px border nobody asked for.
         grid = T.mix(T.STAGE, T.LINE, 0.26)
-        for x in range(0, w, 64):
+        for x in range(64, w, 64):
             self.create_line(x, 0, x, h, fill=grid)
-        for y in range(0, h, 64):
+        for y in range(64, h, 64):
             self.create_line(0, y, w, y, fill=grid)
 
 
@@ -70,10 +72,10 @@ class HomeBackdrop(tk.Canvas):
 
     Each light is mixed into the room's own colour at its centre, not into
     BG: a BG-based ring painted the glow as a darker disc, and its rim read
-    as a hard ellipse across the page. The grid is drawn over the lights, so
-    the floor's texture does not vanish where they are, and the frame is left
-    to the page's hairline: four hard bands read as a black border with three
-    stripes, not as a room settling into its edges.
+    as a hard ellipse across the page. The grid is drawn over the lights and
+    tinted by the room at each segment, so a lit line stays a line, and the
+    frame is left to the page's hairline: four hard bands read as a black
+    border with three stripes, not as a room settling into its edges.
     """
 
     GLOW_RINGS = 56      # the steps a light is walked in
@@ -104,10 +106,7 @@ class HomeBackdrop(tk.Canvas):
         for y in range(0, h, 2):
             self.create_rectangle(0, y, w, y + 2, fill=self._wash(y, h),
                                   outline="")
-        spread = (HOME_STAGE_W + HOME_GAP) / 2.0
-        lights = ((w / 2.0 - spread, h * 0.30, min(w, h) * 0.52, T.ACCENT),
-                  (w / 2.0 + spread, h * 0.76, min(w, h) * 0.44, T.INFO))
-        for cx, cy, radius, color in lights:
+        for cx, cy, radius, color in self._lights(w, h):
             # The light is added to the room, not painted over it: the outer
             # ring is the room's own colour, so the light has no rim, and the
             # strength grows toward the centre as a square, so the falloff
@@ -118,13 +117,42 @@ class HomeBackdrop(tk.Canvas):
                 r = radius * (1.0 - (1.0 - self.GLOW_RIM) * t)
                 self.create_oval(cx - r, cy - r, cx + r, cy + r, outline="",
                                  fill=T.mix(base, color, 0.13 * t * t))
-        # The room's grid over the light: the floor's texture cannot vanish
-        # where the light is, or the lit half of the page has no floor.
-        grid = T.mix(T.BG, T.LINE, 0.32)
-        for x in range(0, w, 64):
-            self.create_line(x, 0, x, h, fill=grid)
-        for y in range(0, h, 64):
-            self.create_line(0, y, w, y, fill=grid)
+        # The floor's grid over the light, tinted by it: a flat line was 26
+        # levels darker than the lit floor it crossed and cut the glow into
+        # stripes, and a line under the light vanished where the light was.
+        # Each segment is a step lighter than the room at its own midpoint,
+        # so it reads as a lit floor line everywhere, and never as a scar.
+        for x in range(64, w, 64):
+            for y0 in range(0, h, 64):
+                y1 = min(h, y0 + 64)
+                self.create_line(x, y0, x, y1,
+                                 fill=T.mix(self._room(x, (y0 + y1) / 2.0, w, h),
+                                            T.LINE, 0.30))
+        for y in range(64, h, 64):
+            for x0 in range(0, w, 64):
+                x1 = min(w, x0 + 64)
+                self.create_line(x0, y, x1, y,
+                                 fill=T.mix(self._room((x0 + x1) / 2.0, y, w, h),
+                                            T.LINE, 0.30))
+
+    def _lights(self, w, h):
+        """The two lights: centre, radius and the colour each one adds."""
+        spread = (HOME_STAGE_W + HOME_GAP) / 2.0
+        return ((w / 2.0 - spread, h * 0.30, min(w, h) * 0.52, T.ACCENT),
+                (w / 2.0 + spread, h * 0.76, min(w, h) * 0.44, T.INFO))
+
+    def _room(self, x, y, w, h):
+        """The room's colour at a point, as its rings actually paint it."""
+        shade = self._wash(y, h)
+        for cx, cy, radius, color in self._lights(w, h):
+            d = math.hypot(x - cx, y - cy)
+            if d >= radius:
+                continue
+            reach = (1.0 - d / radius) / (1.0 - self.GLOW_RIM)
+            step = min(1.0, math.floor(reach * self.GLOW_RINGS) / self.GLOW_RINGS)
+            if step > 0:
+                shade = T.mix(self._wash(cy, h), color, 0.13 * step * step)
+        return shade
 
     def _wash(self, y, h):
         """The room's colour at a row: near-black at the edges, blue inside."""

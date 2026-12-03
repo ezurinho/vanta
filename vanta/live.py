@@ -42,6 +42,7 @@ import time
 from dataclasses import dataclass
 
 from . import format, report
+from .dpi import aware as _dpi_aware
 from .hud import HudReader
 from .input import AdbDevice
 from .loop import Bot
@@ -346,32 +347,17 @@ def _windows():
         return None
 
 
-_DPI_SET = False
-
-
 def dpi_aware() -> None:
-    """Match GetClientRect to mss pixels.
+    """Match GetClientRect to mss pixels: one policy for the process.
 
-    A scaled desktop (this machine is 3440x1440 at 150%) virtualises every
-    window coordinate for a DPI-unaware process, and mss grabs in physical
-    pixels: the client rect then points at a different part of the screen and
-    a capture of "the emulator" is a picture of whatever sits there. The
-    manifest is per-monitor aware, so this only matters for a source run, but
-    it matters completely when it does.
+    A scaled desktop virtualises every window coordinate for a DPI-unaware
+    process, and mss grabs in physical pixels: the client rect then points at
+    a different part of the screen and a capture of "the emulator" is a
+    picture of whatever sits there. The overlay, the recorder and the window
+    share one policy (vanta/dpi.py) instead of two that raced, so the first
+    one to run no longer decides what the rest of the process gets.
     """
-    global _DPI_SET
-    if _DPI_SET:
-        return
-    _DPI_SET = True
-    try:
-        ctypes.windll.shcore.SetProcessDpiAwareness(2)
-        return
-    except (AttributeError, OSError):
-        pass
-    try:
-        ctypes.windll.user32.SetProcessDPIAware()
-    except (AttributeError, OSError):
-        pass
+    _dpi_aware()
 
 
 # MuMu's player window is titled "Android Device" by default; older builds

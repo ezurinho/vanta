@@ -19,6 +19,7 @@ import webbrowser
 from . import portraits
 from . import theme as T
 from .brawlers import BY_ID, ROSTER
+from .dpi import aware as dpi_aware
 from .format import FIELD_KEYS, ammo_pips, banner
 from .history import scan_history
 from .i18n import LANGUAGES, tr
@@ -139,14 +140,6 @@ from .ui_widgets import (
     WeightsStrip,
     _OrphanImageTk,
 )
-
-
-def dpi_aware():
-    try:
-        ctypes.windll.shcore.SetProcessDpiAwareness(1)
-    except Exception:
-        pass
-
 
 
 def dark_title_bar(win):

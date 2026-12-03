@@ -95,11 +95,6 @@ def glow_steps(span: float) -> int:
     return max(14, min(64, int(span / 16.0) + 1))
 
 
-VIGNETTE = 0.40     # how dark the stage's frame goes at the edge
-VIGNETTE_EDGE = 0.035  # the frame's share of the smaller side
-VIGNETTE_MIN = 9    # its floor: a small window still gets a visible edge
-
-
 def rounded(cv, x1, y1, x2, y2, r, **kw):
     # Not smooth: a smooth polygon is a B-spline through the points, and
     # these points are the arc itself, so it is drawn as it is.
