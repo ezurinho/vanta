@@ -17,7 +17,7 @@ from vanta.theme import (
     rounded_points,
     stroke_for,
 )
-from vanta.ui_hero import wordmark_size, wordmark_span
+from vanta.ui_hero import GLINT_INSET, crest_point, wordmark_size, wordmark_span
 
 
 def linear(pixels_per_point):
@@ -115,6 +115,23 @@ class CrispTest(unittest.TestCase):
         self.assertEqual(glow_steps(900), 57)
         self.assertEqual(glow_steps(40), 14)    # a small card's floor
         self.assertEqual(glow_steps(4000), 64)  # a big card's ceiling
+
+
+class CrestTest(unittest.TestCase):
+    """The mark's glint rides the crown, from one shoulder to the other."""
+
+    def test_a_glint_rides_the_crest_from_shoulder_to_shoulder(self):
+        crest = [(10.0, 20.0), (20.0, 10.0), (30.0, 20.0)]
+        self.assertEqual(crest_point(crest, 0.0),
+                         (10.0, 20.0 + GLINT_INSET))
+        self.assertEqual(crest_point(crest, 1.0),
+                         (30.0, 20.0 + GLINT_INSET))
+        peak = crest_point(crest, 0.5)          # halfway along, at the peak
+        self.assertAlmostEqual(peak[0], 20.0)
+        self.assertAlmostEqual(peak[1], 10.0 + GLINT_INSET)
+        # A pass never leaves the crest: u is clamped to its two shoulders.
+        self.assertEqual(crest_point(crest, -1.0), crest_point(crest, 0.0))
+        self.assertEqual(crest_point(crest, 2.0), crest_point(crest, 1.0))
 
 
 class ElevationTest(unittest.TestCase):

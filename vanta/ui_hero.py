@@ -13,6 +13,12 @@ from .ui_tokens import (
     HOME_STAGE_W,
 )
 
+GLINT_SIZES = (5.0, 2.0)    # the halo's and its core's diameter, in px
+GLINT_TONES = (T.ACCENT_HI, T.mix(T.ACCENT_HI, T.TEXT, 0.55))
+GLINT_INSET = 2.6           # how far inside the crest's edge it rides
+GLINT_PERIOD = 16.0         # phase units between passes: about 18 s
+GLINT_SWEEP = 1.2           # phase units a pass takes: about 1.3 s
+
 
 class HomeBackdrop(tk.Canvas):
     """The stage behind Home: a deep gradient, a faint grid and two soft lights.
@@ -78,6 +84,27 @@ class HomeBackdrop(tk.Canvas):
             wash = T.mix(T.BG, color, 0.025 + 0.095 * t)
             self.create_oval(cx - r, cy - r, cx + r, cy + r,
                              fill=wash, outline="")
+
+
+def crest_point(points, u):
+    """The point `u` along the crest, from its left shoulder to its right.
+
+    A highlight has to ride *on* the hood's edge, so it is placed along the
+    walk's own length rather than by its x: the crown is a polyline, and by x
+    alone the light would slide off the peak. It is dropped `GLINT_INSET`
+    into the hood, or half of it hangs outside the silhouette.
+    """
+    u = min(1.0, max(0.0, u))
+    spans = [(a, b, math.dist(a, b))
+             for a, b in zip(points, points[1:], strict=False)]
+    want = sum(span for _, _, span in spans) * u
+    for (x0, y0), (x1, y1), span in spans:
+        if want <= span:
+            t = want / span if span else 0.0
+            return x0 + (x1 - x0) * t, y0 + (y1 - y0) * t + GLINT_INSET
+        want -= span
+    x, y = points[-1]
+    return x, y + GLINT_INSET
 
 
 def wordmark_span(cx, widths, tracking):
@@ -209,6 +236,21 @@ class HeroStage(tk.Canvas):
         for item in self.find_all():
             if item not in before:
                 self.addtag_withtag("mark", item)
+        # The mark is the one thing on the stage that never moves: a badge
+        # that never catches the light reads as a sticker. A halo and its
+        # core ride the hood's crown from one shoulder to the other, tagged
+        # with the mark so they breathe with it, and hidden between passes.
+        self._crest = [(px / 256.0 * 52.0, py / 256.0 * 52.0)
+                       for px, py in markart.CREST]
+        self._glint = []
+        for size in GLINT_SIZES:
+            half = size / 2.0
+            item = self.create_oval(-half, -half, half, half,
+                                    fill=markart.GOLD, outline="",
+                                    state="hidden")
+            self.addtag_withtag("mark", item)
+            self._glint.append(item)
+        self._glint_on = False
         self._mark_y = cy
         size = 30
         tracking = 1.4
@@ -260,3 +302,25 @@ class HeroStage(tk.Canvas):
             t = 0.5 + 0.5 * math.sin(self.phase * 1.15 - i * 0.58)
             self.itemconfigure(item,
                                fill=T.mix(T.TEXT, T.ACCENT, 0.16 + 0.44 * t))
+        # The mark catches the light once a period and is still again: at
+        # the ends of a pass its own gold, so it starts and ends in the
+        # hood, and between passes it has no pixel at all.
+        cycle = self.phase % GLINT_PERIOD
+        on = cycle < GLINT_SWEEP
+        if on:
+            u = cycle / GLINT_SWEEP
+            alpha = math.sin(math.pi * u)
+            gx, gy = crest_point(self._crest, u)
+            gx += cx - 26.0
+            gy += cy - 26.0
+            for item, size, tone in zip(self._glint, GLINT_SIZES,
+                                        GLINT_TONES, strict=True):
+                r = size / 2.0
+                self.coords(item, gx - r, gy - r, gx + r, gy + r)
+                self.itemconfigure(item, fill=T.mix(markart.GOLD, tone,
+                                                    alpha), state="normal")
+        if on != self._glint_on:
+            if not on:
+                for item in self._glint:
+                    self.itemconfigure(item, state="hidden")
+            self._glint_on = on

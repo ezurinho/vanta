@@ -155,8 +155,9 @@ screen ──► capture ──► detector ──► build_world ──► Play
   the header and the page host once and hands the app its handle on each piece
   (`Shell`); the page header, the empty state, the link row, the command pill,
   the command palette and the rule under the title live here.
-- `ui_hero.py` — the home's lit stage: the backdrop, the mark and the
-  wordmark, which `HeroStage` sizes to fit the stage at every display scale.
+- `ui_hero.py` — the home's lit stage: the backdrop, the mark with its
+  glint and the wordmark, which `HeroStage` sizes to fit the stage at
+  every display scale.
 - `ui_pages.py` — the nine pages (home, dashboard, queue, playstyles, history,
   logs, brawlers, profile, settings); each one only reads the app's state and
   never starts a session of its own.
@@ -182,7 +183,7 @@ gate, then the whole suite of about 700 tests (which builds real Tk windows, lay
 them out at 1120x700 and checks every page fits it), also blocking, then
 the coverage floor.
 
-Line coverage of `vanta/` measured with `coverage.py` is 87% of about 10,850
+Line coverage of `vanta/` measured with `coverage.py` is 87% of about 10,890
 statements, about 1,800 missed (the exact counts move with any edit, so the
 percentage is the durable number; CI fails under 80%). The live route is the
 largest remaining gap, at about 70%:

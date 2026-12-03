@@ -545,6 +545,31 @@ class ShellTest(unittest.TestCase):
                 app.stop()
                 app.destroy()
 
+    def test_the_mark_catches_the_light_once_a_pass(self):
+        """The mark is the one still thing: one pass of light, then still."""
+        app = ui.App("brawl_ball", persist=False, hidden=True, language="en")
+        try:
+            stage = app.pages["home"].stage
+            core = stage._glint[-1]
+            stage.phase = 8.0                   # between passes: still, dark
+            stage._draw()
+            self.assertFalse(stage._glint_on)
+            self.assertEqual(stage.itemcget(core, "state"), "hidden")
+            stage.phase = 0.6                   # mid-pass: the crown's peak
+            stage._draw()
+            self.assertTrue(stage._glint_on)
+            left, top, right, bottom = stage.coords(core)
+            self.assertAlmostEqual((left + right) / 2.0,
+                                   stage._stage_w / 2.0, delta=2.0)
+            self.assertNotEqual(stage.itemcget(core, "fill"),
+                                theme.ACCENT.lower())
+            stage.phase = 0.0                   # a pass starts in the hood
+            stage._draw()
+            self.assertEqual(stage.itemcget(core, "fill"),
+                             theme.ACCENT.lower())
+        finally:
+            app.destroy()
+
     def test_brawler_photos_load_only_when_brawlers_opens(self):
         app = ui.App("bounty", persist=False, hidden=True)
         try:

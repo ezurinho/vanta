@@ -24,6 +24,10 @@ EYES = [
     [(164, 114), (140, 121), (139, 133), (163, 126)],
 ]
 
+# The hood's top edge, from the left shoulder to the right one: the crown a
+# highlight rides. Sliced from the body, so it cannot drift away from it.
+CREST = BODY[3:8]
+
 
 def rgb(color: str) -> tuple[int, int, int]:
     """A `#rrggbb` colour as the three bytes Pillow paints with."""
