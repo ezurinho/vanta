@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -55,6 +56,34 @@ def write_version_file() -> str:
     return path
 
 
+def smoke(exe: str) -> bool:
+    """Run the packaged app's own selftest on a data folder of its own.
+
+    The exe that shipped without roster photos was built and declared OK:
+    the one check that would have caught it is the app's own selftest, so
+    the build runs it here, on a temporary `%LOCALAPPDATA%`, and fails on a
+    report that is not OK.
+    """
+    with tempfile.TemporaryDirectory() as base:
+        env = dict(os.environ, LOCALAPPDATA=base)
+        out = os.path.join(base, "ui-selftest.txt")
+        try:
+            done = subprocess.run([exe, "--selftest", "--out", out], env=env,
+                                  capture_output=True, text=True, timeout=300)
+        except (OSError, subprocess.SubprocessError) as exc:
+            print("FAIL: the packaged selftest did not run: %s" % exc)
+            return False
+        report = ""
+        if os.path.exists(out):
+            with open(out, encoding="utf-8") as fh:
+                report = fh.read()
+        if done.returncode == 0 and report.rstrip().endswith("OK"):
+            return True
+        print("FAIL: the packaged selftest is not OK")
+        print((report.strip() or done.stdout or done.stderr or "").strip())
+        return False
+
+
 def main() -> int:
     args = [
         sys.executable, "-m", "PyInstaller",
@@ -78,6 +107,8 @@ def main() -> int:
         print("FAIL: %s was not produced" % exe)
         return 1
     size = os.path.getsize(exe) / (1024 * 1024)
+    if not smoke(exe):
+        return 1
     print("OK: %s (%.1f MB)" % (exe, size))
     return 0
 

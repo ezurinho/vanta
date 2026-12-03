@@ -133,6 +133,18 @@ class ShellTest(unittest.TestCase):
         finally:
             app.destroy()
 
+    def test_a_fresh_install_opens_in_english(self):
+        """The shell's default is English: a window without a saved choice
+        (and without a forced language) opens in English, not in Spanish."""
+        app = ui.App(None, persist=True, hidden=True)
+        try:
+            app.update_idletasks()
+            self.assertEqual(app.language, "en")
+            self.assertEqual(app.status_pill.text, "Idle")
+            self.assertEqual(app.title_lbl.cget("text"), "Home")
+        finally:
+            app.destroy()
+
     def test_a_launch_override_does_not_become_the_default(self):
         resources.save_settings(dict(resources.SETTINGS_DEFAULTS, mode="gem_grab"))
         app = ui.App("heist", persist=True, hidden=True)
@@ -776,6 +788,25 @@ class ShellTest(unittest.TestCase):
                 self.assertTrue(all(card._photo_loaded for card in page.cards),
                                 code)
                 self.assertGreaterEqual(len(page.cards), 30, code)
+            finally:
+                app.destroy()
+
+    def test_a_finished_session_logs_its_goals_without_a_placeholder(self):
+        """The English shell formats `log.n_goals`: it used to print the
+        template's `{s}` because its two call sites passed no suffix."""
+        for code, word in (("en", "2 goals"), ("es", "2 goles")):
+            app = ui.App("bounty", persist=False, hidden=True, language=code)
+            try:
+                lines = []
+                def collect(text, kind="info", into=lines):
+                    into.append(text)
+                app._log = collect
+                app.controller._finish({"goals": 2, "frames": 120,
+                                         "actions": 10, "active": 30.0,
+                                         "result": "open"})
+                summary = [line for line in lines if "{" in line]
+                self.assertEqual(summary, [], code)
+                self.assertTrue(any(word in line for line in lines), lines)
             finally:
                 app.destroy()
 
@@ -1642,9 +1673,13 @@ class SelftestTest(unittest.TestCase):
         self.assertIn("pages: %d" % len(ui.NAV), report)
         self.assertIn("nav items: %d" % len(ui.NAV), report)
         self.assertIn("brawler cards: %d" % len(ROSTER), report)
+        # The packaged app shipped without roster photos once: the report
+        # names every one of them, and the build gate reads this line.
+        self.assertIn("brawler photos: %d of %d" % (len(ROSTER), len(ROSTER)),
+                      report)
         self.assertIn("queue title: Queue  rows: %d" % len(modes.MODES), report)
         # The report counts its claims: a deleted check must fail here.
-        self.assertIn("checks: 27", report)
+        self.assertIn("checks: 28", report)
         self.assertEqual(report.splitlines()[-1], "OK")
 
 

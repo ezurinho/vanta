@@ -26,6 +26,19 @@ class TranslationTests(unittest.TestCase):
         self.assertEqual(i18n.tr("xx", "nav.home"), "Home")
         self.assertEqual(i18n.tr("en", "not-a-key"), "not-a-key")
 
+    def test_english_is_the_shells_default(self):
+        """The app opens in English: the constants and the fallback pin it."""
+        from vanta import resources
+        self.assertEqual(i18n.DEFAULT_LANGUAGE, "en")
+        self.assertEqual(resources.SETTINGS_DEFAULTS["language"], "en")
+        self.assertEqual(i18n.tr("fr", "nav.home"), "Home")
+
+    def test_the_goal_line_names_its_plural_in_every_language(self):
+        for code in i18n.LANGUAGES:
+            text = i18n.tr(code, "log.n_goals", count=2, es="es", s="s")
+            self.assertNotIn("{", text, code)
+            self.assertIn("2", text, code)
+
     def test_named_placeholders_are_filled(self):
         text = i18n.tr("es", "brawlers.reco", mode="Solo Showdown",
                        playstyle="universal.pyla")
