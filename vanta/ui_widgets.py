@@ -1741,8 +1741,11 @@ def wordmark_size(room, linespace, base=30, floor=6):
 
     A font rounds its ascent and descent, so the line does not shrink in
     step with the points: `linespace` measures a size, and the fit is
-    checked at the size itself rather than estimated from the base.
+    checked at the size itself rather than estimated from the base. The
+    floor is the smallest legible size: a display scale the stage cannot
+    hold stops there instead of shrinking the wordmark to nothing.
     """
+    floor = min(floor, base)
     if room <= 0:
         return floor
     size = base

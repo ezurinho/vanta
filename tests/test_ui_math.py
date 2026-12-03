@@ -3,8 +3,8 @@
 No Tk and no timer: the wordmark's centring and fit, and the ladder's
 order, are settled with numbers here rather than with a screenshot.
 """
+import ast
 import pathlib
-import re
 import unittest
 
 from vanta import theme as T
@@ -22,8 +22,6 @@ class WordmarkTest(unittest.TestCase):
         start = wordmark_span(150.0, widths, 1.4)
         end = start + sum(widths) + 1.4 * (len(widths) - 1)
         self.assertAlmostEqual(start, 300.0 - end, places=3)
-
-    def test_no_tracking_is_the_plain_centre(self):
         self.assertAlmostEqual(wordmark_span(100.0, [20, 20], 0.0), 80.0)
 
     def test_a_full_room_keeps_the_display_size(self):
@@ -44,6 +42,14 @@ class WordmarkTest(unittest.TestCase):
     def test_no_room_keeps_the_floor(self):
         self.assertEqual(wordmark_size(0, linear(1.6), 30), 6)
 
+    def test_the_floor_stops_an_impossible_scale(self):
+        # 800% of a 30 pt line is 120 px in a 48 px room: the floor is the
+        # physical limit of the stage, not a size that fits.
+        self.assertEqual(wordmark_size(48, linear(20), 30), 6)
+
+    def test_a_base_below_the_floor_stays_the_base(self):
+        self.assertEqual(wordmark_size(48, linear(1.6), 5), 5)
+
     def test_a_taller_room_never_grows_past_the_base(self):
         self.assertEqual(wordmark_size(200, linear(1.6), 30), 30)
 
@@ -57,14 +63,35 @@ class LadderTest(unittest.TestCase):
 
 
 class RawSizeTest(unittest.TestCase):
+    """A raw type size outside the ladder fails the build, not a review.
+
+    The check parses the code, so it sees a size on a continuation line
+    too, and it only looks at the calls that set type: the icons' own
+    `size=` and the radar's geometry are not type and stay free.
+    """
+
+    TYPED = ("label", "Label", "Pill", "Button", "create_text")
+
     def test_no_raw_type_size_outside_the_ladder(self):
         root = pathlib.Path(__file__).resolve().parent.parent / "vanta"
-        pattern = re.compile(r"font=\((?:UI|MONO|FONT), \d|font_size=\d")
         for path in sorted(root.glob("*.py")):
             source = path.read_text(encoding="utf-8")
-            hit = pattern.search(source)
-            self.assertIsNone(hit, "%s: %s" % (path.name,
-                                             hit and hit.group(0)))
+            tree = ast.parse(source, str(path))
+            for node in ast.walk(tree):
+                if not isinstance(node, ast.Call):
+                    continue
+                if getattr(node.func, "attr", None) not in self.TYPED:
+                    continue
+                for keyword in node.keywords:
+                    where = "%s: a raw %s" % (path.name, keyword.arg)
+                    if keyword.arg in ("size", "font_size"):
+                        self.assertNotIsInstance(keyword.value,
+                                                 ast.Constant, where)
+                    elif keyword.arg == "font":
+                        value = keyword.value
+                        if isinstance(value, ast.Tuple) and len(value.elts) > 1:
+                            self.assertNotIsInstance(value.elts[1],
+                                                     ast.Constant, where)
 
 
 if __name__ == "__main__":
