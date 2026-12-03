@@ -553,11 +553,10 @@ class ShellTest(unittest.TestCase):
             core = stage._glint[-1]
             stage.phase = 8.0                   # between passes: still, dark
             stage._draw()
-            self.assertFalse(stage._glint_on)
             self.assertEqual(stage.itemcget(core, "state"), "hidden")
             stage.phase = 0.6                   # mid-pass: the crown's peak
             stage._draw()
-            self.assertTrue(stage._glint_on)
+            self.assertEqual(stage.itemcget(core, "state"), "normal")
             left, top, right, bottom = stage.coords(core)
             self.assertAlmostEqual((left + right) / 2.0,
                                    stage._stage_w / 2.0, delta=2.0)

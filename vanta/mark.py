@@ -29,6 +29,12 @@ EYES = [
 CREST = BODY[3:8]
 
 
+def crest(size: int) -> list:
+    """The crown's points in a `size` box, the one the mark is drawn in."""
+    s = size / 256.0
+    return [(px * s, py * s) for px, py in CREST]
+
+
 def rgb(color: str) -> tuple[int, int, int]:
     """A `#rrggbb` colour as the three bytes Pillow paints with."""
     return (int(color[1:3], 16), int(color[3:5], 16), int(color[5:7], 16))

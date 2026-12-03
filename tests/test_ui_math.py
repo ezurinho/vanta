@@ -8,6 +8,7 @@ import math
 import pathlib
 import unittest
 
+from vanta import mark as markart
 from vanta import theme as T
 from vanta.theme import (
     family,
@@ -17,7 +18,14 @@ from vanta.theme import (
     rounded_points,
     stroke_for,
 )
-from vanta.ui_hero import GLINT_INSET, crest_point, wordmark_size, wordmark_span
+from vanta.ui_hero import (
+    GLINT_INSET,
+    GLINT_SIZES,
+    crest_point,
+    inward,
+    wordmark_size,
+    wordmark_span,
+)
 
 
 def linear(pixels_per_point):
@@ -120,18 +128,36 @@ class CrispTest(unittest.TestCase):
 class CrestTest(unittest.TestCase):
     """The mark's glint rides the crown, from one shoulder to the other."""
 
-    def test_a_glint_rides_the_crest_from_shoulder_to_shoulder(self):
+    def test_a_glint_walks_the_crest_from_shoulder_to_shoulder(self):
         crest = [(10.0, 20.0), (20.0, 10.0), (30.0, 20.0)]
-        self.assertEqual(crest_point(crest, 0.0),
-                         (10.0, 20.0 + GLINT_INSET))
-        self.assertEqual(crest_point(crest, 1.0),
-                         (30.0, 20.0 + GLINT_INSET))
+        self.assertEqual(crest_point(crest, 0.0), (10.0, 20.0))
+        self.assertEqual(crest_point(crest, 1.0), (30.0, 20.0))
         peak = crest_point(crest, 0.5)          # halfway along, at the peak
         self.assertAlmostEqual(peak[0], 20.0)
-        self.assertAlmostEqual(peak[1], 10.0 + GLINT_INSET)
+        self.assertAlmostEqual(peak[1], 10.0)
         # A pass never leaves the crest: u is clamped to its two shoulders.
         self.assertEqual(crest_point(crest, -1.0), crest_point(crest, 0.0))
         self.assertEqual(crest_point(crest, 2.0), crest_point(crest, 1.0))
+
+    def test_the_glint_pushes_into_the_hood_not_below_it(self):
+        """A vertical push left the halo's gold 2 px outside the shoulders.
+
+        The halo is inside the hood when its centre is further from every
+        edge than its radius, on the inward side: a crossings test is not
+        enough, because at the peak the halo's top point sits on a vertex
+        and its ray is counted by neither of the two edges that meet.
+        """
+        crest = markart.crest(52)
+        body = [(px * 52.0 / 256.0, py * 52.0 / 256.0)
+                for px, py in markart.BODY]
+        radius = GLINT_SIZES[0] / 2.0
+        for u in (0.0, 0.25, 0.5, 0.75, 1.0):
+            x, y = crest_point(crest, u, GLINT_INSET)
+            for i, a in enumerate(body):
+                nx, ny = inward(a, body[(i + 1) % len(body)])
+                self.assertGreaterEqual(
+                    (x - a[0]) * nx + (y - a[1]) * ny, radius,
+                    "a pass spills the halo at u=%.2f" % u)
 
 
 class ElevationTest(unittest.TestCase):
