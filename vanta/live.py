@@ -924,8 +924,7 @@ class LiveSession:
 
 
 def build_session(source, layout: Layout, playstyle_path: str, brawler: str = "bull",
-                  mode: str = LIVE_MODE, shadow: bool = True,
-                  allow=("attack",), max_actions: int = 400):
+                  mode: str = LIVE_MODE, shadow: bool = True):
     """Wire a real frame source to the real brain. No simulator anywhere."""
     import time as _time
 
@@ -1441,8 +1440,7 @@ def main(argv=None) -> int:
     try:
         song, detector, bot, device, (width, height) = build_session(
             source, layout, args.playstyle or DEFAULT_PLAYSTYLE, brawler=args.brawler,
-            mode=args.mode, shadow=args.live is None, allow=allow,
-            max_actions=args.max_actions)
+            mode=args.mode, shadow=args.live is None)
     except (OSError, RuntimeError, SyntaxError, ValueError) as error:
         source.close()
         print("cannot start: %s" % error)

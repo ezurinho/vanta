@@ -1460,8 +1460,11 @@ class SettingsPage(tk.Frame):
         """
         for child in self.lang_row.winfo_children():
             child.destroy()
-        saved = normalise_language(self.app.settings.get("language")
-                                   or self.app.language)
+        # A window that never loaded a file (tests, an embedder) has no saved
+        # choice to light: it speaks the live language.
+        saved = normalise_language(
+            (self.app.settings.get("language") if self.app._persist else None)
+            or self.app.language)
         for code in LANGUAGES:
             T.Button(self.lang_row, code.upper(),
                      lambda c=code: self.app.set_language(c),
