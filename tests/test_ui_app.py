@@ -1656,6 +1656,15 @@ class PanelLookTest(unittest.TestCase):
                                    msg="the drawn corner ignores the height")
             self.assertAlmostEqual(coords[1], 0.5, places=1)
 
+    def test_the_card_outline_is_drawn_exactly(self):
+        root = tk.Tk()
+        root.withdraw()
+        self.addCleanup(root.destroy)
+        canvas = tk.Canvas(root)
+        item = theme.rounded(canvas, 0, 0, 100, 60, 12)
+        self.assertIn(canvas.itemcget(item, "smooth").lower(), ("", "0", "false"),
+                      msg="a smooth polygon would spline the arc away")
+
     def test_the_default_card_edge_is_defined(self):
         panel = self._panel()
         shape = panel._canvas.find_withtag("shape")

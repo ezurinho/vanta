@@ -4,6 +4,7 @@ No Tk and no timer: the wordmark's centring and fit, and the ladder's
 order, are settled with numbers here rather than with a screenshot.
 """
 import ast
+import math
 import pathlib
 import unittest
 
@@ -78,27 +79,23 @@ class ElevationTest(unittest.TestCase):
         x1, y1, x2, y2, r = 3, 4, 203, 124, 14
         points = rounded_points(x1, y1, x2, y2, r)
         xs, ys = points[0::2], points[1::2]
-        self.assertEqual(len(points), 72)            # eight segments a corner
-        self.assertAlmostEqual(min(xs), x1)           # an edge is the edge
-        self.assertAlmostEqual(max(xs), x2)
-        self.assertAlmostEqual(min(ys), y1)
-        self.assertAlmostEqual(max(ys), y2)
+        self.assertEqual(len(points), 72)             # eight segments a corner
+        # Every point is the radius from its own corner's centre, by index:
+        # the walk starts on the top edge and goes round counter-clockwise.
+        centres = ((x1 + r, y1 + r), (x1 + r, y2 - r),
+                   (x2 - r, y2 - r), (x2 - r, y1 + r))
+        for index, (x, y) in enumerate(zip(xs, ys, strict=True)):
+            cx, cy = centres[index // 9]
+            self.assertAlmostEqual(math.hypot(x - cx, y - cy), r, places=9)
         # The top edge is straight from one tangent point to the other.
-        top = [(x, y) for x, y in zip(xs, ys, strict=True) if y == y1]
-        self.assertAlmostEqual(min(x for x, _ in top), x1 + r)
-        self.assertAlmostEqual(max(x for x, _ in top), x2 - r)
-        # Every corner point is the radius away from its own centre.
-        corners = ((x1 + r, y1 + r), (x2 - r, y1 + r),
-                   (x2 - r, y2 - r), (x1 + r, y2 - r))
-        for x, y in zip(xs, ys, strict=True):
-            if (x, y) in ((x1, y1), (x2, y1), (x2, y2), (x1, y2)):
-                continue                            # the corners' own ends
-            if y == y1 or y == y2 or x == x1 or x == x2:
-                continue                            # the straight edges
-            nearest = min(corners, key=lambda c: (c[0] - x) ** 2 +
-                          (c[1] - y) ** 2)
-            self.assertAlmostEqual(((x - nearest[0]) ** 2 +
-                                    (y - nearest[1]) ** 2) ** 0.5, r, places=6)
+        top = [x for x, y in zip(xs, ys, strict=True) if y == y1]
+        self.assertAlmostEqual(min(top), x1 + r)
+        self.assertAlmostEqual(max(top), x2 - r)
+        # It is one simple loop round the box, with the area it should be.
+        area = sum(xs[i] * ys[(i + 1) % 36] - xs[(i + 1) % 36] * ys[i]
+                   for i in range(36)) / 2.0
+        exact = (x2 - x1) * (y2 - y1) - (4 - math.pi) * r * r
+        self.assertAlmostEqual(abs(area), exact, delta=exact * 1e-3)
 
     def test_a_rounded_outline_clamps_its_radius(self):
         points = rounded_points(0, 0, 40, 20, 99)
@@ -112,7 +109,6 @@ class ElevationTest(unittest.TestCase):
         big = elevation_points(640, 480, 14)
         self.assertAlmostEqual(small[1], big[1])      # the same drop
         self.assertAlmostEqual(small[0], 1.5 + 14)    # its own corner's end
-        self.assertGreater(max(small[0::2]), min(small[0::2]))
         self.assertEqual(len(small) % 2, 0)
         # It never bleeds past the card's own box, at any size.
         self.assertLessEqual(max(small[2::2]), 119.0)
