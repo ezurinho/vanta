@@ -1,6 +1,6 @@
 # VANTA
 
-![The VANTA dashboard](docs/dashboard.png)
+![The VANTA dashboard, v0.3.1](docs/dashboard.png)
 
 **The app plays the sandbox; the live route is a separate command.** The
 window runs a synthetic match and says **SANDBOX** on its start screen.

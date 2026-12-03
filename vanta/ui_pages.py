@@ -27,8 +27,6 @@ from .ui_tokens import (
     HOME_HERO_W,
     HOME_PAD,
     HOME_STAGE_W,
-    MONO,
-    UI,
     fit,
     fmt_count,
     fmt_duration,
@@ -161,7 +159,7 @@ class HomePage(tk.Frame):
         hints = tk.Frame(right, bg=T.SURFACE)
         hints.pack(side="bottom", pady=(9, 0))
         tk.Label(hints, text="SPACE", bg=T.SURFACE2, fg=T.MUTED,
-                 font=(MONO, T.EYEBROW), padx=5, pady=1).pack(side="left")
+                 font=T.font(T.EYEBROW, face=T.MONO), padx=5, pady=1).pack(side="left")
         T.label(hints, self.app.t("home.space"), size=T.EYEBROW,
                 fg=T.DIM).pack(side="left", padx=(6, 0))
 
@@ -225,7 +223,7 @@ class HomePage(tk.Frame):
             self._pick_photo = photo
         else:
             self.pick_avatar.create_text(16, 16, text=brawler.initials,
-                                         fill=color, font=(UI, T.BODY, "bold"))
+                                         fill=color, font=T.font(T.BODY, "bold"))
 
     def sync(self):
         """One repaint from the app's own state, never a second copy of it."""
@@ -387,7 +385,7 @@ class PlaystylesPage(tk.Frame):
             self.list, "playstyle", app.t("empty.playstyles.title"),
             app.t("empty.playstyles.hint"), action=app.t("empty.folder"),
             command=app.open_playstyles)
-        self.note = tk.Label(self, text="", bg=T.BG, fg=T.DIM, font=(UI, T.EYEBROW),
+        self.note = tk.Label(self, text="", bg=T.BG, fg=T.DIM, font=T.font(T.EYEBROW),
                              anchor="w", justify="left")
         self.note.grid(row=2, column=0, sticky="ew", padx=gx, pady=(8, pad))
         self.note.bind("<Configure>", self._wrap_note)
@@ -535,7 +533,7 @@ class LogsPage(tk.Frame):
         panel = T.Panel(wrap, pad=2)
         panel.pack(fill="both", expand=True)
         self.text = tk.Text(panel.body, bg=T.SURFACE, fg=T.MUTED, bd=0, relief="flat",
-                            highlightthickness=0, font=(MONO, T.BODY), padx=14, pady=12,
+                            highlightthickness=0, font=T.font(T.BODY, face=T.MONO), padx=14, pady=12,
                             wrap="word", insertbackground=T.BG, state="disabled",
                             selectbackground=T.SURFACE3,
                             selectforeground=T.TEXT)
@@ -597,34 +595,34 @@ class BrawlersPage(tk.Frame):
         names = tk.Frame(row, bg=T.SURFACE)
         names.pack(side="left", padx=(12, 0), fill="y")
         self.name = tk.Label(names, text="", bg=T.SURFACE, fg=T.TEXT,
-                             font=(UI, T.METRIC, "bold"), anchor="w")
+                             font=T.font(T.METRIC, "bold"), anchor="w")
         self.name.pack(anchor="w")
         self.role = tk.Label(names, text="", bg=T.SURFACE, fg=T.MUTED,
-                             font=(UI, T.SMALL), anchor="w")
+                             font=T.font(T.SMALL), anchor="w")
         self.role.pack(anchor="w")
         self.why = tk.Label(names, text="", bg=T.SURFACE, fg=T.DIM,
-                            font=(UI, T.SMALL), anchor="w")
+                            font=T.font(T.SMALL), anchor="w")
         self.why.pack(anchor="w", pady=(2, 0))
         right = tk.Frame(row, bg=T.SURFACE)
         right.pack(side="right")
         self.match = tk.Label(right, text="", bg=T.SURFACE, fg=T.ACCENT,
-                              font=(UI, T.HERO, "bold"), anchor="e")
+                              font=T.font(T.HERO, "bold"), anchor="e")
         self.match.pack(anchor="e")
         self.fit_note = tk.Label(right, text="", bg=T.SURFACE, fg=T.MUTED,
-                                 font=(UI, T.SMALL), anchor="e")
+                                 font=T.font(T.SMALL), anchor="e")
         self.fit_note.pack(anchor="e")
         self.next = tk.Label(right, text="", bg=T.SURFACE, fg=T.DIM,
-                             font=(UI, T.EYEBROW), anchor="e")
+                             font=T.font(T.EYEBROW), anchor="e")
         self.next.pack(anchor="e", pady=(2, 0))
 
         self.hint = tk.Label(b, text="", bg=T.SURFACE, fg=T.DIM,
-                             font=(UI, T.EYEBROW), anchor="w")
+                             font=T.font(T.EYEBROW), anchor="w")
         self.hint.pack(fill="x", pady=(7, 0))
         self.reco = tk.Label(b, text="", bg=T.SURFACE, fg=T.MUTED,
-                             font=(UI, T.EYEBROW), anchor="w")
+                             font=T.font(T.EYEBROW), anchor="w")
         self.reco.pack(fill="x", pady=(6, 0))
         self.note = tk.Label(b, text="", bg=T.SURFACE, fg=T.DIM,
-                             font=(UI, T.EYEBROW), anchor="w")
+                             font=T.font(T.EYEBROW), anchor="w")
         self.note.pack(fill="x", pady=(2, 0))
         # A scaled font makes the hint wider than the card: wrap it instead
         # of letting Tk cut the last words off.
@@ -764,7 +762,7 @@ class BrawlersPage(tk.Frame):
             self._tile_photo = photo
         else:
             self.tile.create_text(29, 29, text=brawler.initials,
-                                  fill=color, font=(UI, T.DISPLAY, "bold"))
+                                  fill=color, font=T.font(T.DISPLAY, "bold"))
 
 
 
@@ -805,7 +803,7 @@ class ProfilePage(tk.Frame):
 
         self.record_note = tk.Label(
             self, text="No finished matches yet \u00b7 early stops are open, not losses",
-            bg=T.BG, fg=T.DIM, font=(UI, T.EYEBROW), anchor="w")
+            bg=T.BG, fg=T.DIM, font=T.font(T.EYEBROW), anchor="w")
         self.record_note.grid(row=2, column=0, sticky="ew", padx=gx, pady=(6, 0))
 
         body = tk.Frame(self, bg=T.BG)
@@ -821,7 +819,7 @@ class ProfilePage(tk.Frame):
         form.pack(fill="x")
         self._title(form.body, "RECENT FORM")
         self.form_note = tk.Label(form.body, text="", bg=T.SURFACE, fg=T.DIM,
-                                  font=(UI, T.EYEBROW), anchor="w")
+                                  font=T.font(T.EYEBROW), anchor="w")
         self.form_note.pack(fill="x", pady=(0, 5))
         self.form = FormStrip(form.body, height=30)
         self.form.pack(fill="x")
@@ -834,9 +832,9 @@ class ProfilePage(tk.Frame):
             dot.pack(side="left")
             T.rounded(dot, 1, 1, 7, 7, 2, fill=color, outline="")
             tk.Label(legend, text=text, bg=T.SURFACE, fg=T.DIM,
-                     font=(UI, T.EYEBROW)).pack(side="left", padx=(4, 10))
+                     font=T.font(T.EYEBROW)).pack(side="left", padx=(4, 10))
         tk.Label(legend, text="last 25", bg=T.SURFACE, fg=T.DIM,
-                 font=(UI, T.EYEBROW)).pack(side="right")
+                 font=T.font(T.EYEBROW)).pack(side="right")
 
         best = T.Panel(left_col, pad=T.PAD_TIGHT)
         best.pack(fill="x", pady=(8, 0))
@@ -849,13 +847,13 @@ class ProfilePage(tk.Frame):
         names = tk.Frame(row, bg=T.SURFACE)
         names.pack(side="left", padx=(10, 0), fill="x", expand=True)
         self.best_name = tk.Label(names, text="\u2014", bg=T.SURFACE, fg=T.TEXT,
-                                  font=(UI, T.TITLE, "bold"), anchor="w")
+                                  font=T.font(T.TITLE, "bold"), anchor="w")
         self.best_name.pack(anchor="w")
         self.best_role = tk.Label(names, text="waiting for two sessions",
-                                  bg=T.SURFACE, fg=T.DIM, font=(UI, T.EYEBROW), anchor="w")
+                                  bg=T.SURFACE, fg=T.DIM, font=T.font(T.EYEBROW), anchor="w")
         self.best_role.pack(anchor="w")
         self.best_rate = tk.Label(row, text="\u2014", bg=T.SURFACE, fg=T.ACCENT,
-                                  font=(MONO, T.METRIC, "bold"), anchor="e")
+                                  font=T.font(T.METRIC, "bold", face=T.MONO), anchor="e")
         self.best_rate.pack(side="right")
 
         edge = self.edge_panel = T.Panel(left_col, pad=T.PAD_TIGHT)
@@ -889,7 +887,7 @@ class ProfilePage(tk.Frame):
             coach.body,
             text="Win rate once a match finishes; goals until then. The edge "
                  "breaks close calls and nudges risk.",
-            bg=T.SURFACE, fg=T.DIM, font=(UI, T.EYEBROW), anchor="w")
+            bg=T.SURFACE, fg=T.DIM, font=T.font(T.EYEBROW), anchor="w")
         self.coach_note.pack(fill="x", pady=(0, 6))
         # Wrapped to the panel: at 150% the sentence was 13 px too wide for
         # the coach column and Tk cut it mid-word.
@@ -906,7 +904,7 @@ class ProfilePage(tk.Frame):
             action=app.t("empty.start"), command=self.app.start)
         self._rows_shown = False
         self.coach_foot = tk.Label(coach.body, text="", bg=T.SURFACE, fg=T.DIM,
-                                   font=(UI, T.EYEBROW), anchor="w")
+                                   font=T.font(T.EYEBROW), anchor="w")
         self.coach_foot.pack(side="bottom", fill="x", pady=(4, 0))
         edge.fit()
         self._edge_full_req = edge.body.winfo_reqheight() + 2 * edge.pad
@@ -918,7 +916,7 @@ class ProfilePage(tk.Frame):
 
         note = tk.Label(self, text="Sandbox only \u00b7 W/L from simulated matches \u00b7 "
                                     "the coach never touches the game lobby",
-                        bg=T.BG, fg=T.DIM, font=(UI, T.EYEBROW), anchor="w")
+                        bg=T.BG, fg=T.DIM, font=T.font(T.EYEBROW), anchor="w")
         note.grid(row=4, column=0, sticky="ew", padx=gx, pady=(6, pad))
 
     def _fit_edge(self, event):
@@ -1083,7 +1081,7 @@ class ProfilePage(tk.Frame):
             self._best_photo = photo
         else:
             self.best_tile.create_text(23, 23, text=brawler.initials, fill=color,
-                                       font=(UI, T.TITLE, "bold"))
+                                       font=T.font(T.TITLE, "bold"))
 
 
 
@@ -1141,7 +1139,7 @@ class SettingsPage(tk.Frame):
         playstyle.pack(fill="x", pady=(8, 0))
         self._title(playstyle.body, "PLAY FILE")
         self.play_name = tk.Label(playstyle.body, text="", bg=T.SURFACE, fg=T.TEXT,
-                                  font=(UI, T.LABEL, "bold"), anchor="w")
+                                  font=T.font(T.LABEL, "bold"), anchor="w")
         self.play_name.pack(anchor="w")
         self.play_desc = T.label(playstyle.body, "", T.SMALL, fg=T.MUTED,
                                  wraplength=410)
@@ -1169,7 +1167,7 @@ class SettingsPage(tk.Frame):
             row = tk.Frame(shortcuts.body, bg=T.SURFACE)
             row.pack(fill="x", pady=3)
             tk.Label(row, text=keys, bg=T.SURFACE2, fg=T.MUTED,
-                     font=(MONO, T.EYEBROW), padx=7, pady=2).pack(side="left")
+                     font=T.font(T.EYEBROW, face=T.MONO), padx=7, pady=2).pack(side="left")
             T.label(row, action, T.SMALL, fg=T.MUTED).pack(side="left", padx=(10, 0))
 
         # Language is a strip, not a card: three buttons and the restart they
@@ -1228,7 +1226,7 @@ class SettingsPage(tk.Frame):
         about.pack(fill="x", pady=(12, 0))
         self._title(about.body, "ABOUT")
         tk.Label(about.body, text="%s v%s" % (APP_NAME, __version__), bg=T.SURFACE,
-                 fg=T.TEXT, font=(UI, T.LABEL, "bold"), anchor="w").pack(anchor="w")
+                 fg=T.TEXT, font=T.font(T.LABEL, "bold"), anchor="w").pack(anchor="w")
         T.label(about.body, "MIT licensed \u00b7 screen only \u00b7 no game files modified",
                 T.SMALL, fg=T.MUTED).pack(anchor="w", pady=(2, 0))
         self.about_note = T.label(
