@@ -256,9 +256,11 @@ class App(tk.Tk):
 
         self._build_shell()
         self._build_pages()
+        # Before the first page: a page change closes the palette, so it has
+        # to exist by the time `show_page` runs.
+        self.palette = CommandPalette(self)
         self.show_page("home")
         self._apply_mode(self.mode_id, restart=False, save=not override)
-        self.palette = CommandPalette(self)
 
         icon = asset_path("assets", "icon.png")
         if os.path.exists(icon):
@@ -353,7 +355,7 @@ class App(tk.Tk):
                              else -1)
             except ValueError:
                 direction = 1
-        if self.palette_open and getattr(self, "palette", None) is not None:
+        if self.palette_open:
             # A page change leaves the palette where it landed: closed, so
             # the next Ctrl K opens it with the new page's commands.
             self.close_palette()

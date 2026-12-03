@@ -192,7 +192,10 @@ class CommandPalette(tk.Frame):
         # Tk cannot dim a widget, so the page goes behind an opaque
         # scrim instead of staying lit under the sheet; a click on it
         # closes the palette like a tap on the page behind a modal.
-        self.scrim = tk.Frame(host, bg=T.mix(T.STAGE, "#000000", 0.55))
+        # The stage's own floor, not a hole under it: a darker scrim read
+        # as "the page did not paint", and BG drew a hard edge against the
+        # header. STAGE makes the window one surface behind the sheet.
+        self.scrim = tk.Frame(host, bg=T.STAGE)
         self.scrim.bind("<Button-1>", lambda e: self._escape())
         self.commands = []
         self.matches = []
