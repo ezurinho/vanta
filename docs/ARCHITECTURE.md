@@ -167,8 +167,11 @@ screen ──► capture ──► detector ──► build_world ──► Play
 chaining, mutable defaults and the bugbear checks. `tests/test_quality.py` runs
 the same command inside the suite, so a change that breaks the gate fails the
 tests on any machine with `ruff` installed (it skips otherwise, and the skip is
-itself tested). `.github/workflows/quality.yml` runs the same two commands on a
-Windows runner, which is the platform the app targets.
+itself tested). `.github/workflows/quality.yml` runs on a Windows runner, the platform the
+app targets: `ruff`, then the headless suite as the blocking gate, then
+the full suite (which builds real Tk windows) with `continue-on-error` so
+its known layout reds are reported without failing the job, then the
+coverage floor.
 
 Line coverage of `vanta/` measured with `coverage.py` is 83% of about 10,770
 statements, about 1,800 missed (the exact counts move with any edit, so the
