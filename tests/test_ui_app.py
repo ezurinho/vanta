@@ -765,6 +765,20 @@ class ShellTest(unittest.TestCase):
         finally:
             app.destroy()
 
+    def test_the_roster_paints_its_photos_in_english_and_spanish(self):
+        """The default shell is English: its roster must paint like Spanish."""
+        for code in ("en", "es"):
+            app = ui.App("bounty", persist=False, hidden=True, language=code)
+            try:
+                page = app.pages["brawlers"]
+                app.show_page("brawlers")
+                app.update()
+                self.assertTrue(all(card._photo_loaded for card in page.cards),
+                                code)
+                self.assertGreaterEqual(len(page.cards), 30, code)
+            finally:
+                app.destroy()
+
     def test_a_hidden_dashboard_does_not_repaint_the_pitch(self):
         """Iconic/withdrawn means there is no pixel to update: no draw job."""
         app = ui.App("bounty", persist=False, hidden=True)
@@ -789,7 +803,9 @@ class ShellTest(unittest.TestCase):
             app.destroy()
 
     def test_a_stalled_engine_is_reported_and_not_retried(self):
-        app = ui.App("bounty", persist=True, hidden=True)
+        # The words it pins are the Spanish ones: the app opens in English
+        # by default now, so this window asks for Spanish on purpose.
+        app = ui.App("bounty", persist=True, hidden=True, language="es")
         try:
             class Stalled:
                 def __init__(self):
@@ -2331,7 +2347,9 @@ class PageGlideTest(unittest.TestCase):
     """A page settles from the side the tab moved, and a re-click stays still.
 
     The bug these pin: the negative direction slid with `max(0, ...)` over a
-    negative span, so going back jumped in one frame instead of gliding.
+    negative span, so going back jumped in one frame instead of gliding. The
+    glide is a move, not a margin: a padx slide laid the whole page out
+    again on every frame, which is what made a tab press look stuck.
     """
 
     def setUp(self):
@@ -2355,7 +2373,12 @@ class PageGlideTest(unittest.TestCase):
     def tearDown(self):
         # A slide is 6 x 16 ms; let the last one finish, or its alarm fires
         # against Tk commands the destroy has already deleted.
-        self._settle()
+        try:
+            alive = bool(self.app.winfo_exists())
+        except tk.TclError:
+            alive = False
+        if alive:
+            self._settle()
         self.env.stop()
         self.tmp.cleanup()
         import gc
@@ -2366,30 +2389,30 @@ class PageGlideTest(unittest.TestCase):
             self.app.update()
             time.sleep(0.01)
 
-    def test_a_page_glides_in_from_the_left_moving_forward(self):
+    def test_a_page_glides_in_from_the_right_moving_forward(self):
         self.app.show_page("queue")
         self._settle()
         self.app.show_page("settings")
         page = self.app.pages["settings"]
-        self.assertEqual(page.grid_info()["padx"], (14, 0))
-        self.app.show_page("queue")      # moving away resets its margin
-        self.assertEqual(page.grid_info()["padx"], 0)
+        self.assertEqual(int(page.place_info()["x"]), 14)
+        self.app.show_page("queue")      # moving away resets its place
+        self.assertEqual(int(page.place_info()["x"]), 0)
 
-    def test_a_page_glides_in_from_the_right_moving_back(self):
+    def test_a_page_glides_in_from_the_left_moving_back(self):
         self.app.show_page("settings")
         self._settle()
         self.app.show_page("queue")
         page = self.app.pages["queue"]
-        self.assertEqual(page.grid_info()["padx"], (0, 14))
+        self.assertEqual(int(page.place_info()["x"]), -14)
         self.app.show_page("settings")
-        self.assertEqual(page.grid_info()["padx"], 0)
+        self.assertEqual(int(page.place_info()["x"]), 0)
 
     def test_reclicking_the_tab_leaves_the_page_still(self):
         self.app.show_page("queue")
         self._settle()
         page = self.app.pages["queue"]
         self.app.show_page("queue")
-        self.assertEqual(page.grid_info()["padx"], 0)
+        self.assertEqual(int(page.place_info()["x"]), 0)
         self.assertEqual(page.winfo_x(), 0)
 
     def test_interrupting_a_slide_leaves_no_margin(self):
@@ -2398,8 +2421,25 @@ class PageGlideTest(unittest.TestCase):
         self.app.show_page("settings")
         self.app.show_page("dashboard")      # interrupt before it settles
         self._settle()
-        self.assertEqual(self.app.pages["settings"].grid_info()["padx"], 0)
-        self.assertEqual(self.app.pages["dashboard"].grid_info()["padx"], 0)
+        self.assertEqual(int(self.app.pages["settings"].place_info()["x"]), 0)
+        self.assertEqual(int(self.app.pages["dashboard"].place_info()["x"]), 0)
+
+    def test_a_window_closed_mid_slide_drops_its_step(self):
+        """The queued step must not outlive the window: `after` cancel is
+        what stops Tk from printing "invalid command name ...step"."""
+        # Its own window: the test closes it, and the shared one stays
+        # alive for `tearDown`'s settle.
+        app = ui.App(persist=False, hidden=True, language="en")
+        app.animations = True
+        app.overrideredirect(True)
+        app.attributes("-alpha", 0.0)
+        app.geometry("1180x760+-16000+-16000")
+        app.deiconify()
+        app.update()
+        app.show_page("settings")
+        self.assertIsNotNone(app._slide_job)
+        app.destroy()
+        self.assertIsNone(app._slide_job)
 
 
 @unittest.skipUnless(TK, "needs a real Tk")
