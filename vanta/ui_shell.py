@@ -154,7 +154,10 @@ class CommandPill(tk.Canvas):
         T.icon(self, "search", 17, 15, size=14, color=T.MUTED, width=1.5)
         self.create_text(30, 15.5, text=self.text, anchor="w", fill=T.MUTED,
                          font=T.font(T.BODY))
-        T.rounded(self, 118, 7, 163, 23, 5, fill=T.BG, outline=T.LINE)
+        # A keycap is an inset step of the pill, not a hole to the page:
+        # mixed from the surface, it stays a key when the room changes.
+        T.rounded(self, 118, 7, 163, 23, 5,
+                  fill=T.mix(T.SURFACE, T.BG, 0.55), outline=T.LINE)
         self.create_text(140, 15.5, text="Ctrl K", fill=T.DIM, font=T.font(T.EYEBROW, face=T.MONO))
         T.draw_ring(self, 170, 30, 9)
 
