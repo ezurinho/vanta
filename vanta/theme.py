@@ -40,7 +40,8 @@ INFO = "#78B7FF"
 # action", so the ring that says "the keyboard is here" cannot borrow it.
 FOCUS = "#8FB7FF"
 
-FONT = "Segoe UI"
+FONT = "Segoe UI Variable Display"   # Windows 11's display face
+FALLBACK = "Segoe UI"                # Windows 10, or a missing face
 MONO = "Consolas"
 
 # ---------------------------------------------------------------- rhythm
@@ -85,26 +86,54 @@ _FONT_ROOT = None
 
 def clear_fonts() -> None:
     """Drop cached Font objects while their interpreter is still alive."""
-    global _FONT_ROOT
+    global _FONT_ROOT, _FAMILY
     _FONT_CACHE.clear()
     _FONT_ROOT = None
+    _FAMILY = None
 
 
-def font(size: int, weight: str = "normal", family: str = FONT):
+_FAMILY: str | None = None
+
+
+def family() -> str:
+    """The crispest face this Windows has, resolved once.
+
+    Windows 11 ships `Segoe UI Variable Display`, drawn for the big sizes and
+    sharper than the old `Segoe UI`; Windows 10 answers only the old name, so
+    the first is preferred and the second is the floor.
+    """
+    global _FAMILY
+    if _FAMILY is not None:
+        return _FAMILY
+    names: set = set()
+    root = tk._default_root
+    if root is not None:
+        try:
+            names = set(tkfont.families(root))
+        except tk.TclError:
+            names = set()
+    _FAMILY = next((name for name in (FONT, FALLBACK) if name in names),
+                   FALLBACK)
+    return _FAMILY
+
+
+def font(size: int, weight: str = "normal", face: str | None = None):
     """Cache fonts per interpreter: a Font dies with the Tk that made it."""
     global _FONT_ROOT
     root = tk._default_root
     if root is not _FONT_ROOT:
         _FONT_ROOT = root
         _FONT_CACHE.clear()
-    key = (family, size, weight)
+    picked = face or family()
+    key = (picked, size, weight)
     if key not in _FONT_CACHE:
-        _FONT_CACHE[key] = tkfont.Font(family=family, size=size, weight=weight)
+        _FONT_CACHE[key] = tkfont.Font(family=picked, size=size, weight=weight)
     return _FONT_CACHE[key]
 
 
-def measure(text: str, size: int = BODY, weight: str = "normal", family: str = FONT) -> int:
-    return font(size, weight, family).measure(text)
+def measure(text: str, size: int = BODY, weight: str = "normal",
+            face: str | None = None) -> int:
+    return font(size, weight, face).measure(text)
 
 
 def mix(c1: str, c2: str, t: float) -> str:
