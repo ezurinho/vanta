@@ -1714,9 +1714,9 @@ class HomeBackdrop(tk.Canvas):
         # The frame's own edge is the darkest line on the page: four
         # gradient bands drop the corners a step below the page, so the
         # stage sits in the middle of a lit room instead of a flat sheet.
-        edge = max(9, int(min(w, h) * 0.035))
+        edge = max(T.VIGNETTE_MIN, int(min(w, h) * T.VIGNETTE_EDGE))
         for i in range(4):
-            band = T.mix(T.BG, "#000000", 0.40 * (1.0 - i / 3.0))
+            band = T.mix(T.BG, "#000000", T.VIGNETTE * (1.0 - i / 3.0))
             inset = i * edge
             self.create_rectangle(0, inset, w, inset + 2, fill=band, outline="")
             self.create_rectangle(0, h - inset - 2, w, h - inset,
