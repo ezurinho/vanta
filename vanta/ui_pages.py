@@ -647,6 +647,7 @@ class BrawlersPage(tk.Frame):
             self.roster.grid_columnconfigure(index, weight=1, uniform="col")
             self.roster.grid_rowconfigure(index, weight=0, minsize=58)
         self.cards = []
+        self._faces_job = None
         self.by_id = {}
         for brawler in app.picker.roster:
             card = BrawlerCard(self.roster, brawler, app)
@@ -659,9 +660,20 @@ class BrawlersPage(tk.Frame):
 
     def on_show(self):
         # The Home screen does not need 36 roster faces decoded before its
-        # first paint. The cache still means each one is decoded only once.
+        # first paint. The idle callback runs after that paint; the cache still
+        # means each one is decoded only once, and leaving the page cancels it.
+        if self._faces_job is None:
+            self._faces_job = self.after_idle(self._load_faces)
+
+    def _load_faces(self):
+        self._faces_job = None
         for card in self.cards:
             card.load_photo()
+
+    def on_hide(self):
+        if self._faces_job is not None:
+            self.after_cancel(self._faces_job)
+            self._faces_job = None
 
     def _resize(self, event):
         """Keep the grid a readable width and height on a large monitor."""

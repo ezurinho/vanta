@@ -5,7 +5,7 @@ worth. "Today" means this commit, not the roadmap.
 
 | Capability | Paid client | VANTA today | Notes |
 |---|---|---|---|
-| **Game modes** | Brawl Ball + Showdown only (its `playstyles/` folder: `shinys_ball_mode`, three `showdown_*`, a follower, two universals) | **20 modes as data**: Gem Grab, Brawl Ball, Heist, Bounty, Knockout, Hot Zone, Wipeout, Showdown (solo/duo/trio), Duels, Basket, Volley, Hold the Trophy, Spirit Wars, Robo Rumble, Boss Fight, Big Game, Takedown, 5v5 variant | Same brain, per-mode weights |
+| **Game modes** | Brawl Ball + Showdown only (its `playstyles/` folder: `shinys_ball_mode`, three `showdown_*`, a follower, two universals) | **20 modes as data**: Gem Grab, Brawl Ball, Heist, Bounty, Knockout, Hot Zone, Wipeout, Showdown (solo/duo/trio), Duels, Basket, Volley, Hold the Trophy, Spirit Wars, Robo Rumble, Boss Fight, Big Game, Takedown, 5v5 variant | Same brain, per-mode weights: data for all 20, **brains for the 3 playstyles** (`ball_hawk`, `trio_wraith_v4`, `universal`) and **4 bench modes** (Brawl Ball, Gem Grab, Heist, Hot Zone) |
 | Mode layer | none | `mode`, `mode_objective`, `mode_weights`, `objective_point`, `objective_urgency` | A playstyle can read what mode it is in |
 | Universal playstyle | `universal_smart_v5` (community) | `playstyles/universal.pyla` | Reads the mode layer, falls back to Brawl Ball without it |
 | Loop state | one instance per session | one instance per session | Same rule now: the API was rebuilt per frame and every playstyle cooldown reset (fixed) |
