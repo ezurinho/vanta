@@ -270,23 +270,29 @@ class DashboardPage(tk.Frame):
         self.grid_columnconfigure(1, weight=3, uniform="dash")
         pad = GUTTER
         gx = GUTTER_X
-        self.grid_rowconfigure(0, minsize=256, weight=1)
-        self.grid_rowconfigure(1, minsize=76)
+        self.grid_rowconfigure(0, minsize=0)
+        self.grid_rowconfigure(1, minsize=256, weight=1)
+        self.grid_rowconfigure(2, minsize=76)
         # The field is the centrepiece: it gets the lion's share of any extra
         # height, so the arena grows when the window does instead of standing
         # still while the cards above and beside it stretch.
-        self.grid_rowconfigure(2, weight=4, minsize=256)
+        self.grid_rowconfigure(3, weight=4, minsize=256)
 
         self.session = SessionCard(self, app)
-        self.session.grid(row=0, column=0, sticky="nsew", padx=(gx, T.GAP_CARD // 2), pady=(pad, 0))
+        self.header = PageHeader(
+            self, "DASHBOARD",
+            "The session, the live field and the queue in one screen.")
+        self.header.grid(row=0, column=0, columnspan=2, sticky="ew", padx=(gx, gx),
+                         pady=(pad, T.GAP_ROW))
+        self.session.grid(row=1, column=0, sticky="nsew", padx=(gx, T.GAP_CARD // 2), pady=(0, 0))
         app.session_card = self.session
 
         self.situation = SituationCard(self, app)
-        self.situation.grid(row=0, column=1, sticky="nsew", padx=(T.GAP_CARD // 2, gx), pady=(pad, 0))
+        self.situation.grid(row=1, column=1, sticky="nsew", padx=(T.GAP_CARD // 2, gx), pady=(0, 0))
         app.situation_card = self.situation
 
         stats = tk.Frame(self, bg=T.BG)
-        stats.grid(row=1, column=0, columnspan=2, sticky="nsew",
+        stats.grid(row=2, column=0, columnspan=2, sticky="nsew",
                    padx=(gx, gx), pady=(8, 0))
         for i in range(4):
             stats.grid_columnconfigure(i * 2, weight=1, uniform="stat")
@@ -306,12 +312,12 @@ class DashboardPage(tk.Frame):
                    lambda e: T.fit_stat_row(app.stat_cards))
 
         self.live = LiveCard(self, app)
-        self.live.grid(row=2, column=0, sticky="nsew", padx=(gx, T.GAP_CARD // 2), pady=(8, pad))
+        self.live.grid(row=3, column=0, sticky="nsew", padx=(gx, T.GAP_CARD // 2), pady=(8, pad))
         app.pitch = self.live.pitch
         app.live_card = self.live
 
         self.queue = QueueCard(self, app)
-        self.queue.grid(row=2, column=1, sticky="nsew", padx=(T.GAP_CARD // 2, gx), pady=(8, pad))
+        self.queue.grid(row=3, column=1, sticky="nsew", padx=(T.GAP_CARD // 2, gx), pady=(8, pad))
         app.queue_card = self.queue
         self.queue.refresh()
 
