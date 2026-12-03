@@ -70,14 +70,12 @@ class ElevationTest(unittest.TestCase):
         small = elevation_points(120, 90, 14)
         big = elevation_points(640, 480, 14)
         self.assertAlmostEqual(small[1], big[1])      # the same drop
-        self.assertLess(small[1], big[1] + 1e-9)
         self.assertGreater(small[2], small[0])
         self.assertEqual(len(small) % 2, 0)
-
-    def test_a_tiny_card_still_has_a_shadow(self):
-        points = elevation_points(2, 4, 14)
-        self.assertEqual(len(points), 24)
-        self.assertGreaterEqual(max(points), 4.0)
+        # It never bleeds past the card's own box, at any size.
+        self.assertLessEqual(max(small[2::2]), 119.0)
+        self.assertLessEqual(max(small[3::2]), 89.0)
+        self.assertLessEqual(max(elevation_points(2, 4, 14)[2::2]), 2.0)
 
 
 class RawSizeTest(unittest.TestCase):

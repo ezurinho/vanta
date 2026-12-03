@@ -160,14 +160,14 @@ def rounded_points(x1, y1, x2, y2, r) -> list:
 
 
 def elevation_points(w: int, h: int, r: int, drop: float = 1.5) -> list:
-    """The points of a card's shadow: the card two pixels lower.
+    """The points of a card's shadow: the card's own shape, pushed down.
 
-    The shape is the card's own, pushed down by `drop` and pulled in on
-    the right and the bottom so the lit edge keeps the same width at
-    every size: a big card does not get a thicker step than a small one.
+    The shadow ends inside the card's own box, so it never bleeds past the
+    card on any side, and it keeps the same step at every size: a big card
+    does not get a thicker one than a small card.
     """
-    return rounded_points(drop, drop + 1.5, max(2.0, w - 0.5),
-                          max(4.0, h + drop - 1.0), r)
+    return rounded_points(drop, drop + 0.5, max(2.0, w - 1.0),
+                          max(2.0, h - 1.0), r)
 
 
 def rounded(cv, x1, y1, x2, y2, r, **kw):
