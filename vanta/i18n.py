@@ -269,6 +269,9 @@ STRINGS = {
                      "en": "Open the GitHub page",
                      "pt": "Abrir a p\u00e1gina do GitHub"},
     "palette.play": {"es": "Jugar", "en": "Play", "pt": "Jogar"},
+    "action.pause": {"es": "Pausar", "en": "Pause", "pt": "Pausar"},
+    "action.resume": {"es": "Seguir", "en": "Resume", "pt": "Retomar"},
+    "action.cancel": {"es": "Cancelar", "en": "Cancel", "pt": "Cancelar"},
     "profile.badge": {"es": "APRENDIZAJE AUTO", "en": "AUTO-LEARNING",
                        "pt": "APRENDIZAGEM AUTO"},
     "profile.open": {

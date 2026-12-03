@@ -616,14 +616,14 @@ class SessionCard(T.Panel):
         self.note.pack(side="bottom", fill="x", pady=(5, 0))
         self.buttons = tk.Frame(b, bg=T.SURFACE)
         self.buttons.pack(side="bottom", fill="x", pady=(6, 0))
-        self.start_btn = T.Button(self.buttons, "Start", app.start, width=116,
+        self.start_btn = T.Button(self.buttons, app.t("home.start"), app.start, width=116,
                                   height=30, icon_name="play", bg=T.SURFACE)
         self.start_btn.pack(side="left")
-        self.pause_btn = T.Button(self.buttons, "Pause", app.toggle_pause,
+        self.pause_btn = T.Button(self.buttons, app.t("action.pause"), app.toggle_pause,
                                   variant="ghost", width=86, height=30,
                                   icon_name="pause", bg=T.SURFACE)
         self.pause_btn.pack(side="left", padx=(8, 0))
-        self.stop_btn = T.Button(self.buttons, "Stop", app.stop, variant="ghost",
+        self.stop_btn = T.Button(self.buttons, app.t("home.stop"), app.stop, variant="ghost",
                                  width=100, height=30, icon_name="stop",
                                  bg=T.SURFACE)
         self.stop_btn.pack(side="left", padx=(8, 0))
@@ -711,9 +711,9 @@ class SessionCard(T.Panel):
         self.stop_btn.set_enabled(live)
         self.pause_btn.set_enabled(live)
         if live:
-            self.stop_btn.set_label("Stop", "stop")
+            self.stop_btn.set_label(self.app.t("home.stop"), "stop")
         if not live:
-            self.pause_btn.set_label("Pause", "pause")
+            self.pause_btn.set_label(self.app.t("action.pause"), "pause")
         elif self._paused:
             # A tick must not relabel a held clock as running.
             self.set_paused(True)
@@ -764,17 +764,17 @@ class SessionCard(T.Panel):
         self.start_btn.set_enabled(True)
         self.stop_btn.set_enabled(False)
         self.pause_btn.set_enabled(False)
-        self.pause_btn.set_label("Pause", "pause")
+        self.pause_btn.set_label(self.app.t("action.pause"), "pause")
         self.set_pending_next(pending)
 
     def set_pending_next(self, pending: bool):
         """During the auto-next wait, Stop means cancel the next match."""
         if pending:
             self.stop_btn.set_enabled(True)
-            self.stop_btn.set_label("Cancel", "stop")
+            self.stop_btn.set_label(self.app.t("action.cancel"), "stop")
         elif not self._live:
             self.stop_btn.set_enabled(False)
-            self.stop_btn.set_label("Stop", "stop")
+            self.stop_btn.set_label(self.app.t("home.stop"), "stop")
 
     def set_paused(self, paused: bool):
         """Pause is a state, not a second stop: the world holds its clock."""
@@ -786,13 +786,13 @@ class SessionCard(T.Panel):
             self.badge.set("PAUSED", tone=T.ACCENT,
                            fill=T.ACCENT_TINT,
                            border=T.mix(T.LINE, T.ACCENT, 0.4))
-            self.pause_btn.set_label("Resume", "play")
+            self.pause_btn.set_label(self.app.t("action.resume"), "play")
         else:
             self.state.configure(text="Running")
             self.badge.set("LIVE", tone=T.OK,
                            fill=T.mix(T.SURFACE, T.OK, 0.10),
                            border=T.mix(T.LINE, T.OK, 0.35))
-            self.pause_btn.set_label("Pause", "pause")
+            self.pause_btn.set_label(self.app.t("action.pause"), "pause")
 
 
 
@@ -1599,8 +1599,19 @@ class CommandPalette(tk.Frame):
         # must run the row, not land on a dead 2 px edge.
         for widget in (row, bar, text, tag):
             widget.bind("<Button-1>", lambda e, i=index: self._run_at(i))
+            widget.bind("<Enter>", lambda e, i=index: self._hover(i, True))
+            widget.bind("<Leave>", lambda e, i=index: self._hover(i, False))
             self._bind_keys(widget)
         return row, bar, text, tag
+
+    def _hover(self, index, on):
+        """A faint accent tint under the pointer; the selection wins."""
+        if index >= len(self.matches) or index == self.selected:
+            return
+        row, _bar, text, tag = self.rows[index]
+        bg = T.mix(T.SURFACE, T.ACCENT, 0.07) if on else T.SURFACE
+        for widget in (row, text, tag):
+            widget.configure(bg=bg)
 
     def _refresh(self, _event=None):
         query = self.entry.get().strip().lower()

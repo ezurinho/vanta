@@ -368,7 +368,11 @@ class App(tk.Tk):
                 return
             if self.pages.get(self.current_page) is not page:
                 return
-            shift = abs(int(round(span * index / float(steps))))
+            # A quadratic settle, not a linear one: the page covers most of
+            # the 14 px in the first frames and eases the last few, which
+            # reads as the page coming to rest instead of being parked.
+            progress = index / float(steps)
+            shift = abs(int(round(span * (progress ** 2))))
             if direction >= 0:
                 page.grid_configure(padx=(shift, 0))
             else:
