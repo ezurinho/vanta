@@ -685,10 +685,16 @@ class BrawlersPage(tk.Frame):
         hero_h = self.hero.winfo_height()
         if hero_h <= 1:
             hero_h = self.hero.winfo_reqheight()
+        # The page header is new (the other eight pages had one, this did not)
+        # and its row shares the same 700 px: without it the six min rows came
+        # out 348 px tall and were clipped at the supported minimum.
+        header_h = self.header.winfo_height()
+        if header_h <= 1:
+            header_h = self.header.winfo_reqheight()
         # 52 px, not 44: the page's bottom padding and the grid's own border
         # are part of the same space. At 700 px this is the difference between
         # a 57 px row (372 px requested) and a 56 px row (366 px, fits).
-        available = max(0, event.height - hero_h - 52)
+        available = max(0, event.height - header_h - hero_h - 52)
         # Each row carries 2 px above and below the card: 24 px for six rows.
         # The floor is 36, not 56: a scaled font (125-200%) makes the hero
         # taller, and six fixed 56 px rows no longer fit at the minimum
