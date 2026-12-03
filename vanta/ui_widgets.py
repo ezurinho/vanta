@@ -1389,7 +1389,7 @@ class HistoryRow(tk.Canvas):
         if self.entry.get("failed"):
             # A broken session is not a silent stop: the row says so.
             result = "fail"
-        if result in ("win", "loss", "fail"):
+        if result in ("win", "loss", "fail", "open"):
             color = T.BAD if result == "loss" else (
                 T.OK if result == "win" else T.MUTED)
             T.rounded(self, w - 268, 12, w - 204, 30, 9,

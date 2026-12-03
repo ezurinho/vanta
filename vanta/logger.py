@@ -10,6 +10,10 @@ import json
 import os
 import time
 
+# One list for the last line's fields: the writer and the index agree.
+END_FIELDS = ("mode", "brawler", "result", "goals", "kills", "deaths",
+              "frames", "failed")
+
 
 class MatchLogger:
     def __init__(self, directory: str = "logs", mode: str = "brawl_ball", prefix: str | None = None):
@@ -43,8 +47,7 @@ class MatchLogger:
         """Write how the session went, then close: the record outlives it."""
         if summary is not None:
             record = {"t": round(time.time(), 4), "end": True}
-            for key in ("mode", "brawler", "result", "goals", "kills",
-                        "deaths", "frames", "failed"):
+            for key in END_FIELDS:
                 record[key] = summary.get(key)
             try:
                 self._fh.write(json.dumps(record, separators=(",", ":")) + "\n")
