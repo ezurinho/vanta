@@ -502,9 +502,11 @@ class Panel(tk.Frame):
 
     def __init__(self, master, *, fill=SURFACE, border=EDGE, radius=RADIUS_CARD,
                  pad=PAD_CARD,
-                 bg=BG, height=None):
+                 bg=BG, height=None, depth=True):
         super().__init__(master, bg=bg)
         self.fill = fill
+        self.depth = depth and bg == BG
+        self._shadow = None
         self.border = border
         self.radius = radius
         self.pad = pad
@@ -522,6 +524,17 @@ class Panel(tk.Frame):
         w, h = event.width, event.height
         if self._shape is not None:
             self._canvas.delete("shape")
+        # The card floats a step above the page: a shadow two pixels below
+        # the shape, mixed out of the page's own colour, so the card lifts
+        # off it instead of sharing its flat plane. A card on a raised
+        # parent gets no shadow at all, or the two steps would stack.
+        if self.depth:
+            drop = mix(self.cget("bg"), "#000000", 0.55)
+            self._shadow = self._canvas.create_polygon(
+                rounded_points(1.5, 3.0, max(2, w - 0.5), max(4, h - 1.0),
+                               self.radius),
+                fill=drop, outline="", tags="shape")
+            self._canvas.tag_lower(self._shadow)
         self._shape = rounded(self._canvas, 0.5, 0.5, max(2, w - 1), max(2, h - 1),
                               self.radius, fill=self.fill,
                               outline=self.border or "", tags="shape")
