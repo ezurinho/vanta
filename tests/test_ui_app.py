@@ -1901,12 +1901,22 @@ class ScaledLayoutTest(unittest.TestCase):
         self.assertFalse(card.more.winfo_ismapped())
 
     def test_the_queue_note_needs_its_scaled_height(self):
-        app = self._window(1320, 860, 1.667)
+        # The note is not free: at the design size the card holds it, and at
+        # the minimum with the biggest fonts the card is too short, so it
+        # takes the note away instead of cutting it.
+        app = self._window(1320, 860, 1.333)
         card = app.pages["dashboard"].queue
         app.show_page("dashboard")
         app.update()
+        self.assertTrue(card._detail_shown)
         self.assertTrue(card._more_shown)
+
+        short = self._window(1120, 700, 1.667)
+        card = short.pages["dashboard"].queue
+        short.show_page("dashboard")
+        short.update()
         self.assertFalse(card._detail_shown)
+        self.assertFalse(card._more_shown)
 
     def test_the_session_buttons_keep_their_edge_at_150(self):
         app = self._window(1120, 700, 1.667)

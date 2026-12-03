@@ -157,7 +157,7 @@ class HomePage(tk.Frame):
         # together at every scale.
         advanced = tk.Frame(right, bg=T.SURFACE, cursor="hand2")
         advanced.pack(side="bottom", pady=(12, 0))
-        link = T.label(advanced, self.app.t("home.advanced") + "  \u203a",
+        link = T.label(advanced, self.app.t("home.advanced"),
                        size=T.BODY, fg=T.DIM, bg=T.SURFACE)
         link.pack()
 
@@ -285,9 +285,7 @@ class DashboardPage(tk.Frame):
         self.grid_rowconfigure(3, weight=4, minsize=84)
 
         self.session = SessionCard(self, app)
-        self.header = PageHeader(
-            self, "DASHBOARD",
-            "The session, the live field and the queue in one screen.")
+        self.header = PageHeader(self, app.t("page.dashboard.sub"))
         self.header.grid(row=0, column=0, columnspan=2, sticky="ew", padx=(gx, gx),
                          pady=(pad, T.GAP_ROW))
         self.session.grid(row=1, column=0, sticky="nsew", padx=(gx, T.GAP_CARD // 2), pady=(0, 0))
@@ -339,11 +337,11 @@ class QueuePage(tk.Frame):
         self.grid_columnconfigure(1, weight=1)
         self.grid_rowconfigure(1, weight=1)
 
-        self.header = PageHeader(self, "QUEUE",
-                                  "The 20 modes, in the brain's own order. Pick the next.")
+        self.header = PageHeader(self, app.t("page.queue.sub"))
         self.header.grid(row=0, column=0, columnspan=2, sticky="ew", padx=gx,
                          pady=(pad, T.GAP_ROW))
-        self.count = T.Pill(self.header.right, "%d modes" % len(MODES),
+        self.count = T.Pill(self.header.right,
+                             app.t("page.queue.count") % len(MODES),
                              tone=T.MUTED)
         self.count.pack(side="right", pady=(2, 0))
 
@@ -378,9 +376,7 @@ class PlaystylesPage(tk.Frame):
         self.grid_columnconfigure(0, weight=1)
         self.grid_rowconfigure(1, weight=1)
 
-        self.header = PageHeader(
-            self, "FILES",
-            "The active file is loaded once, at the start of a session.")
+        self.header = PageHeader(self, app.t("page.playstyles.sub"))
         self.header.grid(row=0, column=0, sticky="ew", padx=gx,
                          pady=(pad, T.GAP_ROW))
         T.Button(self.header.right, "Reload", app.reload_playstyles,
@@ -449,9 +445,7 @@ class HistoryPage(tk.Frame):
         self.grid_columnconfigure(0, weight=1)
         self.grid_rowconfigure(2, weight=1)
 
-        self.header = PageHeader(
-            self, "RECORDINGS",
-            "One JSONL file per session, every third frame.")
+        self.header = PageHeader(self, app.t("page.history.sub"))
         self.header.grid(row=0, column=0, sticky="ew", padx=gx,
                          pady=(pad, T.GAP_ROW))
         T.Button(self.header.right, "Open folder", app.open_logs, variant="ghost",
@@ -527,9 +521,7 @@ class LogsPage(tk.Frame):
         self.grid_columnconfigure(0, weight=1)
         self.grid_rowconfigure(1, weight=1)
 
-        self.header = PageHeader(
-            self, "SESSION LOG",
-            "Written while the engine runs, newest at the bottom.")
+        self.header = PageHeader(self, app.t("page.logs.sub"))
         self.header.grid(row=0, column=0, sticky="ew", padx=gx,
                          pady=(pad, T.GAP_ROW))
         T.Button(self.header.right, "Clear", app.clear_log, variant="quiet",
@@ -582,9 +574,7 @@ class BrawlersPage(tk.Frame):
         self.app = app
         pad = GUTTER
         gx = GUTTER_X
-        self.header = PageHeader(
-            self, "BRAWLERS",
-            "The auto pick, why it won and the 36-brawler roster.")
+        self.header = PageHeader(self, app.t("page.brawlers.sub"))
         self.header.pack(fill="x", padx=gx, pady=(pad, T.GAP_ROW))
         self.hero = T.Panel(self, pad=16)
         self.hero.pack(fill="x", padx=gx, pady=(0, 6))
@@ -654,6 +644,8 @@ class BrawlersPage(tk.Frame):
             self.roster.grid_rowconfigure(index, weight=0, minsize=58)
         self.cards = []
         self._faces_job = None
+        self._fit_job = None
+        self.bind("<Destroy>", self._stop_fit, add="+")
         self.by_id = {}
         for brawler in app.picker.roster:
             card = BrawlerCard(self.roster, brawler, app)
@@ -677,8 +669,10 @@ class BrawlersPage(tk.Frame):
         # The hero's canvas was fitted to the note's old wrap: a new wrap
         # is new content, and the six rows re-split the new height.
         # Deferred, because a fit inside Configure would re-enter the idle
-        # loop that is already delivering this event.
-        self.after_idle(self._fit_hero)
+        # loop that is already delivering this event. The job is kept so a
+        # page that leaves before the idle runs cancels it instead of Tk
+        # calling a command whose widget is already gone.
+        self._fit_hero_soon()
 
     def on_show(self):
         # The Home screen does not need 36 roster faces decoded before its
@@ -706,10 +700,29 @@ class BrawlersPage(tk.Frame):
             self.roster.pack_configure(padx=pad)
         self._fit_rows()
 
+    def _fit_hero_soon(self):
+        if self._fit_job is not None:
+            try:
+                self.after_cancel(self._fit_job)
+            except tk.TclError:
+                pass
+        self._fit_job = self.after_idle(self._fit_hero)
+
     def _fit_hero(self):
         """The hero sizes from its own note, then the rows re-split."""
+        self._fit_job = None
+        if not self.winfo_exists():
+            return
         self.hero.fit()
         self._fit_rows()
+
+    def _stop_fit(self, _event=None):
+        if self._fit_job is not None:
+            try:
+                self.after_cancel(self._fit_job)
+            except tk.TclError:
+                pass
+            self._fit_job = None
 
     def _fit_rows(self):
         """Split the page between the header, the hero and its six rows."""
@@ -805,7 +818,7 @@ class BrawlersPage(tk.Frame):
         self.note.configure(text=self.app.t("brawlers.note"))
         # The note's height is what the hero sizes from: refresh once more
         # on the next idle pass, after the label has laid its text out.
-        self.after_idle(self._fit_hero)
+        self._fit_hero_soon()
         self.toggle.set(self.app.autopick)
         self._draw_tile(color)
         for index, (match, _score, brawler) in enumerate(
@@ -845,9 +858,7 @@ class ProfilePage(tk.Frame):
         self.grid_columnconfigure(0, weight=1)
         self.grid_rowconfigure(3, weight=1)
 
-        self.header = PageHeader(
-            self, "COACH",
-            "Every finished session leaves a result the auto pick can use.")
+        self.header = PageHeader(self, app.t("page.profile.sub"))
         self.header.grid(row=0, column=0, sticky="ew", padx=gx,
                          pady=(pad, T.GAP_ROW))
         self.badge = T.Pill(self.header.right, app.t("profile.badge"), tone=T.OK)
@@ -1173,9 +1184,7 @@ class SettingsPage(tk.Frame):
         self.grid_columnconfigure(1, weight=1, uniform="set")
         self.grid_rowconfigure(1, weight=1)
 
-        self.header = PageHeader(
-            self, "SETTINGS",
-            "The session, the engine and the data folder; the rest defaults.")
+        self.header = PageHeader(self, app.t("page.settings.sub"))
         self.header.grid(row=0, column=0, columnspan=2, sticky="ew", padx=gx,
                          pady=(pad, T.GAP_ROW))
 
@@ -1220,9 +1229,14 @@ class SettingsPage(tk.Frame):
         self.play_desc.pack(anchor="w", pady=(2, 0))
         self._play_desc_text = ""
         playstyle.body.bind("<Configure>", lambda e: self._fit_play_desc(e.width))
-        T.label(playstyle.body, "Sandboxed: no imports, no files, no network. Loaded "
-                               "once at session start.", T.EYEBROW, fg=T.DIM).pack(
-            anchor="w", pady=(6, 0))
+        # A sentence, not a path: it wraps to the panel instead of running
+        # past its edge, and the wrap follows the same width as the name.
+        self.play_sandbox = T.label(
+            playstyle.body,
+            "Sandboxed: no imports, no files, no network. Loaded once at "
+            "session start.", T.EYEBROW, fg=T.DIM, wraplength=410,
+            justify="left")
+        self.play_sandbox.pack(anchor="w", pady=(6, 0))
         play_row = tk.Frame(playstyle.body, bg=T.SURFACE)
         play_row.pack(fill="x", pady=(10, 0))
         T.Button(play_row, "Open folder", app.open_playstyles, variant="ghost",
@@ -1285,8 +1299,15 @@ class SettingsPage(tk.Frame):
         # out of the column, so the label is cut to the panel instead.
         self._logs_dir = logs_dir()
         self.logs_path = T.label(data.body, self._logs_dir, T.SMALL, fg=T.MUTED)
-        self.logs_path.pack(anchor="w", pady=(1, 0))
+        # Fill the column: the label's box is the panel's width, so the cut
+        # line always has room for itself even on the pass before the
+        # panel's own Configure arrives with the real width.
+        self.logs_path.pack(anchor="w", fill="x", pady=(1, 0))
         data.body.bind("<Configure>", lambda e: self._fit_logs(e.width))
+        # The label fills the column, so its own width is the room it has:
+        # a pass that arrives before the panel's Configure still cuts the
+        # line to the box instead of leaving it wider than the panel.
+        self.logs_path.bind("<Configure>", lambda e: self._fit_logs(e.width))
         self.persistence = T.label(data.body, "Settings and learning data saved",
                                    T.EYEBROW, fg=T.DIM, wraplength=380,
                                    justify="left")
@@ -1359,6 +1380,10 @@ class SettingsPage(tk.Frame):
             current = -1
         if current != wrap:
             self.play_desc.configure(wraplength=wrap)
+        # The sandbox note wraps on the same width: it is a sentence, and a
+        # sentence that runs past the panel edge is a cut sentence.
+        if int(str(self.play_sandbox.cget("wraplength"))) != room:
+            self.play_sandbox.configure(wraplength=room)
         text = fit(self._play_desc_text, room, T.SMALL)
         if text != self.play_desc.cget("text"):
             self.play_desc.configure(text=text)

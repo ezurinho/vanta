@@ -59,11 +59,11 @@ PAD_CARD = 16          # the inset inside a page-level card
 PAD_TIGHT = 12          # the inset inside a small card or a strip
 GAP_CARD = 12           # between two cards
 GAP_ROW = 4             # between two rows of a list
-# The type scale. An eyebrow is the 7 px label above a block, then the
-# small copy, the body copy, the label on a control, the title above it,
-# the page's own title, a page metric and a page headline. A block picks
-# one of these instead of its own size, so a control, a card and a page
-# share one ladder instead of three guesses at the same numbers.
+        # The type scale. An eyebrow is the 7 px label above a block, then the
+        # small copy, the body copy, the label on a control, the title above it,
+        # the page's own title, a page metric and a page headline. A block picks
+        # one of these instead of its own size, so a control, a card and a page
+        # share one ladder instead of three guesses at the same numbers.
 EYEBROW = 7
 SMALL = 8
 BODY = 9
@@ -361,7 +361,7 @@ def _icon_chevron(cv, x, y, s, color, w):
 
 
 def _icon_chevron_left(cv, x, y, s, color, w):
-    _stroke(cv, (x + 11, y + 7, x + 5, y + 12, x + 11, y + 17), color, w)
+    _stroke(cv, (x + 15, y + 7, x + 9, y + 12, x + 15, y + 17), color, w)
 
 
 def _icon_chevron_down(cv, x, y, s, color, w):

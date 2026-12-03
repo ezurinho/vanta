@@ -48,29 +48,29 @@ from .ui_tokens import (
 
 
 class PageHeader(tk.Frame):
-    """One header block, shared: an eyebrow, a sentence and the controls.
+    """The one line a page opens with: its sentence and its controls.
 
     Every page but the Home, whose own hero already is one, opens with this
-    block, so the first row of every page starts on the same line.
+    block, so the first row of every page starts on the same line at the
+    same margin.
 
     Six pages each built this by hand with four different bottom margins, so
     the first row of every page started on a different line, and the count or
     the button beside the sentence moved with it. One class means a header
-    cannot drift again: the page's title lives in the top bar, and this block
-    is the eyebrow, the one sentence under it and the controls on the right.
+    cannot drift again: the page's title and its icon live in the top bar,
+    so this block is the page's one sentence and the controls on the right,
+    without repeating the page's name over it.
     """
 
-    def __init__(self, master, eyebrow, sub):
+    def __init__(self, master, sub):
         super().__init__(master, bg=T.BG)
         self.columnconfigure(0, weight=1)
         left = tk.Frame(self, bg=T.BG)
         left.grid(row=0, column=0, sticky="w")
-        T.label(left, eyebrow, size=T.EYEBROW, weight="bold",
-                fg=T.DIM).pack(anchor="w")
         self.sub = T.label(left, sub, size=T.BODY, fg=T.MUTED)
-        self.sub.pack(anchor="w", pady=(2, 0))
-        # The controls sit on the eyebrow's own line, so a pill or a button
-        # never pushes the sentence down.
+        self.sub.pack(anchor="w")
+        # The controls sit on the sentence's own line, so a pill or a button
+        # never pushes it down.
         self.right = tk.Frame(self, bg=T.BG)
         self.right.grid(row=0, column=1, sticky="e")
 
@@ -582,11 +582,15 @@ class SessionCard(T.Panel):
         # A raised pick row on the session card: one clear fill step, no
         # outline, so it reads as an inset instead of a second box.
         mini_fill = T.RAISED
-        # 54 px inside the 4 px inset: the brawler's name and the play
-        # file's line keep their descenders at 100%, where 52 cut 3 px.
-        card = self.mini_card = T.Panel(b, fill=mini_fill, border=None,
-                                        radius=T.RADIUS_INSET, pad=4,
-                                        bg=T.SURFACE, height=54)
+        # The pick's inset sizes from its two lines, not from a guessed
+        # constant: at 150% the name is 30 px and the file's line 23, so a
+        # fixed 54 cut five pixels off the file and a fixed 56 still cut
+        # three. The height follows the two fonts it carries.
+        name_line = T.font(T.LABEL, "bold").metrics("linespace") + 2
+        file_line = T.font(T.SMALL).metrics("linespace") + 2
+        card = self.mini_card = T.Panel(
+            b, fill=mini_fill, border=None, radius=T.RADIUS_INSET, pad=4,
+            bg=T.SURFACE, height=max(54, 8 + name_line + file_line + 2))
         card.pack(fill="x", pady=(8, 0))
         inner = card.body
         avatar = tk.Canvas(inner, width=36, height=36, bg=mini_fill,
@@ -643,8 +647,10 @@ class SessionCard(T.Panel):
 
     def _fit_playstyle(self, event):
         """The file name goes before it is cut through the middle."""
+        # The name keeps its own line, so the file keeps its own line: a
+        # three-quarter share was enough to show it and not to fit it.
         room = event.height - self.brawler.winfo_reqheight()
-        want = room >= self.playstyle.winfo_reqheight() * 0.75
+        want = room >= self.playstyle.winfo_reqheight()
         if want == self._playstyle_shown:
             return
         self._playstyle_shown = want
@@ -1943,53 +1949,29 @@ class HeroStage(tk.Canvas):
 
 
 class TitleRule(tk.Canvas):
-    """The short copper underline that redraws itself on every page change."""
+    """The short copper rule under the page's title, sized to it."""
 
     def __init__(self, master, app):
         super().__init__(master, width=1, height=2, bg=T.BG,
                          highlightthickness=0, bd=0)
         self.app = app
-        self._shown = 0.0
-        self._target = 0.0
-        self._job = None
+        self._width = 1.0
         self._draw()
 
-    def set_target(self, width, animate=True):
-        self._target = max(1.0, float(width))
-        if self._job is not None:
-            try:
-                self.after_cancel(self._job)
-            except tk.TclError:
-                pass
-            self._job = None
-        # Fix the widget width once: changing it every frame relayouts the
-        # whole top bar for a 2 px line.
-        self.configure(width=int(self._target))
-        if not animate:
-            self._shown = self._target
-            self._draw()
-            return
-        self._shown = 1.0
-        self._step()
+    def set_target(self, width):
+        """Set the rule to the title's width, with no motion.
 
-    def _step(self):
-        try:
-            if not self.winfo_exists():
-                return
-            self._shown += (self._target - self._shown) * 0.28
-            if abs(self._target - self._shown) < 1.0:
-                self._shown = self._target
-            self._draw()
-            if self._shown < self._target - 0.5:
-                self._job = self.after(16, self._step)
-            else:
-                self._job = None
-        except tk.TclError:
-            self._job = None
+        A 2 px rule that animated its own width read as a loading bar
+        parked under the title; a rule is a rule, so it appears at its
+        length instead of growing into it.
+        """
+        self._width = max(1.0, float(width))
+        self.configure(width=int(self._width))
+        self._draw()
 
     def _draw(self):
         self.delete("all")
-        width = int(max(1, self._shown))
+        width = int(max(1, self._width))
         steps = 14
         for i in range(steps):
             t = i / float(steps - 1)
@@ -2336,7 +2318,6 @@ class Shell:
     rail_state: tk.Label
     rail_dot: tk.Canvas
     title_lbl: tk.Label
-    sub_lbl: tk.Label
     title_rule: TitleRule
     page_icon: tk.Canvas
     status_pill: T.Pill
@@ -2431,9 +2412,6 @@ def build_shell(app):
     title_lbl = tk.Label(texts, text="Dashboard", bg=T.BG, fg=T.TEXT,
                               font=T.font(T.DISPLAY, "bold"), anchor="w")
     title_lbl.pack(anchor="w")
-    sub_lbl = tk.Label(texts, text="", bg=T.BG, fg=T.MUTED,
-                            font=T.font(T.SMALL), anchor="w")
-    sub_lbl.pack(anchor="w")
     title_rule = TitleRule(texts, app)
     title_rule.pack(anchor="w", pady=(3, 0))
     # The page's own mark, in the header: the active nav item and the
@@ -2484,7 +2462,6 @@ def build_shell(app):
         rail_dot=rail_dot,
         rail_state=rail_state,
         status_pill=status_pill,
-        sub_lbl=sub_lbl,
         title_lbl=title_lbl,
         title_rule=title_rule,
     )

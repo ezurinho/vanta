@@ -277,7 +277,6 @@ class App(tk.Tk):
         self.rail_state = shell.rail_state
         self.rail_dot = shell.rail_dot
         self.title_lbl = shell.title_lbl
-        self.sub_lbl = shell.sub_lbl
         self.title_rule = shell.title_rule
         self.page_icon = shell.page_icon
         self.status_pill = shell.status_pill
@@ -338,7 +337,6 @@ class App(tk.Tk):
         self.current_page = key
         title = self.t("page.%s.title" % key)
         self.title_lbl.configure(text=title)
-        self.sub_lbl.configure(text=self.t("page.%s.sub" % key))
         self.page_icon.delete("glyph")
         before = set(self.page_icon.find_all())
         T.icon(self.page_icon, self._page_icons.get(key, "play"), 12, 12,
@@ -346,8 +344,7 @@ class App(tk.Tk):
         for item in self.page_icon.find_all():
             if item not in before:
                 self.page_icon.addtag_withtag("glyph", item)
-        self.title_rule.set_target(T.measure(title, T.DISPLAY, "bold"),
-                                   self.animations)
+        self.title_rule.set_target(T.measure(title, T.DISPLAY, "bold"))
         for name, item in self.nav.items():
             item.set_active(name == key)
         if self.animations:
