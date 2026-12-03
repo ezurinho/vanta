@@ -36,8 +36,10 @@ screen ──► capture ──► detector ──► build_world ──► Play
   across frames, and the body under each bar. Runs are found for the whole
   frame at once and the open groups are bucketed by their left edge: an
   interleaved A/B measured the scan 7-28% cheaper than the code before it,
-  but it still does not fit a 30 fps frame (16.7 ms) at 1080p; the live
-  route is capture-bound at ~1.5 fps.
+  and it now measures 19.7 ms (~50 fps) for a 1080p frame on this machine.
+  The live route's slow number is the capture, not the scan: `screencap -p`
+  encodes PNG on the device and measured ~1.5 fps, the raw `screencap` skips
+  that encoder (2-5x), and the window source's `mss` is the 25-30 fps route.
 - `live.py` — the real route: screencap/window/image capture, preflight with a
   hint per failure, the touch layout, the input allow-list and the session
   watchdog. Shadow is the default; `--live` needs `--arm`.

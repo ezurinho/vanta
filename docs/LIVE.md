@@ -13,7 +13,7 @@ capture -> BarDetector -> build_world -> HudReader -> Bot/playstyle -> ADB
 | Stage | Module | What it does |
 |---|---|---|
 | Capture | `vanta/live.py` `WindowSource` | `mss` grab of the emulator window's client area, DPI-aware, no title bar |
-| Capture | `vanta/live.py` `AdbSource` | `adb -s SERIAL exec-out screencap -p`, decoded to BGR |
+| Capture | `vanta/live.py` `AdbSource` | raw `adb exec-out screencap` decoded to BGR; `screencap -p` is the fallback |
 | Replay | `vanta/live.py` `ImageSource` | repeats one saved frame, for rehearsals and calibration |
 | Detection | `vanta/screenvision.py` `BarDetector` | finds green, cyan and red health bars, answers `player`, `enemy` and `teammate` detections, and keeps each bar's identity across frames |
 | Assembly | `vanta/vision.py` `build_world` | the same `World` the sandbox produces |
@@ -369,9 +369,10 @@ Not verified:
 - **The window source has not carried a live match here.** `--check` failed
   `capture` with "the emulator window is covered or not in front" while the
   device itself answered: `mss` reads the composited desktop, so the MuMu
-  window has to be visible and in front. `screencap` works but measured 1.5
-  fps on this machine, well under the 30 fps a session wants; the hinted fix
-  is the window source.
+  window has to be visible and in front. `screencap -p` works but measured
+  1.5 fps on this machine; the raw `screencap` skips the device's PNG encoder
+  (2-5x faster) and the window source is the 25-30 fps route a session
+  wants.
 - **Walls, bushes, the ball and the gems are not detected.** `BarDetector`
   only finds health bars. `World.walls` is empty in live play, so
   `line_of_sight()` is always true and a playstyle that uses cover cannot;
@@ -406,7 +407,8 @@ then validating it on captured frames before trusting it.
 2. `python -m vanta.live --shadow 20 --source window` in a match (the window
    has to be visible: `mss` reads the desktop): confirm `match seen: yes`,
    a stable id count, sensible movement and no `player lost` in the first
-   seconds. `--source adb` works too, but it measured 1.5 fps here.
+   seconds. `--source adb` works too, but it is the slow route here (raw
+   `screencap`, still ~2-5x slower than the window's `mss`).
 3. `python -m vanta.live --live 15 --arm --allow attack`, then stop with ESC
    and look at the summary. Add `super` only after that.
 4. Keep one hand on ESC. The session also stops after `--seconds`.

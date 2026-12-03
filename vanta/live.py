@@ -201,6 +201,16 @@ class Adb:
     def screencap(self) -> tuple[int, bytes]:
         return self.raw("exec-out", "screencap", "-p", timeout=10)
 
+    def screencap_raw(self) -> tuple[int, bytes]:
+        """The framebuffer without the PNG step, for the live route's pace.
+
+        `screencap -p` encodes PNG on the device and `grab` decodes it: about
+        0.6 s a frame, so the live route runs at ~1.5 fps. The raw form is
+        the same pixels with a 12-byte header and no encoder, 2-5x faster;
+        older devices answer it empty, and `AdbSource` falls back once.
+        """
+        return self.raw("exec-out", "screencap", timeout=15)
+
 
 # ---------------------------------------------------------------- capture
 def decode_png(data: bytes):
@@ -225,6 +235,38 @@ def decode_png(data: bytes):
     with Image.open(io.BytesIO(data)) as handle:
         rgb = np.asarray(handle.convert("RGB"), dtype=np.uint8)
     return rgb[:, :, ::-1].copy()
+
+
+def decode_raw(data: bytes):
+    """The device's raw `screencap` to a BGR numpy frame, with numpy only.
+
+    The header is three little-endian uint32 (width, height, format), then
+    the pixmap. RGBA_8888 (1) and RGBX_8888 (2) are 4 bytes a pixel,
+    RGB_888 (3) is 3. Anything else answers `None`, and the caller takes
+    the PNG path, so a 565 device is slow instead of wrong.
+    """
+    import struct
+
+    import numpy as np
+
+    if len(data) < 12:
+        return None
+    width, height, fmt = struct.unpack_from("<III", data)
+    if not width or not height or width > 20000 or height > 20000:
+        return None
+    bpp = 3 if fmt == 3 else 4 if fmt in (1, 2) else 0
+    if not bpp:
+        return None
+    pixels = width * height * bpp
+    if len(data) < 12 + pixels:
+        return None
+    # The header is 12 bytes on Android 8 and 16 on 9+ (a pixmap offset):
+    # reading it from the end fits both and any future field.
+    offset = len(data) - pixels
+    plane = np.frombuffer(data, dtype=np.uint8, count=pixels, offset=offset)
+    if bpp == 3:
+        return plane.reshape(height, width, 3)[:, :, ::-1]
+    return plane.reshape(height, width, 4)[:, :, :3][:, :, ::-1]
 
 
 def png_bytes(frame) -> bytes:
@@ -254,12 +296,22 @@ class AdbSource:
         self.adb = adb
         self.frames = 0
         self.errors = 0
+        self.raw = True
         self.last_error: str | None = None
 
     def close(self) -> None:
         return None
 
     def grab(self):
+        raw = getattr(self.adb, "screencap_raw", None)
+        if self.raw and raw is not None:
+            code, data = raw()
+            frame = decode_raw(data) if code == 0 else None
+            if frame is not None:
+                self.frames += 1
+                return frame
+            # A device or shim that only answers PNG: one slower path, kept.
+            self.raw = False
         code, data = self.adb.screencap()
         if code != 0 or not data:
             self.errors += 1

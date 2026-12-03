@@ -4,6 +4,7 @@ No emulator, no game and no account: every device here is a stub, and the
 one real frame is the calibration screenshot already in `docs/`.
 """
 import contextlib
+import importlib.util
 import io
 import json
 import os
@@ -25,6 +26,7 @@ from vanta.live import (
     ShadowDevice,
     Tools,
     decode_png,
+    decode_raw,
     find_tools,
     input_latency,
     label_bars,
@@ -35,6 +37,10 @@ from vanta.live import (
 from vanta.screenvision import Bar, BarDetector
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def _have(name):
+    return importlib.util.find_spec(name) is not None
 
 
 def run_route(source, seconds=0.5, fps=20):
@@ -609,6 +615,65 @@ class CaptureTest(unittest.TestCase):
             source.grab()
         self.assertEqual(source.errors, 1)
         self.assertIn("screencap", source.last_error)
+
+    def test_decode_raw_reads_the_header_and_swaps_the_channels(self):
+        if not _have("numpy"):
+            self.skipTest("needs numpy")
+        import struct
+
+        width, height = 4, 5
+        plane = bytearray(width * height * 4)
+        # The device writes R, G, B, A; pixel (row 2, col 1) is a red.
+        plane[(2 * width + 1) * 4:(2 * width + 1) * 4 + 4] = bytes((255, 0, 0, 0))
+        header = struct.pack("<III", width, height, 1)
+        frame = decode_raw(header + bytes(plane))
+        self.assertIsNotNone(frame)
+        self.assertEqual(frame.shape, (height, width, 3))
+        self.assertEqual(int(frame[2, 1, 2]), 255)   # red stayed red
+        self.assertEqual(int(frame[2, 1, 0]), 0)     # in BGR order
+        self.assertEqual(decode_raw(bytes(10)), None)
+        self.assertEqual(decode_raw(header + bytes(8)), None)
+
+    def test_adb_source_reads_the_raw_frames_and_falls_back_once(self):
+        if not _have("numpy"):
+            self.skipTest("needs numpy")
+        import struct
+
+        class RawOnly:
+            def __init__(self):
+                self.raws = 0
+
+            def screencap_raw(self):
+                self.raws += 1
+                return 0, struct.pack("<III", 4, 5, 1) + bytes(4 * 5 * 4)
+
+            def screencap(self):
+                raise AssertionError("the raw path should not fall back")
+
+        adb = RawOnly()
+        source = AdbSource(adb)
+        self.assertEqual(source.grab().shape, (5, 4, 3))
+        source.grab()
+        self.assertEqual(adb.raws, 2)
+        self.assertTrue(source.raw)
+
+        class PngOnly:
+            def __init__(self):
+                self.raws = 0
+
+            def screencap_raw(self):
+                self.raws += 1
+                return 1, b""
+
+            def screencap(self):
+                return 1, b""
+
+        fallback = PngOnly()
+        source = AdbSource(fallback)
+        with self.assertRaises(OSError):
+            source.grab()
+        self.assertFalse(source.raw)
+        self.assertEqual(fallback.raws, 1)
 
     def test_adb_source_decodes_a_real_png(self):
         _frame, data = self.payload()
