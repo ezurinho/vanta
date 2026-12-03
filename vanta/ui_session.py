@@ -239,7 +239,12 @@ class SessionController:
         if kind == "frame":
             self._frame(msg)
         elif kind == "log":
-            self.app._log_text(msg.get("text", ""), msg.get("level", "txt"))
+            if msg.get("key"):
+                self.app._log(msg["key"], msg.get("level", "txt"),
+                               **(msg.get("fmt") or {}))
+            else:
+                # An older engine may still send a sentence: relay it as written.
+                self.app._log_text(msg.get("text", ""), msg.get("level", "txt"))
         elif kind == "stopped":
             self._finish(msg.get("summary"), msg.get("session"))
 

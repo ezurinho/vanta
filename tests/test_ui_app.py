@@ -590,6 +590,32 @@ class ShellTest(unittest.TestCase):
         finally:
             app.destroy()
 
+    def test_the_engine_log_writes_its_keys_in_the_page_language(self):
+        """The engine sends a key: a session in Spanish never shows English."""
+        app = ui.App("brawl_ball", persist=False, hidden=True, language="es")
+        try:
+            app.controller._handle({
+                "type": "log", "level": "ok", "session": app.session,
+                "key": "log.run_started",
+                "fmt": {"mode": "Brawl Ball", "song": "Brawl Ball"}})
+            app.controller._handle({
+                "type": "log", "level": "dim", "session": app.session,
+                "key": "log.run_stopped",
+                "fmt": {"frames": 248, "actions": 3}})
+            app.controller._handle({
+                "type": "log", "level": "dim", "session": app.session,
+                "text": "engine offline"})
+            text = app.pages["logs"].text.get("1.0", "end")
+            self.assertIn("partida iniciada \u00b7 Brawl Ball \u00b7 Brawl Ball",
+                          text)
+            self.assertIn("sesi\u00f3n detenida \u00b7 248 cuadros \u00b7 3 acciones",
+                          text)
+            self.assertIn("engine offline", text)
+            self.assertNotIn("session started", text)
+            self.assertNotIn("session stopped", text)
+        finally:
+            app.destroy()
+
     def test_the_clock_note_says_of_in_the_page_language(self):
         app = ui.App("bounty", persist=False, hidden=True, language="es")
         try:

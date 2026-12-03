@@ -97,7 +97,8 @@ class Runner(threading.Thread):
                                                  "volley_prior": self.volley})
         except Exception as exc:  # a broken playstyle must not kill the app
             error = str(exc) or type(exc).__name__
-            self._emit("log", level="err", text="playstyle: %s" % error)
+            self._emit("log", level="err", key="log.run_playstyle",
+                       fmt={"error": error})
             # A summary, even an empty one, lets the app apply the same
             # bounded retry policy as an error during a running frame.
             self._emit("stopped", summary=self._summary(failed=True, error=error))
@@ -108,17 +109,19 @@ class Runner(threading.Thread):
             try:
                 prefix = time.strftime("match_%Y%m%d_%H%M%S")
                 log = MatchLogger(logs_dir(), self.mode_id, prefix=prefix)
-                self._emit("log", level="dim", text="recording to %s" % log.path)
+                self._emit("log", level="dim", key="log.run_recording",
+                           fmt={"path": log.path})
             except OSError as exc:
-                self._emit("log", level="err", text="log file: %s" % exc)
+                self._emit("log", level="err", key="log.run_logfile",
+                               fmt={"error": str(exc)})
 
         self.last_progress = time.monotonic()
-        self._emit("log", level="ok",
-                   text="session started \u00b7 %s \u00b7 %s" % (mode.name, song.name))
+        self._emit("log", level="ok", key="log.run_started",
+                   fmt={"mode": mode.name, "song": song.name})
         if abs(self.aggression - 1.0) > 1e-6:
-            self._emit("log", level="dim",
-                       text="coach risk \u00d7%.2f for %s"
-                            % (self.aggression, self.brawler))
+            self._emit("log", level="dim", key="log.run_coach_risk",
+                       fmt={"ratio": self.aggression,
+                            "brawler": self.brawler})
 
         try:
             self._loop(bot, detector, log)
@@ -153,7 +156,8 @@ class Runner(threading.Thread):
                 detector.advance(movement, attacked, super_used, bot.last_aim)
                 if bot.stats.hud_errors and bot.stats.last_hud_error != hud_error:
                     hud_error = bot.stats.last_hud_error
-                    self._emit("log", level="err", text="hud: %s" % hud_error)
+                    self._emit("log", level="err", key="log.run_hud",
+                               fmt={"error": hud_error})
                 last_playstyle_error = self._report_playstyle_error(
                     bot, last_playstyle_error)
                 self.last_progress = time.monotonic()
@@ -163,7 +167,8 @@ class Runner(threading.Thread):
                         log.frame(bot.api.world, movement, bot.mode)
                     except OSError as exc:
                         # A full or disconnected disk must not end the match.
-                        self._emit("log", level="err", text="log file: %s" % exc)
+                        self._emit("log", level="err", key="log.run_logfile",
+                               fmt={"error": str(exc)})
                         log = None
 
                 now = time.perf_counter()
@@ -181,7 +186,8 @@ class Runner(threading.Thread):
                 # Without this the thread died silently and the UI kept saying
                 # "running" with no frames and no result to learn from.
                 failed = str(exc) or type(exc).__name__
-                self._emit("log", level="err", text="engine stopped: %s" % failed)
+                self._emit("log", level="err", key="log.run_engine_stopped",
+                           fmt={"error": failed})
                 break
             if getattr(detector, "finished", False):
                 break
@@ -218,9 +224,10 @@ class Runner(threading.Thread):
         )
         # Read back the normalised record: a failed loop is never "match over".
         self._emit("log", level="dim",
-                   text="%s \u00b7 %d frames \u00b7 %d actions"
-                        % ("match over" if summary["ended"] else "session stopped",
-                           bot.stats.frames, bot.stats.actions))
+                   key=("log.run_over" if summary["ended"]
+                        else "log.run_stopped"),
+                   fmt={"frames": bot.stats.frames,
+                        "actions": bot.stats.actions})
         self._emit("stopped", summary=summary)
 
     def _report_playstyle_error(self, bot, previous):
@@ -229,7 +236,8 @@ class Runner(threading.Thread):
             return previous
         message = str(bot.stats.last_error or "unknown")
         if message != previous:
-            self._emit("log", level="err", text="playstyle error: %s" % message)
+            self._emit("log", level="err", key="log.run_playstyle_error",
+                       fmt={"error": message})
         return message
 
     @staticmethod

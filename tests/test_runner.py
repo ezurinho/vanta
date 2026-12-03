@@ -119,7 +119,9 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(stopped[0]["summary"]["error"], "detector failed")
         self.assertEqual(stopped[0]["summary"]["hud_errors"], 2)
         self.assertEqual(stopped[0]["summary"]["last_hud_error"], "bad hud")
-        self.assertTrue(any(m.get("type") == "log" and "engine stopped" in m.get("text", "")
+        self.assertTrue(any(m.get("type") == "log"
+                            and m.get("key") == "log.run_engine_stopped"
+                            and m.get("fmt") == {"error": "detector failed"}
                             for m in messages))
 
     def test_the_loop_reports_a_repeating_playstyle_error_once(self):
@@ -145,8 +147,9 @@ class RunnerTest(unittest.TestCase):
         messages = []
         while not out.empty():
             messages.append(out.get_nowait())
-        errors = [m["text"] for m in messages
-                  if m.get("type") == "log" and "playstyle error" in m.get("text", "")]
+        errors = [m["fmt"]["error"] for m in messages
+                  if m.get("type") == "log"
+                  and m.get("key") == "log.run_playstyle_error"]
         self.assertEqual(len(errors), 1)
         self.assertIn("undefined_name", errors[0])
 
@@ -174,9 +177,9 @@ class RunnerTest(unittest.TestCase):
         messages = []
         while not out.empty():
             messages.append(out.get_nowait())
-        errors = [m["text"] for m in messages
-                  if m.get("type") == "log" and m.get("text", "").startswith("hud: ")]
-        self.assertEqual(errors, ["hud: bad hud"])
+        errors = [m["fmt"]["error"] for m in messages
+                  if m.get("type") == "log" and m.get("key") == "log.run_hud"]
+        self.assertEqual(errors, ["bad hud"])
 
     def test_a_build_failure_carries_a_failed_summary(self):
         out = queue.Queue()
@@ -249,8 +252,8 @@ class RunnerTest(unittest.TestCase):
         self.assertFalse(summary["ended"])
         self.assertFalse(summary["finished"])
         self.assertEqual(summary["result"], "open")
-        over = [m.get("text", "") for m in messages if m.get("type") == "log"]
-        self.assertFalse(any(t.startswith("match over") for t in over))
+        over = [m.get("key") for m in messages if m.get("type") == "log"]
+        self.assertNotIn("log.run_over", over)
 
     def test_a_repeated_playstyle_error_is_reported_once(self):
         out = queue.Queue()
@@ -272,7 +275,7 @@ class RunnerTest(unittest.TestCase):
         messages = []
         while not out.empty():
             messages.append(out.get_nowait())
-        errors = [m["text"] for m in messages
-                  if m.get("type") == "log" and "playstyle error" in m.get("text", "")]
-        self.assertEqual(errors, ["playstyle error: boom",
-                                  "playstyle error: different"])
+        errors = [m["fmt"]["error"] for m in messages
+                  if m.get("type") == "log"
+                  and m.get("key") == "log.run_playstyle_error"]
+        self.assertEqual(errors, ["boom", "different"])
