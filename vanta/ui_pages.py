@@ -1343,9 +1343,7 @@ class SettingsPage(tk.Frame):
         T.label(about.body, app.t("settings.about_note"),
                 T.SMALL, fg=T.MUTED).pack(anchor="w", pady=(2, 0))
         self.about_note = T.label(
-            about.body,
-            "Automating Brawl Stars breaks Supercell's terms and can get the "
-            "account banned. Use an account you can lose.",
+            about.body, app.t("settings.safety"),
             T.EYEBROW, fg=T.DIM, wraplength=400)
         self.about_note.pack(anchor="w", pady=(4, 0))
         # Wrapped to the panel body, not to the label: the label's own width
@@ -1376,8 +1374,12 @@ class SettingsPage(tk.Frame):
         left.bind("<Configure>", self._fit_left)
 
     def _fit_logs(self, width):
-        """The data folder is one line: cut to the column, never wrapped."""
-        text = fit(self._logs_dir, max(120, width - 4), T.SMALL)
+        """The data folder is one line: cut to the column, never wrapped.
+
+        The margin is the label's own border and padding: a cut measured to
+        the box itself still asks for those pixels and pokes out of it.
+        """
+        text = fit(self._logs_dir, max(120, width - 16), T.SMALL)
         if text != self.logs_path.cget("text"):
             self.logs_path.configure(text=text)
 
@@ -1491,10 +1493,12 @@ class SettingsPage(tk.Frame):
         self.record.control.set(self.app.recording)
         self.next_row.control.set(self.app.auto_next)
         pick = self.app.pick
-        state = ("Pinned" if pick.pinned
-                 else ("Auto" if self.app.autopick else "Manual"))
-        self.brawler_row.set("%s \u00b7 %s \u00b7 %d%% match"
-                             % (state, pick.name, pick.match))
+        state = (self.app.t("brawlers.pinned") if pick.pinned
+                 else (self.app.t("brawlers.auto") if self.app.autopick
+                       else self.app.t("brawlers.manual")))
+        self.brawler_row.set("%s \u00b7 %s \u00b7 %s"
+                             % (state, pick.name,
+                                self.app.t("pick.match") % pick.match))
         self._logs_dir = logs_dir()
         # The body's Configure cuts the line to the real width; this is the
         # first cut for a page shown before that event arrives. The label's
@@ -1507,15 +1511,18 @@ class SettingsPage(tk.Frame):
         self.refresh_persistence()
         self._build_language_buttons()
         states = engine_status()
-        for key, (ok, value) in states.items():
+        for key, (ok, state_key, args) in states.items():
+            text = self.app.t(state_key)
+            if args:
+                text = text % args
             self.engine_rows[key + "_state"].configure(
-                text=value, fg=T.OK if ok else T.DIM)
+                text=text, fg=T.OK if ok else T.DIM)
 
     def refresh_persistence(self):
         message = save_error_text(self.app)
         if message:
             self.persistence.configure(
-                text="Not saved: %s" % message, fg=T.BAD)
+                text=self.app.t("settings.not_saved") % message, fg=T.BAD)
         else:
             self.persistence.configure(
-                text="Settings and learning data saved", fg=T.DIM)
+                text=self.app.t("settings.saved"), fg=T.DIM)

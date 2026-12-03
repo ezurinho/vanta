@@ -167,9 +167,13 @@ def resolve_playstyle(value: str) -> str:
 
 
 def engine_status() -> dict:
-    """What the app can actually reach, checked instead of promised."""
+    """What the app can actually reach, as (ok, key, format args).
+
+    The page reads the key in the app's own language, so a Spanish settings
+    page does not say "active" under a Spanish title.
+    """
     status = {}
-    status["simulator"] = (True, "active")
+    status["simulator"] = (True, "engine.active", ())
     try:
         import mss  # noqa: F401
         capture = True
@@ -181,9 +185,10 @@ def engine_status() -> dict:
     except Exception:
         adb = False
     if capture:
-        status["capture"] = (True, "window" + (" + adb" if adb else "") + " ready")
+        status["capture"] = (True, "engine.window_adb" if adb
+                             else "engine.window", ())
     else:
-        status["capture"] = (False, "mss not installed")
+        status["capture"] = (False, "engine.no_capture", ())
     try:
         import numpy  # noqa: F401
         bars = True
@@ -199,17 +204,17 @@ def engine_status() -> dict:
         # The live route reads health bars from real frames; no model is
         # needed for that. A model would only add walls and objectives, and
         # the live runner does not build one yet.
-        status["detector"] = (True, "live health bars"
-                              + (" \u00b7 %d model(s) on disk" % len(models)
-                                 if models and runtime else ""))
+        status["detector"] = ((True, "engine.models", (len(models),))
+                              if models and runtime
+                              else (True, "engine.health", ()))
     else:
-        status["detector"] = (True, "built-in sim")
+        status["detector"] = (True, "engine.sim", ())
     # The probe runs in the background: a Settings page must not block on adb.
     try:
         from .live import device_status
         status["device"] = device_status()
     except Exception:
-        status["device"] = (False, "none \u00b7 sandbox only")
+        status["device"] = (False, "device.none", ())
     return status
 
 

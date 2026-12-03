@@ -1219,19 +1219,18 @@ def _probe_device() -> None:
                 adb.connect()
                 state = adb.state()
             if state != "device":
-                value = (False, "emulator offline (%s) · sandbox only" % state)
+                value = (False, "device.offline", (state,))
             elif adb.game_pid():
-                value = (True, "live · %s · Brawl Stars running"
-                         % (tools.serial or "device"))
+                value = (True, "device.live", (tools.serial or "device",))
             else:
-                value = (False, "device up · Brawl Stars closed")
+                value = (False, "device.closed", ())
     except Exception as error:               # a probe must never break the page
-        value = (False, "live check failed: %s" % error)
+        value = (False, "device.failed", (str(error),))
     _DEVICE_STATUS["value"] = value
     _DEVICE_STATUS["at"] = time.monotonic()
 
 
-def device_status(max_age: float = 20.0) -> tuple[bool, str]:
+def device_status(max_age: float = 20.0) -> tuple[bool, str, tuple]:
     """Last known device state; refreshes itself in the background."""
     import threading
 
@@ -1245,7 +1244,7 @@ def device_status(max_age: float = 20.0) -> tuple[bool, str]:
                                   daemon=True)
         _DEVICE_STATUS["thread"] = thread
         thread.start()
-    return value or (False, "checking device\u2026")
+    return value or (False, "device.checking", ())
 
 
 def _pct(value):

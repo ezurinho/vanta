@@ -370,7 +370,7 @@ class ShellTest(unittest.TestCase):
             app.destroy()
 
     def test_settings_fits_at_the_supported_minimum(self):
-        app = ui.App("brawl_ball", persist=False, hidden=True)
+        app = ui.App("brawl_ball", persist=False, hidden=True, language="en")
         try:
             # Fully transparent and off the desktop: laying out the page must
             # never make a window appear on the user's screen.
