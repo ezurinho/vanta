@@ -1181,10 +1181,23 @@ class RealCaptureRouteTest(unittest.TestCase):
 
 
     def test_the_cli_preflight_answers_json_without_a_device(self):
-        """The biggest blind region: --check --json runs with no phone."""
+        """The biggest blind region: --check --json runs on a clean runner."""
         out = io.StringIO()
-        with contextlib.redirect_stdout(out):
-            code = live.main(["--check", "--json"])
+        with mock.patch.object(live, "find_tools",
+                               return_value=Tools(adb=None)):
+            with contextlib.redirect_stdout(out):
+                code = live.main(["--check", "--json"])
+        checks = json.loads(out.getvalue())
+        self.assertTrue(checks)
+        self.assertEqual(checks[0]["state"], "fail")
+        self.assertEqual(code, 5)
+
+    def test_the_cli_preflight_answers_ok_when_the_device_is_there(self):
+        out = io.StringIO()
+        with mock.patch.object(live, "find_tools",
+                               return_value=Tools(adb="adb")):
+            with contextlib.redirect_stdout(out):
+                code = live.main(["--check", "--json"])
         checks = json.loads(out.getvalue())
         self.assertTrue(checks)
         self.assertIn(checks[0]["state"], ("ok", "warn"))

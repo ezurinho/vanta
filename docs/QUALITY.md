@@ -35,7 +35,7 @@ measurements; the score itself is a judgment built on them.
   built for, and the minimum is the safety size the tests pin. 100-150% are
   the supported display scales: above that the app still runs, but the
   settings' left column and the live legend do not fit the minimum yet.
-- 88% line coverage of about 10,965 statements; ruff clean; the coverage floor
+- 87% line coverage of about 10,970 statements; ruff clean; the coverage floor
   in CI is 84%.
 - The UI's selftest is its own module now (`ui_selftest.py`, about
   230 statements, 81%): the pages, the grid, the queue, the palette, the session, the field,
@@ -86,7 +86,7 @@ measurements; the score itself is a judgment built on them.
 | | VANTA 0.3.1 | PylaAI | VvokAI |
 |---|---|---|---|
 | Licence | MIT | CC BY-NC 4.0 public; v0.9+ closed paid | no public product |
-| Tests / CI | about 700 tests, all green (about 600 headless + about 120 Tk-window checks), 87%, ruff, coverage gate | no public suite; docs thin | n/a |
+| Tests / CI | about 700 tests, all green (about 600 headless + about 140 Tk-window checks), 87%, ruff, coverage gate | no public suite; docs thin | n/a |
 | Automation | sandbox; live = health bars only, shadow/arm gate, **no armed run** | full auto-play, four models, lobby/queue/result | local copy with six models (`docs/FORKS.md`) |
 | UX | Tk, 9 pages, one sentence per page in ES/EN/PT, command palette, focus rings | Flask dashboard | local panel |
 | Price | free / local | free v0.8; paid one-off roughly 3–50€ | n/a |
@@ -112,7 +112,7 @@ that copy's URL or build.
 
 ## Verdict
 
-VANTA is the better **engineering** product: MIT, about 700 tests, 87% coverage, a
+VANTA is the better **engineering** product: MIT, about 741 tests, 87% coverage, a
 real CI gate, docs, no account, no telemetry, local-first, and a UI a person can
 use. PylaAI is the more complete **live farmer** (models, lobby, queue) but has
 no public test suite, thin docs, closed paid builds, and self-published numbers
