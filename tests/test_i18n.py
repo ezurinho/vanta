@@ -1,3 +1,6 @@
+import ast
+import pathlib
+import string
 import unittest
 
 from vanta import i18n, modes
@@ -49,6 +52,56 @@ class TranslationTests(unittest.TestCase):
         # An explicit suffix still wins: the call site stays in charge.
         self.assertEqual(i18n.tr("en", "log.n_goals", count=2, s=""),
                          "2 goal")
+
+    def test_a_formatted_count_still_names_its_plural(self):
+        """`fmt_count` hands `tr` a string: the digits decide the suffix."""
+        self.assertEqual(i18n.tr("es", "history.goals", count="1,234"),
+                         "1,234 goles")
+        self.assertEqual(i18n.tr("en", "history.goals", count="1"),
+                         "1 goal")
+
+
+class CallSitePluralTest(unittest.TestCase):
+    """Every call site feeds the plural fields its key asks for.
+
+    The bug this pins: `t("log.n_goals", count=2)` with no suffix printed the
+    template's `{count} goal{s}`. `tr` now fills the suffix from the count, so
+    a call site has to pass either the suffixes or the count itself.
+    """
+
+    def test_every_call_site_feeds_its_plural_fields(self):
+        root = pathlib.Path(__file__).resolve().parent.parent / "vanta"
+        problems = []
+        for path in sorted(root.glob("*.py")):
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            for node in ast.walk(tree):
+                if not isinstance(node, ast.Call) or not node.args:
+                    continue
+                func = node.func
+                name = getattr(func, "attr", None) or getattr(func, "id", None)
+                if name not in ("t", "tr"):
+                    continue
+                key = (node.args[1] if name == "tr" and len(node.args) > 1
+                       else node.args[0])
+                if not (isinstance(key, ast.Constant)
+                        and isinstance(key.value, str)):
+                    continue
+                table = i18n.STRINGS.get(key.value)
+                if not table:
+                    continue
+                fields = set()
+                for text in table.values():
+                    fields.update(f for _, f, _, _
+                                  in string.Formatter().parse(text) if f)
+                plural = fields & set(i18n.PLURAL_SUFFIX)
+                if not plural:
+                    continue
+                kwargs = {kw.arg for kw in node.keywords if kw.arg}
+                if plural <= kwargs or {"count", "n"} & kwargs:
+                    continue
+                problems.append("%s:%d %r" % (path.name, node.lineno,
+                                              key.value))
+        self.assertEqual(problems, [], "a call site prints its own braces")
 
     def test_named_placeholders_are_filled(self):
         text = i18n.tr("es", "brawlers.reco", mode="Solo Showdown",
