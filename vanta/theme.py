@@ -9,6 +9,20 @@ import math
 import tkinter as tk
 import tkinter.font as tkfont
 
+# The shapes live in their own module; the app still draws through these
+# names, so every call site keeps its import.
+from .shapes import (  # noqa: F401
+    ARC_STEPS,
+    DEPTH,
+    DEPTH_INK,
+    VIGNETTE,
+    VIGNETTE_EDGE,
+    VIGNETTE_MIN,
+    elevation_points,
+    rounded,
+    rounded_points,
+)
+
 # ---------------------------------------------------------------- palette
 BG = "#07090E"          # page, a shade deeper than the old flat black
 RAIL = "#0A0C12"        # sidebar
@@ -166,60 +180,6 @@ def ease(current: float, target: float, k: float = 0.28) -> float:
 
 def clamp(value: float, low: float = 0.0, high: float = 1.0) -> float:
     return max(low, min(high, value))
-
-
-# ---------------------------------------------------------------- shapes
-ARC_STEPS = 8      # the segments a corner's quarter circle is walked in
-
-
-def rounded_points(x1, y1, x2, y2, r) -> list:
-    """The exact outline of a rounded rectangle, corner by corner.
-
-    Each corner is a quarter of a circle of radius `r`, walked in eight
-    segments from one straight side to the next, so an edge stays a
-    straight line and a corner keeps the radius it asked for. A radius
-    larger than a side is clamped to half of it, and no radius at all is
-    a plain rectangle.
-    """
-    r = max(0, min(r, (x2 - x1) / 2.0, (y2 - y1) / 2.0))
-    if r <= 0:
-        return [x1, y1, x2, y1, x2, y2, x1, y2]
-    # The walk starts at the top edge, on the top-left corner's end, and
-    # goes round counter-clockwise, so the first point is the corner under
-    # the top edge and the first straight edge is the top one.
-    corners = ((x1 + r, y1 + r, 270.0), (x1 + r, y2 - r, 180.0),
-               (x2 - r, y2 - r, 90.0), (x2 - r, y1 + r, 0.0))
-    points = []
-    for cx, cy, start in corners:
-        for step in range(ARC_STEPS + 1):
-            angle = math.radians(start - 90.0 * step / ARC_STEPS)
-            points.append(cx + r * math.cos(angle))
-            points.append(cy + r * math.sin(angle))
-    return points
-
-
-DEPTH = 1.5        # the card's shadow step: two pixels, one inset
-DEPTH_INK = 0.55   # how far the shadow drops into the page's own colour
-VIGNETTE = 0.40     # how dark the stage's frame goes at the edge
-VIGNETTE_EDGE = 0.035  # the frame's share of the smaller side
-VIGNETTE_MIN = 9    # its floor: a small window still gets a visible edge
-
-
-def elevation_points(w: int, h: int, r: int, drop: float = DEPTH) -> list:
-    """The points of a card's shadow: the card's own shape, pushed down.
-
-    The shadow ends inside the card's own box, so it never bleeds past the
-    card on any side, and it keeps the same step at every size: a big card
-    does not get a thicker one than a small card.
-    """
-    return rounded_points(drop, drop + 0.5, max(2.0, w - 1.0),
-                          max(2.0, h - 1.0), r)
-
-
-def rounded(cv, x1, y1, x2, y2, r, **kw):
-    # Not smooth: a smooth polygon is a B-spline through the points, and
-    # these points are the arc itself, so it is drawn as it is.
-    return cv.create_polygon(rounded_points(x1, y1, x2, y2, r), **kw)
 
 
 def divider(master, *, bg=None):
