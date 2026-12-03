@@ -48,7 +48,10 @@ from .ui_tokens import (
 
 
 class PageHeader(tk.Frame):
-    """The same header block on every page: an eyebrow, a sentence, controls.
+    """One header block, shared: an eyebrow, a sentence and the controls.
+
+    Every page but the Home, whose own hero already is one, opens with this
+    block, so the first row of every page starts on the same line.
 
     Six pages each built this by hand with four different bottom margins, so
     the first row of every page started on a different line, and the count or
@@ -79,7 +82,8 @@ class EmptyState(tk.Frame):
     A blank rectangle reads as a page that failed to load, and a bare sentence
     in the middle of it does not say what to do next. Every page uses this
     block: an icon, a title, one sentence and, when there is one, the control
-    that starts the thing the page is waiting for.
+    that starts the thing the page is waiting for. The pages with a list use
+    it; a page whose empty state is a hint over a panel keeps its own.
     """
 
     def __init__(self, master, icon_name, title, hint, *, bg=T.BG,

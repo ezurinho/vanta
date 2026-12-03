@@ -576,8 +576,12 @@ class BrawlersPage(tk.Frame):
         self.app = app
         pad = GUTTER
         gx = GUTTER_X
+        self.header = PageHeader(
+            self, "BRAWLERS",
+            "The auto pick, why it won and the 36-brawler roster.")
+        self.header.pack(fill="x", padx=gx, pady=(pad, T.GAP_ROW))
         self.hero = T.Panel(self, pad=16)
-        self.hero.pack(fill="x", padx=gx, pady=(pad, 6))
+        self.hero.pack(fill="x", padx=gx, pady=(0, 6))
         b = self.hero.body
 
         head = tk.Frame(b, bg=T.SURFACE)

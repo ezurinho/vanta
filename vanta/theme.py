@@ -175,7 +175,11 @@ def rounded_points(x1, y1, x2, y2, r) -> list:
             x2 - r, y2, x1 + r, y2, x1, y2, x1, y2 - r, x1, y1 + r, x1, y1]
 
 
-def elevation_points(w: int, h: int, r: int, drop: float = 1.5) -> list:
+DEPTH = 1.5        # the card's shadow step: two pixels, one inset
+DEPTH_INK = 0.55   # how far the shadow drops into the page's own colour
+
+
+def elevation_points(w: int, h: int, r: int, drop: float = DEPTH) -> list:
     """The points of a card's shadow: the card's own shape, pushed down.
 
     The shadow ends inside the card's own box, so it never bleeds past the
@@ -555,7 +559,7 @@ class Panel(tk.Frame):
         # off it instead of sharing its flat plane. A card on a raised
         # parent gets no shadow at all, or the two steps would stack.
         if self.depth:
-            drop = mix(self.cget("bg"), "#000000", 0.55)
+            drop = mix(self.cget("bg"), "#000000", DEPTH_INK)
             shadow = self._canvas.create_polygon(
                 elevation_points(w, h, self.radius), fill=drop,
                 outline="", tags="shape")
