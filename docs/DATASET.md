@@ -50,3 +50,12 @@ only filling it:
 Classes are the ones `vision.py` reads: player, enemy, teammate, wall, bush,
 ball, gem, safe, zone, trophy, ammo, player_health_bar, enemy_health_bar.
 Boxes are `x1,y1,x2,y2` in pixels, origin at the top-left.
+
+## From labels to a detector
+
+`python -m vanta.live --model models/entities.onnx` loads a YOLO export and
+merges its boxes with the rule-based bars and scene (`vanta/model.py`). A set
+recorded and labelled here is exactly what fine-tunes one: label with the
+class names above and pass the export's order with `--model-classes` (or a
+`classes.json` beside the model). No weights are committed: `models/*.onnx`
+is already in `.gitignore`, and the community models are CC BY-NC.

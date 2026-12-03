@@ -7,7 +7,7 @@ touches the screen. It does not read the game's memory, patch the client or
 open the game's files.
 
 ```
-capture -> BarDetector -> build_world -> HudReader -> Bot/playstyle -> ADB
+capture -> BarDetector + SceneReader -> build_world -> HudReader -> Bot/playstyle -> ADB
 ```
 
 | Stage | Module | What it does |
@@ -16,6 +16,8 @@ capture -> BarDetector -> build_world -> HudReader -> Bot/playstyle -> ADB
 | Capture | `vanta/live.py` `AdbSource` | raw `adb exec-out screencap` decoded to BGR; `screencap -p` is the fallback |
 | Replay | `vanta/live.py` `ImageSource` | repeats one saved frame, for rehearsals and calibration |
 | Detection | `vanta/screenvision.py` `BarDetector` | finds green, cyan and red health bars, answers `player`, `enemy` and `teammate` detections, and keeps each bar's identity across frames |
+| Detection | `vanta/scene.py` `SceneReader` | the floor (the frame's dominant colour), the walls, the bushes, and the ball or the gems when the mode names one, all in the same `Detection` list |
+| Detection | `vanta/scene.py` `SceneDetector` | `BarDetector` plus `SceneReader`: one `detect()` that keeps the `bars`/`ids`/`hold` contract every report already reads |
 | Assembly | `vanta/vision.py` `build_world` | the same `World` the sandbox produces |
 | HUD | `vanta/hud.py` `HudReader` | `hp` and `ammo` from the bar over the player; `super_charge` and `time_left` from fixed zones; a field that goes unreadable is held for a few frames and marked stale |
 | Brain | `vanta/loop.py` `Bot` | one playstyle, the same API as the sandbox, `StageManager` gating |
@@ -28,6 +30,49 @@ capture -> BarDetector -> build_world -> HudReader -> Bot/playstyle -> ADB
 asks `MuMuManager info -v 0` for `adb_host_ip` and `adb_port`. `VANTA_WINDOW`
 adds a title to accept, for a build that calls the window something other than
 `Android Device` or `MuMu`.
+
+## What the scene reader sees
+
+`BarDetector` has always answered *where the bodies are*. `SceneReader`
+answers *what is around them*, from the same pixels, with no model to install.
+It runs at most 960 px wide whatever the capture is (a 4K frame costs the same
+as a 1080p one) and adds 36-60 ms to a 1080p frame on this machine: that fits
+the ~1.5 fps adb route and costs the 30 fps window route about two frames.
+
+| Thing | Rule | Measured |
+|---|---|---|
+| floor | the most common quantised colour (5 bits per channel), then its median | mauve 131/59/97 RGB on the 1080p Duo frame, purple 74/53/85 on the MuMu capture |
+| bush | a cell (1/72 of the width) with at least 35% green or teal pixels | 83 boxes on the Duo frame; the graveyard coral is teal, not green, and is seen too |
+| wall | a cell with at least 55% pixels brighter than the floor's luminance and not foliage; shadows are darker and are not drawn | 64 boxes, 12.7% of the 1080p frame; 38 boxes, 6.1% of the MuMu one |
+| ball | a white sphere 2-6.5% of the width across, 78-128% roundness, 2-18% of it black (the pentagons), not touching the frame's edge | found on a drawn pitch; **not invented** on either real frame - the white sushi rice and the bones are rejected by the dark share |
+| gems | saturated magenta blobs 0.6-2% of the width across, on the floor and not against a wall | three of three on a drawn frame; the pink fence of the graveyard map is not a gem |
+
+Three guards keep the map from lying:
+
+- **Bodies are not walls.** The box under every health bar, the bar itself and
+  the team ring at the brawler's feet are cleared before the cells are
+  classified. Without the ring, the brain would believe it is standing in a
+  bush for the whole match: the ring is drawn in the team colour.
+- **The controls are not walls.** The joystick, the attack/super cluster,
+  "Teams left" and the corner buttons are masked: they are bright and they sit
+  over the map.
+- **The objective is mode-gated.** `--mode brawl_ball` looks for the ball and
+  `--mode gem_grab` for the gems; every other mode looks for nothing. A white
+  round prop on a Showdown map is sushi, and the mode is the only thing that
+  can say a round white thing is a ball. A safe and a zone have no detector,
+  and the scene says `objective none` rather than guessing.
+
+The ball and the gems are **not validated on a real capture of their modes**:
+no Brawl Ball or Gem Grab frame ships with the repository, so the rules were
+built from the game's design (a white sphere with black pentagons, a small
+magenta diamond) and validated to *reject* the lookalikes on the two real
+frames. Add a first real capture of either mode to `docs/calibration/` and pin
+it with a test before trusting them in a match.
+
+The known hole: a **green pitch** (Brawl Ball) cannot be told from a bush by
+colour. When the floor itself is green the foliage rule is switched off and
+the scene reports no bushes instead of painting the whole field as cover.
+Walls still work there; cover is a job for a model.
 
 ## What the route remembers between frames
 
@@ -68,7 +113,8 @@ and encode PNG.
     python -m vanta.live --check --json
 
 Runs `preflight()` in this order: `adb`, `device` (one `adb connect` retry),
-`screen` (`wm size`, override first), `game` (`pidof`, then `ps -A`), `input`
+`screen` (`wm size`, override first), `game` (`pidof`, then `ps -A`), `model`
+(a `.onnx` is present and loads; `warn` when there is none), `input`
 (one `shell echo` round-trip, no touch is sent), `layout` (the `--layout` in
 use, or the default), a capture burst (0.4 s by default, `FAIL` under 5 fps,
 with the measured rate and the frame budget in the detail), an optional
@@ -100,11 +146,14 @@ same block a person reads after any single frame:
     VANTA 0.3.1 · frame 1920x1080
       bars    ally#1 111x12 77% +3pips, enemy#2 94x6 40%
       ids     2 handed out · 0 held
+      scene   walls 64 · bushes 83 · objective none
       player  111x12 at 908,428 · hp 77% · ammo 3/3 · fresh
 
 `bars` is `label_bars`: kind, detector id, size, fill and pips where there are
 any. `ids` says how many identities the detector handed out and how many were
-served from the previous frame's hold. `player` gives the bar under the
+served from the previous frame's hold. `scene` is `Scene.describe()`: how many
+wall and bush boxes that frame produced, and the ball or the gems when the
+mode names one. `player` gives the bar under the
 player, its hp and magazine (`fresh`, or `held: hp` when the HUD served a
 field from its hold), or the reason no player was found.
 
@@ -134,6 +183,7 @@ machine, with the real capture:
       frames  60 · 14.9 fps · 4.0 s · time
       match   seen · stage MATCH
       bars    3 in the last frame · 0 held · 3 ids handed out
+      scene   walls 38 · bushes 111 · objective none
       device  60 moves · 0 actions · 57 commands (3 shown)
       send    first 3 of 57:
                 swipe 110,586 -> 12,595
@@ -189,10 +239,11 @@ and stops on its own via `LiveSession`.
 `--allow` is a comma list: `attack` (default), `super`, `gadget`. `--max-actions`
 defaults to `200` total taps and abilities (movement is not counted).
 `--fps` defaults to `30`; `--brawler` to `bull`; `--playstyle` to
-`playstyles/universal.pyla`. `--mode` defaults to `bounty`, because live
-detection cannot see a ball, gems, a safe or a zone: a fight-first mode is
-safer than marching to a goal that is not being detected. Pass the real mode
-with `--mode`; the objective will still be absent until a model supplies it.
+`playstyles/universal.pyla`. `--mode` defaults to `bounty`: the scene reader
+can see a ball and the gems, but not a safe or a zone, so a fight-first mode
+is the safe default. Pass the real mode with `--mode brawl_ball` or `--mode
+gem_grab` and the objective is read; `heist` and `hot_zone` still play with
+`objective none`, because nothing detects a safe or a zone yet.
 
 Exit codes: `8` if the run produced no frames; `0` otherwise. A run that stops
 for a safety reason after at least one frame exits `0` and prints the reason;
@@ -206,6 +257,8 @@ ESC before the first frame exits `8`.
 | `--window TITLE` | title substring for window capture (default `Android Device`, then `MuMu`) |
 | `--serial SERIAL` | adb serial, overriding the one read from MuMu instance 0 |
 | `--layout FILE` | JSON touch layout, see Calibration |
+| `--model PATH` | an ONNX detector to read beside the bars and the scene (default: the first `.onnx` in `models`) |
+| `--model-classes A,B,C` | the model's export order (default `enemy,teammate,player`, or `classes.json` beside the model) |
 | `--json` | machine-readable `--check` only |
 | `--version` | print `VANTA <version>` and exit `0` |
 
@@ -321,6 +374,17 @@ whether a swipe moves the brawler and a tap fires.
 
 Verified:
 
+- **The scene on both real captures.** `tests/test_scene.py` pins the floor
+  colour, 64 wall boxes and 83 bush boxes on the 1080p Duo frame, 38 walls and
+  111 bushes on the MuMu one, the sushi hedge as bush and the sushi roll as
+  wall, the teal coral as bush, the stone as wall, and the player's centre in
+  neither: the team ring under the brawler is cleared before classification,
+  so the brain cannot believe it is hidden when it is not.
+- **No objective is invented.** Read as Brawl Ball the Duo frame answers
+  `None` (the white sushi rice has no pentagons); read as Gem Grab it answers
+  no gems (the pink fence is a wall, not a gem). A drawn ball on a drawn pitch
+  is found at its centre, and the ball is cleared from the walls so the brain
+  does not path around the thing it must carry.
 - **Detector and HUD on a real match frame.** `--shot --source adb` ran against
   a live Duo Showdown match on this machine (1920x1080, Brawl Stars running):
   it found the player's bar (112x12, three pips) and the teammate's cyan bar
@@ -377,11 +441,12 @@ Not verified:
   brain which win condition to assume and nothing reads the lobby or the
   scoreboard, so a session never knows it is in a real match, who is
   winning or where the objective is.
-- **Walls, bushes, the ball and the gems are not detected.** `BarDetector`
-  only finds health bars. `World.walls` is empty in live play, so
-  `line_of_sight()` is always true and a playstyle that uses cover cannot;
-  objectives are absent, so a brain that needs `objective_point` plays as if
-  there is none. That is a detection limit, not a tuning issue.
+- **The scene reader has not run on an armed session.** Its thresholds come
+  from two captures (a mauve-floor Showdown map and a purple-floor graveyard
+  one). A new palette is an unknown, and a green pitch reports no cover on
+  purpose. The ball and the gems have no real capture at all: their rules
+  were built from the game's design and validated to reject the lookalikes on
+  the two frames, not to find the real thing in its own mode.
 - **Super charge and clock are not calibrated for live.** Both come from fixed
   zones in `hud.DEFAULT_LAYOUT`, measured on a window capture;
   `docs/CALIBRATION.md` records the super zone as uncalibrated and reading 25%
@@ -394,15 +459,35 @@ Not verified:
 
 ## Optional model path
 
-`vanta/vision.py` has `OnnxDetector` (YOLO on ONNX Runtime) and the class list
-includes `wall`, `bush`, `ball`, `gem`, `safe`, `zone` and `projectile`.
-`ui.engine_status()` looks for `assets/models/*.onnx` and `onnxruntime`.
+`vanta/model.py` is the socket for a trained detector, and the live route
+loads one when it finds one:
 
-No model ships with the repository. `vanta.live.build_session()` always builds
-`BarDetector`; a model is not wired into the live route today, so the extra
-classes are not produced in a live run. Wiring it would mean choosing the
-detector in `build_session()` (and merging its boxes with the bar detector's),
-then validating it on captured frames before trusting it.
+    python -m vanta.live --shot frame.png --model models/entities.onnx
+    python -m vanta.live --shadow 20 --model C:\models\entities.onnx
+    set VANTA_MODEL=C:\models\entities.onnx   (Windows; the default lookup)
+
+With no `--model` and no `VANTA_MODEL`, the first `.onnx` in `models/`
+is used. With no file at all the run is the rule-based route, unchanged: the
+model is optional in every sense. `--check` reports it as a `model` line
+(`warn` when there is none, `fail` when one is there but cannot load) and
+`--model-classes enemy,teammate,player` (or a `classes.json` beside the model)
+sets the export order; the default is PylaEntityDetector's order.
+
+The model's boxes are merged with the rule-based ones (`merge`): the bar
+detector's entity keeps its id and its health fill, a model box on the same
+body is dropped, and every other class - `wall`, `bush`, `ball`, `gem`,
+`safe`, `zone`, `projectile`, `super_area`, `pet` - goes through class-wise
+NMS with it. A model that throws on a frame is counted in `errors`, kept in
+`last_error`, and skipped: one optional detector must not end a live run.
+
+**No weights ship with this repository.** VANTA is MIT; the community models
+are not. PylaAI's models (CC BY-NC 4.0, no selling) and the list in
+`AngelFireLA/BrawlStarsBotMaking` are the documented source, and the
+operator downloads the `.onnx` themselves; VANTA reads it and ships none of
+their code or weights. Do not commit a model, do not put one in `assets/`
+in git, and do not redistribute it with a build. A model trained on your own
+captures has no such problem and is the better path once the recorder
+(`docs/DATASET.md`) has a labelled set.
 
 ## Before the first real match
 

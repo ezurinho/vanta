@@ -201,9 +201,9 @@ def engine_status() -> dict:
     except Exception:
         runtime = False
     if bars:
-        # The live route reads health bars from real frames; no model is
-        # needed for that. A model would only add walls and objectives, and
-        # the live runner does not build one yet.
+        # The live route reads health bars and the scene from real frames; a
+        # model on disk adds what the rules cannot (a brawler's sprite, a
+        # safe, a zone) and `build_detector` loads it when it is there.
         status["detector"] = ((True, "engine.models", (len(models),))
                               if models and runtime
                               else (True, "engine.health", ()))
