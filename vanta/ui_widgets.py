@@ -180,6 +180,7 @@ class Pitch(tk.Canvas):
         self.snap = None
         self.trail = []
         self.goal_alpha = 0.0
+        self.hint = ""
         self.bind("<Configure>", self._on_resize)
 
     def _on_resize(self, event):
@@ -368,6 +369,11 @@ class Pitch(tk.Canvas):
             self.create_text(self.w / 2, 26, text="GOAL",
                              fill=T.mix("#0E1217", T.ACCENT, self.goal_alpha),
                              font=(MONO, 12, "bold"))
+        if self.snap is None and self.hint:
+            # An empty field with no explanation reads as a broken one; the
+            # line says what would fill it.
+            self.create_text(self.w / 2, self.h / 2, text=self.hint,
+                             fill=T.DIM, font=(UI, 9))
 
     def _enemy_percent(self, track, hp):
         """The % of a health bar: above it if it fits, else beside it.
@@ -960,6 +966,7 @@ class LiveCard(T.Panel):
         # one column less width). Which one leaves a bigger arena depends on
         # the card, so the card measures both and picks the winner.
         self.pitch = Pitch(b)
+        self.pitch.hint = app.t("live.empty")
         self.legend = tk.Label(b, text=app.t("live.legend"), bg=T.SURFACE,
                                fg=T.DIM, font=(UI, 7), justify="left",
                                anchor="nw")
@@ -1457,6 +1464,7 @@ class CommandPalette(tk.Frame):
                          highlightbackground=T.EDGE)
         self.app = app
         self.commands = []
+        self.matches = []
         self.visible_rows = []
         self.selected = 0
 
@@ -1568,7 +1576,7 @@ class CommandPalette(tk.Frame):
         for row in self.visible_rows:
             row.destroy()
         self.visible_rows = []
-        matches = self._matches()
+        matches = self.matches = self._matches()
         if not matches:
             # Not a command: a row here would be selectable, and Enter would
             # close the palette having run nothing at all.
@@ -1586,30 +1594,36 @@ class CommandPalette(tk.Frame):
                        height=36, cursor="hand2")
         row.pack(fill="x", padx=8, pady=1)
         row.pack_propagate(False)
+        bar = None
         if selected:
-            tk.Frame(row, bg=T.ACCENT, width=2).pack(side="left", fill="y")
+            bar = tk.Frame(row, bg=T.ACCENT, width=2)
+            bar.pack(side="left", fill="y")
         text = tk.Label(row, text=label, bg=row.cget("bg"), fg=T.TEXT,
                         font=(UI, T.BODY), anchor="w")
         text.pack(side="left", padx=(12, 0))
         tag = tk.Label(row, text=hint, bg=row.cget("bg"), fg=T.DIM,
                        font=(MONO, T.EYEBROW), anchor="e")
         tag.pack(side="right", padx=12)
-        for widget in (row, text, tag):
+        # The accent bar is what the eye reads as selected: a click on it
+        # must run the row, not land on a dead 2 px edge.
+        for widget in (row, bar, text, tag):
+            if widget is None:
+                continue
             widget.bind("<Button-1>", lambda e, r=run: self._run(r))
             self._bind_keys(widget)
         return row
 
     def _move(self, step):
-        count = min(len(self._matches()), 8)
+        count = min(len(self.matches), 8)
         if count:
             self.selected = (self.selected + step) % count
         self._refresh()
         return "break"
 
     def _run_selected(self, _event=None):
-        matches = self._matches()
-        if matches:
-            self._run(matches[min(self.selected, len(matches) - 1)][2])
+        if self.matches:
+            self._run(self.matches[min(self.selected,
+                                       len(self.matches) - 1)][2])
         return "break"
 
     def _run(self, run):

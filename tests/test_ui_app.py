@@ -1694,6 +1694,15 @@ class PageGlideTest(unittest.TestCase):
         self.assertEqual(page.grid_info()["padx"], 0)
         self.assertEqual(page.winfo_x(), 0)
 
+    def test_interrupting_a_slide_leaves_no_margin(self):
+        self.app.show_page("queue")
+        self._settle()
+        self.app.show_page("settings")
+        self.app.show_page("dashboard")      # interrupt before it settles
+        self._settle()
+        self.assertEqual(self.app.pages["settings"].grid_info()["padx"], 0)
+        self.assertEqual(self.app.pages["dashboard"].grid_info()["padx"], 0)
+
 
 @unittest.skipUnless(TK, "needs a real Tk")
 class StartFailureTest(unittest.TestCase):

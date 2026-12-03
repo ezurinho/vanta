@@ -225,6 +225,9 @@ STRINGS = {
                      "pt": "simulador"},
     "live.field": {"es": "campo real", "en": "live field",
                     "pt": "campo real"},
+    "live.empty": {"es": "Inicia una sesi\u00f3n para ver el campo",
+                   "en": "Start a session to see the field",
+                   "pt": "Inicie uma sess\u00e3o para ver o campo"},
     "live.legend": {
         "es": "anillo vida  \u00b7  pips munición  \u00b7  arco super  "
               "\u00b7  % enemigo  \u00b7  discontinuo/atenuado = retenido",
