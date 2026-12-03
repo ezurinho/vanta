@@ -35,6 +35,17 @@ def rounded_points(x1, y1, x2, y2, r) -> list:
     return points
 
 
+def snap(value: float) -> float:
+    """A hairline's own coordinate: the middle of one pixel row.
+
+    Tk draws a one-pixel line centred on its coordinate without any
+    smoothing, so a line on a whole coordinate lights two half rows and
+    reads soft. On the half pixel it lights one row and reads as the line
+    it is.
+    """
+    return math.floor(value) + 0.5
+
+
 DEPTH = 1.5        # the card's shadow step: two pixels, one inset
 DEPTH_INK = 0.55   # how far the shadow drops into the page's own colour
 VIGNETTE = 0.40     # how dark the stage's frame goes at the edge

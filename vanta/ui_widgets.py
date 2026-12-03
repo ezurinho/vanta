@@ -247,11 +247,13 @@ class Pitch(tk.Canvas):
         step = 108 * s
         x = ox + step
         while x < ox + w - 1:
-            self.create_line(x, oy + 1, x, oy + h - 1, fill="#11151B")
+            self.create_line(T.snap(x), oy + 1, T.snap(x), oy + h - 1,
+                              fill="#11151B")
             x += step
         y = oy + step
         while y < oy + h - 1:
-            self.create_line(ox + 1, y, ox + w - 1, y, fill="#11151B")
+            self.create_line(ox + 1, T.snap(y), ox + w - 1, T.snap(y),
+                              fill="#11151B")
             y += step
 
         # The two goals, tinted by side: theirs cold, yours warm.
@@ -260,7 +262,9 @@ class Pitch(tk.Canvas):
             a, b = pt((640 - 100, gy)), pt((640 + 100, gy + 56))
             self.create_rectangle(a[0], a[1], b[0], b[1], outline=edge, fill=fill)
 
-        self.create_line(*pt((0, 360)), *pt((1280, 360)), fill="#171C22")
+        left, right = pt((0, 360)), pt((1280, 360))
+        self.create_line(left[0], T.snap(left[1]), right[0], T.snap(right[1]),
+                         fill="#171C22")
         cx, cy = pt((640, 360))
         r = 90 * s
         self.create_oval(cx - r, cy - r, cx + r, cy + r, outline="#171C22")
@@ -268,8 +272,8 @@ class Pitch(tk.Canvas):
                          outline="")
         # The lit rim belongs to the whole top edge, so it is drawn after the
         # goals: a goal box must not interrupt the arena's own light.
-        self.create_line(ox + 12, oy + 1.4, ox + w - 12, oy + 1.4,
-                         fill=T.mix(ARENA, T.TEXT, 0.05))
+        self.create_line(ox + 12, T.snap(oy + 1.4), ox + w - 12,
+                         T.snap(oy + 1.4), fill=T.mix(ARENA, T.TEXT, 0.05))
 
         # Every block sits in its own contact shadow, clamped to the arena:
         # a 2 px drop grounds the geometry without drawing a second outline.
@@ -1765,9 +1769,9 @@ class HomeBackdrop(tk.Canvas):
             self.create_rectangle(0, y, w, y + 4, fill=wash, outline="")
         grid = T.mix(T.BG, T.LINE, 0.32)
         for x in range(0, w, 64):
-            self.create_line(x, 0, x, h, fill=grid)
+            self.create_line(T.snap(x), 0, T.snap(x), h, fill=grid)
         for y in range(0, h, 64):
-            self.create_line(0, y, w, y, fill=grid)
+            self.create_line(0, T.snap(y), w, T.snap(y), fill=grid)
         # The frame's own edge is the darkest line on the page: four
         # gradient bands drop the corners a step below the page, so the
         # stage sits in the middle of a lit room instead of a flat sheet.

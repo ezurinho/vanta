@@ -9,7 +9,7 @@ import pathlib
 import unittest
 
 from vanta import theme as T
-from vanta.theme import elevation_points, family, mono, rounded_points
+from vanta.theme import elevation_points, family, mono, rounded_points, snap
 from vanta.ui_widgets import wordmark_size, wordmark_span
 
 
@@ -70,6 +70,17 @@ class FamilyTest(unittest.TestCase):
     def test_the_headless_has_no_display_face(self):
         self.assertEqual(family(), "Segoe UI")
         self.assertEqual(mono(), "Consolas")
+
+
+class SnapTest(unittest.TestCase):
+    """A hairline lands on one pixel row, not across two halves."""
+
+    def test_a_hairline_is_the_middle_of_its_row(self):
+        self.assertEqual(snap(1.0), 1.5)
+        self.assertEqual(snap(1.6), 1.5)
+        self.assertEqual(snap(2.2), 2.5)
+        self.assertEqual(snap(-0.2), -0.5)
+        self.assertEqual(snap(0), 0.5)
 
 
 class ElevationTest(unittest.TestCase):

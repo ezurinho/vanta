@@ -1656,6 +1656,20 @@ class PanelLookTest(unittest.TestCase):
                                    msg="the drawn corner ignores the height")
             self.assertAlmostEqual(coords[1], 0.5, places=1)
 
+    def test_an_icon_stroke_scales_with_its_size(self):
+        root = tk.Tk()
+        root.withdraw()
+        self.addCleanup(root.destroy)
+
+        def widths(size):
+            canvas = tk.Canvas(root)
+            theme.icon(canvas, "ball", 40, 40, size=size, width=1.6)
+            return {float(canvas.itemcget(item, "width"))
+                    for item in canvas.find_all()}
+
+        self.assertEqual(widths(13), {1.0})    # a hairline, not 1.6 px
+        self.assertEqual(widths(48), {3.0})    # the same stroke, bigger
+
     def test_the_card_outline_is_drawn_exactly(self):
         root = tk.Tk()
         root.withdraw()

@@ -21,6 +21,7 @@ from .shapes import (  # noqa: F401
     elevation_points,
     rounded,
     rounded_points,
+    snap,
 )
 
 # ---------------------------------------------------------------- palette
@@ -517,7 +518,12 @@ def icon(cv, name, x, y, size=18, color=MUTED, width=1.6):
     if draw is None:
         return
     k = size / 24.0
-    draw(_Scaled(cv, x - 12 * k, y - 12 * k, k), 0.0, 0.0, size, color, width)
+    # The stroke is the 24 box's too: a 13 px icon gets its own hairline
+    # where an 18 px one gets a line, on a whole pixel so it is one row.
+    stroke = max(1, int(round(width * k)))
+    # Its box starts on the half pixel: its hairlines land on one row too.
+    draw(_Scaled(cv, snap(x - 12 * k), snap(y - 12 * k), k),
+         0.0, 0.0, size, color, stroke)
 
 
 # ---------------------------------------------------------------- widgets
@@ -660,12 +666,12 @@ class Button(tk.Canvas):
             # A bordered button keeps a pixel of fill between its LINE and
             # the lit edge, so the two do not merge into one 2 px rim.
             edge = 0.6 if self.variant == "primary" else 1.5
-            self.create_line(0.5 + self._radius, 0.5 + edge,
-                             self.w - 0.5 - self._radius, 0.5 + edge,
+            self.create_line(0.5 + self._radius, snap(0.5 + edge),
+                             self.w - 0.5 - self._radius, snap(0.5 + edge),
                              fill=lit)
-            self.create_line(0.5 + self._radius, self.h - 0.5 - edge,
-                             self.w - 0.5 - self._radius, self.h - 0.5 - edge,
-                             fill=foot)
+            self.create_line(0.5 + self._radius, snap(self.h - 0.5 - edge),
+                             self.w - 0.5 - self._radius,
+                             snap(self.h - 0.5 - edge), fill=foot)
         weight = "bold" if self.variant == "primary" else "normal"
         if self.icon_name:
             text_w = measure(self.text, self.font_size, weight)
@@ -1206,8 +1212,10 @@ class Radar(tk.Canvas):
             rr = r * ring
             self.create_oval(c - rr, c - rr, c + rr, c + rr, outline=LINE,
                              width=1)
-        self.create_line(c - r, c, c + r, c, fill=LINE_SOFT)
-        self.create_line(c, c - r, c, c + r, fill=LINE_SOFT)
+        # The crosshair is one pixel: on the half pixel it is one row and
+        # one column, not two half-lit ones.
+        self.create_line(c - r, snap(c), c + r, snap(c), fill=LINE_SOFT)
+        self.create_line(snap(c), c - r, snap(c), c + r, fill=LINE_SOFT)
 
         # A slow sweep, only while a session runs: a still radar on idle.
         if self.state.get("live"):
