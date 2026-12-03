@@ -673,13 +673,13 @@ class SessionCard(T.Panel):
                 self.sub.pack_forget()
 
     def set_mode(self, mode):
-        self.sub.configure(text=fit("%s \u00b7 %s" % (mode.name, mode.win), 540, 8))
+        self.sub.configure(text=fit("%s \u00b7 %s" % (mode.name, mode.win), 540, T.SMALL))
 
     def set_brawler(self, name):
         self.brawler.configure(text=name)
 
     def set_playstyle(self, label):
-        self.playstyle.configure(text=fit(label, 240, 8))
+        self.playstyle.configure(text=fit(label, 240, T.SMALL))
 
     def set_clock(self, text, fraction):
         self.clock.configure(text=text)
@@ -1083,7 +1083,7 @@ class ModeMini(tk.Canvas):
         T.rounded(self, 7, 8, 33, self.H - 8, 7, fill=tile, outline="")
         T.icon(self, T.OBJECTIVE_ICONS.get(self.mode.objective, "target"),
                20, self.H / 2, size=14, color=T.ACCENT if self.active else T.MUTED)
-        name = fit(self.mode.name, w - 120, 9, "bold" if self.active else "normal")
+        name = fit(self.mode.name, w - 120, T.BODY, "bold" if self.active else "normal")
         self.create_text(40, 13, text=name, anchor="w",
                          fill=T.TEXT if self.active else T.MUTED,
                          font=(UI, T.BODY, "bold" if self.active else "normal"))
@@ -1278,7 +1278,7 @@ class ModeRow(tk.Canvas):
                26, h / 2, size=16, color=T.ACCENT if self.active else T.MUTED)
         self.create_text(50, 18, text=self.mode.name, anchor="w",
                          fill=T.TEXT, font=(UI, T.LABEL, "bold"))
-        self.create_text(50, 35, text=fit(self.mode.win, w - 190, 7), anchor="w",
+        self.create_text(50, 35, text=fit(self.mode.win, w - 190, T.EYEBROW), anchor="w",
                          fill=T.MUTED, font=(UI, T.EYEBROW))
         self.create_text(w - 14, 15, text=self.mode.team, anchor="e",
                          fill=T.MUTED, font=(MONO, T.SMALL))
@@ -1345,7 +1345,7 @@ class PlaystyleRow(tk.Canvas):
         self.create_text(70, 20, text=entry["name"], anchor="w", fill=T.TEXT,
                          font=(UI, T.LABEL, "bold"))
         self.create_text(70, 40, text=fit(entry["description"] or "No description.",
-                                          w - 210, 8), anchor="w", fill=T.MUTED,
+                                          w - 210, T.SMALL), anchor="w", fill=T.MUTED,
                          font=(UI, T.SMALL))
         meta = "%s%s  \u00b7  %s" % (entry["author"], "  \u00b7  " + entry["date"]
                                       if entry["date"] else "", fmt_size(entry["size"]))
@@ -2339,7 +2339,7 @@ class CoachRow(tk.Canvas):
                   fill=T.mix(T.SURFACE2, color, 0.20), outline="")
         self.create_text(38, h / 2, text=brawler.initials, fill=color,
                          font=(UI, T.SMALL, "bold"))
-        self.create_text(58, h / 2 - 7, text=fit(brawler.name, w - 150, 8, "bold"),
+        self.create_text(58, h / 2 - 7, text=fit(brawler.name, w - 150, T.SMALL, "bold"),
                          anchor="w", fill=T.TEXT, font=(UI, T.SMALL, "bold"))
         if finished:
             sub = "%d sessions  \u00b7  %d-%d" % (sessions, wins, finished - wins)

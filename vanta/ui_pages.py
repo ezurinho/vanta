@@ -1278,7 +1278,7 @@ class SettingsPage(tk.Frame):
             current = -1
         if current != wrap:
             self.play_desc.configure(wraplength=wrap)
-        text = fit(self._play_desc_text, room, 8)
+        text = fit(self._play_desc_text, room, T.SMALL)
         if text != self.play_desc.cget("text"):
             self.play_desc.configure(text=text)
 

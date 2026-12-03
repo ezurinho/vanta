@@ -35,7 +35,7 @@ measurements; the score itself is a judgment built on them.
 | `.test` extra (numpy, Pillow), CI installs `.[dev,test]`, coverage floor | The gate runs on a clean checkout with the packages the tests actually use |
 | Version consistency test; docs corrected to 83% / ~19,100 / 665 | The docs stop lying as the code moves |
 | This page and the README link | The score and the comparison are reproducible, not a claim in chat |
-| `ui.py` split into `ui_tokens.py` (365 lines, the numbers), `ui_widgets.py` (2,537, the cards and `build_shell`), `ui_pages.py` (1,392), the engine probes in `resources.py` and a 1,265-line facade | A 5,370-line file became modules with no API change: `from vanta import ui` still exposes the same 107 names, the shell is one `build_shell(app)` call and `engine_status`/`list_playstyles` left the pages |
+| `ui.py` split into `ui_tokens.py` (365 lines, the numbers), `ui_widgets.py` (2,537, the cards and `build_shell`), `ui_pages.py` (1,392), the engine probes in `resources.py` and a 1,273-line facade | A 5,370-line file became modules with no API change: `from vanta import ui` still exposes the same 107 names, the shell is one `build_shell(app)` call and `engine_status`/`list_playstyles` left the pages |
 | The session loop moved to `ui_session.py` (442 lines, `SessionController`); a start failure is a named *Failed* state (status pill, badge and the error log) instead of an exception in the Tk callback; the page glides in the direction of the tab; `build_shell` returns a `Shell` the app assigns | A failing start can no longer leave the window saying *Running* with no runner; the tab's direction is no longer ignored; one owner per state |
 
 ## The comparison

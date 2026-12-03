@@ -70,7 +70,8 @@ class RawSizeTest(unittest.TestCase):
     `size=` and the radar's geometry are not type and stay free.
     """
 
-    TYPED = ("label", "Label", "Pill", "Button", "create_text")
+    TYPED = ("label", "fit", "Label", "Pill", "Button", "create_text")
+    POSITIONAL = ("label", "fit")
 
     def test_no_raw_type_size_outside_the_ladder(self):
         root = pathlib.Path(__file__).resolve().parent.parent / "vanta"
@@ -80,8 +81,13 @@ class RawSizeTest(unittest.TestCase):
             for node in ast.walk(tree):
                 if not isinstance(node, ast.Call):
                     continue
-                if getattr(node.func, "attr", None) not in self.TYPED:
+                name = getattr(node.func, "attr", None)
+                if name not in self.TYPED:
                     continue
+                if name in self.POSITIONAL and len(node.args) > 2:
+                    self.assertNotIsInstance(
+                        node.args[2], ast.Constant,
+                        "%s: a raw %s size" % (path.name, name))
                 for keyword in node.keywords:
                     where = "%s: a raw %s" % (path.name, keyword.arg)
                     if keyword.arg in ("size", "font_size"):
