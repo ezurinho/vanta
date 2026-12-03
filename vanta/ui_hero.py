@@ -21,68 +21,22 @@ GLINT_PERIOD = 16.0         # phase units between passes: about 18 s live
 GLINT_SWEEP = 1.2           # phase units a pass takes: about 1.3 s
 
 
-class PageBackdrop(tk.Canvas):
-    """The quiet stage behind a data page: one floor and a faint grid.
+class Stage(tk.Canvas):
+    """A room: one floor, a faint grid and, on Home, two lights.
 
-    The Home's two lights put the eye on the stage and the button; on a page
-    of readings they would compete with the numbers, so this one keeps the
-    room and leaves the light out. The floor is flat on purpose: a gradient
-    left a seam where the page's own frames began.
-    """
-
-    def __init__(self, master):
-        super().__init__(master, bg=T.STAGE, highlightthickness=0, bd=0)
-        self._resize_job = None
-        self.bind("<Configure>", self._resize)
-
-    def _resize(self, event):
-        if event.width < 120 or event.height < 120:
-            return
-        if self._resize_job is not None:
-            try:
-                self.after_cancel(self._resize_job)
-            except tk.TclError:
-                pass
-        self._resize_job = self.after(90, self._build)
-
-    def _build(self):
-        self._resize_job = None
-        if not self.winfo_exists():
-            return
-        self.delete("all")
-        w, h = max(2, self.winfo_width()), max(2, self.winfo_height())
-        # One floor and one texture: the page and the room share the colour,
-        # so there is no seam where a page's own frame starts, and the grid
-        # is the room. A gradient wash was the seam.
-        # From 64, not 0: a line on the frame's own edge doubled the page's
-        # 1 px contour into a 2 px border nobody asked for.
-        grid = T.mix(T.STAGE, T.LINE, 0.26)
-        for x in range(64, w, 64):
-            self.create_line(x, 0, x, h, fill=grid)
-        for y in range(64, h, 64):
-            self.create_line(0, y, w, y, fill=grid)
-
-
-class HomeBackdrop(tk.Canvas):
-    """The stage behind Home: a deep wash, two soft lights and the room's grid.
-
-    The whole scene is static on purpose. Moving two 500 px ovals invalidated
-    a huge part of the canvas every frame; the hero and the button carry the
-    motion instead, and the page stays smooth on a laptop.
-
-    Each light is mixed into the room's own colour at its centre, not into
-    BG: a BG-based ring painted the glow as a darker disc, and its rim read
-    as a hard ellipse across the page. The grid is drawn over the lights and
-    tinted by the room at each segment, so a lit line stays a line, and the
-    frame is left to the page's hairline: four hard bands read as a black
-    border with three stripes, not as a room settling into its edges.
+    Every page sits on one of these. A data page gets the floor and its
+    grid; Home also gets a wash and the two lights that put the eye on the
+    hero. The rebuild waits for the window to settle (a drag fires a
+    Configure every frame), and both rooms are built here, so the two
+    stages cannot drift apart.
     """
 
     GLOW_RINGS = 56      # the steps a light is walked in
     GLOW_RIM = 0.16      # the innermost ring's radius, share of the light's
 
-    def __init__(self, master):
+    def __init__(self, master, *, lights=False):
         super().__init__(master, bg=T.STAGE, highlightthickness=0, bd=0)
+        self.lights = bool(lights)
         self._resize_job = None
         self.bind("<Configure>", self._resize)
 
@@ -102,41 +56,71 @@ class HomeBackdrop(tk.Canvas):
             return
         self.delete("all")
         w, h = max(2, self.winfo_width()), max(2, self.winfo_height())
-        # Two-pixel rows: four-pixel steps read as bands on a dark ramp.
-        for y in range(0, h, 2):
-            self.create_rectangle(0, y, w, y + 2, fill=self._wash(y, h),
-                                  outline="")
-        for cx, cy, radius, color in self._lights(w, h):
-            # The light is added to the room, not painted over it: the outer
-            # ring is the room's own colour, so the light has no rim, and the
-            # strength grows toward the centre as a square, so the falloff
-            # reads as light rather than as a set of discs.
-            base = self._wash(cy, h)
-            for i in range(self.GLOW_RINGS):
-                t = (i + 1) / float(self.GLOW_RINGS)
-                r = radius * (1.0 - (1.0 - self.GLOW_RIM) * t)
-                self.create_oval(cx - r, cy - r, cx + r, cy + r, outline="",
-                                 fill=T.mix(base, color, 0.13 * t * t))
-        # The floor's grid over the light, tinted by it: a flat line was 26
-        # levels darker than the lit floor it crossed and cut the glow into
-        # stripes, and a line under the light vanished where the light was.
-        # Each segment is a step lighter than the room at its own midpoint,
-        # so it reads as a lit floor line everywhere, and never as a scar.
+        if self.lights:
+            # Four-pixel rows: a step of one level looks the same at two as
+            # at four, and the room costs half the items.
+            for y in range(0, h, 4):
+                self.create_rectangle(0, y, w, y + 4, fill=self._wash(y, h),
+                                      outline="")
+            for cx, cy, radius, color in self._lights(w, h):
+                # The light is added to the room, not painted over it: the
+                # outer ring is the room's own colour, so the light has no
+                # rim, and the strength grows as a square, so the falloff
+                # reads as light rather than as a set of discs.
+                base = self._wash(cy, h)
+                for i in range(self.GLOW_RINGS):
+                    t = (i + 1) / float(self.GLOW_RINGS)
+                    r = radius * (1.0 - (1.0 - self.GLOW_RIM) * t)
+                    self.create_oval(cx - r, cy - r, cx + r, cy + r,
+                                     outline="",
+                                     fill=T.mix(base, color, 0.13 * t * t))
+        self._grid(w, h)
+
+    def _grid(self, w, h):
+        """The floor's rule: plain on a page, tinted by the lights on Home."""
+        # From 64, not 0: a line on the frame's own edge doubled the page's
+        # 1 px contour into a 2 px border nobody asked for.
+        if not self.lights:
+            rule = T.mix(T.STAGE, T.LINE, 0.26)
+            for x in range(64, w, 64):
+                self.create_line(x, 0, x, h, fill=rule)
+            for y in range(64, h, 64):
+                self.create_line(0, y, w, y, fill=rule)
+            return
+        # A line over a light is a step lighter than the lit floor under it:
+        # drawn flat it was 26 levels darker and cut the glow into stripes,
+        # and drawn under the light it vanished wherever the light was.
         for x in range(64, w, 64):
-            for y0 in range(0, h, 64):
-                y1 = min(h, y0 + 64)
-                self.create_line(x, y0, x, y1,
-                                 fill=T.mix(self._room(x, (y0 + y1) / 2.0, w, h),
-                                            T.LINE, 0.30))
+            self._lit_rule(True, x, h, w, h)
         for y in range(64, h, 64):
-            for x0 in range(0, w, 64):
-                x1 = min(w, x0 + 64)
-                self.create_line(x0, y, x1, y,
-                                 fill=T.mix(self._room((x0 + x1) / 2.0, y, w, h),
-                                            T.LINE, 0.30))
+            self._lit_rule(False, y, w, w, h)
+
+    def _lit_rule(self, vertical, at, span, w, h):
+        """One grid line, split only where the room's colour really changes."""
+        start, colour = 0, None
+        for cell in range(0, span, 64):
+            end = min(span, cell + 64)
+            mid = (cell + end) / 2.0
+            here = T.mix(self._room(at, mid, w, h) if vertical
+                         else self._room(mid, at, w, h), T.LINE, 0.30)
+            if colour is None:
+                colour, start = here, cell
+            elif here != colour:
+                self._rule(vertical, at, start, cell, colour)
+                colour, start = here, cell
+        if colour is not None:
+            self._rule(vertical, at, start, span, colour)
+
+    def _rule(self, vertical, at, a, b, colour):
+        if vertical:
+            self.create_line(at, a, at, b, fill=colour)
+        else:
+            self.create_line(a, at, b, at, fill=colour)
 
     def _lights(self, w, h):
         """The two lights: centre, radius and the colour each one adds."""
+        if not self.lights:
+            return ()
         spread = (HOME_STAGE_W + HOME_GAP) / 2.0
         return ((w / 2.0 - spread, h * 0.30, min(w, h) * 0.52, T.ACCENT),
                 (w / 2.0 + spread, h * 0.76, min(w, h) * 0.44, T.INFO))
@@ -158,6 +142,37 @@ class HomeBackdrop(tk.Canvas):
         """The room's colour at a row: near-black at the edges, blue inside."""
         t = y / float(max(1, h))
         return T.mix(T.BG, "#0D1420", 0.55 * (1.0 - abs(t - 0.42)))
+
+
+class PageBackdrop(Stage):
+    """The quiet stage behind a data page: one floor and a faint grid.
+
+    The Home's two lights put the eye on the stage and the button; on a page
+    of readings they would compete with the numbers, so this one keeps the
+    room and leaves the light out. The floor is flat on purpose: a gradient
+    left a seam where the page's own frames began.
+    """
+
+    def __init__(self, master):
+        super().__init__(master, lights=False)
+
+
+class HomeBackdrop(Stage):
+    """The stage behind Home: a deep wash, two soft lights and the floor grid.
+
+    The whole scene is static on purpose. Moving two 500 px ovals invalidated
+    a huge part of the canvas every frame; the hero and the button carry the
+    motion instead, and the page stays smooth on a laptop.
+
+    Each light is mixed into the room's own colour at its centre, not into
+    BG: a BG-based ring painted the glow as a darker disc, and its rim read
+    as a hard ellipse across the page. The frame is left to the page's
+    hairline: four hard bands read as a black border with three stripes, not
+    as a room settling into its edges.
+    """
+
+    def __init__(self, master):
+        super().__init__(master, lights=True)
 
 
 def inward(a, b):

@@ -19,6 +19,16 @@ import ctypes
 _SET = False
 
 
+def _shcore(value: int) -> None:
+    """The per-monitor-capable API (Windows 8.1 and 10)."""
+    ctypes.windll.shcore.SetProcessDpiAwareness(value)
+
+
+def _user32() -> None:
+    """The legacy call, for a Windows without shcore."""
+    ctypes.windll.user32.SetProcessDPIAware()
+
+
 def aware() -> None:
     """Tell Windows the process can see the display's real DPI, once."""
     global _SET
@@ -26,11 +36,11 @@ def aware() -> None:
         return
     _SET = True
     try:
-        ctypes.windll.shcore.SetProcessDpiAwareness(1)
+        _shcore(1)
         return
     except Exception:
         pass
     try:
-        ctypes.windll.user32.SetProcessDPIAware()
+        _user32()
     except Exception:
         pass

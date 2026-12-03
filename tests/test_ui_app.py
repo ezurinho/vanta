@@ -15,7 +15,7 @@ import unittest
 from types import SimpleNamespace
 from unittest import mock
 
-from vanta import gui, history, i18n, modes, resources, theme, ui, ui_tokens
+from vanta import dpi, gui, history, i18n, modes, resources, theme, ui, ui_tokens
 from vanta import runner as runner_module
 from vanta.brawlers import ROSTER
 
@@ -2161,6 +2161,49 @@ class DpiOrderTest(unittest.TestCase):
             app = ui.App(hidden=True, persist=False)
             app.destroy()
         self.assertEqual(events[:2], ["dpi", "root"])
+
+
+@unittest.skipUnless(os.name == "nt", "the Windows DPI APIs")
+class DpiAwarenessTest(unittest.TestCase):
+    """One call, one policy, and a desktop that lacks the API is not fatal.
+
+    The window, the recorder and the overlay all ask for this; the first
+    caller decides what the process gets, so the call has to be one and it
+    has to fall back instead of raising on an old Windows.
+    """
+
+    def test_awareness_is_set_once_and_the_legacy_call_is_the_fallback(self):
+        calls = []
+        with mock.patch.object(dpi, "_SET", False), \
+                mock.patch.object(dpi, "_shcore",
+                                  lambda value: calls.append(("shcore", value))), \
+                mock.patch.object(dpi, "_user32",
+                                  lambda: calls.append(("user32",))):
+            dpi.aware()
+            dpi.aware()
+        self.assertEqual(calls, [("shcore", 1)])
+
+    def test_a_windows_without_shcore_uses_the_legacy_call(self):
+        calls = []
+
+        def no_shcore(value):
+            raise OSError("no shcore")
+
+        with mock.patch.object(dpi, "_SET", False), \
+                mock.patch.object(dpi, "_shcore", no_shcore), \
+                mock.patch.object(dpi, "_user32",
+                                  lambda: calls.append("user32")):
+            dpi.aware()
+        self.assertEqual(calls, ["user32"])
+
+    def test_no_dpi_api_at_all_does_not_raise(self):
+        def fail(*args):
+            raise OSError("no api")
+
+        with mock.patch.object(dpi, "_SET", False), \
+                mock.patch.object(dpi, "_shcore", fail), \
+                mock.patch.object(dpi, "_user32", fail):
+            dpi.aware()
 
 
 @unittest.skipUnless(TK, "needs a real Tk")
