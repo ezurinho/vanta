@@ -557,15 +557,18 @@ class Panel(tk.Frame):
         w, h = event.width, event.height
         if self._shape is not None:
             self._canvas.delete("shape")
+            self._canvas.delete("shadow")
         # The card floats a step above the page: a shadow two pixels below
         # the shape, mixed out of the page's own colour, so the card lifts
         # off it instead of sharing its flat plane. A card on a raised
         # parent gets no shadow at all, or the two steps would stack.
         if self.depth:
             drop = mix(self.cget("bg"), "#000000", DEPTH_INK)
+            # The shadow is not the card: it gets its own tag, or a test that
+            # asks for one shape finds two and reads the shadow's outline.
             shadow = self._canvas.create_polygon(
                 elevation_points(w, h, self.radius), fill=drop,
-                outline="", tags="shape")
+                outline="", tags="shadow")
             self._canvas.tag_lower(shadow)
         self._shape = rounded(self._canvas, 0.5, 0.5, max(2, w - 1), max(2, h - 1),
                               self.radius, fill=self.fill,
