@@ -1301,7 +1301,7 @@ class PlaystyleRow(tk.Canvas):
 
 
 def record_numbers(app, entry) -> str:
-    """The goals, kills and deaths of a record, in the page's words."""
+    """The goals, kills, deaths and damage of a record, in the page's words."""
     parts = []
     for key in ("goals", "kills", "deaths"):
         count = entry.get(key) or 0
@@ -1309,6 +1309,8 @@ def record_numbers(app, entry) -> str:
             parts.append(app.t("history." + key, count=fmt_count(count),
                                es="" if count == 1 else "es",
                                s="" if count == 1 else "s"))
+    if entry.get("damage"):
+        parts.append(app.t("history.damage", count=fmt_count(entry["damage"])))
     return "  \u00b7  ".join(parts)
 
 

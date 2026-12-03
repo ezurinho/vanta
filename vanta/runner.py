@@ -11,7 +11,7 @@ import queue
 import threading
 import time
 
-from .logger import MatchLogger
+from .logger import FRAMES_PER_LINE, MatchLogger
 from .modes import get
 from .resources import logs_dir
 from .session import build
@@ -163,7 +163,7 @@ class Runner(threading.Thread):
                     bot, last_playstyle_error)
                 self.last_progress = time.monotonic()
                 frame += 1
-                if log is not None and frame % 3 == 0:
+                if log is not None and frame % FRAMES_PER_LINE == 0:
                     try:
                         log.frame(bot.api.world, movement, bot.mode)
                     except OSError as exc:

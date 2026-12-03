@@ -9,6 +9,7 @@ import glob
 import os
 import time
 
+from .logger import FRAMES_PER_LINE
 from .logger import read as read_log
 from .modes import get
 from .resources import logs_dir
@@ -72,10 +73,11 @@ def _scan_log(path: str) -> dict:
         "kills": int(end.get("kills") or 0),
         "deaths": int(end.get("deaths") or 0),
         "failed": bool(end.get("failed")),
+        "damage": int(round(float(end.get("damage") or 0.0))),
         # The engine counts every frame; a log holds one line in three, and the
-        # older ones carry no record: three frames per line is their length.
+        # older ones carry no record: the rate is their length.
         "frames_real": (int(end["frames"]) if end.get("frames")
-                        else frames * 3),
+                        else frames * FRAMES_PER_LINE),
     }
     _CACHE[path] = (key, data)
     return data
@@ -117,6 +119,7 @@ def scan_history(limit: int = 8) -> tuple:
             "kills": data["kills"],
             "deaths": data["deaths"],
             "failed": data["failed"],
+            "damage": data["damage"],
             "frames": data["frames_real"],
         })
     return entries, totals

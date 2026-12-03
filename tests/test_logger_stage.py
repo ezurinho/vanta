@@ -40,12 +40,14 @@ class LoggerTest(unittest.TestCase):
             log.frame(w, (0.0, 0.0), "gem_grab")
             log.close({"mode": "gem_grab", "brawler": "darryl",
                        "result": "win", "goals": 2, "kills": 3,
-                       "deaths": 1, "frames": 10, "failed": False})
+                       "deaths": 1, "frames": 10, "failed": False,
+                       "damage": 1200.0})
         records = list(read(log.path))
         self.assertTrue(records[-1].get("end"))
         self.assertEqual(records[-1]["result"], "win")
         self.assertEqual(records[-1]["brawler"], "darryl")
         self.assertEqual(records[-1]["kills"], 3)
+        self.assertEqual(records[-1]["damage"], 1200.0)
 
     def test_torn_line_is_skipped(self):
         path = os.path.join(self.dir, "x.jsonl")
