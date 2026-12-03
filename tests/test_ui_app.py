@@ -561,6 +561,33 @@ class ShellTest(unittest.TestCase):
         finally:
             app.destroy()
 
+    def test_the_clock_note_says_of_in_the_page_language(self):
+        app = ui.App("bounty", persist=False, hidden=True, language="es")
+        try:
+            frame = _frame()
+            frame["clock"] = 90.0
+            app.controller._frame(frame)
+            self.assertEqual(app.session_card.clock_note.cget("text"),
+                             "de 02:30")
+            self.assertEqual(app.stat_cards[0].caption.cget("text"),
+                             "CUADROS POR SEGUNDO")
+        finally:
+            app.stop()
+            app.destroy()
+
+    def test_the_home_and_the_pill_agree_after_a_failed_start(self):
+        """Three surfaces, one answer: the hero said «Listo» and the rest failed."""
+        app = ui.App(None, persist=False, hidden=True, language="es")
+        try:
+            with mock.patch("vanta.ui_session.Runner",
+                            side_effect=RuntimeError("no capture")):
+                app.start()
+            app.update()
+            self.assertEqual(app.status_pill.text, "Fallida")
+            self.assertEqual(app.pages["home"].status.text, "Fallida")
+        finally:
+            app.destroy()
+
     def test_the_history_row_writes_the_month_in_the_page_language(self):
         """The row is presentation: a C-locale month is an English leak."""
         app = ui.App("brawl_ball", persist=False, hidden=True, language="es")

@@ -101,6 +101,8 @@ STRINGS = {
     "session.clock": {"es": "reloj de la partida", "en": "match clock",
                       "pt": "rel\u00f3gio da partida"},
     "session.goals": {"es": "GOLES", "en": "GOALS", "pt": "GOLS"},
+    "session.of_clock": {"es": "de {clock}", "en": "of {clock}", "pt": "de {clock}"},
+    "session.open": {"es": "sesión", "en": "session", "pt": "sessão"},
     "session.note": {"es": "Sandbox \u00b7 sin dispositivo, nada llega al juego",
                      "en": "Sandbox \u00b7 no device attached, nothing reaches the game",
                      "pt": "Sandbox \u00b7 sem dispositivo, nada chega ao jogo"},

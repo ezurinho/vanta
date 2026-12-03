@@ -1523,7 +1523,7 @@ class BrawlerCard(tk.Canvas):
                                                                 " \u00b7 ")
         else:
             why = local_role(self.app, role)
-        self.create_text(46, h / 2 + 3, text=fit(why, w - 112, T.EYEBROW),
+        self.create_text(46, h / 2 + 3, text=fit(why, w - 52, T.EYEBROW),
                          anchor="w", fill=T.MUTED, font=T.font(T.EYEBROW))
         if self.learned:
             # The coach's edge, under the match: a percentage it won or lost

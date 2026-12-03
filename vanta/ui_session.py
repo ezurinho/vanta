@@ -67,7 +67,7 @@ class SessionController:
         self.app.shown = {"fps": 0.0, "frames": 0.0, "actions": 0.0}
         self.app.targets = {"fps": 0.0, "frames": 0.0, "actions": 0.0}
         self.app.stat_cards[0].set("0")
-        self.app.stat_cards[0].set_label("Frame rate")
+        self.app.stat_cards[0].set_label(self.app.t("stat.fps"))
         self.app.stat_cards[1].set("0")
         self.app.stat_cards[2].set("0")
         self.app.stat_cards[3].set("0", tone=T.TEXT)
@@ -261,8 +261,9 @@ class SessionController:
             self.app.session_card.set_clock(fmt_time(clock), 1.0 - clock / span)
         else:
             self.app.session_card.set_clock(fmt_time(msg.get("uptime")), 0.0)
-        clock_note = "of %s" % fmt_time(span) if clock is not None else "session"
-        self.app.session_card.clock_note.configure(text=clock_note)
+        note = (self.app.t("session.of_clock", clock=fmt_time(span))
+                if clock is not None else self.app.t("session.open"))
+        self.app.session_card.clock_note.configure(text=note)
 
         now = time.perf_counter()
         if now - self.app._ui_at >= 0.05:
@@ -336,7 +337,7 @@ class SessionController:
         finished = result in ("win", "loss")
         won = result == "win"
         self.app.stat_cards[0].set("%d" % round(avg))
-        self.app.stat_cards[0].set_label("Avg fps")
+        self.app.stat_cards[0].set_label(self.app.t("stat.fps"))
         self.app.stat_cards[1].set(fmt_count(frames))
         self.app.stat_cards[2].set(fmt_count(actions))
         T.fit_stat_row(self.app.stat_cards)

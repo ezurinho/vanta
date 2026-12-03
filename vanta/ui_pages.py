@@ -245,8 +245,12 @@ class HomePage(tk.Frame):
                             fill=T.mix(T.SURFACE, T.OK, 0.10),
                             border=T.mix(T.LINE, T.OK, 0.35))
         else:
-            self.status.set(self.app.t("home.ready"), tone=T.MUTED,
-                            fill=T.SURFACE, border=T.LINE_SOFT)
+            # At rest the Home says what the pill says: after a failure the
+            # hero said «Listo» while the top of the app said «Fallida».
+            pill = self.app.status_pill
+            self.status.set(pill.text, tone=pill.tone,
+                            fill=pill.fill or T.SURFACE,
+                            border=pill.border or T.LINE_SOFT)
         mode = get(self.app.mode_id)
         self.mode_lbl.configure(text=mode.name)
         self._draw_mode_icon(mode)

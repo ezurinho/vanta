@@ -436,6 +436,7 @@ class App(tk.Tk):
         self.status_pill.set(text, tone=tone,
                              fill=T.SURFACE2 if fill is None else fill,
                              border=T.LINE if border is None else border)
+        self._sync_home()
         self.rail_state.configure(text=text, fg=tone if rail is None else rail)
         self.rail_dot.itemconfigure("dot", fill=tone)
 
@@ -453,6 +454,8 @@ class App(tk.Tk):
         self.live_card.set_live(live)
         if not live:
             self.session_card.set_state("home.ready")
+            # A stopped clock is 0:00, so its note cannot keep «de 02:30».
+            self.session_card.clock_note.configure(text=self.t("session.open"))
         self._sync_home()
 
     def _sync_home(self):
