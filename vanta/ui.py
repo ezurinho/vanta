@@ -39,7 +39,7 @@ from .resources import (
     settings_path,
 )
 from .runner import Runner
-from .ui_hero import HeroStage, HomeBackdrop
+from .ui_hero import HeroStage, HomeBackdrop, PageBackdrop
 from .ui_pages import (
     BrawlersPage,
     DashboardPage,
@@ -296,8 +296,17 @@ class App(tk.Tk):
             "logs": LogsPage(self.content, self),
             "settings": SettingsPage(self.content, self),
         }
-        for page in self.pages.values():
+        for key, page in self.pages.items():
             page.grid(row=0, column=0, sticky="nsew")
+            if key != "home":
+                # The Home has its own stage; every other page gets the
+                # same room in a quieter mix, so a data page sits on the
+                # same floor instead of a flat sheet.
+                backdrop = PageBackdrop(page)
+                backdrop.place(x=0, y=0, relwidth=1, relheight=1)
+                # Canvas.lower() lowers an item, not the widget: the page
+                # stack is put right with the Tcl call the widget means.
+                backdrop.tk.call("lower", backdrop._w)
 
     def portrait(self, brawler_id: str, size: int):
         """Cached face for a brawler at one of the shipped sizes."""
