@@ -1679,6 +1679,21 @@ class PanelLookTest(unittest.TestCase):
         self.assertIn(canvas.itemcget(item, "smooth").lower(), ("", "0", "false"),
                       msg="a smooth polygon would spline the arc away")
 
+    def test_a_card_keeps_its_surface_over_its_shadow(self):
+        panel = self._panel()
+        canvas = panel._canvas
+        order = canvas.find_all()
+        shadow = canvas.find_withtag("shadow")[0]
+        shapes = canvas.find_withtag("shape")
+        self.assertEqual(canvas.itemcget(shapes[0], "fill").lower(),
+                         panel.fill.lower(),
+                         msg="the card is drawn as its own shadow")
+        for item in shapes:
+            self.assertGreater(order.index(item), order.index(shadow),
+                               msg="the shadow covers the card's surface")
+        self.assertLess(order.index(shapes[0]), order.index(panel._win),
+                        msg="the body's window is under the card's surface")
+
     def test_the_default_card_edge_is_defined(self):
         panel = self._panel()
         shape = panel._canvas.find_withtag("shape")

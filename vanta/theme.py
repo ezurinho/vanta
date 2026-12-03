@@ -590,7 +590,10 @@ class Panel(tk.Frame):
                 glow = mix(glow, ACCENT, 0.34 * (1.0 - t) ** 2)
                 self._canvas.create_line(start, 1.5, end, 1.5, fill=glow,
                                          tags="shape")
-        self._canvas.tag_lower("shape")
+        # Below the body's window, above the shadow: lowering the shape to
+        # the bottom of the canvas left the shadow over the card's surface,
+        # so the card was drawn as its own shadow.
+        self._canvas.tag_lower("shape", self._win)
         self._canvas.coords(self._win, self.pad, self.pad)
         self._canvas.itemconfigure(self._win, width=max(1, w - 2 * self.pad),
                                    height=max(1, h - 2 * self.pad))
