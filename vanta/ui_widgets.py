@@ -180,7 +180,6 @@ class Pitch(tk.Canvas):
         self.snap = None
         self.trail = []
         self.goal_alpha = 0.0
-        self.hint = ""
         self.bind("<Configure>", self._on_resize)
 
     def _on_resize(self, event):
@@ -369,11 +368,6 @@ class Pitch(tk.Canvas):
             self.create_text(self.w / 2, 26, text="GOAL",
                              fill=T.mix("#0E1217", T.ACCENT, self.goal_alpha),
                              font=(MONO, 12, "bold"))
-        if self.snap is None and self.hint:
-            # An empty field with no explanation reads as a broken one; the
-            # line says what would fill it.
-            self.create_text(self.w / 2, self.h / 2, text=self.hint,
-                             fill=T.DIM, font=(UI, 9))
 
     def _enemy_percent(self, track, hp):
         """The % of a health bar: above it if it fits, else beside it.
@@ -966,7 +960,6 @@ class LiveCard(T.Panel):
         # one column less width). Which one leaves a bigger arena depends on
         # the card, so the card measures both and picks the winner.
         self.pitch = Pitch(b)
-        self.pitch.hint = app.t("live.empty")
         self.legend = tk.Label(b, text=app.t("live.legend"), bg=T.SURFACE,
                                fg=T.DIM, font=(UI, 7), justify="left",
                                anchor="nw")
