@@ -1392,6 +1392,33 @@ class ShellTest(unittest.TestCase):
         finally:
             app.destroy()
 
+    def test_a_page_change_closes_the_palette(self):
+        """The page rises over the sheet, so the sheet has to go first."""
+        app = ui.App("bounty", persist=False, hidden=True, language="en")
+        try:
+            app.overrideredirect(True)
+            app.attributes("-alpha", 0.0)
+            app.geometry("1120x700+-16000+-16000")
+            app.deiconify()
+            app.update()
+            app.toggle_palette()
+            app.update()
+            self.assertTrue(app.palette_open)
+            app.show_page("dashboard")
+            app.update()
+            self.assertFalse(app.palette_open,
+                             "the palette stayed behind the new page")
+            self.assertFalse(app.palette.winfo_ismapped(),
+                             "the palette is hidden under the page")
+            self.assertFalse(app.palette.scrim.winfo_ismapped(),
+                              "the page stayed dim behind it")
+            app.toggle_palette()
+            app.update()
+            self.assertTrue(app.palette_open,
+                            "the next Ctrl K did not open it")
+        finally:
+            app.destroy()
+
 
 class FormatTest(unittest.TestCase):
     """The words every page prints: one duration, one count, one spelling."""
@@ -2185,7 +2212,8 @@ class DpiOrderTest(unittest.TestCase):
             try:
                 self.assertTrue(app.geometry().startswith("2640x1720"),
                                 "the window kept its 96 dpi size at 200%")
-                self.assertEqual(app.minsize(), (1120, 700))
+                self.assertEqual(app.minsize(), (2240, 1400),
+                                 "the floor stayed at 96 dpi under 200% type")
             finally:
                 app.destroy()
 
@@ -2467,6 +2495,7 @@ class ScaledLayoutTest(unittest.TestCase):
         self.addCleanup(app.destroy)
         # Offscreen and transparent, but laid out for real: a withdrawn
         # window never computes geometry.
+        app.minsize(1, 1)   # the test pins its own window, not the floor
         app.overrideredirect(True)
         app.attributes("-alpha", 0.0)
         app.geometry("%dx%d+-16000+-16000" % (width, height))
@@ -2551,7 +2580,13 @@ class ScaledLayoutTest(unittest.TestCase):
         short.show_page("dashboard")
         short.update()
         self.assertFalse(card._detail_shown)
-        self.assertFalse(card._more_shown)
+        # And the rows it does show are rows the card really has room for:
+        # the old slot count was a literal 36 px tall while the rows had
+        # grown, so the last one sat under the note.
+        last = card.minis[card._slots - 1]
+        self.assertLessEqual(
+            last.winfo_y() + last.H, card.body.winfo_height() + 1,
+            "the queue claims more rows than fit in the card")
 
     def test_the_session_buttons_keep_their_edge_at_150(self):
         app = self._window(1120, 700, 1.667)

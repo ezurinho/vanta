@@ -636,6 +636,11 @@ class Button(tk.Canvas):
     def __init__(self, master, text, command=None, *, variant="primary", width=132,
                  height=38, icon_name=None, font_size=LABEL, bg=None):
         bg = floor(master) if bg is None else bg
+        # A button is as wide as its own words: at 150% the literal
+        # width clipped the label, and the label wrapped inside it.
+        weight = "bold" if variant == "primary" else "normal"
+        need = measure(text, font_size, weight) + (36 if icon_name else 16)
+        width = max(width, need)
         super().__init__(master, width=width, height=height, bg=bg,
                          highlightthickness=0, bd=0, cursor="hand2")
         self.text = text

@@ -150,16 +150,31 @@ class CommandPill(tk.Canvas):
     def _draw(self):
         self.delete("all")
         fill = T.SURFACE2 if self._hover else T.SURFACE
-        T.rounded(self, 0.5, 0.5, 169.5, 29.5, 9, fill=fill, outline=T.LINE)
-        T.icon(self, "search", 17, 15, size=14, color=T.MUTED, width=1.5)
-        self.create_text(30, 15.5, text=self.text, anchor="w", fill=T.MUTED,
-                         font=T.font(T.BODY))
+        # The pill is sized from its words: at 150% a literal keycap would
+        # sit on top of the label and a literal height would clip both.
+        label = T.font(T.BODY)
+        key_font = T.font(T.EYEBROW, face=T.MONO)
+        height = max(30, label.metrics("linespace") + 12)
+        key_w = key_font.measure("Ctrl K") + 20
+        width = max(170, 30 + label.measure(self.text) + 12 + key_w + 8)
+        self.configure(width=width, height=height)
+        mid = height / 2 + 0.5
+        T.rounded(self, 0.5, 0.5, width - 0.5, height - 0.5, 9, fill=fill,
+                  outline=T.LINE)
+        T.icon(self, "search", 17, mid, size=14, color=T.MUTED, width=1.5)
+        self.create_text(30, mid, text=self.text, anchor="w", fill=T.MUTED,
+                         font=label)
         # A keycap is an inset step of the pill, not a hole to the page:
         # mixed from the surface, it stays a key when the room changes.
-        T.rounded(self, 118, 7, 163, 23, 5,
+        x2 = width - 7
+        T.rounded(self, x2 - key_w, mid - 8, x2, mid + 8, 5,
                   fill=T.mix(T.SURFACE, T.BG, 0.55), outline=T.LINE)
-        self.create_text(140, 15.5, text="Ctrl K", fill=T.DIM, font=T.font(T.EYEBROW, face=T.MONO))
-        T.draw_ring(self, 170, 30, 9)
+        self.create_text(x2 - key_w / 2, mid, text="Ctrl K", fill=T.DIM,
+                         font=key_font)
+        T.draw_ring(self, width, height, 9)
+
+
+RAIL_W = 238   # the rail: the brand, the tagline and the cells budget it
 
 
 class CommandPalette(tk.Frame):
@@ -450,7 +465,7 @@ def build_shell(app):
     app.grid_columnconfigure(1, weight=1)
     app.grid_rowconfigure(0, weight=1)
 
-    rail = tk.Frame(app, bg=T.RAIL, width=238)
+    rail = tk.Frame(app, bg=T.RAIL, width=RAIL_W)
     rail.grid(row=0, column=0, sticky="ns")
     rail.grid_propagate(False)
     rail.pack_propagate(False)   # its children are packed: keep 238 px
@@ -467,7 +482,10 @@ def build_shell(app):
     names.pack(side="left", padx=(10, 0))
     tk.Label(names, text=APP_NAME, bg=T.RAIL, fg=T.TEXT,
              font=T.font(T.TITLE, "bold"), anchor="w").pack(anchor="w")
-    tk.Label(names, text="Brawl Stars \u00b7 sandbox", bg=T.RAIL, fg=T.DIM,
+    # The rail is a fixed 238 px, so at 150% the tagline is shortened
+    # instead of clipped mid-word by the rail's edge.
+    tk.Label(names, text=fit("Brawl Stars \u00b7 sandbox", RAIL_W - 86,
+                            T.SMALL), bg=T.RAIL, fg=T.DIM,
              font=T.font(T.SMALL), anchor="w").pack(anchor="w")
 
     nav = {}
@@ -506,6 +524,9 @@ def build_shell(app):
     rail_dot.pack(side="right")
     rail_dot.create_oval(3, 3, 9, 9, fill=T.MUTED, outline="",
                               tags="dot")
+    # The foot takes the height of its two lines, not a literal 58: at
+    # 150% a fixed card cut the state off. Fitted once its labels exist.
+    card.fit()
 
     LinkRow(bottom, "code", app.t("rail.source"), app.open_repo).pack(
         fill="x", pady=(12, 2))
