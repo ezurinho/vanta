@@ -67,11 +67,11 @@ GAP_ROW = 4             # between two rows of a list
 EYEBROW = 8
 SMALL = 9
 BODY = 10
-LABEL = 11               # a control's own word: an arrow, a compact button
-TITLE = 13               # a mode's or a card's title above its label
+LABEL = 12               # a control's own word: an arrow, a compact button
+TITLE = 14               # a mode's or a card's title above its label
 DISPLAY = 18             # the page's own title in the top bar
-METRIC = 22             # the one big number a card shows
-HERO = 26                # a page's hero figure
+METRIC = 23              # the one big number a card shows
+HERO = 28                # a page's hero figure
 # One radius scale for panels: the page badge, an inset inside a card, a
 # page card or control, and the Home hero. A button's corner follows its
 # height; rows and avatars keep their own small radii; a pill is half its
