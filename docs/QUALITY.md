@@ -14,7 +14,7 @@ openness/privacy **10**, live perception **4.5**. The live route is the low
 score, and it is why this is not a 9+. As a live bot rather than an
 engineering product, the honest number is **6.3 / 10**. The structure is 8.1
 and not more: the `App` still owns about 700 lines of window, tick and status,
-and the UI is eight modules, the biggest about 1,650 lines. This pass
+and the UI is nine modules, the biggest about 1,650 lines. This pass
 took that biggest down from 2,487: the shell (`ui_shell.py`, about 570 lines)
 and the home's lit stage (`ui_hero.py`, about 260) left `ui_widgets.py`. The bullets below are
 measurements; the score itself is a judgment built on them.
