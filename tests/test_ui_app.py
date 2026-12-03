@@ -616,6 +616,17 @@ class ShellTest(unittest.TestCase):
         finally:
             app.destroy()
 
+    def test_the_language_strip_lights_the_live_language_without_a_save(self):
+        """A window that loaded no file lights the language it speaks."""
+        app = ui.App("brawl_ball", persist=False, hidden=True, language="es")
+        try:
+            app.settings["language"] = "en"   # a file this window never loaded
+            app.pages["settings"]._build_language_buttons()
+            page = app.pages["settings"]
+            self.assertIn("Espa\u00f1ol", str(page.lang_note.cget("text")))
+        finally:
+            app.destroy()
+
     def test_the_clock_note_says_of_in_the_page_language(self):
         app = ui.App("bounty", persist=False, hidden=True, language="es")
         try:
