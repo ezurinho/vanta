@@ -2104,6 +2104,66 @@ class PanelLookTest(unittest.TestCase):
 
 
 @unittest.skipUnless(TK, "needs a real Tk")
+class FloorTest(unittest.TestCase):
+    """A card, a button and a chip stand on their parent's floor.
+
+    Each of them paints its own box around a rounded shape, so a default of
+    the page's colour left a rectangle of the wrong floor in every corner
+    of a card, and a slab of it under a header's quiet button.
+    """
+
+    def _room(self):
+        root = tk.Tk()
+        root.withdraw()
+        self.addCleanup(root.destroy)
+        room = tk.Frame(root, bg="#123456", width=200, height=120)
+        room.pack()
+        root.update_idletasks()
+        return room
+
+    def test_a_card_takes_the_floor_it_is_put_on(self):
+        room = self._room()
+        for widget in (theme.Panel(room), theme.Button(room, "Go"),
+                       theme.Pill(room, "live"),
+                       theme.IconButton(room, "folder")):
+            self.assertEqual(str(widget.cget("bg")).lower(), "#123456")
+
+    def test_a_named_system_colour_resolves_to_hex(self):
+        # A bare Frame answers "SystemButtonFace", which cannot be mixed:
+        # the floor has to be resolved before a card paints with it.
+        root = tk.Tk()
+        root.withdraw()
+        self.addCleanup(root.destroy)
+        self.assertRegex(theme.floor(tk.Frame(root)), r"^#[0-9a-f]{6}$")
+
+
+@unittest.skipUnless(TK, "needs a real Tk")
+class DpiOrderTest(unittest.TestCase):
+    """The process is told the display's DPI before Tk reads it.
+
+    Tk asks Windows for the screen's DPI when its interpreter starts and
+    keeps that number for every window. A process made aware after the root
+    exists has already read 96 dpi, so Windows stretches the whole window on
+    a scaled display and every edge and letter comes out soft.
+    """
+
+    def test_the_app_sets_dpi_awareness_before_it_makes_the_root(self):
+        events = []
+        original = tk.Tk.__init__
+
+        def spy(self, *args, **kwargs):
+            events.append("root")
+            original(self, *args, **kwargs)
+
+        with mock.patch.object(tk.Tk, "__init__", spy), \
+                mock.patch.object(ui, "dpi_aware",
+                                  lambda: events.append("dpi")):
+            app = ui.App(hidden=True, persist=False)
+            app.destroy()
+        self.assertEqual(events[:2], ["dpi", "root"])
+
+
+@unittest.skipUnless(TK, "needs a real Tk")
 class PageGlideTest(unittest.TestCase):
     """A page settles from the side the tab moved, and a re-click stays still.
 
