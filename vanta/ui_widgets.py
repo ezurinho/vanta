@@ -961,6 +961,12 @@ class ModeMini(tk.Canvas):
     H = 36
 
     def __init__(self, master, app):
+        # The row is two lines of type: at 150% a literal 36 clipped them
+        # into each other, so the height and the lines come from the fonts.
+        self.name_line = T.font(T.BODY).metrics("linespace")
+        self.sub_line = T.font(T.EYEBROW).metrics("linespace")
+        self.H = max(self.H, self.name_line + self.sub_line + 2)
+        self._top = max(0, (self.H - (self.name_line + self.sub_line)) // 2)
         super().__init__(master, bg=T.SURFACE, height=self.H, width=1,
                          highlightthickness=0, bd=0, cursor="hand2")
         self.app = app
@@ -1007,10 +1013,12 @@ class ModeMini(tk.Canvas):
         T.icon(self, T.OBJECTIVE_ICONS.get(self.mode.objective, "target"),
                20, self.H / 2, size=14, color=T.ACCENT if self.active else T.MUTED)
         name = fit(self.mode.name, w - 120, T.BODY, "bold" if self.active else "normal")
-        self.create_text(40, 13, text=name, anchor="w",
+        name_y = self._top + self.name_line / 2
+        self.create_text(40, name_y, text=name, anchor="w",
                          fill=T.TEXT if self.active else T.MUTED,
                          font=T.font(T.BODY, "bold" if self.active else "normal"))
-        self.create_text(40, 27, text="%s \u00b7 %s" % (
+        self.create_text(40, self._top + self.name_line + self.sub_line / 2,
+                         text="%s \u00b7 %s" % (
                              self.mode.team.upper(),
                              self.app.t("objective.%s" % self.mode.objective)),
                          anchor="w", fill=T.DIM, font=T.font(T.EYEBROW))
@@ -1021,7 +1029,7 @@ class ModeMini(tk.Canvas):
         T.rounded(self, w - bar_w - 10, self.H - 16,
                   w - 10 - bar_w * (1.0 - weight), self.H - 12, 2,
                   fill=T.ACCENT if self.active else T.MUTED, outline="")
-        self.create_text(w - 10, 12, text="%.1f" % weight, anchor="e",
+        self.create_text(w - 10, name_y, text="%.1f" % weight, anchor="e",
                          fill=T.MUTED, font=T.font(T.EYEBROW, face=T.MONO))
         T.draw_ring(self, w, self.H, 7)
 
@@ -1031,8 +1039,13 @@ class WeightsStrip(tk.Canvas):
 
     def __init__(self, master, app):
         self.app = app
+        # One line over its bar, twice: the strip grows with the type
+        # instead of pinning the four cells to 48 px.
+        self.line = T.font(T.EYEBROW, "bold").metrics("linespace")
+        self.cell_h = max(24, self.line + 9)
+        self.bar_y = max(15, self.line + 2)
         # width=1: the card's width decides, not the canvas default.
-        super().__init__(master, height=48, width=1, bg=T.SURFACE,
+        super().__init__(master, height=2 * self.cell_h, width=1, bg=T.SURFACE,
                          highlightthickness=0, bd=0)
         self.weights = {}
         self.bind("<Configure>", lambda e: self._draw())
@@ -1050,20 +1063,20 @@ class WeightsStrip(tk.Canvas):
                        in (("objective", T.ACCENT), ("fight", T.BAD),
                            ("defend", T.OK), ("survive", T.INFO)))
         cell_w = w / 2.0
-        cell_h = 24.0
         for index, (key, text, color) in enumerate(items):
             x = (index % 2) * cell_w
-            y = (index // 2) * cell_h
+            y = (index // 2) * self.cell_h
             value = max(0.0, min(1.0, float(self.weights.get(key, 0.0))))
             self.create_text(x, y, text=text, anchor="nw", fill=T.DIM,
                              font=T.font(T.EYEBROW, "bold"))
             self.create_text(x + cell_w - 14, y, text="%.2f" % value, anchor="ne",
                              fill=T.MUTED, font=T.font(T.EYEBROW, face=T.MONO))
             bar = cell_w - 14
-            T.rounded(self, x, y + 15, x + bar, y + 19, 2, fill=T.SURFACE3,
+            bar_y = y + self.bar_y
+            T.rounded(self, x, bar_y, x + bar, bar_y + 4, 2, fill=T.SURFACE3,
                       outline="")
             if value > 0.01:
-                T.rounded(self, x, y + 15, x + max(2, bar * value), y + 19, 2,
+                T.rounded(self, x, bar_y, x + max(2, bar * value), bar_y + 4, 2,
                           fill=color, outline="")
 
 
@@ -1117,18 +1130,19 @@ class QueueCard(T.Panel):
         # back to the modes when even the shortest list cannot hold it.
         body_h = event.height - 2 * self.pad
         room_for = body_h - self.head.winfo_reqheight() - 8
-        capacity = max(1, min(self.ROWS, int(room_for // ModeMini.H)))
+        row_h = self.minis[0].H
+        capacity = max(1, min(self.ROWS, int(room_for // row_h)))
         more = self.more.winfo_reqheight()
         # The footer (its gap and the 10 px that keep it off the bars) and
         # the note under it: what the two pack rows take from the modes.
         note_cost = more + 6 + self.detail.winfo_reqheight() + 8
         slots, want_detail = capacity, False
         for candidate in range(capacity, 2, -1):
-            room = room_for - candidate * ModeMini.H
+            room = room_for - candidate * row_h
             if room >= more + 10 and room >= note_cost:
                 slots, want_detail = candidate, True
                 break
-        want_more = room_for - slots * ModeMini.H >= more + 10
+        want_more = room_for - slots * row_h >= more + 10
         if slots != self._slots:
             self._slots = slots
             for mini in self.minis:

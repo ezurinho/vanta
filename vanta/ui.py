@@ -185,7 +185,11 @@ class App(tk.Tk):
         width = min(round(1320 * scale), self.winfo_screenwidth() - 80)
         height = min(round(860 * scale), self.winfo_screenheight() - 120)
         self.geometry("%dx%d" % (width, height))
-        self.minsize(1120, 700)
+        # The minimum follows too, so a 150% laptop cannot drag the floor
+        # down to a size its type no longer fits; it never exceeds the
+        # size the window can actually open with.
+        self.minsize(min(round(1120 * scale), width),
+                     min(round(700 * scale), height))
         self.configure(bg=T.BG)
         dark_title_bar(self)
 
@@ -349,6 +353,10 @@ class App(tk.Tk):
                              else -1)
             except ValueError:
                 direction = 1
+        if self.palette_open and getattr(self, "palette", None) is not None:
+            # A page change leaves the palette where it landed: closed, so
+            # the next Ctrl K opens it with the new page's commands.
+            self.close_palette()
         page.tkraise()
         self.current_page = key
         title = self.t("page.%s.title" % key)

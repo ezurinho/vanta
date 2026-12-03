@@ -163,9 +163,14 @@ class HomePage(tk.Frame):
         hints = tk.Frame(right, bg=T.SURFACE)
         hints.pack(side="bottom", pady=(9, 0))
         tk.Label(hints, text=self.app.t("key.space"), bg=T.SURFACE2, fg=T.MUTED,
-                 font=T.font(T.EYEBROW, face=T.MONO), padx=5, pady=1).pack(side="left")
+                 font=T.font(T.EYEBROW, face=T.MONO), padx=5, pady=1).pack(
+                     side="left", anchor="n", pady=(2, 0))
+        # The deck is a fixed 300 px: at 150% the key line wraps under
+        # itself instead of running out of the card.
         T.label(hints, self.app.t("home.space"), size=T.EYEBROW,
-                fg=T.DIM).pack(side="left", padx=(6, 0))
+                fg=T.DIM, wraplength=HOME_STAGE_W - 86,
+                justify="left").pack(side="left", anchor="n", padx=(6, 0),
+                                     pady=(2, 0))
 
         def open_advanced(_event=None):
             self.app.show_page("dashboard")
