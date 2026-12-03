@@ -582,9 +582,11 @@ class SessionCard(T.Panel):
         # A raised pick row on the session card: one clear fill step, no
         # outline, so it reads as an inset instead of a second box.
         mini_fill = T.RAISED
+        # 54 px inside the 4 px inset: the brawler's name and the play
+        # file's line keep their descenders at 100%, where 52 cut 3 px.
         card = self.mini_card = T.Panel(b, fill=mini_fill, border=None,
                                         radius=T.RADIUS_INSET, pad=4,
-                                        bg=T.SURFACE, height=52)
+                                        bg=T.SURFACE, height=54)
         card.pack(fill="x", pady=(8, 0))
         inner = card.body
         avatar = tk.Canvas(inner, width=36, height=36, bg=mini_fill,
@@ -610,8 +612,9 @@ class SessionCard(T.Panel):
         tk.Label(goals, text="GOALS", bg=mini_fill, fg=T.DIM,
                  font=T.font(T.EYEBROW, "bold")).pack(side="left", padx=(5, 0))
 
-        self.progress = tk.Canvas(b, height=4, bg=T.SURFACE, highlightthickness=0,
-                                  bd=0)
+        # width=1: the card's width decides, not the canvas default.
+        self.progress = tk.Canvas(b, height=4, width=1, bg=T.SURFACE,
+                                  highlightthickness=0, bd=0)
         self.progress.pack(fill="x", pady=(4, 0))
         self.progress.bind("<Configure>", lambda e: self._draw_progress())
         self._progress = 0.0

@@ -2013,6 +2013,27 @@ class ScaledLayoutTest(unittest.TestCase):
                     page.winfo_reqwidth(), page.winfo_width() + 2,
                     "the %s page asks for more width than the %dx%d "
                     "window has" % (name, width, height))
+                # A page that fits can still cut the prose inside it: a
+                # label whose request is taller than its box loses its
+                # descenders. The notes re-wrap and the panels re-fit, so
+                # every mapped label has to keep its own text now.
+                widgets = [page]
+                labels = []
+                while widgets:
+                    for child in widgets.pop().winfo_children():
+                        widgets.append(child)
+                        if (isinstance(child, tk.Label)
+                                and child.winfo_ismapped()):
+                            labels.append(child)
+                stuck = [str(label.cget("text"))[:40] for label in labels
+                         if (label.winfo_reqheight()
+                             > label.winfo_height() + 1
+                             or label.winfo_reqwidth()
+                             > label.winfo_width() + 1)]
+                self.assertEqual(
+                    stuck, [],
+                    "the %s page cuts %r at %dx%d@%s"
+                    % (name, stuck, width, height, scaling))
 
     def test_the_settings_copy_fits_its_column_at_the_minimum(self):
         app = self._window(1120, 700, 1.333)

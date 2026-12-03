@@ -638,9 +638,9 @@ class BrawlersPage(tk.Frame):
                              font=T.font(T.EYEBROW), anchor="w")
         self.note.pack(fill="x", pady=(2, 0))
         # A scaled font makes the hint wider than the card: wrap it instead
-        # of letting Tk cut the last words off.
-        self.note.bind("<Configure>", lambda e: self.note.configure(
-            wraplength=max(200, e.width - 2)))
+        # of letting Tk cut the last words off, and let the hero re-fit the
+        # canvas it sizes from the note's new height.
+        self.note.bind("<Configure>", lambda e: self._wrap_note(e))
         # A packed Panel sizes from its canvas: without this the hero is 1 px.
         self.hero.fit()
 
@@ -660,6 +660,22 @@ class BrawlersPage(tk.Frame):
         self._row_h = 0
         self.bind("<Configure>", self._resize)
         self.refresh()
+
+    def _wrap_note(self, event):
+        """The note re-wraps; the hero sizes from it again, next idle."""
+        width = max(200, event.width - 2)
+        try:
+            current = int(str(self.note.cget("wraplength")))
+        except (TypeError, ValueError):
+            current = -1
+        if current == width:
+            return
+        self.note.configure(wraplength=width)
+        # The hero's canvas was fitted to the note's old wrap: a new wrap
+        # is new content, and the six rows re-split the new height.
+        # Deferred, because a fit inside Configure would re-enter the idle
+        # loop that is already delivering this event.
+        self.after_idle(self._fit_hero)
 
     def on_show(self):
         # The Home screen does not need 36 roster faces decoded before its
@@ -685,19 +701,34 @@ class BrawlersPage(tk.Frame):
             self._pad = pad
             self.hero.pack_configure(padx=pad)
             self.roster.pack_configure(padx=pad)
-        hero_h = self.hero.winfo_height()
+        self._fit_rows()
+
+    def _fit_hero(self):
+        """The hero sizes from its own note, then the rows re-split."""
+        self.hero.fit()
+        self._fit_rows()
+
+    def _fit_rows(self):
+        """Split the page between the header, the hero and its six rows."""
+        height = self.winfo_height()
+        if height <= 1:
+            height = self.winfo_reqheight()
+        # The requests, not the actual sizes: the hero's actual can be
+        # shorter than its content when the page clips, and a budget built
+        # from it over-sizes the rows and keeps the page over its slot.
+        hero_h = self.hero.winfo_reqheight()
         if hero_h <= 1:
-            hero_h = self.hero.winfo_reqheight()
+            hero_h = self.hero.winfo_height()
         # The page header is new (the other eight pages had one, this did not)
         # and its row shares the same 700 px: without it the six min rows came
         # out 348 px tall and were clipped at the supported minimum.
-        header_h = self.header.winfo_height()
+        header_h = self.header.winfo_reqheight()
         if header_h <= 1:
-            header_h = self.header.winfo_reqheight()
+            header_h = self.header.winfo_height()
         # 52 px, not 44: the page's bottom padding and the grid's own border
         # are part of the same space. At 700 px this is the difference between
         # a 57 px row (372 px requested) and a 56 px row (366 px, fits).
-        available = max(0, event.height - header_h - hero_h - 52)
+        available = max(0, height - header_h - hero_h - 52)
         # Each row carries 2 px above and below the card: 24 px for six rows.
         # The floor is 36, not 56: a scaled font (125-200%) makes the hero
         # taller, and six fixed 56 px rows no longer fit at the minimum
@@ -769,6 +800,9 @@ class BrawlersPage(tk.Frame):
         self.reco.configure(text=self.app.t("brawlers.reco", mode=mode.name,
                                             playstyle=reco))
         self.note.configure(text=self.app.t("brawlers.note"))
+        # The note's height is what the hero sizes from: refresh once more
+        # on the next idle pass, after the label has laid its text out.
+        self.after_idle(self._fit_hero)
         self.toggle.set(self.app.autopick)
         self._draw_tile(color)
         for index, (match, _score, brawler) in enumerate(
@@ -1244,9 +1278,12 @@ class SettingsPage(tk.Frame):
         data = T.Panel(right, pad=14)
         data.pack(fill="x", pady=(8, 0))
         self._title(data.body, "DATA")
-        self.logs_path = T.label(data.body, logs_dir(), T.SMALL, fg=T.MUTED,
-                                 wraplength=400)
+        # A path has no spaces: wrapping does nothing and its line sticks
+        # out of the column, so the label is cut to the panel instead.
+        self._logs_dir = logs_dir()
+        self.logs_path = T.label(data.body, self._logs_dir, T.SMALL, fg=T.MUTED)
         self.logs_path.pack(anchor="w", pady=(1, 0))
+        data.body.bind("<Configure>", lambda e: self._fit_logs(e.width))
         self.persistence = T.label(data.body, "Settings and learning data saved",
                                    T.EYEBROW, fg=T.DIM, wraplength=380,
                                    justify="left")
@@ -1298,6 +1335,12 @@ class SettingsPage(tk.Frame):
         self._left_panels = (session, playstyle, shortcuts)
         self._shortcuts_shown = True
         left.bind("<Configure>", self._fit_left)
+
+    def _fit_logs(self, width):
+        """The data folder is one line: cut to the column, never wrapped."""
+        text = fit(self._logs_dir, max(120, width - 4), T.SMALL)
+        if text != self.logs_path.cget("text"):
+            self.logs_path.configure(text=text)
 
     def _fit_play_desc(self, width):
         """One line, cut to the panel: the description never wraps."""
@@ -1409,7 +1452,10 @@ class SettingsPage(tk.Frame):
                  else ("Auto" if self.app.autopick else "Manual"))
         self.brawler_row.set("%s \u00b7 %s \u00b7 %d%% match"
                              % (state, pick.name, pick.match))
-        self.logs_path.configure(text=logs_dir())
+        self._logs_dir = logs_dir()
+        # The body's Configure cuts the line to the real width; this is the
+        # first cut for a page shown before that event arrives.
+        self._fit_logs(self.logs_path.master.winfo_width())
         self.refresh_persistence()
         self._build_language_buttons()
         states = engine_status()
