@@ -271,17 +271,14 @@ class DashboardPage(tk.Frame):
         pad = GUTTER
         gx = GUTTER_X
         self.grid_rowconfigure(0, minsize=0)
-        # The floors are the smallest row each card can fold down to; the
-        # weights then hand every extra pixel to the field, so the dashboard
-        # fits 1120x700 at 100% and at 150% and grows the arena above it.
+        # The floors are where the extra height is split from: grid hands the
+        # weights what is left after every floor is met. 224 is the smallest
+        # the session and the situation can fold to (their own `_fit_*`
+        # decide what they drop); 84 is the field's floor, so the dashboard
+        # fits 1120x700 at 100% and at 150% and the weights then grow the
+        # arena above it. The stat row needs no floor: its four cards
+        # request 96 px and that request is the row.
         self.grid_rowconfigure(1, minsize=224, weight=1)
-        self.grid_rowconfigure(2, minsize=76)
-        # The field is the centrepiece: it gets the lion's share of any extra
-        # height, so the arena grows when the window does instead of standing
-        # still while the cards above and beside it stretch.
-        # The field gets the extra height (weight 4), but its floor is what
-        # the 1120x700 minimum can give it: the four rows have to fit one
-        # screen, and the field never asks for more than its share.
         self.grid_rowconfigure(3, weight=4, minsize=84)
 
         self.session = SessionCard(self, app)

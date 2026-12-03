@@ -24,7 +24,10 @@ measurements; the score itself is a judgment built on them.
   (Profile, Settings, Dashboard and QueueCard). A short page now drops its
   prose, its meters and its panels in a named order with a measured margin
   instead of clipping them, and every one of the nine pages fits the
-  1120x700 minimum at 100% and at 150% (3 Dec 2026).
+  1120x700 minimum at 100% and at 150%, in height and in width (3 Dec 2026).
+  At that minimum the field folds to a preview (the dashboard's four blocks
+  cannot give it more than its share); 1320x860 is the size the layout is
+  built for, and the minimum is the safety size the tests pin.
 - 83% line coverage of about 10,770 statements; ruff clean; the coverage floor
   in CI is 80%.
 - Startup: `python -m vanta --selftest` 164 ms; a cold UI import measured
@@ -51,7 +54,7 @@ measurements; the score itself is a judgment built on them.
 | `App` claims the default Tk root and drops the theme fonts built for another one | A host that creates a root first (the tests, the selftest, an embedder) no longer makes Tk substitute the default face: the window keeps its typeface and its size ladder |
 | The Settings page fits 1120x700 (right-column pads and gaps trimmed); the Situation radar is 64 px | The About panel leaves the column before its button is cut, and the copy still wraps and fits at the minimum |
 | The Session mode line, the Situation meters/footer and the Queue note decide from their real, font-scaled heights with a named margin | At 150 % a card keeps the reading a player acts on (Health) and drops the note, not a half-cut strip; the Queue trades its last modes for a whole note |
-| The dashboard's rows and the queue's rows now fit the app's own minimum: `Pitch` requests 420x160 and grows into its row, the dashboard's floors are 224 + 84, the queue's rows are 48 px under the header | Every page, the dashboard and the queue included, now requests at most its 1120x700 slot at 100% and 150%; `test_every_page_fits_the_minimum_window` pins it |
+| The dashboard's rows and the queue's rows now fit the app's own minimum: `Pitch` requests 420x160 and grows into its row, the dashboard's floors are 224 + 84, the queue's rows are 48 px under the header, and `ModeRow`/`ModeMini`/`WeightsStrip` ask for 1 px wide so the grid decides (the queue asked 1002 px in an 882 px slot before) | Every page, the dashboard and the queue included, now requests at most its 1120x700 slot at 100% and 150%, in height and in width; `test_every_page_fits_the_minimum_window` pins both |
 | CI runs the whole 687-test suite as the gate; the headless slice stays the fast one | The workflow blocks on every check now, and the ratchet for the old layout reds is gone because there are none |
 | `scripts/headless_suite.py` names the headless slice and `tests/test_headless_suite.py` pins it | The fast gate cannot silently list nothing or run a window module |
 

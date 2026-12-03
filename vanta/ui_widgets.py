@@ -1043,8 +1043,8 @@ class ModeMini(tk.Canvas):
     H = 36
 
     def __init__(self, master, app):
-        super().__init__(master, bg=T.SURFACE, height=self.H, highlightthickness=0,
-                         bd=0, cursor="hand2")
+        super().__init__(master, bg=T.SURFACE, height=self.H, width=1,
+                         highlightthickness=0, bd=0, cursor="hand2")
         self.app = app
         self.mode = None
         self.active = False
@@ -1112,7 +1112,9 @@ class WeightsStrip(tk.Canvas):
     """The mode's four drives as tiny bars: data the brain really reads."""
 
     def __init__(self, master):
-        super().__init__(master, height=48, bg=T.SURFACE, highlightthickness=0, bd=0)
+        # width=1: the card's width decides, not the canvas default.
+        super().__init__(master, height=48, width=1, bg=T.SURFACE,
+                         highlightthickness=0, bd=0)
         self.weights = {}
         self.bind("<Configure>", lambda e: self._draw())
 
@@ -1197,18 +1199,17 @@ class QueueCard(T.Panel):
         body_h = event.height - 2 * self.pad
         room_for = body_h - self.head.winfo_reqheight() - 8
         capacity = max(1, min(self.ROWS, int(room_for // ModeMini.H)))
-        more_req = self.more.winfo_reqheight() + 10
-        detail_req = self.detail.winfo_reqheight() + 8
-        slots, want_more, want_detail = capacity, False, False
+        more = self.more.winfo_reqheight()
+        # The footer (its gap and the 10 px that keep it off the bars) and
+        # the note under it: what the two pack rows take from the modes.
+        note_cost = more + 6 + self.detail.winfo_reqheight() + 8
+        slots, want_detail = capacity, False
         for candidate in range(capacity, 2, -1):
             room = room_for - candidate * ModeMini.H
-            if (room >= more_req
-                    and room - self.more.winfo_reqheight() - 6 >= detail_req):
-                slots, want_more, want_detail = candidate, True, True
+            if room >= more + 10 and room >= note_cost:
+                slots, want_detail = candidate, True
                 break
-        if not want_detail:
-            room = room_for - slots * ModeMini.H
-            want_more = room >= more_req
+        want_more = room_for - slots * ModeMini.H >= more + 10
         if slots != self._slots:
             self._slots = slots
             for mini in self.minis:
@@ -1245,10 +1246,12 @@ class ModeRow(tk.Canvas):
     # Ten rows and their gaps have to fit the 1120x700 minimum under the
     # header, and 48 px still holds the name, the map and the win line.
     H = 48
+    # A raw canvas asks Tk for 378 px times the scaling; one pixel lets the
+    # grid decide, like Panel, and the drawing reads the real width.
 
     def __init__(self, master, app):
-        super().__init__(master, bg=T.BG, height=self.H, highlightthickness=0,
-                         bd=0, cursor="hand2")
+        super().__init__(master, bg=T.BG, height=self.H, width=1,
+                         highlightthickness=0, bd=0, cursor="hand2")
         self.app = app
         self.mode = None
         self.active = False

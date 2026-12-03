@@ -1990,14 +1990,29 @@ class ScaledLayoutTest(unittest.TestCase):
                 page = app.pages[name]
                 bottom = max(child.winfo_y() + child.winfo_height()
                              for child in page.winfo_children())
+                right = max(child.winfo_x() + child.winfo_width()
+                            for child in page.winfo_children())
                 self.assertLessEqual(
                     bottom, page.winfo_height(),
                     "the %s page ends below the %dx%d window"
                     % (name, width, height))
                 self.assertLessEqual(
-                    page.winfo_reqheight(), page.winfo_height() + 2,
-                    "the %s page asks for more than the %dx%d window has"
+                    right, page.winfo_width(),
+                    "the %s page ends past the %dx%d window"
                     % (name, width, height))
+                # The request is the page's own claim: a page that asks
+                # for more than its slot would be cut the day the shell
+                # packs it instead of gridding it. The queue asked for
+                # 1002 px in an 882 px slot while its raw canvases kept
+                # Tk's 378 px default width.
+                self.assertLessEqual(
+                    page.winfo_reqheight(), page.winfo_height() + 2,
+                    "the %s page asks for more height than the %dx%d "
+                    "window has" % (name, width, height))
+                self.assertLessEqual(
+                    page.winfo_reqwidth(), page.winfo_width() + 2,
+                    "the %s page asks for more width than the %dx%d "
+                    "window has" % (name, width, height))
 
     def test_the_settings_copy_fits_its_column_at_the_minimum(self):
         app = self._window(1120, 700, 1.333)
