@@ -64,7 +64,7 @@ def _scan_log(path: str) -> dict:
         "size": stat.st_size,
         "frames": frames,
         "seconds": (last - first) if (first is not None and last is not None) else 0.0,
-        "mode": mode,
+        "mode": mode or end.get("mode"),
         "mtime": stat.st_mtime,
         "result": end.get("result"),
         "brawler": end.get("brawler") if isinstance(end.get("brawler"), str) else None,
@@ -72,8 +72,10 @@ def _scan_log(path: str) -> dict:
         "kills": int(end.get("kills") or 0),
         "deaths": int(end.get("deaths") or 0),
         "failed": bool(end.get("failed")),
-        # The engine counts every frame; the file holds one line in three.
-        "frames_real": int(end.get("frames") or frames),
+        # The engine counts every frame; a log holds one line in three, and the
+        # older ones carry no record: three frames per line is their length.
+        "frames_real": (int(end["frames"]) if end.get("frames")
+                        else frames * 3),
     }
     _CACHE[path] = (key, data)
     return data

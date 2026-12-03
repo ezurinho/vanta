@@ -1394,6 +1394,37 @@ class HistoryScanTest(unittest.TestCase):
             self.assertFalse(entries[0]["failed"])
             self.assertEqual(totals["frames"], 3)
 
+    def test_a_failed_session_is_marked_as_a_failure(self):
+        history.clear_cache()
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "match_test_bounty.jsonl")
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write(json.dumps({"t": 10.0, "mode": "bounty"}) + "\n")
+                fh.write(json.dumps({"t": 13.0, "end": True, "mode": "bounty",
+                                      "result": "win", "brawler": "darryl",
+                                      "failed": True, "frames": 3}) + "\n")
+            with mock.patch.object(history, "logs_dir", return_value=tmp):
+                app = ui.App("bounty", persist=False, hidden=True, language="es")
+                try:
+                    page = app.pages["history"]
+                    page.reload()
+                    texts = []
+                    for row in page.rows:
+                        with mock.patch.object(row, "winfo_width",
+                                               return_value=800), mock.patch.object(
+                                row, "winfo_height", return_value=54):
+                            row._draw()
+                        texts += [row.itemcget(item, "text")
+                                  for item in row.find_all()
+                                  if row.type(item) == "text"]
+                    self.assertTrue(any("FALLA" in str(t) for t in texts), texts)
+                    self.assertFalse(any("VICTORIA" in str(t) for t in texts),
+                                     texts)
+                finally:
+                    app.destroy()
+        history.clear_cache()
+
+
     def test_a_history_row_says_how_the_session_went(self):
         history.clear_cache()
         with tempfile.TemporaryDirectory() as tmp:
@@ -1414,12 +1445,12 @@ class HistoryScanTest(unittest.TestCase):
                         # A hidden window has no geometry: give the row the
                         # width the list would have and let it draw.
                         with mock.patch.object(row, "winfo_width",
-                                               return_value=800),                                 mock.patch.object(row, "winfo_height",
-                                                  return_value=54):
+                                               return_value=800), mock.patch.object(
+                                row, "winfo_height", return_value=54):
                             row._draw()
-                        texts += [row.itemcget(i, "text")
-                                  for i in row.find_all()
-                                  if row.type(i) == "text"]
+                        texts += [row.itemcget(item, "text")
+                                  for item in row.find_all()
+                                  if row.type(item) == "text"]
                     self.assertTrue(any("VICTORIA" in str(t) for t in texts), texts)
                     self.assertTrue(any("3 bajas" in str(t) for t in texts), texts)
                     self.assertTrue(any("1 muerte" in str(t) for t in texts), texts)
@@ -1444,9 +1475,9 @@ class HistoryScanTest(unittest.TestCase):
                 self.assertEqual(read.call_count, 1)
             self.assertIsNone(entries[0]["result"])
             self.assertEqual(entries[0]["mode"], "Bounty")
-            self.assertEqual(totals["frames"], 2)
+            self.assertEqual(totals["frames"], 6)
             self.assertAlmostEqual(totals_again["seconds"], 2.5)
-            self.assertEqual(again[0]["frames"], 2)
+            self.assertEqual(again[0]["frames"], 6)
 
             # A finished log is still being written by its runner; the next
             # page open must see the new tail, not the cached prefix.
@@ -1456,8 +1487,8 @@ class HistoryScanTest(unittest.TestCase):
                     mock.patch.object(history, "read_log", wraps=history.read_log) as read:
                 _entries, refreshed = ui.scan_history(limit=7)
                 self.assertEqual(read.call_count, 1)
-            self.assertEqual(refreshed["frames"], 3)
-            self.assertEqual(totals["frames"], 2)
+            self.assertEqual(refreshed["frames"], 9)
+            self.assertEqual(totals["frames"], 6)
             self.assertAlmostEqual(refreshed["seconds"], 5.0)
 
 @unittest.skipUnless(TK, "tkinter needs a display")
