@@ -1269,7 +1269,7 @@ class QueueCard(T.Panel):
         for mini, mode in zip(self.minis, order[:self.ROWS], strict=False):
             mini.set_mode(mode, mode.id == active.id)
         self.detail_name.configure(text=active.name)
-        self.detail_win.configure(text=active.win)
+        self.detail_win.configure(text=self.app.t(active.win))
         self.weights.set_weights(active.weights)
         rest = len(MODES) - self.ROWS
         self.more.configure(text=self.app.t("queue.more") % max(0, rest))
@@ -1331,7 +1331,7 @@ class ModeRow(tk.Canvas):
                26, h / 2, size=16, color=T.ACCENT if self.active else T.MUTED)
         self.create_text(50, 18, text=self.mode.name, anchor="w",
                          fill=T.TEXT, font=T.font(T.LABEL, "bold"))
-        self.create_text(50, 35, text=fit(self.mode.win, w - 190, T.EYEBROW), anchor="w",
+        self.create_text(50, 35, text=fit(self.app.t(self.mode.win), w - 190, T.EYEBROW), anchor="w",
                          fill=T.MUTED, font=T.font(T.EYEBROW))
         self.create_text(w - 14, 15, text=self.mode.team, anchor="e",
                          fill=T.MUTED, font=T.font(T.SMALL, face=T.MONO))

@@ -98,7 +98,7 @@ STRINGS = {
     "card.live": {"es": "CAMPO EN VIVO", "en": "LIVE FIELD",
                   "pt": "CAMPO AO VIVO"},
     "card.queue": {"es": "COLA", "en": "QUEUE", "pt": "FILA"},
-    "session.clock": {"es": "reloj del match", "en": "match clock",
+    "session.clock": {"es": "reloj de la partida", "en": "match clock",
                       "pt": "rel\u00f3gio da partida"},
     "session.goals": {"es": "GOLES", "en": "GOALS", "pt": "GOLS"},
     "session.note": {"es": "Sandbox \u00b7 sin dispositivo, nada llega al juego",
@@ -371,6 +371,56 @@ STRINGS = {
         "en": "MIT licensed  \u00b7  screen only  \u00b7  no game files modified",
         "pt": "Licen\u00e7a MIT  \u00b7  s\u00f3 tela  \u00b7  nenhum arquivo do jogo "
               "modificado"},
+    # ---- modes: the objective is data, so its copy lives here. A mode is
+    # a key ("mode.brawl_ball.win"), never an English literal in the tuple.
+    "mode.gem_grab.win": {
+        "es": "Sostén 10 gemas durante la cuenta atrás; morir las suelta",
+        "en": "Hold 10 gems through the countdown; dying drops them",
+        "pt": "Segure 10 gemas durante a contagem; morrer as solta"},
+    "mode.gem_grab_5v5.win": {
+        "es": "Dos minas, sostén 20 gemas",
+        "en": "Two mines, hold 20 gems",
+        "pt": "Duas minas, segure 20 gemas"},
+    "mode.brawl_ball.win": {
+        "es": "Marca dos goles; la prórroga derriba las paredes",
+        "en": "Score two goals; overtime breaks walls",
+        "pt": "Marque dois gols; a prorrogação derruba as paredes"},
+    "mode.heist.win": {
+        "es": "Destruye la caja del rival o supera su daño antes del tiempo",
+        "en": "Destroy the enemy safe, or out-damage it before time",
+        "pt": "Destrua o cofre inimigo ou supere o dano antes do tempo"},
+    "mode.bounty.win": {
+        "es": "Más estrellas al final; las rachas valen más, así que morir pesa",
+        "en": "Most stars at the end; streaks are worth more, so not dying matters",
+        "pt": "Mais estrelas no final; sequências valem mais, então não morrer importa"},
+    "mode.knockout.win": {
+        "es": "Borra al equipo rival, sin reapariciones; una sola muerte pierde la ronda",
+        "en": "Wipe the enemy team, no respawns; a single death loses the round",
+        "pt": "Elimine o time inimigo, sem renascer; uma única morte perde a rodada"},
+    "mode.hot_zone.win": {
+        "es": "Sostén la zona hasta que el porcentaje se llene",
+        "en": "Hold the zone until the percentage fills",
+        "pt": "Segure a zona até o percentual encher"},
+    "mode.wipeout.win": {
+        "es": "Llega primero al objetivo de kills, sin reaparecer",
+        "en": "Reach the kill target first",
+        "pt": "Chegue primeiro à meta de kills"},
+    "mode.showdown_solo.win": {
+        "es": "Sé el último en pie; los cubos y el veneno deciden",
+        "en": "Be the last one alive; cubes and poison decide it",
+        "pt": "Seja o último de pé; cubos e veneno decidem"},
+    "mode.showdown_duo.win": {
+        "es": "El último equipo en pie",
+        "en": "Last team alive",
+        "pt": "O último time de pé"},
+    "mode.showdown_trio.win": {
+        "es": "El último equipo en pie",
+        "en": "Last team alive",
+        "pt": "O último time de pé"},
+    "mode.duels.win": {
+        "es": "El mejor de tres 1v1",
+        "en": "Best of three 1v1s",
+        "pt": "O melhor de três 1v1s"},
     "queue.more": {"es": "+%d modos m\u00e1s  \u2192", "en": "+%d more modes  \u2192",
                    "pt": "+%d modos a mais  \u2192"},
     "palette.cat.session": {"es": "SESI\u00d3N", "en": "SESSION",
