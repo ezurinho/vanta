@@ -78,12 +78,14 @@ class SessionController:
         self.app.session_card.set_clock("0:00", 0.0)
         self.app.situation_card.set_idle()
         self.app._refresh_pick()
-        self.app._log("sandbox \u00b7 no device attached, nothing reaches the game", "dim")
-        self.app._log("starting simulator \u00b7 %s" % mode.name, "dim")
-        self.app._log("%s \u00b7 %s \u00b7 %d%% match"
-                  % ("pinned pick" if self.app.pick.pinned
-                     else ("manual pick" if self.app.pick.manual else "auto pick"),
-                     self.app.pick.name, self.app.pick.match), "ok")
+        self.app._log(self.app.t("log.sandbox"), "dim")
+        self.app._log(self.app.t("log.starting", mode=mode.name), "dim")
+        self.app._log(self.app.t(
+            "log.pick",
+            kind=self.app.t("log.pinned" if self.app.pick.pinned
+                            else ("log.manual" if self.app.pick.manual
+                                  else "log.auto")),
+            brawler=self.app.pick.name, match=self.app.pick.match), "ok")
         stop = threading.Event()
         self.app._stop_event = stop
         risk = self.app.learning.aggression(self.app.mode_id, self.app.pick.id)
@@ -101,15 +103,16 @@ class SessionController:
                                      pause=self.app._pause_event,
                                      aggression=risk, volley=volley)
             if abs(risk - 1.0) > 1e-6:
-                self.app._log("coach risk \u00d7%.2f for %s"
-                              % (risk, self.app.pick.name), "dim")
+                self.app._log(self.app.t("log.coach_risk",
+                                      risk="%.2f" % risk,
+                                      brawler=self.app.pick.name), "dim")
             if volley:
-                self.app._log("enemy tempo from earlier matches \u00b7 %.2f s"
-                              % volley, "dim")
+                self.app._log(self.app.t("log.tempo",
+                                      seconds="%.2f" % volley), "dim")
             self.app.runner.start()
         except Exception as exc:
             self.app.runner = None
-            self.app._log("could not start: %r" % (exc,), "err")
+            self.app._log(self.app.t("log.start_failed", error=repr(exc)), "err")
             self.app._live_ui(False)
             self.app._status(self.app.t("state.failed"), T.BAD,
                              fill=T.mix(T.SURFACE, T.BAD, 0.10),
@@ -154,7 +157,7 @@ class SessionController:
             # A blocked capture cannot be killed safely from Python. Do not
             # let a second session compete with the old thread for the source.
             self._watchdogged = True
-            self.app._log("engine did not stop; close the app to release it", "err")
+            self.app._log(self.app.t("log.stop_stuck"), "err")
             self.app._status(self.app.t("state.stalled"), T.BAD,
                              fill=T.mix(T.SURFACE, T.BAD, 0.10),
                          border=T.mix(T.LINE, T.BAD, 0.35))
@@ -185,7 +188,7 @@ class SessionController:
             self.app._status(self.app.t("home.paused"), T.ACCENT,
                              fill=T.ACCENT_TINT,
                          border=T.mix(T.LINE, T.ACCENT, 0.4))
-            self.app._log("session paused \u00b7 clock holds", "dim")
+            self.app._log(self.app.t("log.paused"), "dim")
             # Home mirrors the app, so it has to hear about a pause as well:
             # otherwise its own chip keeps saying the match is running, and a
             # held clock is not a field that is drawing frames.
@@ -197,7 +200,7 @@ class SessionController:
                 self.app.runner.last_progress = time.monotonic()
             self.app.session_card.set_paused(False)
             self.app._live_ui(True)
-            self.app._log("session resumed", "dim")
+            self.app._log(self.app.t("log.resumed"), "dim")
 
     def _schedule_next(self, delay_ms: int = AUTO_NEXT_MS, message: str | None = None):
         if self._auto_job:
@@ -207,7 +210,7 @@ class SessionController:
                 pass
         self._auto_job = self.app.after(delay_ms, self._auto_start)
         if message is None:
-            message = "next match in %.1f s \u00b7 auto next" % (delay_ms / 1000.0)
+            message = self.app.t("log.next_in", seconds="%.1f" % (delay_ms / 1000.0))
         self.app._log(message, "dim")
 
     def _auto_start(self):
@@ -226,7 +229,7 @@ class SessionController:
                 try:
                     self._handle(msg)
                 except Exception as exc:  # one bad frame must not stop the app
-                    self.app._log("ui error: %r" % (exc,), "err")
+                    self.app._log(self.app.t("log.ui_error", error=repr(exc)), "err")
         except queue.Empty:
             pass
         self.app._poll_job = self.app.after(50, self._poll)
@@ -274,7 +277,7 @@ class SessionController:
         if goals != self.app.goals:
             if goals > self.app.goals:
                 self.app.goal_at = now
-                self.app._log("goal \u00b7 %d" % goals, "ok")
+                self.app._log(self.app.t("log.goal", count=goals), "ok")
             self.app.goals = goals
 
         ball = msg.get("ball")
@@ -307,7 +310,7 @@ class SessionController:
         self.app._live_ui(False)
         self.app.session_card.set_state("home.ready")
         if not summary:
-            self.app._log("session ended", "dim")
+            self.app._log(self.app.t("log.ended"), "dim")
             return
         self._summarized = True
         failed = bool(summary.get("failed"))
@@ -341,12 +344,16 @@ class SessionController:
         self.app.stat_cards[1].set(fmt_count(frames))
         self.app.stat_cards[2].set(fmt_count(actions))
         T.fit_stat_row(self.app.stat_cards)
-        label = {"win": "match won", "loss": "match lost",
-                 "open": "match open" if ended else "session open"}[result]
-        self.app._log("summary \u00b7 %s \u00b7 %d goal%s \u00b7 %s frames \u00b7 "
-                  "%s actions \u00b7 %d avg fps"
-                  % (label, goals, "" if goals == 1 else "s",
-                     fmt_count(frames), fmt_count(actions), round(avg)), "ok")
+        label = self.app.t({
+            "win": "log.result_won", "loss": "log.result_lost",
+            "open": "log.result_open" if ended else "log.result_session",
+        }[result])
+        count_goals = (self.app.t("log.one_goal") if goals == 1
+                       else self.app.t("log.n_goals", count=goals))
+        self.app._log(self.app.t(
+            "log.summary", result=label, goals=count_goals,
+            frames=fmt_count(frames), actions=fmt_count(actions),
+            avg=round(avg)), "ok")
         if failed:
             self._failures += 1
         else:
@@ -354,9 +361,8 @@ class SessionController:
         retry = bool(failed and self.app._persist and self.app.auto_next
                      and self._failures < MAX_SESSION_FAILURES)
         if failed and not retry and self.app._persist and self.app.auto_next:
-            self.app._log("auto next stopped after %d engine failure%s"
-                      % (self._failures, "" if self._failures == 1 else "s"),
-                      "err")
+            self.app._log(self.app.t("log.auto_stopped",
+                                  count=self._failures), "err")
         pending = bool(retry or (not failed and ended and self.app._persist
                                  and self.app.auto_next))
         if self._stop_requested:
@@ -395,9 +401,11 @@ class SessionController:
                 summary.get("brawler") or self.app.pick.id,
                 goals, active, frames, actions,
                 finished=finished, won=won):
-            self.app._log("coach \u00b7 learned from %d goal%s \u00b7 %s"
-                      % (goals, "" if goals == 1 else "s",
-                         summary.get("brawler") or self.app.pick.name), "dim")
+            self.app._log(self.app.t(
+                "log.learned",
+                goals=(self.app.t("log.one_goal") if goals == 1
+                        else self.app.t("log.n_goals", count=goals)),
+                brawler=summary.get("brawler") or self.app.pick.name), "dim")
             self.app._refresh_pick()
             if self.app.current_page == "profile":
                 self.app.pages["profile"].refresh()
@@ -424,8 +432,8 @@ class SessionController:
             return
         self._watchdogged = True
         self.app._stop_event.set()
-        self.app._log("watchdog \u00b7 no frame for %.0f s; session stalled"
-                  % STALL_SECONDS, "err")
+        self.app._log(self.app.t("log.watchdog",
+                                  seconds="%.0f" % STALL_SECONDS), "err")
         self.app._status(self.app.t("state.stalled"), T.BAD, fill=T.mix(T.SURFACE, T.BAD, 0.10),
                      border=T.mix(T.LINE, T.BAD, 0.35))
         self.app.session_card.set_state("state.stalled", T.BAD)

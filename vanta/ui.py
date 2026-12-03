@@ -495,7 +495,7 @@ class App(tk.Tk):
         if changed and self.pinned:
             self.pinned = ""
             self.settings["pinned"] = ""
-            self._log("pin cleared \u00b7 the mode picks now", "dim")
+            self._log(self.t("log.pin_auto"), "dim")
         # Outside `changed`: selecting the mode already active is how a user
         # repairs a stale file. A custom file outside the bundled folder is
         # still theirs and is never replaced.
@@ -512,9 +512,9 @@ class App(tk.Tk):
         # otherwise it would stop and restart a healthy session for nothing.
         self._apply_mode(mode_id, restart=changed or followed)
         if changed or followed:
-            self._log("mode %s \u00b7 %s \u00b7 %s" % (
-                get(mode_id).name, self.pick.name,
-                os.path.basename(self.playstyle_file)), "ok")
+            self._log(self.t("log.mode", mode=get(mode_id).name,
+                             brawler=self.pick.name,
+                             file=os.path.basename(self.playstyle_file)), "ok")
         if self.current_page == "settings":
             self.pages["settings"].on_show()
 
@@ -527,7 +527,7 @@ class App(tk.Tk):
         self.settings["playstyle"] = os.path.basename(path) if bundled else path
         self.session_card.set_playstyle(os.path.basename(path))
         self._save()
-        self._log("playstyle set to %s" % os.path.basename(path), "ok")
+        self._log(self.t("log.playstyle", file=os.path.basename(path)), "ok")
         if self.current_page == "playstyles":
             self.pages["playstyles"].reload()
         if self.current_page == "settings":
@@ -539,13 +539,14 @@ class App(tk.Tk):
     def reload_playstyles(self):
         if self.current_page == "playstyles":
             self.pages["playstyles"].reload()
-        self._log("playstyles reloaded", "dim")
+        self._log(self.t("log.playstyles"), "dim")
 
     def set_recording(self, value):
         self.recording = bool(value)
         self.settings["record"] = self.recording
         self._save()
-        self._log("recording %s" % ("on" if value else "off"), "dim")
+        self._log(self.t("log.recording_on" if value else "log.recording_off"),
+                  "dim")
 
     def set_auto_next(self, value):
         """Run the next sandbox match after a result, until the user stops it."""
@@ -554,7 +555,7 @@ class App(tk.Tk):
         self._save()
         if not self.auto_next and self.controller._auto_job:
             self.controller._cancel_next()
-        self._log("auto next %s" % ("on" if value else "off"), "dim")
+        self._log(self.t("log.next_on" if value else "log.next_off"), "dim")
 
 
 
@@ -591,15 +592,14 @@ class App(tk.Tk):
             self.autopick = True          # a tap is a deliberate choice
         self.pinned = "" if self.pinned == brawler_id else brawler_id
         self._pick_changed()
-        self._log("pin cleared \u00b7 auto picks again" if not self.pinned
-                  else "pinned %s \u00b7 %d%% match" % (self.pick.name,
-                                                       self.pick.match), "dim")
+        self._log(self.t("log.pin_clear") if not self.pinned
+                  else self.t("log.pinned_match", match=self.pick.match), "dim")
 
     def set_autopick(self, value):
         self.autopick = bool(value)
         if not self.autopick:
             self.pinned = ""
-        self._log("auto pick %s" % ("on" if value else "off \u00b7 Bull plays"),
+        self._log(self.t("log.autopick_on" if value else "log.autopick_off"),
                   "dim")
         self._pick_changed()
 
@@ -608,7 +608,7 @@ class App(tk.Tk):
         code = normalise_language(code)
         self.settings["language"] = code
         self._save()
-        self._log("language %s \u00b7 restart to apply" % LANGUAGES[code], "dim")
+        self._log(self.t("log.language", code=LANGUAGES[code]), "dim")
         page = getattr(self, "pages", {}).get("settings")
         if page is not None and hasattr(page, "refresh_language"):
             page.refresh_language()
@@ -624,7 +624,7 @@ class App(tk.Tk):
         try:
             subprocess.Popen([sys.executable])
         except OSError as exc:
-            self._log("could not restart: %s" % exc, "err")
+            self._log(self.t("log.restart_failed", error=exc), "err")
             return
         self.destroy()
 
@@ -645,7 +645,7 @@ class App(tk.Tk):
         elif (message != getattr(self, "_noted_save_error", None)
               and "logs" in getattr(self, "pages", {})):
             self._noted_save_error = message
-            self._log("not saved: %s" % message, "err")
+            self._log(self.t("log.save_failed", error=message), "err")
 
     # ---------- data ----------
 
@@ -801,7 +801,7 @@ class App(tk.Tk):
     def open_session(self, path):
         """Open one recorded session: the file a History row stands for."""
         if not path or not os.path.isfile(path):
-            self._log("that session file is gone", "err")
+            self._log(self.t("log.session_gone"), "err")
             return
         self._open(path)
 

@@ -561,6 +561,18 @@ class ShellTest(unittest.TestCase):
         finally:
             app.destroy()
 
+    def test_the_log_page_writes_its_lines_in_the_page_language(self):
+        app = ui.App("brawl_ball", persist=False, hidden=True, language="es")
+        try:
+            app._log(app.t("log.paused"), "dim")
+            app._log(app.t("log.starting", mode="Brawl Ball"), "dim")
+            text = app.pages["logs"].text.get("1.0", "end")
+            self.assertIn("sesión en pausa", text)
+            self.assertIn("arrancando el simulador", text)
+            self.assertNotIn("session paused", text)
+        finally:
+            app.destroy()
+
     def test_the_clock_note_says_of_in_the_page_language(self):
         app = ui.App("bounty", persist=False, hidden=True, language="es")
         try:
