@@ -178,9 +178,11 @@ python scripts/build_exe.py      # dist/VANTA.exe
 ```
 
 The full `discover` run also builds real Tk windows and lays them out at
-1120x700: the whole 848-test suite is green (688 of them run headless in about 25 s,
-then the 160 window checks, every page's fit included). CI runs both as
-the gate, and `docs/QUALITY.md` names the pages and how they fold.
+1120x700: the last full pass was 848 tests, all green (688 headless in about 25 s,
+then 160 window checks, every page's fit included). CI runs both as
+the gate, and `docs/QUALITY.md` names the pages and how they fold. The windows
+settings test now also walks the remembered place (including a negative x and a
+corrupt file) without opening a Tk root, so the count stays 848.
 
 Twenty modes are data, not twenty files: one brain reads the mode's win
 condition and weights. Playstyles use the Pyla format, so `ball_hawk.pyla` runs

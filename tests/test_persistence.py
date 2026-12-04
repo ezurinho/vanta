@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from vanta import resources
+from vanta import resources, ui
 from vanta.learning import Learning
 
 
@@ -32,12 +32,82 @@ class SettingsSaveTest(unittest.TestCase):
         self.assertFalse(os.path.exists(resources.settings_path()))
         self.assertFalse(os.path.exists(resources.settings_path() + ".tmp"))
 
-    def test_a_good_save_clears_the_error(self):
+    def test_a_good_save_clears_the_error_and_keeps_the_window_place(self):
         resources.LAST_SAVE_ERROR = "old failure"
         self.assertTrue(resources.save_settings(
             dict(resources.SETTINGS_DEFAULTS, mode="gem_grab")))
         self.assertIsNone(resources.LAST_SAVE_ERROR)
         self.assertEqual(resources.load_settings()["mode"], "gem_grab")
+
+        self.assertTrue(resources.save_settings(
+            dict(resources.SETTINGS_DEFAULTS, window="1180x740-1000+80")))
+        self.assertEqual(resources.load_settings()["window"],
+                         "1180x740-1000+80")
+        self.assertEqual(resources.window_geometry("1180x740-1000+80"),
+                         (1180, 740, -1000, 80))
+        self.assertIsNone(resources.window_geometry("not-a-geometry"))
+
+        # No Tk root here: the save/restore methods only touch the window's
+        # own geometry and the settings dict, so a headless test can walk
+        # them while the user is playing.
+        class Window:
+            _persist = True
+            placed = ""
+
+            def __init__(self):
+                self.settings = {"window": "1180x740-1000+80"}
+                self.vrooty = 0
+                self.vrootheight = 1080
+
+            def state(self):
+                return "normal"
+
+            def winfo_width(self):
+                return 1180
+
+            def winfo_height(self):
+                return 740
+
+            def winfo_x(self):
+                return -1000
+
+            def winfo_y(self):
+                return 80
+
+            def winfo_vrootx(self):
+                return 0
+
+            def winfo_vrooty(self):
+                return self.vrooty
+
+            def winfo_vrootwidth(self):
+                return 1920
+
+            def winfo_vrootheight(self):
+                return self.vrootheight
+
+            def geometry(self, value):
+                self.placed = value
+
+        window = Window()
+        ui.App._remember_geometry(window)
+        self.assertEqual(window.settings["window"], "1180x740-1000+80")
+        ui.App._restore_geometry(window)
+        self.assertEqual(window.placed, "1180x740-1000+80")
+
+        # A monitor above the primary has a negative y and a virtual root that
+        # starts above zero; the restore must keep the window there.
+        window.vrooty = -1080
+        window.vrootheight = 2160
+        window.settings["window"] = "1180x740-1000-500"
+        window.placed = ""
+        ui.App._restore_geometry(window)
+        self.assertEqual(window.placed, "1180x740-1000-500")
+
+        window.settings["window"] = "not-a-geometry"
+        window.placed = ""
+        ui.App._restore_geometry(window)
+        self.assertEqual(window.placed, "")
 
 
 class LearningSaveTest(unittest.TestCase):

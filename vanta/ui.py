@@ -39,6 +39,7 @@ from .resources import (
     resolve_playstyle,
     save_settings,
     settings_path,
+    window_geometry,
 )
 from .runner import Runner
 from .ui_hero import HeroStage, HomeBackdrop, PageBackdrop
@@ -142,6 +143,11 @@ from .ui_widgets import (
     _OrphanImageTk,
 )
 
+# The layout's floor, in px at 100 %, and the desk margin the restore keeps
+# around a window. The default size and the saved size use the same pair.
+WINDOW_MIN = (1120, 700)
+DESK_MARGIN = (80, 120)
+
 
 def dark_title_bar(win):
     try:
@@ -189,8 +195,8 @@ class App(tk.Tk):
         # The minimum follows too, so a 150% laptop cannot drag the floor
         # down to a size its type no longer fits; it never exceeds the
         # size the window can actually open with.
-        self.minsize(min(round(1120 * scale), width),
-                     min(round(700 * scale), height))
+        self.minsize(min(round(WINDOW_MIN[0] * scale), width),
+                     min(round(WINDOW_MIN[1] * scale), height))
         self.configure(bg=T.BG)
         dark_title_bar(self)
 
@@ -201,6 +207,7 @@ class App(tk.Tk):
         self.animations = not hidden
         self._portraits = {}
         self.settings = load_settings()
+        self._restore_geometry()
         # A forced language is for tests and the selftest; the app reads the
         # saved one. It is fixed for the life of the window: changing it saves
         # the choice and restarts, instead of rebuilding every label in place.
@@ -685,6 +692,7 @@ class App(tk.Tk):
         """Relaunch the frozen app so the saved language is read again."""
         if self.runner:
             self.stop()
+        self._remember_geometry()
         self._save()
         if not getattr(sys, "frozen", False):
             self._log(self.t("settings.restart_dev"), "dim")
@@ -941,7 +949,51 @@ class App(tk.Tk):
             self._icon = None
         super().destroy()
 
+    def _restore_geometry(self):
+        """Open where the last close left the window, if that place still fits.
+
+        The default above is the layout's size; this only applies after the
+        user has closed the window once and the saved place still fits the
+        desktop. The floor is the same one the default minimum uses, so a
+        saved size below it opens at the floor instead of lying about it.
+        """
+        saved = window_geometry(self.settings.get("window"))
+        if not self._persist or saved is None:
+            return
+        saved_w, saved_h, saved_x, saved_y = saved
+        vx = self.winfo_vrootx()
+        vy = self.winfo_vrooty()
+        vw = self.winfo_vrootwidth() or self.winfo_screenwidth()
+        vh = self.winfo_vrootheight() or self.winfo_screenheight()
+        saved_w = min(max(saved_w, min(WINDOW_MIN[0], vw - DESK_MARGIN[0])),
+                      vw - DESK_MARGIN[0])
+        saved_h = min(max(saved_h, min(WINDOW_MIN[1], vh - DESK_MARGIN[1])),
+                      vh - DESK_MARGIN[1])
+        saved_x = min(max(saved_x, vx - saved_w + DESK_MARGIN[0]),
+                      vx + vw - DESK_MARGIN[0])
+        # A monitor above the primary has a negative y; `vy` is the top of the
+        # virtual desktop, not the primary's 0, so a window there stays there.
+        saved_y = min(max(saved_y, vy - saved_h + DESK_MARGIN[1]),
+                      vy + vh - DESK_MARGIN[1])
+        # `%+d` writes -1050, not +-1050: a window on a left or top monitor
+        # has a negative position, and the saved string has to parse next run.
+        self.geometry("%dx%d%+d%+d" % (saved_w, saved_h, saved_x, saved_y))
+
+    def _remember_geometry(self):
+        """Save the size and the place; a minimised window has neither."""
+        if not self._persist or self.state() != "normal":
+            return
+        try:
+            width, height = self.winfo_width(), self.winfo_height()
+            x, y = self.winfo_x(), self.winfo_y()
+        except tk.TclError:
+            return
+        if width < 640 or height < 480:
+            return
+        self.settings["window"] = "%dx%d%+d%+d" % (width, height, x, y)
+
     def _close(self):
+        self._remember_geometry()
         if self.runner:
             self._stop_event.set()
             self.runner.join(timeout=1.5)

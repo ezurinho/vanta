@@ -4,6 +4,7 @@ from __future__ import annotations
 import glob
 import json
 import os
+import re
 import shutil
 import sys
 
@@ -24,6 +25,9 @@ SETTINGS_DEFAULTS = {
     "autopick": True,
     "pinned": "",
     "language": "en",
+    # Width x height + x + y, saved when the window closes. Empty until the
+    # first close, so a fresh install opens at the layout's own size.
+    "window": "",
 }
 
 # The last settings write that failed, for the Settings page. A failed write
@@ -83,6 +87,22 @@ def settings_path() -> str:
     return os.path.join(app_data_dir(), "settings.json")
 
 
+_WINDOW_RE = re.compile(r"^(\d{3,5})x(\d{3,5})([+-]\d{1,6})([+-]\d{1,6})$")
+
+
+def window_geometry(value) -> tuple[int, int, int, int] | None:
+    """Parse a saved `WxH+X+Y`, or None. A corrupt file opens the default."""
+    if not isinstance(value, str):
+        return None
+    match = _WINDOW_RE.fullmatch(value)
+    if match is None:
+        return None
+    width, height, x, y = (int(part) for part in match.groups())
+    if width < 640 or height < 480:
+        return None
+    return width, height, x, y
+
+
 def load_settings() -> dict:
     data = dict(SETTINGS_DEFAULTS)
     try:
@@ -106,6 +126,8 @@ def load_settings() -> dict:
         data["pinned"] = stored["pinned"]
     if isinstance(stored.get("language"), str) and stored["language"]:
         data["language"] = stored["language"]
+    if window_geometry(stored.get("window")) is not None:
+        data["window"] = stored["window"]
     return data
 
 
