@@ -7,7 +7,9 @@ VANTA 0.3.1, on this Windows machine.
 ## The number
 
 **8.8 / 10 overall.** The structure is the useful part: code structure **8.1**,
-testing **9.6** (all 848 tests pass, the 160 Tk layout checks included),
+testing **9.6** (the last full gate: all 848 tests passed, the 160 Tk layout
+checks included; this pass re-ran `tests/test_persistence.py` 4/4 and ruff, not
+the full suite, so no window opened while the user played),
 UX **9.7**, docs **9.4**, CI **9.3** (the whole suite is the gate),
 startup **9.5**,
 openness/privacy **10**, live perception **4.5**. The live route is the low
@@ -35,6 +37,9 @@ measurements; the score itself is a judgment built on them.
   built for, and the minimum is the safety size the tests pin. 100-150% are
   the supported display scales: above that the app still runs, but the
   settings' left column and the live legend do not fit the minimum yet.
+  The 848 count is unchanged: the existing settings test now walks the
+  remembered place (a negative x and a corrupt file) through `App`'s
+  save/restore methods without opening a Tk root.
 - 88% line coverage of about 11,795 statements in `vanta/` (the 160 Tk window
   checks are tests, not statements; the non-UI slice's 70% is the last figure
   measured before this run); ruff clean; the coverage floor in CI is 84%.
@@ -85,6 +90,7 @@ measurements; the score itself is a judgment built on them.
 | The playstyles, history, logs, profile and settings pages read their copy from `i18n.py` too (Reload, Open folder, ACTIVE, use, the history's four totals and its row meta, the profile's five cards, its form and legend, the edge and its four rows, the coach note and foot, the corroborated sandbox notes, the settings' six panels, its shortcuts, its engine rows and its about line) | Every page a user opens is now the app's language, not only the dashboard: the app has no English body left under a Spanish header |
 | `ui_shell.py` (the rail, the header, the page host, the palette and the rule) and `ui_hero.py` (the backdrop, the mark with its glint and the wordmark) leave `ui_widgets.py`; the recorder, the recommendation and the mark get tests | The biggest UI module is about 1,600 lines instead of 2,487, and the recorder, the recommendation and the mark now pin behaviour no test did (a PNG's every row, the resolver's empty folder, the mark's gold): a PNG that did not round-trip or the mark's gold drifting from its constant fails the suite |
 | The dashboard's words, the palette's categories and the top status read from `i18n.py` (the four card eyebrows, the state and badge words, the meter names, the footer, `+N modos`, `espacio · empezar / parar`), and the first paint does too (the top bar and the rail's status, the card badges and `Ready`, the `simulator` hint, the four stat cards, the weight strip's four labels, the `SPACE` key and the field's `GOL` flash); the shell tests that assert the copy open the app in English | A Spanish screen is Spanish past its header on the screen a user looks at most, at launch and after a session: the card under `SESIÓN` no longer says `IDLE`/`Ready`/`match clock`, and the window opens on `Inactivo`, not `Idle` |
+| The window remembers its size and place (`window` in settings, clamped to the virtual desktop, saved on close and restart, negative x/y serialized with `%+d`) | The save/restore path is covered by a fake window (negative place, monitor above, corrupt place) with no Tk root; a mapped run is still pending |
 
 ## The comparison
 
