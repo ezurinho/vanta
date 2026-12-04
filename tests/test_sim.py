@@ -18,7 +18,12 @@ class SimTest(unittest.TestCase):
         for _ in range(60):
             sim.advance((0.0, -75.0))
         self.assertLess(sim.player[1], 340.0)
-        self.assertGreaterEqual(sim.player[1], 280.0 + sim.body_radius - 0.5)
+        # The bottom face of the wall above the safe, a hair clear: the body
+        # rests on it and does not enter the wall.
+        rest = 280.0 + sim.body_radius + SimDetector.HAIR
+        self.assertAlmostEqual(sim.player[1], rest, delta=0.2)
+        sim.advance((0.0, -75.0))
+        self.assertAlmostEqual(sim.player[1], rest, delta=0.2)
         self.assertFalse(sim._in_wall(sim.player))
 
     def test_a_body_slides_along_the_wall_face(self):
@@ -31,8 +36,20 @@ class SimTest(unittest.TestCase):
         start = sim.player[0]
         for _ in range(40):
             sim.advance((60.0, -50.0))
-        self.assertGreater(sim.player[0], start + 20.0)
+        # It slides to the wall's end: the free walk is ~128 px, so 20 would
+        # pass for a body that barely moved.
+        self.assertGreater(sim.player[0], start + 60.0)
         self.assertFalse(sim._in_wall(sim.player))
+
+    def test_a_body_inside_a_wall_leaves_by_the_nearest_face(self):
+        # A bad PLAYER read can hand the sandbox a centre inside a wall:
+        # it must leave by the nearest face, never be pushed through it.
+        sim = SimDetector("heist")
+        sim.player = [640.0, 260.0]
+        for _ in range(60):
+            sim.advance((0.0, -75.0))
+        self.assertFalse(sim._in_wall(sim.player))
+        self.assertGreater(sim.player[1], 280.0)
 
     def test_ball_mode_has_a_ball(self):
         dets = SimDetector("brawl_ball").detect()

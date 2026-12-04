@@ -14,8 +14,8 @@ The sandbox's walls are solid for the body as well as for the shells, with the
 radius the planner blocks a walk with. Before that they were solid only for
 line of sight: the body walked into the wall above the Heist safe, the safe
 was un-hittable from inside it, and Heist read 33-67% of the objectives. Now
-it completes 30 runs out of 30 on seeds 31-45 (two each) and 9 out of 9 on
-seeds 1, 11 and 21 (three each); the other modes keep their numbers.
+it finished 29 of 29 Heist runs, one on each seed from 1-3, 11-13, 21-23 and
+31-50; the other modes keep their numbers.
 """
 from __future__ import annotations
 
