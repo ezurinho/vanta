@@ -35,7 +35,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
-from vanta.map_sizes import MAP_SIZES  # noqa: E402
+from vanta.map_sizes import MAP_RADII, MAP_SIZES  # noqa: E402
 
 ASSETS = ROOT / "assets"
 MAP_DIR = ASSETS / "maps"
@@ -338,16 +338,16 @@ def write_thumbnail(source, target):
     image.save(target, optimize=True)
     from PIL import ImageDraw
 
-    for height in MAP_SIZES:
+    for height, radius in zip(MAP_SIZES, MAP_RADII, strict=True):
         width = max(1, int(round(full.width * height / float(full.height))))
         face = full.resize((width, height), Image.LANCZOS).convert("RGBA")
         # A square map fills the tile, so its corners would paint over the
-        # card's rounded edge without an alpha mask. The radius follows the
-        # tile, not a guessed colour.
+        # card's rounded edge without an alpha mask. The radius comes from
+        # the same contract as the tile, never from a guessed colour.
         mask = Image.new("L", face.size, 0)
         ImageDraw.Draw(mask).rounded_rectangle(
             (0, 0, face.width - 1, face.height - 1),
-            radius=max(7, height // 5), fill=255)
+            radius=radius, fill=255)
         face.putalpha(mask)
         folder = target.parent / str(height)
         folder.mkdir(parents=True, exist_ok=True)

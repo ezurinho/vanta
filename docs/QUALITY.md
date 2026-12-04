@@ -49,6 +49,15 @@ judgment built on them.
   The settings test now walks the remembered place (a negative x and a
   corrupt file) through `App`'s save/restore methods without opening a Tk
   root.
+- One `MapThumb` owns every map face: the session header, the dashboard's
+  mode rows and the queue all draw the same 30/44 square render, and the
+  session card no longer shows the same map twice. `vanta/map_sizes.py` owns
+  the sizes and the 7/8 px radii the alpha corners use; `portraits.load_map`
+  prefers `assets/maps/30` and `44`, and `scripts/import_maps.py` writes
+  them. The UI palette is now warm graphite with the same copper: DIM clears
+  6.16/5.77/5.20 on the three surfaces, EDGE 1.77 on the page and 1.67 on a
+  card, and RAISED 1.18 on a card. The typeface pair did not change: that
+  still needs a measured 1120x700/150 % pass.
 - 88% line coverage of about 11,795 statements in `vanta/` (the Tk window
   checks are tests, not statements; the non-UI slice's 70% is the last figure
   measured before this run); ruff clean; the coverage floor in CI is 84%.
