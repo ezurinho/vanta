@@ -40,9 +40,14 @@ class HoldTest(unittest.TestCase):
         self.assertAlmostEqual(point[0], 640.0)
         self.assertAlmostEqual(point[1], 200.0 + 108.0)
 
-    def test_standing_on_it_holds_where_it_stands(self):
-        self.assertEqual(hold_point((640.0, 600.0), (640.0, 600.0), 36.0),
-                         (640.0, 600.0))
+    def test_an_objective_at_your_feet_is_not_a_hold(self):
+        # This is the ball a carrier is pushing: holding at it walks the body
+        # into its own ball. The answer must be no hold at all.
+        self.assertIsNone(hold_point((640.0, 600.0), (640.0, 600.0), 36.0))
+        self.assertIsNone(hold_point((640.0, 630.0), (640.0, 600.0), 36.0))
+
+    def test_a_gem_within_a_tile_is_not_a_hold_either(self):
+        self.assertIsNone(hold_point((640.0, 636.0), (640.0, 600.0), 36.0))
 
     def test_without_geometry_nothing_moves(self):
         self.assertEqual(hold_point(None, (1.0, 2.0), 36.0), None)

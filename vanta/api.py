@@ -409,7 +409,12 @@ class PlaystyleAPI:
             "lane_index": (lane_of(w.player_pos[0], w.width)
                            if w.player_pos else 1),
             "lanes": ["left", "center", "right"],
-            "hold_point": hold_point(self.objective_point, w.player_pos, w.tile_px),
+            # A ball you push is not ground to hold: in those modes a hold
+            # point three tiles short of the ball walks the carrier back into
+            # its own ball (Brawl Ball, Basket Brawl, Volley Brawl, Hold the
+            # Trophy all have this shape), so the engine offers no hold at all.
+            "hold_point": (None if self.mode.objective in ("ball", "score")
+                           else hold_point(self.objective_point, w.player_pos, w.tile_px)),
             "retreat_point": retreat_anchor(w.player_pos, self.objective_point, w.tile_px),
             "playbook": playbook(self.mode.id),
             # --- functions ---

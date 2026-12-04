@@ -44,12 +44,16 @@ class SimTest(unittest.TestCase):
     def test_a_body_inside_a_wall_leaves_by_the_nearest_face(self):
         # A bad PLAYER read can hand the sandbox a centre inside a wall:
         # it must leave by the nearest face, never be pushed through it.
+        # A still step on purpose: a downward step would make the old
+        # slide/clamp pick the bottom face by itself, so only a body that is
+        # not moving exercises `_push_out`.
         sim = SimDetector("heist")
         sim.player = [640.0, 260.0]
         for _ in range(60):
-            sim.advance((0.0, -75.0))
+            sim.advance((0.0, 0.0))
         self.assertFalse(sim._in_wall(sim.player))
         self.assertGreater(sim.player[1], 280.0)
+        self.assertLess(abs(sim.player[1] - (280.0 + sim.body_radius + sim.HAIR)), 0.2)
 
     def test_ball_mode_has_a_ball(self):
         dets = SimDetector("brawl_ball").detect()
