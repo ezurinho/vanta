@@ -46,6 +46,11 @@ ZONE_RECT = Rect(540, 260, 740, 460)
 # own numbers (safe: 40,000 at power 1, +4,000 per average level).
 MODE_SECONDS = {"brawl_ball": 150.0, "gem_grab": 210.0, "heist": 150.0, "hot_zone": 180.0}
 HEIST_SAFE_HP = 40_000.0
+# The safe has one owner: `_safe_step` damages it, and `_launch` decides
+# whether an attack is a shell aimed at it or one for a body. HEIST_SAFE_AIM is
+# half the box's width and height, so a shot aimed inside it is a safe shot.
+HEIST_SAFE = (640.0, 123.0)
+HEIST_SAFE_AIM = 46.0
 # A shot is a body in flight, not a result decided at launch: it leaves the
 # brawler at the game's projectile speed and only damages what it actually
 # reaches. That is what lets the bench score the lead the brain adds, where
@@ -253,8 +258,9 @@ class SimDetector:
             self._enemy_walk(i, base)
 
         self._shots_step()
+        fired = False
         if attacked and not self.carrying:
-            self._launch(aim)
+            fired = self._launch(aim)
 
         if self.kind in ("ball", "score"):
             self._ball_step(attacked)
@@ -262,9 +268,9 @@ class SimDetector:
             self._gem_step()
             self._gem_outcome()
         if self.kind == "safe":
-            # Damage is an attack in reach of the safe; the hit itself is the
-            # shell arriving there, credited in `_fly`.
-            self._safe_step(attacked, super_used)
+            # Damage is an attack in reach of the safe; the hit credit needs
+            # a shell aimed at the safe, not just near it.
+            self._safe_step(attacked, super_used, fired)
         if self.kind == "zone":
             self._zone_outcome()
         if self.goal_time > 0:
@@ -329,11 +335,11 @@ class SimDetector:
             olo, ohi = (y1, y2) if axis == 0 else (x1, x2)
             if not olo - r <= other <= ohi + r:
                 continue
-            if lo - r <= moved <= hi + r:
-                # The nearest face, not the midpoint's: a body whose centre
-                # is already inside the box must leave by the side it is
-                # closest to, never be pushed through the wall.
-                edge = self._clamped(lo, hi, moved)
+            edge = self._clamped(lo, hi, moved)
+            if abs(moved - edge) <= r + self.HAIR:
+                # The nearest face, not the midpoint's: a body whose
+                # centre is already inside the box must leave by the
+                # side it is closest to, never through the wall.
                 if best is None or abs(edge - moved) < abs(best - moved):
                     best = edge
         return best
@@ -571,30 +577,37 @@ class SimDetector:
             flying.append([nx, ny, vx, vy, left, origin])
         self.enemy_shots = flying
 
-    def _launch(self, aim) -> None:
+    def _launch(self, aim) -> bool:
         """A bullet along the aim, or at the nearest body for auto-aim.
 
         Nothing lands here: the shot only exists after it has travelled, so
         an aim point that ignores the enemy's walk arrives where the enemy
         no longer is.
         """
+        if self.kind == "safe" and aim is not None and math.hypot(
+                aim[0] - HEIST_SAFE[0], aim[1] - HEIST_SAFE[1]) <= HEIST_SAFE_AIM:
+            # Aimed inside the safe: the shell goes there and is credited by
+            # `_safe_step`, so it must not also fly at a body near the box.
+            self.shots_fired += 1
+            return True
         if len(self.shots) >= 8:
-            return
+            return False
         sx, sy = self.player
         if aim is None:
             live = [e for i, e in enumerate(self.enemies) if self.enemy_dead[i] <= 0.0]
             if not live:
-                return
+                return False
             target = min(live, key=lambda e: math.hypot(sx - e[0], sy - e[1]))
             dx, dy = target[0] - sx, target[1] - sy
         else:
             dx, dy = aim[0] - sx, aim[1] - sy
         gap = math.hypot(dx, dy)
         if gap < 1e-6:
-            return
+            return False
         self.shots.append([sx, sy, dx / gap * self.shot_speed,
                            dy / gap * self.shot_speed, SHOT_RANGE, (sx, sy)])
         self.shots_fired += 1
+        return False
 
     def _shots_step(self) -> None:
         """Fly the bullets: a body reached is a hit, a wall or the range is not."""
@@ -622,12 +635,6 @@ class SimDetector:
             nx, ny = x + vx * self.dt, y + vy * self.dt
             if not line_of_sight(origin, (nx, ny), WALLS, 2.0):
                 continue                 # a wall ate the bullet
-            if (credit and self.kind == "safe"
-                    and math.hypot(nx - 640.0, ny - 123.0) <= 44.0):
-                # The shell lands on the safe: that is the hit, counted where
-                # it arrives and once, so it cannot also be a body hit.
-                self.shots_hit += 1
-                continue
             hit = None
             for i, e in enumerate(self.enemies):
                 if self.enemy_dead[i] > 0.0:
@@ -674,19 +681,24 @@ class SimDetector:
         if math.hypot(self.player[0] - self.ball[0], self.player[1] - self.ball[1]) < 52:
             self.carrying = True
 
-    def _safe_step(self, attacked: bool, super_used: bool) -> None:
+    def _safe_step(self, attacked: bool, super_used: bool,
+                   fired: bool = False) -> None:
         """Heist: the safe takes normal damage, in 25% shields."""
         if self.safe_shield > 0.0:
             self.safe_shield = max(0.0, self.safe_shield - self.dt)
         if self.carrying or not (attacked or super_used):
             return
-        target = (640.0, 123.0)
+        target = HEIST_SAFE
         # The super reaches much further than a normal shot.
         reach = 420.0 if super_used else 240.0
         if math.hypot(self.player[0] - target[0], self.player[1] - target[1]) > reach:
             return
         if not line_of_sight(self.player, target, WALLS, 2.0):
             return
+        if fired:
+            # Only a shell aimed at the safe is a hit: a shot at a body near
+            # the box neither deals no safe damage nor steals that body's hit.
+            self.shots_hit += 1
         if self.safe_shield > 0.0:
             return
         damage = (HEIST_HIT if attacked else 0.0) + (HEIST_SUPER if super_used else 0.0)

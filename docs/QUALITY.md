@@ -35,7 +35,7 @@ measurements; the score itself is a judgment built on them.
   built for, and the minimum is the safety size the tests pin. 100-150% are
   the supported display scales: above that the app still runs, but the
   settings' left column and the live legend do not fit the minimum yet.
-- 86% line coverage of the 11,700 statements in `vanta/` (the non-UI slice
+- 86% line coverage of about 11,700 statements in `vanta/` (the non-UI slice
   alone reads 70%: the 158 Tk window checks are the rest); ruff clean; the coverage floor
   in CI is 84%.
 - The first click on Settings is 49 ms and on History 3 ms in English at
