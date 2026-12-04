@@ -268,10 +268,6 @@ class SceneReader:
     a still frame and wrong for a run.
     """
 
-    def __init__(self, width: int = 1280, height: int = 720):
-        """`width`/`height` are accepted for symmetry; the frame wins."""
-        pass
-
     def read(self, frame, bars=(), objective: str | None = None) -> Scene:
         import numpy as np
 
@@ -474,7 +470,7 @@ class SceneDetector:
         # `bars` is the list the rest of the runner reads, so the bar
         # detector itself lives one level down.
         self.detector = BarDetector(width, height)
-        self.reader = SceneReader(width, height)
+        self.reader = SceneReader()
         self.scene: Scene | None = None
 
     @property

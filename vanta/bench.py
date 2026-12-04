@@ -104,7 +104,12 @@ def run_match(mode_id: str, playstyle_path: str, seed: int = 0,
     return MatchResult(mode_id, seed, sim.won, min(sim.t, sim.duration),
                        sim.goals, sim.collected, sim.safe_hp,
                        sim.zone_pct, sim.kills, sim.deaths, sim.damage_taken,
-                       sim.shots_fired, sim.shots_hit, sim.damage_dealt)
+                       # The Heist safe is credited by any shell fired in
+                       # reach of it, and that same shell can still land on a
+                       # body: one shell, two credits. A hit rate above 100%
+                       # is not a reading, so it is capped at the shells fired.
+                       sim.shots_fired, min(sim.shots_hit, sim.shots_fired),
+                       sim.damage_dealt)
 
 
 AIM_GAPS = (90.0, 130.0, 170.0)   # px: inside Bull's ~205 px reach

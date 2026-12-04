@@ -253,8 +253,9 @@ class SimDetector:
             self._enemy_walk(i, base)
 
         self._shots_step()
+        fired = False
         if attacked and not self.carrying:
-            self._launch(aim)
+            fired = self._launch(aim)
 
         if self.kind in ("ball", "score"):
             self._ball_step(attacked)
@@ -262,7 +263,10 @@ class SimDetector:
             self._gem_step()
             self._gem_outcome()
         if self.kind == "safe":
-            self._safe_step(attacked, super_used)
+            # Only a shell that actually left the body can be a hit on the
+            # safe: `attacked` is also true on a full magazine or with no
+            # target, which read as 103% accuracy.
+            self._safe_step(attacked and fired, super_used)
         if self.kind == "zone":
             self._zone_outcome()
         if self.goal_time > 0:
@@ -331,27 +335,29 @@ class SimDetector:
                 # The nearest face, not the midpoint's: a body whose centre
                 # is already inside the box must leave by the side it is
                 # closest to, never be pushed through the wall.
-                low, high = lo - r - self.HAIR, hi + r + self.HAIR
-                edge = low if (moved - low) <= (high - moved) else high
+                edge = self._clamped(lo, hi, moved)
                 if best is None or abs(edge - moved) < abs(best - moved):
                     best = edge
         return best
 
+    def _clamped(self, lo: float, hi: float, value: float) -> float:
+        """The nearer of a wall axis's two faces, plus a hair of margin."""
+        low = lo - self.body_radius - self.HAIR
+        high = hi + self.body_radius + self.HAIR
+        return low if abs(value - low) <= abs(value - high) else high
+
     def _push_out(self) -> None:
         """Move a centre that is inside a wall out by its nearest face."""
-        r = self.body_radius
         best = None
         for x1, y1, x2, y2 in WALLS:
             if not self._in_wall_box(self.player, (x1, y1, x2, y2)):
                 continue
             x, y = self.player
-            faces = ((x - (x1 - r - self.HAIR), 0, x1 - r - self.HAIR),
-                     ((x2 + r + self.HAIR) - x, 0, x2 + r + self.HAIR),
-                     (y - (y1 - r - self.HAIR), 1, y1 - r - self.HAIR),
-                     ((y2 + r + self.HAIR) - y, 1, y2 + r + self.HAIR))
-            face = min(faces, key=lambda face: face[0])
-            if best is None or face[0] < best[0]:
-                best = face
+            for axis, (lo, hi, value) in enumerate(((x1, x2, x), (y1, y2, y))):
+                edge = self._clamped(lo, hi, value)
+                distance = abs(value - edge)
+                if best is None or distance < best[0]:
+                    best = (distance, axis, edge)
         if best is not None:
             self.player[best[1]] = best[2]
 
@@ -567,7 +573,7 @@ class SimDetector:
             flying.append([nx, ny, vx, vy, left, origin])
         self.enemy_shots = flying
 
-    def _launch(self, aim) -> None:
+    def _launch(self, aim) -> bool:
         """A bullet along the aim, or at the nearest body for auto-aim.
 
         Nothing lands here: the shot only exists after it has travelled, so
@@ -575,22 +581,23 @@ class SimDetector:
         no longer is.
         """
         if len(self.shots) >= 8:
-            return
+            return False
         sx, sy = self.player
         if aim is None:
             live = [e for i, e in enumerate(self.enemies) if self.enemy_dead[i] <= 0.0]
             if not live:
-                return
+                return False
             target = min(live, key=lambda e: math.hypot(sx - e[0], sy - e[1]))
             dx, dy = target[0] - sx, target[1] - sy
         else:
             dx, dy = aim[0] - sx, aim[1] - sy
         gap = math.hypot(dx, dy)
         if gap < 1e-6:
-            return
+            return False
         self.shots.append([sx, sy, dx / gap * self.shot_speed,
                            dy / gap * self.shot_speed, SHOT_RANGE, (sx, sy)])
         self.shots_fired += 1
+        return True
 
     def _shots_step(self) -> None:
         """Fly the bullets: a body reached is a hit, a wall or the range is not."""
@@ -668,7 +675,6 @@ class SimDetector:
         """Heist: the safe takes normal damage, in 25% shields."""
         if self.safe_shield > 0.0:
             self.safe_shield = max(0.0, self.safe_shield - self.dt)
-            return
         if self.carrying or not (attacked or super_used):
             return
         target = (640.0, 123.0)
@@ -678,13 +684,15 @@ class SimDetector:
             return
         if not line_of_sight(self.player, target, WALLS, 2.0):
             return
+        if attacked:
+            # A shell that lands on the safe is a hit, shielded or not: without
+            # this the bench read Heist as 3-5% accuracy while every shot was
+            # hitting the only target the mode has.
+            self.shots_hit += 1
+        if self.safe_shield > 0.0:
+            return
         damage = (HEIST_HIT if attacked else 0.0) + (HEIST_SUPER if super_used else 0.0)
         self.safe_hp = max(0.0, self.safe_hp - damage)
-        if attacked:
-            # A shell that lands on the safe is a hit: without this the bench
-            # read Heist as 3-5% accuracy while every shot was hitting the
-            # only target the mode has.
-            self.shots_hit += 1
         for mark in list(self.safe_shields):
             if self.safe_hp <= HEIST_SAFE_HP * mark:
                 self.safe_shields.remove(mark)

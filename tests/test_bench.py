@@ -17,6 +17,16 @@ class OutcomeTest(unittest.TestCase):
         self.assertTrue(sim.won)
         self.assertTrue(sim.finished)
 
+    def test_brawl_ball_never_holds_at_the_ball_it_carries(self):
+        # A full match on the seed that exposed it: the hold point used to sit
+        # at the carrier's own ball, so it pushed into the side wall for the
+        # whole 150 s and scored nothing. Two goals in a few seconds now, and
+        # the engine's hold rule (not a mode-name exception) keeps it that way.
+        result = run_match("brawl_ball", UNIVERSAL, seed=2)
+        self.assertTrue(result.won, result)
+        self.assertEqual(result.goals, 2, result)
+        self.assertLess(result.seconds, 10.0, result)
+
     def test_gem_grab_needs_the_fifteen_second_hold(self):
         sim = SimDetector("gem_grab")
         sim.collected = 10
