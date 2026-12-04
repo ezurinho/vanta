@@ -10,11 +10,12 @@ The numbers are a regression signal, not a promise: the sim's combat is a
 model with flight time, standoffs and a leash, so a change that helps here
 still has to survive the real game.
 
-The sandbox's walls are solid for the body as well as for the shells. Before
-that they were solid only for line of sight: the body walked into the wall
-above the Heist safe, the safe was un-hittable from inside it, and every Heist
-read as 150 s of no shots. With the wall solid, Heist completes in all nine
-of the seeds measured on this machine (three seeds, three runs each).
+The sandbox's walls are solid for the body as well as for the shells, with the
+radius the planner blocks a walk with. Before that they were solid only for
+line of sight: the body walked into the wall above the Heist safe, the safe
+was un-hittable from inside it, and Heist read 33-67% of the objectives. Now
+it completes 30 runs out of 30 on seeds 31-45 (two each) and 9 out of 9 on
+seeds 1, 11 and 21 (three each); the other modes keep their numbers.
 """
 from __future__ import annotations
 

@@ -25,6 +25,7 @@ from .vision import (
     ZONE,
     Detection,
 )
+from .world import REFERENCE_BODY_RADIUS, REFERENCE_HEIGHT
 
 FIELD_W, FIELD_H = 1280, 720
 WALLS = [
@@ -103,17 +104,17 @@ ZONE_SECONDS = 60.0        # one zone, one brawler
 
 class SimDetector:
     SPEED = 250.0  # px per second
-    # A brawler's body, in pixels at 720p: the walls were solid for the
-    # shells (line of sight) but not for the body, so the sandbox let the
-    # player walk into the wall above the Heist safe and the brain was left
-    # with a body inside a wall, no line to the objective and no way out.
-    BODY_RADIUS = 18.0
 
     def __init__(self, mode_id: str = "brawl_ball", width: int = FIELD_W, height: int = FIELD_H):
         self.mode = get(mode_id)
         self.kind = self.mode.objective
         self.width = width
         self.height = height
+        # The body the planner thinks it has, not a number of its own: the
+        # planner blocks a walk with half the engine's hit circle (`nav`), and
+        # a sandbox with a smaller circle let it walk into a band the plan
+        # called blocked, where every candidate was refused and it froze.
+        self.body_radius = REFERENCE_BODY_RADIUS * 0.5 * (height / REFERENCE_HEIGHT)
         self.player = [640.0, 600.0]
         self.heading = (0.0, -1.0)
         self.ball = [930.0, 540.0]
@@ -190,6 +191,13 @@ class SimDetector:
                          else (self.player[0], moved))
                 if not self._in_wall(probe):
                     self.player[axis] = moved
+                else:
+                    # The step crosses the wall's face: take the body to
+                    # the face instead of throwing the pixel away, or a body
+                    # two pixels from a wall never advances at all.
+                    edge = self._face(axis, moved)
+                    if edge is not None:
+                        self.player[axis] = edge
         self.player[0] = _clamp(self.player[0], 36, self.width - 36)
         self.player[1] = _clamp(self.player[1], 96, self.height - 40)
 
@@ -291,9 +299,32 @@ class SimDetector:
     def _in_wall(self, point) -> bool:
         """True when a body centre sits inside (or against) a wall box."""
         x, y = point
-        r = self.BODY_RADIUS
-        return any(x1 - r <= x <= x2 + r and y1 - r <= y <= y2 + r
+        r = self.body_radius
+        # Strict: a body resting on the face the clamp put it on is out.
+        return any(x1 - r < x < x2 + r and y1 - r < y < y2 + r
                    for x1, y1, x2, y2 in WALLS)
+
+    def _face(self, axis: int, moved: float):
+        """The wall face this axis step ran into, or None."""
+        r = self.body_radius
+        other = self.player[1] if axis == 0 else self.player[0]
+        best = None
+        for x1, y1, x2, y2 in WALLS:
+            lo, hi = (x1, x2) if axis == 0 else (y1, y2)
+            olo, ohi = (y1, y2) if axis == 0 else (x1, x2)
+            if not olo - r <= other <= ohi + r:
+                continue
+            if lo - r <= moved <= hi + r:
+                # Approaching from the high side stops at the high face: the
+                # inverted face sent the body through the wall to the far one.
+                # A hair clear, because the planner's widened segment counts
+                # the face itself as a touch and would keep every candidate
+                # blocked from exactly on it.
+                edge = ((hi + r + 0.25) if moved > (lo + hi) * 0.5
+                        else (lo - r - 0.25))
+                if best is None or abs(edge - moved) < abs(best - moved):
+                    best = edge
+        return best
 
     def _super_hit(self) -> None:
         """A charged super lands on the nearest body in reach.

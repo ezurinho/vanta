@@ -193,7 +193,7 @@ class CompositeDetector(Detector):
                 self.last_error = str(error) or type(error).__name__
         return merge(base, extra)
 
-def load_into(primary, model: str | None = None, classes=None):
+def load_into(primary, model: str | None = None, classes=None, on_skip=None):
     """`primary`, wrapped around a model when one is available.
 
     Used by `live.build_session`: with no model on disk the return value is
@@ -208,10 +208,13 @@ def load_into(primary, model: str | None = None, classes=None):
             "no model at %r: put an .onnx there or drop --model" % (path,))
     try:
         return CompositeDetector(primary, [load_model(path, classes)])
-    except (OSError, RuntimeError, ValueError):
+    except (OSError, RuntimeError, ValueError) as error:
         if explicit:
             raise
         # A file the operator did not name and that cannot load (a half
         # download, a missing runtime) must not stop the rule-based route:
         # `--check` reports it as a warning and the run goes on.
+        if on_skip is not None:
+            on_skip("model skipped: %s: %s; the bars + scene route goes on"
+                    % (os.path.basename(path), error))
         return primary
