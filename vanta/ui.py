@@ -6,6 +6,7 @@ number the bot did not just compute."""
 from __future__ import annotations
 
 import ctypes
+import gc
 import math
 import os
 import queue
@@ -909,6 +910,12 @@ class App(tk.Tk):
         controller = getattr(self, "controller", None)
         if controller is not None:
             controller.cancel_timer()
+        # The pages own the portraits; drop them while the interpreter
+        # still runs so each PhotoImage deletes its Tk image here and not
+        # from the GC after the root is gone (Tcl_AsyncDelete).
+        self.pages = {}
+        self.chrome = None
+        gc.collect()
         # Cached Font objects belong to this interpreter; let them finalize
         # before the root goes away (Tcl_AsyncDelete at process exit).
         T.clear_fonts()
