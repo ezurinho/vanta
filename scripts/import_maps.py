@@ -347,7 +347,7 @@ def write_thumbnail(source, target):
         mask = Image.new("L", face.size, 0)
         ImageDraw.Draw(mask).rounded_rectangle(
             (0, 0, face.width - 1, face.height - 1),
-            radius=max(5, height // 6), fill=255)
+            radius=max(7, height // 5), fill=255)
         face.putalpha(mask)
         folder = target.parent / str(height)
         folder.mkdir(parents=True, exist_ok=True)
