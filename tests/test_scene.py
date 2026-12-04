@@ -85,7 +85,7 @@ class RealSushiCaptureTest(unittest.TestCase):
         if self.frame is None:
             self.skipTest("needs numpy + Pillow and docs/calibration/showdown-duo-1080p.webp")
         self.height, self.width = self.frame.shape[:2]
-        self.scene = SceneReader(self.width, self.height).read(
+        self.scene = SceneReader().read(
             self.frame, bars=find_bars(self.frame))
 
     def test_the_floor_is_the_dominant_colour(self):
@@ -121,7 +121,7 @@ class RealSushiCaptureTest(unittest.TestCase):
         self.assertFalse(any(rect.contains(centre) for rect in self.scene.walls))
 
     def test_the_frame_does_not_invent_an_objective(self):
-        reader = SceneReader(self.width, self.height)
+        reader = SceneReader()
         bars = find_bars(self.frame)
         # A Brawl Ball read of this frame must reject the white sushi rice:
         # it has no dark pentagons and it is not a sphere.
@@ -138,7 +138,7 @@ class RealMumuCaptureTest(unittest.TestCase):
         if self.frame is None:
             self.skipTest("needs numpy + Pillow and docs/calibration/mumu-default.webp")
         self.height, self.width = self.frame.shape[:2]
-        self.scene = SceneReader(self.width, self.height).read(
+        self.scene = SceneReader().read(
             self.frame, bars=find_bars(self.frame))
 
     def test_the_coral_is_a_bush_even_though_it_is_teal(self):
@@ -156,7 +156,7 @@ class RealMumuCaptureTest(unittest.TestCase):
         self.assertFalse(self.scene.is_bush(player.body.center))
 
     def test_the_pink_fence_is_not_a_gem(self):
-        scene = SceneReader(self.width, self.height).read(
+        scene = SceneReader().read(
             self.frame, bars=find_bars(self.frame), objective="gems")
         self.assertEqual(scene.gems, [], scene.describe())
 
@@ -170,7 +170,7 @@ class DrawnObjectiveTest(unittest.TestCase):
 
     def test_a_drawn_ball_is_found_and_is_not_a_wall(self):
         frame = drawn_ball()
-        scene = SceneReader(640, 360).read(frame, objective="ball")
+        scene = SceneReader().read(frame, objective="ball")
         self.assertIsNotNone(scene.ball, scene.describe())
         x, y = scene.ball
         self.assertLess(abs(x - 320), 10, scene.ball)
@@ -188,7 +188,7 @@ class DrawnObjectiveTest(unittest.TestCase):
                 for dx in range(-5, 6):
                     if abs(dx) + abs(dy) <= 5:
                         frame[gy + dy, gx + dx] = (200, 40, 190)
-        scene = SceneReader(640, 360).read(frame, objective="gems")
+        scene = SceneReader().read(frame, objective="gems")
         self.assertEqual(len(scene.gems), 3, scene.describe())
         for (gx, gy), rect in zip(spots, scene.gems, strict=False):
             self.assertLess(abs(rect.center[0] - gx), 8, rect)
@@ -197,7 +197,7 @@ class DrawnObjectiveTest(unittest.TestCase):
     def test_a_green_pitch_reports_no_invented_bushes(self):
         # On a Brawl Ball pitch the floor is green: the colour rule cannot
         # separate grass from bush, so the honest answer is none, not all.
-        scene = SceneReader(640, 360).read(drawn_ball())
+        scene = SceneReader().read(drawn_ball())
         self.assertEqual(scene.bushes, [], scene.describe())
 
 
@@ -211,10 +211,10 @@ class DrawnMapTest(unittest.TestCase):
     def test_a_bright_brawler_is_a_wall_only_without_its_bar(self):
         frame = drawn_field()
         block(frame, 300, 150, 340, 190, (250, 250, 250))
-        without = SceneReader(640, 360).read(frame)
+        without = SceneReader().read(frame)
         self.assertTrue(any(rect.contains((320, 170)) for rect in without.walls))
         bar = Bar(Rect(300, 132, 340, 140), ally=True)
-        with_bar = SceneReader(640, 360).read(frame, bars=[bar])
+        with_bar = SceneReader().read(frame, bars=[bar])
         self.assertFalse(any(rect.contains((320, 170)) for rect in with_bar.walls))
 
     def test_the_same_map_at_two_scales_reads_the_same(self):
@@ -224,8 +224,8 @@ class DrawnMapTest(unittest.TestCase):
         block(small, 60, 40, 180, 140, (170, 170, 180))      # stone wall
         block(small, 380, 60, 560, 160, (70, 170, 90))       # hedge
         large = np.repeat(np.repeat(small, 2, axis=0), 2, axis=1)
-        one = SceneReader(640, 360).read(small)
-        two = SceneReader(1280, 720).read(large)
+        one = SceneReader().read(small)
+        two = SceneReader().read(large)
         self.assertAlmostEqual(
             coverage(one.walls, 640, 360),
             coverage(two.walls, 1280, 720), delta=0.05)

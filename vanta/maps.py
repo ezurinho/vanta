@@ -16,6 +16,8 @@ about: lanes protect the middle, they are not a series of 1v1s.
 """
 from __future__ import annotations
 
+import math
+
 from .modes import MODES
 
 LANES = ("left", "center", "right")
@@ -117,9 +119,14 @@ def hold_point(objective, me, tile_px: float, tiles: float = 3.0):
     Three tiles on this side of it: close enough to contest, far enough that a
     body on the point is not the first thing every shell reaches. On the
     enemy half there is nothing to hold, so the objective itself is the point.
+    An objective at the body's feet is not held, it is already had: holding
+    there would walk a ball carrier into the ball it carries (and a `score`
+    mode's ball is the same shape), so the answer is None.
     """
     if objective is None or me is None or not tile_px:
         return objective
+    if math.hypot(objective[0] - me[0], objective[1] - me[1]) <= 1.2 * tile_px:
+        return None
     gap = objective[1] - me[1]
     if abs(gap) < 1e-6:
         return objective

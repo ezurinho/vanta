@@ -7,7 +7,7 @@ VANTA 0.3.1, on this Windows machine.
 ## The number
 
 **8.8 / 10 overall.** The structure is the useful part: code structure **8.1**,
-testing **9.6** (all 827 tests pass, the 156 Tk layout checks included),
+testing **9.6** (all 827 tests pass, the 158 Tk layout checks included),
 UX **9.7**, docs **9.4**, CI **9.3** (the whole suite is the gate),
 startup **9.5**,
 openness/privacy **10**, live perception **4.5**. The live route is the low
@@ -21,7 +21,7 @@ measurements; the score itself is a judgment built on them.
 
 ## What was measured
 
-- 827 tests in about 210 s, all green: 669 of them headless and 156
+- 827 tests in about 210 s, all green: 669 of them headless and 158
   Tk-window checks that build real windows and lay them out at 1120x700
   (Profile, Settings, Dashboard and QueueCard). A short page now drops its
   prose, its meters and its panels in a named order with a measured margin
@@ -36,7 +36,7 @@ measurements; the score itself is a judgment built on them.
   the supported display scales: above that the app still runs, but the
   settings' left column and the live legend do not fit the minimum yet.
 - 86% line coverage of the 11,700 statements in `vanta/` (the non-UI slice
-  alone reads 70%: the 156 Tk window checks are the rest); ruff clean; the coverage floor
+  alone reads 70%: the 158 Tk window checks are the rest); ruff clean; the coverage floor
   in CI is 84%.
 - The first click on Settings is 49 ms and on History 3 ms in English at
   1320x860 (they were 327 and 156 ms): the engine rows ask the MuMu manager
@@ -91,7 +91,7 @@ measurements; the score itself is a judgment built on them.
 | | VANTA 0.3.1 | PylaAI | VvokAI |
 |---|---|---|---|
 | Licence | MIT | CC BY-NC 4.0 public; v0.9+ closed paid | no public product |
-| Tests / CI | 827 tests, all green (669 headless, 156 Tk-window checks), 86%, ruff, coverage gate | no public suite; docs thin | n/a |
+| Tests / CI | 827 tests, all green (669 headless, 158 Tk-window checks), 86%, ruff, coverage gate | no public suite; docs thin | n/a |
 | Automation | sandbox; live = health bars only, shadow/arm gate, **no armed run** | full auto-play, four models, lobby/queue/result | local copy with six models (`docs/FORKS.md`) |
 | UX | Tk, 9 pages, one sentence per page in ES/EN/PT, command palette, focus rings | Flask dashboard | local panel |
 | Price | free / local | free v0.8; paid one-off roughly 3–50€ | n/a |
@@ -117,7 +117,7 @@ that copy's URL or build.
 
 ## Verdict
 
-VANTA is the better **engineering** product: MIT, 766 tests, 86% coverage, a
+VANTA is the better **engineering** product: MIT, 827 tests, 86% coverage, a
 real CI gate, docs, no account, no telemetry, local-first, and a UI a person can
 use. PylaAI is the more complete **live farmer** (models, lobby, queue) but has
 no public test suite, thin docs, closed paid builds, and self-published numbers

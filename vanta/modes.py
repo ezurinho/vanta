@@ -132,7 +132,10 @@ class ObjectiveTracker:
     # ---------- per objective ----------
     def _score_point(self, world: World, actions):
         kind = self.mode.objective
-        if kind == "ball":
+        if kind in ("ball", "score"):
+            # Both modes win by moving the ball: in Brawl Ball the goal is the
+            # target once the ball is carried, in the score modes it is the
+            # basket/trophy the same ball goes into.
             return world.ball or actions.get("enemy_goal_center")
         if kind == "gems":
             gems = getattr(world, "gems", None) or []
@@ -155,8 +158,6 @@ class ObjectiveTracker:
             if enemies:
                 return min(enemies, key=lambda e: _dist(world.player_pos, e.center)).center
             return (world.width * 0.5, world.height * 0.5)
-        if kind == "score":
-            return world.ball or actions.get("enemy_goal_center")
         if kind == "survive":
             return _safe_spot(world)
         if kind == "boss":
