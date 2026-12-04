@@ -475,6 +475,38 @@ class OverheadTest(unittest.TestCase):
         self.assertEqual(flat_read[0], numpy_read[0])
         self.assertAlmostEqual(flat_read[1], numpy_read[1], delta=0.001)
 
+    def test_fast_paths_agree_with_every_health_and_ammo_state(self):
+        """Every sampled bar and pip row, not just one 0.6 frame.
+
+        The bytearray and numpy paths are the ones the simulator and the
+        bench use; the scalar path is only a fallback for short lists.
+        """
+        try:
+            import numpy as np
+        except ImportError:
+            self.skipTest("numpy not installed")
+        from vanta.hud import read_ammo
+        from vanta.sim import SimDetector, SimHud
+
+        for hp in (0.1, 0.37, 0.6, 1.0):
+            for ammo in (0.0, 1.0, 2.0, 3.0):
+                det = SimDetector("gem_grab")
+                det.hp, det.ammo = hp, ammo
+                hud = SimHud(det)
+                buf = hud.grab()
+                cx, cy = det.player
+                box = Rect(cx - 23, cy - 23, cx + 23, cy + 23)
+                array = np.frombuffer(buf, dtype=np.uint8).reshape(
+                    hud.height, hud.width, 3)
+                flat = as_frame(buf, hud.width, hud.height)
+                numpy = as_frame(array, hud.width, hud.height)
+                flat_read = read_overhead(flat, box)
+                numpy_read = read_overhead(numpy, box)
+                self.assertEqual(flat_read, numpy_read, (hp, ammo))
+                self.assertAlmostEqual(read_ammo(flat, DEFAULT_LAYOUT.ammo),
+                                       read_ammo(numpy, DEFAULT_LAYOUT.ammo),
+                                       delta=0.001)
+
     def test_the_simulator_hud_matches_the_reader(self):
         from vanta.sim import SimDetector, SimHud
 

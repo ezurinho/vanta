@@ -26,6 +26,7 @@ from dataclasses import dataclass
 
 from . import brawlers
 from .api import _intercept
+from .geometry import line_of_sight
 from .sandbox import load
 from .session import build
 from .sim import ENEMY_RATE, ENEMY_SWAY, HEIST_SAFE_HP, SimDetector
@@ -53,10 +54,18 @@ class MatchResult:
     shots: int = 0
     hits: int = 0
     dealt: float = 0.0
+    finished: bool = False
+    map_id: str = ""
+    map_name: str = ""
 
 
 def _vary(sim: SimDetector, seed: int) -> None:
     """Small repeatable differences, so one lucky run is not the metric."""
+    if getattr(sim, "field", None) is not None:
+        # Real maps spawn both teams where the map says. Moving them for a
+        # seed put a brawler inside a wall on half of the pool, which is not
+        # variety, it is a broken spawn.
+        return
     rng = random.Random(seed)
     for base in sim.enemy_base:
         base[0] += rng.uniform(-30.0, 30.0)
@@ -77,8 +86,63 @@ def _vary(sim: SimDetector, seed: int) -> None:
 
 def run_match(mode_id: str, playstyle_path: str, seed: int = 0,
               brawler: str = "bull", max_seconds: float | None = None,
-              lead: bool = True, ally: bool = True) -> MatchResult:
-    sim = SimDetector(mode_id)
+              lead: bool = True, ally: bool = True,
+              map_id: str | None = None, learning=None,
+              train: bool = False) -> MatchResult:
+    sim = SimDetector(mode_id, map_id=map_id)
+    if train and sim.field is not None:
+        # A training match puts the first two enemies in clear sight of the
+        # spawn. The real spawn is the other side of a 31-tile map, so a
+        # ten-second session measured nothing but a walk; this is still the
+        # real geometry, only the encounter starts now.
+        base = sim.player
+        spots = []
+        for angle in (0.0, 0.7, -0.7, 1.4, -1.4, 2.1, -2.1, 3.14):
+            # Inside the sandbox's 210 px shot reach: a practice target at
+            # 330 px is a walk, and the shell dies short of it.
+            px = base[0] + math.cos(angle) * 170.0
+            py = base[1] + math.sin(angle) * 170.0
+            spot = sim.field.open_point((px, py))
+            if (line_of_sight(base, spot, sim.walls, 2.0)
+                    and 120.0 < math.hypot(spot[0] - base[0],
+                                            spot[1] - base[1]) < 200.0):
+                spots.append(spot)
+            if len(spots) == 2:
+                break
+        if len(spots) < 2:
+            # A spawn can be boxed in by walls on every ray; walk the open
+            # cells and take the first two that are in clear sight, so the
+            # practice starts with a fight on every map, not on most.
+            cells = sorted(sim.field.walkable_cells(),
+                           key=lambda cell: math.hypot(
+                               sim.field.cell_center(*cell)[0] - base[0],
+                               sim.field.cell_center(*cell)[1] - base[1]))
+            for cell in cells:
+                spot = sim.field.cell_center(*cell)
+                gap = math.hypot(spot[0] - base[0], spot[1] - base[1])
+                if (gap > 200.0 or gap < 120.0
+                        or not line_of_sight(base, spot, sim.walls, 2.0)):
+                    continue
+                if spot not in spots:
+                    spots.append(spot)
+                if len(spots) == 2:
+                    break
+        if len(spots) < 2:
+            # A spawn can be inside a pocket with no line out at all. The
+            # practice still starts on the map: two enemies stand just
+            # outside the pocket, where the first frame can see them.
+            for angle in (0.0, 1.57, 3.14, -1.57, 0.8, -0.8):
+                spot = sim.field.open_point((base[0] + math.cos(angle) * 70.0,
+                                               base[1] + math.sin(angle) * 70.0))
+                if spot not in spots:
+                    spots.append(spot)
+                if len(spots) == 2:
+                    break
+        for i, spot in enumerate(spots):
+            sim.enemy_base[i] = list(spot)
+            sim.enemies[i] = list(spot)
+            sim.enemy_hp[i] = 1.0
+            sim.enemy_dead[i] = 0.0
     _vary(sim, seed)
     if not ally:
         # The ally never respawns: the same seed, the same bot, one body.
@@ -89,6 +153,7 @@ def run_match(mode_id: str, playstyle_path: str, seed: int = 0,
     # The queue must run on game time, not wall time: otherwise a slower CPU
     # fires fewer attacks and the same seed plays differently.
     song, sim, bot = build(mode_id, playstyle_path, detector=sim, brawler=brawler,
+                           map_id=map_id,
                            clock=lambda: frames / 60.0)
     last_actions = last_supers = 0
     limit = sim.duration if max_seconds is None else max_seconds
@@ -102,10 +167,18 @@ def run_match(mode_id: str, playstyle_path: str, seed: int = 0,
         # at the body, the baseline the lead has to beat.
         sim.advance(movement, attacked, super_used, bot.last_aim if lead else None)
         frames += 1
+    if learning is not None:
+        learning.record(mode_id, brawler, sim.goals, min(sim.t, sim.duration),
+                        bot.stats.frames, bot.stats.actions,
+                        finished=sim.finished, won=sim.won)
+    field = getattr(sim, "field", None)
     return MatchResult(mode_id, seed, sim.won, min(sim.t, sim.duration),
                        sim.goals, sim.collected, sim.safe_hp,
                        sim.zone_pct, sim.kills, sim.deaths, sim.damage_taken,
-                       sim.shots_fired, sim.shots_hit, sim.damage_dealt)
+                       sim.shots_fired, sim.shots_hit, sim.damage_dealt,
+                       finished=sim.finished,
+                       map_id=field.id if field is not None else "",
+                       map_name=field.name if field is not None else "")
 
 
 AIM_GAPS = (90.0, 130.0, 170.0)   # px: inside Bull's ~205 px reach

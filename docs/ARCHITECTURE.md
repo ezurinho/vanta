@@ -156,13 +156,24 @@ screen ──► capture ──► detector ──► build_world ──► Play
 - `ui_shell.py` — the frame around every page: `build_shell` builds the rail,
   the header and the page host once and hands the app its handle on each piece
   (`Shell`); the page header, the empty state, the link row, the command pill,
-  the command palette and the rule under the title live here.
+  the command palette and the rule under the title live here. `PageHeader`
+  also owns the body's first line (`BODY_TOP` and `body_grid`);
+  `ui_section.card_title` is the one heading every card uses.
+- `ui_jobs.py` — one background lane per page (`PageJobs`): a slow folder or
+  engine read, one answer at a time, applied on Tk's thread, cancelled when its
+  page hides or dies, and a newer submit invalidates an older answer. The page
+  keeps painting; History, Playstyles and Settings' engine probe use it.
 - `ui_hero.py` — the home's lit stage: the backdrop, the mark with its
   glint and the wordmark, which `HeroStage` sizes to fit the stage at
   every display scale.
-- `ui_pages.py` — the nine pages (home, dashboard, queue, playstyles, history,
-  logs, brawlers, profile, settings); each one only reads the app's state and
-  never starts a session of its own.
+- `pages/` — the nine pages, one module each (`home.py`, `dashboard.py`,
+  `queue.py`, `playstyles.py`, `history.py`, `logs.py`, `brawlers.py`,
+  `profile.py`, `settings.py`) plus `errors.py` for the failed-write
+  sentence. `pages/__init__.py` owns `PAGE_CLASSES`, the one ordered registry
+  the app builds from. A page reads the app's state and never starts a session
+  of its own; a page's neighbours cannot reach into its widgets. `ui_pages.py`
+  is the generated compatibility facade for callers outside the package, and
+  `vanta/ui.py` imports `vanta.pages` directly.
 - `resources.py` — where bundled files live in development and inside the
   .exe, plus `engine_status()` (what the app can actually reach: capture, adb,
   bars, models) and `list_playstyles()` (the `.pyla` files on disk), so the
@@ -181,7 +192,7 @@ the same command inside the suite, so a change that breaks the gate fails the
 tests on any machine with `ruff` installed (it skips otherwise, and the skip is
 itself tested). `.github/workflows/quality.yml` runs on a Windows runner, the
 platform the app targets: `ruff`, then `scripts/headless_suite.py` as the fast
-gate, then the whole suite of about 700 tests (which builds real Tk windows, lays
+gate, then the whole suite of 914 tests (which builds real Tk windows, lays
 them out at 1120x700 and checks every page fits it), also blocking, then
 the coverage floor.
 

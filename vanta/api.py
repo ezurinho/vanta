@@ -14,7 +14,7 @@ from .geometry import Rect, line_of_sight
 from .maps import CARRY_TILES, hold_point, lane_name, lane_of, playbook, retreat_anchor
 from .modes import DEFAULT_MODE, ObjectiveTracker
 from .modes import get as get_mode
-from .nav import astar, path_length_tiles
+from .nav import _blocked_grid, astar, path_length_tiles
 from .nav import is_path_blocked as _blocked_nav
 from .threats import dodge, escape_area
 from .tracking import nearest
@@ -84,6 +84,20 @@ class PlaystyleAPI:
         self.persistent: dict = {"time_since_holding_attack": None}
         self.last_movement = (0.0, 0.0)
         self.time_left: float | None = None   # filled by the HUD reader
+        # The units this file was written against. Pyla 1.1 answers ranges and
+        # target distances in ground tiles; 0.9.10 and 1.0 answered in pixels.
+        # A file declares it in its JSON header (`"pyla": "1.0"`); without a
+        # declaration it is 1.1, which is what the bundled playstyles are.
+        self.pyla_version = "1.1"
+        self._nav_grid = None
+        self._nav_field = None
+        self._path_cache: dict = {}
+        # The map is static for a match: converting 128 walls and its bushes
+        # to lists every frame allocated millions of objects a session.
+        self._walls_key = None
+        self._walls_api: list = []
+        self._bushes_key = None
+        self._bushes_api: list = []
 
     # ---------- per frame ----------
     def set_world(self, world: World) -> "PlaystyleAPI":
@@ -100,7 +114,20 @@ class PlaystyleAPI:
 
     # ---------- helpers ----------
     def _name(self) -> str:
-        return str(self.actions.get("brawler") or "").lower()
+        return self._key(str(self.actions.get("brawler") or ""))
+
+    @staticmethod
+    def _key(name: str) -> str:
+        """A brawler name in the game's own spelling: `el_primo`, `Mr. P`
+        and `8-Bit` are `elprimo`, `mrp` and `8bit`, the keys Pyla ships."""
+        return (str(name or "").lower().replace("_", "").replace(" ", "")
+                .replace("-", "").replace(".", ""))
+
+    @property
+    def legacy(self) -> bool:
+        """True for a Pyla file that still measures in pixels."""
+        version = str(self.pyla_version or "1.1")
+        return version.startswith("0.") or version.startswith("1.0")
 
     def _projectile(self, brawler: str, kind: str = "attack") -> float:
         """Projectile speed in px/s at the reference height.
@@ -110,7 +137,7 @@ class PlaystyleAPI:
         default. A per-brawler value is what makes the lead correct instead
         of merely present.
         """
-        info = self.info.get(str(brawler).lower()) or {}
+        info = self.info.get(self._key(brawler)) or {}
         value = info.get("%s_projectile_speed" % kind)
         if value is None:
             return PROJECTILE_SPEED if kind == "attack" else SUPER_PROJECTILE_SPEED
@@ -124,7 +151,12 @@ class PlaystyleAPI:
         captured tile size instead would make every brawler look different at
         a different resolution.
         """
-        info = self.info.get(str(brawler).lower()) or {}
+        info = self.info.get(self._key(brawler)) or {}
+
+        if self.legacy:
+            return [float(info.get("safe_range", 210.0)),
+                    float(info.get("attack_range", 341.0)),
+                    float(info.get("super_range", 704.0))]
 
         def to_tiles(key, default):
             value = info.get(key)
@@ -133,11 +165,12 @@ class PlaystyleAPI:
         return [to_tiles("safe_range", 3.5), to_tiles("attack_range", 5.68),
                 to_tiles("super_range", 11.73)]
 
-    def _closest(self, boxes, origin, tiles_limit=None):
+    def _closest(self, boxes, origin, tiles_limit=None, to_tiles=True):
         best, best_d = None, None
         for box in boxes or []:
             p = entity_pos(box)
-            d = self.world.to_tiles(math.hypot(p[0] - origin[0], p[1] - origin[1]))
+            raw = math.hypot(p[0] - origin[0], p[1] - origin[1])
+            d = self.world.to_tiles(raw) if to_tiles else raw
             if best_d is None or d < best_d:
                 best, best_d = p, d
         if best is None:
@@ -145,6 +178,78 @@ class PlaystyleAPI:
         if tiles_limit is not None and best_d > tiles_limit:
             return None, None
         return best, best_d
+
+    # ---------- map, gas and cubes ----------
+    def _map_center(self):
+        field_ = getattr(self.world, "field", None)
+        center = getattr(field_, "center", None)
+        if center is not None:
+            if hasattr(field_, "open_point"):
+                return field_.open_point(center)
+            return (float(center[0]), float(center[1]))
+        return (self.world.width * 0.5, self.world.height * 0.5)
+
+    def _gas_info(self, point) -> dict:
+        """Which way the gas is, from one point, in ground tiles.
+
+        `in_gas` is the only answer a playstyle can trust: the four sides
+        are the empty gap to the nearest gas front, and `0` when that side is
+        open. Pyla's own files treat any truthy side as gas, so `inf` made
+        every open map look like it was closing in from all four sides.
+        """
+        info = {"in_gas": False, "up": 0.0, "down": 0.0,
+                "left": 0.0, "right": 0.0}
+        if point is None:
+            return info
+        px, py = float(point[0]), float(point[1])
+        for box in getattr(self.world, "gas", None) or []:
+            if box.contains((px, py)):
+                info["in_gas"] = True
+            if box.x1 <= px <= box.x2:
+                if box.y2 <= py:
+                    info["up"] = min(info["up"], self.world.to_tiles(py - box.y2))
+                elif box.y1 >= py:
+                    info["down"] = min(info["down"], self.world.to_tiles(box.y1 - py))
+            if box.y1 <= py <= box.y2:
+                if box.x2 <= px:
+                    info["left"] = min(info["left"], self.world.to_tiles(px - box.x2))
+                elif box.x1 >= px:
+                    info["right"] = min(info["right"], self.world.to_tiles(box.x1 - px))
+        return info
+
+    def _escape_gas(self, margin_tiles: float = 2.0):
+        """A step out of the gas, or None when the body is already clear."""
+        me = self.world.player_pos
+        if me is None or not self.world.gas:
+            return None
+        info = self._gas_info(me)
+        # A zero side is open, not a gas front at the body: `min` used to
+        # pick that zero and walk a safe body to the map centre.
+        nearest = min((abs(info[side]) for side in ("up", "down", "left", "right")
+                       if abs(info[side]) > 0.0), default=float("inf"))
+        if not info["in_gas"] and nearest > margin_tiles:
+            return None
+        # Away from the nearest gas front: a step towards the map's centre on
+        # the axis the gas is on, never a straight dive through the cloud.
+        x, y = 0.0, 0.0
+        up, down = info["up"], info["down"]
+        left, right = info["left"], info["right"]
+        if min(up, down) <= min(left, right):
+            y = MAX_JOY if up < down else -MAX_JOY
+        if min(left, right) < min(up, down):
+            x = MAX_JOY if left < right else -MAX_JOY
+        if x == 0.0 and y == 0.0:
+            cx, cy = self._map_center()
+            dx, dy = cx - me[0], cy - me[1]
+            mag = math.hypot(dx, dy) or 1.0
+            x, y = dx / mag * MAX_JOY, dy / mag * MAX_JOY
+        return (x, y)
+
+    def _safe_cubes(self):
+        cubes = []
+        for box in getattr(self.world, "power_cubes", None) or []:
+            cubes.append(box.center)
+        return cubes
 
     # ---------- globals ----------
     def globals(self) -> dict:
@@ -168,7 +273,23 @@ class PlaystyleAPI:
             """Waypoints in pixels around the walls, or None."""
             if goal is None or w.player_pos is None:
                 return None
-            path = astar(w, w.player_pos, goal)
+            # A map's blocked grid is static: rasterising it 60 times a
+            # second made real-map playstyles crawl. The path is cached by
+            # the start and goal tile, which is the resolution it has.
+            field_ = getattr(w, "field", None)
+            field_key = (getattr(field_, "id", None), len(w.walls))
+            if self._nav_grid is None or self._nav_field != field_key:
+                self._nav_grid = _blocked_grid(w)
+                self._nav_field = field_key
+                self._path_cache.clear()
+            start = w.tile_of(w.player_pos)
+            goal_cell = w.tile_of(goal)
+            key = (start, goal_cell)
+            path = self._path_cache.get(key)
+            if path is None:
+                path = astar(w, w.player_pos, goal, cache=self._nav_grid)
+                if path is not None and len(self._path_cache) < 64:
+                    self._path_cache[key] = path
             if not path:
                 return None
             return [(x * w.tile_px + w.tile_px * 0.5, y * w.tile_px + w.tile_px * 0.5)
@@ -305,7 +426,7 @@ class PlaystyleAPI:
             return line_of_sight(player_pos, enemy_pos, walls or w.walls, w.body_radius * 0.35)
 
         def closest_enemy(enemies, origin, walls, skill):
-            return self._closest(enemies, origin)
+            return self._closest(enemies, origin, to_tiles=not self.legacy)
 
         def hittable_aim_point(player_pos, enemy_pos, walls, skill="attack"):
             if hittable(player_pos, enemy_pos, walls, skill):
@@ -331,20 +452,150 @@ class PlaystyleAPI:
         def in_goal(pos, _t=0.0):
             return self._in_goal(pos)
 
+        def future_position(origin, dt, move, speed):
+            """Where a body moving at `move` gets in `dt` seconds.
+
+            `move` is joystick units (a full stick is MAX_JOY); `speed` is
+            the brawler's own px/s. The 1.1 Showdown file leads its own
+            shot with this, so returning its origin made every lead zero.
+            """
+            if origin is None or move is None or speed is None:
+                return (0.0, 0.0)
+            mag = math.hypot(move[0], move[1])
+            if mag < 1e-9:
+                return (0.0, 0.0)
+            share = min(1.0, mag / MAX_JOY)
+            step = float(speed) * max(0.0, float(dt)) * share
+            return (origin[0] + move[0] / mag * step,
+                    origin[1] + move[1] / mag * step)
+
+        def map_position():
+            field_ = getattr(w, "field", None)
+            if field_ is not None:
+                cols, rows = int(field_.cols), int(field_.rows)
+                pos = w.player_pos
+                col = row = None
+                if pos is not None and field_.tile_px:
+                    col = int((pos[0] - field_.origin[0]) // field_.tile_px)
+                    row = int((pos[1] - field_.origin[1]) // field_.tile_px)
+                return {"col": col, "row": row, "map_size": [cols, rows]}
+            cols, rows = w.grid
+            pos = w.player_pos
+            if pos is None:
+                return {"col": None, "row": None, "map_size": [cols, rows]}
+            return {"col": int(pos[0] // w.tile_px),
+                    "row": int(pos[1] // w.tile_px),
+                    "map_size": [cols, rows]}
+
+        def nearest_bush(pos):
+            """The nearest bush centre and its distance in tiles, or (None, None)."""
+            if pos is None or not w.bushes:
+                return None, None
+            # A bush may arrive as a Rect (a live detection) or as four
+            # coordinates (a real map): both have a centre.
+            centre = min((b.center if hasattr(b, "center") else
+                          ((b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0)
+                          for b in w.bushes),
+                         key=lambda p: math.hypot(p[0] - pos[0], p[1] - pos[1]))
+            return centre, w.to_tiles(math.hypot(centre[0] - pos[0],
+                                                centre[1] - pos[1]))
+
+        def poison_gas_info(point):
+            return self._gas_info(point)
+
+        def is_there_poison_gas(_player_data=None, area_from_player_checked=2.8):
+            """Which sides of the body have gas within the checked distance."""
+            pos = w.player_pos if _player_data is None else entity_pos(_player_data)
+            info = self._gas_info(pos)
+            sides = {}
+            limit = max(0.0, float(area_from_player_checked))
+            for side in ("up", "down", "left", "right"):
+                gap = info[side]
+                # `0` means this side is open, not that gas is touching
+                # the body: reading it as gas made every open map a cloud.
+                sides[side] = 1 if 0.0 < gap <= limit else 0
+            if info["in_gas"]:
+                for side in sides:
+                    sides[side] = 1
+            return sides
+
+        def escape_poison_gas(gas_margin_tiles=2.0):
+            return self._escape_gas(gas_margin_tiles)
+
+        def find_power_cubes():
+            return self._safe_cubes()
+
+        def power_cube_to_collect(enemy_data=None, teammate_data=None,
+                                  safe_range=None):
+            """The nearest cube that is not gas and not under an enemy."""
+            cubes = self._safe_cubes()
+            me = w.player_pos
+            if not cubes or me is None:
+                return None
+            enemies = [entity_pos(e) for e in (enemy_data or w.enemies)]
+            danger = 2.2 * w.tile_px
+            best, best_gap = None, None
+            for cube in cubes:
+                if self._gas_info(cube)["in_gas"]:
+                    continue
+                if any(math.hypot(cube[0] - e[0], cube[1] - e[1]) < danger
+                       for e in enemies):
+                    continue
+                gap = math.hypot(cube[0] - me[0], cube[1] - me[1])
+                if best_gap is None or gap < best_gap:
+                    best, best_gap = cube, gap
+            return best
+
+        def find_closest_enemy_spawnable(spawnables, origin, walls=None, _skill=None):
+            return self._closest(spawnables, origin, to_tiles=not self.legacy)
+
+        def is_enemy_spawnable(box):
+            if box is None:
+                return False
+            point = entity_pos(box)
+            return any(rect.inflated(2.0).contains(point)
+                       for rect in (getattr(w, "enemy_spawnables", None) or []))
+
+        def entity_points():
+            points = {}
+            for key in ("power_cube", "cube"):
+                points[key] = [{"x": cube[0], "y": cube[1]}
+                               for cube in self._safe_cubes()]
+            points["spawnable"] = [{"x": box.center[0], "y": box.center[1]}
+                                   for box in w.spawnables]
+            return points
+
+        walls_key = (id(w.walls), len(w.walls))
+        if walls_key != self._walls_key:
+            self._walls_key = walls_key
+            self._walls_api = [x.as_list() if hasattr(x, "as_list") else list(x)
+                               for x in w.walls]
+        bushes_key = (id(w.bushes), len(w.bushes))
+        if bushes_key != self._bushes_key:
+            self._bushes_key = bushes_key
+            self._bushes_api = [b.as_list() if hasattr(b, "as_list") else list(b)
+                                for b in w.bushes]
+
         api = {
             # --- state ---
             "player_data": player.as_list() if player else [0.0, 0.0, 0.0, 0.0],
             "enemy_data": [e.as_list() for e in w.enemies],
             "enemy_brawler_data": [e.as_list() for e in w.enemies],
-            "enemy_spawnable_data": [],
+            "enemy_spawnable_data": [x.as_list()
+                                     for x in getattr(w, "enemy_spawnables", None) or []],
             "teammate_data": [m.as_list() for m in w.teammates],
-            "teammate_spawnable_data": [],
+            "teammate_spawnable_data": [x.as_list()
+                                        for x in getattr(w, "teammate_spawnables", None) or []],
             "ignored_spawnable_data": [],
+            "spawnables": [x.as_list() for x in w.spawnables],
             "brawler": name,
             "current_brawler": name,
             "brawlers_info": self.info,
-            "walls": [x.as_list() for x in w.walls],
-            "bushes": [b.as_list() for b in w.bushes],
+            "brawler_info": self.info.get(name) or {},
+            "PYLA_VERSION": self.pyla_version,
+            "pyla_version": self.pyla_version,
+            "walls": self._walls_api,
+            "bushes": self._bushes_api,
             "persistent_data": self.persistent,
             "AIMBOT": True,
             "release_hold": lambda: None,
@@ -421,6 +672,20 @@ class PlaystyleAPI:
                            else hold_point(self.objective_point, w.player_pos, w.tile_px)),
             "retreat_point": retreat_anchor(w.player_pos, self.objective_point, w.tile_px),
             "playbook": playbook(self.mode.id),
+            # --- map, from the frame's field ---
+            "map_position": map_position,
+            "map_center_point": self._map_center,
+            "nearest_bush": nearest_bush,
+            "teammate_indicator_point": (w.teammates[0].center
+                                          if w.teammates else None),
+            "future_position": future_position,
+            # --- Showdown, which trio_wraith reads every frame ---
+            "poison_gas_info": poison_gas_info,
+            "is_there_poison_gas": is_there_poison_gas,
+            "escape_poison_gas": escape_poison_gas,
+            "find_power_cubes": find_power_cubes,
+            "power_cube_to_collect": power_cube_to_collect,
+            "entity_points": entity_points,
             # --- functions ---
             "get_entity_pos": entity_pos,
             "get_actual_player_box": lambda box: Rect.from_list(box).inflated(w.body_radius).as_list(),
@@ -428,8 +693,8 @@ class PlaystyleAPI:
             "get_brawler_range": self._range,
             "is_there_enemy": lambda enemies: bool(enemies),
             "is_there_enemy_spawnable": lambda data: bool(data),
-            "is_enemy_spawnable": lambda box: False,
-            "find_closest_enemy_spawnable": lambda *a, **k: (None, None),
+            "is_enemy_spawnable": is_enemy_spawnable,
+            "find_closest_enemy_spawnable": find_closest_enemy_spawnable,
             "attack": attack,
             "use_super": lambda x=None, y=None, relative=False: self.actions["super"](x, y, relative),
             "use_gadget": lambda x=None, y=None, relative=False: self.actions["gadget"](x, y, relative),
@@ -437,10 +702,10 @@ class PlaystyleAPI:
             "get_random_movement": lambda: (rng.uniform(-MAX_JOY, MAX_JOY), rng.uniform(-MAX_JOY, MAX_JOY)),
             "rotate_movement": lambda move, angle: _rotate(move, angle),
             "find_closest_enemy": closest_enemy,
-            "find_closest_teammate": lambda mates, origin, walls: self._closest(mates, origin),
+            "find_closest_teammate": lambda mates, origin, walls: self._closest(
+                mates, origin, to_tiles=not self.legacy),
             "is_path_blocked": lambda box, direction, walls, distance=None: _blocked_nav(w, box, direction, walls, distance),
             "is_enemy_hittable": hittable,
-            "is_there_poison_gas": lambda *a, **k: {"up": 0, "down": 0, "left": 0, "right": 0},
             "move_towards": move_towards,
             "find_path": find_path,
             "tiles_between": lambda a, b: w.to_tiles(math.hypot(a[0] - b[0], a[1] - b[1])),
@@ -461,7 +726,9 @@ class PlaystyleAPI:
             "constrain_enemy_prediction": constrain,
             "get_hittable_aim_point": hittable_aim_point,
             "can_escape_auto_aim": can_escape_auto_aim,
-            "must_brawler_hold_attack": lambda name_, info_=None: False,
+            "must_brawler_hold_attack": lambda name_, info_=None: (
+                float(((info_ or self.info).get(self._key(name_)) or {})
+                      .get("hold_attack", 0) or 0.0) > 0.0),
             "time_now": lambda: now,
             "random_int": lambda a, b: rng.randint(int(a), int(b)),
         }

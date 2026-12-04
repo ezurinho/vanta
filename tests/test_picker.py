@@ -68,12 +68,17 @@ class PickerTest(unittest.TestCase):
         self.assertEqual(pick.id, "bull")
         self.assertEqual(pick.reasons, ("manual pick",))
 
-    def test_a_low_cover_mode_is_not_stretched_to_one_hundred(self):
+    def test_no_mode_is_stretched_to_one_hundred(self):
+        # With all 109 brawlers every mode is now covered by at least half the
+        # roster, so the old "a mode under 50" example is gone. The invariant
+        # the card still has to keep is that no mode is rounded up to a perfect
+        # match (and a low-coverage mode would still print its real number).
         matches = {mode: self.picker.best(mode)[0] for mode in modes.MODES}
-        self.assertLess(min(matches.values()), 50)
+        self.assertLessEqual(min(matches.values()), 50)
+        self.assertLess(max(matches.values()), 100)
         low = min(matches, key=matches.get)
-        self.assertFalse(self.picker.choose(low).confident)
-        self.assertTrue(self.picker.choose("brawl_ball").confident)
+        self.assertEqual(self.picker.choose(low).match, matches[low])
+        self.assertGreaterEqual(self.picker.choose(low).match, 1)
 
     def test_reasons_come_from_the_mode_weights(self):
         pick = self.picker.choose("bounty")
@@ -88,8 +93,10 @@ class BuildBrawlerTest(unittest.TestCase):
         self.assertEqual(bot.actions["brawler"], "piper")
         self.assertEqual(bot.info["piper"]["attack_range"],
                          brawlers.kit_for("piper")["attack_range"])
-        self.assertEqual(brawlers.kit_for("piper"), dict(brawlers.KITS["long"]))
-        self.assertEqual(brawlers.kit_for("bull"), dict(brawlers.KITS["short"]))
+        self.assertEqual(brawlers.kit_for("piper"), dict(brawlers.KITS["piper"]))
+        self.assertEqual(brawlers.kit_for("bull"), dict(brawlers.KITS["bull"]))
+        self.assertEqual(brawlers.kit_for("piper")["attack_range"], 640.0)
+        self.assertEqual(brawlers.kit_for("bull")["attack_range"], 341.0)
         self.assertGreater(brawlers.kit_for("piper")["attack_range"],
                            brawlers.kit_for("bull")["attack_range"])
 

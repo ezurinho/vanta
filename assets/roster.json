@@ -1,0 +1,3285 @@
+{
+ "version": 1,
+ "source": {
+  "kits": "https://raw.githubusercontent.com/PylaAI/PylaAI/main/cfg/brawlers_info.json",
+  "classes": "https://api.brawlapi.com/v1/brawlers",
+  "faces": "https://raw.githubusercontent.com/Brawlify/CDN/master/brawlers/borderless/<game id>.png"
+ },
+ "brawlers": [
+  {
+   "id": "bull",
+   "name": "Bull",
+   "role": "tank",
+   "reach": "short",
+   "traits": {
+    "tank": 0.95,
+    "burst": 0.8,
+    "mobility": 0.45,
+    "wall_break": 0.3
+   },
+   "rarity": "Rare"
+  },
+  {
+   "id": "elprimo",
+   "name": "El Primo",
+   "role": "tank",
+   "reach": "short",
+   "traits": {
+    "tank": 0.9,
+    "mobility": 0.85,
+    "burst": 0.6
+   },
+   "rarity": "Rare"
+  },
+  {
+   "id": "rosa",
+   "name": "Rosa",
+   "role": "tank",
+   "reach": "short",
+   "traits": {
+    "tank": 1.0,
+    "sustain": 0.8,
+    "control": 0.3
+   },
+   "rarity": "Rare"
+  },
+  {
+   "id": "darryl",
+   "name": "Darryl",
+   "role": "tank",
+   "reach": "short",
+   "traits": {
+    "tank": 0.85,
+    "mobility": 0.8,
+    "burst": 0.75
+   },
+   "rarity": "Super Rare"
+  },
+  {
+   "id": "frank",
+   "name": "Frank",
+   "role": "tank",
+   "reach": "mid",
+   "traits": {
+    "tank": 1.0,
+    "control": 0.7,
+    "burst": 0.45
+   },
+   "rarity": "Epic"
+  },
+  {
+   "id": "bibi",
+   "name": "Bibi",
+   "role": "tank",
+   "reach": "short",
+   "traits": {
+    "tank": 0.8,
+    "mobility": 0.7,
+    "control": 0.45
+   },
+   "rarity": "Epic"
+  },
+  {
+   "id": "shelly",
+   "name": "Shelly",
+   "role": "damage",
+   "reach": "short",
+   "traits": {
+    "burst": 0.9,
+    "tank": 0.45,
+    "control": 0.35
+   },
+   "rarity": "Common"
+  },
+  {
+   "id": "colt",
+   "name": "Colt",
+   "role": "damage",
+   "reach": "long",
+   "traits": {
+    "dps": 0.95,
+    "range": 0.8,
+    "wall_break": 0.55
+   },
+   "rarity": "Rare"
+  },
+  {
+   "id": "nita",
+   "name": "Nita",
+   "role": "damage",
+   "reach": "mid",
+   "traits": {
+    "dps": 0.8,
+    "summon": 0.75,
+    "sustain": 0.3
+   },
+   "rarity": "Rare"
+  },
+  {
+   "id": "jessie",
+   "name": "Jessie",
+   "role": "damage",
+   "reach": "mid",
+   "traits": {
+    "dps": 0.75,
+    "control": 0.6,
+    "summon": 0.65,
+    "range": 0.5
+   },
+   "rarity": "Super Rare"
+  },
+  {
+   "id": "penny",
+   "name": "Penny",
+   "role": "damage",
+   "reach": "mid",
+   "traits": {
+    "dps": 0.7,
+    "control": 0.65,
+    "range": 0.6
+   },
+   "rarity": "Super Rare"
+  },
+  {
+   "id": "carl",
+   "name": "Carl",
+   "role": "damage",
+   "reach": "mid",
+   "traits": {
+    "dps": 0.85,
+    "mobility": 0.5,
+    "range": 0.5
+   },
+   "rarity": "Super Rare"
+  },
+  {
+   "id": "piper",
+   "name": "Piper",
+   "role": "sniper",
+   "reach": "long",
+   "traits": {
+    "range": 1.0,
+    "burst": 0.9,
+    "mobility": 0.3
+   },
+   "rarity": "Epic"
+  },
+  {
+   "id": "brock",
+   "name": "Brock",
+   "role": "sniper",
+   "reach": "long",
+   "traits": {
+    "range": 0.9,
+    "burst": 0.9,
+    "wall_break": 0.75
+   },
+   "rarity": "Rare"
+  },
+  {
+   "id": "belle",
+   "name": "Belle",
+   "role": "sniper",
+   "reach": "long",
+   "traits": {
+    "range": 0.95,
+    "burst": 0.7,
+    "control": 0.5
+   },
+   "rarity": "Epic"
+  },
+  {
+   "id": "mandy",
+   "name": "Mandy",
+   "role": "sniper",
+   "reach": "long",
+   "traits": {
+    "range": 1.0,
+    "burst": 0.95
+   },
+   "rarity": "Epic"
+  },
+  {
+   "id": "bea",
+   "name": "Bea",
+   "role": "sniper",
+   "reach": "long",
+   "traits": {
+    "range": 0.9,
+    "burst": 1.0
+   },
+   "rarity": "Epic"
+  },
+  {
+   "id": "nani",
+   "name": "Nani",
+   "role": "sniper",
+   "reach": "long",
+   "traits": {
+    "range": 0.85,
+    "burst": 0.85
+   },
+   "rarity": "Epic"
+  },
+  {
+   "id": "barley",
+   "name": "Barley",
+   "role": "thrower",
+   "reach": "mid",
+   "traits": {
+    "control": 0.8,
+    "splash": 0.9,
+    "range": 0.7
+   },
+   "rarity": "Rare"
+  },
+  {
+   "id": "dynamike",
+   "name": "Dynamike",
+   "role": "thrower",
+   "reach": "mid",
+   "traits": {
+    "splash": 0.85,
+    "burst": 0.8,
+    "wall_break": 0.7
+   },
+   "rarity": "Super Rare"
+  },
+  {
+   "id": "tick",
+   "name": "Tick",
+   "role": "thrower",
+   "reach": "mid",
+   "traits": {
+    "control": 0.8,
+    "splash": 0.8,
+    "range": 0.65
+   },
+   "rarity": "Super Rare"
+  },
+  {
+   "id": "sprout",
+   "name": "Sprout",
+   "role": "thrower",
+   "reach": "long",
+   "traits": {
+    "control": 0.85,
+    "wall_break": 0.6,
+    "range": 0.7
+   },
+   "rarity": "Mythic"
+  },
+  {
+   "id": "grom",
+   "name": "Grom",
+   "role": "thrower",
+   "reach": "long",
+   "traits": {
+    "splash": 0.8,
+    "range": 0.75,
+    "control": 0.5
+   },
+   "rarity": "Epic"
+  },
+  {
+   "id": "mrp",
+   "name": "Mr. P",
+   "role": "thrower",
+   "reach": "long",
+   "traits": {
+    "control": 0.9,
+    "summon": 0.8,
+    "range": 0.65
+   },
+   "rarity": "Mythic"
+  },
+  {
+   "id": "leon",
+   "name": "Leon",
+   "role": "assassin",
+   "reach": "mid",
+   "traits": {
+    "mobility": 0.9,
+    "burst": 0.8,
+    "stealth": 0.9
+   },
+   "rarity": "Legendary"
+  },
+  {
+   "id": "edgar",
+   "name": "Edgar",
+   "role": "assassin",
+   "reach": "short",
+   "traits": {
+    "mobility": 0.95,
+    "burst": 0.85,
+    "sustain": 0.5
+   },
+   "rarity": "Epic"
+  },
+  {
+   "id": "buzz",
+   "name": "Buzz",
+   "role": "assassin",
+   "reach": "short",
+   "traits": {
+    "mobility": 0.9,
+    "control": 0.6,
+    "burst": 0.7
+   },
+   "rarity": "Mythic"
+  },
+  {
+   "id": "stu",
+   "name": "Stu",
+   "role": "assassin",
+   "reach": "mid",
+   "traits": {
+    "mobility": 1.0,
+    "burst": 0.7
+   },
+   "rarity": "Epic"
+  },
+  {
+   "id": "crow",
+   "name": "Crow",
+   "role": "assassin",
+   "reach": "mid",
+   "traits": {
+    "mobility": 0.9,
+    "control": 0.5,
+    "range": 0.6
+   },
+   "rarity": "Legendary"
+  },
+  {
+   "id": "mortis",
+   "name": "Mortis",
+   "role": "assassin",
+   "reach": "short",
+   "traits": {
+    "mobility": 0.95,
+    "burst": 0.8,
+    "sustain": 0.4
+   },
+   "rarity": "Mythic"
+  },
+  {
+   "id": "poco",
+   "name": "Poco",
+   "role": "support",
+   "reach": "mid",
+   "traits": {
+    "heal": 0.9,
+    "sustain": 0.75,
+    "control": 0.3,
+    "range": 0.4
+   },
+   "rarity": "Rare"
+  },
+  {
+   "id": "pam",
+   "name": "Pam",
+   "role": "support",
+   "reach": "mid",
+   "traits": {
+    "heal": 0.8,
+    "sustain": 0.9,
+    "control": 0.4,
+    "range": 0.5
+   },
+   "rarity": "Epic"
+  },
+  {
+   "id": "gene",
+   "name": "Gene",
+   "role": "support",
+   "reach": "mid",
+   "traits": {
+    "control": 0.9,
+    "burst": 0.5,
+    "range": 0.6
+   },
+   "rarity": "Mythic"
+  },
+  {
+   "id": "tara",
+   "name": "Tara",
+   "role": "support",
+   "reach": "mid",
+   "traits": {
+    "control": 0.85,
+    "burst": 0.6,
+    "sustain": 0.3
+   },
+   "rarity": "Mythic"
+  },
+  {
+   "id": "emz",
+   "name": "Emz",
+   "role": "support",
+   "reach": "mid",
+   "traits": {
+    "control": 0.9,
+    "sustain": 0.5,
+    "splash": 0.5
+   },
+   "rarity": "Epic"
+  },
+  {
+   "id": "sandy",
+   "name": "Sandy",
+   "role": "support",
+   "reach": "mid",
+   "traits": {
+    "control": 0.8,
+    "sustain": 0.55,
+    "mobility": 0.5
+   },
+   "rarity": "Legendary"
+  },
+  {
+   "id": "8bit",
+   "name": "8-Bit",
+   "role": "sniper",
+   "reach": "long",
+   "traits": {
+    "range": 1.0,
+    "mobility": 0.41,
+    "dps": 0.75,
+    "burst": 0.8,
+    "control": 0.3,
+    "sustain": 0.2,
+    "wall_break": 0.4,
+    "summon": 0.8
+   },
+   "rarity": "Super Rare"
+  },
+  {
+   "id": "alli",
+   "name": "Alli",
+   "role": "assassin",
+   "reach": "short",
+   "traits": {
+    "range": 0.03,
+    "mobility": 0.41,
+    "dps": 0.75,
+    "burst": 0.8,
+    "control": 0.3,
+    "sustain": 0.2,
+    "wall_break": 0.4,
+    "stealth": 0.7
+   },
+   "rarity": "Mythic"
+  },
+  {
+   "id": "amber",
+   "name": "Amber",
+   "role": "support",
+   "reach": "long",
+   "traits": {
+    "range": 0.84,
+    "mobility": 0.41,
+    "dps": 0.35,
+    "burst": 0.4,
+    "control": 0.85,
+    "sustain": 0.7,
+    "heal": 0.65
+   },
+   "rarity": "Legendary"
+  },
+  {
+   "id": "angelo",
+   "name": "Angelo",
+   "role": "sniper",
+   "reach": "long",
+   "traits": {
+    "range": 1.0,
+    "mobility": 0.41,
+    "dps": 0.75,
+    "burst": 0.8,
+    "control": 0.3,
+    "sustain": 0.2,
+    "wall_break": 0.4
+   },
+   "rarity": "Epic"
+  },
+  {
+   "id": "ash",
+   "name": "Ash",
+   "role": "tank",
+   "reach": "mid",
+   "traits": {
+    "range": 0.28,
+    "mobility": 0.41,
+    "tank": 1.0,
+    "dps": 0.35,
+    "burst": 0.4,
+    "control": 0.3,
+    "sustain": 0.7,
+    "wall_break": 0.4,
+    "summon": 0.8
+   },
+   "rarity": "Epic"
+  },
+  {
+   "id": "berry",
+   "name": "Berry",
+   "role": "support",
+   "reach": "long",
+   "traits": {
+    "range": 0.54,
+    "mobility": 0.41,
+    "dps": 0.35,
+    "burst": 0.4,
+    "control": 0.85,
+    "sustain": 0.7,
+    "heal": 0.65,
+    "wall_break": 0.8
+   },
+   "rarity": "Epic"
+  },
+  {
+   "id": "bo",
+   "name": "Bo",
+   "role": "support",
+   "reach": "long",
+   "traits": {
+    "range": 0.89,
+    "mobility": 0.41,
+    "dps": 0.35,
+    "burst": 0.4,
+    "control": 0.85,
+    "sustain": 0.7,
+    "heal": 0.65,
+    "wall_break": 0.4,
+    "summon": 0.8
+   },
+   "rarity": "Epic"
+  },
+  {
+   "id": "bolt",
+   "name": "Bolt",
+   "role": "tank",
+   "reach": "long",
+   "traits": {
+    "range": 1.0,
+    "mobility": 0.41,
+    "tank": 1.0,
+    "dps": 0.35,
+    "burst": 0.4,
+    "control": 0.3,
+    "sustain": 0.7
+   },
+   "rarity": "Epic"
+  },
+  {
+   "id": "bonnie",
+   "name": "Bonnie",
+   "role": "sniper",
+   "reach": "long",
+   "traits": {
+    "range": 0.94,
+    "mobility": 0.41,
+    "dps": 0.75,
+    "burst": 0.8,
+    "control": 0.3,
+    "sustain": 0.2,
+    "wall_break": 0.4
+   },
+   "rarity": "Epic"
+  },
+  {
+   "id": "buster",
+   "name": "Buster",
+   "role": "tank",
+   "reach": "mid",
+   "traits": {
+    "range": 0.38,
+    "mobility": 0.41,
+    "tank": 1.0,
+    "dps": 0.35,
+    "burst": 0.4,
+    "control": 0.3,
+    "sustain": 0.7
+   },
+   "rarity": "Mythic"
+  },
+  {
+   "id": "byron",
+   "name": "Byron",
+   "role": "support",
+   "reach": "long",
+   "traits": {
+    "range": 1.0,
+    "mobility": 0.41,
+    "dps": 0.35,
+    "burst": 0.4,
+    "control": 0.85,
+    "sustain": 0.7,
+    "heal": 0.65,
+    "wall_break": 0.4
+   },
+   "rarity": "Mythic"
+  },
+  {
+   "id": "charlie",
+   "name": "Charlie",
+   "role": "support",
+   "reach": "long",
+   "traits": {
+    "range": 0.84,
+    "mobility": 0.41,
+    "dps": 0.35,
+    "burst": 0.4,
+    "control": 0.85,
+    "sustain": 0.7,
+    "heal": 0.65
+   },
+   "rarity": "Mythic"
+  },
+  {
+   "id": "chester",
+   "name": "Chester",
+   "role": "sniper",
+   "reach": "long",
+   "traits": {
+    "range": 0.84,
+    "mobility": 0.41,
+    "dps": 0.75,
+    "burst": 0.8,
+    "control": 0.3,
+    "sustain": 0.2
+   },
+   "rarity": "Legendary"
+  },
+  {
+   "id": "chuck",
+   "name": "Chuck",
+   "role": "support",
+   "reach": "long",
+   "traits": {
+    "range": 0.59,
+    "mobility": 0.41,
+    "dps": 0.35,
+    "burst": 0.4,
+    "control": 0.85,
+    "sustain": 0.7,
+    "heal": 0.65,
+    "wall_break": 0.4
+   },
+   "rarity": "Mythic"
+  },
+  {
+   "id": "clancy",
+   "name": "Clancy",
+   "role": "damage",
+   "reach": "long",
+   "traits": {
+    "range": 0.74,
+    "mobility": 0.41,
+    "dps": 0.75,
+    "burst": 0.8,
+    "control": 0.3,
+    "sustain": 0.2
+   },
+   "rarity": "Mythic"
+  },
+  {
+   "id": "colette",
+   "name": "Colette",
+   "role": "sniper",
+   "reach": "long",
+   "traits": {
+    "range": 0.89,
+    "mobility": 0.41,
+    "dps": 0.75,
+    "burst": 0.8,
+    "control": 0.3,
+    "sustain": 0.2
+   },
+   "rarity": "Epic"
+  },
+  {
+   "id": "cordelius",
+   "name": "Cordelius",
+   "role": "assassin",
+   "reach": "mid",
+   "traits": {
+    "range": 0.38,
+    "mobility": 0.41,
+    "dps": 0.75,
+    "burst": 0.8,
+    "control": 0.3,
+    "sustain": 0.2,
+    "wall_break": 0.4,
+    "stealth": 0.7
+   },
+   "rarity": "Legendary"
+  },
+  {
+   "id": "cosmo",
+   "name": "Cosmo",
+   "role": "support",
+   "reach": "long",
+   "traits": {
+    "range": 0.94,
+    "mobility": 0.59,
+    "dps": 0.35,
+    "burst": 0.4,
+    "control": 0.85,
+    "sustain": 0.7,
+    "heal": 0.65
+   },
+   "rarity": "Mythic"
+  },
+  {
+   "id": "damian",
+   "name": "Damian",
+   "role": "tank",
+   "reach": "short",
+   "traits": {
+    "mobility": 0.41,
+    "tank": 1.0,
+    "dps": 0.35,
+    "burst": 0.4,
+    "control": 0.3,
+    "sustain": 0.7,
+    "wall_break": 0.4
+   },
+   "rarity": "Mythic"
+  },
+  {
+   "id": "doug",
+   "name": "Doug",
+   "role": "support",
+   "reach": "short",
+   "traits": {
+    "range": 0.08,
+    "mobility": 0.41,
+    "dps": 0.35,
+    "burst": 0.4,
+    "control": 0.85,
+    "sustain": 0.7,
+    "heal": 0.65,
+    "wall_break": 0.8
+   },
+   "rarity": "Mythic"
+  },
+  {
+   "id": "draco",
+   "name": "Draco",
+   "role": "tank",
+   "reach": "mid",
+   "traits": {
+    "range": 0.18,
+    "mobility": 0.41,
+    "tank": 1.0,
+    "dps": 0.35,
+    "burst": 0.4,
+    "control": 0.3,
+    "sustain": 0.7,
+    "wall_break": 0.4
+   },
+   "rarity": "Legendary"
+  },
+  {
+   "id": "eve",
+   "name": "Eve",
+   "role": "sniper",
+   "reach": "long",
+   "traits": {
+    "range": 0.99,
+    "mobility": 0.41,
+    "dps": 0.75,
+    "burst": 0.8,
+    "control": 0.3,
+    "sustain": 0.2,
+    "wall_break": 0.4,
+    "summon": 0.8
+   },
+   "rarity": "Mythic"
+  },
+  {
+   "id": "fang",
+   "name": "Fang",
+   "role": "assassin",
+   "reach": "short",
+   "traits": {
+    "mobility": 0.41,
+    "dps": 0.75,
+    "burst": 0.8,
+    "control": 0.3,
+    "sustain": 0.2,
+    "stealth": 0.7
+   },
+   "rarity": "Mythic"
+  },
+  {
+   "id": "finx",
+   "name": "Finx",
+   "role": "support",
+   "reach": "long",
+   "traits": {
+    "range": 0.84,
+    "mobility": 0.41,
+    "dps": 0.35,
+    "burst": 0.4,
+    "control": 0.85,
+    "sustain": 0.7,
+    "heal": 0.65,
+    "wall_break": 0.4
+   },
+   "rarity": "Mythic"
+  },
+  {
+   "id": "gale",
+   "name": "Gale",
+   "role": "support",
+   "reach": "long",
+   "traits": {
+    "range": 0.84,
+    "mobility": 0.41,
+    "dps": 0.35,
+    "burst": 0.4,
+    "control": 0.85,
+    "sustain": 0.7,
+    "heal": 0.65,
+    "wall_break": 0.4
+   },
+   "rarity": "Epic"
+  },
+  {
+   "id": "gigi",
+   "name": "Gigi",
+   "role": "assassin",
+   "reach": "short",
+   "traits": {
+    "mobility": 0.41,
+    "dps": 0.75,
+    "burst": 0.8,
+    "control": 0.3,
+    "sustain": 0.2,
+    "wall_break": 0.8,
+    "stealth": 0.7
+   },
+   "rarity": "Mythic"
+  },
+  {
+   "id": "glowy",
+   "name": "Glowy",
+   "role": "support",
+   "reach": "long",
+   "traits": {
+    "range": 0.79,
+    "mobility": 0.41,
+    "dps": 0.35,
+    "burst": 0.4,
+    "control": 0.85,
+    "sustain": 0.7,
+    "heal": 0.65
+   },
+   "rarity": "Mythic"
+  },
+  {
+   "id": "gray",
+   "name": "Gray",
+   "role": "support",
+   "reach": "long",
+   "traits": {
+    "range": 0.94,
+    "mobility": 0.41,
+    "dps": 0.35,
+    "burst": 0.4,
+    "control": 0.85,
+    "sustain": 0.7,
+    "heal": 0.65,
+    "wall_break": 0.4
+   },
+   "rarity": "Mythic"
+  },
+  {
+   "id": "griff",
+   "name": "Griff",
+   "role": "support",
+   "reach": "long",
+   "traits": {
+    "range": 0.84,
+    "mobility": 0.41,
+    "dps": 0.35,
+    "burst": 0.4,
+    "control": 0.85,
+    "sustain": 0.7,
+    "heal": 0.65
+   },
+   "rarity": "Epic"
+  },
+  {
+   "id": "gus",
+   "name": "Gus",
+   "role": "support",
+   "reach": "long",
+   "traits": {
+    "range": 0.99,
+    "mobility": 0.41,
+    "dps": 0.35,
+    "burst": 0.4,
+    "control": 0.85,
+    "sustain": 0.7,
+    "heal": 0.65,
+    "wall_break": 0.4
+   },
+   "rarity": "Super Rare"
+  },
+  {
+   "id": "hank",
+   "name": "Hank",
+   "role": "tank",
+   "reach": "long",
+   "traits": {
+    "range": 1.0,
+    "mobility": 0.41,
+    "tank": 1.0,
+    "dps": 0.35,
+    "burst": 0.4,
+    "control": 0.3,
+    "sustain": 0.7,
+    "wall_break": 0.8
+   },
+   "rarity": "Epic"
+  },
+  {
+   "id": "jacky",
+   "name": "Jacky",
+   "role": "tank",
+   "reach": "short",
+   "traits": {
+    "range": 0.08,
+    "mobility": 0.41,
+    "tank": 1.0,
+    "dps": 0.35,
+    "burst": 0.4,
+    "control": 0.3,
+    "sustain": 0.7,
+    "wall_break": 0.8
+   },
+   "rarity": "Super Rare"
+  },
+  {
+   "id": "jaeyong",
+   "name": "Jae-Yong",
+   "role": "support",
+   "reach": "long",
+   "traits": {
+    "range": 0.84,
+    "mobility": 0.41,
+    "dps": 0.35,
+    "burst": 0.4,
+    "control": 0.85,
+    "sustain": 0.7,
+    "heal": 0.65,
+    "wall_break": 0.4
+   },
+   "rarity": "Mythic"
+  },
+  {
+   "id": "janet",
+   "name": "Janet",
+   "role": "sniper",
+   "reach": "mid",
+   "traits": {
+    "range": 0.18,
+    "mobility": 0.41,
+    "dps": 0.75,
+    "burst": 0.8,
+    "control": 0.3,
+    "sustain": 0.2,
+    "wall_break": 0.4
+   },
+   "rarity": "Mythic"
+  },
+  {
+   "id": "juju",
+   "name": "Juju",
+   "role": "thrower",
+   "reach": "long",
+   "traits": {
+    "range": 0.54,
+    "mobility": 0.41,
+    "dps": 0.35,
+    "burst": 0.4,
+    "control": 0.85,
+    "sustain": 0.2,
+    "splash": 0.85,
+    "wall_break": 0.8,
+    "summon": 0.8
+   },
+   "rarity": "Mythic"
+  },
+  {
+   "id": "kaze",
+   "name": "Kaze",
+   "role": "assassin",
+   "reach": "short",
+   "traits": {
+    "mobility": 0.41,
+    "dps": 0.75,
+    "burst": 0.8,
+    "control": 0.3,
+    "sustain": 0.2,
+    "stealth": 0.7
+   },
+   "rarity": "Ultra Legendary"
+  },
+  {
+   "id": "kenji",
+   "name": "Kenji",
+   "role": "assassin",
+   "reach": "short",
+   "traits": {
+    "range": 0.13,
+    "mobility": 0.41,
+    "dps": 0.75,
+    "burst": 0.8,
+    "control": 0.3,
+    "sustain": 0.2,
+    "wall_break": 0.4,
+    "stealth": 0.7
+   },
+   "rarity": "Legendary"
+  },
+  {
+   "id": "kit",
+   "name": "Kit",
+   "role": "support",
+   "reach": "short",
+   "traits": {
+    "range": 0.13,
+    "mobility": 0.41,
+    "dps": 0.35,
+    "burst": 0.4,
+    "control": 0.85,
+    "sustain": 0.7,
+    "heal": 0.65,
+    "wall_break": 0.4
+   },
+   "rarity": "Legendary"
+  },
+  {
+   "id": "larrylawrie",
+   "name": "Larry & Lawrie",
+   "role": "thrower",
+   "reach": "long",
+   "traits": {
+    "range": 0.69,
+    "mobility": 0.41,
+    "dps": 0.35,
+    "burst": 0.4,
+    "control": 0.85,
+    "sustain": 0.2,
+    "splash": 0.85,
+    "wall_break": 0.8,
+    "summon": 0.8
+   },
+   "rarity": "Epic"
+  },
+  {
+   "id": "lily",
+   "name": "Lily",
+   "role": "assassin",
+   "reach": "short",
+   "traits": {
+    "mobility": 0.41,
+    "dps": 0.75,
+    "burst": 0.8,
+    "control": 0.3,
+    "sustain": 0.2,
+    "stealth": 0.7
+   },
+   "rarity": "Mythic"
+  },
+  {
+   "id": "lola",
+   "name": "Lola",
+   "role": "sniper",
+   "reach": "long",
+   "traits": {
+    "range": 0.94,
+    "mobility": 0.41,
+    "dps": 0.75,
+    "burst": 0.8,
+    "control": 0.3,
+    "sustain": 0.2,
+    "wall_break": 0.4,
+    "summon": 0.8
+   },
+   "rarity": "Epic"
+  },
+  {
+   "id": "lou",
+   "name": "Lou",
+   "role": "support",
+   "reach": "long",
+   "traits": {
+    "range": 0.99,
+    "mobility": 0.41,
+    "dps": 0.35,
+    "burst": 0.4,
+    "control": 0.85,
+    "sustain": 0.7,
+    "heal": 0.65,
+    "wall_break": 0.4
+   },
+   "rarity": "Mythic"
+  },
+  {
+   "id": "lumi",
+   "name": "Lumi",
+   "role": "sniper",
+   "reach": "long",
+   "traits": {
+    "range": 0.89,
+    "mobility": 0.41,
+    "dps": 0.75,
+    "burst": 0.8,
+    "control": 0.3,
+    "sustain": 0.2,
+    "wall_break": 0.4
+   },
+   "rarity": "Mythic"
+  },
+  {
+   "id": "maisie",
+   "name": "Maisie",
+   "role": "sniper",
+   "reach": "long",
+   "traits": {
+    "range": 0.89,
+    "mobility": 0.41,
+    "dps": 0.75,
+    "burst": 0.8,
+    "control": 0.3,
+    "sustain": 0.2,
+    "wall_break": 0.4
+   },
+   "rarity": "Epic"
+  },
+  {
+   "id": "max",
+   "name": "Max",
+   "role": "support",
+   "reach": "long",
+   "traits": {
+    "range": 0.84,
+    "mobility": 0.41,
+    "dps": 0.35,
+    "burst": 0.4,
+    "control": 0.85,
+    "sustain": 0.7,
+    "heal": 0.65,
+    "wall_break": 0.4
+   },
+   "rarity": "Mythic"
+  },
+  {
+   "id": "meeple",
+   "name": "Meeple",
+   "role": "support",
+   "reach": "long",
+   "traits": {
+    "range": 0.74,
+    "mobility": 0.41,
+    "dps": 0.35,
+    "burst": 0.4,
+    "control": 0.85,
+    "sustain": 0.7,
+    "heal": 0.65,
+    "wall_break": 0.4
+   },
+   "rarity": "Epic"
+  },
+  {
+   "id": "meg",
+   "name": "Meg",
+   "role": "tank",
+   "reach": "long",
+   "traits": {
+    "range": 0.94,
+    "mobility": 0.41,
+    "tank": 1.0,
+    "dps": 0.35,
+    "burst": 0.4,
+    "control": 0.3,
+    "sustain": 0.7
+   },
+   "rarity": "Legendary"
+  },
+  {
+   "id": "melodie",
+   "name": "Melodie",
+   "role": "assassin",
+   "reach": "long",
+   "traits": {
+    "range": 0.79,
+    "mobility": 0.41,
+    "dps": 0.75,
+    "burst": 0.8,
+    "control": 0.3,
+    "sustain": 0.2,
+    "stealth": 0.7
+   },
+   "rarity": "Mythic"
+  },
+  {
+   "id": "mico",
+   "name": "Mico",
+   "role": "assassin",
+   "reach": "mid",
+   "traits": {
+    "range": 0.18,
+    "mobility": 0.41,
+    "dps": 0.75,
+    "burst": 0.8,
+    "control": 0.3,
+    "sustain": 0.2,
+    "wall_break": 0.8,
+    "stealth": 0.7
+   },
+   "rarity": "Mythic"
+  },
+  {
+   "id": "mina",
+   "name": "Mina",
+   "role": "sniper",
+   "reach": "long",
+   "traits": {
+    "range": 0.79,
+    "mobility": 0.41,
+    "dps": 0.75,
+    "burst": 0.8,
+    "control": 0.3,
+    "sustain": 0.2,
+    "wall_break": 0.4
+   },
+   "rarity": "Mythic"
+  },
+  {
+   "id": "moe",
+   "name": "Moe",
+   "role": "damage",
+   "reach": "mid",
+   "traits": {
+    "range": 0.33,
+    "mobility": 0.41,
+    "dps": 0.75,
+    "burst": 0.8,
+    "control": 0.3,
+    "sustain": 0.2,
+    "wall_break": 0.4
+   },
+   "rarity": "Mythic"
+  },
+  {
+   "id": "najia",
+   "name": "Najia",
+   "role": "sniper",
+   "reach": "long",
+   "traits": {
+    "range": 1.0,
+    "mobility": 0.41,
+    "dps": 0.75,
+    "burst": 0.8,
+    "control": 0.3,
+    "sustain": 0.2,
+    "wall_break": 0.4
+   },
+   "rarity": "Mythic"
+  },
+  {
+   "id": "nori",
+   "name": "Nori",
+   "role": "assassin",
+   "reach": "long",
+   "traits": {
+    "range": 0.84,
+    "mobility": 0.41,
+    "dps": 0.75,
+    "burst": 0.8,
+    "control": 0.3,
+    "sustain": 0.2,
+    "wall_break": 0.4,
+    "stealth": 0.7
+   },
+   "rarity": "Legendary"
+  },
+  {
+   "id": "ollie",
+   "name": "Ollie",
+   "role": "tank",
+   "reach": "long",
+   "traits": {
+    "range": 0.54,
+    "mobility": 0.41,
+    "tank": 1.0,
+    "dps": 0.35,
+    "burst": 0.4,
+    "control": 0.3,
+    "sustain": 0.7,
+    "wall_break": 0.4
+   },
+   "rarity": "Mythic"
+  },
+  {
+   "id": "otis",
+   "name": "Otis",
+   "role": "support",
+   "reach": "long",
+   "traits": {
+    "range": 0.94,
+    "mobility": 0.41,
+    "dps": 0.35,
+    "burst": 0.4,
+    "control": 0.85,
+    "sustain": 0.7,
+    "heal": 0.65
+   },
+   "rarity": "Mythic"
+  },
+  {
+   "id": "pearl",
+   "name": "Pearl",
+   "role": "sniper",
+   "reach": "long",
+   "traits": {
+    "range": 0.94,
+    "mobility": 0.41,
+    "dps": 0.75,
+    "burst": 0.8,
+    "control": 0.3,
+    "sustain": 0.2,
+    "wall_break": 0.4
+   },
+   "rarity": "Epic"
+  },
+  {
+   "id": "pierce",
+   "name": "Pierce",
+   "role": "sniper",
+   "reach": "long",
+   "traits": {
+    "range": 1.0,
+    "mobility": 0.41,
+    "dps": 0.75,
+    "burst": 0.8,
+    "control": 0.3,
+    "sustain": 0.2,
+    "wall_break": 0.4
+   },
+   "rarity": "Legendary"
+  },
+  {
+   "id": "rico",
+   "name": "Rico",
+   "role": "sniper",
+   "reach": "long",
+   "traits": {
+    "range": 1.0,
+    "mobility": 0.41,
+    "dps": 0.75,
+    "burst": 0.8,
+    "control": 0.3,
+    "sustain": 0.2
+   },
+   "rarity": "Super Rare"
+  },
+  {
+   "id": "rt",
+   "name": "R-T",
+   "role": "sniper",
+   "reach": "long",
+   "traits": {
+    "range": 1.0,
+    "mobility": 0.41,
+    "dps": 0.75,
+    "burst": 0.8,
+    "control": 0.3,
+    "sustain": 0.2,
+    "wall_break": 0.4,
+    "summon": 0.8
+   },
+   "rarity": "Mythic"
+  },
+  {
+   "id": "ruffs",
+   "name": "Ruffs",
+   "role": "support",
+   "reach": "long",
+   "traits": {
+    "range": 0.94,
+    "mobility": 0.41,
+    "dps": 0.35,
+    "burst": 0.4,
+    "control": 0.85,
+    "sustain": 0.7,
+    "heal": 0.65,
+    "wall_break": 0.4
+   },
+   "rarity": "Mythic"
+  },
+  {
+   "id": "sam",
+   "name": "Sam",
+   "role": "assassin",
+   "reach": "short",
+   "traits": {
+    "range": 0.03,
+    "mobility": 0.41,
+    "dps": 0.75,
+    "burst": 0.8,
+    "control": 0.3,
+    "sustain": 0.2,
+    "stealth": 0.7
+   },
+   "rarity": "Epic"
+  },
+  {
+   "id": "shade",
+   "name": "Shade",
+   "role": "assassin",
+   "reach": "short",
+   "traits": {
+    "range": 0.13,
+    "mobility": 0.41,
+    "dps": 0.75,
+    "burst": 0.8,
+    "control": 0.3,
+    "sustain": 0.2,
+    "wall_break": 0.8,
+    "stealth": 0.7
+   },
+   "rarity": "Epic"
+  },
+  {
+   "id": "sirius",
+   "name": "Sirius",
+   "role": "thrower",
+   "reach": "long",
+   "traits": {
+    "range": 0.69,
+    "mobility": 0.41,
+    "dps": 0.35,
+    "burst": 0.4,
+    "control": 0.85,
+    "sustain": 0.2,
+    "splash": 0.85,
+    "wall_break": 0.8
+   },
+   "rarity": "Ultra Legendary"
+  },
+  {
+   "id": "spike",
+   "name": "Spike",
+   "role": "damage",
+   "reach": "long",
+   "traits": {
+    "range": 0.74,
+    "mobility": 0.41,
+    "dps": 0.75,
+    "burst": 0.8,
+    "control": 0.3,
+    "sustain": 0.2,
+    "wall_break": 0.4
+   },
+   "rarity": "Legendary"
+  },
+  {
+   "id": "squeak",
+   "name": "Squeak",
+   "role": "support",
+   "reach": "long",
+   "traits": {
+    "range": 0.74,
+    "mobility": 0.41,
+    "dps": 0.35,
+    "burst": 0.4,
+    "control": 0.85,
+    "sustain": 0.7,
+    "heal": 0.65,
+    "wall_break": 0.4
+   },
+   "rarity": "Mythic"
+  },
+  {
+   "id": "starrnova",
+   "name": "Starr Nova",
+   "role": "assassin",
+   "reach": "mid",
+   "traits": {
+    "range": 0.44,
+    "mobility": 0.41,
+    "dps": 0.75,
+    "burst": 0.8,
+    "control": 0.3,
+    "sustain": 0.2,
+    "stealth": 0.7
+   },
+   "rarity": "Mythic"
+  },
+  {
+   "id": "surge",
+   "name": "Surge",
+   "role": "damage",
+   "reach": "long",
+   "traits": {
+    "range": 0.59,
+    "mobility": 0.41,
+    "dps": 0.75,
+    "burst": 0.8,
+    "control": 0.3,
+    "sustain": 0.2,
+    "wall_break": 0.4
+   },
+   "rarity": "Legendary"
+  },
+  {
+   "id": "thunderfrogs",
+   "name": "Thunder Frogs",
+   "role": "thrower",
+   "reach": "long",
+   "traits": {
+    "range": 0.89,
+    "mobility": 0.59,
+    "dps": 0.35,
+    "burst": 0.4,
+    "control": 0.85,
+    "sustain": 0.2,
+    "splash": 0.85,
+    "wall_break": 0.8
+   },
+   "rarity": "Legendary"
+  },
+  {
+   "id": "trunk",
+   "name": "Trunk",
+   "role": "tank",
+   "reach": "short",
+   "traits": {
+    "range": 0.08,
+    "mobility": 0.41,
+    "tank": 1.0,
+    "dps": 0.35,
+    "burst": 0.4,
+    "control": 0.3,
+    "sustain": 0.7,
+    "wall_break": 0.8
+   },
+   "rarity": "Epic"
+  },
+  {
+   "id": "vince",
+   "name": "Vince",
+   "role": "sniper",
+   "reach": "long",
+   "traits": {
+    "range": 0.84,
+    "mobility": 0.59,
+    "dps": 0.75,
+    "burst": 0.8,
+    "control": 0.3,
+    "sustain": 0.2,
+    "wall_break": 0.4
+   },
+   "rarity": "Mythic"
+  },
+  {
+   "id": "wendy",
+   "name": "Wendy",
+   "role": "support",
+   "reach": "long",
+   "traits": {
+    "range": 0.79,
+    "mobility": 0.71,
+    "dps": 0.35,
+    "burst": 0.4,
+    "control": 0.85,
+    "sustain": 0.7,
+    "heal": 0.65,
+    "wall_break": 0.4
+   },
+   "rarity": "Mythic"
+  },
+  {
+   "id": "willow",
+   "name": "Willow",
+   "role": "thrower",
+   "reach": "long",
+   "traits": {
+    "range": 0.69,
+    "mobility": 0.41,
+    "dps": 0.35,
+    "burst": 0.4,
+    "control": 0.85,
+    "sustain": 0.2,
+    "splash": 0.85,
+    "wall_break": 0.8
+   },
+   "rarity": "Mythic"
+  },
+  {
+   "id": "ziggy",
+   "name": "Ziggy",
+   "role": "thrower",
+   "reach": "long",
+   "traits": {
+    "range": 0.69,
+    "mobility": 0.41,
+    "dps": 0.35,
+    "burst": 0.4,
+    "control": 0.85,
+    "sustain": 0.2,
+    "splash": 0.85,
+    "wall_break": 0.8
+   },
+   "rarity": "Mythic"
+  }
+ ],
+ "kits": {
+  "bull": {
+   "safe_range": 210.0,
+   "attack_range": 341.0,
+   "super_range": 704.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "charge",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "elprimo": {
+   "safe_range": 0.0,
+   "attack_range": 192.0,
+   "super_range": 576.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "charge",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "rosa": {
+   "safe_range": 0.0,
+   "attack_range": 234.0,
+   "super_range": 0.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "other",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "darryl": {
+   "safe_range": 236.0,
+   "attack_range": 384.0,
+   "super_range": 448.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "charge",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": false,
+   "hold_attack": 0
+  },
+  "frank": {
+   "safe_range": 236.0,
+   "attack_range": 384.0,
+   "super_range": 448.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "damage",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "bibi": {
+   "safe_range": 0.0,
+   "attack_range": 234.0,
+   "super_range": 2560.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "damage",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": false,
+   "hold_attack": 0
+  },
+  "shelly": {
+   "safe_range": 301.0,
+   "attack_range": 490.0,
+   "super_range": 490.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "damage",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "colt": {
+   "safe_range": 324.0,
+   "attack_range": 546.0,
+   "super_range": 704.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "damage",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": false,
+   "hold_attack": 0
+  },
+  "nita": {
+   "safe_range": 236.0,
+   "attack_range": 384.0,
+   "super_range": 320.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "spawnable",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "jessie": {
+   "safe_range": 354.0,
+   "attack_range": 576.0,
+   "super_range": 320.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "spawnable",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "penny": {
+   "safe_range": 315.0,
+   "attack_range": 512.0,
+   "super_range": 320.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "spawnable",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "carl": {
+   "safe_range": 328.0,
+   "attack_range": 533.0,
+   "super_range": 0.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "other",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": false,
+   "hold_attack": 0
+  },
+  "piper": {
+   "safe_range": 393.0,
+   "attack_range": 640.0,
+   "super_range": 554.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "charge",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "brock": {
+   "safe_range": 354.0,
+   "attack_range": 576.0,
+   "super_range": 533.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "damage",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "belle": {
+   "safe_range": 393.0,
+   "attack_range": 640.0,
+   "super_range": 682.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "damage",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": false,
+   "hold_attack": 0
+  },
+  "mandy": {
+   "safe_range": 354.0,
+   "attack_range": 576.0,
+   "super_range": 2560.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "damage",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "bea": {
+   "safe_range": 393.0,
+   "attack_range": 640.0,
+   "super_range": 576.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "damage",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": false,
+   "hold_attack": 0
+  },
+  "nani": {
+   "safe_range": 341.0,
+   "attack_range": 554.0,
+   "super_range": 0.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "other",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": false,
+   "hold_attack": 0
+  },
+  "barley": {
+   "safe_range": 288.0,
+   "attack_range": 469.0,
+   "super_range": 597.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "damage",
+   "ignore_walls_for_attacks": true,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "dynamike": {
+   "safe_range": 288.0,
+   "attack_range": 469.0,
+   "super_range": 469.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "damage",
+   "ignore_walls_for_attacks": true,
+   "ignore_walls_for_supers": false,
+   "hold_attack": 0
+  },
+  "tick": {
+   "safe_range": 341.0,
+   "attack_range": 554.0,
+   "super_range": 213.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "spawnable",
+   "ignore_walls_for_attacks": true,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "sprout": {
+   "safe_range": 196.0,
+   "attack_range": 320.0,
+   "super_range": 490.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "other_target",
+   "ignore_walls_for_attacks": true,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "grom": {
+   "safe_range": 301.0,
+   "attack_range": 490.0,
+   "super_range": 533.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "damage",
+   "ignore_walls_for_attacks": true,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "mrp": {
+   "safe_range": 275.0,
+   "attack_range": 448.0,
+   "super_range": 320.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "spawnable",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "leon": {
+   "safe_range": 380.0,
+   "attack_range": 618.0,
+   "super_range": 0.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "other",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "edgar": {
+   "safe_range": 0.0,
+   "attack_range": 128.0,
+   "super_range": 426.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "charge",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "buzz": {
+   "safe_range": 0.0,
+   "attack_range": 170.0,
+   "super_range": 640.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "charge",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": false,
+   "hold_attack": 0
+  },
+  "stu": {
+   "safe_range": 301.0,
+   "attack_range": 490.0,
+   "super_range": 149.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "charge",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": false,
+   "hold_attack": 0
+  },
+  "crow": {
+   "safe_range": 341.0,
+   "attack_range": 554.0,
+   "super_range": 554.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "charge",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "mortis": {
+   "safe_range": 0.0,
+   "attack_range": 170.0,
+   "super_range": 640.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "damage",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "poco": {
+   "safe_range": 275.0,
+   "attack_range": 448.0,
+   "super_range": 597.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "other",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "pam": {
+   "safe_range": 354.0,
+   "attack_range": 576.0,
+   "super_range": 320.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "spawnable",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "gene": {
+   "safe_range": 223.0,
+   "attack_range": 362.0,
+   "super_range": 490.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "other_target",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "tara": {
+   "safe_range": 315.0,
+   "attack_range": 512.0,
+   "super_range": 426.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "damage",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "emz": {
+   "safe_range": 262.0,
+   "attack_range": 426.0,
+   "super_range": 363.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "damage",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "sandy": {
+   "safe_range": 236.0,
+   "attack_range": 384.0,
+   "super_range": 469.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "other",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "8bit": {
+   "safe_range": 393.0,
+   "attack_range": 640.0,
+   "super_range": 320.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "spawnable",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "alli": {
+   "safe_range": 0.0,
+   "attack_range": 192.0,
+   "super_range": 0.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "other",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "amber": {
+   "safe_range": 328.0,
+   "attack_range": 533.0,
+   "super_range": 469.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "damage",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": false,
+   "hold_attack": 0
+  },
+  "angelo": {
+   "safe_range": 393.0,
+   "attack_range": 640.0,
+   "super_range": 0.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "other",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 3
+  },
+  "ash": {
+   "safe_range": 0.0,
+   "attack_range": 298.0,
+   "super_range": 320.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "spawnable",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "berry": {
+   "safe_range": 249.0,
+   "attack_range": 405.0,
+   "super_range": 533.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "charge",
+   "ignore_walls_for_attacks": true,
+   "ignore_walls_for_supers": false,
+   "hold_attack": 0
+  },
+  "bo": {
+   "safe_range": 341.0,
+   "attack_range": 554.0,
+   "super_range": 554.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "spawnable",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "bolt": {
+   "safe_range": 0.0,
+   "attack_range": 999.0,
+   "super_range": 0.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "other",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": false,
+   "hold_attack": 0
+  },
+  "bonnie": {
+   "safe_range": 354.0,
+   "attack_range": 576.0,
+   "super_range": 469.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "charge",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "buster": {
+   "safe_range": 210.0,
+   "attack_range": 341.0,
+   "super_range": 192.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "other",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": false,
+   "hold_attack": 0
+  },
+  "byron": {
+   "safe_range": 393.0,
+   "attack_range": 640.0,
+   "super_range": 469.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "damage",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "charlie": {
+   "safe_range": 328.0,
+   "attack_range": 533.0,
+   "super_range": 576.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "other_target",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": false,
+   "hold_attack": 0
+  },
+  "chester": {
+   "safe_range": 328.0,
+   "attack_range": 533.0,
+   "super_range": 405.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "damage",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": false,
+   "hold_attack": 0
+  },
+  "chuck": {
+   "safe_range": 262.0,
+   "attack_range": 426.0,
+   "super_range": 426.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "damage",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "clancy": {
+   "safe_range": 301.0,
+   "attack_range": 490.0,
+   "super_range": 362.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "damage",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": false,
+   "hold_attack": 0
+  },
+  "colette": {
+   "safe_range": 341.0,
+   "attack_range": 554.0,
+   "super_range": 704.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "charge",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": false,
+   "hold_attack": 0
+  },
+  "cordelius": {
+   "safe_range": 210.0,
+   "attack_range": 341.0,
+   "super_range": 576.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "other_target",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "cosmo": {
+   "safe_range": 354.0,
+   "attack_range": 576.0,
+   "super_range": 597.0,
+   "speed": 750.0,
+   "attack_projectile_speed": 4000,
+   "attack_projectile_radius": 300,
+   "super_projectile_speed": 4000,
+   "super_projectile_radius": 0,
+   "super_type": "other_target",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": false,
+   "hold_attack": 0
+  },
+  "damian": {
+   "safe_range": 0.0,
+   "attack_range": 170.0,
+   "super_range": 576.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "charge",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "doug": {
+   "safe_range": 0.0,
+   "attack_range": 213.0,
+   "super_range": 597.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "other",
+   "ignore_walls_for_attacks": true,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "draco": {
+   "safe_range": 0.0,
+   "attack_range": 256.0,
+   "super_range": 0.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "other",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "eve": {
+   "safe_range": 367.0,
+   "attack_range": 597.0,
+   "super_range": 320.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "spawnable",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "fang": {
+   "safe_range": 0.0,
+   "attack_range": 170.0,
+   "super_range": 640.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "charge",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": false,
+   "hold_attack": 0
+  },
+  "finx": {
+   "safe_range": 328.0,
+   "attack_range": 533.0,
+   "super_range": 469.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "other",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "gale": {
+   "safe_range": 328.0,
+   "attack_range": 533.0,
+   "super_range": 640.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "damage",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "gigi": {
+   "safe_range": 0.0,
+   "attack_range": 149.0,
+   "super_range": 469.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "charge",
+   "ignore_walls_for_attacks": true,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "glowy": {
+   "safe_range": 315.0,
+   "attack_range": 512.0,
+   "super_range": 362.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "damage",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": false,
+   "hold_attack": 0
+  },
+  "gray": {
+   "safe_range": 354.0,
+   "attack_range": 576.0,
+   "super_range": 426.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "other_target",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "griff": {
+   "safe_range": 328.0,
+   "attack_range": 533.0,
+   "super_range": 576.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "damage",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": false,
+   "hold_attack": 0
+  },
+  "gus": {
+   "safe_range": 367.0,
+   "attack_range": 597.0,
+   "super_range": 597.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "other",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "hank": {
+   "safe_range": 0.0,
+   "attack_range": 680.0,
+   "super_range": 0.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "other",
+   "ignore_walls_for_attacks": true,
+   "ignore_walls_for_supers": false,
+   "hold_attack": 3
+  },
+  "jacky": {
+   "safe_range": 0.0,
+   "attack_range": 213.0,
+   "super_range": 0.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "other",
+   "ignore_walls_for_attacks": true,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "jaeyong": {
+   "safe_range": 328.0,
+   "attack_range": 533.0,
+   "super_range": 0.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "other",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "janet": {
+   "safe_range": 0.0,
+   "attack_range": 256.0,
+   "super_range": 149.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "charge",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "juju": {
+   "safe_range": 249.0,
+   "attack_range": 405.0,
+   "super_range": 320.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "spawnable",
+   "ignore_walls_for_attacks": true,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "kaze": {
+   "safe_range": 0.0,
+   "attack_range": 170.0,
+   "super_range": 469.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "damage",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": false,
+   "hold_attack": 0
+  },
+  "kenji": {
+   "safe_range": 0.0,
+   "attack_range": 234.0,
+   "super_range": 469.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "damage",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "kit": {
+   "safe_range": 0.0,
+   "attack_range": 234.0,
+   "super_range": 426.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "damage",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "larrylawrie": {
+   "safe_range": 288.0,
+   "attack_range": 469.0,
+   "super_range": 320.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "spawnable",
+   "ignore_walls_for_attacks": true,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "lily": {
+   "safe_range": 0.0,
+   "attack_range": 128.0,
+   "super_range": 576.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "damage",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": false,
+   "hold_attack": 0
+  },
+  "lola": {
+   "safe_range": 354.0,
+   "attack_range": 576.0,
+   "super_range": 320.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "spawnable",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "lou": {
+   "safe_range": 367.0,
+   "attack_range": 597.0,
+   "super_range": 490.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "other_target",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "lumi": {
+   "safe_range": 341.0,
+   "attack_range": 554.0,
+   "super_range": 469.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "damage",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "maisie": {
+   "safe_range": 310.0,
+   "attack_range": 554.0,
+   "super_range": 320.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "damage",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "max": {
+   "safe_range": 328.0,
+   "attack_range": 533.0,
+   "super_range": 0.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "other",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "meeple": {
+   "safe_range": 301.0,
+   "attack_range": 490.0,
+   "super_range": 320.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "other_target",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "meg": {
+   "safe_range": 270.0,
+   "attack_range": 576.0,
+   "super_range": 277.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "damage",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": false,
+   "hold_attack": 0
+  },
+  "melodie": {
+   "safe_range": 315.0,
+   "attack_range": 512.0,
+   "super_range": 341.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "charge",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": false,
+   "hold_attack": 0
+  },
+  "mico": {
+   "safe_range": 0.0,
+   "attack_range": 256.0,
+   "super_range": 0.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "other",
+   "ignore_walls_for_attacks": true,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "mina": {
+   "safe_range": 196.0,
+   "attack_range": 512.0,
+   "super_range": 448.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "damage",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "moe": {
+   "safe_range": 196.0,
+   "attack_range": 320.0,
+   "super_range": 469.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "charge",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "najia": {
+   "safe_range": 236.0,
+   "attack_range": 810.0,
+   "super_range": 341.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "damage",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "nori": {
+   "safe_range": 328.0,
+   "attack_range": 533.0,
+   "super_range": 640.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "damage",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "ollie": {
+   "safe_range": 249.0,
+   "attack_range": 405.0,
+   "super_range": 362.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "charge",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "otis": {
+   "safe_range": 354.0,
+   "attack_range": 576.0,
+   "super_range": 576.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "other_target",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": false,
+   "hold_attack": 0
+  },
+  "pearl": {
+   "safe_range": 354.0,
+   "attack_range": 576.0,
+   "super_range": 213.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "damage",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "pierce": {
+   "safe_range": 305.0,
+   "attack_range": 614.0,
+   "super_range": 315.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "damage",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "rico": {
+   "safe_range": 380.0,
+   "attack_range": 618.0,
+   "super_range": 853.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "damage",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": false,
+   "hold_attack": 0
+  },
+  "rt": {
+   "safe_range": 393.0,
+   "attack_range": 640.0,
+   "super_range": 0.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "spawnable",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "ruffs": {
+   "safe_range": 354.0,
+   "attack_range": 576.0,
+   "super_range": 490.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "damage",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "sam": {
+   "safe_range": 0.0,
+   "attack_range": 192.0,
+   "super_range": 554.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "damage",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": false,
+   "hold_attack": 0
+  },
+  "shade": {
+   "safe_range": 0.0,
+   "attack_range": 234.0,
+   "super_range": 213.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "other",
+   "ignore_walls_for_attacks": true,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "sirius": {
+   "safe_range": 288.0,
+   "attack_range": 469.0,
+   "super_range": 640.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "other",
+   "ignore_walls_for_attacks": true,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "spike": {
+   "safe_range": 301.0,
+   "attack_range": 490.0,
+   "super_range": 490.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "damage",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "squeak": {
+   "safe_range": 301.0,
+   "attack_range": 490.0,
+   "super_range": 533.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "damage",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "starrnova": {
+   "safe_range": 223.0,
+   "attack_range": 363.0,
+   "super_range": 277.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "dash",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": false,
+   "hold_attack": 0
+  },
+  "surge": {
+   "safe_range": 200.0,
+   "attack_range": 426.0,
+   "super_range": 213.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "other_target",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "thunderfrogs": {
+   "safe_range": 341.0,
+   "attack_range": 554.0,
+   "super_range": 384.0,
+   "speed": 750.0,
+   "attack_projectile_speed": 3500,
+   "attack_projectile_radius": 0,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "charge",
+   "ignore_walls_for_attacks": true,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "trunk": {
+   "safe_range": 0.0,
+   "attack_range": 213.0,
+   "super_range": 448.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "charge",
+   "ignore_walls_for_attacks": true,
+   "ignore_walls_for_supers": false,
+   "hold_attack": 0
+  },
+  "vince": {
+   "safe_range": 328.0,
+   "attack_range": 533.0,
+   "super_range": 576.0,
+   "speed": 750.0,
+   "attack_projectile_speed": 4000,
+   "attack_projectile_radius": 100,
+   "super_projectile_speed": 3200,
+   "super_projectile_radius": 0,
+   "super_type": "damage",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "wendy": {
+   "safe_range": 315.0,
+   "attack_range": 512.0,
+   "super_range": 320.0,
+   "speed": 770.0,
+   "attack_projectile_speed": 3500,
+   "attack_projectile_radius": 300,
+   "super_projectile_speed": 1196,
+   "super_projectile_radius": 0,
+   "super_type": "damage",
+   "ignore_walls_for_attacks": false,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  },
+  "willow": {
+   "safe_range": 288.0,
+   "attack_range": 469.0,
+   "super_range": 533.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "other_target",
+   "ignore_walls_for_attacks": true,
+   "ignore_walls_for_supers": false,
+   "hold_attack": 0
+  },
+  "ziggy": {
+   "safe_range": 288.0,
+   "attack_range": 469.0,
+   "super_range": 853.0,
+   "speed": 720.0,
+   "attack_projectile_speed": null,
+   "attack_projectile_radius": null,
+   "super_projectile_speed": null,
+   "super_projectile_radius": null,
+   "super_type": "damage",
+   "ignore_walls_for_attacks": true,
+   "ignore_walls_for_supers": true,
+   "hold_attack": 0
+  }
+ },
+ "face_ids": {
+  "bull": "16000002",
+  "elprimo": "16000010",
+  "rosa": "16000024",
+  "darryl": "16000018",
+  "frank": "16000020",
+  "bibi": "16000026",
+  "shelly": "16000000",
+  "colt": "16000001",
+  "nita": "16000008",
+  "jessie": "16000007",
+  "penny": "16000019",
+  "carl": "16000025",
+  "piper": "16000015",
+  "brock": "16000003",
+  "belle": "16000046",
+  "mandy": "16000065",
+  "bea": "16000029",
+  "nani": "16000036",
+  "barley": "16000006",
+  "dynamike": "16000009",
+  "tick": "16000022",
+  "sprout": "16000037",
+  "grom": "16000048",
+  "mrp": "16000031",
+  "leon": "16000023",
+  "edgar": "16000043",
+  "buzz": "16000049",
+  "stu": "16000045",
+  "crow": "16000012",
+  "mortis": "16000011",
+  "poco": "16000013",
+  "pam": "16000016",
+  "gene": "16000021",
+  "tara": "16000017",
+  "emz": "16000030",
+  "sandy": "16000028",
+  "8bit": "16000027",
+  "alli": "16000095",
+  "amber": "16000040",
+  "angelo": "16000079",
+  "ash": "16000051",
+  "berry": "16000082",
+  "bo": "16000014",
+  "bolt": "16000106",
+  "bonnie": "16000058",
+  "buster": "16000062",
+  "byron": "16000042",
+  "charlie": "16000074",
+  "chester": "16000063",
+  "chuck": "16000073",
+  "clancy": "16000083",
+  "colette": "16000039",
+  "cordelius": "16000070",
+  "cosmo": "16000109",
+  "damian": "16000104",
+  "doug": "16000071",
+  "draco": "16000080",
+  "eve": "16000056",
+  "fang": "16000054",
+  "finx": "16000092",
+  "gale": "16000035",
+  "gigi": "16000100",
+  "glowy": "16000101",
+  "gray": "16000064",
+  "griff": "16000050",
+  "gus": "16000061",
+  "hank": "16000069",
+  "jacky": "16000034",
+  "jaeyong": "16000093",
+  "janet": "16000057",
+  "juju": "16000087",
+  "kaze": "16000094",
+  "kenji": "16000085",
+  "kit": "16000076",
+  "larrylawrie": "16000077",
+  "lily": "16000081",
+  "lola": "16000053",
+  "lou": "16000041",
+  "lumi": "16000091",
+  "maisie": "16000068",
+  "max": "16000032",
+  "meeple": "16000089",
+  "meg": "16000052",
+  "melodie": "16000078",
+  "mico": "16000075",
+  "mina": "16000097",
+  "moe": "16000084",
+  "najia": "16000103",
+  "nori": "16000107",
+  "ollie": "16000090",
+  "otis": "16000059",
+  "pearl": "16000072",
+  "pierce": "16000099",
+  "rico": "16000004",
+  "rt": "16000066",
+  "ruffs": "16000044",
+  "sam": "16000060",
+  "shade": "16000086",
+  "sirius": "16000102",
+  "spike": "16000005",
+  "squeak": "16000047",
+  "starrnova": "16000105",
+  "surge": "16000038",
+  "thunderfrogs": "16000111",
+  "trunk": "16000096",
+  "vince": "16000110",
+  "wendy": "16000108",
+  "willow": "16000067",
+  "ziggy": "16000098"
+ }
+}

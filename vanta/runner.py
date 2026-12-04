@@ -40,7 +40,8 @@ class Runner(threading.Thread):
     def __init__(self, mode_id: str, playstyle_file: str, out: queue.Queue,
                  stop: threading.Event, *, record: bool = True, session: int = 0,
                  brawler: str = "bull", pause: threading.Event | None = None,
-                 aggression: float = 1.0, volley: float | None = None):
+                 aggression: float = 1.0, volley: float | None = None,
+                 map_id: str | None = None):
         super().__init__(daemon=True)
         self.mode_id = mode_id
         self.playstyle_file = playstyle_file
@@ -52,6 +53,7 @@ class Runner(threading.Thread):
         self.brawler = brawler
         self.aggression = aggression
         self.volley = volley
+        self.map_id = map_id
         self.start_time = time.perf_counter()
         self.last_progress = time.monotonic()
 
@@ -71,6 +73,7 @@ class Runner(threading.Thread):
             "frames": 0, "actions": 0, "errors": 0, "hud_errors": 0,
             "last_hud_error": None, "goals": 0, "uptime": 0.0,
             "active": 0.0, "avg_fps": 0.0, "mode": self.mode_id,
+            "map": "", "map_id": "",
             "brawler": self.brawler, "ended": False, "finished": False,
             "won": False, "result": "open",
             "aggression": round(self.aggression, 3), "kills": 0,
@@ -93,6 +96,7 @@ class Runner(threading.Thread):
         try:
             song, detector, bot = build(self.mode_id, self.playstyle_file,
                                         brawler=self.brawler,
+                                        map_id=self.map_id,
                                         options={"aggression": self.aggression,
                                                  "volley_prior": self.volley})
         except Exception as exc:  # a broken playstyle must not kill the app
@@ -271,6 +275,8 @@ class Runner(threading.Thread):
             "hud_errors": bot.stats.hud_errors,
             "uptime": elapsed,
             "stage": bot.stage.stage.value,
+            "map": getattr(world, "map_name", ""),
+            "map_id": getattr(world, "map_id", ""),
             "player": player,
             "enemies": enemy_marks(world),
             "teammates": [m.center for m in world.teammates],

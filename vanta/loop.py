@@ -105,6 +105,10 @@ class Bot:
             self.buttons.update(arena.get("buttons") or {})
         self.api = PlaystyleAPI(build_world([], 1280, 720), self.info, self.actions,
                                 options=self.options, mode=mode)
+        # The file's own API generation: a 0.9.10/1.0 file answers ranges in
+        # pixels and a 1.1 file in ground tiles. The header declares it; a
+        # file without the header is 1.1.
+        self.api.pyla_version = str(getattr(playstyle, "api_version", "1.1"))
         self.stats = LoopStats()
         self.last_movement = (0.0, 0.0)
         # The point the last attack was aimed at, so a simulator can tell a
@@ -149,6 +153,13 @@ class Bot:
         detections = self.detector.detect(frame)
         width, height = frame_size(frame)
         world = build_world(detections, width, height)
+        # The map, the gas, the cubes and the spawnables are not detections:
+        # they belong to the field, and rebuilding the world every frame must
+        # not lose them. A live frame without them leaves the empty defaults.
+        for key in ("field", "gas", "power_cubes", "cube_boxes",
+                    "spawnables", "enemy_spawnables", "teammate_spawnables"):
+            if hasattr(self.detector, key):
+                setattr(world, key, getattr(self.detector, key))
 
         # Outside a match the playstyle must not run: no player, no decision.
         if self.stage is not None:

@@ -23,17 +23,27 @@ class PageHeader(tk.Frame):
     block, so the first row of every page starts on the same line at the
     same margin.
 
-    Six pages each built this by hand with four different bottom margins, so
-    the first row of every page started on a different line, and the count or
-    the button beside the sentence moved with it. One class means a header
-    cannot drift again: the page's title and its icon live in the top bar,
-    so this block is the page's one sentence and the controls on the right,
-    without repeating the page's name over it.
+    The block keeps one height whether its right side carries a sentence,
+    a pill or a 30 px button. The sentence and the controls are centred on
+    the same line, and the page body starts below a fixed 32 px band. A
+    header that grew with its controls moved the first card of the page down
+    by up to twelve pixels and left the title's copy a few pixels above the
+    buttons beside it.
     """
 
+    HEIGHT = 32
+    # The body's first line is the header's second contract. It lives here,
+    # with the height, so a new page cannot pick its own gap: a page that
+    # starts its cards four pixels higher is a page whose header does not
+    # line up with the rest.
+    BODY_TOP = T.GAP_ROW
+
     def __init__(self, master, sub):
-        super().__init__(master, bg=T.STAGE)
+        super().__init__(master, bg=T.STAGE, height=self.HEIGHT)
+        # The fixed height is the contract; the width still follows the page.
+        self.grid_propagate(False)
         self.columnconfigure(0, weight=1)
+        self.grid_rowconfigure(0, weight=1)
         left = tk.Frame(self, bg=T.STAGE)
         left.grid(row=0, column=0, sticky="w")
         self.sub = T.label(left, sub, size=T.BODY, fg=T.MUTED)
@@ -42,6 +52,20 @@ class PageHeader(tk.Frame):
         # never pushes it down.
         self.right = tk.Frame(self, bg=T.STAGE)
         self.right.grid(row=0, column=1, sticky="e")
+
+    @classmethod
+    def body_grid(cls, widget, *, row=1, column=0, columnspan=1,
+                   sticky="nsew", padx=0, bottom=T.PAD_PAGE):
+        """Put the first content line under the header with one gap.
+
+        The body used to be the header's private arithmetic, copied as
+        `pady=(T.GAP_ROW, ...)` into every page. A page now hands its first
+        block here, so the gap has one owner and a new page cannot start a
+        row four pixels off.
+        """
+        widget.grid(row=row, column=column, columnspan=columnspan,
+                    sticky=sticky, padx=padx, pady=(cls.BODY_TOP, bottom))
+        return widget
 
 
 class EmptyState(tk.Frame):
@@ -58,7 +82,10 @@ class EmptyState(tk.Frame):
                  tone=T.MUTED, action="", command=None, pad=T.PAD_CARD):
         super().__init__(master, bg=bg)
         row = tk.Frame(self, bg=bg)
-        row.pack(anchor="center", padx=pad, pady=pad)
+        # A panel can give the empty state more room than its content asks
+        # for: the block then sits in the middle of that room instead of
+        # leaving a blank half under it.
+        row.pack(anchor="center", expand=True, padx=pad, pady=pad)
         mark = tk.Canvas(row, width=34, height=34, bg=bg, highlightthickness=0,
                          bd=0)
         mark.pack(side="left", padx=(0, 12))
@@ -96,6 +123,7 @@ class LinkRow(tk.Canvas):
         self.icon_name = icon_name
         self.text = text
         self.command = command
+        self.bg = bg
         self._hover = False
         self.bind("<Configure>", lambda e: self._draw())
         self.bind("<Enter>", self._enter)
@@ -120,6 +148,9 @@ class LinkRow(tk.Canvas):
         w = max(self.W, self.winfo_width() or self.W)
         h = self.H
         tone = T.MUTED if self._hover else T.DIM
+        if self._hover:
+            T.rounded(self, 1, 1, w - 1, h - 1, 7,
+                      fill=T.mix(self.bg, T.SURFACE2, 0.65), outline="")
         T.icon(self, self.icon_name, 9, h / 2, size=13, color=tone, width=1.4)
         self.create_text(26, h / 2, text=fit(self.text, w - 30, T.SMALL),
                          anchor="w", fill=tone, font=T.font(T.SMALL))
@@ -258,15 +289,13 @@ class CommandPalette(tk.Frame):
         commands = [
             (app.t("palette.start"), app.t("palette.cat.session"), app.start),
             (app.t("palette.stop"), app.t("palette.cat.session"), app.stop),
+            (open_page("home"), app.t("palette.cat.page"),
+             lambda: app.show_page("home")),
             (open_page("dashboard"), app.t("palette.cat.page"),
              lambda: app.show_page("dashboard")),
             (open_page("queue"), app.t("palette.cat.page"), lambda: app.show_page("queue")),
             (open_page("brawlers"), app.t("palette.cat.page"),
              lambda: app.show_page("brawlers")),
-            (app.t("palette.autopick_on"), app.t("palette.cat.brawler"),
-             lambda: app.set_autopick(True)),
-            (app.t("palette.autopick_off"), app.t("palette.cat.brawler"),
-             lambda: app.set_autopick(False)),
             (open_page("playstyles"), app.t("palette.cat.page"),
              lambda: app.show_page("playstyles")),
             (open_page("history"), app.t("palette.cat.page"),
@@ -276,6 +305,10 @@ class CommandPalette(tk.Frame):
             (open_page("logs"), app.t("palette.cat.page"), lambda: app.show_page("logs")),
             (open_page("settings"), app.t("palette.cat.page"),
              lambda: app.show_page("settings")),
+            (app.t("palette.autopick_on"), app.t("palette.cat.brawler"),
+             lambda: app.set_autopick(True)),
+            (app.t("palette.autopick_off"), app.t("palette.cat.brawler"),
+             lambda: app.set_autopick(False)),
             (app.t("palette.logs_folder"), app.t("palette.cat.action"),
              app.open_logs),
             (app.t("palette.data_folder"), app.t("palette.cat.action"),
@@ -286,7 +319,8 @@ class CommandPalette(tk.Frame):
         ]
         for mode in MODES.values():
             commands.append(("%s %s" % (app.t("palette.play"), mode.name),
-                             "MODE", lambda m=mode.id: app.set_mode(m)))
+                             app.t("palette.cat.mode"),
+                             lambda m=mode.id: app.set_mode(m)))
         self.commands = commands
         return commands
 
@@ -523,10 +557,17 @@ def build_shell(app):
 
     nav = {}
     page_icons = dict(NAV)
+    # Two named groups instead of one long undifferentiated list: the rail
+    # now says which pages play the bot and which pages record it.
+    T.label(rail, app.t("rail.play"), size=T.EYEBROW, weight="bold",
+            fg=T.DIM, bg=T.RAIL).pack(anchor="w", padx=22, pady=(0, 8))
     for index, (key, icon_name) in enumerate(NAV):
         label_text = app.t("nav." + key)
         if index == NAV_SPLIT:
-            T.divider(rail).pack(fill="x", padx=20, pady=(14, 12))
+            T.divider(rail).pack(fill="x", padx=20, pady=(16, 10))
+            T.label(rail, app.t("rail.system"), size=T.EYEBROW,
+                    weight="bold", fg=T.DIM, bg=T.RAIL).pack(
+                anchor="w", padx=22, pady=(0, 8))
         badge = str(len(MODES)) if key == "queue" else ""
         item = T.NavItem(rail, icon_name, label_text,
                          lambda k=key: app.show_page(k), badge=badge,

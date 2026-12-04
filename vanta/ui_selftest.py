@@ -100,7 +100,14 @@ def _picks(app, report: Report):
                  "FAIL: the brawler grid or the auto pick is not ready")
     # The roster photo of every card: the packaged app used to ship a build
     # whose cards had initials and no images, and the shell is English now,
-    # so the smoke test paints the photos in English by name.
+    # so the smoke test paints the photos in English by name. The faces
+    # arrive in batches on timers; a single update can return between the
+    # last two batches, so pump until the card list is complete.
+    deadline = time.monotonic() + 2.0
+    while (any(not card._photo_loaded for card in page.cards)
+           and time.monotonic() < deadline):
+        app.update()
+        time.sleep(0.004)
     photos = sum(1 for card in page.cards if card._photo_loaded)
     report.add("brawler photos: %d of %d" % (photos, len(page.cards)))
     report.check(photos == len(page.cards),
@@ -304,6 +311,20 @@ def _data(app, report: Report):
     for page in ("playstyles", "history", "profile", "settings", "logs"):
         app.show_page(page)
         app.update()
+        # Playstyles and History read their folders in a page worker now.
+        # Wait for the page to settle before leaving it, or hiding it would
+        # cancel the answer the probe is about to read.
+        if page in ("playstyles", "history"):
+            # History reads a folder of thousands of logs on its first
+            # run: about 16 s here, off the Tk thread. 30 s is a timeout,
+            # not a wait; a quick folder returns at once.
+            deadline = time.monotonic() + 30.0
+            jobs = app.pages[page].jobs
+            while jobs.busy and time.monotonic() < deadline:
+                app.update()
+                time.sleep(0.005)
+            report.check(not jobs.busy,
+                         "FAIL: the %s page worker did not settle" % page)
     report.add("playstyle rows: %d" % len(app.pages["playstyles"].rows))
     report.add("history rows: %d" % len(app.pages["history"].rows))
     report.add("profile sessions: %s"
@@ -311,6 +332,8 @@ def _data(app, report: Report):
     report.add("engine: %s" % {k: v[1] for k, v in engine_status().items()})
     report.check(bool(app.pages["playstyles"].rows),
                  "FAIL: no playstyle was listed")
+    report.check(bool(app.pages["history"].rows),
+                 "FAIL: no history row was listed")
     report.check(bool(app.pages["logs"].text.get("1.0", "end").strip()),
                  "FAIL: the session wrote nothing to the log page")
 
