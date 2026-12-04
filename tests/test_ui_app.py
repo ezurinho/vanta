@@ -6,6 +6,7 @@ frame without a player crashed the radar.
 """
 from __future__ import annotations
 
+import gc
 import json
 import os
 import tempfile
@@ -13,6 +14,7 @@ import threading
 import time
 import tkinter as tk
 import unittest
+import weakref
 from types import SimpleNamespace
 from unittest import mock
 
@@ -1548,16 +1550,21 @@ class ShellTest(unittest.TestCase):
     def test_destroy_lets_go_of_the_portraits_before_the_root(self):
         app = ui.App("bounty", persist=False, hidden=True, language="en")
         try:
-            self.assertTrue(app.portrait("bull", 34))
-            self.assertTrue(app._portraits)
-            frames = list(app.pages.values())
+            photo = app.portrait("bull", 34)
+            self.assertTrue(photo)
+            name = str(photo)
+            image = weakref.ref(photo)
+            paths = [str(page) for page in app.pages.values()]
+            del photo
             app._release_pages()
+            gc.collect()
+            self.assertIsNone(image(), "the PhotoImage outlived the root")
+            for path in paths:
+                self.assertEqual(app.tk.call("winfo", "exists", path), 0,
+                                 "a page frame outlived its portraits")
             self.assertEqual(app._portraits, {})
             self.assertEqual(app.pages, {})
-            for page in frames:
-                self.assertNotIn(
-                    page, app.content.winfo_children(),
-                    "a page frame outlived its portraits")
+            self.assertNotIn(name, app.tk.call("image", "names"))
         finally:
             app.destroy()
 
