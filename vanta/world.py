@@ -14,6 +14,14 @@ REFERENCE_HEIGHT = 720.0
 REFERENCE_TILE = 36.0
 # The engine's hit circle is 53 px radius at 720p.
 REFERENCE_BODY_RADIUS = 53.0
+# What the planner blocks a walk with: half the hit circle. The sandbox and
+# `nav.is_path_blocked` read it from here, so the two never disagree again.
+WALK_RADIUS_SHARE = 0.5
+
+
+def walk_radius(height: float) -> float:
+    """The body the planner walks with, at a frame of `height` pixels."""
+    return REFERENCE_BODY_RADIUS * WALK_RADIUS_SHARE * (height / REFERENCE_HEIGHT)
 
 
 @dataclass
@@ -56,6 +64,10 @@ class World:
     @property
     def body_radius(self) -> float:
         return REFERENCE_BODY_RADIUS * self.scale
+
+    @property
+    def walk_radius(self) -> float:
+        return walk_radius(self.height)
 
     def to_tiles(self, px: float) -> float:
         return px / self.tile_px if self.tile_px else 0.0

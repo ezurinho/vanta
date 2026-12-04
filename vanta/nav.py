@@ -123,5 +123,5 @@ def is_path_blocked(world: World, box, direction, walls=None, distance=None) -> 
         return False
     reach = distance if distance is not None else world.tile_px * 0.9
     end = (centre[0] + ux * reach, centre[1] + uy * reach)
-    radius = world.body_radius * 0.5
+    radius = world.walk_radius
     return not line_of_sight(centre, end, walls if walls is not None else world.walls, radius)

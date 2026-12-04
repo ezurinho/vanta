@@ -25,7 +25,7 @@ from .vision import (
     ZONE,
     Detection,
 )
-from .world import REFERENCE_BODY_RADIUS, REFERENCE_HEIGHT
+from .world import walk_radius
 
 FIELD_W, FIELD_H = 1280, 720
 WALLS = [
@@ -110,11 +110,10 @@ class SimDetector:
         self.kind = self.mode.objective
         self.width = width
         self.height = height
-        # The body the planner thinks it has, not a number of its own: the
-        # planner blocks a walk with half the engine's hit circle (`nav`), and
-        # a sandbox with a smaller circle let it walk into a band the plan
+        # The body the planner thinks it has, not a number of its own: a
+        # sandbox with a smaller circle let it walk into a band the plan
         # called blocked, where every candidate was refused and it froze.
-        self.body_radius = REFERENCE_BODY_RADIUS * 0.5 * (height / REFERENCE_HEIGHT)
+        self.body_radius = walk_radius(height)
         self.player = [640.0, 600.0]
         self.heading = (0.0, -1.0)
         self.ball = [930.0, 540.0]
@@ -180,6 +179,11 @@ class SimDetector:
                 aim=None) -> None:
         mx, my = movement
         mag = math.hypot(mx, my)
+        if self._in_wall(self.player):
+            # A frame that reads the player already inside a wall (a bad
+            # detection) exits through the nearest face. The old midpoint
+            # choice could push the body out the far side, across the wall.
+            self._push_out()
         if self.hp > 0.0 and mag > 1e-6:
             self.heading = (mx / mag, my / mag)
             step = min(1.0, mag / 75.0) * self.SPEED * self.dt
@@ -296,13 +300,22 @@ class SimDetector:
                 return "win"
         return "open"
 
+    # A hair past the face the clamp puts the body on: the planner counts the
+    # face itself as a touch, so a body exactly on it has every candidate
+    # blocked.
+    HAIR = 0.25
+
     def _in_wall(self, point) -> bool:
         """True when a body centre sits inside (or against) a wall box."""
+        return any(self._in_wall_box(point, wall) for wall in WALLS)
+
+    def _in_wall_box(self, point, wall) -> bool:
+        """True when the centre is inside one inflated wall box."""
+        x1, y1, x2, y2 = wall
         x, y = point
         r = self.body_radius
         # Strict: a body resting on the face the clamp put it on is out.
-        return any(x1 - r < x < x2 + r and y1 - r < y < y2 + r
-                   for x1, y1, x2, y2 in WALLS)
+        return x1 - r < x < x2 + r and y1 - r < y < y2 + r
 
     def _face(self, axis: int, moved: float):
         """The wall face this axis step ran into, or None."""
@@ -315,16 +328,32 @@ class SimDetector:
             if not olo - r <= other <= ohi + r:
                 continue
             if lo - r <= moved <= hi + r:
-                # Approaching from the high side stops at the high face: the
-                # inverted face sent the body through the wall to the far one.
-                # A hair clear, because the planner's widened segment counts
-                # the face itself as a touch and would keep every candidate
-                # blocked from exactly on it.
-                edge = ((hi + r + 0.25) if moved > (lo + hi) * 0.5
-                        else (lo - r - 0.25))
+                # The nearest face, not the midpoint's: a body whose centre
+                # is already inside the box must leave by the side it is
+                # closest to, never be pushed through the wall.
+                low, high = lo - r - self.HAIR, hi + r + self.HAIR
+                edge = low if (moved - low) <= (high - moved) else high
                 if best is None or abs(edge - moved) < abs(best - moved):
                     best = edge
         return best
+
+    def _push_out(self) -> None:
+        """Move a centre that is inside a wall out by its nearest face."""
+        r = self.body_radius
+        best = None
+        for x1, y1, x2, y2 in WALLS:
+            if not self._in_wall_box(self.player, (x1, y1, x2, y2)):
+                continue
+            x, y = self.player
+            faces = ((x - (x1 - r - self.HAIR), 0, x1 - r - self.HAIR),
+                     ((x2 + r + self.HAIR) - x, 0, x2 + r + self.HAIR),
+                     (y - (y1 - r - self.HAIR), 1, y1 - r - self.HAIR),
+                     ((y2 + r + self.HAIR) - y, 1, y2 + r + self.HAIR))
+            face = min(faces, key=lambda face: face[0])
+            if best is None or face[0] < best[0]:
+                best = face
+        if best is not None:
+            self.player[best[1]] = best[2]
 
     def _super_hit(self) -> None:
         """A charged super lands on the nearest body in reach.
