@@ -11,7 +11,7 @@ import random
 import time
 
 from .geometry import Rect, line_of_sight
-from .maps import hold_point, lane_name, lane_of, playbook, retreat_anchor
+from .maps import CARRY_TILES, hold_point, lane_name, lane_of, playbook, retreat_anchor
 from .modes import DEFAULT_MODE, ObjectiveTracker
 from .modes import get as get_mode
 from .nav import astar, path_length_tiles
@@ -234,7 +234,7 @@ class PlaystyleAPI:
             if w.ball is None or w.player_pos is None:
                 return False
             mine = math.hypot(w.ball[0] - w.player_pos[0], w.ball[1] - w.player_pos[1])
-            if w.to_tiles(mine) > 1.2:
+            if w.to_tiles(mine) > CARRY_TILES:
                 return False
             for other in list(w.enemies) + list(w.teammates):
                 p = other.center
