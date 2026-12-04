@@ -1,0 +1,88 @@
+289 INFO: PyInstaller: 6.22.3, contrib hooks: 2026.10
+290 INFO: Python: 3.14.6
+327 INFO: Platform: Windows-11-10.0.26200-SP0
+327 INFO: Python environment: C:\Program Files\Python314
+328 INFO: wrote C:\Users\Administrator\.config\freebuff-desktop\local-projects\40d60707-04d4-4043-a5af-575a444b9b3f\brawl-wraith\VANTA.spec
+342 INFO: Removing temporary files and cleaning cache in C:\Users\Administrator\AppData\Local\pyinstaller
+359 INFO: Module search paths (PYTHONPATH):
+['C:\\Users\\Administrator\\.config\\freebuff-desktop\\local-projects\\40d60707-04d4-4043-a5af-575a444b9b3f\\brawl-wraith',
+ 'C:\\Program Files\\Python314\\python314.zip',
+ 'C:\\Program Files\\Python314\\DLLs',
+ 'C:\\Program Files\\Python314\\Lib',
+ 'C:\\Program Files\\Python314',
+ 'C:\\Users\\Administrator\\AppData\\Roaming\\Python\\Python314\\site-packages',
+ 'C:\\Program Files\\Python314\\Lib\\site-packages',
+ 'C:\\Program Files\\Python314\\Lib\\site-packages\\win32',
+ 'C:\\Program Files\\Python314\\Lib\\site-packages\\win32\\lib',
+ 'C:\\Program Files\\Python314\\Lib\\site-packages\\pythonwin',
+ 'C:\\Users\\Administrator\\.config\\freebuff-desktop\\local-projects\\40d60707-04d4-4043-a5af-575a444b9b3f\\brawl-wraith']
+1071 INFO: Appending 'datas' from .spec
+1102 INFO: checking Analysis
+1103 INFO: Building Analysis because Analysis-00.toc is non existent
+1103 INFO: Looking for Python shared library...
+1103 INFO: Using Python shared library: C:\Program Files\Python314\python314.dll
+1103 INFO: Running Analysis Analysis-00.toc
+1103 INFO: Target bytecode optimization level: 0
+1103 INFO: Initializing module dependency graph...
+1105 INFO: Initializing module graph hook caches...
+1146 INFO: Analyzing modules for base_library.zip ...
+2607 INFO: Processing standard module hook 'hook-math.py' from 'C:\\Program Files\\Python314\\Lib\\site-packages\\PyInstaller\\hooks'
+3901 INFO: Processing standard module hook 'hook-encodings.py' from 'C:\\Program Files\\Python314\\Lib\\site-packages\\PyInstaller\\hooks'
+4735 INFO: Processing standard module hook 'hook-pickle.py' from 'C:\\Program Files\\Python314\\Lib\\site-packages\\PyInstaller\\hooks'
+5366 INFO: Processing standard module hook 'hook-difflib.py' from 'C:\\Program Files\\Python314\\Lib\\site-packages\\PyInstaller\\hooks'
+5397 INFO: Processing standard module hook 'hook-heapq.py' from 'C:\\Program Files\\Python314\\Lib\\site-packages\\PyInstaller\\hooks'
+10066 INFO: Caching module dependency graph...
+10148 INFO: Analyzing C:\Users\Administrator\.config\freebuff-desktop\local-projects\40d60707-04d4-4043-a5af-575a444b9b3f\brawl-wraith\run_gui.py
+10293 INFO: Processing standard module hook 'hook-sysconfig.py' from 'C:\\Program Files\\Python314\\Lib\\site-packages\\PyInstaller\\hooks'
+10304 INFO: Processing standard module hook 'hook-_ctypes.py' from 'C:\\Program Files\\Python314\\Lib\\site-packages\\PyInstaller\\hooks'
+10331 INFO: Processing pre-find-module-path hook 'hook-tkinter.py' from 'C:\\Program Files\\Python314\\Lib\\site-packages\\PyInstaller\\hooks\\pre_find_module_path'
+10334 INFO: TclTkInfo: initializing cached Tcl/Tk info...
+11189 INFO: Processing standard module hook 'hook-_tkinter.py' from 'C:\\Program Files\\Python314\\Lib\\site-packages\\PyInstaller\\hooks'
+11243 INFO: Processing standard module hook 'hook-webbrowser.py' from 'C:\\Program Files\\Python314\\Lib\\site-packages\\PyInstaller\\hooks'
+11437 INFO: Processing standard module hook 'hook-platform.py' from 'C:\\Program Files\\Python314\\Lib\\site-packages\\PyInstaller\\hooks'
+11471 INFO: Processing pre-safe-import-module hook 'hook-typing_extensions.py' from 'C:\\Program Files\\Python314\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+11475 INFO: SetuptoolsInfo: initializing cached setuptools info...
+13162 INFO: Processing standard module hook 'hook-multiprocessing.util.py' from 'C:\\Program Files\\Python314\\Lib\\site-packages\\PyInstaller\\hooks'
+13338 INFO: Processing standard module hook 'hook-xml.py' from 'C:\\Program Files\\Python314\\Lib\\site-packages\\PyInstaller\\hooks'
+15215 INFO: Processing standard module hook 'hook-numpy.py' from 'C:\\Program Files\\Python314\\Lib\\site-packages\\PyInstaller\\hooks'
+21376 INFO: Processing standard module hook 'hook-psutil.py' from 'C:\\Program Files\\Python314\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+22105 INFO: Processing standard module hook 'hook-charset_normalizer.py' from 'C:\\Program Files\\Python314\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+23106 INFO: Processing standard module hook 'hook-cv2.py' from 'C:\\Program Files\\Python314\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+24848 INFO: Processing module hooks (post-graph stage)...
+24990 INFO: Processing standard module hook 'hook-_tkinter.py' from 'C:\\Program Files\\Python314\\Lib\\site-packages\\PyInstaller\\hooks'
+25014 INFO: Performing binary vs. data reclassification (1119 entries)
+25473 INFO: Looking for ctypes DLLs
+25780 INFO: Analyzing run-time hooks ...
+25784 INFO: Including run-time hook 'pyi_rth_inspect.py' from 'C:\\Program Files\\Python314\\Lib\\site-packages\\PyInstaller\\hooks\\rthooks'
+25789 INFO: Including run-time hook 'pyi_rth_pkgutil.py' from 'C:\\Program Files\\Python314\\Lib\\site-packages\\PyInstaller\\hooks\\rthooks'
+25794 INFO: Including run-time hook 'pyi_rth_multiprocessing.py' from 'C:\\Program Files\\Python314\\Lib\\site-packages\\PyInstaller\\hooks\\rthooks'
+25799 INFO: Including run-time hook 'pyi_rth__tkinter.py' from 'C:\\Program Files\\Python314\\Lib\\site-packages\\PyInstaller\\hooks\\rthooks'
+25849 INFO: Creating base_library.zip...
+25883 INFO: Looking for dynamic libraries
+26901 INFO: Extra DLL search directories (AddDllDirectory): ['C:\\Program Files\\Python314\\Lib\\site-packages\\numpy.libs', 'C:\\Program Files\\Python314\\Lib\\site-packages\\cv2\\../../x64/vc17/bin']
+26902 INFO: Extra DLL search directories (PATH): ['C:\\Program Files\\Python314\\Lib\\site-packages\\cv2\\../../x64/vc17/bin']
+29184 INFO: Warnings written to C:\Users\Administrator\.config\freebuff-desktop\local-projects\40d60707-04d4-4043-a5af-575a444b9b3f\brawl-wraith\build\VANTA\warn-VANTA.txt
+29256 INFO: Graph cross-reference written to C:\Users\Administrator\.config\freebuff-desktop\local-projects\40d60707-04d4-4043-a5af-575a444b9b3f\brawl-wraith\build\VANTA\xref-VANTA.html
+29329 INFO: checking PYZ
+29329 INFO: Building PYZ because PYZ-00.toc is non existent
+29329 INFO: Building PYZ (ZlibArchive) C:\Users\Administrator\.config\freebuff-desktop\local-projects\40d60707-04d4-4043-a5af-575a444b9b3f\brawl-wraith\build\VANTA\PYZ-00.pyz
+29844 INFO: Building PYZ (ZlibArchive) C:\Users\Administrator\.config\freebuff-desktop\local-projects\40d60707-04d4-4043-a5af-575a444b9b3f\brawl-wraith\build\VANTA\PYZ-00.pyz completed successfully.
+29895 INFO: checking PKG
+29895 INFO: Building PKG because PKG-00.toc is non existent
+29895 INFO: Building PKG (CArchive) VANTA.pkg
+39393 INFO: Building PKG (CArchive) VANTA.pkg completed successfully.
+39426 INFO: Bootloader C:\Program Files\Python314\Lib\site-packages\PyInstaller\bootloader\Windows-64bit-intel\runw.exe
+39426 INFO: checking EXE
+39427 INFO: Building EXE because EXE-00.toc is non existent
+39427 INFO: Building EXE from EXE-00.toc
+39433 INFO: Copying bootloader EXE to C:\Users\Administrator\.config\freebuff-desktop\local-projects\40d60707-04d4-4043-a5af-575a444b9b3f\brawl-wraith\dist\VANTA.exe
+39440 INFO: Copying icon to EXE
+39445 INFO: Copying version information to EXE
+39452 INFO: Copying 0 resources to EXE
+39452 INFO: Embedding manifest in EXE
+39457 INFO: Appending PKG archive to EXE
+39593 INFO: Fixing EXE headers
+40372 INFO: Building EXE from EXE-00.toc completed successfully.
+40403 INFO: Build complete! The results are available in: C:\Users\Administrator\.config\freebuff-desktop\local-projects\40d60707-04d4-4043-a5af-575a444b9b3f\brawl-wraith\dist
+building VANTA 0.3.1...
+OK: C:\Users\Administrator\.config\freebuff-desktop\local-projects\40d60707-04d4-4043-a5af-575a444b9b3f\brawl-wraith\dist\VANTA.exe (72.2 MB)
