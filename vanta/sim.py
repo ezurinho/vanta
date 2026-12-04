@@ -253,9 +253,8 @@ class SimDetector:
             self._enemy_walk(i, base)
 
         self._shots_step()
-        fired = False
         if attacked and not self.carrying:
-            fired = self._launch(aim)
+            self._launch(aim)
 
         if self.kind in ("ball", "score"):
             self._ball_step(attacked)
@@ -263,10 +262,9 @@ class SimDetector:
             self._gem_step()
             self._gem_outcome()
         if self.kind == "safe":
-            # Only a shell that actually left the body can be a hit on the
-            # safe: `attacked` is also true on a full magazine or with no
-            # target, which read as 103% accuracy.
-            self._safe_step(attacked and fired, super_used)
+            # Damage is an attack in reach of the safe; the hit itself is the
+            # shell arriving there, credited in `_fly`.
+            self._safe_step(attacked, super_used)
         if self.kind == "zone":
             self._zone_outcome()
         if self.goal_time > 0:
@@ -573,7 +571,7 @@ class SimDetector:
             flying.append([nx, ny, vx, vy, left, origin])
         self.enemy_shots = flying
 
-    def _launch(self, aim) -> bool:
+    def _launch(self, aim) -> None:
         """A bullet along the aim, or at the nearest body for auto-aim.
 
         Nothing lands here: the shot only exists after it has travelled, so
@@ -581,23 +579,22 @@ class SimDetector:
         no longer is.
         """
         if len(self.shots) >= 8:
-            return False
+            return
         sx, sy = self.player
         if aim is None:
             live = [e for i, e in enumerate(self.enemies) if self.enemy_dead[i] <= 0.0]
             if not live:
-                return False
+                return
             target = min(live, key=lambda e: math.hypot(sx - e[0], sy - e[1]))
             dx, dy = target[0] - sx, target[1] - sy
         else:
             dx, dy = aim[0] - sx, aim[1] - sy
         gap = math.hypot(dx, dy)
         if gap < 1e-6:
-            return False
+            return
         self.shots.append([sx, sy, dx / gap * self.shot_speed,
                            dy / gap * self.shot_speed, SHOT_RANGE, (sx, sy)])
         self.shots_fired += 1
-        return True
 
     def _shots_step(self) -> None:
         """Fly the bullets: a body reached is a hit, a wall or the range is not."""
@@ -625,6 +622,12 @@ class SimDetector:
             nx, ny = x + vx * self.dt, y + vy * self.dt
             if not line_of_sight(origin, (nx, ny), WALLS, 2.0):
                 continue                 # a wall ate the bullet
+            if (credit and self.kind == "safe"
+                    and math.hypot(nx - 640.0, ny - 123.0) <= 44.0):
+                # The shell lands on the safe: that is the hit, counted where
+                # it arrives and once, so it cannot also be a body hit.
+                self.shots_hit += 1
+                continue
             hit = None
             for i, e in enumerate(self.enemies):
                 if self.enemy_dead[i] > 0.0:
@@ -684,11 +687,6 @@ class SimDetector:
             return
         if not line_of_sight(self.player, target, WALLS, 2.0):
             return
-        if attacked:
-            # A shell that lands on the safe is a hit, shielded or not: without
-            # this the bench read Heist as 3-5% accuracy while every shot was
-            # hitting the only target the mode has.
-            self.shots_hit += 1
         if self.safe_shield > 0.0:
             return
         damage = (HEIST_HIT if attacked else 0.0) + (HEIST_SUPER if super_used else 0.0)

@@ -105,7 +105,9 @@ class GemApiTest(unittest.TestCase):
 class HoldAtTheBallTest(unittest.TestCase):
     """The engine, not the playstyle, decides there is no hold at a ball."""
 
-    def api(self, mode, ball=(640.0, 520.0)):
+    def api(self, mode, ball=(640.0, 380.0)):
+        # Three tiles from the body: outside `hold_point`'s at-the-feet rule,
+        # so only the mode gate can make this None.
         w = World(width=1280, height=720)
         w.player = Rect(600, 500, 680, 580)
         w.ball = ball
@@ -119,11 +121,23 @@ class HoldAtTheBallTest(unittest.TestCase):
                      "hold_the_trophy"):
             self.assertIsNone(self.api(mode).globals()["hold_point"], mode)
 
+    def test_the_engine_also_refuses_a_loose_ball_at_the_feet(self):
+        # The at-the-feet rule is `hold_point`'s, in the engine and not here;
+        # the ball modes are the ones whose objective is that ball.
+        for mode in ("brawl_ball", "basket_brawl", "volley_brawl",
+                     "hold_the_trophy"):
+            near = self.api(mode, ball=(640.0, 520.0)).globals()["hold_point"]
+            self.assertIsNone(near, mode)
+
     def test_a_zone_is_still_held_short_of_the_ground(self):
-        api = PlaystyleAPI(World(width=1280, height=720), {"bull": dict(BULL)},
-                           {"brawler": "bull"}, mode="hot_zone")
-        api.world.player = Rect(600, 500, 680, 580)
-        self.assertIsNotNone(api.globals()["hold_point"])
+        w = World(width=1280, height=720)
+        w.player = Rect(600, 500, 680, 580)
+        w.zones = [Rect(640, 200, 720, 260)]
+        point = PlaystyleAPI(w, {"bull": dict(BULL)}, {"brawler": "bull"},
+                              mode="hot_zone").globals()["hold_point"]
+        self.assertIsNotNone(point)
+        self.assertGreater(point[1], 230.0, "short of the zone, not on it")
+        self.assertLess(point[1], 540.0, "on this side of the body")
 
 
 if __name__ == "__main__":
