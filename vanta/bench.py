@@ -171,7 +171,11 @@ def _progress(result: MatchResult) -> float:
 
 
 def run_bench(playstyle_path: str, modes=BENCH_MODES, matches: int = 5,
-              seed: int = 1, lead: bool = True, ally: bool = True) -> int:
+              seed: int = 1, lead: bool = True, ally: bool = True,
+              brawler: str = "bull") -> int:
+    """The same bench on any brawler, not only Bull: a playstyle that reads
+    `speed`, range or `super_type` from the kit has to keep working when that
+    kit is not the one it was written against."""
     known = BENCH_MODES + BENCH_EXTRA
     unknown = [mode for mode in modes if mode not in known]
     if unknown:
@@ -179,6 +183,7 @@ def run_bench(playstyle_path: str, modes=BENCH_MODES, matches: int = 5,
               (", ".join(unknown), ", ".join(known)))
         return 2
     print("playstyle: %s" % load(playstyle_path).name)
+    print("brawler: %s" % brawler)
     print("seeds %d-%d" % (seed, seed + max(1, matches) - 1))
     print("done = objective completed before the bell; obj = progress at the end")
     print("brawl_ball is a smoke test: the ball resets at the centre")
@@ -190,7 +195,7 @@ def run_bench(playstyle_path: str, modes=BENCH_MODES, matches: int = 5,
            "deaths", "dealt", "taken", "kills", "hit%", "obj"))
     for mode_id in modes:
         runs = [run_match(mode_id, playstyle_path, seed=seed + i, lead=lead,
-                          ally=ally)
+                          ally=ally, brawler=brawler)
                 for i in range(max(1, matches))]
         done = [r for r in runs if r.won]
         if done:
