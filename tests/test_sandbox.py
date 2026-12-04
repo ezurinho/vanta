@@ -136,6 +136,19 @@ class GuardTest(unittest.TestCase):
             load(self.write("movement = (0.0, 0.0\n"))
         self.assertIn("syntax error", str(caught.exception))
 
+    def test_str_format_is_refused(self):
+        # `"{0.__class__}".format(())` reads a real class without an
+        # attribute node that starts with an underscore.
+        ok, why = check_source('x = "{0.__class__}".format(())\n')
+        self.assertFalse(ok)
+        self.assertIn("format", why)
+
+    def test_a_while_with_no_break_is_refused(self):
+        ok, why = check_source("while True:\n    a = 1\n")
+        self.assertFalse(ok)
+        self.assertIn("frame budget", why)
+        self.assertEqual(check_source("while True:\n    break\n"), (True, ""))
+
     def test_check_source_answers_both_ways(self):
         self.assertEqual(check_source("movement = (1.0, 0.0)\n"), (True, ""))
         ok, why = check_source("getattr(object, 'x')\n")

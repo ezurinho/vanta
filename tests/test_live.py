@@ -1271,6 +1271,15 @@ class ModelCheckTest(unittest.TestCase):
         self.assertIn("player,enemy,teammate,gem...", check.detail)
 
 
+class BrawlerGuardTest(unittest.TestCase):
+    def test_an_unknown_brawler_refuses_before_the_capture(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = live.main(["--shot", "x.png", "--brawler", "nobody"])
+        self.assertEqual(code, 4)
+        self.assertIn("unknown brawler: nobody", out.getvalue())
+
+
 class ShotFailureTest(unittest.TestCase):
     """`--shot` with a model that cannot load fails as a report, not a traceback."""
 

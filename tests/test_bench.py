@@ -1,8 +1,10 @@
+import contextlib
+import io
 import os
 import time
 import unittest
 
-from vanta.bench import duel, run_match
+from vanta.bench import duel, run_bench, run_match
 from vanta.sim import SimDetector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -81,6 +83,16 @@ class OutcomeTest(unittest.TestCase):
             result = run_match("brawl_ball", UNIVERSAL, seed=1, brawler=brawler)
             self.assertTrue(result.won, (brawler, result))
             self.assertEqual(result.goals, 2, (brawler, result))
+
+    def test_an_unknown_brawler_is_an_error_not_bull(self):
+        # `kit_for` answers the short kit for anything, so a typo used to be
+        # reported as a Bull row with the brawler label of the typo.
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = run_bench(UNIVERSAL, modes=("brawl_ball",), matches=1,
+                             brawler="nobody")
+        self.assertEqual(code, 2)
+        self.assertIn("unknown brawler: nobody", out.getvalue())
 
     def test_a_seeded_run_returns_its_result(self):
         result = run_match("brawl_ball", UNIVERSAL, seed=3, max_seconds=2.0)

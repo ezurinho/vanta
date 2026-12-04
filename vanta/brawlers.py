@@ -191,6 +191,12 @@ KITS = {
 }
 
 
+def known(brawler_id: str) -> bool:
+    """True for a kit in the roster. `kit_for` answers the short kit for
+    anything else, so a typo would be measured as Bull."""
+    return str(brawler_id).lower() in BY_ID
+
+
 def kit_for(brawler_id: str) -> dict:
     brawler = BY_ID.get(str(brawler_id).lower())
     return dict(KITS.get(brawler.reach if brawler else "short", KITS["short"]))
