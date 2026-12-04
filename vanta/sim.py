@@ -680,6 +680,11 @@ class SimDetector:
             return
         damage = (HEIST_HIT if attacked else 0.0) + (HEIST_SUPER if super_used else 0.0)
         self.safe_hp = max(0.0, self.safe_hp - damage)
+        if attacked:
+            # A shell that lands on the safe is a hit: without this the bench
+            # read Heist as 3-5% accuracy while every shot was hitting the
+            # only target the mode has.
+            self.shots_hit += 1
         for mark in list(self.safe_shields):
             if self.safe_hp <= HEIST_SAFE_HP * mark:
                 self.safe_shields.remove(mark)
