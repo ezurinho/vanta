@@ -10,6 +10,30 @@ def classes(dets):
 
 
 class SimTest(unittest.TestCase):
+    def test_a_body_does_not_walk_into_a_wall(self):
+        # The wall above the Heist safe: a body below it, pushing straight
+        # up for a second, stops at its face instead of standing inside.
+        sim = SimDetector("heist")
+        sim.player = [640.0, 340.0]
+        for _ in range(60):
+            sim.advance((0.0, -75.0))
+        self.assertLess(sim.player[1], 340.0)
+        self.assertGreaterEqual(sim.player[1], 280.0 + sim.body_radius - 0.5)
+        self.assertFalse(sim._in_wall(sim.player))
+
+    def test_a_body_slides_along_the_wall_face(self):
+        # One axis blocked must not freeze the other: a body walking up and
+        # right into the wall's bottom face still moves right. It starts
+        # below the face, because a body inside the inflated box is a bug of
+        # its own (the strict test in the case above).
+        sim = SimDetector("heist")
+        sim.player = [630.0, 330.0]
+        start = sim.player[0]
+        for _ in range(40):
+            sim.advance((60.0, -50.0))
+        self.assertGreater(sim.player[0], start + 20.0)
+        self.assertFalse(sim._in_wall(sim.player))
+
     def test_ball_mode_has_a_ball(self):
         dets = SimDetector("brawl_ball").detect()
         self.assertIn(BALL, classes(dets))

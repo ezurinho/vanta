@@ -1039,7 +1039,10 @@ def build_detector(width: int, height: int, mode: str = LIVE_MODE,
     a checkout with no weights behaves exactly as it did before.
     """
     detector = SceneDetector(width, height, objective=objective_for(mode))
-    return load_into(detector, model=model, classes=classes)
+    # A model the operator did not name that cannot load is skipped, and a
+    # silent skip looks like a route with no model at all: say it once, at
+    # startup, so a half download is visible in the run's own output.
+    return load_into(detector, model=model, classes=classes, on_skip=print)
 
 
 def model_classes_arg(text: str | None):

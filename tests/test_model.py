@@ -181,7 +181,10 @@ class LoadIntoTest(unittest.TestCase):
             with open(path, "wb") as handle:
                 handle.write(b"\x00")
             with mock.patch("vanta.model.find_model", return_value=path):
-                self.assertIs(load_into(primary), primary)
+                skipped = []
+                self.assertIs(load_into(primary, on_skip=skipped.append), primary)
+            self.assertEqual(len(skipped), 1)
+            self.assertIn("model skipped", skipped[0])
         finally:
             import shutil
 
