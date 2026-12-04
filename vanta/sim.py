@@ -103,6 +103,11 @@ ZONE_SECONDS = 60.0        # one zone, one brawler
 
 class SimDetector:
     SPEED = 250.0  # px per second
+    # A brawler's body, in pixels at 720p: the walls were solid for the
+    # shells (line of sight) but not for the body, so the sandbox let the
+    # player walk into the wall above the Heist safe and the brain was left
+    # with a body inside a wall, no line to the objective and no way out.
+    BODY_RADIUS = 18.0
 
     def __init__(self, mode_id: str = "brawl_ball", width: int = FIELD_W, height: int = FIELD_H):
         self.mode = get(mode_id)
@@ -177,8 +182,14 @@ class SimDetector:
         if self.hp > 0.0 and mag > 1e-6:
             self.heading = (mx / mag, my / mag)
             step = min(1.0, mag / 75.0) * self.SPEED * self.dt
-            self.player[0] += self.heading[0] * step
-            self.player[1] += self.heading[1] * step
+            # One axis at a time, the way a body slides along a wall instead
+            # of stopping dead against it.
+            for axis in (0, 1):
+                moved = self.player[axis] + self.heading[axis] * step
+                probe = ((moved, self.player[1]) if axis == 0
+                         else (self.player[0], moved))
+                if not self._in_wall(probe):
+                    self.player[axis] = moved
         self.player[0] = _clamp(self.player[0], 36, self.width - 36)
         self.player[1] = _clamp(self.player[1], 96, self.height - 40)
 
@@ -276,6 +287,13 @@ class SimDetector:
             if self.enemy_dead and all(dead > 0.0 for dead in self.enemy_dead):
                 return "win"
         return "open"
+
+    def _in_wall(self, point) -> bool:
+        """True when a body centre sits inside (or against) a wall box."""
+        x, y = point
+        r = self.BODY_RADIUS
+        return any(x1 - r <= x <= x2 + r and y1 - r <= y <= y2 + r
+                   for x1, y1, x2, y2 in WALLS)
 
     def _super_hit(self) -> None:
         """A charged super lands on the nearest body in reach.

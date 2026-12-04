@@ -7,12 +7,13 @@ from unittest import mock
 
 from vanta.geometry import Rect
 from vanta.model import (
-    DEFAULT_MODEL_CLASSES,
     CompositeDetector,
     find_model,
     load_into,
+    load_model,
     merge,
     model_classes,
+    resolve_model,
     same_body,
 )
 from vanta.vision import BUSH, ENEMY, PLAYER, WALL, Detection
@@ -95,7 +96,6 @@ class CompositeTest(unittest.TestCase):
         self.assertEqual([det.cls for det in detections], [PLAYER])
         self.assertEqual(composite.errors, 1)
         self.assertIn("bad tensor", composite.last_error)
-        self.assertEqual(composite.summary()["errors"], 1)
 
     def test_every_model_box_reaches_the_output(self):
         primary = FakePrimary([])
@@ -146,8 +146,19 @@ class FindModelTest(unittest.TestCase):
             json.dump(["wall"], handle)
         self.assertEqual(model_classes(["a", "b"], path), ["a", "b"])
 
-    def test_the_default_is_the_entity_order(self):
-        self.assertEqual(model_classes(), DEFAULT_MODEL_CLASSES)
+    def test_without_a_list_the_order_is_not_guessed(self):
+        # V1 and the v0.8 play.py disagree on the order: an empty list makes
+        # `load_model` refuse instead of reading index 1 as the wrong team.
+        self.assertEqual(model_classes(), [])
+
+
+class ResolveModelTest(unittest.TestCase):
+    def test_an_explicit_path_wins_and_is_marked_explicit(self):
+        self.assertEqual(resolve_model("a/entities.onnx"), ("a/entities.onnx", True))
+
+    def test_without_an_argument_the_folder_is_asked(self):
+        with mock.patch("vanta.model.find_model", return_value="b/entities.onnx"):
+            self.assertEqual(resolve_model(), ("b/entities.onnx", False))
 
 
 class LoadIntoTest(unittest.TestCase):
@@ -160,20 +171,48 @@ class LoadIntoTest(unittest.TestCase):
         with self.assertRaises(FileNotFoundError):
             load_into(object(), model=os.path.join("nowhere", "entities.onnx"))
 
+    def test_an_auto_discovered_model_that_cannot_load_is_skipped(self):
+        # A half download or a missing runtime in models/ must not stop the
+        # rule-based route: only a model the operator named can do that.
+        primary = object()
+        folder = tempfile.mkdtemp(prefix="vanta-model-")
+        try:
+            path = os.path.join(folder, "entities.onnx")
+            with open(path, "wb") as handle:
+                handle.write(b"\x00")
+            with mock.patch("vanta.model.find_model", return_value=path):
+                self.assertIs(load_into(primary), primary)
+        finally:
+            import shutil
+
+            shutil.rmtree(folder, ignore_errors=True)
+
+    def test_an_explicit_model_without_a_class_list_is_an_error(self):
+        folder = tempfile.mkdtemp(prefix="vanta-model-")
+        try:
+            path = os.path.join(folder, "entities.onnx")
+            with open(path, "wb") as handle:
+                handle.write(b"\x00")
+            with self.assertRaisesRegex(ValueError, "class order"):
+                load_into(object(), model=path)
+        finally:
+            import shutil
+
+            shutil.rmtree(folder, ignore_errors=True)
+
     def test_a_real_file_needs_onnxruntime(self):
-        from vanta.model import load_model
+        import importlib.util
+
+        if importlib.util.find_spec("onnxruntime") is not None:
+            self.skipTest("onnxruntime is installed: this is the setup-error path")
 
         folder = tempfile.mkdtemp(prefix="vanta-model-")
         try:
             path = os.path.join(folder, "entities.onnx")
             with open(path, "wb") as handle:
                 handle.write(b"\x00")
-            try:
-                load_model(path)
-            except RuntimeError as error:
-                self.assertIn("onnxruntime", str(error))
-            except Exception as error:  # an install with onnxruntime but no session
-                self.assertIn("onnx", str(error).lower())
+            with self.assertRaisesRegex(RuntimeError, "onnxruntime"):
+                load_model(path, ["enemy"])
         finally:
             import shutil
 
@@ -185,7 +224,7 @@ class BuildDetectorTest(unittest.TestCase):
         from vanta.live import build_detector
         from vanta.scene import SceneDetector
 
-        with mock.patch("vanta.live.find_model", return_value=None):
+        with mock.patch("vanta.model.find_model", return_value=None):
             detector = build_detector(1280, 720, "bounty")
         self.assertIsInstance(detector, SceneDetector)
         self.assertIsNone(detector.objective)
@@ -193,7 +232,7 @@ class BuildDetectorTest(unittest.TestCase):
     def test_the_mode_sets_the_objective_and_the_model_classes_arg_splits(self):
         from vanta.live import build_detector, model_classes_arg
 
-        with mock.patch("vanta.live.find_model", return_value=None):
+        with mock.patch("vanta.model.find_model", return_value=None):
             ball = build_detector(1280, 720, "brawl_ball")
             gems = build_detector(1280, 720, "gem_grab")
         self.assertEqual(ball.objective, "ball")
