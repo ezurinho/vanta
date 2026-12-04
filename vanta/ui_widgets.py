@@ -12,12 +12,7 @@ from . import mark as markart
 from . import theme as T
 from .brawlers import BY_ID, ROLE_COLOR
 from .format import ammo_pips
-from .map_sizes import (
-    MINI_RADIUS,
-    MINI_SIZE,
-    ROW_RADIUS,
-    ROW_SIZE,
-)
+from .map_sizes import MINI_SIZE, ROW_SIZE
 from .modes import MODES, get
 from .sim import BUSHES, FIELD_H, FIELD_W, WALLS
 from .ui_map import MapThumb
@@ -438,7 +433,7 @@ class SessionCard(T.Panel):
         # tall card: a 30x30 map belongs in the header, beside the badge,
         # so the dashboard always shows where the match is played.
         self.header_map = MapThumb(
-            head, app, size=MINI_SIZE, radius=MINI_RADIUS, bg=T.SURFACE,
+            head, app, size=MINI_SIZE, bg=T.SURFACE,
             fill=T.SURFACE2, outline=T.mix(T.LINE, T.ACCENT, 0.25),
             command=app.next_map)
         self.header_map.pack(side="right", padx=(0, 7))
@@ -463,13 +458,12 @@ class SessionCard(T.Panel):
         # The header chip already carries the map, so this row keeps the
         # map's name and no second copy of the same picture. A stream reads
         # where the match is played once, not twice on one card.
-        self.map_row = tk.Frame(b, bg=T.SURFACE)
-        self.map_row.pack(fill="x", pady=(4, 0))
-        self.map_name = tk.Label(self.map_row, text="", bg=T.SURFACE,
+        self.map_name = tk.Label(b, text="", bg=T.SURFACE,
                                   fg=T.DIM, font=T.font(T.EYEBROW), anchor="w",
                                   cursor="hand2")
-        self.map_name.pack(side="left", fill="x")
+        self.map_name.pack(fill="x", pady=(4, 0))
         self.map_name.bind("<Button-1>", lambda e: self.app.next_map())
+        self.map_row = self.map_name
         self._map_id = ""
 
         # A raised pick row on the session card: one clear fill step, no
@@ -1050,7 +1044,7 @@ class ModeMini(tk.Canvas):
         # One 30x30 map, not the old 40x20 landscape tile that could only
         # show a vertical strip of a portrait render.
         self.map_thumb = MapThumb(
-            self, app, size=MINI_SIZE, radius=MINI_RADIUS, bg=T.SURFACE,
+            self, app, size=MINI_SIZE, bg=T.SURFACE,
             fill=T.SURFACE2, outline=T.LINE_SOFT, command=self._click)
         self.map_thumb.place(x=8, y=max(0, (self.H - MINI_SIZE) // 2))
         self.bind("<Configure>", lambda e: self._draw())
@@ -1274,7 +1268,7 @@ class ModeRow(tk.Canvas):
         # The queue row holds a 44x44 map, not the old 44x30 tile that
         # squeezed the portrait art into a strip.
         self.map_thumb = MapThumb(
-            self, app, size=ROW_SIZE, radius=ROW_RADIUS, bg=T.STAGE,
+            self, app, size=ROW_SIZE, bg=T.STAGE,
             fill=T.SURFACE2, outline=T.LINE_SOFT, command=self._click)
         self.map_thumb.place(x=10, y=max(0, (self.H - ROW_SIZE) // 2))
         self.bind("<Configure>", lambda e: self._draw())

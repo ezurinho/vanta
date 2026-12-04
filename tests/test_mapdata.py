@@ -10,7 +10,7 @@ except ImportError:  # the test gate installs Pillow; the app never needs it
     Image = None
 
 from vanta import mapdata
-from vanta.map_sizes import MAP_RADII, MAP_SIZES
+from vanta.map_sizes import MAP_RADII, MAP_RADIUS, MAP_SIZES
 from vanta.mapdata import BUSH, WALL, MapDef, parse_boxes
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -186,6 +186,7 @@ class AssetTest(unittest.TestCase):
         for entry in mapdata.ALL_MAPS:
             for height, radius in zip(MAP_SIZES, MAP_RADII, strict=True):
                 with self.subTest(map=entry.id, height=height):
+                    self.assertEqual(MAP_RADIUS[height], radius)
                     path = os.path.join(MAP_DIR, str(height),
                                         "%s.png" % entry.id)
                     self.assertTrue(os.path.isfile(path), path)

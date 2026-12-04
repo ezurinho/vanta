@@ -9,7 +9,7 @@ from __future__ import annotations
 import tkinter as tk
 
 from . import theme as T
-from .map_sizes import MAP_RADII, MAP_SIZES, ROW_RADIUS, ROW_SIZE
+from .map_sizes import MAP_RADIUS, MAP_SIZES, ROW_SIZE
 
 
 class MapThumb(tk.Canvas):
@@ -20,19 +20,19 @@ class MapThumb(tk.Canvas):
     a missing render falls back to the objective mark.
     """
 
-    def __init__(self, master, app, *, size=ROW_SIZE, radius=ROW_RADIUS,
+    def __init__(self, master, app, *, size=ROW_SIZE,
                  bg=T.SURFACE, fill=T.SURFACE2, outline=T.LINE_SOFT,
                  command=None):
         if size not in MAP_SIZES:
             raise ValueError("map face size must be one of %r" % (MAP_SIZES,))
-        if radius not in MAP_RADII:
-            raise ValueError("map face radius must be one of %r" % (MAP_RADII,))
         super().__init__(master, width=size, height=size, bg=bg,
                          highlightthickness=0, bd=0,
                          cursor="hand2" if command else "arrow")
         self.app = app
         self._size = int(size)
-        self._radius = radius
+        # The radius is the asset's corner, not a second choice: 30 has 7,
+        # 44 has 8. The importer writes the alpha from the same pair.
+        self._radius = MAP_RADIUS[self._size]
         self._fill = fill
         self._outline = outline
         self._command = command
@@ -43,7 +43,8 @@ class MapThumb(tk.Canvas):
             self.bind("<Button-1>", lambda _event: command())
             self.bind("<Enter>", self._enter)
             self.bind("<Leave>", self._leave)
-            T.focusable(self, command, self._draw, radius=radius, inset=1.0)
+            T.focusable(self, command, self._draw, radius=self._radius,
+                        inset=1.0)
         self.bind("<Configure>", lambda _event: self._draw())
         self._draw()
 
@@ -80,9 +81,9 @@ class MapThumb(tk.Canvas):
                   fill=fill, outline=outline)
         if self._image is not None:
             self.create_image(w / 2, h / 2, image=self._image)
-            # The image is portrait and narrower than the tile; the top and
-            # bottom of the map reach the border, so one inset line keeps
-            # its edge from reading as a crop.
+            # A portrait render is narrower than the tile and a square one
+            # fills it; the alpha corners already let the tile's fill show.
+            # One inset line keeps the map's edge from reading as a crop.
             T.rounded(self, 0.5, 0.5, w - 0.5, h - 0.5, self._radius,
                       fill="", outline=T.mix(outline, T.TEXT, 0.12))
         else:
