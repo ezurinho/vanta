@@ -12,7 +12,12 @@ from . import mark as markart
 from . import theme as T
 from .brawlers import BY_ID, ROLE_COLOR
 from .format import ammo_pips
-from .map_sizes import MAP_SIZES
+from .map_sizes import (
+    MINI_RADIUS,
+    MINI_SIZE,
+    ROW_RADIUS,
+    ROW_SIZE,
+)
 from .modes import MODES, get
 from .sim import BUSHES, FIELD_H, FIELD_W, WALLS
 from .ui_map import MapThumb
@@ -433,7 +438,7 @@ class SessionCard(T.Panel):
         # tall card: a 30x30 map belongs in the header, beside the badge,
         # so the dashboard always shows where the match is played.
         self.header_map = MapThumb(
-            head, app, size=MAP_SIZES[0], radius=6, bg=T.SURFACE,
+            head, app, size=MINI_SIZE, radius=MINI_RADIUS, bg=T.SURFACE,
             fill=T.SURFACE2, outline=T.mix(T.LINE, T.ACCENT, 0.25),
             command=app.next_map)
         self.header_map.pack(side="right", padx=(0, 7))
@@ -1045,9 +1050,9 @@ class ModeMini(tk.Canvas):
         # One 30x30 map, not the old 40x20 landscape tile that could only
         # show a vertical strip of a portrait render.
         self.map_thumb = MapThumb(
-            self, app, size=MAP_SIZES[0], radius=7, bg=T.SURFACE,
+            self, app, size=MINI_SIZE, radius=MINI_RADIUS, bg=T.SURFACE,
             fill=T.SURFACE2, outline=T.LINE_SOFT, command=self._click)
-        self.map_thumb.place(x=8, y=max(0, (self.H - MAP_SIZES[0]) // 2))
+        self.map_thumb.place(x=8, y=max(0, (self.H - MINI_SIZE) // 2))
         self.bind("<Configure>", lambda e: self._draw())
         self.bind("<Enter>", self._enter)
         self.bind("<Leave>", self._leave)
@@ -1269,9 +1274,9 @@ class ModeRow(tk.Canvas):
         # The queue row holds a 44x44 map, not the old 44x30 tile that
         # squeezed the portrait art into a strip.
         self.map_thumb = MapThumb(
-            self, app, size=MAP_SIZES[1], radius=8, bg=T.STAGE,
+            self, app, size=ROW_SIZE, radius=ROW_RADIUS, bg=T.STAGE,
             fill=T.SURFACE2, outline=T.LINE_SOFT, command=self._click)
-        self.map_thumb.place(x=10, y=max(0, (self.H - MAP_SIZES[1]) // 2))
+        self.map_thumb.place(x=10, y=max(0, (self.H - ROW_SIZE) // 2))
         self.bind("<Configure>", lambda e: self._draw())
         self.bind("<Enter>", self._enter)
         self.bind("<Leave>", self._leave)

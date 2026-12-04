@@ -9,7 +9,7 @@ from __future__ import annotations
 import tkinter as tk
 
 from . import theme as T
-from .map_sizes import MAP_SIZES
+from .map_sizes import MAP_RADII, MAP_SIZES, ROW_RADIUS, ROW_SIZE
 
 
 class MapThumb(tk.Canvas):
@@ -20,9 +20,13 @@ class MapThumb(tk.Canvas):
     a missing render falls back to the objective mark.
     """
 
-    def __init__(self, master, app, *, size=MAP_SIZES[1], radius=8,
+    def __init__(self, master, app, *, size=ROW_SIZE, radius=ROW_RADIUS,
                  bg=T.SURFACE, fill=T.SURFACE2, outline=T.LINE_SOFT,
                  command=None):
+        if size not in MAP_SIZES:
+            raise ValueError("map face size must be one of %r" % (MAP_SIZES,))
+        if radius not in MAP_RADII:
+            raise ValueError("map face radius must be one of %r" % (MAP_RADII,))
         super().__init__(master, width=size, height=size, bg=bg,
                          highlightthickness=0, bd=0,
                          cursor="hand2" if command else "arrow")
