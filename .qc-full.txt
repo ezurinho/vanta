@@ -3,64 +3,64 @@
   python -m vanta.live --shadow 20
 --replay never sends input: use --shadow
 --shadow and --live at once is ambiguous: pick one
-2026-12-03 20:56:15 emulator is gone
-2026-12-03 20:56:15 crash bundle: C:\Users\Administrator\AppData\Local\Temp\tmpf4ol8skr\19691231-181710-emulator-exit
-2026-12-03 20:56:15 relaunching MuMu (emulator not running)
-2026-12-03 20:56:15 Brawl Stars was not running: started it
-.2026-12-03 20:56:15 device is offline
-2026-12-03 20:56:15 crash bundle: C:\Users\Administrator\AppData\Local\Temp\tmpv0_qo1cv\19691231-181650-adb-unreachable
-2026-12-03 20:56:15 adb is unreachable but MuMu is up: keeping the game
-2026-12-03 20:56:15 device is offline
-2026-12-03 20:56:15 adb is unreachable but MuMu is up: keeping the game
-2026-12-03 20:56:15 device is offline
-2026-12-03 20:56:15 Brawl Stars was not running: started it
-2026-12-03 20:56:15 device is offline
-2026-12-03 20:56:15 crash bundle: C:\Users\Administrator\AppData\Local\Temp\tmpv0_qo1cv\19691231-181710-adb-unreachable
-2026-12-03 20:56:15 adb is unreachable but MuMu is up: keeping the game
-.2026-12-03 20:56:15 device is error
-2026-12-03 20:56:15 adb is broken: restarting its server
-2026-12-03 20:56:15 Brawl Stars was not running: started it
-.2026-12-03 20:56:15 emulator is gone
-2026-12-03 20:56:15 crash bundle: C:\Users\Administrator\AppData\Local\Temp\tmp8c2oggam\19691231-181643-emulator-exit
-2026-12-03 20:56:15 relaunching MuMu (emulator not running)
-2026-12-03 20:56:15 Brawl Stars was not running: started it
-...2026-12-03 20:56:15 Brawl Stars was not running: started it
-..2026-12-03 20:56:15 emulator is gone
-2026-12-03 20:56:15 [dry-run] would write a crash bundle: emulator-exit
-2026-12-03 20:56:15 [dry-run] would relaunch MuMu (emulator not running)
-2026-12-03 20:56:15 waiting for Android to boot
-.2026-12-03 20:56:15 crash bundle: C:\Users\Administrator\AppData\Local\Temp\tmpvfsuany3\19691231-181640-emulator-exit
-...2026-12-03 20:56:15 emulator is gone
-2026-12-03 20:56:15 crash bundle: C:\Users\Administrator\AppData\Local\Temp\tmp2swedvki\19691231-181710-emulator-exit
-2026-12-03 20:56:15 relaunching MuMu (emulator not running)
-2026-12-03 20:56:15 Brawl Stars was not running: started it
-..2026-12-03 20:56:15 Brawl Stars was not running: started it
-2026-12-03 20:56:15 Brawl Stars did not start in 1 attempts: giving up
-2026-12-03 20:56:15 crash bundle: C:\Users\Administrator\AppData\Local\Temp\tmpf0iqppjs\19691231-181640-game-unstartable
-.....2026-12-03 20:56:15 device is offline
-2026-12-03 20:56:15 Brawl Stars was not running: started it
+2026-12-03 21:06:53 emulator is gone
+2026-12-03 21:06:53 crash bundle: C:\Users\Administrator\AppData\Local\Temp\tmpm9t9xn9d\19691231-181710-emulator-exit
+2026-12-03 21:06:53 relaunching MuMu (emulator not running)
+2026-12-03 21:06:53 Brawl Stars was not running: started it
+.2026-12-03 21:06:53 device is offline
+2026-12-03 21:06:53 crash bundle: C:\Users\Administrator\AppData\Local\Temp\tmpn4ylx546\19691231-181650-adb-unreachable
+2026-12-03 21:06:53 adb is unreachable but MuMu is up: keeping the game
+2026-12-03 21:06:53 device is offline
+2026-12-03 21:06:53 adb is unreachable but MuMu is up: keeping the game
+2026-12-03 21:06:53 device is offline
+2026-12-03 21:06:53 Brawl Stars was not running: started it
+2026-12-03 21:06:53 device is offline
+2026-12-03 21:06:53 crash bundle: C:\Users\Administrator\AppData\Local\Temp\tmpn4ylx546\19691231-181710-adb-unreachable
+2026-12-03 21:06:53 adb is unreachable but MuMu is up: keeping the game
+.2026-12-03 21:06:53 device is error
+2026-12-03 21:06:53 adb is broken: restarting its server
+2026-12-03 21:06:53 Brawl Stars was not running: started it
+.2026-12-03 21:06:53 emulator is gone
+2026-12-03 21:06:53 crash bundle: C:\Users\Administrator\AppData\Local\Temp\tmphqbnvyyl\19691231-181643-emulator-exit
+2026-12-03 21:06:53 relaunching MuMu (emulator not running)
+2026-12-03 21:06:53 Brawl Stars was not running: started it
+...2026-12-03 21:06:54 Brawl Stars was not running: started it
+..2026-12-03 21:06:54 emulator is gone
+2026-12-03 21:06:54 [dry-run] would write a crash bundle: emulator-exit
+2026-12-03 21:06:54 [dry-run] would relaunch MuMu (emulator not running)
+2026-12-03 21:06:54 waiting for Android to boot
+.2026-12-03 21:06:54 crash bundle: C:\Users\Administrator\AppData\Local\Temp\tmpeadozbvk\19691231-181640-emulator-exit
+...2026-12-03 21:06:54 emulator is gone
+2026-12-03 21:06:54 crash bundle: C:\Users\Administrator\AppData\Local\Temp\tmpsxeqz5os\19691231-181710-emulator-exit
+2026-12-03 21:06:54 relaunching MuMu (emulator not running)
+2026-12-03 21:06:54 Brawl Stars was not running: started it
+..2026-12-03 21:06:54 Brawl Stars was not running: started it
+2026-12-03 21:06:54 Brawl Stars did not start in 1 attempts: giving up
+2026-12-03 21:06:54 crash bundle: C:\Users\Administrator\AppData\Local\Temp\tmpmg35fwxp\19691231-181640-game-unstartable
+.....2026-12-03 21:06:54 device is offline
+2026-12-03 21:06:54 Brawl Stars was not running: started it
 ..{"actions": [], "status": {"emulator": true, "android": true, "device": "device", "game": 1234, "at": 1000.0}}
-2026-12-03 20:56:15 relaunching MuMu (emulator not running)
-2026-12-03 20:56:15 MuMuManager could not launch the instance
+2026-12-03 21:06:54 relaunching MuMu (emulator not running)
+2026-12-03 21:06:54 MuMuManager could not launch the instance
 .{"actions": [], "status": {"emulator": false, "android": false, "device": "absent", "game": null, "at": 1002.0}}
-2026-12-03 20:56:15 relaunching MuMu (emulator not running)
-2026-12-03 20:56:15 Brawl Stars was not running: started it
-.2026-12-03 20:56:15 emulator is gone
-2026-12-03 20:56:15 crash bundle: C:\Users\Administrator\AppData\Local\Temp\tmpwsd63irl\19691231-181710-emulator-exit
-2026-12-03 20:56:15 relaunching MuMu (emulator not running)
-2026-12-03 20:56:15 Brawl Stars was not running: started it
-2026-12-03 20:56:15 emulator is gone
-2026-12-03 20:56:15 crash bundle: C:\Users\Administrator\AppData\Local\Temp\tmpwsd63irl\19691231-181742-emulator-exit
-2026-12-03 20:56:15 restart budget exhausted (1 in 3600 s): giving up
-2026-12-03 20:56:15 crash bundle: C:\Users\Administrator\AppData\Local\Temp\tmpwsd63irl\19691231-181742-budget-exhausted
-..2026-12-03 20:56:15 relaunching MuMu (emulator not running)
-2026-12-03 20:56:15 Brawl Stars was not running: started it
-.2026-12-03 20:56:15 Brawl Stars was not running: started it
-....2026-12-03 20:56:15 device is offline
-2026-12-03 20:56:15 crash bundle: C:\Users\Administrator\AppData\Local\Temp\tmpsh46317w\19691231-181650-adb-unreachable
-2026-12-03 20:56:15 adb is unreachable but MuMu is up: keeping the game
-................................................................................................................................................................................................................................................................................
+2026-12-03 21:06:54 relaunching MuMu (emulator not running)
+2026-12-03 21:06:54 Brawl Stars was not running: started it
+.2026-12-03 21:06:54 emulator is gone
+2026-12-03 21:06:54 crash bundle: C:\Users\Administrator\AppData\Local\Temp\tmp1openied\19691231-181710-emulator-exit
+2026-12-03 21:06:54 relaunching MuMu (emulator not running)
+2026-12-03 21:06:54 Brawl Stars was not running: started it
+2026-12-03 21:06:54 emulator is gone
+2026-12-03 21:06:54 crash bundle: C:\Users\Administrator\AppData\Local\Temp\tmp1openied\19691231-181742-emulator-exit
+2026-12-03 21:06:54 restart budget exhausted (1 in 3600 s): giving up
+2026-12-03 21:06:54 crash bundle: C:\Users\Administrator\AppData\Local\Temp\tmp1openied\19691231-181742-budget-exhausted
+..2026-12-03 21:06:54 relaunching MuMu (emulator not running)
+2026-12-03 21:06:54 Brawl Stars was not running: started it
+.2026-12-03 21:06:54 Brawl Stars was not running: started it
+....2026-12-03 21:06:54 device is offline
+2026-12-03 21:06:54 crash bundle: C:\Users\Administrator\AppData\Local\Temp\tmpqf14xkh1\19691231-181650-adb-unreachable
+2026-12-03 21:06:54 adb is unreachable but MuMu is up: keeping the game
+.................................................................................................................................................................................................................................................................................
 ----------------------------------------------------------------------
-Ran 847 tests in 205.710s
+Ran 848 tests in 207.565s
 
 OK

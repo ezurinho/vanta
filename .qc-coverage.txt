@@ -43,7 +43,7 @@ tests\test_supervisor.py         349      2    99%
 tests\test_threats.py            197      1    99%
 tests\test_track.py               41      5    88%
 tests\test_tracking.py            62      1    98%
-tests\test_ui_app.py            2155     12    99%
+tests\test_ui_app.py            2167     11    99%
 tests\test_ui_marks.py            39      1    97%
 tests\test_ui_math.py            142      2    99%
 tests\test_universal.py          301      1    99%
@@ -89,11 +89,11 @@ vanta\shapes.py                   38      0   100%
 vanta\sim.py                     701     47    93%
 vanta\stage.py                    40      0   100%
 vanta\supervisor.py              549    160    71%
-vanta\theme.py                   813     93    89%
+vanta\theme.py                   813     92    89%
 vanta\threats.py                 242     17    93%
 vanta\track.py                    13      0   100%
 vanta\tracking.py                 21      0   100%
-vanta\ui.py                      583     94    84%
+vanta\ui.py                      590     96    84%
 vanta\ui_hero.py                 273     17    94%
 vanta\ui_pages.py                990     45    95%
 vanta\ui_selftest.py             213     13    94%
@@ -104,4 +104,4 @@ vanta\ui_widgets.py             1142     98    91%
 vanta\vision.py                  118     34    71%
 vanta\world.py                    58      3    95%
 --------------------------------------------------
-TOTAL                          22076   2929    87%
+TOTAL                          22095   2929    87%

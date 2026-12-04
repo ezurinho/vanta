@@ -898,6 +898,17 @@ class App(tk.Tk):
     def close_palette(self):
         self.palette.close()
 
+    def _release_pages(self):
+        """Drop the pages and the faces they keep, while Tk is alive."""
+        for page in list(getattr(self, "pages", {}).values()):
+            try:
+                page.destroy()
+            except tk.TclError:
+                pass
+        self.pages = {}
+        self._portraits = {}
+        gc.collect()
+
     def destroy(self):
         self._slide_id += 1
         for job in (getattr(self, "_poll_job", None),
@@ -910,12 +921,10 @@ class App(tk.Tk):
         controller = getattr(self, "controller", None)
         if controller is not None:
             controller.cancel_timer()
-        # The pages own the portraits; drop them while the interpreter
-        # still runs so each PhotoImage deletes its Tk image here and not
-        # from the GC after the root is gone (Tcl_AsyncDelete).
-        self.pages = {}
-        self.chrome = None
-        gc.collect()
+        # The pages and the portrait cache hold the PhotoImages; drop both
+        # while the interpreter still runs so each image deletes its Tk
+        # image here and not from the GC after the root is gone.
+        self._release_pages()
         # Cached Font objects belong to this interpreter; let them finalize
         # before the root goes away (Tcl_AsyncDelete at process exit).
         T.clear_fonts()
