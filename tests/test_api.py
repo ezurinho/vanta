@@ -102,6 +102,23 @@ class GemApiTest(unittest.TestCase):
         self.assertEqual(gem, (720.0, 640.0))
 
 
+class EnemyMovementTest(unittest.TestCase):
+    def test_the_paid_clients_third_argument_is_accepted(self):
+        # The shipped Showdown playstyle calls
+        # `enemy_movement(enemy, player, (dx, dy))`: 300 frames of
+        # TypeError, no movement and no attack before this test.
+        w = World(width=1280, height=720)
+        w.player = Rect(600, 500, 680, 580)
+        api = api_for(w)
+        tracks = [((840.0, 540.0), [(0.0, (800.0, 540.0)),
+                                     (0.2, (830.0, 540.0))])]
+        api.actions["enemy_tracks"] = tracks
+        movement = api.globals()["compute_enemy_movement"]((840.0, 540.0), (640.0, 540.0),
+                                                   (75.0, 0.0))
+        self.assertAlmostEqual(movement[0], 150.0, delta=1.0)
+        self.assertAlmostEqual(movement[1], 0.0, delta=1e-6)
+
+
 class HoldAtTheBallTest(unittest.TestCase):
     """The engine, not the playstyle, decides there is no hold at a ball."""
 

@@ -149,6 +149,11 @@ class SimDetector:
         self.mate = [720.0, 600.0]
         self.mate_hp = 1.0
         self.mate_dead = 0.0
+        if self.kind == "survive" and self.mode.team == "solo":
+            # Solo Showdown has no teammate: every other body is an enemy,
+            # so a "mate" here is a body that cannot exist.
+            self.mate_dead = 1e9
+            self.mate_hp = 0.0
         # Where each friendly body has been, so an enemy can aim ahead of it.
         self.player_hist: list = []
         self.mate_hist: list = []
@@ -235,6 +240,13 @@ class SimDetector:
         self._enemy_shots_step()
         self._friend_shots_step()
         if self.hp <= 0.0:
+            if self.kind == "survive":
+                # Showdown has no respawn: a body that dies is out of the
+                # match, and it stays out.
+                self.result = "loss"
+                self.won = False
+                self.finished = True
+                return
             # A dead brawler respawns; without this the HUD sat at 0% forever
             # while the bot kept playing, which looks like a broken reader.
             if self.dead == 0.0:
@@ -250,12 +262,22 @@ class SimDetector:
 
         for i, base in enumerate(self.enemy_base):
             if self.enemy_dead[i] > 0.0:
+                if self.kind == "survive":
+                    # No respawn in Showdown: a dead body stays dead, so
+                    # `kills` is the bodies downed, not every re-kill of the
+                    # same three enemies (149 kills in three 150 s runs).
+                    continue
                 self.enemy_dead[i] = max(0.0, self.enemy_dead[i] - self.dt)
                 if self.enemy_dead[i] == 0.0:
                     self.enemy_hp[i] = 1.0
                     self.enemies[i] = list(base)
                 continue
             self._enemy_walk(i, base)
+
+        if self.kind == "survive" and not self.finished and all(
+                self.enemy_dead[i] > 0.0 for i in range(len(self.enemies))):
+            self.result = "win"
+            self.won = self.finished = True
 
         self._shots_step()
         fired = False
