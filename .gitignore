@@ -18,3 +18,6 @@ ui-selftest.txt
 .pyla-*
 .tmp-*
 tk-window.txt
+
+# One-off gate logs
+.qc-*
