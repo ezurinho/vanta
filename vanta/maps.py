@@ -22,6 +22,10 @@ from .modes import MODES
 
 LANES = ("left", "center", "right")
 
+# The ball is at the body's feet within this many tiles: `holds_ball` and
+# `hold_point` must agree, or the bot kicks from across the map.
+CARRY_TILES = 1.2
+
 # id -> (win condition, what the lane is for, the mistake to avoid)
 PLAYBOOK = {
     "gem_grab": (
@@ -125,7 +129,7 @@ def hold_point(objective, me, tile_px: float, tiles: float = 3.0):
     """
     if objective is None or me is None or not tile_px:
         return objective
-    if math.hypot(objective[0] - me[0], objective[1] - me[1]) <= 1.2 * tile_px:
+    if math.hypot(objective[0] - me[0], objective[1] - me[1]) <= CARRY_TILES * tile_px:
         return None
     gap = objective[1] - me[1]
     if abs(gap) < 1e-6:
