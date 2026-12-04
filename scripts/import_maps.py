@@ -33,6 +33,10 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from vanta.map_sizes import MAP_SIZES  # noqa: E402
+
 ASSETS = ROOT / "assets"
 MAP_DIR = ASSETS / "maps"
 DATA = ASSETS / "maps.json"
@@ -105,6 +109,8 @@ MAX_CELLS = 48
 # keeps the lanes readable and the whole pool under 2 MB.
 THUMB_MAX = 200
 THUMB_COLOURS = 48
+# MAP_SIZES lives in vanta/map_sizes.py: the UI, this importer and the
+# asset test share one contract, so a size cannot drift silently.
 HEADERS = {"User-Agent": "VANTA/0.3 map importer (+https://github.com/ezurinho/vanta)"}
 
 
@@ -322,13 +328,30 @@ def choose(listing):
 
 
 def write_thumbnail(source, target):
-    """A small palette PNG of the render, for the UI's map card."""
+    """A small palette PNG of the render, plus the UI's exact sizes."""
     from PIL import Image
 
-    image = Image.open(source).convert("RGB")
+    full = Image.open(source).convert("RGB")
+    image = full.copy()
     image.thumbnail((THUMB_MAX, THUMB_MAX), Image.LANCZOS)
     image = image.quantize(colors=THUMB_COLOURS)
     image.save(target, optimize=True)
+    from PIL import ImageDraw
+
+    for height in MAP_SIZES:
+        width = max(1, int(round(full.width * height / float(full.height))))
+        face = full.resize((width, height), Image.LANCZOS).convert("RGBA")
+        # A square map fills the tile, so its corners would paint over the
+        # card's rounded edge without an alpha mask. The radius follows the
+        # tile, not a guessed colour.
+        mask = Image.new("L", face.size, 0)
+        ImageDraw.Draw(mask).rounded_rectangle(
+            (0, 0, face.width - 1, face.height - 1),
+            radius=max(5, height // 6), fill=255)
+        face.putalpha(mask)
+        folder = target.parent / str(height)
+        folder.mkdir(parents=True, exist_ok=True)
+        face.save(folder / target.name, optimize=True)
 
 
 def fetch_render(map_id, offline=False):

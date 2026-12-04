@@ -240,6 +240,22 @@ class PageStructureTest(unittest.TestCase):
         self.assertTrue(callable(card_title))
         self.assertTrue((ROOT / "vanta" / "pages" / "settings.py").is_file())
 
+    def test_a_map_face_has_one_owner(self):
+        """Cards place a portrait map; they do not each decode one."""
+        widgets = (ROOT / "vanta" / "ui_widgets.py").read_text(
+            encoding="utf-8")
+        map_face = (ROOT / "vanta" / "ui_map.py").read_text(
+            encoding="utf-8")
+        self.assertIn("class MapThumb", map_face)
+        self.assertIn("from .map_sizes import MAP_SIZES", widgets)
+        self.assertNotIn("app.map_portrait", widgets,
+                         "a card still decodes its own map")
+        self.assertNotIn("map_tile", widgets,
+                         "the old landscape map tile survived")
+        self.assertGreaterEqual(widgets.count("MapThumb("), 3)
+        self.assertIn("header_map.set_map", widgets)
+        self.assertIn("self.map_thumb.set_map", widgets)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -12,8 +12,10 @@ from . import mark as markart
 from . import theme as T
 from .brawlers import BY_ID, ROLE_COLOR
 from .format import ammo_pips
+from .map_sizes import MAP_SIZES
 from .modes import MODES, get
 from .sim import BUSHES, FIELD_H, FIELD_W, WALLS
+from .ui_map import MapThumb
 from .ui_tokens import (
     ARENA,
     BAR_TRACK,
@@ -428,14 +430,13 @@ class SessionCard(T.Panel):
         self.badge = T.Pill(head, app.t("badge.idle"), tone=T.MUTED)
         self.badge.pack(side="right")
         # The map is part of the session, not a row that appears only on a
-        # tall card: a 24 px render belongs in the header, beside the
-        # badge, so the dashboard always shows where the match is played.
-        self.header_map = tk.Canvas(head, width=42, height=24, bg=T.SURFACE,
-                                    highlightthickness=0, bd=0,
-                                    cursor="hand2")
+        # tall card: a 30x30 map belongs in the header, beside the badge,
+        # so the dashboard always shows where the match is played.
+        self.header_map = MapThumb(
+            head, app, size=MAP_SIZES[0], radius=6, bg=T.SURFACE,
+            fill=T.SURFACE2, outline=T.mix(T.LINE, T.ACCENT, 0.25),
+            command=app.next_map)
         self.header_map.pack(side="right", padx=(0, 7))
-        self.header_map.bind("<Button-1>", lambda e: self.app.next_map())
-        self._header_map_face = None
 
         row = self.row = tk.Frame(b, bg=T.SURFACE)
         row.pack(fill="x", pady=(6, 0))
@@ -454,24 +455,17 @@ class SessionCard(T.Panel):
         self.sub = T.label(b, "", size=T.SMALL, fg=T.MUTED)
         self.sub.pack(fill="x", pady=(2, 0))
 
-        # The map is part of the session, not a detail of the field: the
-        # session card carries its render and its name beside the mode, so a
-        # stream reads where the match is played without opening the sandbox.
+        # The header chip already carries the map, so this row keeps the
+        # map's name and no second copy of the same picture. A stream reads
+        # where the match is played once, not twice on one card.
         self.map_row = tk.Frame(b, bg=T.SURFACE)
         self.map_row.pack(fill="x", pady=(4, 0))
-        self.map_tile = tk.Canvas(self.map_row, width=34, height=34,
-                                   bg=T.SURFACE, highlightthickness=0, bd=0,
-                                   cursor="hand2")
-        self.map_tile.pack(side="left")
         self.map_name = tk.Label(self.map_row, text="", bg=T.SURFACE,
                                   fg=T.DIM, font=T.font(T.EYEBROW), anchor="w",
                                   cursor="hand2")
-        self.map_name.pack(side="left", padx=(7, 0), fill="x")
-        for widget in (self.map_tile, self.map_name):
-            widget.bind("<Button-1>", lambda e: self.app.next_map())
+        self.map_name.pack(side="left", fill="x")
+        self.map_name.bind("<Button-1>", lambda e: self.app.next_map())
         self._map_id = ""
-        self._map_face = None
-        self._draw_header_map()
 
         # A raised pick row on the session card: one clear fill step, no
         # outline, so it reads as an inset instead of a second box.
@@ -637,36 +631,12 @@ class SessionCard(T.Panel):
         if map_id == self._map_id:
             return
         self._map_id = map_id or ""
-        self._map_face = self.app.map_portrait(self._map_id, 34)
-        self._header_map_face = (self.app.map_portrait(self._map_id, 22)
-                                  if self._map_id else None)
+        self.header_map.set_map(self._map_id)
         name = ""
         if self._map_id:
             found = mapdata.by_id(self._map_id)
             name = found.name if found is not None else self._map_id
-        self.map_name.configure(text=fit(name, 220, T.EYEBROW))
-        self._draw_map()
-        self._draw_header_map()
-
-    def _draw_header_map(self):
-        """The match's real map on the session header, always in view."""
-        chip = self.header_map
-        chip.delete("all")
-        T.rounded(chip, 0, 1, 42, 23, 6, fill=T.SURFACE2,
-                  outline=T.mix(T.LINE, T.ACCENT, 0.25))
-        if self._header_map_face is not None:
-            chip.create_image(21, 12, image=self._header_map_face)
-        else:
-            T.icon(chip, "ball", 21, 12, size=13, color=T.MUTED)
-
-    def _draw_map(self):
-        tile = self.map_tile
-        tile.delete("all")
-        if self._map_face is not None:
-            tile.create_image(12, 17, image=self._map_face)
-        else:
-            T.rounded(tile, 1, 4, 23, 30, 4, fill=T.SURFACE3, outline=T.EDGE)
-            T.icon(tile, "ball", 12, 17, size=11, color=T.MUTED)
+        self.map_name.configure(text=fit(name, 300, T.EYEBROW))
 
     def set_playstyle(self, label):
         self.playstyle.configure(text=fit(label, 240, T.SMALL))
@@ -1072,8 +1042,12 @@ class ModeMini(tk.Canvas):
         self.mode = None
         self.active = False
         self._hover = False
-        self._map_face = None
-        self._map_loaded = False
+        # One 30x30 map, not the old 40x20 landscape tile that could only
+        # show a vertical strip of a portrait render.
+        self.map_thumb = MapThumb(
+            self, app, size=MAP_SIZES[0], radius=7, bg=T.SURFACE,
+            fill=T.SURFACE2, outline=T.LINE_SOFT, command=self._click)
+        self.map_thumb.place(x=8, y=max(0, (self.H - MAP_SIZES[0]) // 2))
         self.bind("<Configure>", lambda e: self._draw())
         self.bind("<Enter>", self._enter)
         self.bind("<Leave>", self._leave)
@@ -1094,18 +1068,11 @@ class ModeMini(tk.Canvas):
             self.app.set_mode(self.mode.id)
 
     def set_mode(self, mode, active: bool):
-        if self.mode is None or self.mode.id != mode.id:
-            self._map_face = None
-            self._map_loaded = False
         self.mode = mode
         self.active = active
+        entry = mapdata.default(mode.id) if mode is not None else None
+        self.map_thumb.set_map(entry.id if entry is not None else "")
         self._draw()
-
-    def _load_map(self):
-        self._map_loaded = True
-        entry = mapdata.default(self.mode.id) if self.mode is not None else None
-        if entry is not None:
-            self._map_face = self.app.map_portrait(entry.id, 20)
 
     def _draw(self):
         self.delete("all")
@@ -1118,25 +1085,13 @@ class ModeMini(tk.Canvas):
         elif self._hover:
             T.rounded(self, 1, 2, w - 1, self.H - 2, 8, fill=T.SURFACE2,
                       outline=T.LINE)
-        if not self._map_loaded:
-            self._load_map()
-        tile = T.ACCENT_TINT if self.active else T.SURFACE2
-        T.rounded(self, 7, 8, 47, self.H - 8, 7, fill=tile,
-                  outline=T.mix(T.LINE, T.ACCENT, 0.28) if self.active
-                  else T.LINE_SOFT)
-        if self._map_face is not None:
-            self.create_image(27, self.H / 2, image=self._map_face)
-        else:
-            T.icon(self, T.OBJECTIVE_ICONS.get(self.mode.objective, "target"),
-                   27, self.H / 2, size=14,
-                   color=T.ACCENT if self.active else T.MUTED)
-        name = fit(self.mode.name, w - 132, T.BODY,
+        name = fit(self.mode.name, w - 112, T.BODY,
                    "bold" if self.active else "normal")
         name_y = self._top + self.name_line / 2
-        self.create_text(52, name_y, text=name, anchor="w",
+        self.create_text(44, name_y, text=name, anchor="w",
                          fill=T.TEXT if self.active else T.MUTED,
                          font=T.font(T.BODY, "bold" if self.active else "normal"))
-        self.create_text(52, self._top + self.name_line + self.sub_line / 2,
+        self.create_text(44, self._top + self.name_line + self.sub_line / 2,
                          text="%s \u00b7 %s" % (
                              self.mode.team.upper(),
                              self.app.t("objective.%s" % self.mode.objective)),
@@ -1311,8 +1266,12 @@ class ModeRow(tk.Canvas):
         self.mode = None
         self.active = False
         self._hover = False
-        self._map_face = None
-        self._map_loaded = False
+        # The queue row holds a 44x44 map, not the old 44x30 tile that
+        # squeezed the portrait art into a strip.
+        self.map_thumb = MapThumb(
+            self, app, size=MAP_SIZES[1], radius=8, bg=T.STAGE,
+            fill=T.SURFACE2, outline=T.LINE_SOFT, command=self._click)
+        self.map_thumb.place(x=10, y=max(0, (self.H - MAP_SIZES[1]) // 2))
         self.bind("<Configure>", lambda e: self._draw())
         self.bind("<Enter>", self._enter)
         self.bind("<Leave>", self._leave)
@@ -1332,19 +1291,11 @@ class ModeRow(tk.Canvas):
             self.app.set_mode(self.mode.id)
 
     def set_mode(self, mode, active):
-        if self.mode is None or self.mode.id != mode.id:
-            self._map_face = None
-            self._map_loaded = False
         self.mode = mode
         self.active = active
+        entry = mapdata.default(mode.id) if mode is not None else None
+        self.map_thumb.set_map(entry.id if entry is not None else "")
         self._draw()
-
-    def _load_map(self):
-        """The mode's real map, decoded once when the row first shows."""
-        self._map_loaded = True
-        entry = mapdata.default(self.mode.id) if self.mode is not None else None
-        if entry is not None:
-            self._map_face = self.app.map_portrait(entry.id, 24)
 
     def _draw(self):
         self.delete("all")
@@ -1352,25 +1303,13 @@ class ModeRow(tk.Canvas):
         if w <= 2 or self.mode is None:
             return
         h = min(self.H, max(1, self.winfo_height()))
-        if not self._map_loaded:
-            self._load_map()
         if self.active:
             T.rounded(self, 1, 1, w - 1, h - 1, 10, fill=T.ACCENT_TINT,
                       outline=T.mix(T.LINE, T.ACCENT, 0.35))
             T.rounded(self, 0, 14, 2.5, h - 14, 1.2, fill=T.ACCENT, outline="")
         elif self._hover:
             T.rounded(self, 1, 1, w - 1, h - 1, 10, fill=T.SURFACE, outline=T.LINE)
-        T.rounded(self, 12, 12, 56, h - 12, 8,
-                  fill=T.ACCENT_TINT if self.active else T.SURFACE2,
-                  outline=T.mix(T.LINE, T.ACCENT, 0.25) if self.active
-                  else T.LINE_SOFT)
-        if self._map_face is not None:
-            self.create_image(34, h / 2, image=self._map_face)
-        else:
-            T.icon(self, T.OBJECTIVE_ICONS.get(self.mode.objective, "target"),
-                   34, h / 2, size=16,
-                   color=T.ACCENT if self.active else T.MUTED)
-        self.create_text(66, 18, text=self.mode.name, anchor="w",
+        self.create_text(62, 18, text=self.mode.name, anchor="w",
                          fill=T.TEXT, font=T.font(T.LABEL, "bold"))
         weight = float(self.mode.weights.get("objective", 1.0))
         # The weight in the corner shares this line at a scaled display:
@@ -1381,8 +1320,8 @@ class ModeRow(tk.Canvas):
                                        fill=T.DIM,
                                        font=T.font(T.EYEBROW, face=T.MONO))
         weight_box = self.bbox(weight_item)
-        room = max(80, weight_box[0] - 70) if weight_box else max(80, w - 104)
-        self.create_text(66, 35, text=fit(self.app.t(self.mode.win), room,
+        room = max(80, weight_box[0] - 64) if weight_box else max(80, w - 98)
+        self.create_text(62, 35, text=fit(self.app.t(self.mode.win), room,
                                           T.EYEBROW), anchor="w",
                          fill=T.MUTED, font=T.font(T.EYEBROW))
         self.create_text(w - 14, 15, text=self.mode.team, anchor="e",

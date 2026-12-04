@@ -5,6 +5,7 @@ import struct
 import unittest
 
 from vanta import mapdata
+from vanta.map_sizes import MAP_SIZES
 from vanta.mapdata import BUSH, WALL, MapDef, parse_boxes
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -171,7 +172,25 @@ class AssetTest(unittest.TestCase):
                 width, height = struct.unpack(">II", head[16:24])
                 self.assertLessEqual(max(width, height), 220)
                 self.assertGreater(min(width, height), 0)
+                self.assertLessEqual(width, height,
+                                     "a Brawl Stars map render is portrait")
         self.assertLess(total, 2 * 1024 * 1024, "map faces over 2 MB")
+
+    def test_every_map_has_the_two_ui_faces(self):
+        for entry in mapdata.ALL_MAPS:
+            for height in MAP_SIZES:
+                with self.subTest(map=entry.id, height=height):
+                    path = os.path.join(MAP_DIR, str(height),
+                                        "%s.png" % entry.id)
+                    self.assertTrue(os.path.isfile(path), path)
+                    with open(path, "rb") as handle:
+                        head = handle.read(24)
+                    self.assertEqual(head[:8], PNG_SIGNATURE)
+                    width, image_height = struct.unpack(">II", head[16:24])
+                    self.assertEqual(image_height, height)
+                    self.assertGreater(width, 0)
+                    self.assertLessEqual(width, image_height,
+                                         "a map face is never wider than tall")
         self.assertLess(os.path.getsize(DATA), 1024 * 1024, "map pool over 1 MB")
 
     def test_the_pool_file_carries_its_source(self):
