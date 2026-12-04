@@ -24,6 +24,7 @@ import random
 import statistics
 from dataclasses import dataclass
 
+from . import brawlers
 from .api import _intercept
 from .sandbox import load
 from .session import build
@@ -181,6 +182,10 @@ def run_bench(playstyle_path: str, modes=BENCH_MODES, matches: int = 5,
     if unknown:
         print("unknown mode: %s (choose from %s)" %
               (", ".join(unknown), ", ".join(known)))
+        return 2
+    if not brawlers.known(brawler):
+        print("unknown brawler: %s (choose from %s)" %
+              (brawler, ", ".join(sorted(brawlers.BY_ID)[:8]) + ", ..."))
         return 2
     print("playstyle: %s" % load(playstyle_path).name)
     print("brawler: %s" % brawler)

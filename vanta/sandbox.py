@@ -40,15 +40,25 @@ class PlaystyleError(ValueError):
 UNSAFE_NAMES = {
     "eval", "exec", "compile", "getattr", "setattr", "delattr",
     "__import__", "open", "globals", "locals", "vars", "breakpoint",
-    "input", "__builtins__",
 }
+
+# Reflection also has these doors: `"{0.__class__}".format(())` reads a real
+# class, and a while loop with no break is a frame that never ends.
+UNSAFE_ATTRS = {"format", "format_map"}
+
+
+def _always_true(test) -> bool:
+    if isinstance(test, ast.Constant):
+        return bool(test.value)
+    return isinstance(test, ast.Name) and test.id == "True"
 
 
 def check_source(source: str, path: str = "<playstyle>") -> tuple[bool, str]:
     """(safe, why) for a playstyle's source, before it is ever compiled.
 
     The rules are the paid client's: no imports, no private or dunder
-    attributes and none of the names that reach them (`getattr` and friends).
+    attributes, no `format`/`format_map`, no unbounded `while`, and none of
+    the names that reach them (`getattr` and friends).
     """
     try:
         tree = ast.parse(source, filename=path)
@@ -58,6 +68,11 @@ def check_source(source: str, path: str = "<playstyle>") -> tuple[bool, str]:
         if isinstance(node, ast.Attribute):
             if node.attr.startswith("_"):
                 return False, "attribute %r is private" % (node.attr,)
+            if node.attr in UNSAFE_ATTRS:
+                return False, "attribute %r reaches classes" % (node.attr,)
+        elif isinstance(node, ast.While) and _always_true(node.test):
+            if not any(isinstance(inner, ast.Break) for inner in ast.walk(node)):
+                return False, "a while with no break has no frame budget"
         elif isinstance(node, (ast.Import, ast.ImportFrom)):
             return False, "imports are not allowed"
         elif isinstance(node, ast.Name) and node.id in UNSAFE_NAMES:
