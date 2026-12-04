@@ -262,9 +262,13 @@ class PlaystyleAPI:
             dt = max(1e-3, t1 - t0)
             return ((p1[0] - p0[0]) / dt, (p1[1] - p0[1]) / dt)
 
-        def enemy_movement(enemy_pos, player_pos):
+        def enemy_movement(enemy_pos, player_pos=None, *_legacy):
             # The velocity of the enemy at `enemy_pos`, not of whoever is
-            # closest: leading the wrong enemy aims at empty ground.
+            # closest: leading the wrong enemy aims at empty ground. The
+            # paid client passes a third argument (the player's displacement
+            # at the shot); the velocity comes from the tracks, so it is
+            # accepted and not needed, which is what the shipped Showdown
+            # playstyle calls and the two-argument form still answers.
             hist = None
             tracks = self.actions.get("enemy_tracks") or []
             if tracks and enemy_pos is not None:
