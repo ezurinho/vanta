@@ -1469,10 +1469,13 @@ class ShellTest(unittest.TestCase):
             row = palette.rows[wanted - palette._offset]
             self.assertIn("Play", row[2].cget("text"))
             self.assertTrue(palette.count.cget("text"))
+            # A click on the visible row runs the match the offset
+            # points at, not the row the mouse landed on.
             before = app.mode_id
-            palette._run_selected()
+            row[0].event_generate("<Button-1>", x=5, y=5)
             app.update()
             self.assertNotEqual(app.mode_id, before)
+            self.assertFalse(app.palette_open)
             palette.open()
             app.update()
             palette._move(-1)

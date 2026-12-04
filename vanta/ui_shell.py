@@ -351,7 +351,8 @@ class CommandPalette(tk.Frame):
         # The accent bar is what the eye reads as selected: a click on it
         # must run the row, not land on a dead 2 px edge.
         for widget in (row, bar, text, tag):
-            widget.bind("<Button-1>", lambda e, i=index: self._run_row(i))
+            widget.bind("<Button-1>",
+                         lambda e, i=index: self._run_at(self._offset + i))
             widget.bind("<Enter>", lambda e, i=index: self._hover(i, True))
             widget.bind("<Leave>", lambda e, i=index: self._hover(i, False))
             self._bind_keys(widget)
@@ -410,18 +411,13 @@ class CommandPalette(tk.Frame):
                 bar.pack(side="left", fill="y", before=text)
             else:
                 bar.pack_forget()
+        count = ""
         if len(matches) > len(self.rows):
-            first = self._offset + 1
-            last = self._offset + len(visible)
-            self.count.configure(text=self.app.t(
-                "palette.range", first=first, last=last,
-                total=len(matches)))
-        else:
-            self.count.configure(text="")
-
-    def _run_row(self, index):
-        """A click runs the match the visible row stands for."""
-        self._run_at(self._offset + index)
+            count = self.app.t("palette.range",
+                               first=self._offset + 1,
+                               last=self._offset + len(visible),
+                               total=len(matches))
+        self.count.configure(text=count)
 
     def _run_at(self, index):
         if 0 <= index < len(self.matches):
