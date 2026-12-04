@@ -23,33 +23,33 @@ from .shapes import (  # noqa: F401
 )
 
 # ---------------------------------------------------------------- palette
-BG = "#07090E"          # page, a shade deeper than the old flat black
-STAGE = "#090C12"       # the floor every page sits on, under its grid
-RAIL = "#0A0C12"        # sidebar
-SURFACE = "#0F131B"     # card
-SURFACE2 = "#151A24"    # raised: buttons, active rows
-SURFACE3 = "#1D2430"    # hover on raised
+BG = "#0A0B0D"          # page, warm black instead of blue-black
+STAGE = "#0B0C0E"       # the floor every page sits on, under its grid
+RAIL = "#0C0D10"        # sidebar
+SURFACE = "#121316"     # card
+SURFACE2 = "#191A1E"    # raised: buttons, active rows
+SURFACE3 = "#222328"    # hover on raised
 # A static inset inside a card or the rail (the Home mode switch, the
 # session pick row, the rail version card): one clear step above its
 # parent, no outline.
 RAISED = SURFACE3
-LINE = "#242D3B"
-LINE_SOFT = "#171E29"
-# The card edge: 1.5:1 against the card fill and 1.6:1 against the page,
+LINE = "#303138"
+LINE_SOFT = "#202126"
+# The card edge: 1.7:1 against the card fill and 1.8:1 against the page,
 # the floor where a 1 px contour reads as a shape instead of noise. Rows
 # stay on LINE_SOFT; controls stay on LINE.
-EDGE = "#2C3644"
-TEXT = "#F2F4F8"
-MUTED = "#94A0B0"
-DIM = "#828E9D"        # the 7 px labels: 5.6:1 on a card, 4.7:1 on a raised surface
+EDGE = "#3A3B42"
+TEXT = "#F4F1EA"
+MUTED = "#AAA69E"
+DIM = "#99948B"        # the 7 px labels: 6.2:1 on a card, 5.2:1 on a raised surface
 ACCENT = "#FF7A4D"      # copper, the VvokAI warmth
 ACCENT_HI = "#FFA07A"
-ACCENT_INK = "#1A0A05"
-ACCENT_TINT = "#2E1811"
-OK = "#5CE0A0"
-BAD = "#FF6B6B"
-WARN = "#F4C666"
-INFO = "#78B7FF"
+ACCENT_INK = "#1B0A05"
+ACCENT_TINT = "#2E1A12"
+OK = "#66D6A1"
+BAD = "#FF7373"
+WARN = "#F0C56A"
+INFO = "#82B8FF"
 # The keyboard's ring. Cool on purpose: copper already means "this is the
 # action", so the ring that says "the keyboard is here" cannot borrow it.
 FOCUS = "#8FB7FF"

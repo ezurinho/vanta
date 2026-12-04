@@ -192,9 +192,10 @@ the same command inside the suite, so a change that breaks the gate fails the
 tests on any machine with `ruff` installed (it skips otherwise, and the skip is
 itself tested). `.github/workflows/quality.yml` runs on a Windows runner, the
 platform the app targets: `ruff`, then `scripts/headless_suite.py` as the fast
-gate, then the whole suite of 914 tests (which builds real Tk windows, lays
-them out at 1120x700 and checks every page fits it), also blocking, then
-the coverage floor.
+gate, then the whole suite (916 tests in this tree; the last windowed gate was
+914, and it builds real Tk windows, lays them out at 1120x700 and checks every
+page fits it), also blocking, then the coverage floor. The portrait map faces
+were not rerun through the windowed gate because they do not open a window.
 
 Line coverage of `vanta/` measured with `coverage.py` is 88% of about 11,795
 statements, about 1,800 missed (the exact counts move with any edit, so the
