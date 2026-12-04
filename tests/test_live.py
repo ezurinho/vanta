@@ -1216,5 +1216,60 @@ class RealCaptureRouteTest(unittest.TestCase):
         self.assertIn("never sends input", out.getvalue())
 
 
+class ModelCheckTest(unittest.TestCase):
+    """The `--check` model line: optional, but never silently broken.
+
+    `preflight` needs a device before it reaches this line, so the split
+    function is what makes the warn/fail difference testable: a model the
+    operator named must block arming, one that was auto-discovered must not.
+    """
+
+    def setUp(self):
+        handle, self.path = tempfile.mkstemp(suffix=".onnx")
+        os.close(handle)
+        self.addCleanup(os.unlink, self.path)
+
+    def test_no_model_is_a_warning(self):
+        check = live.model_check(None, False)
+        self.assertEqual(check.state, "warn")
+        self.assertIn("bars + scene", check.detail)
+
+    def test_a_named_model_that_is_missing_fails(self):
+        check = live.model_check(os.path.join("nope", "model.onnx"), True)
+        self.assertEqual(check.state, "fail")
+        self.assertIn("--model", check.hint)
+
+    def test_an_auto_model_that_is_missing_only_warns(self):
+        check = live.model_check("nope/model.onnx", False)
+        self.assertEqual(check.state, "warn")
+        self.assertIn("VANTA_MODEL", check.hint)
+
+    def test_a_named_model_that_cannot_load_fails(self):
+        def boom(path, classes):
+            raise RuntimeError("onnxruntime is not installed")
+
+        check = live.model_check(self.path, True, loader=boom)
+        self.assertEqual(check.state, "fail")
+        self.assertIn("onnxruntime", check.hint)
+        self.assertIn("onnxruntime is not installed", check.detail)
+
+    def test_an_auto_model_that_cannot_load_only_warns(self):
+        def boom(path, classes):
+            raise ValueError("the model's class order is required")
+
+        check = live.model_check(self.path, False, loader=boom)
+        self.assertEqual(check.state, "warn")
+        self.assertIn("class order", check.detail)
+
+    def test_a_model_that_loads_names_its_classes(self):
+        class Probe:
+            classes = ["player", "enemy", "teammate", "gem", "ball"]
+
+        check = live.model_check(self.path, False, loader=lambda path, classes: Probe())
+        self.assertEqual(check.state, "ok")
+        self.assertIn("5 classes", check.detail)
+        self.assertIn("player,enemy,teammate,gem...", check.detail)
+
+
 if __name__ == "__main__":
     unittest.main()

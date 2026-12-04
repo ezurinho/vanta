@@ -85,8 +85,8 @@ Measured, honestly:
   and 6.4 / 0.15 trio: about 0.3 kills traded for 0.07 less damage taken, with
   the objective unchanged at 10/10 and 100%. That is not a win, so the
   playstyle is back to the learned global rhythm and the bench is back to its
-  record: solo 10/10, 100%, 7.7 kills, 8.51 dealt, 0.56 taken; trio 10/10,
-  100%, 6.7, 7.02, 0.19.
+  record: solo 10/10, 100%, 7.7 kills, 8.57 dealt, 0.36 taken; trio 10/10,
+  100%, 6.8, 6.76, 0.09 (re-measured on the v1.2 walls).
 - `Guns` stays as an engine capability (`reloading_enemies` reaches every
   playstyle) because it is correct, tested and cheap; what is missing is a
   bench where 2v1 happens often enough to prove a rule, not the model.
