@@ -1100,6 +1100,44 @@ def input_latency(adb, rounds: int = 2):
     return best
 
 
+def model_check(path: str | None, explicit: bool, classes=None,
+                loader=load_model) -> Check:
+    """The model line of `--check`, as a function of what is on disk.
+
+    The model is optional and its absence is not a failure: the bars and the
+    scene run without it. A file the operator named that cannot load is a
+    failure; an auto-discovered one that cannot load is only a warning,
+    because `load_into` skips exactly that file and the run goes on. Split
+    from `preflight` so both halves are testable without a device.
+    """
+    if not path:
+        return Check(
+            "model", "warn", "none in models: bars + scene only",
+            "drop an .onnx in models, pass --model, or set VANTA_MODEL; "
+            "Pyla's entity model is CC BY-NC and has to be downloaded by you")
+    if not os.path.isfile(path):
+        return Check(
+            "model", "fail" if explicit else "warn", "no model at %s" % (path,),
+            "the path --model/VANTA_MODEL names does not exist" if explicit
+            else "a stale VANTA_MODEL is ignored: fix it or drop the variable")
+    try:
+        probe = loader(path, classes)
+    except (OSError, RuntimeError, ValueError) as error:
+        # Only a model the operator named can block arming: an
+        # auto-discovered file that cannot load is skipped by the run, so
+        # it is a warning here too.
+        return Check("model", "fail" if explicit else "warn",
+                     "%s: %s" % (os.path.basename(path), error),
+                     "install the [live] extra (onnxruntime), pass "
+                     "--model-classes, and point at a real .onnx")
+    return Check(
+        "model", "ok", "%s · %d classes · %s"
+        % (os.path.basename(path), len(probe.classes),
+           ",".join(probe.classes[:4]) +
+           ("..." if len(probe.classes) > 4 else "")),
+        "")
+
+
 def preflight(tools: Tools | None = None, capture_seconds: float = 0.0,
               window: str | None = None, source_kind: str = "auto",
               layout: Layout | None = None, model: str | None = None,
@@ -1148,39 +1186,7 @@ def preflight(tools: Tools | None = None, capture_seconds: float = 0.0,
                         "pid %d" % pid if pid else "%s is not running" % PACKAGE,
                         "" if pid else
                         "open Brawl Stars on the emulator (%s)" % PACKAGE))
-    # The model is optional and its absence is not a failure: the bars and the
-    # scene run without it. A file the operator named that cannot load is a
-    # failure; an auto-discovered one that cannot load is only a warning,
-    # because `load_into` skips exactly that file and the run goes on.
-    path, explicit = resolve_model(model)
-    if not path:
-        checks.append(Check(
-            "model", "warn", "none in models: bars + scene only",
-            "drop an .onnx in models, pass --model, or set VANTA_MODEL; "
-            "Pyla's entity model is CC BY-NC and has to be downloaded by you"))
-    elif not os.path.isfile(path):
-        checks.append(Check(
-            "model", "fail" if explicit else "warn", "no model at %s" % (path,),
-            "the path --model/VANTA_MODEL names does not exist" if explicit
-            else "a stale VANTA_MODEL is ignored: fix it or drop the variable"))
-    else:
-        try:
-            probe = load_model(path, classes)
-        except (OSError, RuntimeError, ValueError) as error:
-            # Only a model the operator named can block arming: an
-            # auto-discovered file that cannot load is skipped by the run, so
-            # it is a warning here too.
-            checks.append(Check("model", "fail" if explicit else "warn",
-                                "%s: %s" % (os.path.basename(path), error),
-                                "install the [live] extra (onnxruntime), pass "
-                                "--model-classes, and point at a real .onnx"))
-        else:
-            checks.append(Check(
-                "model", "ok", "%s · %d classes · %s"
-                % (os.path.basename(path), len(probe.classes),
-                   ",".join(probe.classes[:4]) +
-                   ("..." if len(probe.classes) > 4 else "")),
-                ""))
+    checks.append(model_check(*resolve_model(model), classes=classes))
     # One harmless echo: a tap costs the same process, so this is how slow a
     # fresh command is on this machine. No touch is ever sent by --check.
     latency = input_latency(adb)
