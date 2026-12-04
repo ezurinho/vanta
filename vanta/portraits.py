@@ -28,3 +28,16 @@ def load(master, brawler_id: str, size: int):
         return tk.PhotoImage(master=master, file=path)
     except tk.TclError:
         return None
+
+
+def load_map(master, map_id: str, height: int = 40):
+    """The map's own render, scaled by a whole step so PNG stays sharp."""
+    path = asset_path("assets", "maps", "%s.png" % map_id)
+    if not os.path.isfile(path):
+        return None
+    try:
+        image = tk.PhotoImage(master=master, file=path)
+    except tk.TclError:
+        return None
+    step = max(1, int(round(image.height() / float(max(8, height)))))
+    return image.subsample(step, step)

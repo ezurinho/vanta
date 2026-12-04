@@ -102,6 +102,12 @@ def main(argv=None) -> int:
                         help="measure the input channel against a stand-in device")
     parser.add_argument("--bench", action="store_true",
                         help="run seeded matches and report per mode")
+    parser.add_argument("--practice", action="store_true",
+                        help="train on real maps and teach the learning file")
+    parser.add_argument("--map", default=None,
+                        help="practice only: pin one map instead of the pool")
+    parser.add_argument("--no-record", action="store_true",
+                        help="practice only: do not write the learning file")
     parser.add_argument("--bench-aim", action="store_true",
                         help="score the lead against aiming at the body")
     parser.add_argument("--matches", type=int, default=5)
@@ -133,6 +139,20 @@ def main(argv=None) -> int:
                              args.matches, seed=args.seed,
                              lead=not args.no_lead, ally=not args.solo,
                              brawler=args.brawler)
+        except PlaystyleError as error:
+            print("cannot load: %s" % error)
+            return 2
+    if args.practice:
+        from .recommend import playstyle_path_for
+        from .training import PRACTICE_MODES, practice
+        modes = PRACTICE_MODES if args.mode == "all" else tuple(
+            m.strip() for m in args.mode.split(",") if m.strip())
+        path = args.playstyle or playstyle_path_for(modes[0] if modes else "")
+        try:
+            return practice(path or BENCH_PLAYSTYLE, modes,
+                            args.matches, seed=args.seed,
+                            brawler=args.brawler, map_id=args.map,
+                            record=not args.no_record)
         except PlaystyleError as error:
             print("cannot load: %s" % error)
             return 2

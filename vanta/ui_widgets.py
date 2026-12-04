@@ -7,6 +7,7 @@ import time
 import tkinter as tk
 import tkinter.font as tkfont
 
+from . import mapdata
 from . import mark as markart
 from . import theme as T
 from .brawlers import BY_ID, ROLE_COLOR
@@ -380,6 +381,21 @@ class Pitch(tk.Canvas):
                              dash=(2, 2), tags="player_ammo_held")
 
     def _idle_overlay(self):
+        # The idle field owns its edges: four quiet corner marks say the
+        # arena is waiting, not that the canvas failed to paint. They stay
+        # inside the rounded arena and scale with it, not with the card.
+        s, ox, oy = self._scale()
+        if s > 0:
+            tone = T.mix(ARENA, T.LINE, 0.55)
+            arm = 14 * s
+            right = ox + FIELD_W * s - 16
+            bottom = oy + FIELD_H * s - 16
+            for x, y, dx, dy in ((ox + 16, oy + 16, 1, 1),
+                                  (right, oy + 16, -1, 1),
+                                  (ox + 16, bottom, 1, -1),
+                                  (right, bottom, -1, -1)):
+                self.create_line(x, y, x + dx * arm, y, fill=tone)
+                self.create_line(x, y, x, y + dy * arm, fill=tone)
         markart.draw(self, 46, self.w / 2 - 23, self.h / 2 - 52, color="#1C222B")
         self.create_text(self.w / 2, self.h / 2 + 8, text=self.idle_title,
                          fill=T.MUTED, font=T.font(T.LABEL, "bold"))
@@ -401,15 +417,25 @@ class SessionCard(T.Panel):
         self.app = app
         self._note_shown = True
         self._sub_shown = True
+        self._map_shown = True
         self._live = False
         self._paused = False
         b = self.body
         head = self.head = tk.Frame(b, bg=T.SURFACE)
         head.pack(fill="x")
-        T.label(head, app.t("card.session"), size=T.EYEBROW, weight="bold",
-                fg=T.DIM).pack(side="left")
+        T.card_heading(head, app.t("card.session"), side="left")
+
         self.badge = T.Pill(head, app.t("badge.idle"), tone=T.MUTED)
         self.badge.pack(side="right")
+        # The map is part of the session, not a row that appears only on a
+        # tall card: a 24 px render belongs in the header, beside the
+        # badge, so the dashboard always shows where the match is played.
+        self.header_map = tk.Canvas(head, width=42, height=24, bg=T.SURFACE,
+                                    highlightthickness=0, bd=0,
+                                    cursor="hand2")
+        self.header_map.pack(side="right", padx=(0, 7))
+        self.header_map.bind("<Button-1>", lambda e: self.app.next_map())
+        self._header_map_face = None
 
         row = self.row = tk.Frame(b, bg=T.SURFACE)
         row.pack(fill="x", pady=(6, 0))
@@ -427,6 +453,25 @@ class SessionCard(T.Panel):
 
         self.sub = T.label(b, "", size=T.SMALL, fg=T.MUTED)
         self.sub.pack(fill="x", pady=(2, 0))
+
+        # The map is part of the session, not a detail of the field: the
+        # session card carries its render and its name beside the mode, so a
+        # stream reads where the match is played without opening the sandbox.
+        self.map_row = tk.Frame(b, bg=T.SURFACE)
+        self.map_row.pack(fill="x", pady=(4, 0))
+        self.map_tile = tk.Canvas(self.map_row, width=34, height=34,
+                                   bg=T.SURFACE, highlightthickness=0, bd=0,
+                                   cursor="hand2")
+        self.map_tile.pack(side="left")
+        self.map_name = tk.Label(self.map_row, text="", bg=T.SURFACE,
+                                  fg=T.DIM, font=T.font(T.EYEBROW), anchor="w",
+                                  cursor="hand2")
+        self.map_name.pack(side="left", padx=(7, 0), fill="x")
+        for widget in (self.map_tile, self.map_name):
+            widget.bind("<Button-1>", lambda e: self.app.next_map())
+        self._map_id = ""
+        self._map_face = None
+        self._draw_header_map()
 
         # A raised pick row on the session card: one clear fill step, no
         # outline, so it reads as an inset instead of a second box.
@@ -525,6 +570,16 @@ class SessionCard(T.Panel):
                 + self.mini_card.winfo_reqheight() + 4
                 + self.progress.winfo_reqheight() + 6
                 + self.buttons.winfo_reqheight())
+        map_h = self.map_row.winfo_reqheight() + 4
+        want_map = body >= need + map_h
+        if want_map != self._map_shown:
+            self._map_shown = want_map
+            if want_map:
+                self.map_row.pack(fill="x", pady=(4, 0), before=self.mini_card)
+            else:
+                self.map_row.pack_forget()
+        if want_map:
+            need += map_h
         want = body >= need + self.note.winfo_reqheight() + 5
         if want != self._note_shown:
             self._note_shown = want
@@ -576,6 +631,42 @@ class SessionCard(T.Panel):
         self._face_id = pick.id
         self._face = self.app.portrait(pick.id, 34)
         self._draw_face()
+
+    def set_map(self, map_id):
+        """The real map of this session, its render and its name."""
+        if map_id == self._map_id:
+            return
+        self._map_id = map_id or ""
+        self._map_face = self.app.map_portrait(self._map_id, 34)
+        self._header_map_face = (self.app.map_portrait(self._map_id, 22)
+                                  if self._map_id else None)
+        name = ""
+        if self._map_id:
+            found = mapdata.by_id(self._map_id)
+            name = found.name if found is not None else self._map_id
+        self.map_name.configure(text=fit(name, 220, T.EYEBROW))
+        self._draw_map()
+        self._draw_header_map()
+
+    def _draw_header_map(self):
+        """The match's real map on the session header, always in view."""
+        chip = self.header_map
+        chip.delete("all")
+        T.rounded(chip, 0, 1, 42, 23, 6, fill=T.SURFACE2,
+                  outline=T.mix(T.LINE, T.ACCENT, 0.25))
+        if self._header_map_face is not None:
+            chip.create_image(21, 12, image=self._header_map_face)
+        else:
+            T.icon(chip, "ball", 21, 12, size=13, color=T.MUTED)
+
+    def _draw_map(self):
+        tile = self.map_tile
+        tile.delete("all")
+        if self._map_face is not None:
+            tile.create_image(12, 17, image=self._map_face)
+        else:
+            T.rounded(tile, 1, 4, 23, 30, 4, fill=T.SURFACE3, outline=T.EDGE)
+            T.icon(tile, "ball", 12, 17, size=11, color=T.MUTED)
 
     def set_playstyle(self, label):
         self.playstyle.configure(text=fit(label, 240, T.SMALL))
@@ -723,18 +814,20 @@ class SituationCard(T.Panel):
         b = self.body
         head = self.head = tk.Frame(b, bg=T.SURFACE)
         head.pack(fill="x")
-        T.label(head, app.t("card.situation"), size=T.EYEBROW, weight="bold",
-                fg=T.DIM).pack(side="left")
+        T.card_heading(head, app.t("card.situation"), side="left")
         self.badge = T.Pill(head, app.t("badge.idle"), tone=T.MUTED,
                             size=T.EYEBROW)
         self.badge.pack(side="right")
 
         mid = self.mid = tk.Frame(b, bg=T.SURFACE)
-        mid.pack(fill="x", pady=(2, 1))
+        # The card keeps its four meters when the page header is fixed: the
+        # three pixels between the header and the radar are the cheapest
+        # room in the card, and no reading loses its name for them.
+        mid.pack(fill="x", pady=(0, 0))
         left = tk.Frame(mid, bg=T.SURFACE)
         left.pack(side="left", fill="both", expand=True)
         tk.Label(left, text=app.t("situation.objective").upper(), bg=T.SURFACE, fg=T.MUTED,
-                 font=T.font(T.SMALL), anchor="w").pack(anchor="w", pady=(6, 0))
+                 font=T.font(T.SMALL), anchor="w").pack(anchor="w", pady=(3, 0))
         self.big = tk.Label(left, text="\u2014", bg=T.SURFACE, fg=T.TEXT,
                             font=T.font(T.METRIC, "bold"), anchor="w")
         self.big.pack(anchor="w")
@@ -759,6 +852,9 @@ class SituationCard(T.Panel):
                                bg=T.SURFACE, fg=T.DIM, font=T.font(T.EYEBROW), anchor="w")
         self.footer.pack(side="bottom", fill="x", pady=(2, 0))
         self.bind("<Configure>", self._fit_footer)
+        # Rings before the first frame: an empty canvas read as a broken
+        # instrument, not as a radar waiting for a session.
+        self.radar.set_state({})
 
     # What a short card gives up, in order. Health is the reading a player
     # acts on, so it outlives Threat and Super; Objective is the plan.
@@ -877,8 +973,7 @@ class LiveCard(T.Panel):
         b = self.body
         self.head = tk.Frame(b, bg=T.SURFACE)
         self.head.pack(fill="x", pady=(0, 10))
-        T.label(self.head, app.t("card.live"), size=T.EYEBROW, weight="bold",
-                fg=T.DIM).pack(side="left")
+        T.card_heading(self.head, app.t("card.live"), side="left")
         self.hint = tk.Label(self.head, text=app.t("live.sandbox"), bg=T.SURFACE,
                                fg=T.DIM,
                              font=T.font(T.EYEBROW))
@@ -977,6 +1072,8 @@ class ModeMini(tk.Canvas):
         self.mode = None
         self.active = False
         self._hover = False
+        self._map_face = None
+        self._map_loaded = False
         self.bind("<Configure>", lambda e: self._draw())
         self.bind("<Enter>", self._enter)
         self.bind("<Leave>", self._leave)
@@ -997,9 +1094,18 @@ class ModeMini(tk.Canvas):
             self.app.set_mode(self.mode.id)
 
     def set_mode(self, mode, active: bool):
+        if self.mode is None or self.mode.id != mode.id:
+            self._map_face = None
+            self._map_loaded = False
         self.mode = mode
         self.active = active
         self._draw()
+
+    def _load_map(self):
+        self._map_loaded = True
+        entry = mapdata.default(self.mode.id) if self.mode is not None else None
+        if entry is not None:
+            self._map_face = self.app.map_portrait(entry.id, 20)
 
     def _draw(self):
         self.delete("all")
@@ -1012,16 +1118,25 @@ class ModeMini(tk.Canvas):
         elif self._hover:
             T.rounded(self, 1, 2, w - 1, self.H - 2, 8, fill=T.SURFACE2,
                       outline=T.LINE)
+        if not self._map_loaded:
+            self._load_map()
         tile = T.ACCENT_TINT if self.active else T.SURFACE2
-        T.rounded(self, 7, 8, 33, self.H - 8, 7, fill=tile, outline="")
-        T.icon(self, T.OBJECTIVE_ICONS.get(self.mode.objective, "target"),
-               20, self.H / 2, size=14, color=T.ACCENT if self.active else T.MUTED)
-        name = fit(self.mode.name, w - 120, T.BODY, "bold" if self.active else "normal")
+        T.rounded(self, 7, 8, 47, self.H - 8, 7, fill=tile,
+                  outline=T.mix(T.LINE, T.ACCENT, 0.28) if self.active
+                  else T.LINE_SOFT)
+        if self._map_face is not None:
+            self.create_image(27, self.H / 2, image=self._map_face)
+        else:
+            T.icon(self, T.OBJECTIVE_ICONS.get(self.mode.objective, "target"),
+                   27, self.H / 2, size=14,
+                   color=T.ACCENT if self.active else T.MUTED)
+        name = fit(self.mode.name, w - 132, T.BODY,
+                   "bold" if self.active else "normal")
         name_y = self._top + self.name_line / 2
-        self.create_text(40, name_y, text=name, anchor="w",
+        self.create_text(52, name_y, text=name, anchor="w",
                          fill=T.TEXT if self.active else T.MUTED,
                          font=T.font(T.BODY, "bold" if self.active else "normal"))
-        self.create_text(40, self._top + self.name_line + self.sub_line / 2,
+        self.create_text(52, self._top + self.name_line + self.sub_line / 2,
                          text="%s \u00b7 %s" % (
                              self.mode.team.upper(),
                              self.app.t("objective.%s" % self.mode.objective)),
@@ -1093,8 +1208,7 @@ class QueueCard(T.Panel):
         b = self.body
         self.head = tk.Frame(b, bg=T.SURFACE)
         self.head.pack(fill="x", pady=(0, 8))
-        T.label(self.head, app.t("card.queue"), size=T.EYEBROW, weight="bold",
-                fg=T.DIM).pack(side="left")
+        T.card_heading(self.head, app.t("card.queue"), side="left")
         T.Button(self.head, app.t("queue.edit"), lambda: app.show_page("queue"),
                  variant="quiet", width=54, height=24, font_size=T.SMALL,
                  bg=T.SURFACE).pack(side="right")
@@ -1197,6 +1311,8 @@ class ModeRow(tk.Canvas):
         self.mode = None
         self.active = False
         self._hover = False
+        self._map_face = None
+        self._map_loaded = False
         self.bind("<Configure>", lambda e: self._draw())
         self.bind("<Enter>", self._enter)
         self.bind("<Leave>", self._leave)
@@ -1216,9 +1332,19 @@ class ModeRow(tk.Canvas):
             self.app.set_mode(self.mode.id)
 
     def set_mode(self, mode, active):
+        if self.mode is None or self.mode.id != mode.id:
+            self._map_face = None
+            self._map_loaded = False
         self.mode = mode
         self.active = active
         self._draw()
+
+    def _load_map(self):
+        """The mode's real map, decoded once when the row first shows."""
+        self._map_loaded = True
+        entry = mapdata.default(self.mode.id) if self.mode is not None else None
+        if entry is not None:
+            self._map_face = self.app.map_portrait(entry.id, 24)
 
     def _draw(self):
         self.delete("all")
@@ -1226,31 +1352,46 @@ class ModeRow(tk.Canvas):
         if w <= 2 or self.mode is None:
             return
         h = min(self.H, max(1, self.winfo_height()))
+        if not self._map_loaded:
+            self._load_map()
         if self.active:
             T.rounded(self, 1, 1, w - 1, h - 1, 10, fill=T.ACCENT_TINT,
                       outline=T.mix(T.LINE, T.ACCENT, 0.35))
             T.rounded(self, 0, 14, 2.5, h - 14, 1.2, fill=T.ACCENT, outline="")
         elif self._hover:
             T.rounded(self, 1, 1, w - 1, h - 1, 10, fill=T.SURFACE, outline=T.LINE)
-        T.rounded(self, 12, 12, 40, h - 12, 8,
-                  fill=T.ACCENT_TINT if self.active else T.SURFACE2, outline="")
-        T.icon(self, T.OBJECTIVE_ICONS.get(self.mode.objective, "target"),
-               26, h / 2, size=16, color=T.ACCENT if self.active else T.MUTED)
-        self.create_text(50, 18, text=self.mode.name, anchor="w",
+        T.rounded(self, 12, 12, 56, h - 12, 8,
+                  fill=T.ACCENT_TINT if self.active else T.SURFACE2,
+                  outline=T.mix(T.LINE, T.ACCENT, 0.25) if self.active
+                  else T.LINE_SOFT)
+        if self._map_face is not None:
+            self.create_image(34, h / 2, image=self._map_face)
+        else:
+            T.icon(self, T.OBJECTIVE_ICONS.get(self.mode.objective, "target"),
+                   34, h / 2, size=16,
+                   color=T.ACCENT if self.active else T.MUTED)
+        self.create_text(66, 18, text=self.mode.name, anchor="w",
                          fill=T.TEXT, font=T.font(T.LABEL, "bold"))
-        self.create_text(50, 35, text=fit(self.app.t(self.mode.win), w - 190, T.EYEBROW), anchor="w",
+        weight = float(self.mode.weights.get("objective", 1.0))
+        # The weight in the corner shares this line at a scaled display:
+        # its own box, not a guessed 92 px, is the room the description
+        # has to leave it.
+        weight_text = "%s %.1f" % (self.app.t("weights.objective"), weight)
+        weight_item = self.create_text(w - 14, 40, text=weight_text, anchor="e",
+                                       fill=T.DIM,
+                                       font=T.font(T.EYEBROW, face=T.MONO))
+        weight_box = self.bbox(weight_item)
+        room = max(80, weight_box[0] - 70) if weight_box else max(80, w - 104)
+        self.create_text(66, 35, text=fit(self.app.t(self.mode.win), room,
+                                          T.EYEBROW), anchor="w",
                          fill=T.MUTED, font=T.font(T.EYEBROW))
         self.create_text(w - 14, 15, text=self.mode.team, anchor="e",
                          fill=T.MUTED, font=T.font(T.SMALL, face=T.MONO))
-        weight = float(self.mode.weights.get("objective", 1.0))
         bar_w = 54
         T.rounded(self, w - bar_w - 14, 27, w - 14, 31, 2, fill=T.SURFACE3,
                   outline="")
         T.rounded(self, w - bar_w - 14, 27, w - 14 - bar_w * (1.0 - weight), 31,
                   2, fill=T.ACCENT if self.active else T.MUTED, outline="")
-        self.create_text(w - 14, 40, text="%s %.1f" % (
-            self.app.t("weights.objective"), weight), anchor="e",
-                         fill=T.DIM, font=T.font(T.EYEBROW, face=T.MONO))
         T.draw_ring(self, w, h, 9)
 
 
@@ -1304,26 +1445,34 @@ class PlaystyleRow(tk.Canvas):
         entry = self.entry
         self.create_text(70, 20, text=entry["name"], anchor="w", fill=T.TEXT,
                          font=T.font(T.LABEL, "bold"))
+        # The description is its own line: the status sits in the top band,
+        # so the sentence can use the row's width instead of stopping a
+        # third of the way short with an ellipsis.
         self.create_text(70, 40, text=fit(
                              local_description(self.app, entry["path"],
                                                entry["description"],
                                                entry.get("bundled", False)),
-                             w - 210, T.SMALL), anchor="w", fill=T.MUTED,
+                             w - 86, T.SMALL), anchor="w", fill=T.MUTED,
                          font=T.font(T.SMALL))
         meta = "%s%s  \u00b7  %s" % (entry["author"], "  \u00b7  " + entry["date"]
                                       if entry["date"] else "", fmt_size(entry["size"]))
-        self.create_text(70, 58, text=meta, anchor="w", fill=T.DIM,
+        self.create_text(70, 60, text=meta, anchor="w", fill=T.DIM,
                          font=T.font(T.EYEBROW, face=T.MONO))
         if self.active:
-            T.rounded(self, w - 86, 18, w - 14, 36, 9, fill=T.mix(T.SURFACE, T.OK, 0.12),
+            T.rounded(self, w - 86, 12, w - 14, 30, 9, fill=T.mix(T.SURFACE, T.OK, 0.12),
                       outline=T.mix(T.LINE, T.OK, 0.35))
-            self.create_text(w - 50, 27, text=self.app.t("playstyles.active"),
+            self.create_text(w - 50, 21, text=self.app.t("playstyles.active"),
                               fill=T.OK,
                              font=T.font(T.EYEBROW, "bold"))
         else:
-            self.create_text(w - 16, h / 2, text=self.app.t("playstyles.use"),
-                              anchor="e", fill=T.DIM,
-                             font=T.font(T.SMALL))
+            # The row is clickable as a whole, but the action reads as a
+            # quiet capsule: plain text at the edge looked like a caption
+            # that never got a control.
+            T.rounded(self, w - 58, 12, w - 14, 30, 9, fill=T.SURFACE2,
+                      outline=T.LINE_SOFT)
+            self.create_text(w - 36, 21, text=self.app.t("playstyles.use"),
+                              anchor="center", fill=T.MUTED,
+                             font=T.font(T.EYEBROW, "bold"))
         T.draw_ring(self, w, h, 11)
 
 
@@ -1476,6 +1625,7 @@ class BrawlerCard(tk.Canvas):
         self._hover_amt = 0.0
         self._hover_job = None
         self._photo = None
+        self._match_key = None
         self._photo_loaded = False
         self.bind("<Configure>", lambda e: self._draw())
         self.bind("<Enter>", self._enter)
@@ -1503,6 +1653,18 @@ class BrawlerCard(tk.Canvas):
         self._photo = self.app.portrait(self.brawler.id, 34)
         self._draw()
 
+    def set_brawler(self, brawler, load=True):
+        """A grid slot takes another brawler without being re-laid out."""
+        if brawler.id == self.brawler.id:
+            return
+        self.brawler = brawler
+        # A visible slot takes the app's cached face at once; a hidden page
+        # leaves the decode for the same idle loader the grid already has.
+        self._photo = (self.app.cached_portrait(brawler.id, 34)
+                       if load else None)
+        self._photo_loaded = self._photo is not None
+        self._match_key = None
+
     def _glide_hover(self):
         # A fast pass over the grid used to leave several 16 ms loops alive.
         self._stop_hover()
@@ -1527,6 +1689,17 @@ class BrawlerCard(tk.Canvas):
             self._hover_job = None
 
     def set_match(self, match, best=False, form=False, learned=0, reasons=()):
+        pick = self.app.pick
+        current = pick.id == self.brawler.id
+        key = (int(match), bool(best), bool(form), int(learned or 0),
+               tuple(reasons or ()), current,
+               current and bool(pick.pinned),
+               current and bool(pick.manual))
+        if key == self._match_key:
+            # A refresh that carries the same numbers must not repaint 109
+            # canvases: pinning and autopick changed one card, not the grid.
+            return
+        self._match_key = key
         self.match = int(match)
         self.best = bool(best)
         self.form = bool(form)
@@ -1535,6 +1708,10 @@ class BrawlerCard(tk.Canvas):
         self._draw()
 
     def _draw(self):
+        # Another page owns the window: its first idle pass must not spend a
+        # second painting 109 cells the user cannot see.
+        if getattr(self.app, "current_page", None) != "brawlers":
+            return
         w = self.winfo_width()
         h = self.winfo_height()
         if w <= 2 or h <= 2:

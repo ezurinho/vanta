@@ -21,6 +21,9 @@ from unittest import mock
 from vanta import dpi, gui, history, i18n, live, modes, resources, theme, ui, ui_tokens
 from vanta import runner as runner_module
 from vanta.brawlers import ROSTER
+from vanta.pages import PAGE_CLASSES
+from vanta.pages import history as history_page
+from vanta.pages import playstyles as playstyles_page
 
 
 def luminance(color: str) -> float:
@@ -111,6 +114,15 @@ class LaunchTest(unittest.TestCase):
 
 @unittest.skipUnless(TK, "tkinter needs a display")
 class ShellTest(unittest.TestCase):
+    @staticmethod
+    def _wait_photos(app, page, seconds=3.0):
+        """Pump Tk until the chunked face loader has filled the grid."""
+        deadline = time.monotonic() + seconds
+        while (time.monotonic() < deadline
+               and not all(card._photo_loaded for card in page.cards)):
+            app.update()
+            time.sleep(0.005)
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.env = mock.patch.dict(os.environ, {"LOCALAPPDATA": self.tmp.name})
@@ -123,6 +135,67 @@ class ShellTest(unittest.TestCase):
         # heavy test can otherwise trigger its finalizer at an unsafe moment.
         import gc
         gc.collect()
+
+    def test_the_app_builds_exactly_the_page_registry(self):
+        app = ui.App("bounty", persist=False, hidden=True)
+        try:
+            self.assertEqual(tuple(app.pages),
+                             tuple(key for key, _page in PAGE_CLASSES))
+        finally:
+            app.destroy()
+
+    def test_a_history_page_does_not_say_empty_while_it_scans(self):
+        app = ui.App("bounty", persist=False, hidden=True, language="en")
+        try:
+            page = app.pages["history"]
+            release = threading.Event()
+            real = history.scan_history
+
+            def slow(limit=7):
+                release.wait(1.0)
+                return real(limit=limit)
+
+            history.clear_cache()
+            with tempfile.TemporaryDirectory() as tmp, \
+                    mock.patch.object(history, "logs_dir", return_value=tmp), \
+                    mock.patch.object(history_page, "scan_history",
+                                      side_effect=slow):
+                app.show_page("history")
+                app.update()
+                self.assertEqual(page.empty.winfo_manager(), "")
+                self.assertEqual(page.loading.winfo_manager(), "pack")
+                release.set()
+                deadline = time.monotonic() + 2.0
+                while page.jobs.busy and time.monotonic() < deadline:
+                    app.update()
+                    time.sleep(0.005)
+                app.update()
+                self.assertEqual(page.loading.winfo_manager(), "")
+                self.assertEqual(page.empty.winfo_manager(), "pack")
+        finally:
+            app.destroy()
+        history.clear_cache()
+
+    def test_a_playstyle_page_paints_the_row_its_worker_found(self):
+        entry = {"path": os.path.join(os.getcwd(), "one.pyla"),
+                 "bundled": True, "name": "One", "description": "d",
+                 "author": "a", "date": "", "size": 10}
+        app = ui.App("bounty", persist=False, hidden=True, language="en")
+        try:
+            page = app.pages["playstyles"]
+            with mock.patch.object(playstyles_page, "list_playstyles",
+                                   return_value=[entry]):
+                app.show_page("playstyles")
+                app.update()
+                deadline = time.monotonic() + 2.0
+                while page.jobs.busy and time.monotonic() < deadline:
+                    app.update()
+                    time.sleep(0.005)
+                app.update()
+            self.assertEqual(len(page.rows), 1)
+            self.assertFalse(page.empty.place_info())
+        finally:
+            app.destroy()
 
     def test_the_saved_mode_survives_launch(self):
         resources.save_settings(dict(resources.SETTINGS_DEFAULTS,
@@ -376,14 +449,87 @@ class ShellTest(unittest.TestCase):
             app.show_page("brawlers")
             app.update()
             page = app.pages["brawlers"]
-            self.assertGreaterEqual(page.roster.winfo_height(),
-                                    page.roster.winfo_reqheight())
+            # All 109 cards exist and the viewport scrolls: the last one is
+            # reachable at the same 700 px without shrinking the grid onto
+            # itself or clipping its final row.
+            self.assertGreater(page.roster.winfo_reqheight(),
+                               page.roster_view.winfo_height())
+            before = page.roster_view.yview()
+            page.roster_view.event_generate("<MouseWheel>", delta=-120)
+            app.update()
+            self.assertGreater(page.roster_view.yview()[0], before[0],
+                               "the wheel over the empty viewport did nothing")
+            page.roster_view.yview_moveto(1.0)
+            app.update()
             last = page.cards[-1]
-            bottom = (last.winfo_rooty() - page.winfo_rooty()
+            bottom = (last.winfo_rooty() - page.roster_view.winfo_rooty()
                       + last.winfo_height())
-            self.assertLessEqual(bottom, page.winfo_height())
+            self.assertLessEqual(bottom, page.roster_view.winfo_height() + 2)
+            self.assertIsNotNone(page.roster_view.bbox("all"))
         finally:
             app.destroy()
+
+    def test_brawler_header_names_the_live_roster_count(self):
+        for code in ("en", "es", "pt"):
+            app = ui.App("bounty", persist=False, hidden=True, language=code)
+            try:
+                words = app.pages["brawlers"].header.sub.cget("text")
+                self.assertEqual(words, app.t("page.brawlers.sub",
+                                               n=len(ROSTER)))
+                self.assertIn(str(len(ROSTER)), words)
+                self.assertNotIn("{n}", words)
+            finally:
+                app.destroy()
+
+    def test_the_dashboard_radar_has_its_idle_rings(self):
+        app = ui.App("bounty", persist=False, hidden=True)
+        try:
+            radar = app.pages["dashboard"].situation.radar
+            ovals = [item for item in radar.find_all()
+                     if radar.type(item) == "oval"]
+            lines = [item for item in radar.find_all()
+                     if radar.type(item) == "line"]
+            self.assertGreaterEqual(len(ovals), 5)
+            self.assertGreaterEqual(len(lines), 2)
+            self.assertEqual(radar.state, {})
+        finally:
+            app.destroy()
+
+    def test_the_home_sandbox_uses_a_centred_icon_slot(self):
+        app = ui.App("bounty", persist=False, hidden=True)
+        try:
+            def find_slot(widget):
+                for child in widget.winfo_children():
+                    if isinstance(child, theme.IconSlot):
+                        return child
+                    found = find_slot(child)
+                    if found is not None:
+                        return found
+                return None
+
+            slot = find_slot(app.pages["home"])
+            self.assertIsNotNone(slot, "Home lost its icon slot")
+            left, top, right, bottom = slot.bbox("all")
+            self.assertAlmostEqual((left + right) / 2.0, slot.box / 2.0,
+                                   delta=0.75)
+            self.assertAlmostEqual((top + bottom) / 2.0, slot.box / 2.0,
+                                   delta=0.75)
+        finally:
+            app.destroy()
+
+    def test_closing_the_app_releases_the_roster_faces(self):
+        app = ui.App("bounty", persist=False, hidden=True)
+        closed = False
+        try:
+            card = app.pages["brawlers"].cards[0]
+            card.load_photo()
+            self.assertIsNotNone(card._photo)
+            app.destroy()
+            closed = True
+            self.assertIsNone(card._photo)
+        finally:
+            if not closed:
+                app.destroy()
 
     def test_settings_fits_at_the_supported_minimum(self):
         app = ui.App("brawl_ball", persist=False, hidden=True, language="en")
@@ -686,7 +832,11 @@ class ShellTest(unittest.TestCase):
             app.show_page("history")
             app.update()
             row = ui.HistoryRow(app.pages["history"].list, app)
-            row.pack(fill="x")
+            # A withdrawn window never maps its children, and the row does
+            # not draw at a one-pixel width. Give it the width it would get
+            # from the page so this stays a test of the words, not of Tk's
+            # mapping order.
+            row.place(x=0, y=0, width=800, height=ui.HistoryRow.H)
             when = time.localtime(time.mktime((2026, 12, 3, 12, 0, 0,
                                                0, 0, -1)))
             row.set_entry({"path": "x", "mode": "Brawl Ball", "when": when,
@@ -697,6 +847,30 @@ class ShellTest(unittest.TestCase):
             texts = [row.itemcget(item, "text") for item in row.find_all()
                      if row.type(item) == "text"]
             self.assertIn("03 DIC", texts)
+        finally:
+            app.destroy()
+
+    def test_the_history_row_names_its_frames_once(self):
+        """The row adds the count, so the sentence does not repeat it."""
+        app = ui.App("brawl_ball", persist=False, hidden=True, language="en")
+        try:
+            app.show_page("history")
+            app.update()
+            row = ui.HistoryRow(app.pages["history"].list, app)
+            row.place(x=0, y=0, width=800, height=ui.HistoryRow.H)
+            app.update()
+            when = time.localtime(time.mktime((2026, 12, 3, 12, 0, 0,
+                                               0, 0, -1)))
+            row.set_entry({"path": "x", "mode": "Brawl Ball", "when": when,
+                           "time": "12:00", "frames": 10, "seconds": 30.0,
+                           "size": 1024})
+            row._draw()
+            texts = [row.itemcget(item, "text") for item in row.find_all()
+                     if row.type(item) == "text"]
+            self.assertTrue(any(text.startswith("10 frames")
+                                for text in texts), texts)
+            self.assertFalse(any("frames frames" in text for text in texts),
+                             texts)
         finally:
             app.destroy()
 
@@ -775,7 +949,7 @@ class ShellTest(unittest.TestCase):
             page = app.pages["brawlers"]
             self.assertFalse(any(card._photo_loaded for card in page.cards))
             app.show_page("brawlers")
-            app.update()
+            self._wait_photos(app, page)
             self.assertTrue(all(card._photo_loaded for card in page.cards))
         finally:
             app.destroy()
@@ -787,12 +961,53 @@ class ShellTest(unittest.TestCase):
             try:
                 page = app.pages["brawlers"]
                 app.show_page("brawlers")
-                app.update()
+                self._wait_photos(app, page)
                 self.assertTrue(all(card._photo_loaded for card in page.cards),
                                 code)
                 self.assertGreaterEqual(len(page.cards), 30, code)
             finally:
                 app.destroy()
+
+    def test_leaving_mid_refresh_does_not_leave_stale_cards(self):
+        """Hiding brawlers cancels the card batches; showing it redraws them."""
+        app = ui.App("bounty", persist=False, hidden=True)
+        try:
+            page = app.pages["brawlers"]
+            app.show_page("brawlers")
+            app.update()
+            app.set_mode("heist")
+            app.show_page("dashboard")
+            app.show_page("brawlers")
+            deadline = time.monotonic() + 3.0
+            while time.monotonic() < deadline and page.dirty:
+                app.update()
+                time.sleep(0.005)
+            ranked = {b.id: match for match, _score, b in
+                      app.picker.ranked(app.mode_id, app.learning)}
+            stale = [(card.brawler.id, card.match, ranked[card.brawler.id])
+                     for card in page.cards
+                     if card.match != ranked[card.brawler.id]]
+            self.assertEqual(stale, [])
+            self.assertFalse(page.dirty)
+        finally:
+            app.destroy()
+
+    def test_the_settings_playstyle_card_follows_the_mode(self):
+        app = ui.App("bounty", persist=False, hidden=True)
+        try:
+            page = app.pages["settings"]
+            app.show_page("settings")
+            app.update()
+            before = page.play_name.cget("text")
+            app.set_mode("brawl_ball")
+            for _ in range(20):
+                app.update()
+                time.sleep(0.005)
+            self.assertIn("ball_hawk",
+                          page.playstyle_row.value.cget("text").lower())
+            self.assertNotEqual(page.play_name.cget("text"), before)
+        finally:
+            app.destroy()
 
     def test_a_finished_session_logs_its_goals_without_a_placeholder(self):
         """The English shell formats `log.n_goals`: it used to print the
@@ -1208,14 +1423,40 @@ class ShellTest(unittest.TestCase):
             app.geometry("1120x700+-16000+-16000")
             app.deiconify()
             app.update()
-            for key in ("queue", "playstyles", "history", "profile", "logs"):
+            headers = set()
+            bodies = set()
+            centers = set()
+            for key in ("dashboard", "queue", "brawlers", "playstyles",
+                        "history", "profile", "logs", "settings"):
                 app.show_page(key)
                 app.update()
-                header = app.pages[key].header
+                page = app.pages[key]
+                header = page.header
                 self.assertTrue(header.sub.cget("text"))
                 # One page margin and one line: the same block every time.
                 self.assertEqual(header.winfo_x(), ui.GUTTER_X)
                 self.assertEqual(header.winfo_y(), ui.GUTTER)
+                headers.add((header.winfo_height(), header.winfo_y()))
+                # A pill or a button does not push the first card down.
+                for child in page.winfo_children():
+                    if child is header or child.winfo_class() == "Canvas":
+                        continue
+                    if child.winfo_manager() in ("grid", "pack"):
+                        bodies.add(child.winfo_y())
+                        break
+                # The controls are centred with the sentence, not under it.
+                if header.right.winfo_children():
+                    centers.add(round(header.sub.winfo_rooty()
+                                      + header.sub.winfo_height() / 2.0, 1))
+                    for control in header.right.winfo_children():
+                        centers.add(round(control.winfo_rooty()
+                                          + control.winfo_height() / 2.0, 1))
+            self.assertEqual(len(headers), 1,
+                             "the page headers are not one block")
+            self.assertEqual(len(bodies), 1,
+                             "the page bodies start on different lines")
+            self.assertLessEqual(max(centers) - min(centers), 1.0,
+                                 "a header control is not centred with the sentence")
         finally:
             app.destroy()
 
@@ -1223,10 +1464,16 @@ class ShellTest(unittest.TestCase):
         empty = ([], {"sessions": 0, "seconds": 0.0, "frames": 0, "size": 0})
         app = ui.App("bounty", persist=True, hidden=True, language="en")
         try:
-            with mock.patch.object(ui, "scan_history", return_value=empty):
+            with mock.patch.object(history_page, "scan_history",
+                                   return_value=empty):
                 app.show_page("history")
                 app.update()
                 page = app.pages["history"]
+                deadline = time.monotonic() + 2.0
+                while page.jobs.busy and time.monotonic() < deadline:
+                    app.update()
+                    time.sleep(0.005)
+                app.update()
                 self.assertEqual(page.empty.winfo_manager(), "pack")
                 self.assertTrue(page.empty.title.cget("text"))
                 self.assertTrue(page.empty.hint.cget("text"))
@@ -1254,15 +1501,17 @@ class ShellTest(unittest.TestCase):
     def test_the_log_page_says_what_it_will_hold(self):
         app = ui.App("bounty", persist=False, hidden=True, language="en")
         try:
-            widget = app.pages["logs"].text
-            hint = app.t("empty.logs.hint")
-            self.assertIn(hint, widget.get("1.0", "end"))
+            page = app.pages["logs"]
+            self.assertTrue(page.empty.place_info())
+            self.assertEqual(page.empty.title.cget("text"),
+                             app.t("empty.logs.title"))
+            self.assertEqual(page.empty.hint.cget("text"),
+                             app.t("empty.logs.hint"))
             app._log("first real line")
-            body = widget.get("1.0", "end")
-            self.assertNotIn(hint, body)
-            self.assertIn("first real line", body)
+            self.assertFalse(page.empty.place_info())
+            self.assertIn("first real line", page.text.get("1.0", "end"))
             app.clear_log()
-            self.assertIn(hint, widget.get("1.0", "end"))
+            self.assertTrue(page.empty.place_info())
         finally:
             app.destroy()
 
@@ -1392,6 +1641,16 @@ class ShellTest(unittest.TestCase):
         finally:
             app.destroy()
 
+    def test_the_palette_tags_the_modes_in_the_page_language(self):
+        app = ui.App("bounty", persist=False, hidden=True, language="es")
+        try:
+            tags = {category for _label, category, _run
+                    in app.palette.build_commands()}
+            self.assertIn(app.t("palette.cat.mode"), tags)
+            self.assertNotIn("MODE", tags)
+        finally:
+            app.destroy()
+
     def test_the_palette_keeps_its_keys_when_focus_moves(self):
         app = ui.App("bounty", persist=False, hidden=True, language="en")
         try:
@@ -1409,6 +1668,10 @@ class ShellTest(unittest.TestCase):
             app.update()
             self.assertTrue(app.palette_open)
             self.assertEqual(palette.selected, 0)
+            # Every page is reachable from the menu, including the Home
+            # the rail opens on: it used to be the one page left out.
+            labels = [row[2].cget("text") for row in palette.rows]
+            self.assertIn("Open Home", labels)
             self.assertEqual(palette._escape(), "break")
             self.assertFalse(app.palette_open)
         finally:
@@ -1620,6 +1883,178 @@ class FormatTest(unittest.TestCase):
 
 
 class HistoryScanTest(unittest.TestCase):
+    def test_a_history_page_paints_the_scan_after_its_worker_lands(self):
+        history.clear_cache()
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "match_test_bounty.jsonl")
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write(json.dumps({"t": 10.0, "mode": "bounty"}) + "\n")
+                fh.write(json.dumps({"t": 13.0, "end": True,
+                                     "mode": "bounty", "result": "win",
+                                     "brawler": "darryl", "goals": 2,
+                                     "frames": 3}) + "\n")
+            app = ui.App("bounty", persist=False, hidden=True, language="en")
+            try:
+                page = app.pages["history"]
+                release = threading.Event()
+                real = history.scan_history
+
+                def slow(limit=7):
+                    release.wait(1.0)
+                    return real(limit=limit)
+
+                with mock.patch.object(history, "logs_dir", return_value=tmp), \
+                        mock.patch.object(history_page, "scan_history",
+                                          side_effect=slow):
+                    app.show_page("history")
+                    app.update()
+                    self.assertTrue(page.jobs.busy)
+                    self.assertEqual(page.rows, [])
+                    release.set()
+                    deadline = time.monotonic() + 2.0
+                    while page.jobs.busy and time.monotonic() < deadline:
+                        app.update()
+                        time.sleep(0.005)
+                    app.update()
+                self.assertEqual(len(page.rows), 1)
+                self.assertFalse(page.empty.place_info())
+            finally:
+                app.destroy()
+        history.clear_cache()
+
+    def test_a_second_scan_reuses_the_same_log_reads(self):
+        history.clear_cache()
+        with tempfile.TemporaryDirectory() as tmp:
+            for at in range(80):
+                path = os.path.join(tmp, "match_%d_bounty.jsonl" % at)
+                with open(path, "w", encoding="utf-8") as fh:
+                    fh.write(json.dumps({"t": 0.0, "mode": "bounty"},
+                                         separators=(",", ":")) + "\n")
+            real = history.read_log
+            calls = []
+
+            def counted(path):
+                calls.append(path)
+                return real(path)
+
+            with mock.patch.object(history, "logs_dir", return_value=tmp), \
+                    mock.patch.object(history, "read_log", side_effect=counted):
+                _entries, first = ui.scan_history(limit=7)
+                _entries, second = ui.scan_history(limit=7)
+            self.assertEqual(len(calls), 80)
+            self.assertEqual(first["sessions"], 80)
+            self.assertEqual(second, first)
+        history.clear_cache()
+
+    def test_sessions_count_only_the_logs_that_read(self):
+        history.clear_cache()
+        with tempfile.TemporaryDirectory() as tmp:
+            good = os.path.join(tmp, "match_1_bounty.jsonl")
+            bad = os.path.join(tmp, "match_2_bounty.jsonl")
+            for path, at in ((good, 10), (bad, 20)):
+                with open(path, "w", encoding="utf-8") as fh:
+                    fh.write(json.dumps({"t": float(at), "mode": "bounty"},
+                                         separators=(",", ":")) + "\n")
+            real = history.read_log
+
+            def unreadable(path):
+                if path == bad:
+                    raise OSError("gone mid-scan")
+                return real(path)
+
+            with mock.patch.object(history, "logs_dir", return_value=tmp), \
+                    mock.patch.object(history, "read_log", side_effect=unreadable):
+                entries, totals = ui.scan_history(limit=7)
+            self.assertEqual(totals["sessions"], 1)
+            self.assertEqual(len(entries), 1)
+            self.assertEqual(entries[0]["frames"], 3)
+        history.clear_cache()
+
+    def test_a_large_compact_malformed_line_is_discarded(self):
+        history.clear_cache()
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "match_test_bounty.jsonl")
+            with open(path, "w", encoding="utf-8") as fh:
+                for at in range(300):
+                    fh.write(json.dumps({"t": float(at), "mode": "bounty"},
+                                         separators=(",", ":")) + "\n")
+                # Balanced braces and a plausible prefix, but not JSON.
+                fh.write('{"t":300.0,"mode":"bounty",garbage}\n')
+                fh.write(json.dumps({"t": 300.0, "end": True,
+                                     "mode": "bounty", "result": "win"},
+                                    separators=(",", ":")) + "\n")
+            self.assertGreater(os.path.getsize(path), 8 * 1024)
+            with mock.patch.object(history, "logs_dir", return_value=tmp):
+                entries, totals = ui.scan_history(limit=7)
+            self.assertEqual(totals["frames"], 900)
+            self.assertEqual(entries[0]["frames"], 900)
+            self.assertAlmostEqual(entries[0]["seconds"], 299.0)
+            self.assertEqual(entries[0]["result"], "win")
+        history.clear_cache()
+
+    def test_a_large_log_with_a_torn_first_or_middle_line_is_exact(self):
+        for broken_at in (0, 150):
+            with self.subTest(broken_at=broken_at):
+                history.clear_cache()
+                with tempfile.TemporaryDirectory() as tmp:
+                    path = os.path.join(tmp, "match_test_bounty.jsonl")
+                    lines = [json.dumps({"t": float(at), "mode": "bounty"})
+                             for at in range(300)]
+                    lines[broken_at] = '{"t": 1.0'
+                    lines.append(json.dumps({"t": 300.0, "end": True,
+                                             "mode": "bounty",
+                                             "result": "win",
+                                             "frames": 300}))
+                    with open(path, "w", encoding="utf-8") as fh:
+                        fh.write("\n".join(lines) + "\n")
+                    self.assertGreater(os.path.getsize(path), 8 * 1024)
+                    with mock.patch.object(history, "logs_dir", return_value=tmp):
+                        entries, totals = ui.scan_history(limit=7)
+                    self.assertEqual(totals["frames"], 300)
+                    self.assertEqual(entries[0]["frames"], 300)
+                    # A torn first line is before t=0; a torn middle line
+                    # removes only itself, so the full span is unchanged.
+                    self.assertAlmostEqual(entries[0]["seconds"],
+                                           298.0 if broken_at == 0 else 299.0)
+                    self.assertEqual(entries[0]["mode"], "Bounty")
+        history.clear_cache()
+
+    def test_a_large_log_reads_its_tail_and_skips_a_torn_last_line(self):
+        history.clear_cache()
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "match_test_bounty.jsonl")
+            with open(path, "w", encoding="utf-8") as fh:
+                for at in range(300):
+                    fh.write(json.dumps({"t": float(at), "mode": "bounty"})
+                             + "\n")
+                fh.write(json.dumps({"t": 300.0, "end": True,
+                                     "mode": "bounty", "result": "win",
+                                     "frames": 300}) + "\n")
+                fh.write('{"t": 301.0')
+            self.assertGreater(os.path.getsize(path), 8 * 1024)
+            with mock.patch.object(history, "logs_dir", return_value=tmp):
+                entries, totals = ui.scan_history(limit=7)
+            self.assertEqual(totals["frames"], 300)
+            self.assertEqual(entries[0]["frames"], 300)
+            self.assertEqual(entries[0]["result"], "win")
+            self.assertAlmostEqual(entries[0]["seconds"], 299.0)
+        history.clear_cache()
+
+    def test_a_large_unfinished_log_has_no_result_and_keeps_its_frames(self):
+        history.clear_cache()
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "match_test_bounty.jsonl")
+            with open(path, "w", encoding="utf-8") as fh:
+                for at in range(300):
+                    fh.write(json.dumps({"t": float(at), "mode": "bounty"})
+                             + "\n")
+            with mock.patch.object(history, "logs_dir", return_value=tmp):
+                entries, totals = ui.scan_history(limit=7)
+            self.assertEqual(totals["frames"], 900)
+            self.assertEqual(entries[0]["frames"], 900)
+            self.assertIsNone(entries[0]["result"])
+        history.clear_cache()
+
     def test_a_finished_session_says_how_it_went(self):
         history.clear_cache()
         with tempfile.TemporaryDirectory() as tmp:
@@ -1781,7 +2216,7 @@ class SelftestTest(unittest.TestCase):
                       report)
         self.assertIn("queue title: Queue  rows: %d" % len(modes.MODES), report)
         # The report counts its claims: a deleted check must fail here.
-        self.assertIn("checks: 28", report)
+        self.assertIn("checks: 31", report)
         self.assertEqual(report.splitlines()[-1], "OK")
 
 
@@ -2178,6 +2613,23 @@ class PanelLookTest(unittest.TestCase):
         shape = panel._canvas.find_withtag("shape")
         self.assertEqual(len(shape), 1, "a borderless card still drew extra lines")
         self.assertEqual(panel._canvas.itemcget(shape[0], "outline"), "")
+
+    def test_an_icon_slot_centres_its_icon_with_room_for_the_stroke(self):
+        root = tk.Tk()
+        root.withdraw()
+        self.addCleanup(root.destroy)
+        slot = theme.IconSlot(root, "safe", size=13, color=theme.DIM)
+        left, top, right, bottom = slot.bbox("all")
+        self.assertGreaterEqual(left, 0)
+        self.assertGreaterEqual(top, 0)
+        self.assertLessEqual(right, slot.box)
+        self.assertLessEqual(bottom, slot.box)
+        self.assertAlmostEqual((left + right) / 2.0, slot.box / 2.0, delta=0.75)
+        self.assertAlmostEqual((top + bottom) / 2.0, slot.box / 2.0, delta=0.75)
+
+    def test_instrument_lines_clear_three_to_one_contrast(self):
+        self.assertGreaterEqual(contrast(theme.RADAR_RING, theme.SURFACE), 3.0)
+        self.assertGreaterEqual(contrast(theme.SCROLL_THUMB, theme.STAGE), 3.0)
 
     def test_a_stat_row_shares_one_figure_size(self):
         root = tk.Tk()
@@ -2640,6 +3092,59 @@ class DefinitionTest(unittest.TestCase):
 
 
 @unittest.skipUnless(TK, "needs a real Tk")
+class ScrollRailTest(unittest.TestCase):
+    """The app's scroll rail reports like a scrollbar and drags its thumb."""
+
+    def setUp(self):
+        self.root = tk.Tk()
+        self.root.geometry("240x220")
+        self.calls = []
+        self.rail = theme.ScrollRail(self.root, lambda *a: self.calls.append(a))
+        self.rail.pack(fill="y", padx=8)
+        self.root.update()
+
+    def tearDown(self):
+        self.root.destroy()
+
+    def test_a_click_on_the_track_moves_the_view(self):
+        self.rail.set("0.0", "0.5")
+        event = type("Event", (), {"y": 150})()
+        self.rail._press(event)
+        self.assertTrue(self.calls)
+        self.assertEqual(self.calls[-1][0], "moveto")
+        self.assertGreater(self.calls[-1][1], 0.5)
+
+    def test_the_thumb_is_visible_and_stays_inside_the_track(self):
+        self.rail.set("0.25", "0.5")
+        top, bottom = self.rail._track()
+        y1, y2 = self.rail._thumb()
+        self.assertGreaterEqual(y1, top)
+        self.assertLessEqual(y2, bottom)
+        self.assertGreaterEqual(y2 - y1, 24)
+
+    def test_a_drag_reports_the_new_fraction(self):
+        self.rail.set("0.0", "0.5")
+        y1, y2 = self.rail._thumb()
+        down = type("Event", (), {"y": (y1 + y2) / 2})()
+        self.rail._press(down)
+        moved = type("Event", (), {"y": (y1 + y2) / 2 + 90})()
+        self.rail._move(moved)
+        self.assertEqual(self.calls[-1][0], "moveto")
+        self.assertGreater(self.calls[-1][1], 0.2)
+
+    def test_content_that_fits_hides_the_rail(self):
+        fresh = theme.ScrollRail(self.root, lambda *a: None)
+        self.assertEqual(int(fresh.cget("width")), 1)
+        fresh.destroy()
+        self.rail.set("0.0", "1.0")
+        self.assertTrue(self.rail._full)
+        self.assertEqual(self.rail.find_all(), ())
+        before = len(self.calls)
+        self.rail._press(type("Event", (), {"y": 100})())
+        self.assertEqual(len(self.calls), before)
+
+
+@unittest.skipUnless(TK, "needs a real Tk")
 class ScaledLayoutTest(unittest.TestCase):
     """A page that cannot scroll drops what does not fit instead of cutting it.
 
@@ -2732,6 +3237,31 @@ class ScaledLayoutTest(unittest.TestCase):
         app.show_page("settings")
         app.update()
         self.assertTrue(page._shortcuts_shown)
+
+    def test_the_settings_columns_reconcile_after_a_resize(self):
+        """A settled column shows what its real height can hold.
+
+        The resize event can arrive before the frame has its final height;
+        judging the fold on that event left the same window with different
+        panels depending on the path it took. The idle pass re-checks the
+        real height, so the state has one owner.
+        """
+        app = self._window(1320, 860, 1.333)
+        page = app.pages["settings"]
+        app.show_page("settings")
+        for _ in range(3):
+            app.update()
+        app.geometry("1120x700")
+        for _ in range(4):
+            app.update()
+        self.assertEqual(
+            page._shortcuts_shown,
+            page.left.winfo_height() >= page._column_need(page._left_panels),
+            "the left column kept a fold from an earlier geometry")
+        self.assertEqual(
+            page._about_shown,
+            page.right.winfo_height() >= page._column_need(page._right_panels),
+            "the right column kept a fold from an earlier geometry")
 
     def test_the_queue_footer_leaves_the_card_before_it_overflows(self):
         app = self._window(1120, 700, 1.333)
@@ -3042,6 +3572,30 @@ class ScaledLayoutTest(unittest.TestCase):
         self.assertTrue(card._detail_shown)
         self.assertLessEqual(card.weights.bbox("all")[3],
                              card.weights.winfo_height())
+
+    def test_the_roster_keeps_whole_rows_at_the_minimum_window(self):
+        app = self._window(1120, 700, 1.333)
+        page = app.pages["brawlers"]
+        app.show_page("brawlers")
+        app.update()
+        # The fifth row is the lowest one the viewport holds at 700 px: a
+        # cell taller than the viewport leaves its foot cut at the page edge.
+        card = page.cards[24]
+        self.assertLessEqual(
+            card.winfo_y() + card.winfo_height(),
+            page.roster_view.winfo_height() + 1,
+            "the roster's fifth row ends under the page edge")
+
+    def test_the_brawlers_header_takes_the_same_column_as_its_grid(self):
+        app = self._window(1920, 1080, 1.333)
+        page = app.pages["brawlers"]
+        app.show_page("brawlers")
+        app.update()
+        app.update()
+        self.assertEqual(page.header.winfo_x(), page.hero.winfo_x(),
+                         "the header starts on another edge than the grid")
+        self.assertEqual(page.header.winfo_width(), page.hero.winfo_width(),
+                         "the header is wider than the card column")
 
 
 if __name__ == "__main__":

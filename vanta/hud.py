@@ -444,6 +444,125 @@ def _bar_row(frame: Frame, y: int, x1: int, x2: int, left: float,
     return length, total
 
 
+def _bar_rows_numpy(frame: Frame, top: int, bottom: int, x1: int, x2: int,
+                     left: float, width: float) -> tuple[int, int, int] | None:
+    """The widest bar row in one numpy pass, with its dark track.
+
+    `read_overhead` used to call `hot_runs` once per sampled row: 1.25M
+    Python scans in ten bench matches, and the largest HUD cost by far. The
+    same hot threshold, four-pixel minimum run and "first widest row" rule
+    are decided from the whole band, then only the winning row is scanned
+    for its track.
+    """
+    import numpy as np
+
+    if not (frame._flat or frame._numpy):
+        # Synthetic and test frames are short Python lists; the scalar path
+        # is exact there and the bench's frames are a flat bytearray.
+        return None
+    y2 = min(frame.height - 1, bottom)
+    if y2 < top or x1 < 0 or x2 < x1:
+        return None
+    if frame._flat:
+        # A view, not a copy: the sim's bytearray is already in memory.
+        rows = np.frombuffer(frame.data, dtype=np.uint8).reshape(
+            frame.height, frame.width, 3)[top:y2 + 1:2, x1:x2 + 1]
+    elif frame._numpy:
+        rows = frame.data[top:y2 + 1:2, x1:x2 + 1]
+    else:
+        return None
+    if rows.size == 0:
+        return None
+    high = rows.max(axis=2)
+    low = rows.min(axis=2)
+    hot = (high > 140) & ((high - low) > 55)
+    # One zero border so a run that touches the window still has both ends;
+    # transition masks instead of `np.pad` and a diff, which were another
+    # 6 s per ten matches.
+    padded = np.zeros((hot.shape[0], hot.shape[1] + 2), dtype=bool)
+    padded[:, 1:-1] = hot
+    rising = padded[:, 1:] & ~padded[:, :-1]
+    falling = padded[:, :-1] & ~padded[:, 1:]
+    start_rows, start_cols = np.nonzero(rising)
+    end_rows, end_cols = np.nonzero(falling)
+    if start_rows.size == 0:
+        return None
+    starts = x1 + start_cols - 1
+    ends = x1 + end_cols - 1
+    lengths = ends - starts
+    # `hot_runs(min_span=3)` drops a run shorter than four pixels.
+    keep = lengths >= 4
+    if not keep.any():
+        return None
+    # Rebuild the scalar order: per row it takes the run nearest the bar's
+    # left edge, rejects that row if it is too far, then keeps the widest
+    # surviving row. Trying the scalar row for each candidate keeps a tall
+    # trophy counter from shadowing a real, narrower bar below it.
+    rows_by_index: dict[int, list[tuple[float, int, int]]] = {}
+    for row, start, length in zip(start_rows[keep], starts[keep],
+                                 lengths[keep], strict=True):
+        rows_by_index.setdefault(int(row), []).append(
+            (abs(int(start) - left), int(start), int(length)))
+    candidates = []
+    for row, runs in rows_by_index.items():
+        distance, _start, length = min(runs)
+        if distance <= width * BAR_LEFT_TOLERANCE:
+            candidates.append((length, top + row * 2))
+    for _length, y in sorted(candidates, key=lambda item: (-item[0], item[1])):
+        span = _bar_row(frame, y, x1, x2, left, width)
+        if span is not None:
+            return span[0], span[1], y
+    return None
+
+
+def _pips_numpy(frame: Frame, bar_y: int, x1: int, x2: int,
+                 slot: float) -> int | None:
+    """Pip count in the nine rows under the bar, in one numpy pass.
+
+    The row loop used to call `hot_runs` nine times per body, 270k Python
+    row scans in ten matches. The same one-to-three runs and pip width
+    test are applied to all nine rows at once.
+    """
+    import numpy as np
+
+    top = bar_y + 6
+    bottom = min(frame.height, bar_y + 15)
+    if bottom <= top or x2 <= x1:
+        return None
+    if frame._flat:
+        base = np.frombuffer(frame.data, dtype=np.uint8).reshape(
+            frame.height, frame.width, 3)
+    else:
+        base = frame.data
+    rows = base[top:bottom, x1:x2]
+    if rows.size == 0:
+        return None
+    high = rows.max(axis=2)
+    low = rows.min(axis=2)
+    hot = (high > 140) & ((high - low) > 55)
+    padded = np.zeros((hot.shape[0], hot.shape[1] + 2), dtype=bool)
+    padded[:, 1:-1] = hot
+    rising = padded[:, 1:] & ~padded[:, :-1]
+    falling = padded[:, :-1] & ~padded[:, 1:]
+    run_rows, start_cols = np.nonzero(rising)
+    _end_rows, end_cols = np.nonzero(falling)
+    if run_rows.size == 0:
+        return None
+    lengths = end_cols - start_cols
+    # `hot_runs(min_span=3)` drops runs shorter than four pixels, and a
+    # pip is about a third of the bar: both checks are the scalar ones.
+    valid = (lengths >= 4) & ((lengths >= 0.5 * slot)
+                             & (lengths <= 1.4 * slot))
+    row_count = np.bincount(run_rows, minlength=hot.shape[0])
+    good_count = np.bincount(run_rows[valid], minlength=hot.shape[0])
+    candidates = np.flatnonzero((row_count == good_count)
+                                & (row_count >= 1) & (row_count <= 3))
+    if candidates.size == 0:
+        return None
+    counts = row_count[candidates]
+    return int(counts[int(np.argmax(counts))])   # ties keep the first row
+
+
 def read_overhead(frame: Frame, box: Rect) -> tuple[float | None, float | None]:
     """Health and ammo from the bar above the brawler's head.
 
@@ -483,10 +602,15 @@ def read_overhead(frame: Frame, box: Rect) -> tuple[float | None, float | None]:
     best = 0
     track = 0
     bar_y = -1
-    for y in range(top, bottom + 1, 2):
-        span = _bar_row(frame, y, x1, x2, left, width)
-        if span is not None and span[0] > best:
-            best, track, bar_y = span[0], span[1], y
+    if frame._flat or frame._numpy:
+        row_span = _bar_rows_numpy(frame, top, bottom, x1, x2, left, width)
+        if row_span is not None:
+            best, track, bar_y = row_span
+    else:
+        for y in range(top, bottom + 1, 2):
+            span = _bar_row(frame, y, x1, x2, left, width)
+            if span is not None and span[0] > best:
+                best, track, bar_y = span[0], span[1], y
     # The track is the ruler, not the body box: a brawler's sprite is about
     # the bar wide, but a wounded bar is mostly track, and dividing by the box
     # read the enemy at 0.43 when its own bar says 0.40. A tenth of the bar is
@@ -497,24 +621,28 @@ def read_overhead(frame: Frame, box: Rect) -> tuple[float | None, float | None]:
     hp = max(0.0, min(1.0, best / float(max(1, track))))
     # The pips' top edge can merge them into two runs; the widest row is
     # the one that tells the truth.
-    pips_best = None
+    pips_count = None
     # The pips are sized to the full bar, not to the filled part: a
     # wounded brawler still shows three slots.
     slot = width * 0.92 / 3.0
-    for dy in range(6, 15):
-        pips = frame.hot_runs(bar_y + dy, bar_x1, bar_x2 + 1)
-        # One lit pip is a real state (1 of 3) and must not read as empty.
-        if not 1 <= len(pips) <= 3:
-            continue
-        # Each pip is about a third of the bar: that rejects a row of
-        # unrelated bright pixels without needing all three to be lit.
-        if all(0.5 * slot <= (p[1] - p[0] + 1) <= 1.4 * slot for p in pips):
-            if pips_best is None or len(pips) > len(pips_best):
-                pips_best = pips
-                if len(pips_best) == 3:
-                    break       # a full magazine cannot be beaten
+    if frame._numpy or frame._flat:
+        pips_count = _pips_numpy(frame, bar_y, bar_x1, bar_x2 + 1, slot)
+    else:
+        for dy in range(6, 15):
+            pips = frame.hot_runs(bar_y + dy, bar_x1, bar_x2 + 1)
+            # One lit pip is a real state (1 of 3) and must not read as empty.
+            if not 1 <= len(pips) <= 3:
+                continue
+            # Each pip is about a third of the bar: that rejects a row of
+            # unrelated bright pixels without needing all three to be lit.
+            if all(0.5 * slot <= (p[1] - p[0] + 1) <= 1.4 * slot
+                   for p in pips):
+                if pips_count is None or len(pips) > pips_count:
+                    pips_count = len(pips)
+                    if pips_count == 3:
+                        break       # a full magazine cannot be beaten
 
-    if pips_best is None:
+    if pips_count is None:
         # Without pips the only thing telling a bar from a bush is the
         # shape: a bar is a thin strip, a bush is a block.
         thickness = 1
@@ -537,13 +665,37 @@ def read_overhead(frame: Frame, box: Rect) -> tuple[float | None, float | None]:
             # None there made a real-device bot keep tapping with
             # nothing to fire.
             return (hp, 0.0)
-    return (hp, len(pips_best) / 3.0 if pips_best else None)
+    return (hp, pips_count / 3.0 if pips_count else None)
 
 
 # ---------------------------------------------------------------- ammo
 def read_ammo(frame: Frame, zones) -> float | None:
     if not zones:
         return None
+    if frame._numpy or frame._flat:
+        if frame._flat:
+            import numpy as np
+
+            base = np.frombuffer(frame.data, dtype=np.uint8).reshape(
+                frame.height, frame.width, 3)
+        else:
+            base = frame.data
+        lit = 0
+        for zone in zones:
+            x1, y1, x2, y2 = zone.pixels(frame.width, frame.height)
+            if x2 <= x1 or y2 <= y1:
+                continue
+            # One max per sampled pixel, not one tuple per pixel: this
+            # reader runs every frame on three zones.
+            cells = base[y1:y2, x1:x2:2].max(axis=2)
+            total = int(cells.size)
+            if total == 0:
+                return None
+            if int((cells > 150).sum()) / total > 0.40:
+                lit += 1
+        if lit == 0:
+            return None
+        return lit / len(zones)
     lit = 0
     for x1, y1, x2, y2 in (z.pixels(frame.width, frame.height) for z in zones):
         total = bright = 0

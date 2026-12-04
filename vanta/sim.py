@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import math
 
+from . import mapdata
 from .api import ENEMY_SPEED, PROJECTILE_SPEED, _intercept
 from .geometry import Rect, line_of_sight
 from .hud import _DIGITS, DEFAULT_LAYOUT
@@ -56,7 +57,7 @@ HEIST_SAFE_AIM = 46.0
 # reaches. That is what lets the bench score the lead the brain adds, where
 # the old aim cone rewarded almost any aim.
 SHOT_SPEED = PROJECTILE_SPEED     # px/s at 720p, a 4000-stat shot
-SHOT_RANGE = 210.0                # px: Bull's 341 config px at 720p, plus a little
+SHOT_RANGE = 490.0                # px: the kit's longest attack, so a long pick is not a short Bull
 SHOT_RADIUS = 26.0                # px: a brawler body plus the bullet
 SHOT_DAMAGE = 0.34                # three hits kill
 SUPER_REACH = 300.0
@@ -110,16 +111,45 @@ ZONE_SECONDS = 60.0        # one zone, one brawler
 class SimDetector:
     SPEED = 250.0  # px per second
 
-    def __init__(self, mode_id: str = "brawl_ball", width: int = FIELD_W, height: int = FIELD_H):
+    def __init__(self, mode_id: str = "brawl_ball", width: int = FIELD_W,
+                 height: int = FIELD_H, map_id: str | None = None):
         self.mode = get(mode_id)
         self.kind = self.mode.objective
         self.width = width
         self.height = height
+        # The real map, when the caller names one: its walls, its bushes and
+        # where both teams spawn. Without one this is the synthetic field the
+        # tests and the old bench measured, so a direct SimDetector keeps the
+        # decisions it always had.
+        self.field = mapdata.by_id(map_id) if map_id else None
+        if self.field is None and map_id:
+            self.field = mapdata.by_slug(map_id)
+        if self.field is not None and (self.field.cols <= 0 or not self.field.walls):
+            self.field = None
+        # A map may hand its boxes as Rect or as tuples: the simulator
+        # itself works in plain tuples, so either source lands the same.
+        self.walls = ([tuple(w.as_list()) if hasattr(w, "as_list") else tuple(w)
+                       for w in self.field.walls] if self.field is not None
+                      else [tuple(w) for w in WALLS])
+        self.bushes = ([tuple(b.as_list()) if hasattr(b, "as_list") else tuple(b)
+                        for b in self.field.bushes] if self.field is not None
+                       else [tuple(b) for b in BUSHES])
+        self.gas: list[Rect] = []
+        self.power_cubes: list[Rect] = []
+        self.cube_boxes: list[Rect] = []
+        self.spawnables: list[Rect] = []
+        self.enemy_spawnables: list[Rect] = []
+        self.teammate_spawnables: list[Rect] = []
+        self.cubes_collected = 0
+        self.gas_damage = 0.0
         # The body the planner thinks it has, not a number of its own: a
         # sandbox with a smaller circle let it walk into a band the plan
         # called blocked, where every candidate was refused and it froze.
         self.body_radius = walk_radius(height)
-        self.player = [640.0, 600.0]
+        if self.field is not None:
+            self.player = [float(self.field.spawn[0]), float(self.field.spawn[1])]
+        else:
+            self.player = [640.0, 600.0]
         self.heading = (0.0, -1.0)
         self.ball = [930.0, 540.0]
         self.carrying = False
@@ -133,6 +163,14 @@ class SimDetector:
         # Benches that measure a crossing target turn the chase off, so the
         # patrol formula is the enemy's real motion.
         self.enemy_chase = True
+        # A real map is 31 tiles wide: a 420 px leash kept both teams in
+        # their own corners for the whole match. On the real pool the enemy
+        # looks as far as the map it is actually standing on.
+        self.aggro_range = AGGRO_RANGE
+        self.leash = LEASH
+        if self.field is not None:
+            self.aggro_range = max(AGGRO_RANGE, self.width * 0.9)
+            self.leash = max(LEASH, self.height * 0.9)
         self.shots_fired = 0
         self.shots_hit = 0
         self.damage_dealt = 0.0
@@ -142,11 +180,18 @@ class SimDetector:
         # 30 px clear of the side walls: with line of sight enforced, an
         # enemy hugging cover is unkillable and the sim stops exercising
         # combat at all.
-        self.enemy_base = [[400.0, 300.0], [880.0, 330.0]]
+        if self.field is not None and self.field.enemy_spawns:
+            self.enemy_base = [[float(x), float(y)]
+                               for x, y in self.field.enemy_spawns][:2]
+            while len(self.enemy_base) < 2:
+                self.enemy_base.append([880.0, 330.0])
+        else:
+            self.enemy_base = [[400.0, 300.0], [880.0, 330.0]]
         self.enemies = [list(p) for p in self.enemy_base]
         self.enemy_hp = [1.0, 1.0]
         self.enemy_dead = [0.0, 0.0]
-        self.mate = [720.0, 600.0]
+        self.mate = ([self.player[0] + 80.0, self.player[1]]
+                     if self.field is not None else [720.0, 600.0])
         self.mate_hp = 1.0
         self.mate_dead = 0.0
         if self.kind == "survive" and self.mode.team == "solo":
@@ -183,6 +228,20 @@ class SimDetector:
         self.safe_shield = 0.0
         self.zone_pct = 0.0
         self.gem_countdown = None
+        # Showdown: the boxes around the middle, the cubes they hold and the
+        # gas that closes in. These are the three things trio_wraith reads
+        # through `find_power_cubes`, `poison_gas_info` and
+        # `escape_poison_gas`; without them it fell back to exploring and
+        # harvested nothing.
+        if self.kind == "survive":
+            cx, cy = self._map_center()
+            for offset in (-90.0, 0.0, 90.0):
+                box = Rect(cx + offset - 16.0, cy - 16.0,
+                           cx + offset + 16.0, cy + 16.0)
+                self.cube_boxes.append(box)
+                self.power_cubes.append(Rect(cx + offset - 12.0, cy - 12.0,
+                                             cx + offset + 12.0, cy + 12.0))
+            self._gas_fronts(0.0)
 
     # ---------- simulation ----------
     def advance(self, movement, attacked: bool = False, super_used: bool = False,
@@ -217,6 +276,32 @@ class SimDetector:
 
         self.t += self.dt
         self.clock = max(0.0, self.duration - self.t)
+        if self.kind == "survive":
+            # The gas closes from the border: slow at first and then faster,
+            # the way a Showdown final shrinks. A body in it burns, and a
+            # power cube at its feet is picked up rather than counted as
+            # ground it already stands on.
+            # A real Showdown closes late, not on the opening bell: the
+            # first half of the match is open ground, so a fighter is not
+            # burned out of its own spawn while it is still learning.
+            starts = self.duration * 0.55
+            share = max(0.0, min(1.0, (self.t - starts) /
+                                max(1.0, self.duration - starts)))
+            margin = 0.46 * min(self.width, self.height) * share ** 1.35
+            self._gas_fronts(margin)
+            if self.gas and any(box.contains(self.player) for box in self.gas):
+                burn = 0.12 * self.dt
+                self.hp = max(0.0, self.hp - burn)
+                self.gas_damage += burn
+                self.damage_taken += burn
+            for cube in list(self.power_cubes):
+                centre = cube.center
+                if math.hypot(centre[0] - self.player[0],
+                              centre[1] - self.player[1]) <= 44.0:
+                    self.power_cubes.remove(cube)
+                    self.cubes_collected += 1
+                    self.hp = min(1.0, self.hp + 0.18)
+                    self.super_charge = min(1.0, self.super_charge + 0.12)
         self.ammo = min(3.0, self.ammo + 0.55 * self.dt)
         if attacked:
             self.ammo = max(0.0, self.ammo - 1.0)
@@ -335,9 +420,33 @@ class SimDetector:
     # blocked.
     HAIR = 0.25
 
+    def _map_center(self):
+        """The middle of the real map, or of the field when it has none."""
+        if self.field is not None:
+            center = getattr(self.field, "center", None)
+            if center is not None:
+                return (float(center[0]), float(center[1]))
+        return (self.width * 0.5, self.height * 0.5)
+
+    def _gas_fronts(self, margin: float) -> None:
+        """The gas as four border bands, `margin` px deep.
+
+        A band of zero width is not gas: a live frame at the opening bell
+        has none, and four empty boxes are what `poison_gas_info` reads as
+        safe on every side.
+        """
+        margin = max(0.0, min(float(margin), min(self.width, self.height) / 2.0 - 1.0))
+        if margin <= 0.0:
+            self.gas = []
+            return
+        w, h = float(self.width), float(self.height)
+        self.gas = [Rect(0.0, 0.0, w, margin), Rect(0.0, h - margin, w, h),
+                    Rect(0.0, margin, margin, h - margin),
+                    Rect(w - margin, margin, w, h - margin)]
+
     def _in_wall(self, point) -> bool:
         """True when a body centre sits inside (or against) a wall box."""
-        return any(self._in_wall_box(point, wall) for wall in WALLS)
+        return any(self._in_wall_box(point, wall) for wall in self.walls)
 
     def _in_wall_box(self, point, wall) -> bool:
         """True when the centre is inside one inflated wall box."""
@@ -352,7 +461,7 @@ class SimDetector:
         r = self.body_radius
         other = self.player[1] if axis == 0 else self.player[0]
         best = None
-        for x1, y1, x2, y2 in WALLS:
+        for x1, y1, x2, y2 in self.walls:
             lo, hi = (x1, x2) if axis == 0 else (y1, y2)
             olo, ohi = (y1, y2) if axis == 0 else (x1, x2)
             if not olo - r <= other <= ohi + r:
@@ -375,7 +484,7 @@ class SimDetector:
     def _push_out(self) -> None:
         """Move a centre that is inside a wall out by its nearest face."""
         best = None
-        for x1, y1, x2, y2 in WALLS:
+        for x1, y1, x2, y2 in self.walls:
             if not self._in_wall_box(self.player, (x1, y1, x2, y2)):
                 continue
             x, y = self.player
@@ -400,7 +509,7 @@ class SimDetector:
                                                      self.player[1] - pair[1][1]))
         if math.hypot(self.player[0] - e[0], self.player[1] - e[1]) > SUPER_REACH:
             return
-        if not line_of_sight(self.player, e, WALLS, 2.0):
+        if not line_of_sight(self.player, e, self.walls, 2.0):
             return
         self.damage_dealt += SUPER_DAMAGE
         self.enemy_hp[i] = max(0.0, self.enemy_hp[i] - SUPER_DAMAGE)
@@ -454,7 +563,7 @@ class SimDetector:
                 ca, sa = math.cos(angle), math.sin(angle)
                 nx = self.mate[0] + (ux * ca - uy * sa) * step
                 ny = self.mate[1] + (ux * sa + uy * ca) * step
-                if line_of_sight(self.mate, (nx, ny), WALLS, 2.0):
+                if line_of_sight(self.mate, (nx, ny), self.walls, 2.0):
                     self.mate = [nx, _clamp(ny, 120, self.height - 80)]
                     break
         self.friend_cool -= self.dt
@@ -466,7 +575,7 @@ class SimDetector:
         _i, e = min(live, key=lambda pair: math.hypot(self.mate[0] - pair[1][0],
                                                       self.mate[1] - pair[1][1]))
         gap = math.hypot(self.mate[0] - e[0], self.mate[1] - e[1])
-        if gap > MATE_RANGE or gap < 1e-6 or not line_of_sight(self.mate, e, WALLS, 2.0):
+        if gap > MATE_RANGE or gap < 1e-6 or not line_of_sight(self.mate, e, self.walls, 2.0):
             return
         self.friend_cool = MATE_FIRE_EVERY
         ux, uy = e[0] - self.mate[0], e[1] - self.mate[1]
@@ -481,7 +590,7 @@ class SimDetector:
         px, py = self._nearest_body(ex, ey)
         gap = math.hypot(px - ex, py - ey)
         home = math.hypot(ex - base[0], ey - base[1])
-        if self.enemy_chase and gap <= AGGRO_RANGE and home <= LEASH:
+        if self.enemy_chase and gap <= self.aggro_range and home <= self.leash:
             ux, uy = ex - px, ey - py
             mag = math.hypot(ux, uy) or 1.0
             sway = math.sin(self.t * 1.4 + i * 2.1) * 26.0
@@ -504,7 +613,7 @@ class SimDetector:
             ca, sa = math.cos(angle), math.sin(angle)
             nx = ex + (ux * ca - uy * sa) * step
             ny = ey + (ux * sa + uy * ca) * step
-            if line_of_sight((ex, ey), (nx, ny), WALLS, 2.0):
+            if line_of_sight((ex, ey), (nx, ny), self.walls, 2.0):
                 self.enemies[i] = [nx, _clamp(ny, 120, self.height - 80)]
                 return
 
@@ -520,7 +629,7 @@ class SimDetector:
             gap = math.hypot(tx - e[0], ty - e[1])
             if gap > ENEMY_SHOT_RANGE or gap < 1e-6:
                 continue
-            if not line_of_sight(e, (tx, ty), WALLS, 2.0):
+            if not line_of_sight(e, (tx, ty), self.walls, 2.0):
                 continue
             self.enemy_cool[i] = ENEMY_FIRE_EVERY
             # The shell is aimed ahead of the body, at the point the walk
@@ -579,7 +688,7 @@ class SimDetector:
             if left <= 0.0:
                 continue
             nx, ny = x + vx * self.dt, y + vy * self.dt
-            if not line_of_sight(origin, (nx, ny), WALLS, 2.0):
+            if not line_of_sight(origin, (nx, ny), self.walls, 2.0):
                 continue
             on_player = (self.hp > 0.0 and math.hypot(nx - self.player[0],
                                                       ny - self.player[1]) <= ENEMY_HIT_RADIUS)
@@ -655,7 +764,7 @@ class SimDetector:
             if left <= 0.0:
                 continue
             nx, ny = x + vx * self.dt, y + vy * self.dt
-            if not line_of_sight(origin, (nx, ny), WALLS, 2.0):
+            if not line_of_sight(origin, (nx, ny), self.walls, 2.0):
                 continue                 # a wall ate the bullet
             hit = None
             for i, e in enumerate(self.enemies):
@@ -715,7 +824,7 @@ class SimDetector:
         reach = 420.0 if super_used else 240.0
         if math.hypot(self.player[0] - target[0], self.player[1] - target[1]) > reach:
             return
-        if not line_of_sight(self.player, target, WALLS, 2.0):
+        if not line_of_sight(self.player, target, self.walls, 2.0):
             return
         if fired:
             # Only a shell aimed at the safe is a hit: a shot at a body near
@@ -768,8 +877,8 @@ class SimDetector:
 
     # ---------- detections ----------
     def detect(self, frame=None):
-        dets = [Detection(WALL, Rect(*w)) for w in WALLS]
-        dets += [Detection(BUSH, Rect(*b)) for b in BUSHES]
+        dets = [Detection(WALL, Rect(*w)) for w in self.walls]
+        dets += [Detection(BUSH, Rect(*b)) for b in self.bushes]
         dets.append(Detection(PLAYER, _box(self.player, 46), 0.99))
         if self.mate_dead <= 0.0:
             dets.append(Detection(TEAMMATE, _box(self.mate, 44), 0.90))

@@ -72,6 +72,8 @@ PAD_PAGE_X = 20        # the same margin on the sides, with a little more air
 PAD_CARD = 16          # the inset inside a page-level card
 PAD_TIGHT = 12          # the inset inside a small card or a strip
 GAP_CARD = 12           # between two cards
+GAP_TIGHT = 6           # between cards in a dense column
+GAP_CONTROL = 6         # between two controls of equal weight
 GAP_ROW = 4             # between two rows of a list
         # The type scale. An eyebrow is the 7 px label above a block, then the
         # small copy, the body copy, the label on a control, the title above it,
@@ -90,10 +92,10 @@ HERO = 28                # a page's hero figure
 # page card or control, and the Home hero. A button's corner follows its
 # height; rows and avatars keep their own small radii; a pill is half its
 # height.
-RADIUS_BADGE = 7
-RADIUS_INSET = 10
-RADIUS_CARD = 14
-RADIUS_HERO = 22
+RADIUS_BADGE = 8
+RADIUS_INSET = 12
+RADIUS_CARD = 16
+RADIUS_HERO = 24
 
 _FONT_CACHE: dict = {}
 _FONT_ROOT = None
@@ -174,6 +176,12 @@ def mix(c1: str, c2: str, t: float) -> str:
     return "#%02x%02x%02x" % tuple(int(round(a[i] + (b[i] - a[i]) * t)) for i in range(3))
 
 
+# The two instrument lines sit above the decorative floor: the radar rings
+# and the resting scroll thumb are read at a glance, not only when hovered.
+RADAR_RING = mix(LINE, TEXT, 0.30)
+SCROLL_THUMB = mix(SURFACE3, ACCENT, 0.52)
+
+
 def ease(current: float, target: float, k: float = 0.28) -> float:
     return current + (target - current) * k
 
@@ -250,6 +258,29 @@ def draw_ring(control, w, h, radius=None, inset=None):
     focus_ring(control, w, h,
                default_radius if radius is None else radius,
                default_inset if inset is None else inset)
+
+
+def card_heading(parent, text, *, bg=SURFACE, fg=DIM, size=EYEBROW,
+                  side=None, bottom=GAP_ROW):
+    """A card's heading with one quiet copper underline.
+
+    Every card heading used to start with bare type, so a page of cards read
+    as a stack of labels rather than as sections. The rule is under the
+    heading and starts on its first letter, not beside it: the type keeps
+    the same left edge it would have on its own.
+    """
+    row = tk.Frame(parent, bg=bg)
+    if side is None:
+        row.pack(fill="x", pady=(0, bottom))
+    else:
+        row.pack(side=side)
+    label_widget = label(row, text, size=size, weight="bold", fg=fg, bg=bg)
+    label_widget.pack(anchor="w")
+    # Placed, not packed: the rule sits on the heading's own baseline and
+    # adds no height, so a card does not lose a meter or a note to it.
+    rule = tk.Frame(row, bg=mix(ACCENT, fg, 0.35), height=1, width=18)
+    rule.place(x=0, rely=1.0, anchor="sw")
+    return label_widget
 
 
 def label(parent, text, size=BODY, weight="normal", fg=TEXT, bg=None,
@@ -533,6 +564,44 @@ def icon(cv, name, x, y, size=18, color=MUTED, width=1.6):
     # one row instead of the two a fractional width is drawn in.
     draw(_Scaled(cv, x - 12 * k, y - 12 * k, k), 0.0, 0.0, size, color,
          stroke_for(size, width))
+
+
+class IconSlot(tk.Canvas):
+    """A square slot with one icon centred in it.
+
+    The slot owns both halves of the geometry, so a small icon cannot be
+    drawn from the corner again: its canvas and its centre come from the
+    same size, with one pixel of breathing room for the stroke.
+    """
+
+    def __init__(self, master, name, *, size=13, pad=1, color=DIM,
+                 bg=SURFACE, stroke=1.4):
+        self.size = size
+        self.pad = pad
+        self.box = size + 2 * pad
+        super().__init__(master, width=self.box, height=self.box, bg=bg,
+                         highlightthickness=0, bd=0)
+        icon(self, name, self.box / 2.0, self.box / 2.0, size=size,
+             color=color, width=stroke)
+
+
+def drop_images(widget) -> None:
+    """Drop every PhotoImage a page holds, while its Tk root still runs.
+
+    A Tk image reaches its `Tcl_AsyncDelete` when the garbage collector
+    frees it from a worker thread after the root is gone. Releasing the
+    images from the page tree here keeps every `image delete` on the main
+    thread that still owns them.
+    """
+    try:
+        children = widget.winfo_children()
+    except tk.TclError:
+        return
+    for name, value in list(vars(widget).items()):
+        if isinstance(value, tk.PhotoImage):
+            setattr(widget, name, None)
+    for child in children:
+        drop_images(child)
 
 
 # ---------------------------------------------------------------- widgets
@@ -912,11 +981,17 @@ class NavItem(tk.Canvas):
         a, hover = self._ap, self._hp
         if a > 0.01:
             # A warm tint, not a grey plate: the rail keeps the copper story.
-            fill = mix(RAIL, SURFACE2, 0.60)
-            fill = mix(fill, ACCENT, 0.10 * a)
-            rounded(self, 1, 2, w - 1, h - 2, 9, fill=fill, outline="")
+            fill = mix(RAIL, SURFACE3, 0.82)
+            fill = mix(fill, ACCENT, 0.07 * a)
+            rounded(self, 1, 2, w - 1, h - 2, 10, fill=fill, outline="")
+            # A lit top edge reads the active cell as a raised surface, not
+            # a darker row that happens to have copper in it.
+            self.create_line(14, 2.5, w - 14, 2.5, width=1,
+                             fill=mix(fill, TEXT, 0.10 * a))
             bar = 18.0 * a
-            rounded(self, 0, h / 2 - bar / 2, 2.5, h / 2 + bar / 2, 1.2,
+            rounded(self, 0, h / 2 - bar / 2 - 1, 6.0, h / 2 + bar / 2 + 1,
+                    4.0, fill=mix(fill, ACCENT, 0.22 * a), outline="")
+            rounded(self, 0, h / 2 - bar / 2, 3.0, h / 2 + bar / 2, 2.0,
                     fill=ACCENT, outline="")
         elif hover > 0.01:
             rounded(self, 1, 2, w - 1, h - 2, 9,
@@ -926,7 +1001,7 @@ class NavItem(tk.Canvas):
         if hover > a:
             tone = mix(tone, TEXT, 0.55 * hover)
         icon(self, self.icon_name, 21, h / 2, size=16 if self.quiet else 17,
-             color=tone, width=1.6)
+             color=mix(tone, ACCENT, a), width=1.6)
         self.create_text(38, h / 2 + 0.5, text=self.text, anchor="w",
                          fill=mix(rest, TEXT, max(a, hover * 0.85)),
                          font=font(SMALL if self.quiet else BODY,
@@ -999,6 +1074,131 @@ class Pill(tk.Canvas):
                              tags="dot")
         self.create_text(10 + gap, h / 2, text=self.text, anchor="w", fill=self.tone,
                          font=font(self.size, "bold"))
+
+
+class ScrollRail(tk.Canvas):
+    """A quiet, rounded scroll rail instead of the native Windows bar.
+
+    The native scrollbar is the one control Tk still draws with its own
+    square trough, and on the dark page it reads as a piece of another
+    application. This one owns its track and thumb, supports dragging and a
+    click on the track, and reports through the same `set`/`moveto` pair Tk
+    expects from `yscrollcommand`.
+    """
+
+    def __init__(self, master, command, *, width=10, bg=STAGE):
+        # It starts with nothing to scroll: one pixel, not a ten-pixel gap
+        # that the first `set` would then take away a frame later.
+        super().__init__(master, width=1, height=1, bg=bg,
+                         highlightthickness=0, bd=0, cursor="hand2")
+        self.command = command
+        self.w = width
+        self._first = 0.0
+        self._last = 1.0
+        self._full = True
+        self._drag = None
+        self._drag_from = 0.0
+        self.bind("<Configure>", lambda e: self._draw())
+        self.bind("<Button-1>", self._press)
+        self.bind("<B1-Motion>", self._move)
+        self.bind("<ButtonRelease-1>", self._release)
+        self.bind("<Enter>", lambda e: self._draw(hover=True))
+        self.bind("<Leave>", lambda e: self._draw(hover=False))
+        self.bind("<MouseWheel>", self._wheel)
+        self.bind("<Button-4>", self._wheel)
+        self.bind("<Button-5>", self._wheel)
+
+    def set(self, first, last):
+        """Tk's scroll protocol: the visible fraction, as two strings."""
+        try:
+            first, last = float(first), float(last)
+        except (TypeError, ValueError):
+            return
+        first = clamp(first)
+        last = clamp(last, first, 1.0)
+        if abs(first - self._first) < 1e-4 and abs(last - self._last) < 1e-4:
+            return
+        self._first, self._last = first, last
+        # A rail over content that already fits is a lie: hide it and stop
+        # accepting clicks, instead of showing a thumb that moves nothing.
+        self._full = (self._last - self._first) >= 0.999
+        self.configure(cursor="arrow" if self._full else "hand2",
+                       width=1 if self._full else self.w)
+        self._draw()
+
+    def _track(self):
+        # A canvas that is still one pixel high before its first Configure
+        # must not draw an inverted track; the thumb keeps a real length.
+        h = max(40, self.winfo_height())
+        top, bottom = 4.0, h - 4.0
+        return top, bottom
+
+    def _thumb(self):
+        top, bottom = self._track()
+        span = max(1.0, bottom - top)
+        y1 = top + span * self._first
+        y2 = top + span * self._last
+        if y2 - y1 < 24.0:
+            middle = (y1 + y2) / 2.0
+            y1, y2 = middle - 12.0, middle + 12.0
+        return max(top, y1), min(bottom, y2)
+
+    def _draw(self, hover=False):
+        if not self.winfo_exists():
+            return
+        self.delete("all")
+        if self._full:
+            return
+        w = self.w or self.winfo_width()
+        x = w / 2.0
+        top, bottom = self._track()
+        rounded(self, x - 2, top, x + 2, bottom, 4,
+                fill=mix(STAGE, LINE, 0.80), outline="")
+        y1, y2 = self._thumb()
+        # A rail that has to be found is not quiet, it is invisible: the
+        # rest thumb carries enough copper to read against the page, and
+        # hover still takes it to the full accent.
+        tone = ACCENT if hover or self._drag is not None else SCROLL_THUMB
+        rounded(self, x - 3, y1, x + 3, y2, 6, fill=tone, outline="")
+
+    def _press(self, event):
+        if self._full:
+            return
+        y1, y2 = self._thumb()
+        if y1 <= event.y <= y2:
+            self._drag = event.y
+            self._drag_from = self._first
+            self._draw()
+            return
+        top, bottom = self._track()
+        ratio = clamp((event.y - top) / max(1.0, bottom - top))
+        self.command("moveto", ratio)
+        self._draw()
+
+    def _move(self, event):
+        if self._full or self._drag is None:
+            return
+        top, bottom = self._track()
+        span = max(1.0, bottom - top)
+        fraction = self._drag_from + (event.y - self._drag) / span
+        self.command("moveto", clamp(fraction, 0.0, 1.0 - (self._last - self._first)))
+        self._draw()
+
+    def _release(self, _event):
+        self._drag = None
+        self._draw()
+
+    def _wheel(self, event):
+        if self._full:
+            return "break"
+        if getattr(event, "num", None) == 4:
+            step = -1
+        elif getattr(event, "num", None) == 5:
+            step = 1
+        else:
+            step = -1 if event.delta > 0 else 1
+        self.command("scroll", str(3 * step), "units")
+        return "break"
 
 
 class Meter(tk.Frame):
@@ -1249,7 +1449,7 @@ class Radar(tk.Canvas):
         self.create_oval(c - r - 2, c - r - 2, c + r + 2, c + r + 2,
                          outline=mix(LINE, TEXT, 0.10))
         for rr in (r, r * 0.66, r * 0.33):
-            self.create_oval(c - rr, c - rr, c + rr, c + rr, outline=LINE,
+            self.create_oval(c - rr, c - rr, c + rr, c + rr, outline=RADAR_RING,
                              width=1)
         self.create_line(c - r, c, c + r, c, fill=LINE_SOFT)
         self.create_line(c, c - r, c, c + r, fill=LINE_SOFT)

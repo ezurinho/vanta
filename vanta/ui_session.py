@@ -101,6 +101,7 @@ class SessionController:
                                      session=self.app.session,
                                      brawler=self.app.pick.id,
                                      pause=self.app._pause_event,
+                                     map_id=self.app.map_id or None,
                                      aggression=risk, volley=volley)
             if abs(risk - 1.0) > 1e-6:
                 self.app._log(self.app.t("log.coach_risk",
@@ -253,6 +254,13 @@ class SessionController:
         self.app.snaps.append(msg)
         if len(self.app.snaps) > 2:
             self.app.snaps.pop(0)
+
+        map_id = msg.get("map_id") or ""
+        if map_id and map_id != self.app.map_id:
+            # The map the engine really drew, not the page's default: the
+            # session card must show the field the frames come from.
+            self.app.map_id = map_id
+            self.app.session_card.set_map(map_id)
 
         self.app.targets["fps"] = msg["fps"]
         self.app.targets["frames"] = msg["frames"]
