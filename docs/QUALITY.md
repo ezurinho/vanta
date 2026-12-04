@@ -35,9 +35,9 @@ measurements; the score itself is a judgment built on them.
   built for, and the minimum is the safety size the tests pin. 100-150% are
   the supported display scales: above that the app still runs, but the
   settings' left column and the live legend do not fit the minimum yet.
-- 88% line coverage of about 11,790 statements in `vanta/` (the non-UI slice
-  alone reads 70%: the 159 Tk window checks are the rest); ruff clean; the coverage floor
-  in CI is 84%.
+- 88% line coverage of about 11,790 statements in `vanta/` (the 159 Tk window
+  checks are tests, not statements; the non-UI slice's 70% is the last figure
+  measured before this run); ruff clean; the coverage floor in CI is 84%.
 - The first click on Settings is 49 ms and on History 3 ms in English at
   1320x860 (they were 327 and 156 ms): the engine rows ask the MuMu manager
   from a worker and the page paints with its last answer, and the startup
