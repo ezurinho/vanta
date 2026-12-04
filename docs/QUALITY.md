@@ -21,7 +21,7 @@ measurements; the score itself is a judgment built on them.
 
 ## What was measured
 
-- 847 tests in about 200 s, all green: 688 of them headless and 159
+- 847 tests in about 206 s, all green: 688 of them headless and 159
   Tk-window checks that build real windows and lay them out at 1120x700
   (Profile, Settings, Dashboard and QueueCard). A short page now drops its
   prose, its meters and its panels in a named order with a measured margin
