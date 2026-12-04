@@ -36,16 +36,17 @@ adds a title to accept, for a build that calls the window something other than
 `BarDetector` has always answered *where the bodies are*. `SceneReader`
 answers *what is around them*, from the same pixels, with no model to install.
 It runs at most 960 px wide whatever the capture is (a 4K frame costs the same
-as a 1080p one) and adds 36-60 ms to a 1080p frame on this machine: that fits
-the ~1.5 fps adb route and costs the 30 fps window route about two frames.
+as a 1080p one) and adds 28 ms to a 1080p frame and 14 ms to the 1297 px MuMu
+window on this machine: that fits the ~1.5 fps adb route and costs the 30 fps
+window route one frame.
 
 | Thing | Rule | Measured |
 |---|---|---|
 | floor | the most common quantised colour (5 bits per channel), then its median | mauve 131/59/97 RGB on the 1080p Duo frame, purple 74/53/85 on the MuMu capture |
 | bush | a cell (1/72 of the width) with at least 35% green or teal pixels | 83 boxes on the Duo frame; the graveyard coral is teal, not green, and is seen too |
-| wall | a cell with at least 55% pixels brighter than the floor's luminance and not foliage; shadows are darker and are not drawn | 64 boxes, 12.7% of the 1080p frame; 38 boxes, 6.1% of the MuMu one |
+| wall | a cell with at least 55% pixels brighter than the floor's luminance and not foliage; shadows are darker and are not drawn | 63 boxes, 12.7% of the 1080p frame; 38 boxes, 6.1% of the MuMu one |
 | ball | a white sphere 2-6.5% of the width across, 78-128% roundness, 2-18% of it black (the pentagons), not touching the frame's edge | found on a drawn pitch; **not invented** on either real frame - the white sushi rice and the bones are rejected by the dark share |
-| gems | saturated magenta blobs 0.6-2% of the width across, on the floor and not against a wall | three of three on a drawn frame; the pink fence of the graveyard map is not a gem |
+| gems | saturated magenta blobs 0.6-2% of the width across and at least two blob cells wide, on the floor and not against a wall | three of three on a drawn frame; the pink fence of the graveyard map is not a gem |
 
 Three guards keep the map from lying:
 
@@ -183,7 +184,7 @@ machine, with the real capture:
       frames  60 · 14.9 fps · 4.0 s · time
       match   seen · stage MATCH
       bars    3 in the last frame · 0 held · 3 ids handed out
-      scene   walls 38 · bushes 111 · objective none
+      scene   walls 38 · bushes 107 · objective none
       device  60 moves · 0 actions · 57 commands (3 shown)
       send    first 3 of 57:
                 swipe 110,586 -> 12,595
@@ -258,7 +259,7 @@ ESC before the first frame exits `8`.
 | `--serial SERIAL` | adb serial, overriding the one read from MuMu instance 0 |
 | `--layout FILE` | JSON touch layout, see Calibration |
 | `--model PATH` | an ONNX detector to read beside the bars and the scene (default: the first `.onnx` in `models`) |
-| `--model-classes A,B,C` | the model's export order (default `enemy,teammate,player`, or `classes.json` beside the model) |
+| `--model-classes A,B,C` | the model's export order. Required, from the flag, `classes.json` beside the `.onnx` or `VANTA_MODEL_CLASSES`: V1 and the v0.8 `play.py` disagree, so there is no default to guess |
 | `--json` | machine-readable `--check` only |
 | `--version` | print `VANTA <version>` and exit `0` |
 
@@ -375,8 +376,8 @@ whether a swipe moves the brawler and a tap fires.
 Verified:
 
 - **The scene on both real captures.** `tests/test_scene.py` pins the floor
-  colour, 64 wall boxes and 83 bush boxes on the 1080p Duo frame, 38 walls and
-  111 bushes on the MuMu one, the sushi hedge as bush and the sushi roll as
+  colour, 63 wall boxes and 83 bush boxes on the 1080p Duo frame, 38 walls and
+  107 bushes on the MuMu one, the sushi hedge as bush and the sushi roll as
   wall, the teal coral as bush, the stone as wall, and the player's centre in
   neither: the team ring under the brawler is cleared before classification,
   so the brain cannot believe it is hidden when it is not.
@@ -468,10 +469,18 @@ loads one when it finds one:
 
 With no `--model` and no `VANTA_MODEL`, the first `.onnx` in `models/`
 is used. With no file at all the run is the rule-based route, unchanged: the
-model is optional in every sense. `--check` reports it as a `model` line
-(`warn` when there is none, `fail` when one is there but cannot load) and
-`--model-classes enemy,teammate,player` (or a `classes.json` beside the model)
-sets the export order; the default is PylaEntityDetector's order.
+model is optional in every sense. A file the operator did **not** name that
+cannot load (a half download, a missing runtime) is skipped, never a run that
+cannot start; only `--model` or `VANTA_MODEL` can stop it. `--check` reports
+the `model` line: `warn` when there is none, when a stale `VANTA_MODEL` is
+ignored, or when an auto-discovered file cannot load, and `fail` when the
+path the operator named does not exist or cannot load.
+
+The order has no default: `--model-classes enemy,player,teammate` (or a
+`classes.json` beside the model, or `VANTA_MODEL_CLASSES`) is required
+whenever a model loads. PylaEntityDetector's V1 listing and the v0.8
+`play.py` disagree on the order, and an index read with the wrong order
+would call the player its own enemy, so the socket refuses instead of guessing.
 
 The model's boxes are merged with the rule-based ones (`merge`): the bar
 detector's entity keeps its id and its health fill, a model box on the same

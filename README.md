@@ -112,8 +112,9 @@ as zero. The scene reader turns the frame's dominant colour into the floor, the
 greener cells into bushes, the cells brighter than the floor into walls, and
 `--mode brawl_ball` or `--mode gem_grab` also looks for the mode's objective;
 the walls reach the playstyle, so `line_of_sight` and `walk_around` finally have
-something to work with. Drop a YOLO `.onnx` in `models/` (or pass `--model`)
-and its boxes are merged with the rules; none ships with the repository,
+something to work with. Drop a YOLO `.onnx` in `models/` (or pass `--model`,
+with `--model-classes` or a `classes.json` for its export order) and its boxes
+are merged with the rules; none ships with the repository,
 because the community weights are CC BY-NC and VANTA is MIT. `--check` names
 the failing stage and the next step, `--shadow` sends nothing, and `--live`
 needs `--arm`. Details and the honest limits are in

@@ -28,10 +28,6 @@ import os
 from .resources import asset_path
 from .vision import ENEMY, PLAYER, TEAMMATE, Detection, Detector, OnnxDetector, nms
 
-# The entity model's export order. PylaEntityDetector (V1 and V2) answers
-# these three in this order, and they are the three classes every run needs.
-DEFAULT_MODEL_CLASSES = [ENEMY, TEAMMATE, PLAYER]
-
 # A model box and a bar's body are the same brawler; their centres are within
 # this share of the body's width. NMS alone would not merge them, because a
 # bar's body is a square around the sprite and a model's box is a tight fit.
@@ -43,11 +39,13 @@ MODEL_DIR = ("models",)
 
 
 def model_classes(classes=None, path: str | None = None) -> list[str]:
-    """The model's class order: argument, classes.json, env, then the default.
+    """The model's class order: argument, classes.json, then env. No default.
 
-    A class list is not optional in practice: an ONNX output channel is an
-    index, and reading index 2 as `player` when the model exported
-    `player, enemy, teammate` would hand the brain its own body as an enemy.
+    An ONNX output channel is an index, and the community models disagree on
+    the order (`PylaEntityDetector` V1 is documented as enemy/player/teammate,
+    the v0.8 `play.py` loads enemy/teammate/player). Guessing would hand the
+    brain its own body as an enemy, so a model without a class list refuses
+    to load instead of guessing.
     """
     if classes:
         return [str(name).strip() for name in classes if str(name).strip()]
@@ -65,7 +63,7 @@ def model_classes(classes=None, path: str | None = None) -> list[str]:
     env = os.environ.get("VANTA_MODEL_CLASSES", "")
     if env.strip():
         return [name.strip() for name in env.split(",") if name.strip()]
-    return list(DEFAULT_MODEL_CLASSES)
+    return []
 
 
 def find_model(folder: str | None = None) -> str | None:
@@ -90,6 +88,17 @@ def find_model(folder: str | None = None) -> str | None:
     return os.path.join(directory, names[0])
 
 
+def resolve_model(model: str | None = None) -> tuple[str | None, bool]:
+    """(path, explicit). One answer for the runner and for `--check`.
+
+    An explicit path that does not exist is returned as-is so the caller can
+    report it; an auto-discovered folder with no model is `(None, False)`.
+    """
+    if model:
+        return model, True
+    return find_model(), False
+
+
 def load_model(path: str, classes=None, conf: float = 0.35) -> OnnxDetector:
     """An `OnnxDetector` for one file, with a readable error when it cannot.
 
@@ -100,12 +109,17 @@ def load_model(path: str, classes=None, conf: float = 0.35) -> OnnxDetector:
     if not path or not os.path.isfile(path):
         raise FileNotFoundError("no model at %r: put an .onnx in models "
                                 "or set VANTA_MODEL" % (path,))
+    names = model_classes(classes, path)
+    if not names:
+        raise ValueError(
+            "the model's class order is required: pass --model-classes, put a "
+            "classes.json beside the .onnx, or set VANTA_MODEL_CLASSES")
     try:
         import onnxruntime  # noqa: F401
     except ImportError as error:
         raise RuntimeError(
             "onnxruntime is not installed: pip install -e .[live]") from error
-    return OnnxDetector(path, model_classes(classes, path), conf=conf)
+    return OnnxDetector(path, names, conf=conf)
 
 
 def same_body(a: Detection, b: Detection) -> bool:
@@ -179,12 +193,6 @@ class CompositeDetector(Detector):
                 self.last_error = str(error) or type(error).__name__
         return merge(base, extra)
 
-    def summary(self) -> dict:
-        """What the model contributed, for the run report."""
-        return {"model": len(self.extra), "errors": self.errors,
-                "last_error": self.last_error}
-
-
 def load_into(primary, model: str | None = None, classes=None):
     """`primary`, wrapped around a model when one is available.
 
@@ -192,13 +200,18 @@ def load_into(primary, model: str | None = None, classes=None):
     the same `SceneDetector` the run had before, so nothing changes until the
     operator drops a file in.
     """
-    if model:
-        if not os.path.isfile(model):
-            raise FileNotFoundError(
-                "no model at %r: put an .onnx there or drop --model" % (model,))
-        path = model
-    else:
-        path = find_model()
+    path, explicit = resolve_model(model)
     if not path:
         return primary
-    return CompositeDetector(primary, [load_model(path, classes)])
+    if not os.path.isfile(path):
+        raise FileNotFoundError(
+            "no model at %r: put an .onnx there or drop --model" % (path,))
+    try:
+        return CompositeDetector(primary, [load_model(path, classes)])
+    except (OSError, RuntimeError, ValueError):
+        if explicit:
+            raise
+        # A file the operator did not name and that cannot load (a half
+        # download, a missing runtime) must not stop the rule-based route:
+        # `--check` reports it as a warning and the run goes on.
+        return primary
