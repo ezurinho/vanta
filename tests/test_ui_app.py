@@ -1545,6 +1545,23 @@ class ShellTest(unittest.TestCase):
             app.destroy()
 
 
+    def test_destroy_lets_go_of_the_portraits_before_the_root(self):
+        app = ui.App("bounty", persist=False, hidden=True, language="en")
+        try:
+            self.assertTrue(app.portrait("bull", 34))
+            self.assertTrue(app._portraits)
+            frames = list(app.pages.values())
+            app._release_pages()
+            self.assertEqual(app._portraits, {})
+            self.assertEqual(app.pages, {})
+            for page in frames:
+                self.assertNotIn(
+                    page, app.content.winfo_children(),
+                    "a page frame outlived its portraits")
+        finally:
+            app.destroy()
+
+
 class FormatTest(unittest.TestCase):
     """The words every page prints: one duration, one count, one spelling."""
 
