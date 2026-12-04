@@ -55,6 +55,26 @@ class SimTest(unittest.TestCase):
         self.assertGreater(sim.player[1], 280.0)
         self.assertLess(abs(sim.player[1] - (280.0 + sim.body_radius + sim.HAIR)), 0.2)
 
+    def test_showdown_has_no_respawn_and_no_teammate(self):
+        # The same two bodies used to respawn forever, so three 150 s runs read
+        # 149 kills, and the "teammate" was a body Solo Showdown cannot have.
+        sim = SimDetector("showdown_solo")
+        self.assertGreaterEqual(sim.mate_dead, 1e9)
+        self.assertLessEqual(sim.mate_hp, 0.0)
+        sim.enemy_dead = [3.0, 3.0]
+        sim.enemy_hp = [0.0, 0.0]
+        for _ in range(600):
+            sim.advance((0.0, 0.0))
+        self.assertTrue(sim.finished)
+        self.assertTrue(sim.won)
+
+    def test_a_dead_player_is_out_of_showdown(self):
+        sim = SimDetector("showdown_solo")
+        sim.hp = -1.0     # hurt past zero: the heal must not revive it first
+        sim.advance((0.0, 0.0))
+        self.assertTrue(sim.finished)
+        self.assertFalse(sim.won)
+
     def test_ball_mode_has_a_ball(self):
         dets = SimDetector("brawl_ball").detect()
         self.assertIn(BALL, classes(dets))
