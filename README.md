@@ -159,7 +159,7 @@ the local VvokAI copy are in [`docs/QUALITY.md`](docs/QUALITY.md).
 Everything lives under `%LOCALAPPDATA%\Vanta`:
 
 - `settings.json` — selected mode, playstyle, language, recording, auto next,
-  auto pick and pin.
+  auto pick, pin and the window's size and place.
 - `learning.json` — per-mode session, goal and win/loss record used by the
   Profile page and the coach's edge.
 - `logs\` — one JSONL file per session, every third frame.
