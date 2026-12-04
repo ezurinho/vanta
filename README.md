@@ -169,6 +169,7 @@ Everything lives under `%LOCALAPPDATA%\Vanta`:
 ```bash
 python -m vanta.gui       # the dashboard
 python -m vanta --selftest
+python -m vanta --bench --brawler shelly   # the same bench on any kit
 pip install -e ".[dev,test]"   # lint + the full suite (numpy, Pillow)
 python -m unittest discover -s tests   # includes the lint gate
 python -m ruff check .    # the gate on its own
@@ -176,7 +177,7 @@ python scripts/build_exe.py      # dist/VANTA.exe
 ```
 
 The full `discover` run also builds real Tk windows and lays them out at
-1120x700: the whole 832-test suite is green (674 of them run headless in about 25 s,
+1120x700: the whole 839-test suite is green (681 of them run headless in about 25 s,
 then the 158 window checks, every page's fit included). CI runs both as
 the gate, and `docs/QUALITY.md` names the pages and how they fold.
 

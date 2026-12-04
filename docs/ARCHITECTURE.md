@@ -23,8 +23,10 @@ screen ──► capture ──► detector ──► build_world ──► Play
 - `api.py` — the playstyle contract. Same names and units as the paid client
   (`get_brawler_range` answers tiles, `move_towards` answers joystick units),
   plus `find_path`, `player_hp`, `ammo`.
-- `sandbox.py` — compiles and runs a playstyle with a whitelisted builtin set,
-  validates `movement` (finite, clamped, two numbers).
+- `sandbox.py` — checks the source before compiling it (`check_source`: no
+  imports, no private/dunder attributes, none of the names that reach them) and
+  runs it with a whitelisted builtin set, validating `movement` (finite,
+  clamped, two numbers).
 - `humanize.py` — reaction delay, tremor, curved swipes.
 - `vision.py` — detection dataclass, class-wise NMS, YOLO decoder, world
   assembly.

@@ -1,10 +1,11 @@
 """The engine runs a real playstyle end to end, with no game and no model."""
 import os
+import tempfile
 import unittest
 
 from vanta.api import PlaystyleAPI
 from vanta.geometry import Rect
-from vanta.sandbox import load, validate_movement
+from vanta.sandbox import PlaystyleError, check_source, load, validate_movement
 from vanta.world import World
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -97,6 +98,49 @@ class PlaystyleRunsTest(unittest.TestCase):
         song, moves = run(w, 60, acts)
         self.assertEqual(song.exceptions, 0, song.last_error)
         self.assertEqual(rec.attacks, 0)
+
+
+class GuardTest(unittest.TestCase):
+    """An unsafe playstyle is refused before one frame of it runs."""
+
+    def write(self, source):
+        handle = tempfile.NamedTemporaryFile("w", suffix=".pyla", delete=False,
+                                             encoding="utf-8")
+        handle.write(source)
+        handle.close()
+        self.addCleanup(os.unlink, handle.name)
+        return handle.name
+
+    def test_a_plain_playstyle_loads(self):
+        song = load(self.write("movement = (1.0, 0.0)\n"))
+        self.assertEqual(song.name, "unnamed")
+
+    def test_an_import_is_refused(self):
+        with self.assertRaises(PlaystyleError) as caught:
+            load(self.write("import os\nmovement = (0.0, 0.0)\n"))
+        self.assertIn("imports are not allowed", str(caught.exception))
+
+    def test_a_dunder_attribute_is_refused(self):
+        # `(1).__class__.__mro__` reaches `object` with `__builtins__ = {}`.
+        with self.assertRaises(PlaystyleError) as caught:
+            load(self.write("x = (1).__class__\nmovement = (0.0, 0.0)\n"))
+        self.assertIn("'__class__' is private", str(caught.exception))
+
+    def test_open_is_refused(self):
+        with self.assertRaises(PlaystyleError) as caught:
+            load(self.write("x = open\nmovement = (0.0, 0.0)\n"))
+        self.assertIn("'open' is not allowed", str(caught.exception))
+
+    def test_a_syntax_error_names_the_file(self):
+        with self.assertRaises(PlaystyleError) as caught:
+            load(self.write("movement = (0.0, 0.0\n"))
+        self.assertIn("syntax error", str(caught.exception))
+
+    def test_check_source_answers_both_ways(self):
+        self.assertEqual(check_source("movement = (1.0, 0.0)\n"), (True, ""))
+        ok, why = check_source("getattr(object, 'x')\n")
+        self.assertFalse(ok)
+        self.assertIn("getattr", why)
 
 
 class ContractTest(unittest.TestCase):

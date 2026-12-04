@@ -74,6 +74,14 @@ class OutcomeTest(unittest.TestCase):
         self.assertTrue(sim.finished)
         self.assertFalse(sim.won)
 
+    def test_any_brawler_kit_plays_the_same_playstyle(self):
+        # The playstyle reads `speed`, range and `super_type` from the kit, so
+        # a kit it was not written against is the real check.
+        for brawler in ("shelly", "colt", "piper"):
+            result = run_match("brawl_ball", UNIVERSAL, seed=1, brawler=brawler)
+            self.assertTrue(result.won, (brawler, result))
+            self.assertEqual(result.goals, 2, (brawler, result))
+
     def test_a_seeded_run_returns_its_result(self):
         result = run_match("brawl_ball", UNIVERSAL, seed=3, max_seconds=2.0)
         self.assertEqual(result.mode, "brawl_ball")

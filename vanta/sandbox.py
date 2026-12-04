@@ -2,13 +2,16 @@
 
 A playstyle is a plain Python file. It runs from scratch on every frame with
 `__builtins__ = {}`: no imports, no files, no network, no reflection. It reads
-a fixed set of globals and must set `movement`.
+a fixed set of globals and must set `movement`. The source is checked with
+`check_source` before it is compiled: no imports, no private or dunder
+attributes and no name that reaches them, so a dunder really is a dunder.
 
 The contract is deliberately the same one the paid client uses, so existing
 `.pyla` files run unchanged.
 """
 from __future__ import annotations
 
+import ast
 import json
 from dataclasses import dataclass, field
 
@@ -26,8 +29,40 @@ SAFE_BUILTINS = {
 }
 
 
-class PlaystyleError(Exception):
-    pass
+class PlaystyleError(ValueError):
+    """An unsafe or unreadable playstyle; a ValueError so `--arm` reports it."""
+
+
+# A playstyle runs with `__builtins__ = {}`, but attribute access is still
+# Python's: `(1).__class__.__mro__` reaches `object` and from there any open
+# module, so the source has to be checked before it is compiled, the way the
+# paid client checks it with `is_safe_ast`.
+UNSAFE_NAMES = {
+    "eval", "exec", "compile", "getattr", "setattr", "delattr",
+    "__import__", "open", "globals", "locals", "vars", "breakpoint",
+    "input", "__builtins__",
+}
+
+
+def check_source(source: str, path: str = "<playstyle>") -> tuple[bool, str]:
+    """(safe, why) for a playstyle's source, before it is ever compiled.
+
+    The rules are the paid client's: no imports, no private or dunder
+    attributes and none of the names that reach them (`getattr` and friends).
+    """
+    try:
+        tree = ast.parse(source, filename=path)
+    except SyntaxError as error:
+        return False, "syntax error: %s" % (error,)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Attribute):
+            if node.attr.startswith("_"):
+                return False, "attribute %r is private" % (node.attr,)
+        elif isinstance(node, (ast.Import, ast.ImportFrom)):
+            return False, "imports are not allowed"
+        elif isinstance(node, ast.Name) and node.id in UNSAFE_NAMES:
+            return False, "%r is not allowed" % (node.id,)
+    return True, ""
 
 
 @dataclass
@@ -94,6 +129,9 @@ def read_meta(path: str) -> tuple[dict, str]:
 def load(path: str) -> Playstyle:
     """Read a playstyle file: an optional JSON header line, then the code."""
     meta, rest = read_meta(path)
+    safe, why = check_source(rest, path)
+    if not safe:
+        raise PlaystyleError("%s: %s" % (path, why))
     song = Playstyle(
         path=path,
         name=str(meta.get("name", "unnamed")),
