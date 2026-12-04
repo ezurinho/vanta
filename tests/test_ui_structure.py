@@ -247,7 +247,9 @@ class PageStructureTest(unittest.TestCase):
         map_face = (ROOT / "vanta" / "ui_map.py").read_text(
             encoding="utf-8")
         self.assertIn("class MapThumb", map_face)
-        self.assertIn("from .map_sizes import MAP_SIZES", widgets)
+        self.assertIn("from .map_sizes import (", widgets)
+        self.assertIn("MINI_SIZE", widgets)
+        self.assertIn("ROW_RADIUS", widgets)
         self.assertNotIn("app.map_portrait", widgets,
                          "a card still decodes its own map")
         self.assertNotIn("map_tile", widgets,

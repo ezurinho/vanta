@@ -4,8 +4,13 @@ import os
 import struct
 import unittest
 
+try:
+    from PIL import Image
+except ImportError:  # the test gate installs Pillow; the app never needs it
+    Image = None
+
 from vanta import mapdata
-from vanta.map_sizes import MAP_SIZES
+from vanta.map_sizes import MAP_RADII, MAP_SIZES
 from vanta.mapdata import BUSH, WALL, MapDef, parse_boxes
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -177,8 +182,9 @@ class AssetTest(unittest.TestCase):
         self.assertLess(total, 2 * 1024 * 1024, "map faces over 2 MB")
 
     def test_every_map_has_the_two_ui_faces(self):
+        self.assertEqual(len(MAP_SIZES), len(MAP_RADII))
         for entry in mapdata.ALL_MAPS:
-            for height in MAP_SIZES:
+            for height, radius in zip(MAP_SIZES, MAP_RADII, strict=True):
                 with self.subTest(map=entry.id, height=height):
                     path = os.path.join(MAP_DIR, str(height),
                                         "%s.png" % entry.id)
@@ -191,6 +197,13 @@ class AssetTest(unittest.TestCase):
                     self.assertGreater(width, 0)
                     self.assertLessEqual(width, image_height,
                                          "a map face is never wider than tall")
+                    if Image is not None:
+                        face = Image.open(path).convert("RGBA")
+                        self.assertEqual(face.getpixel((0, 0))[3], 0,
+                                         "a square map corner is not rounded")
+                        self.assertEqual(face.getpixel((width // 2,
+                                                        height // 2))[3], 255)
+                        self.assertGreater(radius, 0)
         self.assertLess(os.path.getsize(DATA), 1024 * 1024, "map pool over 1 MB")
 
     def test_the_pool_file_carries_its_source(self):

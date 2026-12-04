@@ -8,3 +8,7 @@ from __future__ import annotations
 
 MAP_SIZES = (30, 44)
 MINI_SIZE, ROW_SIZE = MAP_SIZES
+# The alpha mask of the assets and the tile's rounded edge have to be the
+# same radius, or a square Showdown map leaves a hard corner on the card.
+MAP_RADII = (7, 8)
+MINI_RADIUS, ROW_RADIUS = MAP_RADII
