@@ -1443,6 +1443,50 @@ class ShellTest(unittest.TestCase):
         finally:
             app.destroy()
 
+    def test_the_palette_reaches_a_row_past_its_eight(self):
+        app = ui.App("bounty", persist=False, hidden=True, language="en")
+        try:
+            app.overrideredirect(True)
+            app.attributes("-alpha", 0.0)
+            app.geometry("1120x700+-16000+-16000")
+            app.deiconify()
+            app.update()
+            palette = app.palette
+            palette.open()
+            palette.entry.delete(0, "end")
+            palette.entry.insert(0, "play")
+            palette._refresh()
+            app.update()
+            total = len(palette.matches)
+            self.assertGreater(total, len(palette.rows))
+            # The selection walks the whole list, not the eight rows:
+            # the last command used to be unreachable from the keys.
+            wanted = total - 1
+            palette.selected = wanted
+            palette._refresh()
+            app.update()
+            self.assertGreaterEqual(palette._offset, 1)
+            row = palette.rows[wanted - palette._offset]
+            self.assertIn("Play", row[2].cget("text"))
+            self.assertTrue(palette.count.cget("text"))
+            before = app.mode_id
+            palette._run_selected()
+            app.update()
+            self.assertNotEqual(app.mode_id, before)
+            palette.open()
+            app.update()
+            palette._move(-1)
+            app.update()
+            everything = len(palette.matches)
+            self.assertEqual(palette.selected, everything - 1)
+            self.assertEqual(palette._offset, everything - len(palette.rows))
+            palette._move(1)
+            app.update()
+            self.assertEqual(palette.selected, 0)
+            self.assertEqual(palette._offset, 0)
+        finally:
+            app.destroy()
+
     def test_the_palette_dims_the_page_behind_it(self):
         """The page goes dark, the content keeps its size, the rail stays."""
         app = ui.App("bounty", persist=False, hidden=True, language="en")

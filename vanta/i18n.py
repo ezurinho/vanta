@@ -822,6 +822,10 @@ STRINGS = {
               "Enter to run  \u00b7  Esc to close",
         "pt": "Digite para filtrar  \u00b7  \u2191\u2193 para mover  "
               "\u00b7  Enter para executar  \u00b7  Esc para fechar"},
+    "palette.range": {
+        "es": "{first}–{last} de {total}",
+        "en": "{first}–{last} of {total}",
+        "pt": "{first}–{last} de {total}"},
     "palette.empty": {"es": "Ning\u00fan comando coincide",
                       "en": "No command matches that",
                       "pt": "Nenhum comando corresponde"},

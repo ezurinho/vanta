@@ -200,6 +200,8 @@ class CommandPalette(tk.Frame):
         self.commands = []
         self.matches = []
         self.selected = 0
+        # The first match the eight rows show; the selection scrolls it.
+        self._offset = 0
 
         # The sheet catches the cards' light along its top edge.
         tk.Frame(self, bg=T.mix(T.EDGE, T.TEXT, 0.10), height=1).pack(fill="x")
@@ -216,6 +218,13 @@ class CommandPalette(tk.Frame):
                               selectforeground=T.TEXT,
                               relief="flat", bd=0, highlightthickness=0,
                               font=T.font(T.LABEL))
+        # How much of the list the eight rows are showing: the palette
+        # holds more commands than eight, and the count is the only
+        # sign that the list continues past the last row.
+        self.count = tk.Label(head, text="", bg=T.SURFACE, fg=T.DIM,
+                              font=T.font(T.EYEBROW, face=T.MONO),
+                              anchor="e")
+        self.count.pack(side="right", padx=(12, 16))
         self.entry.pack(side="left", fill="both", expand=True, padx=(10, 14), pady=12)
         self.entry.bind("<KeyRelease>", self._refresh)
         self._bind_keys(self.entry)
@@ -305,6 +314,7 @@ class CommandPalette(tk.Frame):
         self.entry.delete(0, "end")
         self._query = None
         self.selected = 0          # the first row, not last time's row
+        self._offset = 0
         self._refresh()
         self.scrim.place(x=0, y=0, relwidth=1, relheight=1)
         self.scrim.lift()
@@ -341,7 +351,7 @@ class CommandPalette(tk.Frame):
         # The accent bar is what the eye reads as selected: a click on it
         # must run the row, not land on a dead 2 px edge.
         for widget in (row, bar, text, tag):
-            widget.bind("<Button-1>", lambda e, i=index: self._run_at(i))
+            widget.bind("<Button-1>", lambda e, i=index: self._run_row(i))
             widget.bind("<Enter>", lambda e, i=index: self._hover(i, True))
             widget.bind("<Leave>", lambda e, i=index: self._hover(i, False))
             self._bind_keys(widget)
@@ -349,7 +359,8 @@ class CommandPalette(tk.Frame):
 
     def _hover(self, index, on):
         """A faint accent tint under the pointer; the selection wins."""
-        if index >= len(self.matches) or index == self.selected:
+        absolute = self._offset + index
+        if absolute >= len(self.matches) or absolute == self.selected:
             return
         row, _bar, text, tag = self.rows[index]
         bg = T.mix(T.SURFACE, T.ACCENT, 0.07) if on else T.SURFACE
@@ -361,25 +372,36 @@ class CommandPalette(tk.Frame):
         if query != getattr(self, "_query", None):
             self._query = query
             self.selected = 0
+            self._offset = 0
         matches = self.matches = self._matches()
         if not matches:
             # Not a command: a row here would be selectable, and Enter would
             # close the palette having run nothing at all.
             self.selected = 0
+            self._offset = 0
+            self.count.configure(text="")
             for row, _bar, _text, _tag in self.rows:
                 row.grid_remove()
             self.empty.grid(row=0, column=0, sticky="ew", padx=20, pady=12)
             return
         self.empty.grid_remove()
         shown = min(len(matches), len(self.rows))
-        self.selected = max(0, min(self.selected, shown - 1))
+        # The selection scrolls the eight rows instead of wrapping inside
+        # them: walking down past the last visible command used to jump
+        # back to the first and leave the rest of the sheet unreachable.
+        if self.selected < self._offset:
+            self._offset = self.selected
+        elif self.selected >= self._offset + shown:
+            self._offset = self.selected - shown + 1
+        self._offset = max(0, min(self._offset, len(matches) - shown))
+        visible = matches[self._offset:self._offset + shown]
         for index, (row, bar, text, tag) in enumerate(self.rows):
-            if index >= shown:
+            if index >= len(visible):
                 row.grid_remove()
                 continue
             row.grid()
-            label, hint, _run = matches[index]
-            selected = index == self.selected
+            label, hint, _run = visible[index]
+            selected = self._offset + index == self.selected
             bg = T.SURFACE2 if selected else T.SURFACE
             row.configure(bg=bg)
             text.configure(text=label, bg=bg)
@@ -388,13 +410,25 @@ class CommandPalette(tk.Frame):
                 bar.pack(side="left", fill="y", before=text)
             else:
                 bar.pack_forget()
+        if len(matches) > len(self.rows):
+            first = self._offset + 1
+            last = self._offset + len(visible)
+            self.count.configure(text=self.app.t(
+                "palette.range", first=first, last=last,
+                total=len(matches)))
+        else:
+            self.count.configure(text="")
+
+    def _run_row(self, index):
+        """A click runs the match the visible row stands for."""
+        self._run_at(self._offset + index)
 
     def _run_at(self, index):
         if 0 <= index < len(self.matches):
             self._run(self.matches[index][2])
 
     def _move(self, step):
-        count = min(len(self.matches), len(self.rows))
+        count = len(self.matches)
         if count:
             self.selected = (self.selected + step) % count
         self._refresh()
