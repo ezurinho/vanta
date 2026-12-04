@@ -1271,5 +1271,29 @@ class ModelCheckTest(unittest.TestCase):
         self.assertIn("player,enemy,teammate,gem...", check.detail)
 
 
+class ShotFailureTest(unittest.TestCase):
+    """`--shot` with a model that cannot load fails as a report, not a traceback."""
+
+    def test_a_shot_capture_with_a_missing_model_exits_4(self):
+        import numpy as np
+
+        class Source:
+            def grab(self):
+                return np.zeros((720, 1280, 3), dtype=np.uint8)
+
+        out = io.StringIO()
+        with mock.patch.object(live, "find_tools",
+                               return_value=Tools(adb="adb", serial="s")), \
+                mock.patch.object(live, "open_source",
+                                  return_value=(Source(), "window")), \
+                contextlib.redirect_stdout(out):
+            code = live.main(["--shot", os.path.join(tempfile.gettempdir(),
+                                                     "vanta-shot.png"),
+                              "--model", os.path.join("nope", "model.onnx")])
+        self.assertEqual(code, 4)
+        self.assertIn("cannot start", out.getvalue())
+        self.assertIn("no model", out.getvalue())
+
+
 if __name__ == "__main__":
     unittest.main()
