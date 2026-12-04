@@ -58,7 +58,8 @@ way). The technical pages stay in English.
 | Settings | Recording, auto next, engine status, data folders |
 
 `Ctrl K` opens the command palette (pages, start/stop, every mode by name;
-Up/Down to move, Enter to run, Esc to close). Every control is reachable with
+Up/Down walks the whole list, Enter to run, Esc to close). The `1–8 of 36`
+count says how much of the list the eight rows are showing. Every control is reachable with
 Tab and activated with Space or Enter, with a visible focus ring. **Pause**
 holds the world and the match clock without ending the session; **Stop**
 finishes it and lets the coach record the result. An empty page says what
@@ -177,8 +178,8 @@ python scripts/build_exe.py      # dist/VANTA.exe
 ```
 
 The full `discover` run also builds real Tk windows and lays them out at
-1120x700: the whole 846-test suite is green (688 of them run headless in about 25 s,
-then the 158 window checks, every page's fit included). CI runs both as
+1120x700: the whole 847-test suite is green (688 of them run headless in about 25 s,
+then the 159 window checks, every page's fit included). CI runs both as
 the gate, and `docs/QUALITY.md` names the pages and how they fold.
 
 Twenty modes are data, not twenty files: one brain reads the mode's win
