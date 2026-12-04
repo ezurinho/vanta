@@ -12,3 +12,6 @@ MINI_SIZE, ROW_SIZE = MAP_SIZES
 # same radius, or a square Showdown map leaves a hard corner on the card.
 MAP_RADII = (7, 8)
 MINI_RADIUS, ROW_RADIUS = MAP_RADII
+# A size and its radius are one pair, not two independent choices: a
+# caller cannot ask for the 30 px asset with the 44 px corner.
+MAP_RADIUS = dict(zip(MAP_SIZES, MAP_RADII, strict=True))
