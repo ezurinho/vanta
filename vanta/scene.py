@@ -24,6 +24,7 @@ and not a ball.
 """
 from __future__ import annotations
 
+import math
 from collections import deque
 from dataclasses import dataclass, field
 
@@ -97,11 +98,6 @@ class Scene:
     floor: tuple[int, int, int] = (0, 0, 0)
     walls: list[Rect] = field(default_factory=list)
     bushes: list[Rect] = field(default_factory=list)
-    # Cell grid this frame was classified on, row-major: 0 open, 1 bush,
-    # 2 wall. Kept for tests and for a future pathfinder that wants the grid
-    # rather than the rectangles.
-    cells: tuple[int, int] = (0, 0)
-    grid: bytes = b""
     ball: tuple[float, float] | None = None
     gems: list[Rect] = field(default_factory=list)
 
@@ -273,14 +269,16 @@ class SceneReader:
     """
 
     def __init__(self, width: int = 1280, height: int = 720):
-        self.width = width
-        self.height = height
+        """`width`/`height` are accepted for symmetry; the frame wins."""
+        pass
 
     def read(self, frame, bars=(), objective: str | None = None) -> Scene:
         import numpy as np
 
         width = int(frame.shape[1])
-        step = max(1, int(round(width / float(SAMPLE_WIDTH))))
+        # ceil, not round: `round(1280/960)` is 1, so a 1280 or 1297 capture
+        # ran at full resolution while the docstring promised <= 960 px.
+        step = max(1, math.ceil(width / float(SAMPLE_WIDTH)))
         small = frame[::step, ::step]
         h, w = int(small.shape[0]), int(small.shape[1])
         cell = max(8, int(round(w / float(CELLS))))
@@ -360,7 +358,7 @@ class SceneReader:
                     keep[y, x] = True
             kinds[(kinds == kind) & (~keep)] = 0
 
-        scene = Scene(floor=floor, cells=(rows, cols))
+        scene = Scene(floor=floor)
         if objective == "ball":
             box = self._ball(small, h, w, cell, step)
             if box is not None:
@@ -374,7 +372,6 @@ class SceneReader:
                           if not _touches_wall(kinds, box, cell, step)]
             for box in scene.gems:
                 _clear(kinds, box, cell, step)
-        scene.grid = kinds.tobytes()
         scene.bushes = _rects(kinds, 1, cell, step)
         scene.walls = _rects(kinds, 2, cell, step)
         return scene
@@ -438,9 +435,15 @@ class SceneReader:
         magenta = (red > 110) & (blue > 110) & (green < 0.65 * np.minimum(red, blue))
         lo, hi = GEM_DIAMETER
         gems = []
-        for blob in _blobs(magenta, max(4, cell // 3), minimum=1):
+        # Two cells, not one: a single blob cell is a pink decoration pixel
+        # cluster on the graveyard map, not a gem. A real gem is ~1.2% of the
+        # width, which is two cells at this grid's coarsest step.
+        blob_cell = max(4, cell // 3)
+        for blob in _blobs(magenta, blob_cell, minimum=2):
             x1, y1, x2, y2 = blob
             width, height = x2 - x1, y2 - y1
+            if width < 2 * blob_cell or height < 2 * blob_cell:
+                continue
             if not lo * w <= width <= hi * w or not lo * w <= height <= hi * w:
                 continue
             if not 0.55 <= width / float(max(1, height)) <= 1.8:
@@ -467,8 +470,6 @@ class SceneDetector:
 
     def __init__(self, width: int = 1280, height: int = 720,
                  objective: str | None = None):
-        self.width = width
-        self.height = height
         self.objective = objective
         # `bars` is the list the rest of the runner reads, so the bar
         # detector itself lives one level down.

@@ -9,6 +9,12 @@ fast machine and on a slow one.
 The numbers are a regression signal, not a promise: the sim's combat is a
 model with flight time, standoffs and a leash, so a change that helps here
 still has to survive the real game.
+
+The sandbox's walls are solid for the body as well as for the shells. Before
+that they were solid only for line of sight: the body walked into the wall
+above the Heist safe, the safe was un-hittable from inside it, and every Heist
+read as 150 s of no shots. With the wall solid, Heist completes in all nine
+of the seeds measured on this machine (three seeds, three runs each).
 """
 from __future__ import annotations
 
