@@ -1489,6 +1489,11 @@ def main(argv=None) -> int:
             print("\n%s: %s" % ("READY" if ok else "NOT READY", why))
         return 0 if all(check.ok for check in checks) else 5
 
+    from .brawlers import known as brawler_known
+
+    if not brawler_known(args.brawler):
+        print("unknown brawler: %s" % args.brawler)
+        return 4
     if args.shot:
         try:
             source, _kind = open_source(tools, args.source, args.window)

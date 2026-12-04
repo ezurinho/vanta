@@ -13,7 +13,7 @@ import time
 from .api import PlaystyleAPI
 from .format import banner
 from .geometry import Rect
-from .sandbox import load
+from .sandbox import PlaystyleError, load
 from .world import World
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -116,15 +116,26 @@ def main(argv=None) -> int:
                         help="bench only: any kit in vanta/brawlers.py, not just Bull")
     parser.add_argument("--frames", type=int, default=300)
     args = parser.parse_args(argv)
+    # A playstyle that cannot be read is a setup error with a next step, not a
+    # traceback out of the CLI: the same rule `--arm` follows.
     if args.selftest:
-        return selftest(args.playstyle or DEFAULT_PLAYSTYLE, args.frames)
+        try:
+            return selftest(args.playstyle or DEFAULT_PLAYSTYLE, args.frames)
+        except PlaystyleError as error:
+            print("cannot load: %s" % error)
+            return 2
     if args.bench:
         from .bench import BENCH_MODES, run_bench
         modes = BENCH_MODES if args.mode == "all" else tuple(
             m.strip() for m in args.mode.split(",") if m.strip())
-        return run_bench(args.playstyle or BENCH_PLAYSTYLE, modes, args.matches,
-                         seed=args.seed, lead=not args.no_lead, ally=not args.solo,
-                         brawler=args.brawler)
+        try:
+            return run_bench(args.playstyle or BENCH_PLAYSTYLE, modes,
+                             args.matches, seed=args.seed,
+                             lead=not args.no_lead, ally=not args.solo,
+                             brawler=args.brawler)
+        except PlaystyleError as error:
+            print("cannot load: %s" % error)
+            return 2
     if args.bench_aim:
         from .bench import run_aim_bench
         return run_aim_bench()
