@@ -9,6 +9,7 @@ from vanta.sim import SimDetector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 UNIVERSAL = os.path.join(HERE, "..", "playstyles", "universal.pyla")
+TRIO = os.path.join(HERE, "..", "playstyles", "trio_wraith_v4.pyla")
 
 
 class OutcomeTest(unittest.TestCase):
@@ -126,6 +127,16 @@ class OutcomeTest(unittest.TestCase):
         self.assertEqual(
             (first.goals, first.seconds, first.deaths, round(first.damage, 6)),
             (second.goals, second.seconds, second.deaths, round(second.damage, 6)))
+
+    def test_a_real_map_training_match_fights(self):
+        """A practice seed on a real map must hit, not only walk there."""
+        result = run_match("showdown_trio", TRIO, seed=1,
+                           brawler="shelly", map_id="15000751",
+                           max_seconds=30.0, train=True)
+        self.assertTrue(result.finished)
+        self.assertEqual(result.map_name, "Skull Creek")
+        self.assertGreater(result.dealt, 0.0)
+        self.assertGreater(result.shots, 0)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,449 @@
+"""The pick, why it won, and the 109-brawler roster."""
+from __future__ import annotations
+
+import os
+import tkinter as tk
+
+from .. import theme as T
+from ..brawlers import ROLE_COLOR, ROSTER
+from ..modes import get
+from ..picker import reasons_for
+from ..recommend import playstyle_path_for
+from ..ui_shell import PageHeader
+from ..ui_tokens import (
+    GUTTER,
+    GUTTER_X,
+    local_reach,
+    local_reasons,
+    local_role,
+)
+from ..ui_widgets import (
+    BrawlerCard,
+)
+
+
+class BrawlersPage(tk.Frame):
+    """The pick, why it won, and the whole roster as one tap-away grid."""
+
+    def __init__(self, master, app):
+        super().__init__(master, bg=T.STAGE)
+        self.app = app
+        pad = GUTTER
+        gx = GUTTER_X
+        self.header = PageHeader(
+            self, app.t("page.brawlers.sub", n=len(ROSTER)))
+        self.header.pack(fill="x", padx=gx, pady=(pad, T.GAP_ROW))
+        self.hero = T.Panel(self, pad=16)
+        self.hero.pack(fill="x", padx=gx, pady=(T.GAP_ROW, 6))
+        b = self.hero.body
+
+        head = tk.Frame(b, bg=T.SURFACE)
+        head.pack(fill="x")
+        T.label(head, app.t("brawlers.auto"), T.EYEBROW, weight="bold",
+                fg=T.DIM).pack(side="left")
+        self.toggle = T.Toggle(head, app.autopick, app.set_autopick)
+        self.toggle.pack(side="right")
+        self.badge = T.Pill(head, "AUTO", tone=T.OK)
+        self.badge.pack(side="right", padx=(0, 10))
+        self.unpin = T.Button(head, app.t("brawlers.unpin"),
+                              lambda: app.set_pinned(""),
+                              variant="ghost", width=64, height=24,
+                              font_size=T.EYEBROW, bg=T.SURFACE)
+
+        row = tk.Frame(b, bg=T.SURFACE)
+        row.pack(fill="x", pady=(7, 0))
+        self.tile = tk.Canvas(row, width=58, height=58, bg=T.SURFACE,
+                              highlightthickness=0, bd=0)
+        self.tile.pack(side="left")
+        names = tk.Frame(row, bg=T.SURFACE)
+        names.pack(side="left", padx=(12, 0), fill="y")
+        self.name = tk.Label(names, text="", bg=T.SURFACE, fg=T.TEXT,
+                             font=T.font(T.METRIC, "bold"), anchor="w")
+        self.name.pack(anchor="w")
+        self.role = tk.Label(names, text="", bg=T.SURFACE, fg=T.MUTED,
+                             font=T.font(T.SMALL), anchor="w")
+        self.role.pack(anchor="w")
+        self.why = tk.Label(names, text="", bg=T.SURFACE, fg=T.DIM,
+                            font=T.font(T.SMALL), anchor="w")
+        self.why.pack(anchor="w", pady=(2, 0))
+        right = tk.Frame(row, bg=T.SURFACE)
+        right.pack(side="right")
+        self.match = tk.Label(right, text="", bg=T.SURFACE, fg=T.ACCENT,
+                              font=T.font(T.HERO, "bold"), anchor="e")
+        self.match.pack(anchor="e")
+        self.fit_note = tk.Label(right, text="", bg=T.SURFACE, fg=T.MUTED,
+                                 font=T.font(T.SMALL), anchor="e")
+        self.fit_note.pack(anchor="e")
+        self.next = tk.Label(right, text="", bg=T.SURFACE, fg=T.DIM,
+                             font=T.font(T.EYEBROW), anchor="e")
+        self.next.pack(anchor="e", pady=(2, 0))
+
+        self.hint = tk.Label(b, text="", bg=T.SURFACE, fg=T.DIM,
+                             font=T.font(T.EYEBROW), anchor="w")
+        self.hint.pack(fill="x", pady=(7, 0))
+        self.reco = tk.Label(b, text="", bg=T.SURFACE, fg=T.MUTED,
+                             font=T.font(T.EYEBROW), anchor="w")
+        self.reco.pack(fill="x", pady=(6, 0))
+        self.note = tk.Label(b, text="", bg=T.SURFACE, fg=T.DIM,
+                             font=T.font(T.EYEBROW), anchor="w")
+        self.note.pack(fill="x", pady=(2, 0))
+        # A scaled font makes the hint wider than the card: wrap it instead
+        # of letting Tk cut the last words off, and let the hero re-fit the
+        # canvas it sizes from the note's new height.
+        self.note.bind("<Configure>", lambda e: self._wrap_note(e))
+        # A packed Panel sizes from its canvas: without this the hero is 1 px.
+        self.hero.fit()
+
+        # 109 faces do not fit in six rows at the supported 700 px window:
+        # the grid scrolls instead of clipping the last sixty. The viewport
+        # is the page's remaining room and the grid keeps all its rows.
+        self.roster_rail = T.ScrollRail(self, self._scroll_roster,
+                                        width=10, bg=T.STAGE)
+        self.roster_rail.pack(side="right", fill="y", padx=(0, gx),
+                              pady=(6, pad))
+        self.roster_view = tk.Canvas(self, bg=T.STAGE, highlightthickness=0,
+                                      bd=0, height=1,
+                                      yscrollcommand=self.roster_rail.set)
+        self.roster_view.pack(side="left", fill="both", expand=True,
+                              padx=(gx, 4), pady=(6, pad))
+        self.roster = tk.Frame(self.roster_view, bg=T.STAGE)
+        self._roster_window = self.roster_view.create_window(
+            0, 0, window=self.roster, anchor="nw")
+        self.roster_view.bind("<Configure>", self._resize_roster, add="+")
+        self.roster.bind("<Configure>", lambda e: self._scroll_region(), add="+")
+        # The wheel belongs to the viewport, not only to the cards: the gaps
+        # between cells and the empty band under the last row are part of
+        # the same roster, and they used to swallow the notch.
+        for widget in (self.roster_view, self.roster):
+            for event in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
+                widget.bind(event, self._wheel, add="+")
+        # Five wider cards, not six narrower ones: at 1120 px the sixth
+        # column cut "Cordelius" to "Cordeli..." and left the roster dense
+        # where it should read as art. The grid still scrolls every card.
+        self.columns = 5
+        for index in range(self.columns):
+            self.roster.grid_columnconfigure(index, weight=1, uniform="col")
+        self.cards = []
+        self._faces_job = None
+        self._face_at = 0
+        self._card_job = None
+        self._card_queue = []
+        self.dirty = True
+        self._fit_job = None
+        self.bind("<Destroy>", self._stop_fit, add="+")
+        self.by_id = {}
+        self._gridded = False
+        for brawler in app.picker.roster:
+            card = BrawlerCard(self.roster, brawler, app)
+            self.cards.append(card)
+            self.by_id[brawler.id] = card
+            for event, job in (("<MouseWheel>", self._wheel),
+                               ("<Button-4>", self._wheel),
+                               ("<Button-5>", self._wheel)):
+                card.bind(event, job, add="+")
+        self._pad = pad
+        self._row_h = 0
+        self._rows = 0
+        self.bind("<Configure>", self._resize)
+        # The page starts hidden: paint its hero, leave the 109-card pass for
+        # the first real show instead of taxing the app's startup click.
+        self.refresh_hero()
+        self.dirty = True
+
+    def _scroll_roster(self, *args):
+        self.roster_view.yview(*args)
+
+    def _wheel(self, event):
+        """One wheel notch is three rows, anywhere over the roster."""
+        if getattr(event, "num", None) == 4:
+            step = -1
+        elif getattr(event, "num", None) == 5:
+            step = 1
+        else:
+            step = -1 if event.delta > 0 else 1
+        self.roster_view.yview_scroll(3 * step, "units")
+        return "break"
+
+    def _scroll_region(self):
+        if not self.roster.winfo_exists():
+            return
+        width = max(self.roster_view.winfo_width(),
+                    self.roster.winfo_reqwidth())
+        self.roster_view.configure(scrollregion=(
+            0, 0, width, self.roster.winfo_reqheight()))
+
+    def _resize_roster(self, event):
+        if event.width <= 2:
+            return
+        self.roster_view.itemconfigure(self._roster_window, width=event.width)
+        self._scroll_region()
+        # The viewport's height is known here. Re-fit the rows now, not only
+        # after the page's next resize, or the first paint stays on 56 px.
+        self._fit_rows()
+
+    def _wrap_note(self, event):
+        """The note re-wraps; the hero sizes from it again, next idle."""
+        width = max(200, event.width - 2)
+        try:
+            current = int(str(self.note.cget("wraplength")))
+        except (TypeError, ValueError):
+            current = -1
+        if current == width:
+            return
+        self.note.configure(wraplength=width)
+        # The hero's canvas was fitted to the note's old wrap: a new wrap
+        # is new content, and the six rows re-split the new height.
+        # Deferred, because a fit inside Configure would re-enter the idle
+        # loop that is already delivering this event. The job is kept so a
+        # page that leaves before the idle runs cancels it instead of Tk
+        # calling a command whose widget is already gone.
+        self._fit_hero_soon()
+
+    def on_show(self):
+        if not self._gridded:
+            # First show: the 109 fixed slots enter the grid together. A
+            # hidden page no longer pays this layout on someone else's click.
+            for position, card in enumerate(self.cards):
+                card.grid(row=position // 6, column=position % 6,
+                          sticky="nsew", padx=3, pady=2)
+            self._gridded = True
+        if self.dirty:
+            self.refresh()
+        # The Home screen does not need 36 roster faces decoded before its
+        # first paint. The idle callback runs after that paint; the cache still
+        # means each one is decoded only once, and leaving the page cancels it.
+        if self._faces_job is None and not all(c._photo_loaded
+                                               for c in self.cards):
+            self._face_at = 0
+            self._faces_job = self.after_idle(self._load_faces)
+
+    def _load_faces(self):
+        self._faces_job = None
+        # Six faces per 8 ms: the first paint is not held for 109 PNG
+        # decodes, and every row is filled before the eye reaches it.
+        for card in self.cards[self._face_at:self._face_at + 6]:
+            card.load_photo()
+        self._face_at += 6
+        if self._face_at < len(self.cards):
+            self._faces_job = self.after(8, self._load_faces)
+
+    def on_hide(self):
+        if self._fit_job is not None:
+            self.after_cancel(self._fit_job)
+            self._fit_job = None
+        if self._card_job is not None:
+            self.after_cancel(self._card_job)
+            self._card_job = None
+        if self._card_queue:
+            # Leaving mid-batch leaves cells on the old ranking: the page is
+            # still dirty, and showing it again resumes from scratch.
+            self.dirty = True
+        if self._faces_job is not None:
+            self.after_cancel(self._faces_job)
+            self._faces_job = None
+
+    def _resize(self, event):
+        """Keep the header and the grid on one readable column."""
+        pad = max(GUTTER_X, (event.width - 1200) // 2)
+        if pad != self._pad:
+            self._pad = pad
+            # The header is the page's first line, so it follows the same
+            # column as the hero and roster instead of running edge to edge
+            # while the cards stop at 1200 px.
+            self.header.pack_configure(padx=pad)
+            self.hero.pack_configure(padx=pad)
+            self.roster_rail.pack_configure(padx=(0, pad))
+            self.roster_view.pack_configure(padx=(pad, 4))
+        self._fit_rows()
+
+    def _fit_hero_soon(self):
+        if self._fit_job is not None:
+            try:
+                self.after_cancel(self._fit_job)
+            except tk.TclError:
+                pass
+        self._fit_job = self.after_idle(self._fit_hero)
+
+    def _fit_hero(self):
+        """The hero sizes from its own note, then the rows re-split."""
+        self._fit_job = None
+        if not self.winfo_exists():
+            return
+        self.hero.fit()
+        self._fit_rows()
+
+    def _stop_fit(self, _event=None):
+        for name in ("_fit_job", "_card_job", "_faces_job"):
+            job = getattr(self, name, None)
+            if job is not None:
+                try:
+                    self.after_cancel(job)
+                except tk.TclError:
+                    pass
+                setattr(self, name, None)
+        if self._card_queue:
+            self.dirty = True
+
+    def _fit_rows(self):
+        """All 109 cards, with whole rows instead of a sliced last one.
+
+        The viewport is not always a multiple of the old 56 px row, so the
+        bottom card used to end halfway through its face. A row grows to
+        divide the room it has, and the grid then scrolls by whole rows.
+        """
+        height = self.roster_view.winfo_height()
+        # Keep the six-row size as the floor; the +4 is the card's two
+        # 2 px gaps, which the grid counts outside its minsize.
+        visible = max(1, (height + 4) // 60) if height > 60 else 1
+        # The cell is the card plus its 4 px gap and the grid starts the
+        # first card 2 px in, so five whole rows need 5 * (row + 4) + 2.
+        # Round the height down: a pixel over the viewport leaves the next
+        # row's foot under the window as a cut-off line at the page's edge.
+        row_h = (max(56, (height - 2 - 4 * (visible - 1)) // visible)
+                 if height > 60 else 56)
+        rows = max(1, (len(self.cards) + self.columns - 1) // self.columns)
+        if row_h != self._row_h or rows != self._rows:
+            self._row_h = row_h
+            self._rows = rows
+            for index in range(rows):
+                self.roster.grid_rowconfigure(index, weight=0, minsize=row_h)
+            for card in self.cards:
+                card.configure(height=row_h)
+            self._scroll_region()
+
+    def refresh_pick(self):
+        """A pin or autopick change moves the marks, not the ranking."""
+        for card in self.cards:
+            card.set_match(card.match, best=card.best, form=card.form,
+                           learned=card.learned, reasons=card.reasons)
+        self.refresh(cards=False)
+
+    def refresh_hero(self):
+        pick = self.app.pick
+        mode = get(self.app.mode_id)
+        color = ROLE_COLOR[pick.brawler.role]
+        self.name.configure(text=pick.name)
+        self.role.configure(text="%s  \u00b7  %s"
+                            % (local_role(self.app, pick.brawler.role),
+                               local_reach(self.app, pick.brawler.reach)))
+        why = local_reasons(self.app, pick.reasons)
+        if pick.evidence:
+            # The coach's line already carries the edge and the sample it is
+            # built on ("3 of 4 recent \u00b7 coach +4% on 4 finished"): printing
+            # the bare +4% beside it would say the same thing twice.
+            why = (why + "  \u00b7  " if why else "") + pick.evidence
+        elif pick.learned:
+            learned = self.app.t(
+                "brawlers.in_form" if pick.learned > 0 else "brawlers.coach",
+                n=abs(pick.learned))
+            why = (why + "  \u00b7  " if why else "") + learned
+        self.why.configure(text=self.app.t("brawlers.why", why=why) if why else "")
+        self.match.configure(text="%d%%" % pick.match)
+        self.fit_note.configure(
+            text=self.app.t("brawlers.match" if pick.confident else "brawlers.closest",
+                            mode=mode.name))
+        alternatives = self.app.picker.alternatives(
+            mode.id, 2, skip=pick.id, learning=self.app.learning)
+        self.next.configure(text=self.app.t("brawlers.next") + "   " + "   ".join(
+            "%s %d%%" % (brawler.name, match)
+            for match, _score, brawler in alternatives))
+        if pick.pinned:
+            self.badge.set(self.app.t("brawlers.pinned"), tone=T.ACCENT,
+                           fill=T.ACCENT_TINT, border=T.mix(T.LINE, T.ACCENT, 0.4))
+            self.unpin.pack(side="right", padx=(0, 8), before=self.badge)
+        elif pick.manual:
+            self.badge.set(self.app.t("brawlers.manual"), tone=T.MUTED,
+                           fill=T.SURFACE2, border=T.LINE)
+            self.unpin.pack_forget()
+        else:
+            self.badge.set(self.app.t("brawlers.best_fit") if pick.confident
+                           else self.app.t("brawlers.best_available"),
+                           tone=T.OK if pick.confident else T.MUTED,
+                           fill=T.mix(T.SURFACE, T.OK, 0.10)
+                           if pick.confident else T.SURFACE2,
+                           border=T.mix(T.LINE, T.OK, 0.35)
+                           if pick.confident else T.LINE)
+            self.unpin.pack_forget()
+        if not self.app.autopick:
+            hint = self.app.t("brawlers.hint_auto_off")
+        elif pick.pinned:
+            hint = self.app.t("brawlers.hint_pinned")
+        else:
+            hint = self.app.t("brawlers.hint_auto")
+        self.hint.configure(text=hint)
+        reco = os.path.basename(playstyle_path_for(mode.id))
+        self.reco.configure(text=self.app.t("brawlers.reco", mode=mode.name,
+                                            playstyle=reco))
+        self.note.configure(text=self.app.t("brawlers.note"))
+        # The note's height is what the hero sizes from: refresh once more
+        # on the next idle pass, after the label has laid its text out.
+        if self.winfo_ismapped():
+            self._fit_hero_soon()
+        self.toggle.set(self.app.autopick)
+        self._draw_tile(color)
+
+    def refresh(self, cards=True):
+        self.refresh_hero()
+        if cards:
+            entries = []
+            self.by_id = {}
+            for index, (match, _score, brawler) in enumerate(
+                    self.app.picker.ranked(self.app.mode_id,
+                                           self.app.learning)):
+                card = self.cards[index]
+                card.set_brawler(brawler, load=self.winfo_ismapped())
+                self.by_id[brawler.id] = card
+                edge = self.app.learning.bonus(self.app.mode_id, brawler.id)
+                entries.append((card, match, index == 0, edge,
+                                reasons_for(brawler, self.app.mode_id)))
+            self._queue_cards(entries)
+            if (self.winfo_ismapped() and self._faces_job is None
+                    and not all(card._photo_loaded for card in self.cards)):
+                self._face_at = 0
+                self._faces_job = self.after(120, self._load_faces)
+        else:
+            if self._card_job is None and not self._card_queue:
+                self.dirty = False
+
+    def _queue_cards(self, entries):
+        """Apply card values in small batches, after the page has painted.
+
+        A mode change re-ranks all 109 cards. Doing that inside the click
+        held the window for most of a second; the hero and the order change
+        at once, the cells catch up six at a time over the next frames.
+        """
+        if self._card_job is not None:
+            self.after_cancel(self._card_job)
+            self._card_job = None
+        self._card_queue = list(entries)
+        self.dirty = True
+        self._card_job = self.after(1, self._apply_cards)
+
+    def _apply_cards(self):
+        self._card_job = None
+        if not self.winfo_exists():
+            return
+        # Six cards is one frame of work; the gap lets Tk paint and take
+        # input between batches instead of freezing while all 109 redraw.
+        batch, self._card_queue = self._card_queue[:6], self._card_queue[6:]
+        for card, match, best, edge, reasons in batch:
+            card.set_match(match, best=best, form=edge > 0.005,
+                           learned=round(100.0 * edge), reasons=reasons)
+        if self._card_queue:
+            self._card_job = self.after(24, self._apply_cards)
+        else:
+            self.dirty = False
+
+    def _draw_tile(self, color):
+        self.tile.delete("all")
+        T.rounded(self.tile, 0.5, 0.5, 57.5, 57.5, 12,
+                  fill=T.mix(T.SURFACE2, color, 0.22),
+                  outline=T.mix(T.LINE, color, 0.35))
+        brawler = self.app.pick.brawler
+        photo = self.app.portrait(brawler.id, 50)
+        if photo is not None:
+            self.tile.create_image(29, 29, image=photo)
+            self._tile_photo = photo
+        else:
+            self.tile.create_text(29, 29, text=brawler.initials,
+                                  fill=color, font=T.font(T.DISPLAY, "bold"))

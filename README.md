@@ -2,7 +2,7 @@
 
 ![The VANTA home: the mark, the wordmark, the mode card and the button](docs/home.png)
 
-| The 36 brawlers and their photos | The session, the live field and the queue |
+| The 109 brawlers and their photos | The session, its real map, the live field and the queue |
 | --- | --- |
 | ![Every brawler on the roster with its photo and its edge](docs/brawlers.png) | ![The dashboard: the session, the live field and the queue](docs/dashboard.png) |
 
@@ -50,7 +50,7 @@ way). The technical pages stay in English.
 | Home | The whole app in one screen: mode, state and one button |
 | Dashboard | Session, live field, situation and the queue |
 | Modes | 20 modes as data; selecting one changes the brain's win condition |
-| Brawlers | Auto pick for the mode, why it won and the 36-brawler roster |
+| Brawlers | Auto pick for the mode, why it won and the 109-brawler roster |
 | Playstyles | The `.pyla` files, with one active and sandboxed |
 | History | Every recorded session, read back from disk |
 | Profile | The coach: sessions, wins, win rate, recent form and what each brawler learned |
@@ -58,8 +58,7 @@ way). The technical pages stay in English.
 | Settings | Recording, auto next, engine status, data folders |
 
 `Ctrl K` opens the command palette (pages, start/stop, every mode by name;
-Up/Down walks the whole list, Enter to run, Esc to close). The `1–8 of 36`
-count says how much of the list the eight rows are showing. Every control is reachable with
+Up/Down walks the whole list, Enter to run, Esc to close). Every control is reachable with
 Tab and activated with Space or Enter, with a visible focus ring. **Pause**
 holds the world and the match clock without ending the session; **Stop**
 finishes it and lets the coach record the result. An empty page says what
@@ -80,10 +79,10 @@ kept disabled so a second session cannot fight the same source.
 
 ## Auto pick
 
-Every mode ranks the 36-brawler roster against what that win condition asks
+Every mode ranks the 109-brawler roster against what that win condition asks
 for: tanks and mobility for Brawl Ball, range and burst for Bounty, sustain and
 front line for Hot Zone. The pick is a dot product, so the card can show the
-traits that won; it never scans a screen and every result is one of the 36, so
+traits that won; it never scans a screen and every result is one of the 109, so
 it cannot stall on a missing card. A brawler outside the roster is never picked.
 
 The percentage is a match, not a rank: it is the share of the mode's weighted
@@ -144,6 +143,24 @@ The same edge tunes the playstyle's `aggression` by up to ±8%: a brawler that
 wins in a mode gets a little more reach, one that loses engages closer. No data
 leaves the default alone, and the change is logged at the start of the session.
 
+## Real maps and practice
+
+The sandbox is not one grey field: `vanta/mapdata.py` carries **128 real
+maps** across 16 modes, their 31x31 grid, spawns, walls, bushes and goals,
+with a render under `assets/maps/`. The Dashboard session card shows the map
+and its art, and a match named a map plays on that geometry.
+
+`--practice` trains on those maps, not on the generic field:
+
+```bash
+python -m vanta --practice --mode showdown_trio --matches 10 --brawler shelly
+```
+
+Every match picks a real map from the mode's own pool (or `--map` pins one),
+plays the same `.pyla` playstyle with the selected kit, and records the result
+in `learning.json`; `--no-record` is a dry run. The printed row names the map
+it actually played, so a loss is a map and a brawler, not a blank score.
+
 ## What came from other bots
 
 The useful stats from VvokAI are rebuilt locally: the current brawler, session
@@ -171,6 +188,7 @@ Everything lives under `%LOCALAPPDATA%\Vanta`:
 python -m vanta.gui       # the dashboard
 python -m vanta --selftest
 python -m vanta --bench --brawler shelly   # the same bench on any kit
+python -m vanta --practice --mode showdown_trio   # real maps, real kits
 pip install -e ".[dev,test]"   # lint + the full suite (numpy, Pillow)
 python -m unittest discover -s tests   # includes the lint gate
 python -m ruff check .    # the gate on its own
@@ -178,11 +196,11 @@ python scripts/build_exe.py      # dist/VANTA.exe
 ```
 
 The full `discover` run also builds real Tk windows and lays them out at
-1120x700: the last full pass was 848 tests, all green (688 headless in about 25 s,
-then 160 window checks, every page's fit included). CI runs both as
-the gate, and `docs/QUALITY.md` names the pages and how they fold. The windows
-settings test now also walks the remembered place (including a negative x and a
-corrupt file) without opening a Tk root, so the count stays 848.
+1120x700: the last full pass was 914 tests, all green (the headless suite, then
+the window checks, every page's fit included; about 5 minutes here). CI runs
+both as the gate, and `docs/QUALITY.md` names the pages and how they fold. The
+windows settings test now also walks the remembered place (including a negative
+x and a corrupt file) without opening a Tk root.
 
 Twenty modes are data, not twenty files: one brain reads the mode's win
 condition and weights. Playstyles use the Pyla format, so `ball_hawk.pyla` runs

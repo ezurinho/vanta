@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass
+from dataclasses import field as dc_field
 
 from .geometry import Rect
 
@@ -29,28 +30,55 @@ class World:
     width: int = 1280
     height: int = 720
     player: Rect | None = None
-    enemies: list[Rect] = field(default_factory=list)
-    teammates: list[Rect] = field(default_factory=list)
-    walls: list[Rect] = field(default_factory=list)
-    bushes: list[Rect] = field(default_factory=list)
+    enemies: list[Rect] = dc_field(default_factory=list)
+    teammates: list[Rect] = dc_field(default_factory=list)
+    walls: list[Rect] = dc_field(default_factory=list)
+    bushes: list[Rect] = dc_field(default_factory=list)
     ball: tuple[float, float] | None = None
     # Mode objectives. Any mode that is not Brawl Ball lives in these.
-    gems: list[Rect] = field(default_factory=list)
-    safes: list[Rect] = field(default_factory=list)
-    zones: list[Rect] = field(default_factory=list)
+    gems: list[Rect] = dc_field(default_factory=list)
+    safes: list[Rect] = dc_field(default_factory=list)
+    zones: list[Rect] = dc_field(default_factory=list)
     trophy: tuple[float, float] | None = None
     # Shells in the air, the ground an enemy super covers, and the pets that
     # outlive their owner. The brain dodges on the first and steps out of the
     # second; both used to be invisible to it.
-    shots: list[Rect] = field(default_factory=list)
-    areas: list[Rect] = field(default_factory=list)
-    pets: list[Rect] = field(default_factory=list)
+    shots: list[Rect] = dc_field(default_factory=list)
+    areas: list[Rect] = dc_field(default_factory=list)
+    pets: list[Rect] = dc_field(default_factory=list)
     # New information the paid client never exposes to a playstyle.
     player_hp: float | None = None
     ammo: float | None = None
     super_charge: float | None = None
     # One entry per enemy, same order. None means the bar was not read.
-    enemy_hp: list[float | None] = field(default_factory=list)
+    enemy_hp: list[float | None] = dc_field(default_factory=list)
+    # Showdown, read as a player reads it: the boxes still standing, the power
+    # cubes on the floor, the gas fronts closing in, and the map the frame is
+    # on. A live frame without those detections leaves them empty, and the API
+    # then says "nothing there" instead of inventing a cube or a gas front.
+    field: object | None = None
+    gas: list[Rect] = dc_field(default_factory=list)
+    power_cubes: list[Rect] = dc_field(default_factory=list)
+    cube_boxes: list[Rect] = dc_field(default_factory=list)
+    spawnables: list[Rect] = dc_field(default_factory=list)
+    enemy_spawnables: list[Rect] = dc_field(default_factory=list)
+    teammate_spawnables: list[Rect] = dc_field(default_factory=list)
+
+    @property
+    def map_name(self) -> str:
+        return str(getattr(self.field, "name", "") or "")
+
+    @property
+    def map_id(self) -> str:
+        return str(getattr(self.field, "id", "") or "")
+
+    @property
+    def grid(self) -> tuple[int, int]:
+        """(cols, rows) of the map this frame is on, or of the frame."""
+        field_ = self.field
+        if field_ is not None and getattr(field_, "cols", 0):
+            return (int(field_.cols), int(field_.rows))
+        return self.grid_size()
 
     # ---------- scale ----------
     @property

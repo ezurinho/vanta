@@ -53,9 +53,9 @@ STRINGS = {
     "page.queue.count": {"es": "%d modos", "en": "%d modes", "pt": "%d modos"},
     "page.brawlers.title": {"es": "Brawlers", "en": "Brawlers", "pt": "Brawlers"},
     "page.brawlers.sub": {
-        "es": "La elecci\u00f3n autom\u00e1tica, por qu\u00e9 gan\u00f3 y los 36 brawlers.",
-        "en": "The auto pick, why it won and the 36-brawler roster.",
-        "pt": "A escolha autom\u00e1tica, por que venceu e os 36 brawlers."},
+        "es": "La elecci\u00f3n autom\u00e1tica, por qu\u00e9 gan\u00f3 y los {n} brawlers.",
+        "en": "The auto pick, why it won and the {n}-brawler roster.",
+        "pt": "A escolha autom\u00e1tica, por que venceu e os {n} brawlers."},
     "page.playstyles.title": {"es": "Playstyles", "en": "Playstyles", "pt": "Playstyles"},
     "page.playstyles.sub": {
         "es": "El archivo activo se carga una vez, al empezar la sesi\u00f3n.",
@@ -147,6 +147,8 @@ STRINGS = {
     "stage.idle": {"es": "Inactivo", "en": "Idle", "pt": "Inativo"},
     "rail.source": {"es": "Código fuente", "en": "Source code",
                      "pt": "Código-fonte"},
+    "rail.play": {"es": "JUGAR", "en": "PLAY", "pt": "JOGAR"},
+    "rail.system": {"es": "SISTEMA", "en": "SYSTEM", "pt": "SISTEMA"},
     "rail.license": {"es": "Licencia MIT", "en": "MIT license",
                       "pt": "Licença MIT"},
     "situation.objective": {"es": "Objetivo", "en": "Objective",
@@ -208,9 +210,8 @@ STRINGS = {
     "history.disk": {"es": "En disco", "en": "On disk", "pt": "No disco"},
     "history.open_folder": {"es": "Abrir carpeta", "en": "Open folder",
                              "pt": "Abrir pasta"},
-    "history.row_meta": {"es": "%s  ·  %s",
-                         "en": "%s frames  ·  %s",
-                         "pt": "%s quadros  ·  %s"},
+    "history.row_meta": {"es": "%s  ·  %s", "en": "%s  ·  %s",
+                         "pt": "%s  ·  %s"},
     "history.one_frame": {"es": "1 cuadro", "en": "1 frame",
                            "pt": "1 quadro"},
     "history.goals": {"es": "{count} gol{es}", "en": "{count} goal{s}",
@@ -537,6 +538,11 @@ STRINGS = {
     "log.tempo": {"es": "ritmo del rival de partidas previas \u00b7 {seconds} s",
                   "en": "enemy tempo from earlier matches \u00b7 {seconds} s",
                   "pt": "tempo inimigo de partidas anteriores \u00b7 {seconds} s"},
+    "log.map": {"es": "mapa: {map}", "en": "map: {map}",
+                "pt": "mapa: {map}"},
+    "log.map_after": {"es": "para cambiar de mapa, det\u00e9n la sesi\u00f3n",
+                      "en": "stop the session to change the map",
+                      "pt": "pare a sess\u00e3o para mudar o mapa"},
     "log.start_failed": {"es": "no se pudo arrancar: {error}",
                          "en": "could not start: {error}",
                          "pt": "n\u00e3o foi poss\u00edvel iniciar: {error}"},
@@ -763,6 +769,16 @@ STRINGS = {
     "empty.history.title": {"es": "Todav\u00eda no hay sesiones",
                              "en": "No sessions yet",
                              "pt": "Ainda n\u00e3o h\u00e1 sess\u00f5es"},
+    "empty.history.reading.title": {"es": "Leyendo sesiones",
+                                     "en": "Reading sessions",
+                                     "pt": "Lendo sess\u00f5es"},
+    "empty.history.reading.hint": {
+        "es": "El escaneo corre fuera de la ventana; los totales aparecen "
+              "en cuanto termina.",
+        "en": "The scan runs off the window; its totals land when it is "
+              "done.",
+        "pt": "A leitura roda fora da janela; os totais aparecem quando "
+              "ela termina."},
     "empty.history.hint": {
         "es": "Cada sesi\u00f3n escribe un JSONL en la carpeta de datos; aqu\u00ed "
               "aparecen su resultado y sus n\u00fameros.",
@@ -770,13 +786,15 @@ STRINGS = {
               "and numbers land here.",
         "pt": "Cada sess\u00e3o escreve um JSONL na pasta de dados; o resultado "
               "e os n\u00fameros aparecem aqui."},
+    "empty.logs.title": {"es": "A\u00fan no hay registro", "en": "No log yet",
+                          "pt": "Ainda sem registro"},
     "empty.logs.hint": {
-        "es": "Nada todav\u00eda: cada l\u00ednea que el motor escribe aparece "
-              "aqu\u00ed, la m\u00e1s nueva abajo.",
-        "en": "Nothing yet: every line the engine writes lands here, the "
-              "newest at the bottom.",
-        "pt": "Nada ainda: cada linha que o motor escreve aparece aqui, a "
-              "mais nova embaixo."},
+        "es": "Cada l\u00ednea que el motor escribe aparece aqu\u00ed, la m\u00e1s "
+              "nueva abajo.",
+        "en": "Every line the engine writes lands here, the newest at the "
+              "bottom.",
+        "pt": "Cada linha que o motor escreve aparece aqui, a mais nova "
+              "embaixo."},
     "empty.playstyles.title": {"es": "No hay ning\u00fan archivo .pyla",
                                 "en": "No .pyla file found",
                                 "pt": "Nenhum arquivo .pyla"},

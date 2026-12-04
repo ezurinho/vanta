@@ -56,6 +56,11 @@ class Stage(tk.Canvas):
             return
         self.delete("all")
         w, h = max(2, self.winfo_width()), max(2, self.winfo_height())
+        if not self.lights:
+            # A data page is not a flat sheet: a quiet horizon under its
+            # header gives the page a top edge without putting a light under
+            # the numbers. It is painted before the grid, never over it.
+            self._horizon(w, h)
         if self.lights:
             # Four-pixel rows: a step of one level looks the same at two as
             # at four, and the room costs half the items.
@@ -76,16 +81,41 @@ class Stage(tk.Canvas):
                                      fill=T.mix(base, color, 0.13 * t * t))
         self._grid(w, h)
 
+    def _horizon(self, w, h):
+        """The page's quiet top light: copper falling into the floor.
+
+        One-pixel rows keep the transition seamless at every width, and the
+        light ends at the floor's own colour instead of a hard band. The
+        Home's two lights stay the bright version; this is the page's.
+        """
+        span = max(1, min(132, h // 4))
+        top = T.mix(T.STAGE, T.ACCENT, 0.060)
+        # 32 bands of four rows at most: one band per level is the same
+        # gradient with a quarter of the items, and four rows are still
+        # shorter than the eye resolves at a six per cent light.
+        band = max(1, span // 32)
+        for y in range(0, span, band):
+            t = y / float(span)
+            self.create_rectangle(0, y, w, min(span, y + band),
+                                  fill=T.mix(top, T.STAGE, t ** 0.86),
+                                  outline="")
+
     def _grid(self, w, h):
         """The floor's rule: plain on a page, tinted by the lights on Home."""
         # From 64, not 0: a line on the frame's own edge doubled the page's
         # 1 px contour into a 2 px border nobody asked for.
         if not self.lights:
-            rule = T.mix(T.STAGE, T.LINE, 0.26)
+            # Two weights, not one: the fine rule keeps the page's texture
+            # and every fourth line says where the grid is. One uniform
+            # lattice read as noise rather than as a measured surface.
+            minor = T.mix(T.STAGE, T.LINE, 0.16)
+            major = T.mix(T.STAGE, T.LINE, 0.34)
             for x in range(64, w, 64):
-                self.create_line(x, 0, x, h, fill=rule)
+                self.create_line(x, 0, x, h,
+                                 fill=major if x % 256 == 0 else minor)
             for y in range(64, h, 64):
-                self.create_line(0, y, w, y, fill=rule)
+                self.create_line(0, y, w, y,
+                                 fill=major if y % 256 == 0 else minor)
             return
         # A line over a light is a step lighter than the lit floor under it:
         # drawn flat it was 26 levels darker and cut the glow into stripes,
@@ -145,12 +175,12 @@ class Stage(tk.Canvas):
 
 
 class PageBackdrop(Stage):
-    """The quiet stage behind a data page: one floor and a faint grid.
+    """The quiet stage behind a data page: one floor, a faint grid and a horizon.
 
     The Home's two lights put the eye on the stage and the button; on a page
     of readings they would compete with the numbers, so this one keeps the
-    room and leaves the light out. The floor is flat on purpose: a gradient
-    left a seam where the page's own frames began.
+    room and leaves the two lights out. It keeps one warm horizon under the
+    header, which gives the page a top edge without lighting the readings.
     """
 
     def __init__(self, master):

@@ -17,14 +17,17 @@ from dataclasses import dataclass, field
 
 MAX_JOY = 75.0
 
-# The exact builtins the paid client makes available. Kept deliberately small
-# and identical, so a playstyle written here runs there and vice versa. Note
-# that `bool` is NOT here: the paid engine does not define it either, and code
-# that uses it dies with NameError on every frame.
+# The exact builtins the paid client makes available. Kept deliberately small,
+# so a playstyle still cannot import, open a file or reach the network. `bool`
+# is here because the 1.1 playstyles call it; a name that is missing is a
+# NameError on every frame, which is a frozen brawler and not a failed branch.
 SAFE_BUILTINS = {
     "abs": abs, "min": min, "max": max, "sum": sum, "round": round,
     "len": len, "range": range, "zip": zip, "map": map,
-    "int": int, "float": float, "str": str, "print": print,
+    "int": int, "float": float, "str": str, "bool": bool,
+    "list": list, "tuple": tuple, "dict": dict, "set": set,
+    "enumerate": enumerate, "sorted": sorted, "any": any, "all": all,
+    "print": print,
     "Exception": Exception,
 }
 
@@ -86,6 +89,9 @@ class Playstyle:
     name: str = "unnamed"
     description: str = ""
     options: dict = field(default_factory=dict)
+    # The API generation the file was written for: `"pyla": "1.0"` in the
+    # optional JSON header. A file without it is 1.1, the current units.
+    api_version: str = "1.1"
     code: object = None
     frames: int = 0
     exceptions: int = 0
@@ -152,6 +158,7 @@ def load(path: str) -> Playstyle:
         name=str(meta.get("name", "unnamed")),
         description=str(meta.get("description", "")),
         options=meta.get("options") or {},
+        api_version=str(meta.get("pyla") or meta.get("api") or "1.1"),
     )
     song.code = compile(rest, path, "exec")
     return song

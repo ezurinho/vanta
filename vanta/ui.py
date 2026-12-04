@@ -17,7 +17,7 @@ import time
 import tkinter as tk
 import webbrowser
 
-from . import portraits
+from . import mapdata, portraits
 from . import theme as T
 from .brawlers import BY_ID, ROSTER
 from .dpi import aware as dpi_aware
@@ -27,6 +27,7 @@ from .i18n import LANGUAGES, tr
 from .i18n import normalise as normalise_language
 from .learning import Learning
 from .modes import DEFAULT_MODE, MODES, get
+from .pages import PAGE_CLASSES, save_error_text
 from .picker import Picker
 from .recommend import playstyle_path_for
 from .resources import (
@@ -43,18 +44,6 @@ from .resources import (
 )
 from .runner import Runner
 from .ui_hero import HeroStage, HomeBackdrop, PageBackdrop
-from .ui_pages import (
-    BrawlersPage,
-    DashboardPage,
-    HistoryPage,
-    HomePage,
-    LogsPage,
-    PlaystylesPage,
-    ProfilePage,
-    QueuePage,
-    SettingsPage,
-    save_error_text,
-)
 from .ui_selftest import run as run_selftest
 from .ui_session import SessionController
 from .ui_shell import (
@@ -143,6 +132,13 @@ from .ui_widgets import (
     _OrphanImageTk,
 )
 
+# The page classes are exported here for the old `vanta.ui` API, but their
+# one owner is `pages.PAGE_CLASSES`; this keeps `__all__` and the bindings
+# from drifting when a page is added.
+for _key, _page in PAGE_CLASSES:
+    globals()[_page.__name__] = _page
+del _key, _page
+
 # The layout's floor, in px at 100 %, and the desk margin the restore keeps
 # around a window. The default size and the saved size use the same pair.
 WINDOW_MIN = (1120, 700)
@@ -216,6 +212,10 @@ class App(tk.Tk):
         override = mode_id is not None
         chosen = mode_id or self.settings.get("mode") or DEFAULT_MODE
         self.mode_id = chosen if chosen in MODES else DEFAULT_MODE
+        # The map is a real one from the mode's own pool, so the dashboard
+        # shows where this match is played before one even starts.
+        found = mapdata.default(self.mode_id)
+        self.map_id = found.id if found is not None else ""
         self.playstyle_file = resolve_playstyle(self.settings.get("playstyle", ""))
         if override and self.mode_id in MODES:
             # A launch override must not play the previous mode's file: the
@@ -295,19 +295,21 @@ class App(tk.Tk):
         # No session: 20 Hz is plenty for the idle shell. Starting a match
         # accelerates the next tick to the 60 Hz frame loop on its own.
         self._tick_job = self.after(50, self._tick)
-        # The first click on History pays for the first log scan and the
-        # first click on Settings for the MuMu manager query. Both run here,
-        # in a worker, while the window is still drawing its first frame.
-        self._warm = threading.Thread(target=self._warm_caches,
-                                      name="vanta-warm", daemon=True)
-        self._warm.start()
+        # The first click on Settings pays for the MuMu manager query. It
+        # runs here, in a worker, while the window is still drawing its
+        # first frame. History's scan has one owner, its page worker, so
+        # the warm-up does not read the same logs before it.
+        # A hidden window (tests, the selftest) never gets a first click, and
+        # its background reads would race the next test's mocks; leave it
+        # completely still, like its animations.
+        self._warm = None
+        if not hidden:
+            self._warm = threading.Thread(target=self._warm_caches,
+                                          name="vanta-warm", daemon=True)
+            self._warm.start()
 
     def _warm_caches(self):
-        """Read what the first clicks would read, off the paint path."""
-        try:
-            scan_history()
-        except Exception:                       # a warm-up never raises
-            pass
+        """Read what the first Settings click would read, off the paint path."""
         try:
             from .live import find_tools
             find_tools(fresh=True)
@@ -329,17 +331,8 @@ class App(tk.Tk):
         self.content = shell.content
 
     def _build_pages(self):
-        self.pages = {
-            "home": HomePage(self.content, self),
-            "dashboard": DashboardPage(self.content, self),
-            "queue": QueuePage(self.content, self),
-            "brawlers": BrawlersPage(self.content, self),
-            "playstyles": PlaystylesPage(self.content, self),
-            "history": HistoryPage(self.content, self),
-            "profile": ProfilePage(self.content, self),
-            "logs": LogsPage(self.content, self),
-            "settings": SettingsPage(self.content, self),
-        }
+        self.pages = {key: page_class(self.content, self)
+                      for key, page_class in PAGE_CLASSES}
         for key, page in self.pages.items():
             # Placed, not gridded: `place` moves a page without laying it
             # out again, so the glide is a position change and not six
@@ -361,6 +354,39 @@ class App(tk.Tk):
         if key not in self._portraits:
             self._portraits[key] = portraits.load(self, brawler_id, int(size))
         return self._portraits[key]
+
+    def cached_portrait(self, brawler_id: str, size: int):
+        """A face already decoded, or None: never blocks a click on art."""
+        return self._portraits.get((brawler_id, int(size)))
+
+    def map_portrait(self, map_id: str, height: int = 40):
+        """Cached render for a real map, at one of the shipped heights."""
+        key = ("map", map_id, int(height))
+        if key not in self._portraits:
+            self._portraits[key] = portraits.load_map(self, map_id, int(height))
+        return self._portraits[key]
+
+    def next_map(self):
+        """Cycle the mode's own pool: every real map is one click away."""
+        if self.runner is not None:
+            # A running sandbox already loaded its map: changing the card
+            # would show a map the match below is not playing. The next
+            # session takes it instead.
+            self._log(self.t("log.map_after"), "dim")
+            return
+        pool = mapdata.for_mode(self.mode_id)
+        if not pool:
+            return
+        ids = [item.id for item in pool]
+        try:
+            at = ids.index(self.map_id)
+        except ValueError:
+            at = -1
+        self.map_id = ids[(at + 1) % len(ids)]
+        self.session_card.set_map(self.map_id)
+        found = mapdata.by_id(self.map_id)
+        self._log(self.t("log.map", map=found.name if found else self.map_id),
+                  "dim")
 
     def t(self, key: str, **fmt):
         """The shell's words in the language this window was opened with."""
@@ -542,12 +568,19 @@ class App(tk.Tk):
     def _apply_mode(self, mode_id, restart=True, save=True):
         self.mode_id = mode_id
         mode = get(mode_id)
+        found = mapdata.default(mode_id)
+        self.map_id = found.id if found is not None else ""
         self.session_card.set_mode(mode)
+        self.session_card.set_map(self.map_id)
         self._refresh_pick()
         self.session_card.set_playstyle(os.path.basename(self.playstyle_file))
         self.queue_card.refresh()
         if hasattr(self, "pages"):
-            self.pages["queue"].refresh()
+            queue = self.pages["queue"]
+            if self.current_page == "queue":
+                queue.refresh()
+            else:
+                queue.invalidate()
         if save:
             self.settings["mode"] = mode_id
             self._save()
@@ -591,7 +624,7 @@ class App(tk.Tk):
                              brawler=self.pick.name,
                              file=os.path.basename(self.playstyle_file)), "ok")
         if self.current_page == "settings":
-            self.pages["settings"].on_show()
+            self.pages["settings"].refresh_mode()
 
     def set_playstyle(self, path):
         if not os.path.isfile(path):
@@ -604,16 +637,16 @@ class App(tk.Tk):
         self._save()
         self._log(self.t("log.playstyle", file=os.path.basename(path)), "ok")
         if self.current_page == "playstyles":
-            self.pages["playstyles"].reload()
+            self.pages["playstyles"].reload_async()
         if self.current_page == "settings":
-            self.pages["settings"].on_show()
+            self.pages["settings"].refresh_mode()
         if self.runner:
             self.stop()
             self.start()
 
     def reload_playstyles(self):
         if self.current_page == "playstyles":
-            self.pages["playstyles"].reload()
+            self.pages["playstyles"].reload_async()
         self._log(self.t("log.playstyles"), "dim")
 
     def set_recording(self, value):
@@ -635,25 +668,31 @@ class App(tk.Tk):
 
 
     # ---------- auto pick ----------
-    def _refresh_pick(self):
+    def _refresh_pick(self, pick_only=False):
         self.pick = self.picker.choose(self.mode_id, pinned=self.pinned,
                                        auto=self.autopick,
                                        learning=self.learning)
         if hasattr(self, "session_card"):
             self.session_card.set_brawler(self.pick)
         page = getattr(self, "pages", {}).get("brawlers")
-        if page is not None:
-            page.refresh()
+        if page is not None and self.current_page == "brawlers":
+            if pick_only:
+                page.refresh_pick()
+            else:
+                page.refresh()
+        elif page is not None:
+            page.refresh_hero()
+            page.dirty = True
         self._sync_home()
 
-    def _pick_changed(self):
+    def _pick_changed(self, pick_only=False):
         """One owner for the side effects of changing the pin or the mode."""
         self.settings["autopick"] = self.autopick
         self.settings["pinned"] = self.pinned
         self._save()
-        self._refresh_pick()
+        self._refresh_pick(pick_only=pick_only)
         if self.current_page == "settings":
-            self.pages["settings"].on_show()
+            self.pages["settings"].refresh_brawler()
         if self.runner:
             self.stop()
             self.start()
@@ -666,7 +705,7 @@ class App(tk.Tk):
         if brawler_id and not self.autopick:
             self.autopick = True          # a tap is a deliberate choice
         self.pinned = "" if self.pinned == brawler_id else brawler_id
-        self._pick_changed()
+        self._pick_changed(pick_only=True)
         self._log(self.t("log.pin_clear") if not self.pinned
                   else self.t("log.pinned_match", match=self.pick.match), "dim")
 
@@ -676,7 +715,7 @@ class App(tk.Tk):
             self.pinned = ""
         self._log(self.t("log.autopick_on" if value else "log.autopick_off"),
                   "dim")
-        self._pick_changed()
+        self._pick_changed(pick_only=True)
 
     def set_language(self, code):
         """Save the next language; the window keeps its current words."""
@@ -847,12 +886,12 @@ class App(tk.Tk):
     def _log_text(self, text, level="txt"):
         """The engine's own line, relayed as written."""
         stamp = time.strftime("%H:%M:%S")
-        widget = self.pages["logs"].text
+        page = self.pages["logs"]
+        widget = page.text
+        # The empty block goes away with the first real line: it is not a
+        # record and it must not stay over the session.
+        page.hide_empty()
         widget.configure(state="normal")
-        # The one line of placeholders goes away with the first real line: it
-        # is not a record and it must not stay at the top of the session.
-        if widget.tag_ranges("hint"):
-            widget.delete("hint.first", "hint.last + 1 line")
         widget.insert("end", "%s  %s\n" % (stamp, text), level)
         # An overnight playstyle error can produce thousands of lines. Keep the
         # visible panel bounded; MatchLogger still has the full session on disk.
@@ -910,6 +949,7 @@ class App(tk.Tk):
         """Drop the pages and the faces they keep, while Tk is alive."""
         for page in list(getattr(self, "pages", {}).values()):
             try:
+                T.drop_images(page)
                 page.destroy()
             except tk.TclError:
                 pass
@@ -1053,12 +1093,10 @@ __all__ = [
     "BAR_W",
     "BODY_HALO",
     "BrawlerCard",
-    "BrawlersPage",
     "CORE_R",
     "CoachRow",
     "CommandPalette",
     "CommandPill",
-    "DashboardPage",
     "ENEMY_LOW",
     "ENEMY_NUMBER",
     "EmptyState",
@@ -1074,16 +1112,13 @@ __all__ = [
     "HOME_STAGE_TOP",
     "HOME_STAGE_W",
     "HeroStage",
-    "HistoryPage",
     "HistoryRow",
     "HomeBackdrop",
-    "HomePage",
     "LOG_LINES",
     "LOG_TRIM",
     "Learning",
     "LinkRow",
     "LiveCard",
-    "LogsPage",
     "MAX_SESSION_FAILURES",
     "MONO",
     "ModeMini",
@@ -1095,10 +1130,7 @@ __all__ = [
     "PageHeader",
     "Pitch",
     "PlaystyleRow",
-    "PlaystylesPage",
-    "ProfilePage",
     "QueueCard",
-    "QueuePage",
     "REPO_URL",
     "RETRY_NEXT_MS",
     "ROSTER",
@@ -1106,7 +1138,6 @@ __all__ = [
     "STALL_SECONDS",
     "SessionCard",
     "SettingRow",
-    "SettingsPage",
     "SituationCard",
     "TRAIT_KEYS",
     "TitleRule",
@@ -1147,4 +1178,4 @@ __all__ = [
     "selftest_ui",
     "subprocess",
     "sys",
-]
+] + [page.__name__ for _key, page in PAGE_CLASSES]

@@ -1,0 +1,342 @@
+"""The coach: the wins, the form and what it learned."""
+from __future__ import annotations
+
+import tkinter as tk
+
+from .. import theme as T
+from ..brawlers import BY_ID, ROLE_COLOR
+from ..ui_section import card_title
+from ..ui_shell import EmptyState, PageHeader
+from ..ui_tokens import (
+    GUTTER,
+    GUTTER_X,
+    fmt_count,
+    fmt_duration,
+    local_role,
+)
+from ..ui_widgets import (
+    CoachRow,
+    FormStrip,
+)
+
+
+class ProfilePage(tk.Frame):
+    """The coach: what the bot actually learned from its sessions."""
+
+    def __init__(self, master, app):
+        super().__init__(master, bg=T.STAGE)
+        self.app = app
+        pad = GUTTER
+        gx = GUTTER_X
+        self.grid_columnconfigure(0, weight=1)
+        self.grid_rowconfigure(3, weight=1)
+
+        self.header = PageHeader(self, app.t("page.profile.sub"))
+        self.header.grid(row=0, column=0, sticky="ew", padx=gx,
+                         pady=(pad, T.GAP_ROW))
+        self.badge = T.Pill(self.header.right, app.t("profile.badge"), tone=T.OK)
+        self.badge.pack(side="right")
+
+        stats = tk.Frame(self, bg=T.STAGE)
+        self.header.body_grid(stats, sticky="ew", padx=gx, bottom=0)
+        for index in range(5):
+            stats.grid_columnconfigure(index * 2, weight=1, uniform="pstat")
+            if index:
+                stats.grid_columnconfigure(index * 2 - 1, minsize=T.GAP_CARD)
+        self.cards = {}
+        for index, (key, label_text) in enumerate((
+                ("sessions", app.t("profile.sessions")),
+                ("won", app.t("profile.won")),
+                ("goals", app.t("profile.goals")),
+                ("win", app.t("profile.win")),
+                ("time", app.t("profile.time")))):
+            card = T.StatCard(stats, label_text, "0")
+            card.grid(row=0, column=index * 2, sticky="nsew")
+            self.cards[key] = card
+        stats.bind("<Configure>", lambda e: T.fit_stat_row(self.cards.values()))
+        stats.grid_rowconfigure(0, minsize=78, weight=0)
+
+        self.record_note = tk.Label(
+            self, text=app.t("profile.no_matches"),
+            bg=T.STAGE, fg=T.DIM, font=T.font(T.EYEBROW), anchor="w")
+        self.record_note.grid(row=2, column=0, sticky="ew", padx=gx, pady=(6, 0))
+
+        body = tk.Frame(self, bg=T.STAGE)
+        self.body = body
+        body.grid(row=3, column=0, sticky="nsew", padx=gx, pady=(8, 0))
+        body.grid_columnconfigure(0, weight=4, uniform="coach")
+        body.grid_columnconfigure(1, weight=6, uniform="coach")
+        body.grid_rowconfigure(0, weight=1)
+
+        left_col = tk.Frame(body, bg=T.STAGE)
+        left_col.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
+        form = T.Panel(left_col, pad=T.PAD_TIGHT)
+        form.pack(fill="x")
+        card_title(form.body, app.t("profile.form"))
+        self.form_note = tk.Label(form.body, text="", bg=T.SURFACE, fg=T.DIM,
+                                  font=T.font(T.EYEBROW), anchor="w")
+        self.form_note.pack(fill="x", pady=(0, 5))
+        self.form = FormStrip(form.body, height=30)
+        self.form.pack(fill="x")
+        legend = tk.Frame(form.body, bg=T.SURFACE)
+        legend.pack(fill="x", pady=(7, 0))
+        for text, color in ((app.t("profile.win_legend"), T.OK),
+                            (app.t("profile.loss_legend"), T.BAD),
+                            (app.t("profile.open_legend"), T.SURFACE3)):
+            dot = tk.Canvas(legend, width=8, height=8, bg=T.SURFACE,
+                            highlightthickness=0)
+            dot.pack(side="left")
+            T.rounded(dot, 1, 1, 7, 7, 2, fill=color, outline="")
+            tk.Label(legend, text=text, bg=T.SURFACE, fg=T.DIM,
+                     font=T.font(T.EYEBROW)).pack(side="left", padx=(4, 10))
+        tk.Label(legend, text=app.t("profile.last") % 25, bg=T.SURFACE,
+                 fg=T.DIM, font=T.font(T.EYEBROW)).pack(side="right")
+
+        best = T.Panel(left_col, pad=T.PAD_TIGHT)
+        best.pack(fill="x", pady=(8, 0))
+        card_title(best.body, app.t("profile.best"))
+        row = tk.Frame(best.body, bg=T.SURFACE)
+        row.pack(fill="x", pady=(3, 0))
+        self.best_tile = tk.Canvas(row, width=46, height=46, bg=T.SURFACE,
+                                   highlightthickness=0)
+        self.best_tile.pack(side="left")
+        names = tk.Frame(row, bg=T.SURFACE)
+        names.pack(side="left", padx=(10, 0), fill="x", expand=True)
+        self.best_name = tk.Label(names, text="\u2014", bg=T.SURFACE, fg=T.TEXT,
+                                  font=T.font(T.TITLE, "bold"), anchor="w")
+        self.best_name.pack(anchor="w")
+        self.best_role = tk.Label(names, text=app.t("profile.waiting"),
+                                  bg=T.SURFACE, fg=T.DIM,
+                                  font=T.font(T.EYEBROW), anchor="w")
+        self.best_role.pack(anchor="w")
+        self.best_rate = tk.Label(row, text="\u2014", bg=T.SURFACE, fg=T.ACCENT,
+                                  font=T.font(T.METRIC, "bold", face=T.MONO), anchor="e")
+        self.best_rate.pack(side="right")
+
+        edge = self.edge_panel = T.Panel(left_col, pad=T.PAD_TIGHT)
+        edge.pack(fill="both", expand=True, pady=(8, 0))
+        card_title(edge.body, app.t("profile.edge"))
+        self.form_panel = form
+        self.best_panel = best
+        self._edge_state = "full"
+        self._edge_copy_shown = True
+        self.edge_copy = T.label(
+            edge.body, app.t("profile.edge_copy"),
+            T.SMALL, fg=T.MUTED, wraplength=280)
+        self.edge_copy.pack(anchor="w", pady=(1, 6))
+        self.edge_rows = []
+        for label_text, value_text in (
+                (app.t("profile.sample"), app.t("profile.sample_value")),
+                (app.t("profile.ranking"), app.t("profile.ranking_value")),
+                (app.t("profile.risk"), app.t("profile.risk_value")),
+                (app.t("profile.pinned"), app.t("profile.pinned_value"))):
+            line = tk.Frame(edge.body, bg=T.SURFACE)
+            line.pack(fill="x", pady=2)
+            self.edge_rows.append(line)
+            T.label(line, label_text, T.EYEBROW, fg=T.DIM).pack(side="left")
+            T.label(line, value_text, T.SMALL, fg=T.TEXT).pack(side="right")
+
+        coach = T.Panel(body, pad=T.PAD_TIGHT)
+        coach.grid(row=0, column=1, sticky="nsew", padx=(6, 0))
+        card_title(coach.body, app.t("profile.learned"))
+        self.coach_note = tk.Label(
+            coach.body, text=app.t("profile.coach_note"),
+            bg=T.SURFACE, fg=T.DIM, font=T.font(T.EYEBROW), anchor="w")
+        self.coach_note.pack(fill="x", pady=(0, 6))
+        # Wrapped to the panel: at 150% the sentence was 13 px too wide for
+        # the coach column and Tk cut it mid-word.
+        self.coach_note.bind("<Configure>", lambda e: self.coach_note.configure(
+            wraplength=max(200, e.width - 2)))
+        self.rows = []
+        for _ in range(6):
+            self.rows.append(CoachRow(coach.body, app, height=38))
+        # Six empty rows are not a page: the grid stays hidden until it has
+        # something to say, and the empty block takes its place.
+        self.empty = EmptyState(
+            coach.body, "profile", app.t("empty.coach.title"),
+            app.t("empty.coach.hint"), bg=T.SURFACE,
+            action=app.t("empty.start"), command=self.app.start)
+        self._rows_shown = False
+        self.coach_foot = tk.Label(coach.body, text="", bg=T.SURFACE, fg=T.DIM,
+                                   font=T.font(T.EYEBROW), anchor="w")
+        self.coach_foot.pack(side="bottom", fill="x", pady=(4, 0))
+        edge.fit()
+        self._edge_full_req = edge.body.winfo_reqheight() + 2 * edge.pad
+        # Bound only once everything it measures exists: edge.fit() runs an
+        # idle pass, and a Configure delivered there must not find half a page.
+        left_col.bind("<Configure>", self._fit_edge)
+        for panel in (form, best, coach):
+            panel.fit()
+
+        note = tk.Label(self, text=self.app.t("profile.sandbox_note"),
+                        bg=T.STAGE, fg=T.DIM, font=T.font(T.EYEBROW), anchor="w")
+        note.grid(row=4, column=0, sticky="ew", padx=gx, pady=(6, pad))
+
+    def _fit_edge(self, event):
+        """The edge keeps its numbers: the paragraph goes first, then the panel."""
+        fixed = (self.form_panel.winfo_reqheight() + 8
+                 + self.best_panel.winfo_reqheight() + 8)
+        copy_h = self.edge_copy.winfo_reqheight() + 7
+        if event.height >= fixed + self._edge_full_req:
+            state = "full"
+        elif event.height >= fixed + self._edge_full_req - copy_h:
+            state = "light"
+        else:
+            state = "hidden"
+        if state == self._edge_state:
+            return
+        self._edge_state = state
+        if state == "hidden":
+            self.edge_panel.pack_forget()
+            # The flag tracks the packed copy, not the last visible state:
+            # a hidden panel must not claim its prose is on screen.
+            if self._edge_copy_shown:
+                self._edge_copy_shown = False
+                self.edge_copy.pack_forget()
+            return
+        if not self.edge_panel.winfo_ismapped():
+            self.edge_panel.pack(fill="both", expand=True, pady=(8, 0))
+        want_copy = state == "full"
+        if want_copy != self._edge_copy_shown:
+            self._edge_copy_shown = want_copy
+            if want_copy:
+                self.edge_copy.pack(anchor="w", pady=(1, 6),
+                                    before=self.edge_rows[0])
+            else:
+                self.edge_copy.pack_forget()
+            self.edge_panel.fit()
+
+    def _show_rows(self, show: bool):
+        if show == self._rows_shown:
+            return
+        self._rows_shown = show
+        for row_widget in self.rows:
+            if show:
+                row_widget.pack(fill="x", pady=(0, 4))
+            else:
+                row_widget.pack_forget()
+
+    def on_show(self):
+        self.refresh()
+
+    def refresh(self):
+        summary = self.app.learning.summary()
+        sessions = summary["sessions"]
+        goals = summary["goals"]
+        finished = summary["finished"]
+        wins = summary["wins"]
+        losses = summary["losses"]
+        win_rate = summary["win_rate"]
+        seconds = summary["seconds"]
+        self.cards["sessions"].set(fmt_count(sessions))
+        self.cards["won"].set(fmt_count(wins))
+        self.cards["goals"].set(fmt_count(goals))
+        self.cards["win"].set("%d%%" % round(win_rate * 100) if finished else "\u2014")
+        self.cards["time"].set(fmt_duration(seconds))
+        T.fit_stat_row(self.cards.values())
+        if finished:
+            parts = [self.app.t("profile.record", finished=finished,
+                                 wins=wins, losses=losses,
+                                 es="" if finished == 1 else "es")]
+            streak = summary["streak"]
+            if streak:
+                parts.append(self.app.t("profile.streak", n=streak))
+            self.record_note.configure(text="  \u00b7  ".join(parts))
+        else:
+            self.record_note.configure(text=self.app.t("profile.open"))
+        self.form_note.configure(
+            text=self.app.t("profile.no_sessions") if not sessions
+            else self.app.t("profile.form_note") % (
+                sessions, "" if sessions == 1 else "s",
+                " \u00b7 %d-%d" % (wins, losses) if finished else ""))
+        self.form.set_items(summary["recent"])
+
+        best = summary["best"]
+        brawler = BY_ID.get(best["id"]) if best else None
+        if best is None or brawler is None:
+            self.best_name.configure(text="\u2014")
+            self.best_role.configure(text=self.app.t("profile.waiting"))
+            self.best_rate.configure(text="\u2014", fg=T.MUTED)
+            self._draw_best_tile(None)
+        else:
+            color = ROLE_COLOR.get(brawler.role, T.ACCENT)
+            self.best_name.configure(text=brawler.name)
+            role_text = local_role(self.app, brawler.role)
+            if best["finished"] >= 2:
+                self.best_role.configure(
+                    text=self.app.t("profile.best_record", role=role_text,
+                                     wins=best["wins"], losses=best["losses"],
+                                     n=best["finished"],
+                                     es="" if best["finished"] == 1 else "es"))
+                self.best_rate.configure(text="%d%%" % round(best["win_rate"] * 100),
+                                         fg=color)
+            else:
+                self.best_role.configure(
+                    text=self.app.t("profile.best_goals", role=role_text,
+                                     goals=best["goals"],
+                                     n=best["sessions"],
+                                     es="" if best["sessions"] == 1 else "es",
+                                     s="" if best["sessions"] == 1 else "s",
+                                     es_g="" if best["goals"] == 1 else "es",
+                                     s_g="" if best["goals"] == 1 else "s"))
+                self.best_rate.configure(text="%.1f" % best["rate"], fg=color)
+            self._draw_best_tile(brawler)
+
+        rows = summary["brawlers"][:6]
+        use_wins = finished > 0
+        if use_wins:
+            top_metric = max((row["win_rate"] for row in rows
+                              if row["finished"]), default=0.0) or 1.0
+        else:
+            top_metric = max((row["rate"] for row in rows), default=0.0) or 1.0
+        for index, widget in enumerate(self.rows):
+            if index >= len(rows):
+                widget.clear()
+                continue
+            row = rows[index]
+            brawler = BY_ID.get(row["id"])
+            if brawler is None:
+                widget.clear()
+                continue
+            if use_wins:
+                fraction = (row["win_rate"] / top_metric
+                            if row["finished"] else 0.0)
+            else:
+                fraction = row["rate"] / top_metric
+            widget.set(index + 1, brawler, row["sessions"], row["goals"],
+                       row["wins"], row["finished"], row["rate"],
+                       row["win_rate"], fraction, use_wins)
+        if rows:
+            self.empty.pack_forget()
+            self._show_rows(True)
+            self.coach_foot.configure(
+                text=self.app.t("profile.foot")
+                     % (len(summary["brawlers"]),
+                        "" if len(summary["brawlers"]) == 1 else "s",
+                        self.app.t("profile.win_label") if use_wins
+                        else self.app.t("profile.goals_label")))
+        else:
+            self._show_rows(False)
+            # No rows leave the coach card with room the empty block can
+            # take: filling it centres the invitation in the panel rather
+            # than leaving the card as one sentence over a blank half.
+            self.empty.pack(fill="both", expand=True, pady=(6, 0))
+            self.coach_foot.configure(text="")
+
+    def _draw_best_tile(self, brawler):
+        self.best_tile.delete("all")
+        if brawler is None:
+            T.rounded(self.best_tile, 0.5, 0.5, 45.5, 45.5, 10,
+                      fill=T.SURFACE2, outline=T.LINE_SOFT)
+            return
+        color = ROLE_COLOR.get(brawler.role, T.ACCENT)
+        T.rounded(self.best_tile, 0.5, 0.5, 45.5, 45.5, 10,
+                  fill=T.mix(T.SURFACE2, color, 0.22),
+                  outline=T.mix(T.LINE, color, 0.35))
+        photo = self.app.portrait(brawler.id, 38)
+        if photo is not None:
+            self.best_tile.create_image(23, 23, image=photo)
+            self._best_photo = photo
+        else:
+            self.best_tile.create_text(23, 23, text=brawler.initials, fill=color,
+                                       font=T.font(T.TITLE, "bold"))
