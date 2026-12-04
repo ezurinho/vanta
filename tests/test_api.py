@@ -102,5 +102,29 @@ class GemApiTest(unittest.TestCase):
         self.assertEqual(gem, (720.0, 640.0))
 
 
+class HoldAtTheBallTest(unittest.TestCase):
+    """The engine, not the playstyle, decides there is no hold at a ball."""
+
+    def api(self, mode, ball=(640.0, 520.0)):
+        w = World(width=1280, height=720)
+        w.player = Rect(600, 500, 680, 580)
+        w.ball = ball
+        return PlaystyleAPI(w, {"bull": dict(BULL)}, {"brawler": "bull"},
+                             mode=mode)
+
+    def test_a_ball_at_the_carrier_is_not_a_hold(self):
+        # Brawl Ball, Basket Brawl, Volley Brawl and Hold the Trophy all win
+        # by pushing the same ball: three tiles short of it is its own feet.
+        for mode in ("brawl_ball", "basket_brawl", "volley_brawl",
+                     "hold_the_trophy"):
+            self.assertIsNone(self.api(mode).globals()["hold_point"], mode)
+
+    def test_a_zone_is_still_held_short_of_the_ground(self):
+        api = PlaystyleAPI(World(width=1280, height=720), {"bull": dict(BULL)},
+                           {"brawler": "bull"}, mode="hot_zone")
+        api.world.player = Rect(600, 500, 680, 580)
+        self.assertIsNotNone(api.globals()["hold_point"])
+
+
 if __name__ == "__main__":
     unittest.main()
