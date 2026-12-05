@@ -17,6 +17,7 @@ from vanta.theme import (
     mono,
     rounded_points,
     stroke_for,
+    text_family,
 )
 from vanta.ui_hero import (
     GLINT_INSET,
@@ -84,7 +85,14 @@ class FamilyTest(unittest.TestCase):
 
     def test_the_headless_has_no_display_face(self):
         self.assertEqual(family(), "Segoe UI")
+        self.assertEqual(text_family(), "Segoe UI")
         self.assertEqual(mono(), "Consolas")
+        # The split is a size rule, not only a pair of names: headless
+        # Windows answers the same family for both, so this is what pins it.
+        self.assertFalse(T.display_size(T.BODY))
+        self.assertFalse(T.display_size(T.LABEL))
+        self.assertTrue(T.display_size(T.TITLE))
+        self.assertTrue(T.display_size(T.HERO))
 
 
 class CrispTest(unittest.TestCase):

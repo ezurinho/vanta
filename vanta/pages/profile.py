@@ -50,7 +50,8 @@ class ProfilePage(tk.Frame):
                 ("goals", app.t("profile.goals")),
                 ("win", app.t("profile.win")),
                 ("time", app.t("profile.time")))):
-            card = T.StatCard(stats, label_text, "0")
+            card = T.StatCard(stats, label_text, "0",
+                              icon_name=T.METRIC_ICONS[key])
             card.grid(row=0, column=index * 2, sticky="nsew")
             self.cards[key] = card
         stats.bind("<Configure>", lambda e: T.fit_stat_row(self.cards.values()))
