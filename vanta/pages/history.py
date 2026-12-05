@@ -50,7 +50,8 @@ class HistoryPage(tk.Frame):
             if index:
                 self.summary.grid_columnconfigure(index * 2 - 1,
                                                   minsize=T.GAP_CARD)
-            card = T.StatCard(self.summary, label_text, "\u2014")
+            card = T.StatCard(self.summary, label_text, "\u2014",
+                              icon_name=T.METRIC_ICONS[key])
             card.grid(row=0, column=index * 2, sticky="nsew")
             self.summary_cards[key] = card
         self.summary.bind(

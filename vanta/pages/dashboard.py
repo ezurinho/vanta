@@ -56,10 +56,14 @@ class DashboardPage(tk.Frame):
             stats.grid_columnconfigure(i * 2, weight=1, uniform="stat")
         for i in range(3):
             stats.grid_columnconfigure(i * 2 + 1, minsize=T.GAP_CARD)
-        self.fps = T.StatCard(stats, self.app.t("stat.fps"), "0", spark=True)
-        self.frames = T.StatCard(stats, self.app.t("stat.frames"), "0")
-        self.actions = T.StatCard(stats, self.app.t("stat.actions"), "0")
-        self.errors = T.StatCard(stats, self.app.t("stat.errors"), "0")
+        self.fps = T.StatCard(stats, self.app.t("stat.fps"), "0", spark=True,
+                              icon_name=T.METRIC_ICONS["fps"])
+        self.frames = T.StatCard(stats, self.app.t("stat.frames"), "0",
+                                 icon_name=T.METRIC_ICONS["rendered"])
+        self.actions = T.StatCard(stats, self.app.t("stat.actions"), "0",
+                                  icon_name=T.METRIC_ICONS["actions"])
+        self.errors = T.StatCard(stats, self.app.t("stat.errors"), "0",
+                                 icon_name=T.METRIC_ICONS["errors"])
         stats.grid_rowconfigure(0, weight=1)
         for i, card in enumerate((self.fps, self.frames, self.actions, self.errors)):
             card.grid(row=0, column=i * 2, sticky="nsew")
