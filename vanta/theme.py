@@ -55,6 +55,7 @@ INFO = "#82B8FF"
 FOCUS = "#8FB7FF"
 
 FONT = "Segoe UI Variable Display"   # Windows 11's display face
+FONT_TEXT = "Segoe UI Variable Text"  # the reading face, at body sizes
 FALLBACK = "Segoe UI"                # Windows 10, or a missing face
 MONO = "Cascadia Mono"   # Windows 11's fixed-width face
 MONO_FALLBACK = "Consolas"  # Windows 10, or a missing face
@@ -103,14 +104,16 @@ _FONT_ROOT = None
 
 def clear_fonts() -> None:
     """Drop cached Font objects while their interpreter is still alive."""
-    global _FONT_ROOT, _FAMILY, _MONO
+    global _FONT_ROOT, _FAMILY, _TEXT, _MONO
     _FONT_CACHE.clear()
     _FONT_ROOT = None
     _FAMILY = None
+    _TEXT = None
     _MONO = None
 
 
 _FAMILY: str | None = None
+_TEXT: str | None = None
 _MONO: str | None = None
 
 
@@ -132,11 +135,19 @@ def _pick(names) -> str:
 
 
 def family() -> str:
-    """The crispest face this Windows has, resolved once."""
+    """The crispest display face this Windows has, resolved once."""
     global _FAMILY
     if _FAMILY is None:
         _FAMILY = _pick((FONT, FALLBACK))
     return _FAMILY
+
+
+def text_family() -> str:
+    """The reading face, resolved once: same fallback as the display face."""
+    global _TEXT
+    if _TEXT is None:
+        _TEXT = _pick((FONT_TEXT, FONT, FALLBACK))
+    return _TEXT
 
 
 def mono() -> str:
@@ -147,16 +158,36 @@ def mono() -> str:
     return _MONO
 
 
+def display_size(size: int) -> bool:
+    """A title and up is set in Display; body and controls in Text.
+
+    This is the split itself, named once and tested without a window: a
+    title's face is not a weight, and a control's face is not a title's
+    smaller copy.
+    """
+    return size > LABEL
+
+
 def font(size: int, weight: str = "normal", face: str | None = None):
-    """Cache fonts per interpreter: a Font dies with the Tk that made it."""
+    """Cache fonts per interpreter: a Font dies with the Tk that made it.
+
+    The ladder is read in two faces: Display carries titles, metrics and the
+    page headline; Text carries the body, controls and their small labels.
+    That pairing is the hierarchy, so a header, a button and a paragraph are
+    never the only difference in weight at the same size. An explicit face
+    is exact; only the fixed-width face resolves through its fallback.
+    """
     global _FONT_ROOT
     root = tk._default_root
     if root is not _FONT_ROOT:
         _FONT_ROOT = root
         _FONT_CACHE.clear()
-    picked = face or family()
-    if picked == MONO:
+    if face is None:
+        picked = family() if display_size(size) else text_family()
+    elif face in (MONO, MONO_FALLBACK):
         picked = mono()
+    else:
+        picked = face
     key = (picked, size, weight)
     if key not in _FONT_CACHE:
         _FONT_CACHE[key] = tkfont.Font(family=picked, size=size, weight=weight)
@@ -487,6 +518,21 @@ def _icon_trash(cv, x, y, s, color, w):
     _stroke(cv, (x + 9, y + 3, x + 15, y + 3), color, w)
 
 
+def _icon_alert(cv, x, y, s, color, w):
+    _stroke(cv, (x + 12, y + 3, x + 22, y + 21, x + 2, y + 21, x + 12, y + 3),
+            color, w)
+    _stroke(cv, (x + 12, y + 9, x + 12, y + 15), color, w)
+    cv.create_oval(x + 11.2, y + 17.2, x + 12.8, y + 18.8, fill=color, outline="")
+
+
+def _icon_disk(cv, x, y, s, color, w):
+    cv.create_oval(x + 4, y + 4, x + 20, y + 9, outline=color, width=w)
+    _stroke(cv, (x + 4, y + 6.5, x + 4, y + 17.5), color, w)
+    _stroke(cv, (x + 20, y + 6.5, x + 20, y + 17.5), color, w)
+    cv.create_arc(x + 4, y + 15, x + 20, y + 20, start=180, extent=180,
+                  style=tk.ARC, outline=color, width=w)
+
+
 ICONS = {
     "dashboard": _icon_dashboard, "queue": _icon_queue,
     "brawler": _icon_brawler,
@@ -501,6 +547,16 @@ ICONS = {
     "star": _icon_star, "safe": _icon_safe, "zone": _icon_zone,
     "crown": _icon_crown, "cup": _icon_cup, "target": _icon_target,
     "monitor": _icon_monitor, "code": _icon_code, "trash": _icon_trash,
+    "alert": _icon_alert, "disk": _icon_disk,
+}
+
+# One metric-to-mark agreement for every summary row. A page names the
+# reading (`fps`, `sessions`, `disk`); the mark it draws is owned here.
+METRIC_ICONS = {
+    "fps": "monitor", "rendered": "play", "actions": "target",
+    "errors": "alert", "sessions": "play", "won": "crown",
+    "goals": "ball", "win": "star", "time": "history",
+    "frames": "monitor", "disk": "disk",
 }
 
 OBJECTIVE_ICONS = {
@@ -1297,25 +1353,44 @@ class Sparkline(tk.Canvas):
 
 
 class StatCard(Panel):
-    def __init__(self, master, label_text, value="0", *, spark=False, tone=TEXT):
+    def __init__(self, master, label_text, value="0", *, spark=False, tone=TEXT,
+                 icon_name=None):
         super().__init__(master, pad=12)
         row = tk.Frame(self.body, bg=SURFACE)
         row.pack(fill="both", expand=True)
-        labels = tk.Frame(row, bg=SURFACE)
-        labels.pack(side="left")
-        self.caption = tk.Label(labels, text=label_text.upper(), bg=SURFACE,
-                                fg=MUTED, font=font(SMALL, "bold"), anchor="w")
-        self.caption.pack(anchor="w")
+        self.labels = tk.Frame(row, bg=SURFACE)
+        self.labels.pack(side="left")
+        labels = self.labels
+        head = tk.Frame(labels, bg=SURFACE)
+        head.pack(anchor="w")
+        # A metric carries the same tiny mark as the page it belongs to: the
+        # four numbers read as four readings, not as four unlabelled columns.
+        self.mark = None
+        if icon_name:
+            self.mark = IconSlot(head, icon_name, size=10, bg=SURFACE,
+                                 color=MUTED, stroke=1.2)
+            self.mark.pack(side="left", padx=(0, 4))
+        self._label_text = label_text.upper()
+        self.caption = tk.Label(head, text=self._label_text, bg=SURFACE,
+                                fg=MUTED, font=font(SMALL, "bold"), anchor="w",
+                                justify="left", wraplength=0)
+        self.caption.pack(side="left", anchor="w")
         # Monospaced on purpose: a counting figure is redrawn every frame,
         # and proportional digits make the number jump sideways as it counts.
         self.value = tk.Label(labels, text=value, bg=SURFACE, fg=tone,
                               font=font(HERO, "bold", face=MONO), anchor="w")
         self.value.pack(anchor="w", pady=(1, 0))
         self.spark = None
+        self._spark_on = False
         if spark:
             self.spark = Sparkline(row, width=60, height=28, bg=SURFACE)
             self.spark.pack(side="right", fill="x", expand=True, padx=(10, 0),
                             pady=(12, 0))
+            self._spark_on = True
+        # At 150 % the Spanish dashboard caption is wider than its card.
+        # It wraps under its own mark, and the sparkline steps aside
+        # instead of shrinking to one column of pixels.
+        labels.bind("<Configure>", lambda e: self._fit_caption())
         # A summary row shares one figure size (fit_stat_row, below): a row
         # whose numbers differ in size reads as a mistake, not as hierarchy.
         self._value_size = HERO
@@ -1333,7 +1408,7 @@ class StatCard(Panel):
         A sparkline takes 60 px plus its 10 px gap on the right; the label's
         own padding and two pixels of slack account for the rest.
         """
-        room = self.body.winfo_width() - (70 if self.spark else 0) - 6
+        room = self.body.winfo_width() - (70 if self._spark_on else 0) - 6
         return max(24, room)
 
     def set_value_font(self, size):
@@ -1349,7 +1424,35 @@ class StatCard(Panel):
             self.value.configure(fg=tone)
 
     def set_label(self, text):
-        self.caption.configure(text=text.upper())
+        self._label_text = text.upper()
+        self.caption.configure(text=self._label_text)
+        self.after_idle(self._fit_caption)
+
+    def _fit_caption(self):
+        """The caption wraps before it clips or steals the sparkline."""
+        try:
+            width = self.labels.winfo_width()
+        except tk.TclError:
+            return
+        if width <= 2:
+            return
+        mark = self.mark.winfo_reqwidth() + 4 if self.mark is not None else 0
+        wrap = max(60, width - mark)
+        if int(str(self.caption.cget("wraplength"))) != wrap:
+            self.caption.configure(wraplength=wrap)
+        # Only a caption that needs a second line takes the sparkline's
+        # room: short labels keep their spark at 100 %.
+        wrapped = font(SMALL, "bold").measure(self._label_text) > wrap
+        want_spark = not wrapped
+        if self.spark is None or want_spark == self._spark_on:
+            return
+        if want_spark:
+            self.spark.pack(side="right", fill="x", expand=True, padx=(10, 0),
+                            pady=(12, 0))
+            self._spark_on = True
+        else:
+            self.spark.pack_forget()
+            self._spark_on = False
 
     def push(self, value):
         if self.spark is not None:
