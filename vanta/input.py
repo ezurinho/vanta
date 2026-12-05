@@ -94,6 +94,10 @@ class AdbChannel:
     """
 
     MAX_QUEUED = 10
+    # A hold gesture is 1.2 s, so three seconds without an echo is a shell
+    # that is not answering: without this the sender thread waits forever,
+    # `alive` stays true, and the bot plays on without moving a finger.
+    ECHO_TIMEOUT = 3.0
 
     def __init__(self, argv, clock=time.monotonic):
         self.argv = list(argv)
@@ -102,9 +106,11 @@ class AdbChannel:
         self.error: str | None = None
         self._proc = None
         self._thread = None
+        self._watchdog = None
         self._cond = threading.Condition()
         self._closing = False
         self._inflight = False
+        self._sent_at: float | None = None
         self._move: tuple[str, float] | None = None
         self._fifo: deque[tuple[str, float]] = deque()
         self._seq = 0
@@ -122,6 +128,10 @@ class AdbChannel:
         self._thread = threading.Thread(target=self._pump, args=(self._proc,),
                                         name="input-channel", daemon=True)
         self._thread.start()
+        self._watchdog = threading.Thread(target=self._watch_echo,
+                                          args=(self._proc,),
+                                          name="input-watchdog", daemon=True)
+        self._watchdog.start()
         return self
 
     def close(self, timeout: float = 2.0) -> None:
@@ -129,6 +139,7 @@ class AdbChannel:
             self._closing = True
             self._cond.notify_all()
         proc, thread = self._proc, self._thread
+        watchdog = self._watchdog
         self._proc = None
         if proc is not None:
             try:
@@ -138,6 +149,8 @@ class AdbChannel:
                 pass
         if thread is not None:
             thread.join(timeout)
+        if watchdog is not None:
+            watchdog.join(timeout)
         if proc is not None:
             for stream in (proc.stdin, proc.stdout):
                 try:
@@ -148,8 +161,9 @@ class AdbChannel:
 
     @property
     def alive(self) -> bool:
-        proc = self._proc
-        return proc is not None and proc.poll() is None and not self._closing
+        proc, thread = self._proc, self._thread
+        return (proc is not None and proc.poll() is None and not self._closing
+                and thread is not None and thread.is_alive())
 
     @property
     def idle(self) -> bool:
@@ -202,22 +216,31 @@ class AdbChannel:
             self._seq += 1
             with self._cond:
                 self._inflight = True
+                self._sent_at = self.clock()
             try:
                 try:
                     proc.stdin.write("%s; echo %s\n" % (command, token))
                     proc.stdin.flush()
                 except (OSError, ValueError) as exc:
-                    self.error = "write failed: %s" % exc
+                    self.error = self.error or "write failed: %s" % exc
+                    try:
+                        proc.terminate()
+                    except OSError:
+                        pass
                     return
                 written = self.clock()
                 while True:
                     try:
                         line = proc.stdout.readline()
                     except (OSError, ValueError) as exc:
-                        self.error = "read failed: %s" % exc
+                        self.error = self.error or "read failed: %s" % exc
+                        try:
+                            proc.terminate()
+                        except OSError:
+                            pass
                         return
                     if not line:
-                        self.error = "shell closed"
+                        self.error = self.error or "shell closed"
                         return
                     if token in line:
                         break
@@ -225,21 +248,96 @@ class AdbChannel:
             finally:
                 with self._cond:
                     self._inflight = False
+                    self._sent_at = None
+
+    def _watch_echo(self, proc) -> None:
+        """Kill a shell that accepted a command but never echoed it back.
+
+        A blocked `readline` cannot be timed out from another thread, but
+        terminating the process makes it return. This is why the channel
+        owns a watchdog instead of relying on a timeout `Popen` has no
+        setting for.
+        """
+        while True:
+            with self._cond:
+                if self._closing:
+                    return
+                sent_at = self._sent_at
+                if not self._inflight or sent_at is None:
+                    self._cond.wait(0.2)
+                    continue
+                gap = self.clock() - sent_at
+                if gap <= self.ECHO_TIMEOUT:
+                    self._cond.wait(min(0.2, self.ECHO_TIMEOUT - gap))
+                    continue
+                self.error = self.error or (
+                    "adb did not answer in %.1f s" % self.ECHO_TIMEOUT)
+            try:
+                proc.terminate()
+            except OSError:
+                pass
+            return
 
 
 class AdbDevice:
+    # Every open gets the same budget before another one is allowed: a
+    # channel that dies at once is still a broken adb, and reopening it
+    # every frame is a process storm. A channel that is still alive is
+    # returned before the deadline is consulted; one that worked past the
+    # deadline is reopened on the next frame that needs it.
+    RESTART_SECONDS = 2.0
+
     def __init__(self, serial: str | None = None, adb: str = "adb", channel=None):
         self.adb = adb
         self.serial = serial
         self._channel = channel
+        self._retry_at = 0.0
+        self._instant_at = 0.0
+        self._last_error: str | None = None
         self._joystick_down = False
         self._rng = random.Random()
 
     @property
     def channel(self) -> AdbChannel:
-        if self._channel is None:
-            self._channel = AdbChannel(self._args("shell")).start()
-        return self._channel
+        """A live shell, reopened after a dead one within a fixed budget.
+
+        The old channel stayed dead forever: every frame wrote into a pipe
+        with no reader, and the failure was either silent or one process per
+        frame. Reopening here makes a dropped adb a pause, not the end of
+        the match, and one deadline keeps a broken adb from spawning a
+        shell thirty times a second. A shell that already echoed a command
+        gets one immediate reopen per budget, so a late drop is not a halt.
+        """
+        channel = self._channel
+        if channel is not None and channel.alive:
+            self._last_error = None
+            return channel
+        now = time.monotonic()
+        delivered = False
+        if channel is not None:
+            self._last_error = (channel.error
+                                or self._last_error or "adb channel is down")
+            # A shell that echoed at least one command was working: it
+            # may reopen at once, once per budget. A shell that never
+            # answered is the broken adb the budget is for.
+            delivered = getattr(getattr(channel, "stats", None), "sent", 0) > 0
+            channel.close()
+            self._channel = None
+        instant = delivered and now - self._instant_at >= self.RESTART_SECONDS
+        if now < self._retry_at and not instant:
+            raise RuntimeError(self._last_error or "adb channel is restarting")
+        if instant:
+            self._instant_at = now
+        try:
+            channel = AdbChannel(self._args("shell")).start()
+        except (OSError, ValueError) as error:
+            self._last_error = "adb channel could not start: %s" % error
+            self._retry_at = now + self.RESTART_SECONDS
+            raise RuntimeError(self._last_error) from error
+        self._channel = channel
+        self._retry_at = now + self.RESTART_SECONDS
+        self._last_error = None
+        return channel
 
     def _args(self, *args):
         cmd = [self.adb]
