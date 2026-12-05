@@ -763,8 +763,12 @@ class AttackRouteTest(unittest.TestCase):
                 handle.write(data)
             source = ImageSource(path)
             playstyle = os.path.join(ROOT, "playstyles", "universal.pyla")
+            # The device is injected below, so the session is built in shadow
+            # mode: asking for the real one needs an adb binary, and this gate
+            # runs on a runner that has none (the suite's rule is that what
+            # needs a device is skipped, not that the gate installs MuMu).
             _song, _det, bot, _device, (width, height) = live.build_session(
-                source, Layout(), playstyle, shadow=False)
+                source, Layout(), playstyle, shadow=True)
         device = FakeDevice()
         bot.device = InputPolicy(device, Layout(), width, height,
                                  allow=("attack",))
