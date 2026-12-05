@@ -53,7 +53,7 @@ screen ──► capture ──► detector ──► build_world ──► Play
   the live preflight read the same helpers.
 - `portraits.py` — the brawler faces as pre-scaled PNGs read by Tk itself, so
   the packaged app never needs Pillow.
-- `input.py` — ADB channel: one persistent shell, coalesced joystick, ordered taps and aims, latency stats.
+- `input.py` — ADB channel: one persistent shell, coalesced joystick, ordered taps and aims, latency stats, a watchdog for a shell that stops echoing and a bounded reopen after it dies.
 - `modes.py` — a mode is data: objective, win condition, weights, and the
   objective tracker the brain reads.
 - `hud.py` — pixel readers for health, ammo, super charge, clock and enemy
@@ -192,7 +192,7 @@ the same command inside the suite, so a change that breaks the gate fails the
 tests on any machine with `ruff` installed (it skips otherwise, and the skip is
 itself tested). `.github/workflows/quality.yml` runs on a Windows runner, the
 platform the app targets: `ruff`, then `scripts/headless_suite.py` as the fast
-gate, then the whole suite (916 tests in this tree; the last windowed gate was
+gate, then the whole suite (918 tests in this tree; the last windowed gate was
 914, and it builds real Tk windows, lays them out at 1120x700 and checks every
 page fits it), also blocking, then the coverage floor. The portrait map faces
 were not rerun through the windowed gate because they do not open a window.
