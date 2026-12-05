@@ -336,9 +336,24 @@ class SessionHaltTest(unittest.TestCase):
         self.assertEqual(summary["reason"], "engine: boom")
         self.assertEqual(summary["frames"], 0)
 
-    def test_a_lost_input_channel_ends_the_run(self):
-        # AdbChannel records its failure instead of raising: the session has
-        # to notice the counter, or the brain plays into a dead pipe.
+    def test_a_lost_input_channel_ends_only_if_it_stays_lost(self):
+        # One frame lets `AdbDevice` reopen a channel that had worked; a
+        # channel that fails again on the next step is a broken adb, and the
+        # session stops before playing into a dead pipe.
+        class Flaky(StubBot):
+            def step(self):
+                self.steps += 1
+                if self.steps == 1:
+                    self.stats.device_errors += 1
+                    self.stats.last_device_error = "input channel closed"
+                else:
+                    self.stats.last_device_error = None
+                time.sleep(0.005)
+
+        transient = LiveSession(None, None, Flaky(player_frames=1e9),
+                                seconds=0.2, fps=60).run()
+        self.assertNotIn("device", transient["reason"])
+        self.assertEqual(transient["reason"], "time")
         bot = StubBot(player_frames=1e9)
         bot.stats.device_errors = 1
         bot.stats.last_device_error = "input channel closed"

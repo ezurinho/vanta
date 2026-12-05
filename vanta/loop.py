@@ -145,6 +145,10 @@ class Bot:
         # resolution than monotonic on Windows, where two adjacent frames can
         # otherwise share a tick and make the reading look like zero.
         started = time.perf_counter()
+        # A device failure is a fact about this frame, not for ever: the
+        # live session allows one frame for a channel that had worked and is
+        # reopened on the next step, while `device_errors` keeps the count.
+        self.stats.last_device_error = None
         # `now` is the game clock (the bench passes simulated seconds); wall
         # time is what the FPS history must measure, or every bench frame
         # records a multi-hour delta and fps reads as zero.

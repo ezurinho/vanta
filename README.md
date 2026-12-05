@@ -198,10 +198,11 @@ python scripts/build_exe.py      # dist/VANTA.exe
 The full `discover` run also builds real Tk windows and lays them out at
 1120x700: the last full windowed pass was 914 tests, all green (the headless
 suite, then the window checks, every page's fit included; about 5 minutes
-here). The current tree has 916 tests: the two map-face contracts and the
-headless slice (729 tests, about 27 s) were added after that pass, so the
-windowed gate has not been rerun since the portrait map faces. CI runs both
-as the gate, and `docs/QUALITY.md` names the pages and how they fold. The
+here). The current tree has 918 tests: two map-face contracts and two
+input-recovery tests, plus the headless slice (731 tests, about 27 s), were
+added after that pass, so the windowed gate has not been rerun since the
+portrait map faces. CI runs both as the gate, and `docs/QUALITY.md` names the
+pages and how they fold. The
 windows settings test now also walks the remembered place (including a negative
 x and a corrupt file) without opening a Tk root.
 

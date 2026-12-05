@@ -17,7 +17,7 @@ worth. "Today" means this commit, not the roadmap.
 | Brawl Ball API | `find_ball`, `ball_kick_point`, `is_in_brawlball_goal` | implemented | Kick point only exists while you actually hold the ball |
 | Pathfinding | `move_towards`, `find_path` | A* over walls, body-radius inflation | No corner cutting |
 | Screen capture | scrcpy / bettercam | `MssSource` interface | Same idea |
-| Touch input | ADB | one persistent shell; newest joystick direction wins, taps queue | Never spawns ADB per frame; latency measured |
+| Touch input | ADB | one persistent shell; newest joystick direction wins, taps queue | Never spawns ADB per frame; latency measured; a silent shell is stopped and reopened with a budget |
 | Detection models | ONNX entity + wall models | `OnnxDetector` + NMS + YOLO decoder | **Model files not included** |
 | Lobby automation | yes | partial | `stage.py` gates the playstyle to MATCH; no menu navigation |
 | Match logging | yes | yes | `logger.py` writes JSONL per session, replayable |

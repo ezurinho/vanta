@@ -876,6 +876,7 @@ class LiveSession:
         self.frames = 0
         self.reason = "time"
         self.lost_at: float | None = None
+        self.device_error_frames = 0
 
     def _halt(self, reason: str) -> None:
         self.reason = reason
@@ -917,9 +918,17 @@ class LiveSession:
             else:
                 self.seen_player = True
                 self.lost_at = None
-            if self.bot.stats.device_errors:
-                self._halt("device: %s" % (self.bot.stats.last_device_error or "error"))
-                break
+            # One frame of a dropped channel is a channel that had worked
+            # and can be reopened on the next step; two in a row is a broken
+            # adb. Without the first frame, `AdbDevice` never had a chance
+            # to reopen, and a transient drop ended the run.
+            if self.bot.stats.last_device_error:
+                self.device_error_frames += 1
+                if self.device_error_frames >= 2:
+                    self._halt("device: %s" % self.bot.stats.last_device_error)
+                    break
+            else:
+                self.device_error_frames = 0
             if self.on_report is not None and self.frames % 15 == 0:
                 self.on_report(self)
             left = period - (time.perf_counter() - tick)

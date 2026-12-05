@@ -21,7 +21,7 @@ capture -> BarDetector + SceneReader -> build_world -> HudReader -> Bot/playstyl
 | Assembly | `vanta/vision.py` `build_world` | the same `World` the sandbox produces |
 | HUD | `vanta/hud.py` `HudReader` | `hp` and `ammo` from the bar over the player; `super_charge` and `time_left` from fixed zones; a field that goes unreadable is held for a few frames and marked stale |
 | Brain | `vanta/loop.py` `Bot` | one playstyle, the same API as the sandbox, `StageManager` gating |
-| Input | `vanta/input.py` `AdbDevice` | one long-lived `adb shell`; `input swipe`, `input tap` |
+| Input | `vanta/input.py` `AdbDevice` | one long-lived `adb shell`; `input swipe`, `input tap`; a silent shell is stopped after 3 s and reopened within a 2 s budget, never one process per frame |
 | Gate | `vanta/live.py` `InputPolicy` | allow-list, action cap and counters in front of the device |
 
 `vanta/live.py` also resolves the tools: `VANTA_MUMU_MANAGER` (default
@@ -309,10 +309,15 @@ Hypercharge is dispatched through `device.tap()`, so it is classified like any
 other tap: unconfigured it lands on no known button and is blocked, and
 configured it needs `hypercharge` in `--allow`.
 
-**A dead channel stops the run.** `AdbChannel` records a write/read failure
-instead of raising, so `InputPolicy` checks `channel.alive` on every `move()`
-and raises when it is gone. `Bot.step()` turns that into a device error and
-`LiveSession` halts with `device: ...` instead of playing on with no input.
+**A dead channel gets one frame.** `AdbChannel` records a write/read failure
+instead of raising, and a watchdog stops a shell that does not echo within
+3 s. `AdbDevice.channel` reopens a channel that had worked with a 2 s
+budget, and immediately once per budget when it had already echoed a
+command; a shell that never answered waits out the budget, so a broken adb
+cannot spawn one process per frame. `Bot.step()`
+reports a device error for that frame; `LiveSession` allows one such frame
+for the reopen and halts with `device: ...` only if the next step fails too.
+A transient drop becomes a ~33 ms gap, not the end of the run.
 
 **A resized frame stops the run.** The buttons were measured on the first
 frame; `LiveSession(size=...)` halts with `frame size changed` when the world

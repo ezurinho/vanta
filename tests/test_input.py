@@ -3,7 +3,9 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
+import vanta.input as input_module
 from vanta.input import AdbChannel, AdbDevice, LatencyStats
 
 # Stands in for `adb shell`: reads command lines, records them, answers each
@@ -19,6 +21,14 @@ for line in sys.stdin:
         fh.write(command + "\n")
     time.sleep(delay)
     print(token, flush=True)
+'''
+
+# Reads a command and never answers it: the shell is alive, but the echo
+# never comes. The watchdog is the only thing that can end the wait.
+SILENT_SHELL = r'''
+import sys, time
+for line in sys.stdin:
+    time.sleep(60)
 '''
 
 
@@ -110,6 +120,75 @@ class ChannelTest(unittest.TestCase):
         self.assertTrue(fake.channel.drain())
         self.assertEqual(fake.written()[-1], "input swipe 250 600 350 600 45")
         self.assertIn("end-to-end", device.report())
+
+
+class RecoveryTest(unittest.TestCase):
+    def test_a_shell_that_never_echoes_is_stopped(self):
+        # The 1.2 s hold gesture has to finish before the watchdog fires.
+        self.assertGreater(AdbChannel.ECHO_TIMEOUT, 1.2)
+        channel = AdbChannel([sys.executable, "-u", "-c", SILENT_SHELL]).start()
+        self.addCleanup(channel.close)
+        channel.ECHO_TIMEOUT = 0.15
+        channel.move("input swipe 250 600 300 600 45")
+        deadline = time.monotonic() + 2.0
+        while channel.alive and time.monotonic() < deadline:
+            time.sleep(0.01)
+        self.assertFalse(channel.alive, "the sender kept waiting on a silent adb")
+        self.assertIn("did not answer", channel.error or "")
+
+    def test_a_dead_channel_is_reopened_with_a_budget(self):
+        class FakeChannel:
+            made = []
+
+            def __init__(self, argv):
+                self.argv = argv
+                self.alive = True
+                self.error = None
+                self.closed = False
+                self.stats = type("Stats", (), {"sent": 0})()
+
+            def start(self):
+                FakeChannel.made.append(self)
+                return self
+
+            def close(self):
+                self.closed = True
+                self.alive = False
+
+            def move(self, command):
+                self.command = command
+
+        dead = FakeChannel([])
+        dead.alive = False
+        dead.error = "shell closed"
+        device = AdbDevice(adb="adb", channel=dead)
+        with mock.patch.object(input_module, "AdbChannel", FakeChannel):
+            live = device.channel
+            self.assertIsNot(live, dead)
+            self.assertTrue(dead.closed)
+            live.alive = False
+            # It died immediately: two frames in the budget are not two
+            # processes. The second call must fail, not reopen.
+            self.assertRaises(RuntimeError, lambda: device.channel)
+            self.assertRaises(RuntimeError, lambda: device.channel)
+            self.assertEqual(len(FakeChannel.made), 1)
+            # Once the budget is over, the next frame reopens it.
+            device._retry_at = time.monotonic() - 0.01
+            reopened = device.channel
+            self.assertIsNot(reopened, live)
+            self.assertEqual(len(FakeChannel.made), 2)
+            device.move((250, 600), (75.0, 0.0))
+            self.assertTrue(reopened.command.startswith("input swipe"))
+            # A channel that delivered a command may reopen at once, even
+            # inside the budget: a 1.9 s drop must not end the run while a
+            # shell that never answered still waits out the two seconds.
+            reopened.alive = False
+            reopened.stats.sent = 1
+            device._retry_at = time.monotonic() + 2.0
+            instant = device.channel
+            self.assertIsNot(instant, reopened)
+            self.assertEqual(len(FakeChannel.made), 3)
+            device.close()
 
 
 class StatsTest(unittest.TestCase):
