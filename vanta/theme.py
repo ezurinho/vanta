@@ -76,6 +76,16 @@ GAP_CARD = 12           # between two cards
 GAP_TIGHT = 6           # between cards in a dense column
 GAP_CONTROL = 6         # between two controls of equal weight
 GAP_ROW = 4             # between two rows of a list
+# The buttons' height ladder: a button's height says where it sits. A page
+# header carries 30, a card's own button (or segmented option) 28 and an
+# action beside a card's heading 24; Home's hero Start is its own 56, and a
+# button with no height of its own is a page header's 30. The ladder has
+# one owner here, so two pages cannot pick two heights for the same kind
+# of button.
+BUTTON_H = 30
+BUTTON_H_CARD = 28
+BUTTON_H_TINY = 24
+
         # The type scale. An eyebrow is the 7 px label above a block, then the
         # small copy, the body copy, the label on a control, the title above it,
         # the page's own title, a page metric and a page headline. A block picks
@@ -323,6 +333,40 @@ def label(parent, text, size=BODY, weight="normal", fg=TEXT, bg=None,
             bg = SURFACE
     return tk.Label(parent, text=text, bg=bg, fg=fg, font=font(size, weight),
                     anchor=anchor, justify=justify, **kw)
+
+
+def cancel(widget, job):
+    """Cancel a queued Tk job whose id is still live.
+
+    A job that already ran cannot be cancelled again: Tk raises, and the
+    page's callers treat that as nothing left to stop. So a cancelled id
+    is passed here and forgotten, never cancelled twice.
+    """
+    if job is not None:
+        try:
+            widget.after_cancel(job)
+        except tk.TclError:
+            pass
+
+
+def set_if_changed(label, **options):
+    """Set a label's options only when one of them really moves.
+
+    A ``<Configure>`` often delivers the same room, and a write that changes
+    nothing still re-fits the panel above it for nothing. Tk 8.6 hands back
+    a ``Tcl_Obj`` for an option on some Python builds, which prints like
+    the value it holds, so the compare goes through ``str``.
+    """
+    for name, value in options.items():
+        if str(label.cget(name)) != str(value):
+            label.configure(**options)
+            return True
+    return False
+
+
+def rewrap(label, width, floor=200):
+    """Re-wrap a label to the room it has; True when its wrap moved."""
+    return set_if_changed(label, wraplength=max(floor, width))
 
 
 # ---------------------------------------------------------------- icons
