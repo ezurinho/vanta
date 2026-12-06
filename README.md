@@ -256,3 +256,9 @@ them locally or copy them from another checkout when an agent needs them.
 history, the credits and the pull requests carry this one name.
 
 MIT
+
+## Download for Windows
+
+GitHub Releases carries `Vanta.exe` and `Vanta-*-windows-x64.zip`, plus
+`SHA256SUMS.txt`. It is an unsigned one-file preview: Windows SmartScreen can
+warn because no trusted certificate is configured.
