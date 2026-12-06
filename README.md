@@ -237,6 +237,21 @@ unchanged. Details in `docs/FEATURES.md`.
 and runs the whole suite on `windows-latest`, so Windows is the supported
 gate platform.
 
+## Limits
+
+- Screen-only. It reads captures and sends ADB taps; it never reads memory,
+  patches the client or touches game files.
+- Live perception covers health bars, the floor, walls and bushes. Safes and
+  zones are invisible, green Brawl Ball grass reads as no cover, and the live
+  route has not been run armed against the game: `--arm` is untested here.
+- The live calibration is MuMu at 1080p. Other emulators are not tested.
+- Windows 10/11 x64. The gate runs on Python 3.12; 3.10 and 3.11 are not in
+  the CI matrix. 100% and 150% display scaling are tested; above 150% the Settings
+  column and the live legend can clip at the 1120x700 minimum.
+- The executable is unsigned, so SmartScreen may warn.
+- No account, queue, lobby, cloud sync or telemetry. Sandbox matches are
+  synthetic and are never a real game result.
+
 ## Warning
 
 Automating Brawl Stars breaks Supercell's terms of service and can get the
@@ -262,6 +277,6 @@ MIT
 
 ## Download for Windows
 
-GitHub Releases carries `Vanta.exe` and `Vanta-*-windows-x64.zip`, plus
+GitHub Releases carries `VANTA.exe` and `VANTA-*-windows-x64.zip`, plus
 `SHA256SUMS.txt`. It is an unsigned one-file preview: Windows SmartScreen can
 warn because no trusted certificate is configured.

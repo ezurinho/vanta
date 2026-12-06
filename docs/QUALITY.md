@@ -2,7 +2,7 @@
 
 What VANTA is worth as an engineering product, what this pass changed, and how
 it compares with PylaAI and the local VvokAI copy. Measured on 2026-12-06,
-VANTA 0.3.6, on this Windows machine; the test gate was refreshed on
+VANTA 0.3.7, on this Windows machine; the test gate was refreshed on
 2026-12-06.
 
 ## The number
@@ -173,7 +173,7 @@ judgment built on them.
 
 ## The comparison
 
-| | VANTA 0.3.6 | PylaAI | VvokAI |
+| | VANTA 0.3.7 | PylaAI | VvokAI |
 |---|---|---|---|
 | Licence | MIT | CC BY-NC 4.0 public; v0.9+ closed paid | no public product |
 | Tests / CI | 972 tests (headless 756, plus 216 Tk-window checks), 87%, ruff, coverage gate | no public suite; docs thin | n/a |
