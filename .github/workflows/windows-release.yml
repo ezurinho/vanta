@@ -30,9 +30,11 @@ jobs:
       - name: Build the one-file GUI
         shell: pwsh
         run: |
+          $assets = Join-Path $PWD.Path "assets"
+          $playstyles = Join-Path $PWD.Path "playstyles"
           pyinstaller --noconfirm --clean --onefile --windowed --name Vanta `
             --distpath dist --workpath build/pyinstaller --specpath build `
-            --add-data "assets;assets" --add-data "playstyles;playstyles" `
+            --add-data "$assets;assets" --add-data "$playstyles;playstyles" `
             --collect-submodules vanta run_gui.py
       - name: Verify the executable and package checksums
         shell: pwsh
