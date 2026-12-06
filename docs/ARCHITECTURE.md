@@ -164,11 +164,13 @@ screen ──► capture ──► detector ──► build_world ──► Play
 - `ui_jobs.py` — one background lane per page (`PageJobs`): a slow folder or
   engine read, one answer at a time, applied on Tk's thread, cancelled when its
   page hides or dies, and a newer submit invalidates an older answer. The page
-  keeps painting; History, Playstyles and Settings' engine probe use it.
+  keeps painting; History, Playstyles, Settings' engine probe and the Debug
+  page's probe use it.
 - `ui_engine.py` — the four engine rows one card owns (`EngineCard`):
   the MuMu-manager probe, its five-second guard, the re-cut of each state,
-  the paint and the card's own sentence about a probe in flight or one the
-  manager did not answer, shared by the Settings and Debug pages.
+  the paint and the state the card is in, shared by the Settings and Debug
+  pages; each page owns the sentence it says about that state (a page that
+  hid mid-probe asks again when it returns, instead of staying "asking").
 - `ui_hero.py` — the home's lit stage: the backdrop, the mark with its
   glint and the wordmark, which `HeroStage` sizes to fit the stage at
   every display scale.
@@ -198,7 +200,7 @@ the same command inside the suite, so a change that breaks the gate fails the
 tests on any machine with `ruff` installed (it skips otherwise, and the skip is
 itself tested). `.github/workflows/quality.yml` runs on a Windows runner, the
 platform the app targets: `ruff`, then `scripts/headless_suite.py` as the fast
-gate, then the whole suite (965 tests in this tree, all of them the windowed
+gate, then the whole suite (972 tests in this tree, all of them the windowed
 gate too: it builds real Tk windows, lays them out at 1120x700 at 100 % and
 150 % and checks every page fits it), also blocking, then the coverage floor.
 

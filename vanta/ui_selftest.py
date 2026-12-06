@@ -50,6 +50,7 @@ def run(App, out_path: str = "ui-selftest.txt") -> int:
         _view(app, report)
         _stop(app, report)
         _data(app, report)
+        _debug(app, report)
         _idle(app, report)
         app.destroy()
     except Exception as exc:  # noqa: BLE001 - selftest reports everything
@@ -344,6 +345,41 @@ def _data(app, report: Report):
                  "FAIL: no history row was listed")
     report.check(bool(app.pages["logs"].text.get("1.0", "end").strip()),
                  "FAIL: the session wrote nothing to the log page")
+
+
+def _debug(app, report: Report):
+    """The Debug page: its own rows, the last frame and a copied report."""
+    app.show_page("debug")
+    app.update()
+    page = app.pages["debug"]
+    # The engine probe is a subprocess, like Settings': wait for the lane
+    # instead of reading the dash it has not painted.
+    deadline = time.monotonic() + 30.0
+    while page.jobs.busy and time.monotonic() < deadline:
+        app.update()
+        time.sleep(0.005)
+    app.update()
+    rows = (len(page.runtime_rows) + len(page.files_rows)
+            + len(page.engine_rows) + len(page.field_rows))
+    report.add("debug rows: %d  engine: %s  clock: %s"
+               % (rows, page.engine.state,
+                  page.field_rows["clock"].reading.cget("text")))
+    report.check(bool(page.files_rows["logs"].reading.cget("text"))
+                 and not page.jobs.busy,
+                 "FAIL: the Debug page did not fill its rows")
+    report.check(page.engine.state in ("ready", "failed"),
+                 "FAIL: the engine card never left asking")
+    report.check(page.field_rows["clock"].reading.cget("text") != "\u2014",
+                 "FAIL: the Debug page lost the session's last frame")
+    page.copy_report()
+    copied = app.clipboard_get()
+    report.add("debug report: %d lines  banner: %s"
+               % (len(copied.splitlines()), copied.splitlines()[0]))
+    report.check(copied.startswith("VANTA ")
+                 and app.t("debug.runtime") in copied,
+                 "FAIL: Copy did not write the Debug report")
+    app.show_page("home")
+    app.update()
 
 
 def _idle(app, report: Report):

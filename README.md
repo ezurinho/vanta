@@ -52,7 +52,8 @@ Playstyles** are the match, and below the rule **History, Profile, Logs,
 Settings, Debug** are what it left behind. The shell opens in **English**, and Settings
 has an EN/ES/PT strip that restarts VANTA in the chosen language (Spanish keeps
 `Inicio` and the Spanish names; English and Portuguese name every page the same
-way). The technical pages stay in English.
+way). The Debug page's headings and sentences follow the same setting, down
+to the copied report.
 
 | Page | What it is |
 |---|---|
@@ -65,13 +66,15 @@ way). The technical pages stay in English.
 | Profile | The coach: sessions, wins, win rate, recent form and what each brawler learned |
 | Logs | What the engine says while it runs |
 | Settings | Recording, auto next, engine status, data folders |
+| Debug | The runtime, the engine probe, the data folders and the last frame, with a copyable report |
 
 `Ctrl K` opens the command palette (pages, start/stop, every mode by name;
 Up/Down or Page Up/Page Down walks the whole list, Ctrl Home/Ctrl End reaches
-either end, Enter to run, Esc to close). `Ctrl 1`–`Ctrl 9` jumps straight to a page
-in rail order, without the palette. Every control is reachable with Tab and
-activated with Space or Enter, with a visible focus ring. **Pause**
-holds the world and the match clock without ending the session; **Stop**
+either end, Enter to run, Esc to close). `Ctrl 1`–`Ctrl 9`, and `Ctrl 0` for
+the tenth page, jump straight to a page in rail order, without the palette.
+Every control is reachable with Tab and activated with Space or Enter, with a
+visible focus ring. **Pause** holds the world and the match clock without
+ending the session; **Stop**
 finishes it and lets the coach record the result. An empty page says what
 starts it instead of showing a blank panel.
 
@@ -214,9 +217,9 @@ python scripts/screenshots.py    # the three README screens
 ```
 
 The full `discover` run also builds real Tk windows and lays them out at
-1120x700: the last full windowed pass was 965 tests, all green (the headless
-suite, then the window checks, every page's fit in both languages included;
-about four minutes here). The current tree has 965 tests, including the page
+1120x700: the last full windowed pass was 972 tests, all green (the headless
+suite, then the window checks, every page's fit in both languages included).
+The current tree has 972 tests, including the page
 alignment contract
 and the headless slice (756 tests). CI runs both as the gate, and
 `docs/QUALITY.md` names the pages and how they fold. The windows settings test

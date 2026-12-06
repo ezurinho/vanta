@@ -180,7 +180,8 @@ class Runner(threading.Thread):
                 if now - last_report >= 1 / 30.0:
                     elapsed = now - self.start_time
                     self._emit("frame", **self._snapshot(bot, detector, movement,
-                                                         elapsed, frame, match_len))
+                                                         elapsed, frame, match_len,
+                                                         self.mode_id))
                     last_report = now
 
                 budget = 1 / 60.0 - (time.perf_counter() - started)
@@ -247,7 +248,8 @@ class Runner(threading.Thread):
         return message
 
     @staticmethod
-    def _snapshot(bot, detector, movement, elapsed, frame, match_len):
+    def _snapshot(bot, detector, movement, elapsed, frame, match_len,
+                  mode_id=None):
         """One frame message: the numbers the window draws and the card reads."""
         world = bot.api.world
         player = world.player_pos
@@ -275,6 +277,9 @@ class Runner(threading.Thread):
             "hud_errors": bot.stats.hud_errors,
             "uptime": elapsed,
             "stage": bot.stage.stage.value,
+            # The mode this frame was played in: the app's own pick can
+            # move after the session, and the card must not follow it.
+            "mode": mode_id,
             "map": getattr(world, "map_name", ""),
             "map_id": getattr(world, "map_id", ""),
             "player": player,

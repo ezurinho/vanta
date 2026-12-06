@@ -3,9 +3,10 @@
 Settings and Debug both say what the app can actually reach: the simulator,
 the capture backend, the detector and the device. Asking for that is a
 subprocess (the MuMu manager), so the card paints first and fills from the
-page's one worker lane. The card owns the rows, the read, the re-fit and
-the five-second guard; a page owns only where the card sits and when it is
-shown again, so a change to the probe lands in one place.
+page's one worker lane. The card owns the rows, the read, the re-cut, the
+five-second guard and the state it is in; a page owns where it sits, when
+it is shown again and the sentence it says about that state, so a change
+to the probe lands in one place and a change to its words in another.
 """
 from __future__ import annotations
 
@@ -23,13 +24,14 @@ KEYS = ("simulator", "capture", "detector", "device")
 
 
 class EngineCard:
-    """The engine panel: four rows, one probe and its own sentence."""
+    """The engine panel: four rows, one probe and the state it is in."""
 
     def __init__(self, parent, app, title, pad=T.PAD_TIGHT,
-                 pady=(T.GAP_TIGHT, 0), explain=False):
+                 pady=(T.GAP_TIGHT, 0), on_state=None):
         self.app = app
-        self.last = None
+        self.state = "idle"
         self.at = 0.0
+        self.on_state = on_state
         self.panel = T.Panel(parent, pad=pad)
         self.panel.pack(fill="x", pady=pady)
         card_title(self.panel.body, title)
@@ -38,56 +40,56 @@ class EngineCard:
             self.cards[key] = ReadingRow(self.panel.body,
                                          app.t("settings." + key),
                                          cut=True, floor=48)
-        # Settings reads both halves of a row the way it always has, the
-        # name and the state: one dictionary, two keys per engine.
-        self.rows = {key: row.name for key, row in self.cards.items()}
-        self.state_labels = {key: row.reading
-                             for key, row in self.cards.items()}
-        self.note = None
-        if explain:
-            # A dash before the probe lands reads as "measured empty": the
-            # card says it is asking, and that it could not ask.
-            self.note = T.label(self.panel.body, "", T.EYEBROW, fg=T.DIM,
-                                wraplength=380, justify="left")
-            self.note.pack(anchor="w", pady=(4, 0))
 
     def paint(self, states):
         for key, (ok, state_key, args) in states.items():
             text = self.app.t(state_key)
             if args:
                 text = text % args
-            row = self.cards[key]
-            row.reading.configure(fg=T.OK if ok else T.DIM)
-            # The row's Configure cuts it to the real room once the card is
-            # laid out; this is the cut for a state painted before that.
-            row.set(text)
+            self._paint_row(self.cards[key], text, ok)
 
-    def repaint(self):
-        """The last probe, painted again for a page shown again."""
-        if self.last is not None:
-            self.paint(self.last)
+    def _paint_row(self, row, text, ok):
+        """One place turns a reading and its health into pixels."""
+        row.reading.configure(fg=T.OK if ok else T.DIM)
+        # The row's Configure cuts it to the real room once the card is
+        # laid out; this is the cut for a state painted before that.
+        row.set(text)
 
     def refresh(self, jobs):
         """Ask the page lane for the rows; the page keeps painting."""
-        if jobs.busy or time.monotonic() - self.at < REFRESH:
+        if jobs.busy:
+            return
+        # A page that hides cancels its lane: the card is still "asking",
+        # but no answer is coming. Shown again, it asks at once instead of
+        # trusting a freshness guard that belongs to an answer it never got.
+        if self.state != "asking" and time.monotonic() - self.at < REFRESH:
             return
         self.at = time.monotonic()
-        self.say("engine.asking")
+        # The last answer is not an answer about now: asking again clears
+        # the rows, so a failed probe cannot leave four green "Active"
+        # readings under a sentence that says the manager did not answer.
+        self._clear()
+        self._set_state("asking")
         jobs.submit(engine_status, apply=self._ready)
 
-    def say(self, key):
-        """The card's one sentence: what it is waiting for, or what failed."""
-        if self.note is None:
-            return
-        T.set_if_changed(self.note, text=self.app.t(key) if key else "")
+    def _clear(self):
+        for row in self.cards.values():
+            self._paint_row(row, "\u2014", False)
+
+    def _set_state(self, state):
+        self.state = state
+        if self.on_state is not None:
+            self.on_state(state)
 
     def _ready(self, states, error):
         if error is not None or not states:
             # A probe that failed must not read as four empty engines: the
-            # card says so, and the Logs carry the reason the app got.
-            self.say("engine.failed")
+            # card is failed, and the page that promised to explain says so.
+            # The reason goes to Logs, which is where a failure is read.
+            if error is not None:
+                self.app._log("log.ui_error", "err", error=repr(error))
+            self._set_state("failed")
             return
-        self.last = states
         self.at = time.monotonic()
-        self.say(None)
+        self._set_state("ready")
         self.paint(states)

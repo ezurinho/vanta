@@ -37,10 +37,12 @@ class SnapshotShapeTest(unittest.TestCase):
             stage=SimpleNamespace(stage=SimpleNamespace(value="match")))
         detector = SimpleNamespace(goals=[], gems=[])
         message = worker.Runner._snapshot(
-            bot, detector, (0.0, 0.0), 1.0, 30, 150.0)
+            bot, detector, (0.0, 0.0), 1.0, 30, 150.0, mode_id="heist")
         self.assertEqual(set(format.FIELD_KEYS) - set(message), set(),
                          "the field would draw an empty reading")
         self.assertEqual(message["stale"], ["hp"])
+        self.assertEqual(message["mode"], "heist",
+                         "the frame names the mode it was played in")
 
 
 class HeldFieldsTest(unittest.TestCase):

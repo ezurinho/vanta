@@ -2,13 +2,12 @@
 
 This is the sandbox's own Debug view: the runtime the window was built with,
 the engine it can reach, the folders its data lands in and the last frame the
-brain decided on. It reads nothing from the game: no memory, no process, no
-network. Copy puts the same lines on the clipboard, so a report carries the
-state instead of a screenshot.
+brain decided on. It reads nothing from the game: no memory, no game
+process, no network. Copy puts the same lines on the clipboard, so a report
+carries the state instead of a screenshot.
 """
 from __future__ import annotations
 
-import os
 import platform
 import tkinter as tk
 
@@ -18,7 +17,7 @@ from ..format import banner
 from ..i18n import LANGUAGES
 from ..i18n import normalise as normalise_language
 from ..modes import get
-from ..resources import logs_dir, playstyles_dirs
+from ..resources import app_data_dir, logs_dir, playstyles_dirs
 from ..ui_engine import EngineCard
 from ..ui_jobs import PageJobs
 from ..ui_section import card_title
@@ -32,6 +31,9 @@ from ..ui_tokens import (
     fmt_time,
 )
 from ..ui_widgets import ReadingRow
+
+# The page's one sentence about the engine, by the state the card reports.
+_SENTENCES = {"asking": "engine.asking", "failed": "engine.failed"}
 
 
 class DebugPage(tk.Frame):
@@ -56,15 +58,21 @@ class DebugPage(tk.Frame):
         self.header = PageHeader(self, app.t("page.debug.sub"))
         self.header.grid(row=0, column=0, columnspan=2, sticky="ew", padx=gx,
                          pady=(pad, T.GAP_ROW))
+        # The action owns the header's edge; its receipt sits beside it on
+        # the left. Packing the receipt first put the button one word away
+        # from the edge, so pressing Copy shoved it 40 px left for the
+        # second and a half the word was up.
+        self.copy_button = T.Button(
+            self.header.right, app.t("debug.copy"), self.copy_report,
+            variant="ghost", width=104, height=T.BUTTON_H,
+            font_size=T.SMALL, icon_name="copy")
+        self.copy_button.pack(side="right")
         self.copy_note = T.label(self.header.right, "", T.EYEBROW, fg=T.DIM)
-        self.copy_note.pack(side="right", padx=(T.GAP_CONTROL, 0))
-        T.Button(self.header.right, app.t("debug.copy"), self.copy_report,
-                 variant="ghost", width=104, height=T.BUTTON_H,
-                 font_size=T.SMALL, icon_name="code").pack(side="right")
+        self.copy_note.pack(side="right", padx=(0, T.GAP_CONTROL))
 
-        left = self.left = tk.Frame(self, bg=T.STAGE)
+        left = tk.Frame(self, bg=T.STAGE)
         self.header.body_grid(left, column=0, padx=(gx, 6))
-        right = self.right = tk.Frame(self, bg=T.STAGE)
+        right = tk.Frame(self, bg=T.STAGE)
         self.header.body_grid(right, column=1, padx=(6, gx))
 
         runtime = T.Panel(left, pad=T.PAD_TIGHT)
@@ -97,12 +105,16 @@ class DebugPage(tk.Frame):
         ), cut=True)
 
         # The four engine rows are the ones Settings shows: one card owns
-        # the probe, the cut, the guard and its own sentence.
+        # the probe, the cut and the guard; the page that promised to
+        # explain owns the sentence about it.
         self.engine = EngineCard(right, app, app.t("debug.engine"), pady=0,
-                                 explain=True)
+                                 on_state=self._engine_state)
         self.engine_rows = self.engine.cards
+        self.engine_note = T.label(self.engine.panel.body, "", T.EYEBROW,
+                                    fg=T.DIM, wraplength=380, justify="left")
+        self.engine_note.pack(anchor="w", pady=(4, 0))
 
-        field = T.Panel(right, pad=T.PAD_TIGHT)
+        field = self.field_panel = T.Panel(right, pad=T.PAD_TIGHT)
         field.pack(fill="x", pady=(T.GAP_TIGHT, 0))
         card_title(field.body, app.t("debug.field"))
         self.field_rows = {}
@@ -134,10 +146,28 @@ class DebugPage(tk.Frame):
     def _set(self, key, text):
         self.field_rows[key].set(text)
 
+    def _say(self, panel, note, text):
+        """One sentence under a card, and the height the sentence needs.
+
+        The sentence is the panel's last line: a translation that wraps
+        one line more than the last one was cut at the panel's fixed
+        height, so the card takes its own height again.
+        """
+        if str(note.cget("text")) == text:
+            return
+        T.set_if_changed(note, text=text)
+        panel.fit()
+
+    def _engine_state(self, state):
+        """The page's one sentence about the card: asking, or a failure."""
+        key = _SENTENCES.get(state)
+        self._say(self.engine.panel, self.engine_note,
+                  self.app.t(key) if key else "")
+
     def _fill(self):
         """The measured rows, once: a page nobody opened costs the start."""
         self.runtime_rows["platform"].set(platform.platform())
-        self.files_rows["data"].set(os.path.dirname(logs_dir()))
+        self.files_rows["data"].set(app_data_dir())
         self.files_rows["logs"].set(logs_dir())
         self.files_rows["playstyles"].set(playstyles_dirs()[1])
 
@@ -168,12 +198,24 @@ class DebugPage(tk.Frame):
             pass
 
     def _follow(self):
-        """The last frame, twice a second: the page never decodes one."""
-        if not self.winfo_exists() or self._follow_job is not None:
+        """Start the follow once; a tick already in flight keeps it."""
+        if self._follow_job is not None:
+            return
+        self._tick_follow()
+
+    def _tick_follow(self):
+        """The last frame, twice a second: the page never decodes one.
+
+        The tick owns the handle it was scheduled under: clearing it first
+        is what lets the next tick see an idle page instead of its own
+        call, which left the first frame on screen forever.
+        """
+        self._follow_job = None
+        if not self.winfo_exists():
             return
         self._follow_now()
         try:
-            self._follow_job = self.after(200, self._follow)
+            self._follow_job = self.after(200, self._tick_follow)
         except tk.TclError:
             self._follow_job = None
 
@@ -181,37 +223,68 @@ class DebugPage(tk.Frame):
         app = self.app
         snap = app.snaps[-1] if app.snaps else None
         if snap is None:
+            self._no_frame()
             return
         stage = snap.get("stage")
         if stage not in ("match", "result", "lobby"):
             stage = "idle"
         self._set("stage", app.t("stage." + stage))
-        self._set("mode", get(app.mode_id).name)
+        # The frame carries the mode the brain played. The app's own pick
+        # can move after a session ends, and then this card would show the
+        # new mode against the old frame.
+        self._set("mode", get(snap.get("mode") or app.mode_id).name)
         self._set("clock", fmt_time(snap.get("clock")))
         self._set("health", fmt_pct(snap.get("hp")))
         self._set("ammo", fmt_ammo(snap.get("ammo")))
         self._set("ball", app.t("debug.yes") if snap.get("ball")
                   else app.t("debug.no"))
         self._set("enemies", fmt_count(len(snap.get("enemies") or ())))
-        T.set_if_changed(self.field_note, text=app.t("debug.field_note"))
+        self._say(self.field_panel, self.field_note,
+                  app.t("debug.field_note"))
+
+    def _no_frame(self):
+        """No frame in the card: the dashes, and the sentence that says why.
+
+        Starting a session empties the buffer before the first frame, so
+        the old session's numbers must not stay beside a sentence about
+        the new one: "start a session" would be false while it starts.
+        """
+        for key in self.field_rows:
+            self._set(key, "\u2014")
+        key = "debug.waiting" if self.app.runner else "debug.no_frame"
+        self._say(self.field_panel, self.field_note, self.app.t(key))
 
     def copy_report(self):
-        """The same lines, on the clipboard: a report is not a screenshot."""
+        """The same lines, on the clipboard: a report is not a screenshot.
+
+        It is grouped the way the page is, a heading per card and a blank
+        line between cards. Eighteen loose lines left a reader guessing
+        which row belonged to which card; the headings are the ones on
+        screen, not a second set of words to keep in step.
+        """
         app = self.app
-        lines = [banner()]
         # The banner already says which build this is: the version row
         # would print the same identity twice in one report.
-        for group in (self.runtime_rows, self.files_rows, self.engine_rows,
-                      self.field_rows):
-            for key, row in group.items():
-                if group is self.runtime_rows and key == "version":
-                    continue
+        runtime = {key: row for key, row in self.runtime_rows.items()
+                   if key != "version"}
+        # Each card's note says what its rows mean right now, so the report
+        # carries it beside them: the engine is asking or failed, or the
+        # field has no frame yet.
+        groups = (
+            (app.t("debug.runtime"), runtime, None),
+            (app.t("debug.files"), self.files_rows, None),
+            (app.t("debug.engine"), self.engine_rows, self.engine_note),
+            (app.t("debug.field"), self.field_rows, self.field_note),
+        )
+        lines = [banner()]
+        for title, rows, note in groups:
+            lines.append("")
+            lines.append(title)
+            for row in rows.values():
                 lines.append("%s: %s" % (row.name.cget("text"), row.full))
-        # The card's own sentence says what a dash means, so a pasted
-        # report is not seven empty rows with no explanation.
-        note = self.field_note.cget("text")
-        if note:
-            lines.append(note)
+            words = note.cget("text") if note is not None else ""
+            if words:
+                lines.append(words)
         app.clipboard_clear()
         app.clipboard_append("\n".join(lines))
         T.set_if_changed(self.copy_note, text=app.t("debug.copied"))
