@@ -63,10 +63,10 @@ judgment built on them.
   destroyed before its turn cancels. The UI palette is now warm graphite
   with the same copper: DIM clears
   6.16/5.77/5.20 on the three surfaces, EDGE 1.77 on the page and 1.67 on a
-  card, and RAISED 1.18 on a card. The type ladder is one family,
+  card, and RAISED 1.18 on a card. The type ladder is one UI family,
   Segoe UI Variable, at two optical sizes: Display carries the title and up,
-  Text the body and every control, and each summary metric carries its own
-  small mark. That pair
+  Text the body and every control; `MONO` is the keycap/metric utility, and
+  each summary metric carries its own small mark. That pair
   now passes a measured 1120x700/150 % in both languages: the longest
   Spanish stat caption wraps and its card grows to hold the value under
   it, the session's `ESPACIO` keeps its edge and its sentence steps

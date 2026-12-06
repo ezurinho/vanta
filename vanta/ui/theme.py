@@ -57,8 +57,9 @@ INFO = "#9FCBFF"
 # action", so the ring that says "the keyboard is here" cannot borrow it.
 FOCUS = "#9FC3FF"
 
-# One family, two optical sizes: Display carries the title and up, Text the
-# body and every control. FALLBACK is the Windows 10 substitute.
+# One UI family, two optical sizes: Display carries the title and up, Text
+# the body and every control. MONO is the keycap/metric utility; FALLBACK
+# is the Windows 10 substitute.
 FONT = "Segoe UI Variable Display"
 FONT_TEXT = "Segoe UI Variable Text"
 FALLBACK = "Segoe UI"                # Windows 10, or a missing face
