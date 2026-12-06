@@ -62,37 +62,11 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Require SHA-pinned actions
-        shell: bash
-        run: |
-          python3 - <<'PY'
-          import re
-          import sys
-          from pathlib import Path
-
-          bad = []
-          for path in Path(".github/workflows").glob("*.yml"):
-              for number, line in enumerate(path.read_text().splitlines(), 1):
-                  clean = line.replace('"', "").replace("'", "")
-                  match = re.match(r"\s*(?:-\s+)?uses:\s*([^\s#]+)", clean)
-                  if not match:
-                      continue
-                  ref = match.group(1)
-                  if ref.startswith(("./", "../")):
-                      if not (Path.cwd() / ref).exists():
-                          bad.append(f"{path}:{number}: {ref} (local action missing)")
-                      continue
-                  name, _, sha = ref.rpartition("@")
-                  if not name or not re.fullmatch(r"[0-9a-f]{40}", sha) or sha == "0" * 40:
-                      bad.append(f"{path}:{number}: {ref}")
-
-          if bad:
-              print("\n".join(bad), file=sys.stderr)
-              sys.exit(1)
-          print("all action references are full commit SHAs")
-          PY
       # Un SHA y su comentario son una sola afirmacion: el script compara las
       # etiquetas de todo el repositorio y falla si el mismo commit tiene dos.
+      - name: Prove the pin policy with fixtures
+        shell: bash
+        run: python3 tools/check_action_pins.py --self-test
       - name: Require one label per pinned SHA
         shell: bash
         run: python3 tools/check_action_pins.py
