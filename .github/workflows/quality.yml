@@ -14,8 +14,11 @@ permissions:
 jobs:
   gate:
     runs-on: windows-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
@@ -58,10 +61,13 @@ jobs:
     # Tags are mutable: a moved v5 tag runs new code with this repo's token.
     # Pinning alone decays when someone adds an action by tag, so test it.
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       # Un SHA y su comentario son una sola afirmacion: el script compara las
       # etiquetas de todo el repositorio y falla si el mismo commit tiene dos.
       - name: Prove the pin policy with fixtures
