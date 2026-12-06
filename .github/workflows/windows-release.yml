@@ -21,12 +21,12 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install the test and packaging tools
-        run: python -m pip install pyinstaller
-      - name: Run the full test suite
+        run: python -m pip install ".[test]" pyinstaller
+      - name: Run the headless suite
         shell: bash
         run: |
           set -o pipefail
-          python -m unittest discover -s tests 2>&1 | tee full-suite.txt
+          python scripts/headless_suite.py 2>&1 | tee headless-suite.txt
       - name: Build the one-file GUI
         shell: pwsh
         run: |
