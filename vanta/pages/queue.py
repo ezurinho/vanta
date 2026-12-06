@@ -41,19 +41,24 @@ class QueuePage(tk.Frame):
             grid.grid_rowconfigure(i, weight=1, uniform="modes")
         self.rows = []
         items = list(MODES.values())
-        for index, mode in enumerate(items):
+        # The two mode columns use the same card gap as every other
+        # two-column block, split evenly on either side of the seam.
+        half = T.GAP_CARD // 2
+        for index, _mode in enumerate(items):
             row = ModeRow(grid, app)
             row.grid(row=index % 10, column=index // 10, sticky="nsew",
-                     padx=(0, 8) if index // 10 == 0 else (8, 0), pady=2)
-            row.set_mode(mode, mode.id == app.mode_id)
+                     padx=(0, half) if index // 10 == 0 else (half, 0), pady=2)
             self.rows.append(row)
-        self._dirty = False
+        # The rows take their mode and their map render on the first show,
+        # not in this constructor: the page starts hidden, and 20 renders
+        # decoded inside the app's startup were paid on the Home screen.
+        self._dirty = True
 
     def refresh(self):
         self._dirty = False
-        for row in self.rows:
-            if row.mode is not None:
-                row.set_mode(row.mode, row.mode.id == self.app.mode_id)
+        modes = list(MODES.values())
+        for row, mode in zip(self.rows, modes, strict=False):
+            row.set_mode(mode, mode.id == self.app.mode_id)
 
     def invalidate(self):
         """A hidden queue repaints on show, not inside another click."""

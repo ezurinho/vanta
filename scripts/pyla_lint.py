@@ -89,6 +89,11 @@ def realistic_api(calls: dict, brawler: str = "bull") -> dict:
     The shipped skeleton returns zeros everywhere: a script that is obviously
     broken still looks healthy against it. These return what the real calls
     mean (boxes to centres, pixels to tiles, a joystick vector to a point).
+
+    Every stub keeps the real API's argument names even where the browser
+    model ignores one: a Pyla file may pass `need_actual`, `skill_type`,
+    `search_tiles`, `min_tiles` or `player_data`, and refusing them would
+    fail a healthy file.
     """
     ranges = BROWSER_RANGES.get(str(brawler).lower(), BULL_RANGE)
     def centre(box, need_actual=True):

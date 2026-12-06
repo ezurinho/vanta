@@ -22,6 +22,13 @@ from .ui_tokens import (
     fmt_time,
 )
 
+# How long Stop waits for a runner to notice the event before it calls the
+# source stalled. The UI never blocks for it: `_poll_stop` checks a clock.
+STOP_GRACE_SECONDS = 2.0
+# A thread that has ended can still have its terminal summary in the queue.
+# Give that message a moment to land before releasing the transition.
+STOP_DEAD_SECONDS = 0.5
+
 
 class SessionController:
     """Run one sandbox session at a time and retry a failing engine.
@@ -39,12 +46,20 @@ class SessionController:
         self._stop_requested = False
         self._retry_pending = False
         self._summarized = False
+        # One visible lifecycle: a session that is leaving is neither
+        # running nor paused. Home and the cards read this instead of
+        # guessing from `runner` while the thread is still alive.
+        self._stopping = False
+        self._stop_job = None
+        self._stopped_at = 0.0
+        self._dead_at = None
 
     def start(self, *, _auto: bool = False):
         if not _auto:
             self._failures = 0
         if self.app.runner:
             return
+        self._cancel_stop_poll()
         if self._auto_job:
             try:
                 self.app.after_cancel(self._auto_job)
@@ -58,6 +73,9 @@ class SessionController:
         self._watchdogged = False
         self._stop_requested = False
         self._retry_pending = False
+        self._stopping = False
+        self._stopped_at = 0.0
+        self._dead_at = None
         self.app.paused = False
         self.app._pause_event = threading.Event()
         self.app.goals = 0
@@ -145,42 +163,78 @@ class SessionController:
         if message:
             self.app._log(message, "dim")
 
-    def stop(self):
+    def _cancel_stop_poll(self):
+        job, self._stop_job = self._stop_job, None
+        if job is not None:
+            try:
+                self.app.after_cancel(job)
+            except Exception:
+                pass
+
+    def _poll_stop(self):
+        """Check a leaving runner without holding Tk for its join."""
+        self._stop_job = None
+        runner = self.app.runner
+        if not runner or not self._stopping:
+            return
+        now = time.monotonic()
+        if runner.is_alive():
+            self._dead_at = None
+            if now - self._stopped_at >= STOP_GRACE_SECONDS:
+                # A blocked capture cannot be killed safely from Python. Do
+                # not let a second session compete with it for the source.
+                self._set_stalled(self.app.t("log.stop_stuck"))
+                return
+        else:
+            if self._dead_at is None:
+                self._dead_at = now
+            if now - self._dead_at >= STOP_DEAD_SECONDS:
+                # The thread is gone and its terminal message never came.
+                # Release the transition instead of leaving Deteniendo up.
+                self.app.runner = None
+                self._stopping = False
+                self.app._live_ui(False)
+                self.app.live_card.set_live(False)
+                self.app._resume_mode()
+                return
+        try:
+            self._stop_job = self.app.after(50, self._poll_stop)
+        except Exception:
+            self._stop_job = None
+
+    def stop(self, *, announce: bool = True):
         if not self.app.runner:
+            self._stopping = False
             if self._auto_job:
                 self._cancel_next(self.app.t("log.next_cancelled"))
             return
         self._stop_requested = True
+        self._stopping = True
+        self._stopped_at = time.monotonic()
+        self._dead_at = None
+        self._cancel_stop_poll()
         self.app._stop_event.set()
-        runner = self.app.runner
-        runner.join(timeout=2.0)
-        if runner.is_alive():
-            # A blocked capture cannot be killed safely from Python. Do not
-            # let a second session compete with the old thread for the source.
-            self._watchdogged = True
-            self.app._log(self.app.t("log.stop_stuck"), "err")
-            self.app._status(self.app.t("state.stalled"), T.BAD,
-                             fill=T.mix(T.SURFACE, T.BAD, 0.10),
-                         border=T.mix(T.LINE, T.BAD, 0.35))
-            self.app.session_card.set_state("state.stalled", T.BAD)
-            self.app.session_card.set_badge("badge.stall", T.BAD,
-                                        fill=T.mix(T.SURFACE, T.BAD, 0.10),
-                                        border=T.mix(T.LINE, T.BAD, 0.35))
-            self.app.session_card.start_btn.set_enabled(False)
-            self.app.session_card.stop_btn.set_enabled(False)
-            self.app.session_card.pause_btn.set_enabled(False)
-            return
-        self.app.runner = None
-        self._failures = 0
-        self._watchdogged = False
-        self.app.paused = False
-        self.app._pause_event.clear()
-        self.app._live_ui(False)
-        self.app.live_card.set_live(False)
+        # Paint one truthful state before any wait: the pill, Home and the
+        # card all say Deteniendo. The runner is then checked from a timer,
+        # not from a join on Tk's thread.
+        if announce:
+            self.app._status(self.app.t("state.stopping"), T.ACCENT,
+                             fill=T.ACCENT_TINT,
+                             border=T.mix(T.LINE, T.ACCENT, 0.4))
+            self.app.session_card.set_stopping()
+            self.app._sync_home()
+            self.app.live_card.set_live(False)
+            try:
+                self.app.update_idletasks()
+            except Exception:
+                pass
+        self._stop_job = self.app.after(50, self._poll_stop)
 
     def toggle_pause(self):
         """Pause the world, not the app: the clock and the taps stop."""
-        if not self.app.runner:
+        if not self.app.runner or self._watchdogged:
+            # A stalled source has no clock to hold: the only live action
+            # is closing VANTA, not a pause that would hide the stall.
             return
         self.app.paused = not self.app.paused
         if self.app.paused:
@@ -320,8 +374,14 @@ class SessionController:
             return
         self.app.runner = None
         self._watchdogged = False
+        self._stopping = False
+        self._dead_at = None
+        self._cancel_stop_poll()
         self.app._live_ui(False)
         self.app.session_card.set_state("home.ready")
+        # A mode chosen before the old session left is restarted next idle,
+        # after this terminal paint, not before it.
+        self.app._resume_mode()
         if not summary:
             self.app._log(self.app.t("log.ended"), "dim")
             return
@@ -435,35 +495,71 @@ class SessionController:
                                seconds="%.1f" % (RETRY_NEXT_MS / 1000.0)))
             else:
                 self._schedule_next()
+            self.app._resume_mode()
 
-    def _watchdog(self):
-        """A source that stops answering must not look like a running match.
+    def _set_stalled(self, message):
+        """One terminal state for a source that stopped answering.
 
-        Python cannot safely kill a thread blocked inside a capture call, so
-        this stops the retry loop, keeps the Stop button available and tells
-        the truth. A real device may need the app restarted.
+        The Stop button cannot free a blocked thread; leaving it enabled in
+        one path and disabled in the other made the same state offer two
+        different interfaces. Both now point to the window close the log names.
         """
-        if not self.app.runner or self._watchdogged:
-            return
+        self._cancel_stop_poll()
+        self._stopping = False
         self._watchdogged = True
+        self._dead_at = None
         self.app._stop_event.set()
-        self.app._log(self.app.t("log.watchdog",
-                                  seconds="%.0f" % STALL_SECONDS), "err")
-        self.app._status(self.app.t("state.stalled"), T.BAD, fill=T.mix(T.SURFACE, T.BAD, 0.10),
-                     border=T.mix(T.LINE, T.BAD, 0.35))
+        self.app._log(message, "err")
+        self.app._status(self.app.t("state.stalled"), T.BAD,
+                         fill=T.mix(T.SURFACE, T.BAD, 0.10),
+                         border=T.mix(T.LINE, T.BAD, 0.35))
         self.app.session_card.set_state("state.stalled", T.BAD)
         self.app.session_card.set_badge("badge.stall", T.BAD,
                                     fill=T.mix(T.SURFACE, T.BAD, 0.10),
                                     border=T.mix(T.LINE, T.BAD, 0.35))
         self.app.session_card.start_btn.set_enabled(False)
+        # The source cannot be joined, so Stop cannot free it. The card's
+        # third button is the real way out: close VANTA, named before it
+        # closes, instead of leaving a disabled row and no next step.
         self.app.session_card.stop_btn.set_enabled(True)
+        self.app.session_card.stop_btn.set_label(
+            self.app.t("state.close_app"), "power")
+        # Space does not stop a blocked source either: the card replaces
+        # its keycap with the Tab path to the one live button.
+        self.app.session_card.space_key.pack_forget()
+        self.app.session_card.space_hint.configure(
+            text=self.app.t("session.close_hint"))
         self.app.session_card.pause_btn.set_enabled(False)
+        # The field is not live while its source is blocked: leaving the
+        # green LIVE badge on would contradict the Stalled pill above it.
+        self.app.live_card.set_live(False)
+        self.app._sync_home()
+
+    def _watchdog(self):
+        """A source that stops answering must not look like a running match.
+
+        Python cannot safely kill a thread blocked inside a capture call, so
+        this stops the retry loop, owns the terminal state and tells the
+        truth. A real device may need the app restarted.
+        """
+        if not self.app.runner or self._watchdogged:
+            return
+        self._set_stalled(self.app.t("log.watchdog",
+                                     seconds="%.0f" % STALL_SECONDS))
 
     def cancel_timer(self):
-        """Drop a pending next-match timer: the window is closing."""
+        """Drop a pending next-match or stop timer: the window is closing."""
         if self._auto_job:
             try:
                 self.app.after_cancel(self._auto_job)
             except Exception:
                 pass
         self._auto_job = None
+        self._cancel_stop_poll()
+
+    def shutdown(self):
+        """Ask the session to leave; the closing window does not wait."""
+        self.stop(announce=False)
+        self._cancel_stop_poll()
+        self._stopping = False
+        self._dead_at = None

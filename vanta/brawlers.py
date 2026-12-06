@@ -34,12 +34,12 @@ ROLE_LABEL = {
 
 # One colour per role, used by the tiles and the match bars.
 ROLE_COLOR = {
-    "tank": "#E0A15C",
-    "damage": "#E3C46B",
-    "sniper": "#7FA9FF",
-    "thrower": "#B98CFF",
-    "assassin": "#F2764A",
-    "support": "#63D69B",
+    "tank": "#E8B075",
+    "damage": "#EAD27D",
+    "sniper": "#94B9FF",
+    "thrower": "#CDA8FF",
+    "assassin": "#FFA07E",
+    "support": "#7BE0A7",
 }
 
 REACH_LABEL = {"short": "close range", "mid": "mid range", "long": "long range"}

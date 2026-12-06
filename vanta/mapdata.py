@@ -345,10 +345,6 @@ def modes() -> tuple:
     return tuple(mode for mode in MODES if MODE_MAPS.get(mode))
 
 
-def all_maps() -> tuple:
-    return ALL_MAPS
-
-
 def by_id(map_id) -> MapDef | None:
     return MAPS.get(str(map_id))
 
@@ -362,11 +358,6 @@ def by_slug(map_slug) -> MapDef | None:
         if slug(candidate, full=True) == str(map_slug or "").strip().lower():
             return candidate
     return None
-
-
-def by_name(name) -> tuple:
-    key = str(name or "").strip().lower()
-    return tuple(entry for entry in ALL_MAPS if entry.name.lower() == key)
 
 
 def for_mode(mode_id) -> tuple:
@@ -406,11 +397,6 @@ def pick(mode_id, seed=None) -> MapDef | None:
     digest = hashlib.sha256(("%s:%s" % (normalise(mode_id), seed)).encode("utf-8")).digest()
     index = int.from_bytes(digest[:8], "big") % len(pool)
     return pool[index]
-
-
-def pick_id(mode_id, seed=None) -> str | None:
-    entry = pick(mode_id, seed)
-    return entry.id if entry else None
 
 
 def summary() -> dict:

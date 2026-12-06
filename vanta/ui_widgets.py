@@ -414,8 +414,13 @@ _ORPHAN_IMAGE_TK = _OrphanImageTk()
 
 
 class SessionCard(T.Panel):
+    # The row's widths: Start is the card's one primary action and the two
+    # ghosts beside it are peers, so Pause and Stop share one width. It
+    # lives on the card, not in the shared tokens: only this row uses it.
+    GHOST_W = 100
+
     def __init__(self, master, app):
-        super().__init__(master, pad=16)
+        super().__init__(master)
         self.app = app
         self._note_shown = True
         self._sub_shown = True
@@ -454,6 +459,7 @@ class SessionCard(T.Panel):
 
         self.sub = T.label(b, "", size=T.SMALL, fg=T.MUTED)
         self.sub.pack(fill="x", pady=(2, 0))
+        self._clock_shown = True
 
         # The header chip already carries the map, so this row keeps the
         # map's name and no second copy of the same picture. A stream reads
@@ -518,28 +524,56 @@ class SessionCard(T.Panel):
         self.progress.pack(fill="x", pady=(4, 0))
         self.progress.bind("<Configure>", lambda e: self._draw_progress())
         self._progress = 0.0
+        self._progress_now = 0.0
+        self._progress_job = None
 
         self.note = tk.Label(b, text=app.t("session.note"),
                              bg=T.SURFACE, fg=T.DIM, font=T.font(T.EYEBROW), anchor="w")
         self.note.pack(side="bottom", fill="x", pady=(5, 0))
         self.buttons = tk.Frame(b, bg=T.SURFACE)
         self.buttons.pack(side="bottom", fill="x", pady=(6, 0))
-        self.start_btn = T.Button(self.buttons, app.t("home.start"), app.start, width=116,
-                                  height=30, icon_name="play", bg=T.SURFACE)
+        self.start_btn = T.Button(self.buttons, app.t("home.start"), app.start,
+                                  width=116,
+                                  height=T.BUTTON_H, icon_name="play",
+                                  bg=T.SURFACE)
         self.start_btn.pack(side="left")
-        self.pause_btn = T.Button(self.buttons, app.t("action.pause"), app.toggle_pause,
-                                  variant="ghost", width=86, height=30,
+        # The two ghost actions are peers: one width, so the row reads as
+        # Start and two equal alternatives instead of three sizes.
+        self.pause_btn = T.Button(self.buttons, app.t("action.pause"),
+                                  app.toggle_pause, variant="ghost",
+                                  width=self.GHOST_W, height=T.BUTTON_H,
                                   icon_name="pause", bg=T.SURFACE)
         self.pause_btn.pack(side="left", padx=(8, 0))
-        self.stop_btn = T.Button(self.buttons, app.t("home.stop"), app.stop, variant="ghost",
-                                 width=100, height=30, icon_name="stop",
-                                 bg=T.SURFACE)
+        self.stop_btn = T.Button(self.buttons, app.t("home.stop"),
+                                 self._stop_or_close, variant="ghost",
+                                 width=self.GHOST_W, height=T.BUTTON_H,
+                                 icon_name="stop", bg=T.SURFACE)
         self.stop_btn.pack(side="left", padx=(8, 0))
-        tk.Label(self.buttons, text=app.t("session.space"), bg=T.SURFACE, fg=T.DIM,
-                 font=T.font(T.EYEBROW, face=T.MONO)).pack(side="right")
-        tk.Label(self.buttons, text=app.t("session.space_hint"), bg=T.SURFACE, fg=T.DIM,
-                 font=T.font(T.EYEBROW)).pack(side="right", padx=(0, 4))
+        # The key is an inset like the one on Home, not a lowercase word:
+        # the two shortcuts are the same control and read the same way.
+        self.space_hint = tk.Label(
+            self.buttons, text=app.t("session.space_hint"), bg=T.SURFACE,
+            fg=T.DIM, font=T.font(T.EYEBROW))
+        # The key is a control and keeps its own size; the sentence beside
+        # it is prose and goes when the row cannot hold both. The key is
+        # packed first, so the packer reserves its width instead of cutting
+        # the last widget in the row.
+        self.space_key = T.Keycap(
+            self.buttons, app.t("session.space").upper(),
+            font_size=T.EYEBROW, bg=T.SURFACE)
+        self.space_key.pack(side="right", pady=(2, 0))
+        self.space_hint.pack(side="right", padx=(0, 4), pady=(2, 0))
+        self._hint_shown = True
+        self.buttons.bind("<Configure>", self._fit_shortcut)
         self.bind("<Configure>", self._fit_note)
+        # The first paint is an idle shell too: Pause and Stop are built for
+        # a session that does not exist yet, so the card starts them off.
+        self.set_live(False)
+
+    def _stop_or_close(self):
+        """Stop a live run; close the app when the run cannot be stopped."""
+        if not self.app.primary_action():
+            self.app.stop()
 
     def _fit_playstyle(self, event):
         """The file name goes before it is cut through the middle."""
@@ -555,14 +589,60 @@ class SessionCard(T.Panel):
         else:
             self.playstyle.pack_forget()
 
+    def _fit_shortcut(self, event=None):
+        """The key stays whole; the sentence beside it goes without room.
+
+        At 150 % in Spanish the row is 11 px short. The key used to be the
+        last widget packed, so the packer cut ESPACIO itself; the key is
+        packed first now, and the prose is the one that gives way.
+        """
+        try:
+            room = self.buttons.winfo_width()
+            need = (self.start_btn.winfo_reqwidth()
+                    + self.pause_btn.winfo_reqwidth()
+                    + self.stop_btn.winfo_reqwidth() + 16
+                    + self.space_key.winfo_reqwidth() + 4
+                    + self.space_hint.winfo_reqwidth())
+        except tk.TclError:
+            return
+        want = room >= need
+        if want == self._hint_shown:
+            return
+        self._hint_shown = want
+        if want:
+            self.space_hint.pack(side="right", padx=(0, 4), pady=(2, 0))
+        else:
+            self.space_hint.pack_forget()
+
     def _fit_note(self, event):
-        """The note goes first, then the mode line: the buttons keep their edge."""
+        """The card folds its prose before the packer cuts a control.
+
+        From the quietest line down: the clock's caption, the map's name,
+        the note and the mode line. The buttons are never folded: at the
+        1120x700 minimum at 150 % the packer used to cut their 30 px to
+        26, and the card gives that room back by dropping a caption.
+        """
         body = event.height - 2 * self.pad
-        need = (self.head.winfo_reqheight() + 6 + self.row.winfo_reqheight()
-                + 2 + self.sub.winfo_reqheight() + 8
-                + self.mini_card.winfo_reqheight() + 4
+        # The body's own lines first: the head, the state and the clock,
+        # the pick, the progress and the buttons, with their gaps.
+        row_h = max(self.state.winfo_reqheight(),
+                    self.clock.winfo_reqheight())
+        clock_h = max(self.state.winfo_reqheight(),
+                      self.clock.winfo_reqheight()
+                      + self.clock_note.winfo_reqheight())
+        need = (self.head.winfo_reqheight() + 6 + row_h
+                + 8 + self.mini_card.winfo_reqheight() + 4
                 + self.progress.winfo_reqheight() + 6
                 + self.buttons.winfo_reqheight())
+        want_clock = body >= need + (clock_h - row_h)
+        if want_clock != self._clock_shown:
+            self._clock_shown = want_clock
+            if want_clock:
+                self.clock_note.pack(anchor="e")
+            else:
+                self.clock_note.pack_forget()
+        if want_clock:
+            need += clock_h - row_h
         map_h = self.map_row.winfo_reqheight() + 4
         want_map = body >= need + map_h
         if want_map != self._map_shown:
@@ -573,7 +653,8 @@ class SessionCard(T.Panel):
                 self.map_row.pack_forget()
         if want_map:
             need += map_h
-        want = body >= need + self.note.winfo_reqheight() + 5
+        note_h = self.note.winfo_reqheight() + 5
+        want = body >= need + note_h
         if want != self._note_shown:
             self._note_shown = want
             if want:
@@ -581,9 +662,12 @@ class SessionCard(T.Panel):
                                before=self.buttons)
             else:
                 self.note.pack_forget()
+        if want:
+            need += note_h
         # A mode line on the last pixels reads as a cut: the buttons need
         # breathing room under it, not only the space the line itself takes.
-        want_sub = body >= need + 8
+        sub_h = self.sub.winfo_reqheight() + 2
+        want_sub = body >= need + sub_h + 8
         if want_sub != self._sub_shown:
             self._sub_shown = want_sub
             if want_sub:
@@ -601,9 +685,54 @@ class SessionCard(T.Panel):
         else:
             markart.draw(avatar, 24, 6, 6, color=markart.GOLD)
 
+    def _name_state(self, text, tone):
+        """Name a state at once and let its colour settle.
+
+        The label is the session's primary state, so its words cannot wait
+        for a fade; only the ink moves. A plain Tk root says no, and then
+        the label takes the colour in one frame.
+        """
+        self.state.configure(text=text)
+        fade = getattr(self, "_state_fade", None)
+        if fade is None:
+            current = self.state.cget("fg")
+            fade = self._state_fade = T.ColorFade(current, current, current)
+            self._state_job = None
+            self.bind("<Destroy>", self._stop_state_fade, add="+")
+        fade.to(tone, tone, tone)
+        if not getattr(self.app, "animations", False):
+            fade.finish()
+            self.state.configure(fg=tone)
+            return
+        if self._state_job is None:
+            self._state_job = self.after(16, self._state_step)
+
+    def _state_step(self):
+        self._state_job = None
+        try:
+            alive = bool(self.winfo_exists())
+        except tk.TclError:
+            alive = False
+        fade = getattr(self, "_state_fade", None)
+        if not alive or fade is None:
+            return
+        if fade.step():
+            self.state.configure(fg=fade.shown[0])
+        if fade.left and self._state_job is None:
+            self._state_job = self.after(16, self._state_step)
+
+    def _stop_state_fade(self, _event=None):
+        job, self._state_job = getattr(self, "_state_job", None), None
+        T.cancel(self, job)
+        fade = getattr(self, "_state_fade", None)
+        if fade is not None:
+            fade.finish()
+        clock, self._progress_job = getattr(self, "_progress_job", None), None
+        T.cancel(self, clock)
+
     def set_state(self, key, tone=None):
         """The status line in the app's words; `tone` colours it."""
-        self.state.configure(text=self.app.t(key), fg=tone or T.TEXT)
+        self._name_state(self.app.t(key), tone or T.TEXT)
 
     def set_badge(self, key, tone=None, fill=None, border=None):
         """The badge through its key, so no call site writes a literal."""
@@ -641,9 +770,34 @@ class SessionCard(T.Panel):
         self.playstyle.configure(text=fit(label, 240, T.SMALL))
 
     def set_clock(self, text, fraction):
+        """The clock names the second, its bar eases to it."""
         self.clock.configure(text=text)
         self._progress = max(0.0, min(1.0, fraction))
+        if not getattr(self.app, "animations", False):
+            self._progress_now = self._progress
+            clock, self._progress_job = self._progress_job, None
+            T.cancel(self, clock)
+            self._draw_progress()
+            return
+        if self._progress_job is None:
+            self._progress_job = self.after(16, self._glide_progress)
+
+    def _glide_progress(self):
+        self._progress_job = None
+        try:
+            alive = bool(self.winfo_exists())
+        except tk.TclError:
+            alive = False
+        if not alive:
+            return
+        gap = self._progress - self._progress_now
+        if abs(gap) < 0.003:
+            self._progress_now = self._progress
+        else:
+            self._progress_now += gap * 0.28
         self._draw_progress()
+        if self._progress_now != self._progress and self._progress_job is None:
+            self._progress_job = self.after(16, self._glide_progress)
 
     def set_goals(self, goals):
         self.goals.configure(text=str(goals))
@@ -657,24 +811,46 @@ class SessionCard(T.Panel):
         if w <= 2:
             return
         T.rounded(cv, 0, 1, w, 5, 2, fill=T.SURFACE3, outline="")
-        if self._progress > 0.01:
-            T.rounded(cv, 0, 1, max(3, w * self._progress), 5, 2,
+        if self._progress_now > 0.01:
+            T.rounded(cv, 0, 1, max(3, w * self._progress_now), 5, 2,
                       fill=T.ACCENT, outline="")
+
+    def set_stopping(self):
+        """The session is leaving: one state on the card, like the pill."""
+        self._name_state(self.app.t("state.stopping"), T.ACCENT)
+        self.badge.set(self.app.t("badge.stopping"), tone=T.ACCENT,
+                       fill=T.ACCENT_TINT,
+                       border=T.mix(T.LINE, T.ACCENT, 0.4))
+        self.start_btn.set_enabled(False)
+        self.stop_btn.set_enabled(False)
+        self.pause_btn.set_enabled(False)
 
     def set_live(self, live: bool):
         self._live = bool(live)
         if live:
             self.note.configure(text=self.app.t("session.note"), fg=T.DIM)
+        # P has nothing to hold before the session starts: the card names
+        # the one key an idle shell answers, and both pages agree.
+        self.space_hint.configure(
+            text=self.app.t("home.space" if live
+                             else "session.space_hint"))
         if not live:
             self._paused = False
-        self.state.configure(text=self.app.t("home.running") if live
-                             else self.app.t("home.ready"))
-        self.state.configure(fg=T.TEXT)
+        self._name_state(self.app.t("home.running") if live
+                        else self.app.t("home.ready"), T.TEXT)
         self.badge.set(self.app.t("badge.live") if live
                        else self.app.t("badge.idle"),
                        tone=T.OK if live else T.MUTED,
                        fill=T.mix(T.SURFACE, T.OK, 0.10) if live else T.SURFACE2,
                        border=T.mix(T.LINE, T.OK, 0.35) if live else T.LINE)
+        # The card's badge repeats the top pill while there is no session:
+        # Ready is the card's one word for an idle shell, so the badge
+        # returns with the session it names.
+        if live:
+            if not self.badge.winfo_manager():
+                self.badge.pack(side="right")
+        else:
+            self.badge.pack_forget()
         self.start_btn.set_enabled(not live)
         self.stop_btn.set_enabled(live)
         self.pause_btn.set_enabled(live)
@@ -734,7 +910,7 @@ class SessionCard(T.Panel):
                    T.mix(T.SURFACE, color, 0.10),
                    T.mix(T.LINE, color, 0.35))
         text, fg, badge, tone, fill, border = row
-        self.state.configure(text=text, fg=fg)
+        self._name_state(text, fg)
         self.badge.set(badge, tone=tone, fill=fill, border=border)
         numbers = record_numbers(self.app, summary or {})
         self.note.configure(text=numbers or self.app.t("session.note"),
@@ -760,13 +936,13 @@ class SessionCard(T.Panel):
             return
         self._paused = bool(paused)
         if paused:
-            self.state.configure(text=self.app.t("home.paused"))
+            self._name_state(self.app.t("home.paused"), T.ACCENT)
             self.badge.set(self.app.t("badge.paused"), tone=T.ACCENT,
                            fill=T.ACCENT_TINT,
                            border=T.mix(T.LINE, T.ACCENT, 0.4))
             self.pause_btn.set_label(self.app.t("action.resume"), "play")
         else:
-            self.state.configure(text=self.app.t("home.running"))
+            self._name_state(self.app.t("home.running"), T.TEXT)
             self.badge.set(self.app.t("badge.live"), tone=T.OK,
                            fill=T.mix(T.SURFACE, T.OK, 0.10),
                            border=T.mix(T.LINE, T.OK, 0.35))
@@ -776,7 +952,7 @@ class SessionCard(T.Panel):
 class SituationCard(T.Panel):
     def __init__(self, master, app):
         # Same inset as SessionCard beside it, so both eyebrows start on one line.
-        super().__init__(master, pad=16)
+        super().__init__(master)
         self.app = app
         self._footer_shown = True
         self._meters_shown = ()
@@ -811,19 +987,25 @@ class SituationCard(T.Panel):
                                        ("threat", app.t("situation.threat"), T.BAD),
                                        ("health", app.t("situation.health"), T.OK),
                                        ("super", app.t("situation.super"), T.INFO)):
-            meter = T.Meter(b, label_text, bg=T.SURFACE, color=color, height=4)
+            # A meter is a hairline, not a row: at 150% four full bars and
+            # the footer are one pixel taller than the card body, so the
+            # compact bar is what keeps all four readings and the foot.
+            meter = T.Meter(b, label_text, bg=T.SURFACE, color=color, height=3)
             meter.pack(fill="x")
             self.meters[key] = meter
         self._meters_shown = tuple(self.meters)
 
         self.footer = tk.Label(b, text=app.t("situation.meters")
-                               % ("\u2014", "\u2014", 0.0, ""),
+                               % ("\u2014", "\u2014", "\u2014", ""),
                                bg=T.SURFACE, fg=T.DIM, font=T.font(T.EYEBROW), anchor="w")
         self.footer.pack(side="bottom", fill="x", pady=(2, 0))
         self.bind("<Configure>", self._fit_footer)
         # Rings before the first frame: an empty canvas read as a broken
         # instrument, not as a radar waiting for a session.
         self.radar.set_state({})
+        # The first frame is idle too: one owner for its badge and foot,
+        # like the Stop path that calls set_idle later.
+        self.set_idle()
 
     # What a short card gives up, in order. Health is the reading a player
     # acts on, so it outlives Threat and Super; Objective is the plan.
@@ -870,6 +1052,9 @@ class SituationCard(T.Panel):
     def set_idle(self):
         self.badge.set(self.app.t("badge.idle"), tone=T.MUTED, fill=T.SURFACE2,
                        border=T.LINE)
+        # The card's big dash and its note already say waiting: the badge
+        # would be the third word for a state the page has not entered.
+        self.badge.pack_forget()
         self.big.configure(text="\u2014")
         self.big_note.configure(text=self.app.t("situation.waiting"))
         for meter in self.meters.values():
@@ -878,13 +1063,31 @@ class SituationCard(T.Panel):
             # card looking held into the next idle.
             meter.val.configure(fg=T.TEXT)
         self.radar.set_state({})
-        self.footer.configure(text=self.app.t("situation.meters")
-                              % ("\u2014", "\u2014", 0.0, ""))
+        self._readout()
+
+    def _readout(self, msg=None):
+        """One owner for the reading foot, live and idle alike.
+
+        An unknown reading is the dash the field draws, never a 0.0 that
+        reads like a measurement: Start clears the card through `set_idle`,
+        so that path and `_update_readings` must format the foot the same.
+        """
+        msg = msg or {}
+        held = msg.get("stale") or ()
+        suffix = ("  \u00b7  " + self.app.t("situation.held") % ", ".join(held)
+                  if held else "")
+        pressure = msg.get("pressure")
+        self.footer.configure(
+            text=self.app.t("situation.meters")
+            % (fmt_pct(msg.get("hp")), fmt_ammo(msg.get("ammo")),
+               "\u2014" if pressure is None else "%.2f" % pressure, suffix))
 
     def update_from(self, msg):
         # The chip says which stage the bot is in, so its colour must mean that
         # and not "a session is running": green is a live match, copper is a
         # decided one, blue is the lobby, and nothing else is grey.
+        if not self.badge.winfo_manager():
+            self.badge.pack(side="right")
         stage = msg.get("stage")
         tone = STAGE_TONE.get(stage, T.MUTED)
         self.badge.set(self.app.t("stage.%s" % (stage or "idle")), tone=tone,
@@ -928,16 +1131,12 @@ class SituationCard(T.Panel):
         self.meters["super"].set(sup or 0.0, fmt_pct(sup))
         self.meters["super"].val.configure(
             fg=T.MUTED if "super" in held else T.TEXT)
-        suffix = ("  \u00b7  " + self.app.t("situation.held") % ", ".join(held)
-                  if held else "")
-        self.footer.configure(text=self.app.t("situation.meters")
-                                   % (fmt_pct(hp), fmt_ammo(msg.get("ammo")),
-                                      msg.get("pressure") or 0.0, suffix))
+        self._readout(msg)
 
 
 class LiveCard(T.Panel):
     def __init__(self, master, app):
-        super().__init__(master, pad=16)
+        super().__init__(master)
         self.app = app
         b = self.body
         self.head = tk.Frame(b, bg=T.SURFACE)
@@ -997,7 +1196,7 @@ class LiveCard(T.Panel):
     def _place_legend(self, beside):
         if beside == self._legend_beside:
             if not beside:
-                self.legend.configure(wraplength=max(120, self.body.winfo_width() - 4))
+                T.rewrap(self.legend, self.body.winfo_width() - 4, 120)
             return
         self._legend_beside = beside
         self.pitch.pack_forget()
@@ -1025,7 +1224,7 @@ class LiveCard(T.Panel):
                                            else "live.sandbox"))
 
 
-class ModeMini(tk.Canvas):
+class ModeMini(tk.Canvas, T.HoverMotion):
     H = 36
 
     def __init__(self, master, app):
@@ -1040,7 +1239,8 @@ class ModeMini(tk.Canvas):
         self.app = app
         self.mode = None
         self.active = False
-        self._hover = False
+        self._hover_setup()
+        self._press_setup(self._click)
         # One 30x30 map, not the old 40x20 landscape tile that could only
         # show a vertical strip of a portrait render.
         self.map_thumb = MapThumb(
@@ -1048,18 +1248,7 @@ class ModeMini(tk.Canvas):
             fill=T.SURFACE2, outline=T.LINE_SOFT, command=self._click)
         self.map_thumb.place(x=8, y=max(0, (self.H - MINI_SIZE) // 2))
         self.bind("<Configure>", lambda e: self._draw())
-        self.bind("<Enter>", self._enter)
-        self.bind("<Leave>", self._leave)
-        self.bind("<Button-1>", self._click)
         T.focusable(self, self._click, self._draw, radius=7)
-        self._draw()
-
-    def _enter(self, _):
-        self._hover = True
-        self._draw()
-
-    def _leave(self, _):
-        self._hover = False
         self._draw()
 
     def _click(self, _event=None):
@@ -1078,17 +1267,25 @@ class ModeMini(tk.Canvas):
         w = self.winfo_width()
         if w <= 2 or self.mode is None:
             return
+        lift = max(self._hover, 1.0 if self._pressed else 0.0)
         if self.active:
             T.rounded(self, 1, 2, w - 1, self.H - 2, 8, fill=T.ACCENT_TINT,
                       outline=T.mix(T.LINE, T.ACCENT, 0.30))
-        elif self._hover:
-            T.rounded(self, 1, 2, w - 1, self.H - 2, 8, fill=T.SURFACE2,
-                      outline=T.LINE)
+        elif lift > 0.01:
+            fill = T.mix(T.SURFACE, T.SURFACE2, lift)
+            outline = T.mix(T.LINE_SOFT,
+                            T.mix(T.LINE, T.ACCENT, 0.24), lift)
+            if self._pressed:
+                fill = T.mix(fill, T.BG, 0.18)
+                outline = T.mix(outline, T.BG, 0.16)
+            T.rounded(self, 1, 2, w - 1, self.H - 2, 8,
+                      fill=fill, outline=outline)
         name = fit(self.mode.name, w - 112, T.BODY,
                    "bold" if self.active else "normal")
         name_y = self._top + self.name_line / 2
         self.create_text(44, name_y, text=name, anchor="w",
-                         fill=T.TEXT if self.active else T.MUTED,
+                         fill=T.TEXT if self.active
+                         else T.mix(T.MUTED, T.TEXT, 0.20 * lift),
                          font=T.font(T.BODY, "bold" if self.active else "normal"))
         self.create_text(44, self._top + self.name_line + self.sub_line / 2,
                          text="%s \u00b7 %s" % (
@@ -1157,15 +1354,15 @@ class QueueCard(T.Panel):
     ROWS = 5
 
     def __init__(self, master, app):
-        super().__init__(master, pad=16)
+        super().__init__(master)
         self.app = app
         b = self.body
         self.head = tk.Frame(b, bg=T.SURFACE)
         self.head.pack(fill="x", pady=(0, 8))
         T.card_heading(self.head, app.t("card.queue"), side="left")
         T.Button(self.head, app.t("queue.edit"), lambda: app.show_page("queue"),
-                 variant="quiet", width=54, height=24, font_size=T.SMALL,
-                 bg=T.SURFACE).pack(side="right")
+                 variant="quiet", width=54, height=T.BUTTON_H_TINY,
+                 font_size=T.SMALL, bg=T.SURFACE).pack(side="right")
 
         self.minis = []
         for _ in range(self.ROWS):
@@ -1203,9 +1400,7 @@ class QueueCard(T.Panel):
         body_h = event.height - 2 * self.pad
         # The note is a sentence on the card's own width: a fixed 290
         # wrap left half of the card empty as soon as the type grew.
-        wrap = max(120, self.body.winfo_width() - 2 * self.pad)
-        if int(str(self.detail_win.cget("wraplength"))) != wrap:
-            self.detail_win.configure(wraplength=wrap)
+        T.rewrap(self.detail_win, self.body.winfo_width() - 2 * self.pad, 120)
         room_for = body_h - self.head.winfo_reqheight() - 8
         row_h = self.minis[0].H
         capacity = max(1, min(self.ROWS, int(room_for // row_h)))
@@ -1251,45 +1446,60 @@ class QueueCard(T.Panel):
         self.more.configure(text=self.app.t("queue.more") % max(0, rest))
 
 
-class ModeRow(tk.Canvas):
+class ModeRow(tk.Canvas, T.HoverMotion):
     # Ten rows and their gaps have to fit the 1120x700 minimum under the
     # header, and 48 px still holds the name, the map and the win line.
     H = 48
+    # The Home's rail draws five cards in one row: a compact card keeps
+    # the map and trades the list's second line (the win text, the team
+    # and the weight number) for the objective's own bar, so it is the
+    # same reading at a fifth of the width, not a second design.
+    COMPACT_H = 50
     # A raw canvas asks Tk for 378 px times the scaling; one pixel lets the
     # grid decide, like Panel, and the drawing reads the real width.
 
-    def __init__(self, master, app):
+    def __init__(self, master, app, *, compact=False):
+        self.compact = bool(compact)
+        self.H = self.COMPACT_H if self.compact else type(self).H
         super().__init__(master, bg=T.STAGE, height=self.H, width=1,
                          highlightthickness=0, bd=0, cursor="hand2")
         self.app = app
         self.mode = None
         self.active = False
-        self._hover = False
+        self._hover_setup()
+        self._press_setup(self._click)
         # The queue row holds a 44x44 map, not the old 44x30 tile that
-        # squeezed the portrait art into a strip.
+        # squeezed the portrait art into a strip. The rail takes the 30 px
+        # face: its card is the queue's preview, and the list is the full
+        # reading of the same mode.
+        size = MINI_SIZE if self.compact else ROW_SIZE
+        inset = 8 if self.compact else 10
         self.map_thumb = MapThumb(
-            self, app, size=ROW_SIZE, bg=T.STAGE,
+            self, app, size=size, bg=T.STAGE,
             fill=T.SURFACE2, outline=T.LINE_SOFT, command=self._click)
-        self.map_thumb.place(x=10, y=max(0, (self.H - ROW_SIZE) // 2))
+        self.map_thumb.place(x=inset, y=max(0, (self.H - size) // 2))
         self.bind("<Configure>", lambda e: self._draw())
-        self.bind("<Enter>", self._enter)
-        self.bind("<Leave>", self._leave)
-        self.bind("<Button-1>", self._click)
         T.focusable(self, self._click, self._draw, radius=9)
-
-    def _enter(self, _):
-        self._hover = True
-        self._draw()
-
-    def _leave(self, _):
-        self._hover = False
-        self._draw()
 
     def _click(self, _event=None):
         if self.mode is not None and not self.active:
+            # The app mirrors the Home from `set_mode`: a rail press paints
+            # its strip, band and rail on the one path, not a page callback.
             self.app.set_mode(self.mode.id)
 
     def set_mode(self, mode, active):
+        # A repaint-ready row that already shows this reading is left alone:
+        # the Home syncs its rail on every state change, and five canvases
+        # redrawn on a state that did not change is work nobody sees.
+        # The rail is a preview of what comes after the mode, and the strip
+        # right above already names that mode: a compact card never marks
+        # itself as the one in play.
+        active = bool(active) and not self.compact
+        same = mode is self.mode or (
+            mode is not None and self.mode is not None
+            and mode.id == self.mode.id)
+        if same and active == self.active:
+            return
         self.mode = mode
         self.active = active
         entry = mapdata.default(mode.id) if mode is not None else None
@@ -1302,12 +1512,59 @@ class ModeRow(tk.Canvas):
         if w <= 2 or self.mode is None:
             return
         h = min(self.H, max(1, self.winfo_height()))
+        radius = 9 if self.compact else 10
+        self._draw_card(w, h, radius)
+        if self.compact:
+            self._draw_compact(w, h, radius)
+        else:
+            self._draw_row(w, h)
+
+    def _draw_card(self, w, h, radius):
+        """The body under the reading: its state's fill, or none at rest."""
+        lift = max(self._hover, 1.0 if self._pressed else 0.0)
         if self.active:
-            T.rounded(self, 1, 1, w - 1, h - 1, 10, fill=T.ACCENT_TINT,
+            T.rounded(self, 1, 1, w - 1, h - 1, radius, fill=T.ACCENT_TINT,
                       outline=T.mix(T.LINE, T.ACCENT, 0.35))
             T.rounded(self, 0, 14, 2.5, h - 14, 1.2, fill=T.ACCENT, outline="")
-        elif self._hover:
-            T.rounded(self, 1, 1, w - 1, h - 1, 10, fill=T.SURFACE, outline=T.LINE)
+        elif lift > 0.01:
+            fill = T.mix(T.STAGE, T.SURFACE, lift)
+            outline = T.mix(T.LINE_SOFT,
+                            T.mix(T.LINE, T.ACCENT, 0.24), lift)
+            if self._pressed:
+                fill = T.mix(fill, T.BG, 0.18)
+                outline = T.mix(outline, T.BG, 0.16)
+            T.rounded(self, 1, 1, w - 1, h - 1, radius,
+                      fill=fill, outline=outline)
+
+    def _draw_compact(self, w, h, radius):
+        """The rail's card: the name over the objective's own bar.
+
+        The list's win sentence and its team need the list's width, and a
+        card a fifth of it wide only promises the name and the weight.
+        """
+        room = max(40, w - 46 - 10)
+        self.create_text(46, 17,
+                         text=fit(self.mode.name, room, T.SMALL, "bold"),
+                         anchor="w", fill=T.TEXT,
+                         font=T.font(T.SMALL, "bold"))
+        # The bar is the objective's own weight, the same number the
+        # queue's list prints: a mode that barely scores the objective
+        # gets a stub, not a bar that always looks full.
+        weight = max(0.0, min(1.0, float(
+            self.mode.weights.get("objective", 1.0))))
+        left, right = 46, max(60, w - 10)
+        T.rounded(self, left, 33, right, 37, 2, fill=T.SURFACE3, outline="")
+        filled = left + (right - left) * weight
+        if filled - left >= 3:
+            T.rounded(self, left, 33, filled, 37, 2,
+                      # A compact card never marks the mode in play (the
+                      # strip above already names it), so its bar is always
+                      # the quiet weight, never the copper accent.
+                      fill=T.MUTED, outline="")
+        T.draw_ring(self, w, h, radius)
+
+    def _draw_row(self, w, h):
+        """The queue's row: the win sentence, the team and the weight."""
         self.create_text(62, 18, text=self.mode.name, anchor="w",
                          fill=T.TEXT, font=T.font(T.LABEL, "bold"))
         weight = float(self.mode.weights.get("objective", 1.0))
@@ -1333,7 +1590,7 @@ class ModeRow(tk.Canvas):
         T.draw_ring(self, w, h, 9)
 
 
-class PlaystyleRow(tk.Canvas):
+class PlaystyleRow(tk.Canvas, T.HoverMotion):
     H = 78
 
     def __init__(self, master, app):
@@ -1342,20 +1599,10 @@ class PlaystyleRow(tk.Canvas):
         self.app = app
         self.entry = None
         self.active = False
-        self._hover = False
+        self._hover_setup()
+        self._press_setup(self._click)
         self.bind("<Configure>", lambda e: self._draw())
-        self.bind("<Enter>", self._enter)
-        self.bind("<Leave>", self._leave)
-        self.bind("<Button-1>", self._click)
         T.focusable(self, self._click, self._draw, radius=11)
-
-    def _enter(self, _):
-        self._hover = True
-        self._draw()
-
-    def _leave(self, _):
-        self._hover = False
-        self._draw()
 
     def _click(self, _event=None):
         if self.entry is not None and not self.active:
@@ -1372,10 +1619,15 @@ class PlaystyleRow(tk.Canvas):
         if w <= 2 or self.entry is None:
             return
         h = min(self.H, max(1, self.winfo_height()))
-        T.rounded(self, 1, 1, w - 1, h - 1, 12,
-                  fill=T.SURFACE if (self.active or self._hover) else T.STAGE,
-                  outline=T.mix(T.LINE, T.ACCENT, 0.35) if self.active
-                  else (T.LINE if self._hover else T.LINE_SOFT))
+        lift = max(self._hover, 1.0 if self._pressed else 0.0)
+        fill = T.SURFACE if self.active else T.mix(T.STAGE, T.SURFACE, lift)
+        outline = (T.mix(T.LINE, T.ACCENT, 0.35) if self.active
+                   else T.mix(T.LINE_SOFT,
+                              T.mix(T.LINE, T.ACCENT, 0.24), lift))
+        if self._pressed and not self.active:
+            fill = T.mix(fill, T.BG, 0.16)
+            outline = T.mix(outline, T.BG, 0.14)
+        T.rounded(self, 1, 1, w - 1, h - 1, 12, fill=fill, outline=outline)
         T.rounded(self, 14, 16, 56, h - 16, 10,
                   fill=T.ACCENT_TINT if self.active else T.SURFACE2, outline="")
         T.icon(self, "playstyle", 35, h / 2, size=22,
@@ -1428,7 +1680,7 @@ def record_numbers(app, entry) -> str:
     return "  \u00b7  ".join(parts)
 
 
-class HistoryRow(tk.Canvas):
+class HistoryRow(tk.Canvas, T.HoverMotion):
     """One recorded session. It opens the file it stands for.
 
     A row is a record, so it is not a control with nothing to do: it is the
@@ -1443,24 +1695,14 @@ class HistoryRow(tk.Canvas):
                          bd=0, cursor="hand2")
         self.app = app
         self.entry = None
-        self._hover = False
+        self._hover_setup()
+        self._press_setup(self._open)
         self.bind("<Configure>", lambda e: self._draw())
-        self.bind("<Enter>", self._enter)
-        self.bind("<Leave>", self._leave)
-        self.bind("<Button-1>", self._open)
         T.focusable(self, self._open, self._draw, radius=10)
 
     def _open(self, _event=None):
         if self.entry is not None:
             self.app.open_session(self.entry.get("path"))
-
-    def _enter(self, _event=None):
-        self._hover = True
-        self._draw()
-
-    def _leave(self, _event=None):
-        self._hover = False
-        self._draw()
 
     def set_entry(self, entry):
         self.entry = entry
@@ -1472,9 +1714,14 @@ class HistoryRow(tk.Canvas):
         if w <= 2 or self.entry is None:
             return
         h = min(self.H, max(1, self.winfo_height()))
-        T.rounded(self, 1, 1, w - 1, h - 1, 10,
-                  fill=T.mix(T.SURFACE, T.SURFACE2, 0.5 if self._hover else 0.0),
-                  outline=T.mix(T.LINE_SOFT, T.LINE, 0.6 if self._hover else 0.0))
+        lift = max(self._hover, 1.0 if self._pressed else 0.0)
+        fill = T.mix(T.SURFACE, T.SURFACE2, 0.5 * lift)
+        outline = T.mix(T.LINE_SOFT,
+                        T.mix(T.LINE, T.ACCENT, 0.24), 0.6 * lift)
+        if self._pressed:
+            fill = T.mix(fill, T.BG, 0.18)
+            outline = T.mix(outline, T.BG, 0.16)
+        T.rounded(self, 1, 1, w - 1, h - 1, 10, fill=fill, outline=outline)
         when = self.entry["when"]
         if isinstance(when, (int, float)):
             when = time.localtime(when)
@@ -1619,12 +1866,8 @@ class BrawlerCard(tk.Canvas):
             self._hover_job = self.after(16, self._glide_hover)
 
     def _stop_hover(self, _event=None):
-        if self._hover_job is not None:
-            try:
-                self.after_cancel(self._hover_job)
-            except tk.TclError:
-                pass
-            self._hover_job = None
+        T.cancel(self, self._hover_job)
+        self._hover_job = None
 
     def set_match(self, match, best=False, form=False, learned=0, reasons=()):
         pick = self.app.pick
@@ -1759,12 +2002,8 @@ class FormStrip(tk.Canvas):
         self.bind("<Configure>", lambda e: self._draw())
 
     def set_items(self, items):
-        if self._job:
-            try:
-                self.after_cancel(self._job)
-            except Exception:
-                pass
-            self._job = None
+        T.cancel(self, self._job)
+        self._job = None
         self._items = list(items or [])[:self.SLOTS]
         self._reveal = 0.0
         self._animate()
@@ -1778,11 +2017,7 @@ class FormStrip(tk.Canvas):
             self._job = self.after(16, self._animate)
 
     def destroy(self):
-        if self._job:
-            try:
-                self.after_cancel(self._job)
-            except Exception:
-                pass
+        T.cancel(self, self._job)
         super().destroy()
 
     def _draw(self):
@@ -1831,12 +2066,8 @@ class CoachRow(tk.Canvas):
 
     def set(self, rank, brawler, sessions, goals, wins, finished, rate,
             win_rate, fraction, use_wins):
-        if self._job:
-            try:
-                self.after_cancel(self._job)
-            except Exception:
-                pass
-            self._job = None
+        T.cancel(self, self._job)
+        self._job = None
         self._data = (rank, brawler, sessions, goals, wins, finished, rate,
                       win_rate, use_wins)
         self._target = max(0.0, min(1.0, fraction))
@@ -1857,11 +2088,7 @@ class CoachRow(tk.Canvas):
             self._job = self.after(16, self._animate)
 
     def destroy(self):
-        if self._job:
-            try:
-                self.after_cancel(self._job)
-            except Exception:
-                pass
+        T.cancel(self, self._job)
         super().destroy()
 
     def _draw(self):

@@ -4,7 +4,7 @@ from __future__ import annotations
 import heapq
 import math
 
-from .geometry import line_of_sight, normalize
+from .geometry import first_hit_distance, normalize
 from .world import World
 
 DIAGONAL_COST = math.sqrt(2.0)
@@ -124,4 +124,7 @@ def is_path_blocked(world: World, box, direction, walls=None, distance=None) -> 
     reach = distance if distance is not None else world.tile_px * 0.9
     end = (centre[0] + ux * reach, centre[1] + uy * reach)
     radius = world.walk_radius
-    return not line_of_sight(centre, end, walls if walls is not None else world.walls, radius)
+    walls = walls if walls is not None else world.walls
+    # The exact entry distance, not a sampled walk: a diagonal corner is
+    # rejected where it really begins, not up to 2.8 px late.
+    return first_hit_distance(centre, end, walls, radius) is not None

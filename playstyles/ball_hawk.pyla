@@ -52,7 +52,10 @@ info = brawlers_info.get(_name)
 if not info:
     info = {}
 
-now = time.time()
+try:
+    now = time_now()
+except:
+    now = time.time()
 persistent_data.setdefault("time_since_holding_attack", None)
 persistent_data.setdefault("bb_last_kick", 0.0)
 persistent_data.setdefault("bb_hold_since", None)

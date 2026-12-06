@@ -205,7 +205,7 @@ class PipelineTest(unittest.TestCase):
                 return img
 
         class Detector:
-            def detect(self, frame_data):
+            def detect(self, _frame_data):
                 return [Detection(PLAYER, Rect(100, 120, 190, 180), 0.99)]
 
         bot = Bot(song, Source(), Detector(), hud_reader=HudReader(layout),
@@ -233,7 +233,7 @@ class RetreatTest(unittest.TestCase):
                 return buf
 
         class Detector:
-            def detect(self, frame_data):
+            def detect(self, _frame_data):
                 return [Detection(PLAYER, Rect(600, 600, 680, 680), 0.99),
                         Detection(ENEMY, Rect(620, 480, 700, 560), 0.90)]
 

@@ -25,11 +25,6 @@ class Mode:
     # these instead of hard-coding one game.
     weights: dict = field(default_factory=dict)
 
-    @property
-    def is_team_mode(self) -> bool:
-        return self.team not in ("solo", "duo")
-
-
 def _w(objective=1.0, fight=0.6, defend=0.4, survive=0.3):
     return {"objective": objective, "fight": fight, "defend": defend, "survive": survive}
 
@@ -184,13 +179,6 @@ def _nearest(world: World, boxes):
         return None
     best = min(boxes, key=lambda b: _dist(world.player_pos, b.center))
     return best.center
-
-
-def _farthest(world: World, boxes):
-    if not boxes:
-        return None
-    worst = max(boxes, key=lambda b: _dist(world.player_pos, b.center))
-    return worst.center
 
 
 def _safe_spot(world: World):

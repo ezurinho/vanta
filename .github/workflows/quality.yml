@@ -22,7 +22,7 @@ jobs:
         run: python -m ruff check .
       - name: Headless suite (the blocking gate)
         # `scripts/headless_suite.py` names the slice: every test except the
-        # two modules that build a Tk window. It is the gate this repo can
+        # three modules that build a Tk window. It is the gate this repo can
         # hold green, and `tests/test_headless_suite.py` pins the rule.
         run: python scripts/headless_suite.py
         env:
@@ -30,15 +30,23 @@ jobs:
           OMP_NUM_THREADS: "1"
       - name: The whole suite, with coverage (also blocking)
         # This run builds real windows and lays them out at 1120x700. Every
-        # layout check is green now, so the full 846-test suite blocks like
+        # layout check is green now, so the full 964-test suite blocks like
         # the headless slice. It is also where the coverage floor's data
         # comes from.
         shell: bash
         run: |
           set -o pipefail
-          python -m coverage run -m unittest discover -s tests 2>&1 | tee full-suite.txt
+          python -m coverage run --source=vanta -m unittest discover -s tests 2>&1 | tee full-suite.txt
         env:
           OPENBLAS_NUM_THREADS: "1"
           OMP_NUM_THREADS: "1"
       - name: Coverage floor
         run: python -m coverage report --fail-under=84
+      - name: Docs numbers
+        # The measured coverage only exists after the step above: this run
+        # reads `.coverage` and fails on a doc that prints another number.
+        # A plain suite run skips that one check (the variable marks a
+        # fresh run; a leftover data file is not evidence).
+        run: python -m unittest tests.test_docs_numbers
+        env:
+          VANTA_MEASURED: "1"

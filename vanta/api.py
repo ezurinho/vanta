@@ -28,7 +28,6 @@ CONFIG_TILE = 60.0
 # values (800 / 2853 px/s) made every lead a few pixels: the shot arrived
 # where the enemy had already left.
 REFERENCE_TILE = 36.0
-PLAYER_SPEED = 2.4 * REFERENCE_TILE
 ENEMY_SPEED = 2.4 * REFERENCE_TILE
 PROJECTILE_SPEED = 13.3 * REFERENCE_TILE      # a 4000-stat shot
 SUPER_PROJECTILE_SPEED = 13.3 * REFERENCE_TILE
@@ -84,6 +83,10 @@ class PlaystyleAPI:
         self.persistent: dict = {"time_since_holding_attack": None}
         self.last_movement = (0.0, 0.0)
         self.time_left: float | None = None   # filled by the HUD reader
+        # The game clock, set by `Bot.step`; None means the wall clock. A
+        # bench plays the same seed on every machine only if playstyle timers
+        # use this, not `time.time()` inside the file.
+        self.game_time: float | None = None
         # The units this file was written against. Pyla 1.1 answers ranges and
         # target distances in ground tiles; 0.9.10 and 1.0 answered in pixels.
         # A file declares it in its JSON header (`"pyla": "1.0"`); without a
@@ -98,6 +101,18 @@ class PlaystyleAPI:
         self._walls_api: list = []
         self._bushes_key = None
         self._bushes_api: list = []
+
+    def set_mode(self, mode: str) -> None:
+        """Swap the mode layer without losing this session's memory.
+
+        `persistent`, the ball history and the timers stay; only the win
+        condition and its weights change. That is what a match that started
+        in the lobby needs once the frame shows the real mode.
+        """
+        self.mode = get_mode(mode)
+        self.objective = ObjectiveTracker(self.mode)
+        self.objective_point, self.objective_urgency = self.objective.target(
+            self.world, self.actions)
 
     # ---------- per frame ----------
     def set_world(self, world: World) -> "PlaystyleAPI":
@@ -130,18 +145,28 @@ class PlaystyleAPI:
         return version.startswith("0.") or version.startswith("1.0")
 
     def _projectile(self, brawler: str, kind: str = "attack") -> float:
-        """Projectile speed in px/s at the reference height.
+        """Projectile speed in px/s at the captured frame's height.
 
-        brawlers_info may carry `attack_projectile_speed` in the same pixels
-        as `attack_range`; without it, a 4000-stat shot (13.3 tiles/s) is the
-        default. A per-brawler value is what makes the lead correct instead
-        of merely present.
+        brawlers_info may carry `attack_projectile_speed` as the game's stat
+        (3500-4000) or already in 720p pixels (the short Bull default). The
+        stat is stat / 300 tiles/s, then scaled to the capture. A 4000 stat
+        is 480 px/s at 720p and 720 at 1080p; a lead solved with the raw
+        4000 or the 720p number arrives a third of the body short.
         """
         info = self.info.get(self._key(brawler)) or {}
         value = info.get("%s_projectile_speed" % kind)
+        scale = self.world.scale
         if value is None:
-            return PROJECTILE_SPEED if kind == "attack" else SUPER_PROJECTILE_SPEED
-        return float(value)
+            default = PROJECTILE_SPEED if kind == "attack" else SUPER_PROJECTILE_SPEED
+            return float(default) * scale
+        value = float(value)
+        # The roster stores the game's stat (3500-4000), where a projectile
+        # travels stat / 300 tiles/s; the short Bull default is already px/s
+        # at 720p. Normalise the stat here, then scale it to the capture:
+        # 4000 is 480 px/s at 720p and 720 at 1080p, not 4000/6000.
+        if value > 1200.0:
+            value = value / 300.0 * REFERENCE_TILE
+        return value * scale
 
     def _range(self, brawler: str) -> list[float]:
         """[safe, attack, super] in TILES.
@@ -257,7 +282,7 @@ class PlaystyleAPI:
         name = self._name()
         player = w.player
         rng = random.Random()
-        now = time.time()
+        now = self.game_time if self.game_time is not None else time.time()
 
         def joystick_to(target):
             if target is None or w.player_pos is None:
@@ -419,6 +444,7 @@ class PlaystyleAPI:
             return origin, _intercept(origin, target, velocity, speed)
 
         def intercept(origin, target, velocity, proj_speed=None, enemy_speed=None):
+            """The same intercept; `enemy_speed` stays accepted from old Pyla."""
             speed = float(proj_speed or proj_attack)
             return _intercept(origin, target, velocity, speed)
 
@@ -527,7 +553,11 @@ class PlaystyleAPI:
 
         def power_cube_to_collect(enemy_data=None, teammate_data=None,
                                   safe_range=None):
-            """The nearest cube that is not gas and not under an enemy."""
+            """The nearest cube that is not gas and not under an enemy.
+
+            `teammate_data` and `safe_range` are accepted because a Pyla
+            file passes them; the choice uses the enemies and the gas front.
+            """
             cubes = self._safe_cubes()
             me = w.player_pos
             if not cubes or me is None:
@@ -605,8 +635,6 @@ class PlaystyleAPI:
             "TILE_SIZE": w.tile_px,
             "JOYSTICK_RADIUS": 100,
             "MAX_JOY": MAX_JOY,
-            "PLAYER_SPEED": PLAYER_SPEED,
-            "ENEMY_SPEED": ENEMY_SPEED,
             "ATTACK_PROJ_SPEED": proj_attack,
             "SUPER_PROJ_SPEED": proj_super,
             "width": w.width,

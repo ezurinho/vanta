@@ -1,6 +1,6 @@
 # VANTA
 
-![The VANTA home: the mark, the wordmark, the mode card and the button](docs/home.png)
+![The VANTA home: the greeting, the floating mark, the mode switch, Start and the band](docs/home.png)
 
 | The 109 brawlers and their photos | The session, its real map, the live field and the queue |
 | --- | --- |
@@ -10,7 +10,8 @@
 window runs a synthetic match and says **SANDBOX** on its start screen.
 `python -m vanta.live` is the real route: emulator or ADB capture, health-bar
 detection, the scene reader (the floor, the walls, the bushes and the ball or
-the gems the mode names), the same `.pyla` playstyle, and ADB touch input —
+the gems the mode names, or `--mode auto` reads both), the same `.pyla`
+playstyle, and ADB touch input —
 shadow by default, real input only with `--arm`. See
 [`docs/LIVE.md`](docs/LIVE.md). No memory reading, no client patching, no game
 files touched.
@@ -32,11 +33,19 @@ game yet. The safety model, the calibration and the limits are in
 Windows SmartScreen warns about unsigned programs: choose **More info → Run
 anyway**. The binary is built from this repository by `scripts/build_exe.py`.
 
-The window opens on **Home** in English: the name, the mode and one
-button. Press **Start** and the engine plays a synthetic match; the button never
-opens Brawl Stars, and the line under it says **SANDBOX**. The arrows around the
-mode name switch it, and **Advanced settings** opens the dashboard for
-everything else.
+The window opens on **Home** in English: a greeting for the hour and the
+account, the mode, the one button, a band that says what it will play and,
+under both, the brain's queue: the five modes after the one now, one press
+away. Press **Start** and the engine plays a synthetic match; the button
+never opens Brawl Stars, and the line under it says **SANDBOX**. **Pause**
+holds the clock beside it, the arrows around the mode name switch it, and
+**Advanced settings** opens the dashboard for everything else.
+
+Alyp's remaining extras sit outside this sandbox: a live queue built from a
+player tag and an API key, Discord and Telegram, a portable data folder and
+its Debug page. VANTA never talks to the network and never opens Brawl Stars;
+the next page worth building is the sandbox's own Debug view, the one extra
+that needs no credentials.
 
 The rail is one menu with one break in it: **Home, Dashboard, Modes, Brawlers,
 Playstyles** are the match, and below the rule **History, Profile, Logs,
@@ -47,10 +56,10 @@ way). The technical pages stay in English.
 
 | Page | What it is |
 |---|---|
-| Home | The whole app in one screen: mode, state and one button |
+| Home | A greeting, the mode, the one button, the band and the five modes after it |
 | Dashboard | Session, live field, situation and the queue |
 | Modes | 20 modes as data; selecting one changes the brain's win condition |
-| Brawlers | Auto pick for the mode, why it won and the 109-brawler roster |
+| Brawlers | Auto pick for the mode, why it fits and the 109-brawler roster |
 | Playstyles | The `.pyla` files, with one active and sandboxed |
 | History | Every recorded session, read back from disk |
 | Profile | The coach: sessions, wins, win rate, recent form and what each brawler learned |
@@ -58,8 +67,10 @@ way). The technical pages stay in English.
 | Settings | Recording, auto next, engine status, data folders |
 
 `Ctrl K` opens the command palette (pages, start/stop, every mode by name;
-Up/Down walks the whole list, Enter to run, Esc to close). Every control is reachable with
-Tab and activated with Space or Enter, with a visible focus ring. **Pause**
+Up/Down or Page Up/Page Down walks the whole list, Ctrl Home/Ctrl End reaches
+either end, Enter to run, Esc to close). `Ctrl 1`–`Ctrl 9` jumps straight to a page
+in rail order, without the palette. Every control is reachable with Tab and
+activated with Space or Enter, with a visible focus ring. **Pause**
 holds the world and the match clock without ending the session; **Stop**
 finishes it and lets the coach record the result. An empty page says what
 starts it instead of showing a blank panel.
@@ -74,8 +85,10 @@ For an unattended run, an engine exception is not a result: Auto next retries
 it after 3 s, up to three consecutive failures, then stops instead of spinning.
 A manual Stop never retries, and a completed match resets the failure count.
 If the engine stops producing frames for 15 s, the session is marked **Stalled**
-instead of pretending it is still running; Stop stays available and Start is
-kept disabled so a second session cannot fight the same source.
+instead of pretending it is still running. Python cannot safely join a blocked
+capture, so Start and Pause stay disabled and **Close VANTA** becomes the
+named action: closing is what releases the source, and it never starts a
+second session beside it.
 
 ## Auto pick
 
@@ -110,7 +123,11 @@ colours (green player, cyan teammate, red enemy), keeps each bar's id across
 frames, and holds a HUD field for 0.4 s through a flash instead of reading it
 as zero. The scene reader turns the frame's dominant colour into the floor, the
 greener cells into bushes, the cells brighter than the floor into walls, and
-`--mode brawl_ball` or `--mode gem_grab` also looks for the mode's objective;
+`--mode auto` (the default) resolves Brawl Ball or Gem Grab from the first
+match frame, keeps the mode through a respawn, and falls back to fighting
+otherwise; a result hides or freezes the match clock, so the next match
+resolves its own mode. `--mode brawl_ball` or `--mode gem_grab` also looks
+for that mode's objective;
 the walls reach the playstyle, so `line_of_sight` and `walk_around` finally have
 something to work with. Drop a YOLO `.onnx` in `models/` (or pass `--model`,
 with `--model-classes` or a `classes.json` for its export order) and its boxes
@@ -193,18 +210,18 @@ pip install -e ".[dev,test]"   # lint + the full suite (numpy, Pillow)
 python -m unittest discover -s tests   # includes the lint gate
 python -m ruff check .    # the gate on its own
 python scripts/build_exe.py      # dist/VANTA.exe
+python scripts/screenshots.py    # the three README screens
 ```
 
 The full `discover` run also builds real Tk windows and lays them out at
-1120x700: the last full windowed pass was 914 tests, all green (the headless
-suite, then the window checks, every page's fit included; about 5 minutes
-here). The current tree has 918 tests: two map-face contracts and two
-input-recovery tests, plus the headless slice (731 tests, about 27 s), were
-added after that pass, so the windowed gate has not been rerun since the
-portrait map faces. CI runs both as the gate, and `docs/QUALITY.md` names the
-pages and how they fold. The
-windows settings test now also walks the remembered place (including a negative
-x and a corrupt file) without opening a Tk root.
+1120x700: the last full windowed pass was 964 tests, all green (the headless
+suite, then the window checks, every page's fit in both languages included;
+about four minutes here). The current tree has 964 tests, including the page
+alignment contract
+and the headless slice (756 tests). CI runs both as the gate, and
+`docs/QUALITY.md` names the pages and how they fold. The windows settings test
+now also walks the remembered place (including a negative x and a corrupt
+file) without opening a Tk root.
 
 Twenty modes are data, not twenty files: one brain reads the mode's win
 condition and weights. Playstyles use the Pyla format, so `ball_hawk.pyla` runs

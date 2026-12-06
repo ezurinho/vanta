@@ -48,10 +48,6 @@ def clamp(value: float, low: float, high: float) -> float:
     return low if value < low else high if value > high else value
 
 
-def lerp(a: float, b: float, t: float) -> float:
-    return a + (b - a) * t
-
-
 def normalize(x: float, y: float) -> tuple[float, float, float]:
     """Unit vector plus its magnitude. Zero stays zero instead of raising."""
     mag = math.hypot(x, y)
@@ -60,32 +56,40 @@ def normalize(x: float, y: float) -> tuple[float, float, float]:
     return x / mag, y / mag, mag
 
 
-def segment_rect_hit(p1, p2, rect: Rect, margin: float = 0.0) -> bool:
-    """Liang-Barsky: does the segment cross the rectangle?
+def segment_rect_entry(p1, p2, rect: Rect, margin: float = 0.0) -> float | None:
+    """Liang-Barsky: the fraction of the segment that first enters the rect.
 
     Exact, no sampling: a shot that grazes a corner counts, one that passes a
     pixel outside does not. `margin` widens the rectangle by the projectile
-    radius.
+    radius. None means the segment never enters; a segment that starts inside
+    returns 0.0.
     """
-    x1, y1, x2, y2 = rect.x1 - margin, rect.y1 - margin, rect.x2 + margin, rect.y2 + margin
+    x1, y1 = rect.x1 - margin, rect.y1 - margin
+    x2, y2 = rect.x2 + margin, rect.y2 + margin
     dx = p2[0] - p1[0]
     dy = p2[1] - p1[1]
     lo, hi = 0.0, 1.0
-    for p, q in ((-dx, p1[0] - x1), (dx, x2 - p1[0]), (-dy, p1[1] - y1), (dy, y2 - p1[1])):
+    for p, q in ((-dx, p1[0] - x1), (dx, x2 - p1[0]),
+                 (-dy, p1[1] - y1), (dy, y2 - p1[1])):
         if p == 0:
             if q < 0:
-                return False
+                return None
             continue
         r = q / p
         if p < 0:
             if r > hi:
-                return False
+                return None
             lo = max(lo, r)
         else:
             if r < lo:
-                return False
+                return None
             hi = min(hi, r)
-    return True
+    return lo
+
+
+def segment_rect_hit(p1, p2, rect: Rect, margin: float = 0.0) -> bool:
+    """Liang-Barsky: does the segment cross the rectangle?"""
+    return segment_rect_entry(p1, p2, rect, margin) is not None
 
 
 def seg_point_dist(p1, p2, pt) -> float:
@@ -111,22 +115,22 @@ def line_of_sight(p1, p2, walls, radius: float = 0.0) -> bool:
 
 
 def first_hit_distance(p1, p2, walls, radius: float = 0.0) -> float | None:
-    """Distance in pixels to the nearest wall on the segment, or None."""
+    """Distance in pixels to the nearest wall on the segment, or None.
+
+    The entry fraction is solved exactly with Liang-Barsky, not sampled every
+    four pixels: a diagonal shot used to hit a corner up to 2.8 px late, which
+    is a wall the aim thought it could shoot past.
+    """
+    length = math.hypot(p2[0] - p1[0], p2[1] - p1[1])
     best = None
     for wall in walls:
         rect = wall if isinstance(wall, Rect) else Rect.from_list(wall)
         if rect is None:
             continue
-        # Walk the segment in small steps only until the first hit: cheap and
-        # accurate enough for aiming decisions.
-        steps = max(2, int(math.hypot(p2[0] - p1[0], p2[1] - p1[1]) / 4.0))
-        for i in range(steps + 1):
-            t = i / float(steps)
-            x = lerp(p1[0], p2[0], t)
-            y = lerp(p1[1], p2[1], t)
-            if rect.inflated(radius).contains((x, y)):
-                dist = math.hypot(x - p1[0], y - p1[1])
-                if best is None or dist < best:
-                    best = dist
-                break
+        entry = segment_rect_entry(p1, p2, rect, radius)
+        if entry is None:
+            continue
+        dist = entry * length
+        if best is None or dist < best:
+            best = dist
     return best
