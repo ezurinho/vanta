@@ -53,9 +53,9 @@ STRINGS = {
     "page.queue.count": {"es": "%d modos", "en": "%d modes", "pt": "%d modos"},
     "page.brawlers.title": {"es": "Brawlers", "en": "Brawlers", "pt": "Brawlers"},
     "page.brawlers.sub": {
-        "es": "La elecci\u00f3n autom\u00e1tica, por qu\u00e9 gan\u00f3 y los {n} brawlers.",
-        "en": "The auto pick, why it won and the {n}-brawler roster.",
-        "pt": "A escolha autom\u00e1tica, por que venceu e os {n} brawlers."},
+        "es": "La elecci\u00f3n autom\u00e1tica, por qu\u00e9 encaja y los {n} brawlers.",
+        "en": "The auto pick, why it fits and the {n}-brawler roster.",
+        "pt": "A escolha autom\u00e1tica, por que encaixa e os {n} brawlers."},
     "page.playstyles.title": {"es": "Playstyles", "en": "Playstyles", "pt": "Playstyles"},
     "page.playstyles.sub": {
         "es": "El archivo activo se carga una vez, al empezar la sesi\u00f3n.",
@@ -80,7 +80,7 @@ STRINGS = {
     "page.settings.title": {"es": "Ajustes", "en": "Settings", "pt": "Configura\u00e7\u00f5es"},
     "page.settings.sub": {
         "es": "La sesi\u00f3n, el motor y la carpeta de datos; el resto por defecto.",
-        "en": "The session, the engine and the data folder; the rest defaults.",
+        "en": "The session, the engine and the data folder; the rest are defaults.",
         "pt": "A sess\u00e3o, o motor e a pasta de dados; o resto \u00e9 padr\u00e3o."},
 
     # ---- start screen
@@ -88,6 +88,31 @@ STRINGS = {
         "es": "Brawl Stars \u00b7 un cerebro, todos los modos",
         "en": "Brawl Stars \u00b7 one brain, every mode",
         "pt": "Brawl Stars \u00b7 um c\u00e9rebro, todos os modos"},
+    # ---- the greeting: the part of the day, then the account if it has
+    # one. Four names and not three: 22 h is night, not evening.
+    "home.greeting.morning": {"es": "Buenos días", "en": "Good morning",
+                              "pt": "Bom dia"},
+    "home.greeting.afternoon": {"es": "Buenas tardes",
+                                "en": "Good afternoon", "pt": "Boa tarde"},
+    "home.greeting.evening": {"es": "Buenas noches", "en": "Good evening",
+                              "pt": "Boa noite"},
+    "home.greeting.night": {"es": "Buenas noches", "en": "Good night",
+                            "pt": "Boa noite"},
+    "home.greeting.named": {"es": "{greeting}, {name}",
+                            "en": "{greeting}, {name}",
+                            "pt": "{greeting}, {name}"},
+    # ---- the band: what the next press will play, in four readings
+    "home.mode": {"es": "MODO", "en": "MODE", "pt": "MODO"},
+    "home.band.pick": {"es": "ELEGIDO", "en": "PICK", "pt": "ESCOLHIDO"},
+    "home.band.queue": {"es": "COLA", "en": "QUEUE", "pt": "FILA"},
+    "home.band.playstyle": {"es": "ESTILO", "en": "PLAYSTYLE",
+                            "pt": "ESTILO"},
+    "home.queued": {"es": "{count} modos", "en": "{count} modes",
+                    "pt": "{count} modos"},
+    # ---- the rail: the queue the band counts, one mode at a time
+    "home.next": {"es": "SIGUIENTE", "en": "NEXT", "pt": "SEGUINTE"},
+    "home.queue.position": {"es": "{i} de {n}", "en": "{i} of {n}",
+                            "pt": "{i} de {n}"},
     "home.ready": {"es": "Listo", "en": "Ready", "pt": "Pronto"},
     "home.running": {"es": "En marcha", "en": "Running", "pt": "Em execu\u00e7\u00e3o"},
     "home.paused": {"es": "En pausa", "en": "Paused", "pt": "Em pausa"},
@@ -112,6 +137,10 @@ STRINGS = {
     "session.space": {"es": "espacio", "en": "space", "pt": "espa\u00e7o"},
     "session.space_hint": {"es": "empezar / parar", "en": "start / stop",
                            "pt": "iniciar / parar"},
+    "session.close_hint": {
+        "es": "Tab llega a Cerrar VANTA",
+        "en": "Tab reaches Close VANTA",
+        "pt": "Tab chega a Fechar VANTA"},
     "state.won": {"es": "Ganada", "en": "Won", "pt": "Vencida"},
     "state.lost": {"es": "Perdida", "en": "Lost", "pt": "Perdida"},
     "state.open": {"es": "Abierta", "en": "Open", "pt": "Aberta"},
@@ -119,6 +148,12 @@ STRINGS = {
                        "pt": "Tentando de novo"},
     "state.failed": {"es": "Fallida", "en": "Failed", "pt": "Falhou"},
     "state.stalled": {"es": "Estancada", "en": "Stalled", "pt": "Parada"},
+    "state.close_app": {"es": "Cerrar VANTA", "en": "Close VANTA",
+                        "pt": "Fechar VANTA"},
+    "state.stopping": {"es": "Deteniendo", "en": "Stopping",
+                       "pt": "Parando"},
+    "badge.stopping": {"es": "Parando", "en": "Stopping",
+                       "pt": "Parando"},
     "state.retry": {"es": "Reintento", "en": "Retry", "pt": "Retentar"},
     "badge.idle": {"es": "INACTIVO", "en": "IDLE", "pt": "INATIVO"},
     "badge.live": {"es": "EN VIVO", "en": "LIVE", "pt": "AO VIVO"},
@@ -151,21 +186,24 @@ STRINGS = {
     "rail.system": {"es": "SISTEMA", "en": "SYSTEM", "pt": "SISTEMA"},
     "rail.license": {"es": "Licencia MIT", "en": "MIT license",
                       "pt": "Licença MIT"},
+    "rail.local": {"es": "Local", "en": "Local", "pt": "Local"},
     "situation.objective": {"es": "Objetivo", "en": "Objective",
                             "pt": "Objetivo"},
     "situation.threat": {"es": "Amenaza", "en": "Threat", "pt": "Amea\u00e7a"},
     "situation.health": {"es": "Salud", "en": "Health", "pt": "Vida"},
     "situation.super": {"es": "S\u00faper", "en": "Super", "pt": "Super"},
-    "situation.waiting": {"es": "esperando un cuadro", "en": "waiting for a frame",
-                          "pt": "esperando um quadro"},
+    "situation.waiting": {
+        "es": "inicia una sesi\u00f3n para leer el campo",
+        "en": "start a session to read the field",
+        "pt": "inicie uma sess\u00e3o para ler o campo"},
     "situation.tiles": {"es": "%.1f casillas al objetivo",
                         "en": "%.1f tiles to the objective",
                         "pt": "%.1f casas at\u00e9 o objetivo"},
     "situation.held": {"es": "retenido: %s", "en": "held: %s",
                        "pt": "retido: %s"},
-    "situation.meters": {"es": "Salud %s  \u00b7  Munici\u00f3n %s  \u00b7  Presi\u00f3n %.1f%s",
-                         "en": "Health %s  \u00b7  Ammo %s  \u00b7  Pressure %.1f%s",
-                         "pt": "Vida %s  \u00b7  Muni\u00e7\u00e3o %s  \u00b7  Press\u00e3o %.1f%s"},
+    "situation.meters": {"es": "Salud %s  \u00b7  Munici\u00f3n %s  \u00b7  Presi\u00f3n %s%s",
+                         "en": "Health %s  \u00b7  Ammo %s  \u00b7  Pressure %s%s",
+                         "pt": "Vida %s  \u00b7  Muni\u00e7\u00e3o %s  \u00b7  Press\u00e3o %s%s"},
     "queue.edit": {"es": "Editar", "en": "Edit", "pt": "Editar"},
     "objective.basket": {"es": "CANASTA", "en": "BASKET", "pt": "CESTA"},
     "objective.trophy": {"es": "TROFEO", "en": "TROPHY", "pt": "TROF\u00c9U"},
@@ -262,17 +300,21 @@ STRINGS = {
         "pt": "Um brawler acima da taxa de vit\u00f3rias do seu modo quebra "
               "os autopicks apertados e ajusta o risco. As sess\u00f5es abertas "
               "usam gols."},
-    "profile.sample": {"es": "Muestra", "en": "Sample", "pt": "Amostra"},
+    "profile.sample": {"es": "Muestra m\u00edn.", "en": "Min. sample",
+                       "pt": "Amostra m\u00edn."},
     "profile.sample_value": {"es": "2 sesiones", "en": "2 sessions",
                               "pt": "2 sess\u00f5es"},
-    "profile.ranking": {"es": "Ranking", "en": "Ranking", "pt": "Ranking"},
-    "profile.ranking_value": {"es": "+6% tope", "en": "+6% cap",
-                               "pt": "+6% limite"},
-    "profile.risk": {"es": "Riesgo", "en": "Risk", "pt": "Risco"},
+    "profile.ranking": {"es": "Tope de ventaja", "en": "Edge cap",
+                        "pt": "Teto da vantagem"},
+    "profile.ranking_value": {"es": "+6%", "en": "+6%", "pt": "+6%"},
+    "profile.risk": {"es": "Tope de riesgo", "en": "Risk cap",
+                     "pt": "Teto de risco"},
     "profile.risk_value": {"es": "\u00b18%", "en": "\u00b18%", "pt": "\u00b18%"},
-    "profile.pinned": {"es": "Fijado", "en": "Pinned", "pt": "Fixado"},
-    "profile.pinned_value": {"es": "siempre gana", "en": "always wins",
-                              "pt": "sempre ganha"},
+        "profile.pinned": {"es": "Desempate", "en": "Tie-break",
+                       "pt": "Desempate"},
+    "profile.pinned_value": {"es": "el pin gana", "en": "pin wins",
+                               "pt": "o pin vence"},
+
     "profile.learned": {"es": "LO QUE APRENDI\u00d3 CADA BRAWLER",
                          "en": "WHAT EACH BRAWLER HAS LEARNED",
                          "pt": "O QUE CADA BRAWLER APRENDEU"},
@@ -355,6 +397,11 @@ STRINGS = {
     "settings.shortcut_close_action": {
         "es": "cerrar la paleta de comandos", "en": "close the command palette",
         "pt": "fechar a paleta de comandos"},
+    "settings.shortcut_pages": {"es": "Ctrl 1\u20139", "en": "Ctrl 1\u20139",
+                                 "pt": "Ctrl 1\u20139"},
+    "settings.shortcut_pages_action": {
+        "es": "ir directo a una p\u00e1gina", "en": "jump straight to a page",
+        "pt": "ir direto a uma p\u00e1gina"},
     "settings.simulator": {"es": "Simulador", "en": "Simulator", "pt": "Simulador"},
     "settings.capture": {"es": "Captura de pantalla", "en": "Screen capture",
                           "pt": "Captura de tela"},
@@ -516,6 +563,11 @@ STRINGS = {
     "log.language": {"es": "idioma {code} \u00b7 reinicia para aplicarlo",
                      "en": "language {code} \u00b7 restart to apply",
                      "pt": "idioma {code} \u00b7 reinicie para aplicar"},
+    "log.restart_blocked": {
+        "es": "no se reinicia: el motor sigue bloqueado; cierra la app para soltarlo",
+        "en": "not restarting: the engine is still stuck; close the app to release it",
+        "pt": "não reiniciando: o motor continua travado; feche o app para liberá-lo",
+    },
     "log.restart_failed": {"es": "no se pudo reiniciar: {error}",
                            "en": "could not restart: {error}",
                            "pt": "n\u00e3o foi poss\u00edvel reiniciar: {error}"},
@@ -615,9 +667,9 @@ STRINGS = {
         "en": "coach \u00b7 learned from {goals} \u00b7 {brawler}",
         "pt": "coach \u00b7 aprendeu com {goals} \u00b7 {brawler}"},
     "log.watchdog": {
-        "es": "vig\u00eda \u00b7 sin un cuadro en {seconds} s; sesi\u00f3n estancada",
-        "en": "watchdog \u00b7 no frame for {seconds} s; session stalled",
-        "pt": "vigia \u00b7 sem um quadro em {seconds} s; sess\u00e3o parada"},
+        "es": "vig\u00eda \u00b7 sin un cuadro en {seconds} s; sesi\u00f3n estancada \u00b7 cierra VANTA para soltarla",
+        "en": "watchdog \u00b7 no frame for {seconds} s; session stalled \u00b7 close VANTA to release it",
+        "pt": "vigia \u00b7 sem um quadro em {seconds} s; sess\u00e3o parada \u00b7 feche VANTA para liber\u00e1-la"},
     "pyla.ball_hawk.desc": {
         "es": "Brawl Ball de Pyla 1.1: se queda el bal\u00f3n en los pies, solo chuta al gol dentro de 8 casillas o bajo presi\u00f3n, y prefiere pasar o resetear antes que chutar.",
         "en": "Native Brawl Ball for Pyla 1.1: keeps the ball at its feet, only kicks at the goal within 8 tiles or under pressure, and prefers a pass or a reset before kicking.",
@@ -677,13 +729,13 @@ STRINGS = {
         "en": "Advanced settings \u203a",
         "pt": "Configura\u00e7\u00f5es avan\u00e7adas \u203a"},
     "home.space": {
-        "es": "Espacio para empezar  \u00b7  P para pausar",
-        "en": "Space to start  \u00b7  P to pause",
-        "pt": "Espa\u00e7o para iniciar  \u00b7  P para pausar"},
+        "es": "empezar / parar  \u00b7  P para pausar",
+        "en": "start / stop  \u00b7  P to pause",
+        "pt": "iniciar / parar  \u00b7  P para pausar"},
     "home.sandbox": {
-        "es": "SANDBOX  \u00b7  simulaci\u00f3n: esto no abre Brawl Stars",
-        "en": "SANDBOX  \u00b7  simulation: this does not open Brawl Stars",
-        "pt": "SANDBOX  \u00b7  simula\u00e7\u00e3o: isto n\u00e3o abre o Brawl Stars"},
+        "es": "SANDBOX  \u00b7  simulaci\u00f3n; esto no abre Brawl Stars",
+        "en": "SANDBOX  \u00b7  simulation; this does not open Brawl Stars",
+        "pt": "SANDBOX  \u00b7  simula\u00e7\u00e3o; isto n\u00e3o abre o Brawl Stars"},
 
     # ---- brawlers hero
     # ---- brawler roles, reach and reasons
@@ -744,9 +796,9 @@ STRINGS = {
         "en": "Tap a brawler to pin it  \u00b7  changing mode returns to the recommended pick",
         "pt": "Toque um brawler para fixar  \u00b7  ao trocar de modo volta ao recomendado"},
     "brawlers.note": {
-        "es": "parte de lo que este modo necesita, no una probabilidad de ganar  \u00b7  el coach solo rompe empates  \u00b7  el punto verde marca forma  \u00b7  sandbox: el lobby del juego no se toca",
-        "en": "share of this mode's needs, not a win chance  \u00b7  the coach only breaks close calls  \u00b7  the green bar marks form  \u00b7  sandbox only: the game lobby is not touched",
-        "pt": "parte do que este modo precisa, n\u00e3o uma chance de vit\u00f3ria  \u00b7  o coach s\u00f3 decide empates  \u00b7  a barra verde marca forma  \u00b7  sandbox: o lobby do jogo n\u00e3o \u00e9 tocado"},
+        "es": "Cobertura, coach, forma y sandbox: el lobby no se toca.",
+        "en": "Coverage, coach, form and sandbox: the lobby is untouched.",
+        "pt": "Cobertura, coach, forma e sandbox: o lobby n\u00e3o \u00e9 tocado."},
 
     # ---- settings
     "settings.language": {"es": "IDIOMA", "en": "LANGUAGE", "pt": "IDIOMA"},
@@ -834,12 +886,12 @@ STRINGS = {
         "pt": "anel vida  \u00b7  pips muni\u00e7\u00e3o  \u00b7  arco super  "
               "\u00b7  % inimigo  \u00b7  tracejado/esmaecido = retido"},
     "palette.hint": {
-        "es": "Escribe para filtrar  \u00b7  \u2191\u2193 para mover  "
-              "\u00b7  Enter para ejecutar  \u00b7  Esc para cerrar",
-        "en": "Type to filter  \u00b7  \u2191\u2193 to move  \u00b7  "
-              "Enter to run  \u00b7  Esc to close",
-        "pt": "Digite para filtrar  \u00b7  \u2191\u2193 para mover  "
-              "\u00b7  Enter para executar  \u00b7  Esc para fechar"},
+        "es": "Filtrar  \u00b7  \u2191\u2193 / PgUp PgDn mover  \u00b7  "
+              "Ctrl 1\u20139 ir a p\u00e1gina  \u00b7  Enter ejecutar  \u00b7  Esc cerrar",
+        "en": "Filter  \u00b7  \u2191\u2193 / PgUp PgDn move  \u00b7  "
+              "Ctrl 1\u20139 jump to a page  \u00b7  Enter run  \u00b7  Esc close",
+        "pt": "Filtrar  \u00b7  \u2191\u2193 / PgUp PgDn mover  \u00b7  "
+              "Ctrl 1\u20139 ir a p\u00e1gina  \u00b7  Enter executar  \u00b7  Esc fechar"},
     "palette.range": {
         "es": "{first}–{last} de {total}",
         "en": "{first}–{last} of {total}",

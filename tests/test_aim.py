@@ -67,6 +67,23 @@ class ProjectileInfoTest(unittest.TestCase):
                            {"brawler": "bull"})
         self.assertAlmostEqual(api.globals()["ATTACK_PROJ_SPEED"], PROJECTILE_SPEED)
 
+    def test_the_shot_speed_scales_with_the_capture(self):
+        # The roster stores the game's 4000 stat, not 4000 px/s: that is
+        # 480 px/s at 720p and 720 at 1080p. The old 4000 lead was ~8x
+        # too short, and 420 on the 1080p frame fell a third short.
+        api = PlaystyleAPI(World(width=1280, height=720),
+                           {"cosmo": {"attack_projectile_speed": 4000.0}},
+                           {"brawler": "cosmo"})
+        self.assertAlmostEqual(api.globals()["ATTACK_PROJ_SPEED"], 480.0)
+        api = PlaystyleAPI(World(width=1920, height=1080),
+                           {"cosmo": {"attack_projectile_speed": 4000.0}},
+                           {"brawler": "cosmo"})
+        self.assertAlmostEqual(api.globals()["ATTACK_PROJ_SPEED"], 720.0)
+        api = PlaystyleAPI(World(width=1920, height=1080), {"bull": {}},
+                           {"brawler": "bull"})
+        self.assertAlmostEqual(api.globals()["ATTACK_PROJ_SPEED"],
+                               PROJECTILE_SPEED * 1.5)
+
 
 class SimAimTest(unittest.TestCase):
     def _sim(self):

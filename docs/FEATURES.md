@@ -11,12 +11,14 @@ worth. "Today" means this commit, not the roadmap.
 | Loop state | one instance per session | one instance per session | Same rule now: the API was rebuilt per frame and every playstyle cooldown reset (fixed) |
 | Action pacing | 0.5 s attack / 1.2 s ability | `ActionQueue`, same values, testable clock | A playstyle cannot spam the device |
 | Match logs | JSONL | JSONL (`logger.py`), replayable | Frame, HP, ammo, ball, enemies, movement, stage |
+| Home queue | brawler carousel at the foot of its Home | the five modes after the one now, as cards (map, name, the objective's bar); a press switches the mode | The band counts the queue and the rail says which modes |
+| Home Debug | detection overlay during a live match | not yet | The live field and the Logs carry the engine's decision; a Debug page is the next one and needs no credentials |
 | Lobby / result | menu automation | `stage.py` state machine + commands | Playstyle is gated to MATCH only |
 | Playstyle format | `.pyla`, JSON header + Python | same | Existing playstyles run unchanged |
 | Playstyle sandbox | exec with `__builtins__ = {}` | same, audited whitelist | `bool` is missing there too; we match it on purpose |
 | Brawl Ball API | `find_ball`, `ball_kick_point`, `is_in_brawlball_goal` | implemented | Kick point only exists while you actually hold the ball |
 | Pathfinding | `move_towards`, `find_path` | A* over walls, body-radius inflation | No corner cutting |
-| Screen capture | scrcpy / bettercam | `MssSource` interface | Same idea |
+| Screen capture | scrcpy / bettercam | `WindowSource` / `AdbSource` | Window or exact device frames in `live.py` |
 | Touch input | ADB | one persistent shell; newest joystick direction wins, taps queue | Never spawns ADB per frame; latency measured; a silent shell is stopped and reopened with a budget |
 | Detection models | ONNX entity + wall models | `OnnxDetector` + NMS + YOLO decoder | **Model files not included** |
 | Lobby automation | yes | partial | `stage.py` gates the playstyle to MATCH; no menu navigation |
@@ -34,7 +36,7 @@ worth. "Today" means this commit, not the roadmap.
 | **Real match pixels** | — | two live Duo Showdown frames pinned in the tests | Green player, cyan teammate, pink band rejected, wounded bar at 77% |
 | **Coach confidence** | — | edge shrunk by sample, decayed by age, with its evidence on the card | Two lucky wins are not knowledge |
 | **Field detail** | — | green player ring, red enemy numbers, blue super halo, ammo pips under the body | The rings are the HUD's numbers, drawn where the eye already is, in shades derived from the palette; the numbers stay legible and move clear of the bar at the arena's edge, unknown health or super draws no gauge (zero draws an empty one), a held reading is dashed, dimmed and named by the card beside it even at zero, and an enemy never wears the player's green; the mark key takes whichever side (below or beside) leaves the bigger arena for the card's shape |
-| **Offline test suite** | none public | about 730 tests, all green: about 600 headless and about 120 Tk-window checks (layout at 1120x700 and every page's fit included), runs a real playstyle and three real captures | The point of this repo |
+| **Offline test suite** | none public | 964 tests: 756 headless and 208 Tk-window checks, all green; runs a real playstyle and three real captures | The point of this repo |
 | **Lint gate** | — | `ruff` (`E4,E7,E9,F,I,B`) inside the suite | Imports, unused names, exception chaining and bugbear, in `pyproject.toml` |
 | **Simulation harness** | no | yes (`--selftest`, `--bench-aim`) | Develop without the game; shots have real flight time, so the lead can be scored |
 

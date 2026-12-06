@@ -17,11 +17,11 @@ import time
 import tkinter as tk
 import webbrowser
 
-from . import mapdata, portraits
+from . import APP_NAME, mapdata, portraits
 from . import theme as T
 from .brawlers import BY_ID, ROSTER
 from .dpi import aware as dpi_aware
-from .format import FIELD_KEYS, ammo_pips, banner
+from .format import FIELD_KEYS, ammo_pips
 from .history import scan_history
 from .i18n import LANGUAGES, tr
 from .i18n import normalise as normalise_language
@@ -73,15 +73,12 @@ from .ui_tokens import (
     GUTTER_X,
     HALO_R,
     HOME_GAP,
-    HOME_HERO_W,
-    HOME_PAD,
     HOME_STAGE_H,
     HOME_STAGE_TOP,
     HOME_STAGE_W,
     LOG_LINES,
     LOG_TRIM,
     MAX_SESSION_FAILURES,
-    MONO,
     NAV,
     NAV_SPLIT,
     PIP_EMPTY,
@@ -91,7 +88,6 @@ from .ui_tokens import (
     STAGE_TONE,
     STALL_SECONDS,
     TRAIT_KEYS,
-    UI,
     _clamp01,
     bar_boxes,
     ease_enemies,
@@ -179,7 +175,10 @@ class App(tk.Tk):
             # Withdraw before the first update: building the shell calls
             # update_idletasks, which would map a visible window for a moment.
             self.withdraw()
-        self.title(banner())
+        # The window title is the product, not the build: the version and
+        # the local state live in the rail and in Settings, where they can
+        # say more than a caption can.
+        self.title(APP_NAME)
         # The type scales with the display's DPI, so the window has to as
         # well: at 96 dpi this is the 1320x860 it always was, and on a 150%
         # laptop it opens at 1980x1290 (capped to the screen) instead of at
@@ -265,6 +264,9 @@ class App(tk.Tk):
         # mid-slide cancels it instead of leaving Tk an alarm whose command
         # was already deleted ("invalid command name ...step").
         self._slide_job = None
+        self._restart_job = None
+        self._mode_restart = False
+        self._mode_job = None
         # Bound before the first page is built: the startup slide is a
         # transition too, and a close during it must cancel it as well.
         self.bind("<Destroy>", self._stop_slide, add="+")
@@ -288,6 +290,11 @@ class App(tk.Tk):
         self.protocol("WM_DELETE_WINDOW", self._close)
         self.bind("<space>", self._space)
         self.bind("<Key-p>", self._pause_key)
+        # A page is one keystroke away, not only one palette search away.
+        # The rail's order is the number: Ctrl 1 is Home and Ctrl 9 Settings.
+        for _number, (_key, _icon) in enumerate(NAV[:9], start=1):
+            self.bind("<Control-Key-%d>" % _number,
+                       lambda event, key=_key: self._jump_page(key))
         self.bind_all("<Control-k>", lambda e: self.toggle_palette())
         self.bind("<Escape>", lambda e: self.palette_open and self.close_palette())
         self.controller = SessionController(self)
@@ -295,26 +302,6 @@ class App(tk.Tk):
         # No session: 20 Hz is plenty for the idle shell. Starting a match
         # accelerates the next tick to the 60 Hz frame loop on its own.
         self._tick_job = self.after(50, self._tick)
-        # The first click on Settings pays for the MuMu manager query. It
-        # runs here, in a worker, while the window is still drawing its
-        # first frame. History's scan has one owner, its page worker, so
-        # the warm-up does not read the same logs before it.
-        # A hidden window (tests, the selftest) never gets a first click, and
-        # its background reads would race the next test's mocks; leave it
-        # completely still, like its animations.
-        self._warm = None
-        if not hidden:
-            self._warm = threading.Thread(target=self._warm_caches,
-                                          name="vanta-warm", daemon=True)
-            self._warm.start()
-
-    def _warm_caches(self):
-        """Read what the first Settings click would read, off the paint path."""
-        try:
-            from .live import find_tools
-            find_tools(fresh=True)
-        except Exception:
-            pass
 
     # ---------- shell ----------
     def _build_shell(self):
@@ -428,7 +415,7 @@ class App(tk.Tk):
         self.page_icon.delete("glyph")
         before = set(self.page_icon.find_all())
         T.icon(self.page_icon, self._page_icons.get(key, "play"), 12, 12,
-               size=14, color=T.ACCENT, width=1.5)
+               size=14, color=T.ACCENT_INK, width=1.6)
         for item in self.page_icon.find_all():
             if item not in before:
                 self.page_icon.addtag_withtag("glyph", item)
@@ -445,8 +432,9 @@ class App(tk.Tk):
 
         A 14 px glide from the side the tab moved towards reads as the tab
         itself moving, and it matches the rail's order instead of ignoring
-        it. Ten 14 ms frames, not six 16 ms ones: the settle lands on 1-3
-        px steps instead of 4-6 px jumps, and 140 ms is still a flick.
+        it. Twelve 12 ms frames, not ten 14 ms ones: the settle is more
+        than twice as many 1-2 px steps as 4-6 px jumps, while the 144 ms
+        total is still a flick.
         """
         # Each transition takes a token; a step from an older one sees the
         # token move and stops. The window also keeps the id of its one
@@ -455,15 +443,15 @@ class App(tk.Tk):
         # `destroy` already deleted ("invalid command name ...step").
         self._slide_id += 1
         token = self._slide_id
-        total = 10
+        total = 12
         span = 14 * (1 if direction >= 0 else -1)
         self._stop_slide()
         page.place_configure(x=span)
-        self._slide_job = self.after(14, self._slide_step, page, token,
+        self._slide_job = self.after(12, self._slide_step, page, token,
                                      total, span, total)
 
     def _slide_step(self, page, token, total, span, index):
-        """One 14 ms frame of the tab transition."""
+        """One 12 ms frame of the tab transition."""
         if token != self._slide_id:
             return
         if not page.winfo_exists() or self.pages.get(self.current_page) is not page:
@@ -478,7 +466,7 @@ class App(tk.Tk):
         # their geometry, so each frame costs a move and not a relayout.
         page.place_configure(x=shift)
         if index > 1:
-            self._slide_job = self.after(14, self._slide_step, page, token,
+            self._slide_job = self.after(12, self._slide_step, page, token,
                                          total, span, index - 1)
         else:
             self._slide_job = None
@@ -500,6 +488,11 @@ class App(tk.Tk):
             return
         self.toggle()
 
+    def _jump_page(self, key):
+        """Ctrl and the rail's number: the page without the palette."""
+        self.show_page(key)
+        return "break"
+
     def _pause_key(self, _event):
         if isinstance(self.focus_get(), (tk.Entry, tk.Text)):
             return
@@ -510,7 +503,14 @@ class App(tk.Tk):
         self.controller.start(_auto=_auto)
 
     def stop(self):
-        """Stop the session and wait for its thread."""
+        """Stop the session, and cancel any mode restart waiting for it."""
+        self._mode_restart = False
+        job, self._mode_job = getattr(self, "_mode_job", None), None
+        if job is not None:
+            try:
+                self.after_cancel(job)
+            except tk.TclError:
+                pass
         self.controller.stop()
 
     def toggle_pause(self):
@@ -519,9 +519,20 @@ class App(tk.Tk):
 
     def toggle(self):
         if self.runner:
-            self.stop()
+            # A blocked source has no Stop. Space is not a close key: the
+            # named Close VANTA button is, so a held key cannot end the
+            # app by surprise.
+            if not self.controller._watchdogged:
+                self.stop()
         else:
             self.start()
+
+    def primary_action(self) -> bool:
+        """Close a source Python cannot join; `False` means use the usual one."""
+        if not self.runner or not self.controller._watchdogged:
+            return False
+        self._close()
+        return True
 
 
 
@@ -538,8 +549,56 @@ class App(tk.Tk):
                              fill=T.SURFACE2 if fill is None else fill,
                              border=T.LINE if border is None else border)
         self._sync_home()
-        self.rail_state.configure(text=text, fg=tone if rail is None else rail)
-        self.rail_dot.itemconfigure("dot", fill=tone)
+        # The rail's foot names the build, not the session: the top pill and
+        # the Home hero already say the state, and three «Idle» read as three
+        # owners. The dot still takes the state's colour.
+        rail_text = (self.t("rail.local") if text == self.t("stage.idle")
+                     else text)
+        self._tint_rail(rail_text, tone if rail is None else rail)
+
+    def _tint_rail(self, text, tone):
+        """The rail says the state at once and its colours settle with it."""
+        self.rail_state.configure(text=text)
+        fade = getattr(self, "_rail_fade", None)
+        if fade is None:
+            current = self.rail_state.cget("fg")
+            fade = self._rail_fade = T.ColorFade(current, current, current)
+            self._rail_job = None
+            self.bind("<Destroy>", self._stop_rail_fade, add="+")
+        fade.to(tone, tone, tone)
+        if not self.animations:
+            fade.finish()
+            self.rail_state.configure(fg=tone)
+            self.rail_dot.itemconfigure("dot", fill=tone)
+            return
+        if self._rail_job is None:
+            self._rail_job = self.after(16, self._tint_rail_step)
+
+    def _tint_rail_step(self):
+        self._rail_job = None
+        try:
+            alive = bool(self.winfo_exists())
+        except tk.TclError:
+            alive = False
+        fade = getattr(self, "_rail_fade", None)
+        if not alive or fade is None:
+            return
+        if fade.step():
+            self.rail_state.configure(fg=fade.shown[0])
+            self.rail_dot.itemconfigure("dot", fill=fade.shown[0])
+        if fade.left and self._rail_job is None:
+            self._rail_job = self.after(16, self._tint_rail_step)
+
+    def _stop_rail_fade(self, _event=None):
+        job, self._rail_job = getattr(self, "_rail_job", None), None
+        if job is not None:
+            try:
+                self.after_cancel(job)
+            except tk.TclError:
+                pass
+        fade = getattr(self, "_rail_fade", None)
+        if fade is not None:
+            fade.finish()
 
     def _live_ui(self, live: bool):
         if not live:
@@ -559,6 +618,20 @@ class App(tk.Tk):
             self.session_card.clock_note.configure(text=self.t("session.open"))
         self._sync_home()
 
+    def _resume_mode(self):
+        """Start the mode chosen while the old session was still leaving."""
+        if not self._mode_restart:
+            return
+        self._mode_restart = False
+        job, self._mode_job = self._mode_job, None
+        if job is not None:
+            try:
+                self.after_cancel(job)
+            except tk.TclError:
+                pass
+        if self.runner is None:
+            self._mode_job = self.after(0, self.start)
+
     def _sync_home(self):
         """The start page mirrors the app; it never decides anything itself."""
         page = getattr(self, "pages", {}).get("home")
@@ -571,22 +644,35 @@ class App(tk.Tk):
         found = mapdata.default(mode_id)
         self.map_id = found.id if found is not None else ""
         self.session_card.set_mode(mode)
-        self.session_card.set_map(self.map_id)
+        if self.current_page == "dashboard":
+            # A hidden session card takes its map render on the dashboard's
+            # first show: the app starts on Home, and that render decoded
+            # there was CPU the user never saw.
+            self.session_card.set_map(self.map_id)
         self._refresh_pick()
         self.session_card.set_playstyle(os.path.basename(self.playstyle_file))
-        self.queue_card.refresh()
+        if self.current_page == "dashboard":
+            # A hidden dashboard takes its mode strip's rows on show: a
+            # refresh here decoded five map renders on the Home screen.
+            self.queue_card.refresh()
         if hasattr(self, "pages"):
             queue = self.pages["queue"]
             if self.current_page == "queue":
                 queue.refresh()
             else:
                 queue.invalidate()
+        # One owner for the mode change: the Home mirrors the app from
+        # here, not from a private callback on every rail card.
+        self._sync_home()
         if save:
             self.settings["mode"] = mode_id
             self._save()
         if restart and self.runner:
+            # The stop is asynchronous now: the new session starts when the
+            # old one has really left, not beside a thread still reading.
+            # Set the restart after Stop, or Stop would cancel it.
             self.stop()
-            self.start()
+            self._mode_restart = True
 
     def set_mode(self, mode_id):
         """Switch mode and let the mode choose both halves of the auto pick.
@@ -730,7 +816,18 @@ class App(tk.Tk):
     def restart_app(self):
         """Relaunch the frozen app so the saved language is read again."""
         if self.runner:
-            self.stop()
+            if self.controller._watchdogged:
+                self._restart_job = None
+                self._log(self.t("log.restart_blocked"), "err")
+                return
+            if not self.controller._stopping:
+                self.stop()
+            # Do not start a second process beside a runner still leaving.
+            # Check again from Tk instead of waiting on its join.
+            if self._restart_job is None:
+                self._restart_job = self.after(150, self.restart_app)
+            return
+        self._restart_job = None
         self._remember_geometry()
         self._save()
         if not getattr(sys, "frozen", False):
@@ -892,13 +989,19 @@ class App(tk.Tk):
         # record and it must not stay over the session.
         page.hide_empty()
         widget.configure(state="normal")
+        # The page decides whether the reader is following, from the view
+        # before the append: Tk holds that view across the append and the
+        # trim, so a reader up at an error keeps their line while a match
+        # writes under it, and only a reader at the end gets the tail.
+        follow = page.follows()
         widget.insert("end", "%s  %s\n" % (stamp, text), level)
         # An overnight playstyle error can produce thousands of lines. Keep the
         # visible panel bounded; MatchLogger still has the full session on disk.
         lines = int(widget.index("end-1c").split(".", 1)[0])
         if lines > LOG_LINES + LOG_TRIM:
             widget.delete("1.0", "%d.0" % (lines - LOG_LINES + 1))
-        widget.see("end")
+        if follow:
+            widget.see("end")
         widget.configure(state="disabled")
 
     def clear_log(self):
@@ -906,7 +1009,11 @@ class App(tk.Tk):
         widget.configure(state="normal")
         widget.delete("1.0", "end")
         widget.configure(state="disabled")
-        self.pages["logs"].placeholder()
+        # The rail reports like a scrollbar (`set`): the cleared session
+        # is told straight to it instead of trusting Tk to report it.
+        page = self.pages["logs"]
+        page.rail.set(*widget.yview())
+        page.placeholder()
         self._noted_save_error = None
 
     # ---------- folders and links ----------
@@ -960,7 +1067,9 @@ class App(tk.Tk):
     def destroy(self):
         self._slide_id += 1
         for job in (getattr(self, "_poll_job", None),
-                    getattr(self, "_tick_job", None)):
+                    getattr(self, "_tick_job", None),
+                    getattr(self, "_restart_job", None),
+                    getattr(self, "_mode_job", None)):
             if job:
                 try:
                     self.after_cancel(job)
@@ -1034,9 +1143,17 @@ class App(tk.Tk):
 
     def _close(self):
         self._remember_geometry()
-        if self.runner:
-            self._stop_event.set()
-            self.runner.join(timeout=1.5)
+        # Closing the window is a shutdown, not a Stop button: cancel the next
+        # match, ask the runner to leave and wait briefly before Tk goes. The
+        # controller owns that order so a close cannot skip one of its steps.
+        controller = getattr(self, "controller", None)
+        if controller is not None:
+            try:
+                controller.shutdown()
+            except Exception as exc:
+                # Still close, but leave the failure in the log rather than
+                # losing it behind a bare except.
+                self._log(self.t("log.ui_error", error=repr(exc)), "err")
         self._save()
         self.destroy()
 
@@ -1106,8 +1223,6 @@ __all__ = [
     "GUTTER_X",
     "HALO_R",
     "HOME_GAP",
-    "HOME_HERO_W",
-    "HOME_PAD",
     "HOME_STAGE_H",
     "HOME_STAGE_TOP",
     "HOME_STAGE_W",
@@ -1120,7 +1235,6 @@ __all__ = [
     "LinkRow",
     "LiveCard",
     "MAX_SESSION_FAILURES",
-    "MONO",
     "ModeMini",
     "ModeRow",
     "NAV",
@@ -1141,7 +1255,6 @@ __all__ = [
     "SituationCard",
     "TRAIT_KEYS",
     "TitleRule",
-    "UI",
     "WeightsStrip",
     "_ORPHAN_IMAGE_TK",
     "_OrphanImageTk",

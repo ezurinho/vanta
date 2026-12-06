@@ -74,19 +74,22 @@ class SettingsPage(tk.Frame):
                                        app.t("settings.auto_pick"))
         self.brawler_row.attach(T.Button(self.brawler_row, app.t("settings.change"),
                                          lambda: app.show_page("brawlers"),
-                                         variant="ghost", width=78, height=28,
+                                         variant="ghost", width=78,
+                                         height=T.BUTTON_H_CARD,
                                          font_size=T.SMALL, bg=T.SURFACE))
         self.mode_row = SettingRow(session.body, app.t("settings.mode"), "")
         self.mode_row.attach(T.Button(self.mode_row, app.t("settings.change"),
                                       lambda: app.show_page("queue"),
-                                      variant="ghost", width=78, height=28,
+                                      variant="ghost", width=78,
+                                      height=T.BUTTON_H_CARD,
                                       font_size=T.SMALL, bg=T.SURFACE))
         self.playstyle_row = SettingRow(session.body, app.t("settings.playstyle"),
                                          "")
         self.playstyle_row.attach(T.Button(self.playstyle_row,
                                            app.t("settings.change"),
                                            lambda: app.show_page("playstyles"),
-                                           variant="ghost", width=78, height=28,
+                                           variant="ghost", width=78,
+                                           height=T.BUTTON_H_CARD,
                                            font_size=T.SMALL, bg=T.SURFACE))
 
         self.play_panel = playstyle = T.Panel(left, pad=T.PAD_TIGHT)
@@ -112,13 +115,18 @@ class SettingsPage(tk.Frame):
         play_row.pack(fill="x", pady=(10, 0))
         T.Button(play_row, app.t("settings.open_folder"), app.open_playstyles,
                  variant="ghost",
-                 width=106, height=28, font_size=T.SMALL, icon_name="folder",
+                 width=106, height=T.BUTTON_H_CARD,
+                 font_size=T.SMALL, icon_name="folder",
                  bg=T.SURFACE).pack(side="left")
         T.Button(play_row, app.t("settings.change"),
                  lambda: app.show_page("playstyles"),
-                 variant="quiet", width=80, height=28, font_size=T.SMALL,
+                 variant="quiet", width=80, height=T.BUTTON_H_CARD,
+                 font_size=T.SMALL,
                  bg=T.SURFACE).pack(side="left", padx=(T.GAP_CONTROL, 0))
 
+        # A dense column on purpose: at 150% the last of the seven cards is
+        # a few pixels short, so these cards use GAP_TIGHT between them. The
+        # page's outer blocks still use the page margins and page foot.
         shortcuts = T.Panel(left, pad=T.PAD_TIGHT)
         shortcuts.pack(fill="x", pady=(T.GAP_TIGHT, 0))
         card_title(shortcuts.body, app.t("settings.shortcuts"))
@@ -127,12 +135,14 @@ class SettingsPage(tk.Frame):
                  app.t("settings.shortcut_start_action")),
                 (app.t("settings.shortcut_palette"),
                  app.t("settings.shortcut_palette_action")),
+                (app.t("settings.shortcut_pages"),
+                 app.t("settings.shortcut_pages_action")),
                 (app.t("settings.shortcut_close"),
                  app.t("settings.shortcut_close_action"))):
             row = tk.Frame(shortcuts.body, bg=T.SURFACE)
             row.pack(fill="x", pady=3)
-            tk.Label(row, text=keys, bg=T.SURFACE2, fg=T.MUTED,
-                     font=T.font(T.EYEBROW, face=T.MONO), padx=7, pady=2).pack(side="left")
+            T.Keycap(row, keys, font_size=T.EYEBROW,
+                     bg=T.SURFACE).pack(side="left", pady=2)
             T.label(row, action, T.SMALL, fg=T.MUTED).pack(side="left", padx=(10, 0))
 
         # Language is the page's first card like the rest: a label, the
@@ -145,7 +155,8 @@ class SettingsPage(tk.Frame):
         # The action goes in first: packing it after the title put it on a
         # new row, and the language card grew by a whole button.
         T.Button(lang_head, self.app.t("settings.restart"), app.restart_app,
-                 variant="ghost", width=90, height=26, font_size=T.EYEBROW,
+                 variant="ghost", width=90, height=T.BUTTON_H_TINY,
+                 font_size=T.EYEBROW,
                  bg=T.SURFACE).pack(side="right")
         card_title(lang_head, self.app.t("settings.language"))
         # The heading keeps the same top row as every other card; the
@@ -163,6 +174,7 @@ class SettingsPage(tk.Frame):
         engine.pack(fill="x", pady=(T.GAP_TIGHT, 0))
         card_title(engine.body, app.t("settings.engine"))
         self.engine_rows = {}
+        self._engine_text = {}
         for key, label_text in (("simulator", app.t("settings.simulator")),
                                 ("capture", app.t("settings.capture")),
                                 ("detector", app.t("settings.detector")),
@@ -174,6 +186,13 @@ class SettingsPage(tk.Frame):
             self.engine_rows[key + "_state"] = T.label(row, "\u2014", T.SMALL,
                                                        fg=T.DIM)
             self.engine_rows[key + "_state"].pack(side="right")
+            # The device state carries the address and the game ("En vivo ·
+            # 127.0.0.1:16384 · Brawl Stars en marcha"): at 150% it is
+            # wider than its row, and a label that asks for more width than
+            # it is given loses its last words. Cut it to the room the row
+            # leaves once the row knows how wide it is.
+            row.bind("<Configure>",
+                     lambda e, key=key: self._fit_engine_state(key))
 
         data = T.Panel(right, pad=T.PAD_TIGHT)
         data.pack(fill="x", pady=(T.GAP_TIGHT, 0))
@@ -199,11 +218,13 @@ class SettingsPage(tk.Frame):
         row.pack(fill="x", pady=(8, 0))
         T.Button(row, app.t("settings.open_logs"), app.open_logs,
                  variant="ghost", width=96,
-                 height=28, font_size=T.SMALL, icon_name="folder",
+                 height=T.BUTTON_H_CARD, font_size=T.SMALL,
+                 icon_name="folder",
                  bg=T.SURFACE).pack(side="left")
         T.Button(row, app.t("settings.open_data"), app.open_data,
                  variant="quiet", width=92,
-                 height=28, font_size=T.SMALL, bg=T.SURFACE).pack(
+                 height=T.BUTTON_H_CARD, font_size=T.SMALL,
+                 bg=T.SURFACE).pack(
                      side="left", padx=(T.GAP_CONTROL, 0))
 
         about = T.Panel(right, pad=T.PAD_TIGHT)
@@ -225,7 +246,7 @@ class SettingsPage(tk.Frame):
         about.body.bind("<Configure>", lambda e: self._wrap_about(e))
 
         T.Button(about.body, "GitHub", app.open_repo, variant="quiet", width=84,
-                 height=28, font_size=T.SMALL, icon_name="code",
+                 height=T.BUTTON_H_CARD, font_size=T.SMALL, icon_name="code",
                  bg=T.SURFACE).pack(anchor="w", pady=(6, 0))
 
         for panel in (session, playstyle, shortcuts, lang, engine, data, about):
@@ -251,8 +272,7 @@ class SettingsPage(tk.Frame):
         the box itself still asks for those pixels and pokes out of it.
         """
         text = fit(self._logs_dir, max(120, width - 16), T.SMALL)
-        if text != self.logs_path.cget("text"):
-            self.logs_path.configure(text=text)
+        T.set_if_changed(self.logs_path, text=text)
 
     def _fit_play_desc(self, width):
         """One line, cut to the panel: the description never wraps."""
@@ -266,24 +286,15 @@ class SettingsPage(tk.Frame):
         # sandbox note is a sentence that runs past the edge if it is not
         # given the same width.
         for line in (self.play_desc, self.play_sandbox):
-            if int(str(line.cget("wraplength"))) != room:
-                line.configure(wraplength=room)
+            T.rewrap(line, width - 4, 120)
         text = fit(self._play_desc_text, room, T.SMALL)
-        if text != self.play_desc.cget("text"):
-            self.play_desc.configure(text=text)
+        T.set_if_changed(self.play_desc, text=text)
         name = fit(self._play_name_text, room, T.LABEL, "bold")
-        if name != self.play_name.cget("text"):
-            self.play_name.configure(text=name)
+        T.set_if_changed(self.play_name, text=name)
 
     def _wrap_about(self, event):
-        width = max(200, event.width - 2)
-        try:
-            current = int(str(self.about_note.cget("wraplength")))
-        except (TypeError, ValueError):
-            current = -1
-        if current == width:
+        if not T.rewrap(self.about_note, event.width - 2):
             return
-        self.about_note.configure(wraplength=width)
         # A panel fit inside a Configure would re-enter the idle loop that is
         # already delivering this event; defer it to the next idle pass.
         if not self._about_fit_pending:
@@ -348,11 +359,7 @@ class SettingsPage(tk.Frame):
         if event is not None and event.widget is not self:
             return
         job, self._fold_job = self._fold_job, None
-        if job is not None:
-            try:
-                self.after_cancel(job)
-            except tk.TclError:
-                pass
+        T.cancel(self, job)
 
     def _build_language_buttons(self):
         """A segmented control with the saved language lit, not the live one.
@@ -371,7 +378,8 @@ class SettingsPage(tk.Frame):
             T.Button(self.lang_buttons, code.upper(),
                      lambda c=code: self.app.set_language(c),
                      variant="primary" if code == saved else "quiet",
-                     width=44, height=26, font_size=T.EYEBROW, bg=T.SURFACE).pack(
+                     width=44, height=T.BUTTON_H_CARD,
+                     font_size=T.EYEBROW, bg=T.SURFACE).pack(
                 side="left", padx=(0, T.GAP_ROW))
         self._buttons_language = saved
         self.lang_note.configure(
@@ -470,8 +478,29 @@ class SettingsPage(tk.Frame):
             text = self.app.t(state_key)
             if args:
                 text = text % args
+            self._engine_text[key] = text
             self.engine_rows[key + "_state"].configure(
-                text=text, fg=T.OK if ok else T.DIM)
+                fg=T.OK if ok else T.DIM)
+            # The row's Configure cuts it to the real room once the card is
+            # laid out; this is the cut for a state painted before that.
+            self._fit_engine_state(key)
+
+    def _fit_engine_state(self, key):
+        """The engine state is one line: cut to the room its row leaves.
+
+        The room is the row's width minus the key and its gap, never the
+        state's own box, which is the text it would lose. A state fitted to
+        the whole row still asks for the key's pixels and sticks out of it.
+        """
+        full = self._engine_text.get(key)
+        if not full:
+            return
+        row = self.engine_rows[key].master
+        room = (row.winfo_width() - self.engine_rows[key].winfo_reqwidth()
+                - 12)
+        state = self.engine_rows[key + "_state"]
+        text = fit(full, max(48, room), T.SMALL)
+        T.set_if_changed(state, text=text)
 
     def _read_engine(self):
         """Ask the page lane for the engine rows; the page keeps painting."""

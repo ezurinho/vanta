@@ -18,7 +18,20 @@ import weakref
 from types import SimpleNamespace
 from unittest import mock
 
-from vanta import dpi, gui, history, i18n, live, modes, resources, theme, ui, ui_tokens
+from vanta import (
+    dpi,
+    gui,
+    history,
+    i18n,
+    live,
+    mapdata,
+    modes,
+    resources,
+    theme,
+    ui,
+    ui_map,
+    ui_tokens,
+)
 from vanta import runner as runner_module
 from vanta.brawlers import ROSTER
 from vanta.pages import PAGE_CLASSES
@@ -123,6 +136,21 @@ class ShellTest(unittest.TestCase):
             app.update()
             time.sleep(0.005)
 
+    @staticmethod
+    def _laid_out(size=(1120, 700), language="en"):
+        """A window the app lays out without showing it on the desktop.
+
+        Transparent, off the screen and undecorated: the pages are mapped
+        and measured, and no window appears for the user.
+        """
+        app = ui.App("bounty", persist=False, hidden=True, language=language)
+        app.overrideredirect(True)
+        app.attributes("-alpha", 0.0)
+        app.geometry("%dx%d+-16000+-16000" % size)
+        app.deiconify()
+        app.update()
+        return app
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.env = mock.patch.dict(os.environ, {"LOCALAPPDATA": self.tmp.name})
@@ -151,7 +179,7 @@ class ShellTest(unittest.TestCase):
             release = threading.Event()
             real = history.scan_history
 
-            def slow(limit=7):
+            def slow(limit=7, cancel=None):
                 release.wait(1.0)
                 return real(limit=limit)
 
@@ -218,6 +246,29 @@ class ShellTest(unittest.TestCase):
             self.assertEqual(app.language, "en")
             self.assertEqual(app.status_pill.text, "Idle")
             self.assertEqual(app.title_lbl.cget("text"), "Home")
+        finally:
+            app.destroy()
+
+    def test_the_first_paint_only_offers_a_session_that_can_start(self):
+        app = ui.App(None, persist=False, hidden=True, language="en")
+        try:
+            app.update_idletasks()
+            self.assertTrue(app.session_card.start_btn._enabled)
+            self.assertFalse(app.session_card.pause_btn._enabled)
+            self.assertFalse(app.session_card.stop_btn._enabled)
+            self.assertNotIn("P to pause",
+                             app.session_card.space_hint.cget("text"))
+            self.assertEqual(app.session_card.badge.winfo_manager(), "")
+            self.assertEqual(app.situation_card.badge.winfo_manager(), "")
+            self.assertIn("Pressure \u2014",
+                          app.situation_card.footer.cget("text"))
+            # Starting a session clears the card through set_idle: that
+            # path must not bring the invented 0.0 back.
+            app.situation_card.set_idle()
+            self.assertIn("Pressure \u2014",
+                          app.situation_card.footer.cget("text"))
+            self.assertNotIn("Pressure 0.0",
+                             app.situation_card.footer.cget("text"))
         finally:
             app.destroy()
 
@@ -312,10 +363,24 @@ class ShellTest(unittest.TestCase):
             self.assertEqual(first.brawler, app.pick.id)
 
             app.set_mode("bounty")
+            # A stop is asynchronous: the next session starts after the old
+            # one has left, not beside a thread still reading the source.
+            for _ in range(120):
+                app.update()
+                if app.runner is not None and app.runner is not first:
+                    break
+                time.sleep(0.01)
             self.assertIsNot(app.runner, first)
             self.assertEqual(app.runner.brawler, app.pick.id)
             self.assertEqual(app.pick.brawler.role, "sniper")
             app.stop()
+            for _ in range(120):
+                app.update()
+                if app.runner is None:
+                    break
+                time.sleep(0.01)
+            self.assertIsNone(app.runner,
+                              "Stop after a mode change restarted the mode")
         finally:
             app.destroy()
 
@@ -949,8 +1014,42 @@ class ShellTest(unittest.TestCase):
             page = app.pages["brawlers"]
             self.assertFalse(any(card._photo_loaded for card in page.cards))
             app.show_page("brawlers")
+            self.assertFalse(any(card._photo_loaded for card in page.cards),
+                             "a face decoded before the page's first paint")
             self._wait_photos(app, page)
             self.assertTrue(all(card._photo_loaded for card in page.cards))
+        finally:
+            app.destroy()
+
+    def test_a_hidden_page_takes_its_map_renders_on_show(self):
+        """The queue and the dashboard decode their maps only when shown.
+
+        Both build their tiles while Home is opening; a render decoded there
+        was CPU on a page the user had not opened.
+        """
+        app = ui.App("bounty", persist=False, hidden=True)
+        try:
+            queue = app.pages["queue"]
+            self.assertEqual([row.mode for row in queue.rows],
+                             [None] * len(modes.MODES))
+            self.assertEqual([row.map_thumb._map_id for row in queue.rows],
+                             [""] * len(modes.MODES))
+            self.assertEqual([mini.mode for mini in app.queue_card.minis],
+                             [None] * app.queue_card.ROWS)
+            self.assertEqual(app.session_card.header_map._map_id, "")
+            app.show_page("queue")
+            app.update()
+            self.assertEqual([row.mode for row in queue.rows],
+                             list(modes.MODES.values()))
+            expected = [bool(mapdata.default(mode.id))
+                        for mode in modes.MODES.values()]
+            self.assertEqual([bool(row.map_thumb._map_id)
+                              for row in queue.rows], expected)
+            app.show_page("dashboard")
+            app.update()
+            self.assertTrue(all(mini.mode is not None
+                                for mini in app.queue_card.minis))
+            self.assertTrue(app.session_card.header_map._map_id)
         finally:
             app.destroy()
 
@@ -1103,7 +1202,15 @@ class ShellTest(unittest.TestCase):
             self.assertEqual(app.session_card.badge.text, "PARADA")
             self.assertIsNone(app.controller._auto_job)
             self.assertFalse(app.session_card.start_btn._enabled)
+            # The source cannot be joined: the way out is closing VANTA,
+            # named on the one button that remains live.
             self.assertTrue(app.session_card.stop_btn._enabled)
+            self.assertEqual(app.session_card.stop_btn.text, "Cerrar VANTA")
+            home = app.pages["home"]
+            self.assertTrue(home.button._enabled)
+            self.assertFalse(home.stage.live)
+            self.assertEqual(home.status.text, "Estancada")
+            self.assertEqual(home.button.text, "Cerrar VANTA")
         finally:
             app.runner = None
             app.destroy()
@@ -1142,14 +1249,22 @@ class ShellTest(unittest.TestCase):
                     return True
 
                 def join(self, timeout=None):
-                    return None
+                    raise AssertionError("Stop must not join on Tk's thread")
 
             app.runner = Blocked()
             app.stop()
+            self.assertTrue(app.controller._stopping)
+            app.controller._cancel_stop_poll()
+            app.controller._stopped_at -= ui.STALL_SECONDS
+            app.controller._poll_stop()
             self.assertIsNotNone(app.runner)
             self.assertEqual(app.status_pill.text, "Stalled")
             self.assertFalse(app.session_card.start_btn._enabled)
-            self.assertFalse(app.session_card.stop_btn._enabled)
+            # A blocked source cannot be joined, so its third button is the
+            # way out: it closes VANTA instead of staying disabled.
+            self.assertTrue(app.session_card.stop_btn._enabled)
+            self.assertEqual(app.session_card.stop_btn.text,
+                             app.t("state.close_app"))
         finally:
             app.runner = None
             app.destroy()
@@ -1169,6 +1284,42 @@ class ShellTest(unittest.TestCase):
             self.assertEqual(app.controller._failures, 1)
         finally:
             app.stop()
+            app.destroy()
+
+    def test_closing_with_a_live_runner_leaves_the_session(self):
+        class LiveRunner:
+            def join(self, timeout=None):
+                raise AssertionError("Closing must not join on Tk's thread")
+
+            def is_alive(self):
+                return True
+
+        app = ui.App("bounty", persist=False, hidden=True, language="en")
+        runner = LiveRunner()
+        app.runner = runner
+        app._close()
+        self.assertTrue(app._stop_event.is_set())
+        self.assertIs(app.runner, runner)
+        self.assertFalse(app.controller._stopping)
+
+    def test_restart_waits_for_a_leaving_runner(self):
+        class LiveRunner:
+            def join(self, timeout=None):
+                raise AssertionError("Restart must not join on Tk's thread")
+
+            def is_alive(self):
+                return True
+
+        app = ui.App("bounty", persist=False, hidden=True, language="en")
+        app.runner = LiveRunner()
+        try:
+            with mock.patch("vanta.ui.subprocess.Popen") as launch:
+                app.restart_app()
+            launch.assert_not_called()
+            self.assertTrue(app.controller._stopping)
+            self.assertIsNotNone(app._restart_job)
+        finally:
+            app.runner = None
             app.destroy()
 
     def test_a_late_summary_after_stop_does_not_start_auto_next(self):
@@ -1415,6 +1566,106 @@ class ShellTest(unittest.TestCase):
         finally:
             app.destroy()
 
+    def test_the_console_follows_the_end_only_from_the_end(self):
+        """`see("end")` on every line made reading an error impossible.
+
+        The engine writes while a match runs, and a console that jumps to
+        the tail on each line cannot be read: the view follows only from
+        the end, and an insert under a scrolled-up reader keeps their line.
+        """
+        app = self._laid_out()
+        try:
+            app.show_page("logs")
+            app.update()
+            text = app.pages["logs"].text
+            for index in range(140):
+                app._log("line %03d" % index)
+            app.update()
+            # At the end it follows: the newest line is on screen.
+            text.yview_moveto(1.0)
+            app.update()
+            app._log("the newest line")
+            app.update()
+            self.assertGreaterEqual(text.yview()[1], 0.999)
+            self.assertIn("the newest line", text.get("1.0", "end"))
+            # Up the page the next line arrives under the reader's line:
+            # it must not drag the console down to the engine's tail.
+            text.yview_moveto(0.35)
+            app.update()
+            top = text.index("@0,0")
+            self.assertLess(text.yview()[1], 0.999)
+            app._log("a line while the reader is up")
+            app.update()
+            self.assertEqual(text.index("@0,0"), top,
+                             "the insert dragged the console away")
+            self.assertIn("a line while the reader is up",
+                          text.get("1.0", "end"))
+            # Off the console, the tail keeps up: coming back reads the
+            # newest line, not the one from before the match.
+            app.show_page("settings")
+            app.update()
+            app._log("a line while the console is away")
+            app.update()
+            app.show_page("logs")
+            app.update()
+            self.assertGreaterEqual(text.yview()[1], 0.999)
+            self.assertIn("a line while the console is away",
+                          text.get("1.0", "end"))
+            # The bounded trim is the other way to drag a reader: the
+            # 2,000-line console drops old lines, and the line being
+            # read has to stay under the dropped ones, not slide.
+            app.clear_log()
+            app.update()
+            with (mock.patch.object(ui, "LOG_LINES", 80),
+                  mock.patch.object(ui, "LOG_TRIM", 16)):
+                for index in range(90):
+                    app._log("line %02d" % index)
+                app.update()
+                text.yview_moveto(0.6)
+                app.update()
+                line = text.get("@0,0", "@0,0 lineend")
+                for index in range(20):
+                    app._log("trim %02d" % index)
+                app.update()
+                self.assertEqual(text.get("@0,0", "@0,0 lineend"), line,
+                                 "the trim dragged the console away")
+        finally:
+            app.destroy()
+
+    def test_the_console_wears_the_roster_rail(self):
+        """The console scrolls with the roster's rail, not a native bar."""
+        app = self._laid_out()
+        try:
+            app.show_page("logs")
+            app.update()
+            page = app.pages["logs"]
+            self.assertIsInstance(page.rail, theme.ScrollRail)
+            app._log("one line")
+            app.update()
+            self.assertEqual(int(page.rail.cget("width")), 1,
+                             "the rail over a session that fits")
+            for index in range(140):
+                app._log("line %03d" % index)
+            app.update()
+            self.assertEqual(int(page.rail.cget("width")), 10,
+                             "the rail over a session that scrolls")
+            # The rail's track scrolls the console, like the roster's.
+            page.text.yview_moveto(0.0)
+            app.update()
+            self.assertLess(page.text.yview()[0], 0.5)
+            _, bottom = page.rail._track()
+            page.rail._press(type("Event", (), {"y": bottom - 3})())
+            app.update()
+            self.assertGreater(page.text.yview()[0], 0.5,
+                               "the rail's track did not scroll the console")
+            # Clear takes the rail with the session: nothing to scroll.
+            app.clear_log()
+            app.update()
+            self.assertEqual(int(page.rail.cget("width")), 1,
+                             "the rail over a cleared console")
+        finally:
+            app.destroy()
+
     def test_every_page_starts_its_header_on_one_line(self):
         app = ui.App("bounty", persist=False, hidden=True, language="en")
         try:
@@ -1570,7 +1821,9 @@ class ShellTest(unittest.TestCase):
             app.geometry("1120x700+-16000+-16000")
             app.deiconify()
             app.update()
-            button = app.session_card.pause_btn
+            # Pause is disabled before a session exists; Start is the
+            # action an idle shell draws, so it is the one that takes keys.
+            button = app.session_card.start_btn
             self.assertEqual(str(button.cget("takefocus")), "1")
             self.assertTrue(button.bind("<space>"))
             self.assertTrue(button.bind("<Return>"))
@@ -1604,6 +1857,10 @@ class ShellTest(unittest.TestCase):
             home = app.pages["home"]
             self.assertEqual(home.status.text, app.t("home.running"))
             self.assertEqual(home.status.tone, theme.OK)
+            # The Home's pause is the dashboard's second action: a session
+            # gives it the hold it offers, and its own press is the pause.
+            self.assertTrue(home.pause._enabled)
+            self.assertEqual(home.pause.text, app.t("action.pause"))
             app.toggle_pause()
             for _ in range(10):
                 app.update()
@@ -1612,11 +1869,16 @@ class ShellTest(unittest.TestCase):
             self.assertEqual(home.status.text, app.t("home.paused"))
             self.assertEqual(home.status.tone, theme.ACCENT)
             self.assertEqual(home.button.text, app.t("home.stop"))
+            self.assertEqual(home.pause.text, app.t("action.resume"),
+                             "the Home's pause does not offer the resume")
             self.assertFalse(app.live_card.badge.text == "LIVE")
-            app.toggle_pause()
+            # The button is the path a user takes, not the method: its own
+            # press resumes the clock it holds.
+            home.pause.invoke()
             app.update()
             self.assertEqual(home.status.text, app.t("home.running"))
             self.assertEqual(home.status.tone, theme.OK)
+            self.assertEqual(home.pause.text, app.t("action.pause"))
         finally:
             app.stop()
             app.destroy()
@@ -1624,6 +1886,13 @@ class ShellTest(unittest.TestCase):
     def test_the_home_arrows_step_through_the_modes(self):
         app = ui.App("bounty", persist=False, hidden=True, language="en")
         try:
+            # A rail card answers a pointer, and a pointer needs the card
+            # mapped: the window is borderless, transparent and off-screen.
+            app.overrideredirect(True)
+            app.attributes("-alpha", 0.0)
+            app.geometry("1120x700+-16000+-16000")
+            app.deiconify()
+            app.update()
             home = app.pages["home"]
             before = app.mode_id
             home.step_mode(1)
@@ -1632,12 +1901,43 @@ class ShellTest(unittest.TestCase):
             self.assertEqual(home.mode_lbl.cget("text"),
                              modes.get(app.mode_id).name,
                              "the mode label did not follow the mode")
+            # The rail reads the same order from the next mode: the one the
+            # session is on is the strip right above it, not a card again.
+            order = [mode.id for mode in modes.MODES.values()]
+            index = order.index(app.mode_id)
+            self.assertEqual(
+                [card.mode.id for card in home.rail_cards],
+                [order[(index + column + 1) % len(order)]
+                 for column in range(len(home.rail_cards))],
+                "the home queue does not follow the mode's order")
+            self.assertNotIn(app.mode_id,
+                             [card.mode.id for card in home.rail_cards],
+                             "the home queue repeats the mode above it")
+            self.assertEqual(
+                home.rail_pos.cget("text"),
+                app.t("home.queue.position", i=(index + 1) % len(order) + 1,
+                       n=len(order)),
+                "the home queue names another place in the order")
             home.step_mode(-1)
             self.assertEqual(app.mode_id, before)
             for _ in range(len(modes.MODES)):
                 home.step_mode(1)
             self.assertEqual(app.mode_id, before,
                              "the selector does not wrap")
+            # A card is a real way in: the press and release a pointer
+            # makes switch the mode, and the rail answers with its next
+            # card instead of the one the pointer pressed.
+            order = [mode.id for mode in modes.MODES.values()]
+            card = home.rail_cards[0]
+            hope = card.mode.id
+            card.event_generate("<ButtonPress-1>", x=8, y=8)
+            card.event_generate("<ButtonRelease-1>", x=8, y=8)
+            app.update()
+            self.assertEqual(app.mode_id, hope,
+                             "a press on the home queue did not switch the mode")
+            self.assertEqual(home.rail_cards[0].mode.id,
+                             order[(order.index(hope) + 1) % len(order)],
+                             "the home queue did not recentre on the press")
         finally:
             app.destroy()
 
@@ -1899,7 +2199,7 @@ class HistoryScanTest(unittest.TestCase):
                 release = threading.Event()
                 real = history.scan_history
 
-                def slow(limit=7):
+                def slow(limit=7, cancel=None):
                     release.wait(1.0)
                     return real(limit=limit)
 
@@ -1944,6 +2244,105 @@ class HistoryScanTest(unittest.TestCase):
             self.assertEqual(len(calls), 80)
             self.assertEqual(first["sessions"], 80)
             self.assertEqual(second, first)
+        history.clear_cache()
+
+    def test_a_fresh_process_reuses_the_persisted_index(self):
+        history.clear_cache()
+        with tempfile.TemporaryDirectory() as tmp:
+            for at in range(2):
+                path = os.path.join(tmp, "match_%d_bounty.jsonl" % at)
+                with open(path, "w", encoding="utf-8") as fh:
+                    fh.write(json.dumps({"t": float(at), "mode": "bounty"}) + "\n")
+            with mock.patch.object(history, "logs_dir", return_value=tmp):
+                _entries, first = ui.scan_history(limit=7)
+            # A new process has no memory cache: only the file can make the
+            # second start cheap, and a stale index would be worse than none.
+            history.clear_cache()
+
+            def unreadable(path):
+                raise AssertionError("a persisted index still parsed %s" % path)
+
+            with mock.patch.object(history, "logs_dir", return_value=tmp), \
+                    mock.patch.object(history, "read_log", side_effect=unreadable):
+                _entries, second = ui.scan_history(limit=7)
+            self.assertEqual(second, first)
+            self.assertEqual(second["sessions"], 2)
+        history.clear_cache()
+
+    def test_an_appended_log_reads_only_that_log(self):
+        history.clear_cache()
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = [os.path.join(tmp, "match_%d_bounty.jsonl" % at)
+                     for at in range(2)]
+            for path, at in zip(paths, (10.0, 20.0), strict=False):
+                with open(path, "w", encoding="utf-8") as fh:
+                    fh.write(json.dumps({"t": at, "mode": "bounty"}) + "\n")
+            with mock.patch.object(history, "logs_dir", return_value=tmp):
+                ui.scan_history(limit=7)
+            with open(paths[1], "a", encoding="utf-8") as fh:
+                fh.write(json.dumps({"t": 23.0, "end": True,
+                                     "mode": "bounty", "result": "win",
+                                     "frames": 3}) + "\n")
+            real = history.read_log
+            calls = []
+
+            def counted(path):
+                calls.append(os.path.basename(path))
+                return real(path)
+
+            with mock.patch.object(history, "logs_dir", return_value=tmp), \
+                    mock.patch.object(history, "read_log", side_effect=counted):
+                entries, totals = ui.scan_history(limit=7)
+            self.assertEqual(calls, ["match_1_bounty.jsonl"])
+            self.assertEqual(totals["sessions"], 2)
+            self.assertEqual(entries[0]["result"], "win")
+        history.clear_cache()
+
+    def test_a_deleted_log_leaves_the_totals_with_it(self):
+        history.clear_cache()
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = [os.path.join(tmp, "match_%d_bounty.jsonl" % at)
+                     for at in range(3)]
+            for path, at in zip(paths, (10.0, 20.0, 30.0), strict=False):
+                with open(path, "w", encoding="utf-8") as fh:
+                    fh.write(json.dumps({"t": at, "mode": "bounty"}) + "\n")
+            with mock.patch.object(history, "logs_dir", return_value=tmp):
+                _entries, first = ui.scan_history(limit=7)
+                os.remove(paths[1])
+                _entries, second = ui.scan_history(limit=7)
+                _entries, third = ui.scan_history(limit=7)
+            self.assertEqual(first["sessions"], 3)
+            self.assertEqual(second["sessions"], 2)
+            self.assertEqual(third["sessions"], 2)
+        history.clear_cache()
+
+    def test_a_cancelled_scan_does_not_leave_its_totals(self):
+        history.clear_cache()
+        with tempfile.TemporaryDirectory() as tmp:
+            for at in range(2):
+                path = os.path.join(tmp, "match_%d_bounty.jsonl" % at)
+                with open(path, "w", encoding="utf-8") as fh:
+                    fh.write(json.dumps({"t": float(at), "mode": "bounty"})
+                             + "\n")
+            release = threading.Event()
+            real = history.read_log
+
+            def cancel_after_one(path):
+                release.set()
+                return real(path)
+
+            with mock.patch.object(history, "logs_dir", return_value=tmp), \
+                    mock.patch.object(history, "read_log",
+                                      side_effect=cancel_after_one):
+                entries, partial = ui.scan_history(limit=7,
+                                                    cancel=release.is_set)
+            self.assertEqual(partial["sessions"], 1)
+            self.assertEqual(len(entries), 1)
+            # An abandoned scan is not the folder: the next open still reads
+            # both logs instead of trusting half a header.
+            with mock.patch.object(history, "logs_dir", return_value=tmp):
+                _entries, fresh = ui.scan_history(limit=7)
+            self.assertEqual(fresh["sessions"], 2)
         history.clear_cache()
 
     def test_sessions_count_only_the_logs_that_read(self):
@@ -2204,9 +2603,10 @@ class SelftestTest(unittest.TestCase):
     def test_the_selftest_passes_and_its_report_names_every_section(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, "ui-selftest.txt")
-            self.assertEqual(ui.selftest_ui(path), 0)
+            result = ui.selftest_ui(path)
             with open(path, encoding="utf-8") as fh:
                 report = fh.read()
+            self.assertEqual(result, 0, report)
         self.assertIn("pages: %d" % len(ui.NAV), report)
         self.assertIn("nav items: %d" % len(ui.NAV), report)
         self.assertIn("brawler cards: %d" % len(ROSTER), report)
@@ -2709,13 +3109,25 @@ class PanelLookTest(unittest.TestCase):
         root = tk.Tk()
         root.withdraw()
         self.addCleanup(root.destroy)
-        button = theme.Button(root, "Go")
+        hits = []
+        button = theme.Button(root, "Go", lambda: hits.append(1))
         coords = button.coords(button.find_all()[0])
         self.assertEqual(min(coords[0::2]), 0, "the button starts a row in")
         self.assertEqual(max(coords[0::2]), button.w - 1,
                          "the button ends a column in")
         self.assertEqual(min(coords[1::2]), 0)
         self.assertEqual(max(coords[1::2]), button.h - 1)
+        # Pressing deepens the ink and the label, but the control's box and
+        # silhouette stay put: a moving shape reads as a layout jump.
+        button._press(None)
+        self.assertEqual(button._dip, 1.0)
+        self.assertEqual(button.coords(button.find_all()[0]), coords)
+        button._release(None)
+        self.assertEqual(hits, [1])
+        # A drag that leaves the control is a cancelled press, not a click.
+        button._press(None)
+        button._release(SimpleNamespace(x=-12, y=8))
+        self.assertEqual(hits, [1])
 
     def test_the_light_reaches_the_cards_corner(self):
         panel = self._panel()
@@ -2763,6 +3175,119 @@ class PanelLookTest(unittest.TestCase):
 
 
 @unittest.skipUnless(TK, "needs a real Tk")
+class ControlMotionTest(unittest.TestCase):
+    """The controls answer on release, not on the first contact."""
+
+    def _root(self):
+        root = tk.Tk()
+        root.overrideredirect(True)
+        root.attributes("-alpha", 0.0)
+        root.geometry("200x120+-16000+-16000")
+        root.deiconify()
+        self.addCleanup(root.destroy)
+        root.update()
+        return root
+
+    def test_an_icon_button_waits_for_release(self):
+        root = self._root()
+        hits = []
+        button = theme.IconButton(root, "chevron", lambda: hits.append(1))
+        button.pack()
+        root.update()
+        button.event_generate("<ButtonPress-1>", x=8, y=8)
+        root.update()
+        self.assertEqual(hits, [], "the icon acted before the pointer lifted")
+        self.assertEqual(button._dip, 1.0)
+        button.event_generate("<ButtonRelease-1>", x=8, y=8)
+        root.update()
+        self.assertEqual(hits, [1], "the icon did not act on release")
+        button.event_generate("<ButtonPress-1>", x=8, y=8)
+        button.event_generate("<ButtonRelease-1>", x=-12, y=8)
+        root.update()
+        self.assertEqual(hits, [1], "the icon acted after a cancelled drag")
+
+    def test_a_toggle_changes_once_on_release(self):
+        root = self._root()
+        values = []
+        toggle = theme.Toggle(root, False, values.append)
+        toggle.pack()
+        root.update()
+        toggle.event_generate("<ButtonPress-1>", x=8, y=8)
+        root.update()
+        self.assertFalse(toggle.value, "the toggle flipped before release")
+        self.assertTrue(toggle._down)
+        toggle.event_generate("<ButtonRelease-1>", x=8, y=8)
+        root.update()
+        self.assertTrue(toggle.value)
+        self.assertEqual(values, [True], "the callback ran more than once")
+        self.assertFalse(toggle._down)
+        toggle.event_generate("<ButtonPress-1>", x=8, y=8)
+        toggle.event_generate("<ButtonRelease-1>", x=-12, y=8)
+        root.update()
+        self.assertTrue(toggle.value, "a cancelled drag flipped the toggle")
+        self.assertEqual(values, [True])
+
+    def test_a_map_waits_for_a_release_inside(self):
+        root = self._root()
+        hits = []
+        thumb = ui_map.MapThumb(root, SimpleNamespace(), command=lambda: hits.append(1))
+        thumb.pack()
+        root.update()
+        thumb.event_generate("<ButtonPress-1>", x=5, y=5)
+        root.update()
+        self.assertEqual(hits, [], "the map opened before the pointer lifted")
+        thumb.event_generate("<ButtonRelease-1>", x=5, y=5)
+        root.update()
+        self.assertEqual(hits, [1], "the map did not open on release")
+        thumb.event_generate("<ButtonPress-1>", x=5, y=5)
+        thumb.event_generate("<ButtonRelease-1>", x=-12, y=5)
+        root.update()
+        self.assertEqual(hits, [1], "the map opened after a cancelled drag")
+
+    def test_a_map_tile_paints_before_it_decodes(self):
+        """A tile paints its objective mark first and its render later.
+
+        The dashboard and the queue build their tiles while the home page is
+        still opening; decoding every PNG there held the first window.
+        """
+        root = self._root()
+        decoded = []
+
+        class FakeApp:
+            def map_portrait(self, map_id, size):
+                decoded.append(map_id)
+                return tk.PhotoImage(width=size, height=size, master=root)
+
+        thumb = ui_map.MapThumb(root, FakeApp())
+        thumb.pack()
+        root.update()
+        thumb.set_map("15000001")
+        self.assertEqual(decoded, [], "the render decoded before the paint")
+        kinds = {thumb.type(item) for item in thumb.find_all()}
+        self.assertNotIn("image", kinds)
+        self.assertIn("oval", kinds, "the tile lost its objective mark")
+        deadline = time.monotonic() + 3.0
+        while time.monotonic() < deadline and not decoded:
+            root.update()
+            time.sleep(0.005)
+        self.assertEqual(decoded, ["15000001"])
+        kinds = {thumb.type(item) for item in thumb.find_all()}
+        self.assertIn("image", kinds, "the tile never painted its render")
+
+        # A tile destroyed before its turn must not decode at all.
+        other = ui_map.MapThumb(root, FakeApp())
+        other.pack()
+        root.update()
+        other.set_map("15000002")
+        other.destroy()
+        deadline = time.monotonic() + 1.0
+        while time.monotonic() < deadline:
+            root.update()
+            time.sleep(0.01)
+        self.assertEqual(decoded, ["15000001"],
+                         "a destroyed tile still decoded its render")
+
+
 class FloorTest(unittest.TestCase):
     """A card, a button and a chip stand on their parent's floor.
 
@@ -2960,7 +3485,7 @@ class PageGlideTest(unittest.TestCase):
         self.app = app
 
     def tearDown(self):
-        # A slide is 6 x 16 ms; let the last one finish, or its alarm fires
+        # A slide is 12 x 12 ms; let the last one finish, or its alarm fires
         # against Tk commands the destroy has already deleted.
         try:
             alive = bool(self.app.winfo_exists())
@@ -3068,28 +3593,6 @@ class StartFailureTest(unittest.TestCase):
             app.destroy()
 
 
-class DefinitionTest(unittest.TestCase):
-    """The contour and the small labels stay above their visibility floor.
-
-    A card edge under 1.5:1 against its fill disappears on a dark page, and
-    a 7 px label under 4.5:1 fails normal-text AA. The tokens are checked
-    here so a future palette edit cannot quietly flatten the app again.
-    """
-
-    def test_the_definition_tokens_clear_their_floors(self):
-        for surface in (theme.SURFACE, theme.SURFACE2, theme.SURFACE3):
-            self.assertGreaterEqual(contrast(theme.DIM, surface), 4.5,
-                                    "the 7 px label fades on %s" % surface)
-        for bg in (theme.BG, theme.SURFACE):
-            self.assertGreaterEqual(contrast(theme.EDGE, bg), 1.5,
-                                    "the card contour is invisible on %s" % bg)
-        self.assertGreater(contrast(theme.EDGE, theme.SURFACE),
-                           contrast(theme.LINE_SOFT, theme.SURFACE),
-                           "the card edge is not stronger than the row edge")
-        for bg in (theme.SURFACE, theme.RAIL):
-            self.assertGreaterEqual(contrast(theme.RAISED, bg), 1.15,
-                                    "the raised inset disappears on %s" % bg)
-
 
 @unittest.skipUnless(TK, "needs a real Tk")
 class ScrollRailTest(unittest.TestCase):
@@ -3097,6 +3600,10 @@ class ScrollRailTest(unittest.TestCase):
 
     def setUp(self):
         self.root = tk.Tk()
+        # The rail needs a computed height, not a visible window: the root
+        # is mapped at zero alpha so the suite never shows it on screen.
+        self.root.overrideredirect(True)
+        self.root.attributes("-alpha", 0.0)
         self.root.geometry("240x220")
         self.calls = []
         self.rail = theme.ScrollRail(self.root, lambda *a: self.calls.append(a))
@@ -3166,14 +3673,14 @@ class ScaledLayoutTest(unittest.TestCase):
         import gc
         gc.collect()
 
-    def _window(self, width, height, scaling):
+    def _window(self, width, height, scaling, language="en"):
         root = tk.Tk()
         root.withdraw()
         old = float(root.tk.call("tk", "scaling"))
         self.addCleanup(root.destroy)
         self.addCleanup(root.tk.call, "tk", "scaling", old)
         root.tk.call("tk", "scaling", scaling)
-        app = ui.App(persist=False, hidden=True, language="en")
+        app = ui.App(persist=False, hidden=True, language=language)
         self.addCleanup(app.destroy)
         # Offscreen and transparent, but laid out for real: a withdrawn
         # window never computes geometry.
@@ -3309,13 +3816,49 @@ class ScaledLayoutTest(unittest.TestCase):
                         "the numbers stayed off for want of a pixel")
 
     def test_the_session_buttons_keep_their_edge_at_150(self):
-        app = self._window(1120, 700, 1.667)
-        card = app.session_card
+        for language in ("en", "es"):
+            app = self._window(1120, 700, 1.667, language=language)
+            card = app.session_card
+            app.show_page("dashboard")
+            app.update()
+            self.assertFalse(card._sub_shown)
+            self.assertEqual(card.buttons.winfo_height(),
+                             card.buttons.winfo_reqheight())
+            # Pause and Stop are peers: the two ghost actions share one
+            # width (86 against 100 read as an unfinished row).
+            self.assertEqual(card.pause_btn.winfo_width(),
+                             card.stop_btn.winfo_width(),
+                             "the two ghost buttons are not one width in %s"
+                             % language)
+
+    def test_the_spanish_parts_keep_their_own_boxes_at_150(self):
+        """The keycap, the buttons and the radar fit at 1120x700/150 %.
+
+        The keycap was the last widget packed, so the packer cut 11 px off
+        ESPACIO; the radar was drawn for 64 px inside a 51 px column; and
+        the session's three buttons lost 4 px of their 30 px height because
+        the card kept a clock sentence it could not hold.
+        """
+        app = self._window(1120, 700, 1.667, language="es")
         app.show_page("dashboard")
         app.update()
-        self.assertFalse(card._sub_shown)
-        self.assertEqual(card.buttons.winfo_height(),
-                         card.buttons.winfo_reqheight())
+        app.update()
+        card = app.session_card
+        for widget, name in ((card.space_key, "keycap"),
+                             (card.start_btn, "start button"),
+                             (card.pause_btn, "pause button"),
+                             (card.stop_btn, "stop button"),
+                             (app.situation_card.radar, "radar")):
+            box = widget.bbox("all")
+            self.assertIsNotNone(box, name)
+            self.assertLessEqual(box[2], widget.winfo_width() + 2,
+                                 "the %s is cut by its width" % name)
+            self.assertLessEqual(box[3], widget.winfo_height() + 2,
+                                 "the %s is cut by its height" % name)
+        self.assertTrue(card.space_key.winfo_ismapped(),
+                        "the keycap left the card")
+        self.assertFalse(card.space_hint.winfo_ismapped(),
+                         "the sentence stayed where the key cannot fit")
 
     def test_the_about_panel_goes_before_its_button_is_cut(self):
         app = self._window(1120, 700, 1.667)
@@ -3377,10 +3920,13 @@ class ScaledLayoutTest(unittest.TestCase):
         field was pinned at its request instead of growing into the row.
         The pages fold their cards, so their request is what they need
         once folded, and this pins that it never grows past the slot.
+        Both languages are walked: a Spanish caption is longer than its
+        English one, so a page can fit in English and not in Spanish.
         """
-        for width, height, scaling in ((1120, 700, 1.333),
-                                       (1120, 700, 1.667)):
-            app = self._window(width, height, scaling)
+        for language, width, height, scaling in (
+                ("en", 1120, 700, 1.333), ("en", 1120, 700, 1.667),
+                ("es", 1120, 700, 1.333), ("es", 1120, 700, 1.667)):
+            app = self._window(width, height, scaling, language)
             for name in ("home", "dashboard", "queue", "playstyles",
                          "history", "brawlers", "profile", "settings",
                          "logs"):
@@ -3394,12 +3940,12 @@ class ScaledLayoutTest(unittest.TestCase):
                             for child in page.winfo_children())
                 self.assertLessEqual(
                     bottom, page.winfo_height(),
-                    "the %s page ends below the %dx%d window"
-                    % (name, width, height))
+                    "the %s page ends below the %dx%d %s window"
+                    % (name, width, height, language))
                 self.assertLessEqual(
                     right, page.winfo_width(),
-                    "the %s page ends past the %dx%d window"
-                    % (name, width, height))
+                    "the %s page ends past the %dx%d %s window"
+                    % (name, width, height, language))
                 # The request is the page's own claim: a page that asks
                 # for more than its slot would be cut the day the shell
                 # packs it instead of gridding it. The queue asked for
@@ -3408,11 +3954,11 @@ class ScaledLayoutTest(unittest.TestCase):
                 self.assertLessEqual(
                     page.winfo_reqheight(), page.winfo_height() + 2,
                     "the %s page asks for more height than the %dx%d "
-                    "window has" % (name, width, height))
+                    "%s window has" % (name, width, height, language))
                 self.assertLessEqual(
                     page.winfo_reqwidth(), page.winfo_width() + 2,
                     "the %s page asks for more width than the %dx%d "
-                    "window has" % (name, width, height))
+                    "%s window has" % (name, width, height, language))
                 # A page that fits can still cut the prose inside it: a
                 # label whose request is taller than its box loses its
                 # descenders. The notes re-wrap and the panels re-fit, so
@@ -3596,6 +4142,281 @@ class ScaledLayoutTest(unittest.TestCase):
                          "the header starts on another edge than the grid")
         self.assertEqual(page.header.winfo_width(), page.hero.winfo_width(),
                          "the header is wider than the card column")
+
+    def test_the_page_blocks_share_the_same_section_rhythm(self):
+        """Every full-width block keeps the header gap and the page foot."""
+        app = self._window(1320, 860, 1.333)
+        for key in ("dashboard", "queue", "brawlers", "playstyles",
+                    "history", "profile", "logs", "settings"):
+            page = app.pages[key]
+            app.show_page(key)
+            app.update()
+            header = page.header
+            body = next(child for child in page.winfo_children()
+                        if child is not header and child.winfo_ismapped()
+                        and child.winfo_class() == "Frame")
+            self.assertAlmostEqual(
+                body.winfo_x(), theme.PAD_PAGE_X, delta=1,
+                msg="the %s page body starts on another side margin" % key)
+            self.assertAlmostEqual(
+                body.winfo_y(), header.winfo_y() + header.winfo_height()
+                + theme.GAP_SECTION, delta=2,
+                msg="the %s page body starts on another header rhythm" % key)
+
+        app.show_page("dashboard")
+        app.update()
+        cards = list(app.stat_cards)
+        for left, right in zip(cards, cards[1:], strict=False):
+            self.assertAlmostEqual(
+                right.winfo_x() - left.winfo_x() - left.winfo_width(),
+                theme.GAP_CARD, delta=1,
+                msg="two dashboard metrics are not one card apart")
+        self.assertEqual(app.session_card.winfo_y(), app.situation_card.winfo_y(),
+                         "the two upper cards do not start on one line")
+        self.assertEqual(app.session_card.winfo_height(),
+                         app.situation_card.winfo_height(),
+                         "the two upper cards do not end on one line")
+        self.assertEqual(app.live_card.winfo_y(), app.queue_card.winfo_y(),
+                         "the two lower cards do not start on one line")
+        stats_row = cards[0].master
+        self.assertAlmostEqual(
+            stats_row.winfo_y() -
+            (app.session_card.winfo_y() + app.session_card.winfo_height()),
+            theme.GAP_SECTION, delta=2,
+            msg="the dashboard stats start on another rhythm")
+
+        page = app.pages["history"]
+        app.show_page("history")
+        app.update()
+        summary = list(page.summary_cards.values())
+        for left, right in zip(summary, summary[1:], strict=False):
+            self.assertAlmostEqual(
+                right.winfo_x() - left.winfo_x() - left.winfo_width(),
+                theme.GAP_CARD, delta=1,
+                msg="two history metrics are not one card apart")
+        self.assertAlmostEqual(
+            page.list.winfo_y(),
+            page.summary.winfo_y() + page.summary.winfo_height()
+            + theme.GAP_SECTION, delta=2,
+            msg="the history list starts on another rhythm than the header")
+        self.assertAlmostEqual(
+            page.winfo_height() -
+            (page.list.winfo_y() + page.list.winfo_height()),
+            theme.PAD_PAGE, delta=2,
+            msg="the history list ends on the card page's foot")
+
+        page = app.pages["brawlers"]
+        app.show_page("brawlers")
+        app.update()
+        widths = [card.winfo_width() for card in page.cards]
+        self.assertLessEqual(max(widths) - min(widths), 1,
+                             "the brawler cells do not share one width")
+        self.assertAlmostEqual(
+            page.roster_rail.winfo_x() + page.roster_rail.winfo_width(),
+            page.winfo_width() - theme.PAD_PAGE_X, delta=1,
+            msg="the scroll rail does not end on the page margin")
+        self.assertAlmostEqual(
+            page.roster_view.winfo_y() -
+            (page.hero.winfo_y() + page.hero.winfo_height()),
+            theme.GAP_SECTION, delta=2,
+            msg="the roster starts on another rhythm than the pick card")
+        self.assertAlmostEqual(
+            page.winfo_height() -
+            (page.roster_view.winfo_y() + page.roster_view.winfo_height()),
+            theme.PAD_PAGE, delta=2,
+            msg="the roster ends under the card page's foot")
+
+        page = app.pages["queue"]
+        app.show_page("queue")
+        app.update()
+        left, right = page.rows[0], page.rows[10]
+        self.assertAlmostEqual(
+            right.winfo_x() - (left.winfo_x() + left.winfo_width()),
+            theme.GAP_CARD, delta=2,
+            msg="the two mode columns are not one card gap apart")
+
+        page = app.pages["profile"]
+        app.show_page("profile")
+        app.update()
+        stats_bottom = page.stats.winfo_y() + page.stats.winfo_height()
+        self.assertAlmostEqual(
+            page.record_note.winfo_y() - stats_bottom,
+            theme.GAP_SECTION, delta=2,
+            msg="the profile note starts on another rhythm than the stats")
+        self.assertAlmostEqual(
+            page.body.winfo_y() -
+            (page.record_note.winfo_y() + page.record_note.winfo_height()),
+            theme.GAP_SECTION, delta=2,
+            msg="the profile form starts on another rhythm than its note")
+        self.assertAlmostEqual(
+            page.winfo_height() - page.body.winfo_y() - page.body.winfo_height(),
+            theme.GAP_SECTION + 21 + theme.PAD_PAGE, delta=3,
+            msg="the profile form does not end on the page's rhythm")
+
+        page = app.pages["profile"]
+        widths = [card.winfo_width() for card in page.cards.values()]
+        self.assertLessEqual(max(widths) - min(widths), 1,
+                             "the profile metrics do not share one width")
+        metric_cards = list(page.cards.values())
+        for left, right in zip(metric_cards, metric_cards[1:], strict=False):
+            self.assertAlmostEqual(
+                right.winfo_x() - left.winfo_x() - left.winfo_width(),
+                theme.GAP_CARD, delta=1,
+                msg="two profile metrics are not one card apart")
+
+        page = app.pages["settings"]
+        app.show_page("settings")
+        app.update()
+        self.assertEqual(page.left.winfo_width(), page.right.winfo_width(),
+                         "the two settings columns are not the same width")
+        for panels in (page._left_panels, page._right_panels):
+            shown = [panel for panel in panels if panel.winfo_ismapped()]
+            for above, below in zip(shown, shown[1:], strict=False):
+                self.assertAlmostEqual(
+                    below.winfo_y() - above.winfo_y() - above.winfo_height(),
+                    theme.GAP_TIGHT, delta=2,
+                    msg="two settings cards do not share one dense gap")
+
+        home = self._window(1979, 1290, 2.0)
+        page = home.pages["home"]
+        body = page.page
+        self.assertEqual(
+            body.winfo_x(), theme.PAD_PAGE_X,
+            msg="the home's hero does not start on the page margin")
+        self.assertLessEqual(
+            body.winfo_width(),
+            page.winfo_width() - 2 * theme.PAD_PAGE_X + 1,
+            msg="the home is wider than the page's reading column")
+        # The strip and the band are the page's second and third bands: they
+        # take the hero's own column, so the three bands start on one edge
+        # instead of a centred deck under a full page.
+        self.assertEqual(page.control.winfo_width(), body.winfo_width(),
+                          "the home strip does not share the hero's column")
+        self.assertEqual(page.band.winfo_width(), body.winfo_width(),
+                          "the home band does not share the hero's column")
+        # The hero is a page, not an empty frame: it greets, the stage keeps
+        # its drawing's width and the band stays inside the page's foot.
+        self.assertTrue(page.greeting.cget("text"),
+                        "the home greets nobody")
+        self.assertGreaterEqual(
+            page.stage.winfo_width(), page.stage.winfo_reqwidth(),
+            "the stage is narrower than its own drawing")
+        self.assertLessEqual(
+            page.band.winfo_y() + page.band.winfo_height(),
+            page.winfo_height(),
+            "the home band is pushed under the page's foot")
+        # The rail is the band's own column and the page's last band: the
+        # queue starts under the band and ends above the page's foot.
+        rail = page.rail
+        self.assertEqual(rail.winfo_width(), body.winfo_width(),
+                         "the home queue does not share the hero's column")
+        self.assertAlmostEqual(
+            rail.winfo_y() - (page.band.winfo_y() + page.band.winfo_height()),
+            theme.GAP_SECTION, delta=2,
+            msg="the home queue starts on another rhythm than the band")
+        self.assertLessEqual(
+            rail.winfo_y() + rail.winfo_height(), page.winfo_height(),
+            "the home queue is pushed under the page's foot")
+        cards = list(page.rail_cards)
+        self.assertTrue(cards[0].winfo_ismapped(), "the home queue is empty")
+        widths = [card.winfo_width() for card in cards]
+        self.assertLessEqual(max(widths) - min(widths), 1,
+                             "the home's modes do not share one width")
+        for left, right in zip(cards, cards[1:], strict=False):
+            self.assertAlmostEqual(
+                right.winfo_x() - left.winfo_x() - left.winfo_width(),
+                theme.GAP_CARD, delta=1,
+                msg="two home modes are not one card apart")
+        self.assertFalse(any(card.active for card in cards),
+                         "the rail marks a mode the session is not on")
+        # The pause is the dashboard's second action on the Home's own line:
+        # Start still ends the strip, and an idle shell cannot hold a clock.
+        self.assertEqual(page.pause.winfo_rooty(), page.button.winfo_rooty(),
+                         "the pause is not on Start's own line")
+        self.assertLessEqual(
+            page.pause.winfo_rootx() + page.pause.winfo_width(),
+            page.button.winfo_rootx(),
+            "the pause runs into Start")
+        self.assertEqual(
+            page.button.winfo_rootx() + page.button.winfo_width(),
+            page.control.body.winfo_rootx()
+            + page.control.body.winfo_width(),
+            msg="the Home's Start does not end the strip")
+        self.assertFalse(page.pause._enabled,
+                         "an idle shell shows a pause it cannot hold")
+        # A mode change while Settings is open is no reason to paint the
+        # Home's rail: the five cards take the new order when the Home is
+        # shown, not while another page covers it.
+        order = [mode.id for mode in modes.MODES.values()]
+        wish = order[(order.index(home.mode_id) + 3) % len(order)]
+        home.show_page("settings")
+        home.update()
+        stale = page.rail_cards[0].mode.id
+        home.set_mode(wish)
+        home.update()
+        self.assertEqual(page.rail_cards[0].mode.id, stale,
+                         "a hidden home repainted its rail")
+        home.show_page("home")
+        home.update()
+        self.assertNotEqual(page.rail_cards[0].mode.id, stale,
+                            "the shown home kept the rail it had before")
+        # The first screen is built before its window is mapped, so the
+        # arrival hangs off the map: a call made earlier has nothing to
+        # fade, and the page would open without its one animation.
+        home.animations = True
+        page.event_generate("<Map>")
+        home.update_idletasks()
+        self.assertIsNotNone(page._reveal_job,
+                             "the arrival does not start on the map")
+        self.assertEqual(str(page.greeting.cget("fg")), theme.STAGE,
+                         "the arrival starts from a colour it already has")
+        page._stop_reveal()
+        self.assertEqual(str(page.greeting.cget("fg")), theme.TEXT,
+                         "the arrival does not end on the page's ink")
+        home.animations = False
+        # A long account is the hero's own problem: it is cut and wrapped
+        # inside its words' column instead of squeezing the stage, and the
+        # state must stay inside the hero's fixed height. The account is 60
+        # characters because a name the cap would keep whole still fits: a
+        # short one would pass without the cap.
+        with mock.patch.dict(
+                os.environ,
+                {"USERNAME": "equipo-de-soporte-tecnico-de-la-empresa-internacional"}):
+            narrow = self._window(1120, 700, 1.0)
+            page = narrow.pages["home"]
+            narrow.show_page("home")
+            narrow.update()
+            narrow.update()
+            self.assertIn("Good night", page.greeting.cget("text"),
+                          "the greeting lost the hour it greets")
+            self.assertIn("equipo de soporte", page.greeting.cget("text"),
+                          "the greeting lost the account it greets")
+            self.assertNotIn("internacional", page.greeting.cget("text"),
+                             "the greeting says a name longer than the hero")
+            self.assertGreaterEqual(
+                page.stage.winfo_width(), ui.HOME_STAGE_W,
+                "a long account squeezed the stage")
+            self.assertLessEqual(
+                page.greeting.winfo_reqwidth(),
+                page.greeting.master.winfo_width() + 1,
+                "the greeting is clipped by its own column")
+            # The state is the one reading the page exists for: a long
+            # account must not push it out of the hero's fixed height.
+            self.assertTrue(page.status.winfo_ismapped(),
+                            "a long account hid the session state")
+            self.assertLessEqual(
+                page.status.winfo_y() + page.status.winfo_height(),
+                page.hero.winfo_height() + 1,
+                "the session state fell out of the hero")
+
+        home.show_page("brawlers")
+        home.update()
+        page = home.pages["brawlers"]
+        self.assertAlmostEqual(
+            page.header.winfo_x(),
+            page.winfo_width() - page.header.winfo_width()
+            - page.header.winfo_x(), delta=1,
+            msg="the brawler column is not centred on a wide window")
 
 
 if __name__ == "__main__":

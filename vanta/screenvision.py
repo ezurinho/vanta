@@ -569,6 +569,62 @@ def _count_pips(frame, bar: Rect) -> int:
     return best
 
 
+def _fill_end(frame, y1: int, y2: int, x1: int, limit: int, kind: str) -> int:
+    """Where the bar's lit fill ends, exclusive, at full resolution.
+
+    The half-scale scan quantises the end to two pixels, and a full bar
+    whose last four pixels are the rounded cap read 0.964 instead of 1.0.
+    This reads the fill on the bar's own rows: every row that starts lit,
+    then the first unlit pixel, and the widest end wins (the rounded top
+    and bottom are shorter than the centre).
+    """
+    import numpy as np
+
+    if limit <= x1 or y2 < y1:
+        return x1
+    block = frame[y1:y2 + 1, x1:limit].astype(np.int16)
+    if block.size == 0:
+        return x1
+    lit = _bar_lit(kind, block[:, :, 0], block[:, :, 1], block[:, :, 2])
+    ends = []
+    for row in lit:
+        if not row[0]:
+            continue  # a track row, not a fill row
+        off = int(np.argmin(row))
+        ends.append((len(row) if off == 0 and row.all() else off, row))
+    if not ends:
+        return x1
+    # The widest row is already read; keep its index so the antialiased edge
+    # is measured on that row, not on the row under the counter's glow.
+    best = max(ends, key=lambda item: item[0])
+    end = x1 + best[0]
+    if kind != "enemy" or end >= limit:
+        return end
+    # An enemy bar's edge is antialiased over two pixels. The strict test
+    # stops at the first one (603 on the damaged capture), but the real fill
+    # covers 30% of it: health is 38/94 = 0.404, not 36/94 = 0.383. The
+    # damaged player's bar is not touched, because its edge is not blended.
+    edge_row = y1 + int(np.flatnonzero(lit.any(axis=1))[-1])
+    for index, item in enumerate(ends):
+        if item[0] == best[0]:
+            edge_row = y1 + index
+            break
+    middle = max(0, min(frame.shape[0] - 1, edge_row))
+    fill = frame[middle, min(limit - 1, x1 + 3)].astype(np.int16)
+    track = frame[middle, max(x1 + 3, limit - 2)].astype(np.int16)
+    span = (fill - track).astype(np.int64)
+    norm = int(np.dot(span, span))
+    if norm == 0:
+        return end
+    for x in range(end, min(limit, end + 2)):
+        pixel = frame[middle, x].astype(np.int64)
+        coverage = int(np.dot(pixel - track.astype(np.int64), span)) / norm
+        if coverage < 0.25:
+            break
+        end = x + 1
+    return end
+
+
 def _confirm(frame, fy1: int, fy2: int, fx1: int, fx2: int, kind: str,
              floor: int, ceiling: int) -> Bar | None:
     """Turn one half-scale candidate into a Bar, or None if it is not one.
@@ -578,6 +634,8 @@ def _confirm(frame, fy1: int, fy2: int, fx1: int, fx2: int, kind: str,
     outline, and - for the player - show ammo pips. Each test is cheap and
     each one rejects a different map shape, so all of them run.
     """
+    import numpy as np
+
     height = int(frame.shape[0])
     # The track first: it is one row scan and the strongest filter, so the map
     # slivers the loose colour mask proposes never reach the rest.
@@ -600,7 +658,21 @@ def _confirm(frame, fy1: int, fy2: int, fx1: int, fx2: int, kind: str,
         return None
     rect = Rect(float(fx1), float(fy1), float(track_x2), float(fy2))
     pips = _count_pips(frame, rect) if kind == "ally" else 0
-    fill = (fx2 - fx1) / float(max(1, width_now))
+    # The fill end at full resolution, with the cap rule: a full bar's last
+    # few dark pixels are the rounded edge, not health. The edge is only a cap
+    # when it does not span every bar row: real dark track, even the last 1 px
+    # of a 99% bar, runs from the bottom to the top. The old width-only rule
+    # read a 96% bar as 100%, which is the wrong way to round health.
+    fill_end = _fill_end(frame, solid[0], solid[1], fx1, track_x2, kind)
+    if fill_end < track_x2:
+        block = frame[solid[0]:solid[1] + 1, fx1:track_x2].astype(np.int16)
+        dark = track_like(block[:, :, 0], block[:, :, 1], block[:, :, 2])
+        if dark.size:
+            dark[:, :max(0, fill_end - fx1)] = False
+            dark_rows = int(dark.any(axis=1).sum())
+            if dark_rows < dark.shape[0]:
+                fill_end = track_x2
+    fill = (fill_end - fx1) / float(max(1, width_now))
     return Bar(rect, kind == "ally", pips, mate=(kind == "mate"),
                fill=max(0.0, min(1.0, fill)))
 
@@ -716,7 +788,6 @@ class BarDetector:
         self.track: list[dict] = []
         self.hold: list[dict] = []
         self.matched = 0        # bars that came back from a held id
-        self.reborn = 0         # bars that had to be given a new id
 
     def detect(self, frame) -> list[Detection]:
         height = int(getattr(frame, "shape", (self.height,))[0] or self.height)
@@ -796,7 +867,6 @@ class BarDetector:
             entry = seen.get(index)
             if entry is None:
                 self.ids += 1
-                self.reborn += 1
                 entry = {"id": self.ids, "kind": kind, "x": position[0],
                          "y": position[1], "frames": 0, "missing": 0}
             elif entry.get("missing"):
@@ -816,7 +886,6 @@ class BarDetector:
         self.track = []
         self.hold = []
         self.matched = 0
-        self.reborn = 0
 
 
 def describe(bars: list[Bar]) -> str:

@@ -1,4 +1,4 @@
-"""The pick, why it won, and the 109-brawler roster."""
+"""The pick, why it fits, and the 109-brawler roster."""
 from __future__ import annotations
 
 import os
@@ -23,7 +23,11 @@ from ..ui_widgets import (
 
 
 class BrawlersPage(tk.Frame):
-    """The pick, why it won, and the whole roster as one tap-away grid."""
+    """The pick, why it fits, and the whole roster as one tap-away grid."""
+
+    MAX_COLUMNS = 6
+    NARROW_COLUMNS = 5
+    WIDE_AT = 940
 
     def __init__(self, master, app):
         super().__init__(master, bg=T.STAGE)
@@ -33,8 +37,9 @@ class BrawlersPage(tk.Frame):
         self.header = PageHeader(
             self, app.t("page.brawlers.sub", n=len(ROSTER)))
         self.header.pack(fill="x", padx=gx, pady=(pad, T.GAP_ROW))
-        self.hero = T.Panel(self, pad=16)
-        self.hero.pack(fill="x", padx=gx, pady=(T.GAP_ROW, 6))
+        self.hero = T.Panel(self)
+        self.hero.pack(fill="x", padx=gx,
+                       pady=(T.GAP_ROW, T.GAP_ROW))
         b = self.hero.body
 
         head = tk.Frame(b, bg=T.SURFACE)
@@ -75,9 +80,6 @@ class BrawlersPage(tk.Frame):
         self.fit_note = tk.Label(right, text="", bg=T.SURFACE, fg=T.MUTED,
                                  font=T.font(T.SMALL), anchor="e")
         self.fit_note.pack(anchor="e")
-        self.next = tk.Label(right, text="", bg=T.SURFACE, fg=T.DIM,
-                             font=T.font(T.EYEBROW), anchor="e")
-        self.next.pack(anchor="e", pady=(2, 0))
 
         self.hint = tk.Label(b, text="", bg=T.SURFACE, fg=T.DIM,
                              font=T.font(T.EYEBROW), anchor="w")
@@ -85,12 +87,20 @@ class BrawlersPage(tk.Frame):
         self.reco = tk.Label(b, text="", bg=T.SURFACE, fg=T.MUTED,
                              font=T.font(T.EYEBROW), anchor="w")
         self.reco.pack(fill="x", pady=(6, 0))
-        self.note = tk.Label(b, text="", bg=T.SURFACE, fg=T.DIM,
+        # The card's foot pairs the note with the next pick: the left and
+        # the right of the card end on one line, instead of leaving the
+        # bottom-right corner empty under the score.
+        foot = tk.Frame(b, bg=T.SURFACE)
+        foot.pack(fill="x", pady=(2, 0))
+        self.note = tk.Label(foot, text="", bg=T.SURFACE, fg=T.DIM,
                              font=T.font(T.EYEBROW), anchor="w")
-        self.note.pack(fill="x", pady=(2, 0))
-        # A scaled font makes the hint wider than the card: wrap it instead
-        # of letting Tk cut the last words off, and let the hero re-fit the
-        # canvas it sizes from the note's new height.
+        self.note.pack(side="left", fill="x", expand=True)
+        self.next = tk.Label(foot, text="", bg=T.SURFACE, fg=T.DIM,
+                             font=T.font(T.EYEBROW), anchor="e")
+        self.next.pack(side="right", padx=(8, 0))
+        # A scaled font makes the note wider than its share of the foot:
+        # wrap it instead of letting Tk cut the last words off, and let the
+        # hero re-fit the canvas it sizes from the note's new height.
         self.note.bind("<Configure>", lambda e: self._wrap_note(e))
         # A packed Panel sizes from its canvas: without this the hero is 1 px.
         self.hero.fit()
@@ -98,15 +108,19 @@ class BrawlersPage(tk.Frame):
         # 109 faces do not fit in six rows at the supported 700 px window:
         # the grid scrolls instead of clipping the last sixty. The viewport
         # is the page's remaining room and the grid keeps all its rows.
+        # The scroll rail is the one column that is not a card: it takes
+        # the last ten pixels and the four beside it, so the roster's right
+        # edge is the content column's, while the search still ends on the
+        # page's 20 px margin.
         self.roster_rail = T.ScrollRail(self, self._scroll_roster,
                                         width=10, bg=T.STAGE)
         self.roster_rail.pack(side="right", fill="y", padx=(0, gx),
-                              pady=(6, pad))
+                              pady=(T.GAP_ROW, pad))
         self.roster_view = tk.Canvas(self, bg=T.STAGE, highlightthickness=0,
                                       bd=0, height=1,
                                       yscrollcommand=self.roster_rail.set)
         self.roster_view.pack(side="left", fill="both", expand=True,
-                              padx=(gx, 4), pady=(6, pad))
+                              padx=(gx, 4), pady=(T.GAP_ROW, pad))
         self.roster = tk.Frame(self.roster_view, bg=T.STAGE)
         self._roster_window = self.roster_view.create_window(
             0, 0, window=self.roster, anchor="nw")
@@ -118,10 +132,11 @@ class BrawlersPage(tk.Frame):
         for widget in (self.roster_view, self.roster):
             for event in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
                 widget.bind(event, self._wheel, add="+")
-        # Five wider cards, not six narrower ones: at 1120 px the sixth
-        # column cut "Cordelius" to "Cordeli..." and left the roster dense
-        # where it should read as art. The grid still scrolls every card.
-        self.columns = 5
+        # Six wider cells on the 1320 window, five on the 1120 minimum:
+        # a literal six everywhere cut "Cordelius" to "Cordeli..." at the
+        # minimum, and five everywhere made the 1320 grid too narrow to read
+        # as art. The grid still scrolls every card.
+        self.columns = self.MAX_COLUMNS
         for index in range(self.columns):
             self.roster.grid_columnconfigure(index, weight=1, uniform="col")
         self.cards = []
@@ -165,6 +180,27 @@ class BrawlersPage(tk.Frame):
         self.roster_view.yview_scroll(3 * step, "units")
         return "break"
 
+    def _set_columns(self, columns):
+        """Re-grid the 109 cells when the viewport changes its count.
+
+        The rows carry the count, so the cells are laid out with one
+        column count at every width instead of keeping the first count
+        after the viewport changes.
+        """
+        if columns == self.columns and self._gridded:
+            return
+        self.columns = columns
+        for index in range(self.MAX_COLUMNS):
+            self.roster.grid_columnconfigure(index, weight=0, uniform="")
+        for index in range(columns):
+            self.roster.grid_columnconfigure(index, weight=1, uniform="col")
+        for position, card in enumerate(self.cards):
+            card.grid(row=position // columns, column=position % columns,
+                      sticky="nsew", padx=3, pady=2)
+        self._gridded = True
+        self._row_h = 0
+        self._rows = 0
+
     def _scroll_region(self):
         if not self.roster.winfo_exists():
             return
@@ -173,9 +209,15 @@ class BrawlersPage(tk.Frame):
         self.roster_view.configure(scrollregion=(
             0, 0, width, self.roster.winfo_reqheight()))
 
+    def _columns_for(self, width):
+        """One breakpoint for the first show and every later resize."""
+        return (self.MAX_COLUMNS if width >= self.WIDE_AT
+                else self.NARROW_COLUMNS)
+
     def _resize_roster(self, event):
         if event.width <= 2:
             return
+        self._set_columns(self._columns_for(event.width))
         self.roster_view.itemconfigure(self._roster_window, width=event.width)
         self._scroll_region()
         # The viewport's height is known here. Re-fit the rows now, not only
@@ -196,21 +238,22 @@ class BrawlersPage(tk.Frame):
 
     def on_show(self):
         if not self._gridded:
-            # First show: the 109 fixed slots enter the grid together. A
-            # hidden page no longer pays this layout on someone else's click.
-            for position, card in enumerate(self.cards):
-                card.grid(row=position // 6, column=position % 6,
-                          sticky="nsew", padx=3, pady=2)
-            self._gridded = True
+            # First show: the 109 fixed slots enter the grid through the
+            # same one owner that re-grids them when the count changes.
+            # The page's own width is real here; a viewport still one pixel
+            # wide falls back to five, never to six at the 1120 minimum.
+            self._set_columns(self._columns_for(self.winfo_width()))
         if self.dirty:
             self.refresh()
-        # The Home screen does not need 36 roster faces decoded before its
-        # first paint. The idle callback runs after that paint; the cache still
-        # means each one is decoded only once, and leaving the page cancels it.
+        # The Home screen does not need 109 roster faces decoded before its
+        # first paint. The 30 ms leaves Tk room to paint the grid and the
+        # hero first (the window test pins that no face is loaded when the
+        # page is first shown); the cache still means each face is read
+        # once, and leaving the page cancels the rest.
         if self._faces_job is None and not all(c._photo_loaded
                                                for c in self.cards):
             self._face_at = 0
-            self._faces_job = self.after_idle(self._load_faces)
+            self._faces_job = self.after(30, self._load_faces)
 
     def _load_faces(self):
         self._faces_job = None
@@ -231,6 +274,9 @@ class BrawlersPage(tk.Frame):
 
     def _resize(self, event):
         """Keep the header and the grid on one readable column."""
+        # 1200 is the reading column, not the page: on a wider window the
+        # extra margin is split on both sides, so the header, the hero and
+        # the rail stay together on the centred column.
         pad = max(GUTTER_X, (event.width - 1200) // 2)
         if pad != self._pad:
             self._pad = pad

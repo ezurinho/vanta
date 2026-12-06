@@ -172,8 +172,6 @@ def build_world(detections: list[Detection], width: int, height: int) -> World:
             world.safes.append(det.box)
         elif det.cls == ZONE:
             world.zones.append(det.box)
-        elif det.cls == TROPHY:
-            world.trophy = det.box.center
         elif det.cls == PROJECTILE:
             world.shots.append(det.box)
         elif det.cls == SUPER_AREA:

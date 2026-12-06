@@ -37,17 +37,17 @@ our own code; no fork's code is copied into this repository.
 | Predictive aim (lead the body) | RL, upstream v1.0 | `intercept` + `_track_enemies` | Have it |
 | Combat strafe dodge | RL, VvokAI | `threats.dodge` perpendicular, plus close-in for short range | Have it |
 | Projectiles as their own class | upstream v0.9, VvokAI | `projectile` class + tracking | Have it (needs the model) |
-| HSV projectile fallback | PylaAI-N, VvokAI `palette` | none | **Next**: dodge works before a model exists |
+| HSV projectile fallback | PylaAI-N, VvokAI `palette` | tried and measured, then reverted | Not by colour: on the two real captures the warm rule finds the maps' own props (6 on the Duo frame, 5 on the MuMu one, on the sampled grid), and the two-frame movement check still returned them. **Later (blocked)**: the movement tracker needs a capture of a shell in the air |
 | Per-enemy gun/reload model | VvokAI `EnemyGun` | `threats.Guns` exists and is tested, but no playstyle consumes it yet | Engine capability; the playstyle rule was measured and reverted |
 | Behaviour tree | PylaAI-N | imperative playstyle with staged blocks | Later: the playstyle is already stage-ordered |
 | RL survival policy | PylaAI-N | — | Not now: needs 3k+ episodes and a game-accurate sim |
-| Spatial memory of lost targets | PylaAI-N, VvokAI | `track_enemies` drops an unmatched track the same frame: no memory past the last sighting | **Later**: remember a lost body for ~2 s |
+| Spatial memory of lost targets | PylaAI-N, VvokAI | `track_enemies` keeps an unmatched track at its last position for `TRACK_MEMORY` (2 s); the loop publishes it as `enemy_memory`, never as `enemy_tracks`/`enemy_history`, so no aim rule leads a body behind a bush | Have it |
 | HP estimator from pixels | PylaAI-N, VvokAI `damage` | `read_hp` over the sprite + enemy bars | Have the reader, needs real frames |
 | State finder by templates | PylaMydd, Skrilya (OCR) | none (stage needs a player box) | **Next**: lobby/match without a model |
 | Wall/bush model pipeline | XXZ tools | none | **Phase 3**: capture, label, train, install |
 | IPS governor + performance profiles | PylaMydd, RL, Skrilya, Lemon | `--input-bench`, loop stats | Later: belongs to the live loop |
 | Recovery (relaunch, idle dialog, frozen feed, stale frame) | XXZ, Skrilya, Lemon | none | **Phase 2**, with the live loop |
-| Fast ADB connect probe | Skrilya | none (we `adb connect` and wait) | Phase 2: 54 s to 2 s is a session, not a detail |
+| Fast ADB connect probe | Skrilya | none (we `adb connect` and wait) | **Next**: 54 s to 2 s is a session, not a detail |
 | Pre-flight validation | Lemon | none | Phase 2: check queue, models, ADB before start |
 | Poison fog escape | XXZ | none | Phase 3, needs a `fog` class |
 | Wall unstuck + semicircle escape | XXZ | native A* in the sandbox | Not now: A* does not get stuck |

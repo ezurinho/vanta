@@ -103,7 +103,7 @@ def _picks(app, report: Report):
     # so the smoke test paints the photos in English by name. The faces
     # arrive in batches on timers; a single update can return between the
     # last two batches, so pump until the card list is complete.
-    deadline = time.monotonic() + 2.0
+    deadline = time.monotonic() + 5.0
     while (any(not card._photo_loaded for card in page.cards)
            and time.monotonic() < deadline):
         app.update()
@@ -298,6 +298,14 @@ def _view(app, report: Report):
 def _stop(app, report: Report):
     """Stopping a session returns the whole shell to idle."""
     app.stop()
+    # Stopping is a transition with a 50 ms poll, not one repaint: the
+    # smoke test waits for the state it promises instead of reading the
+    # first Stopping frame and calling the app broken.
+    deadline = time.monotonic() + 3.0
+    while (app.session_card.state.cget("text") == app.t("state.stopping")
+           and time.monotonic() < deadline):
+        app.update()
+        time.sleep(0.005)
     app.update()
     report.add("stop state: %s  top status: %s"
                % (app.session_card.state.cget("text"), app.status_pill.text))

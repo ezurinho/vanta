@@ -16,7 +16,7 @@ capture -> BarDetector + SceneReader -> build_world -> HudReader -> Bot/playstyl
 | Capture | `vanta/live.py` `AdbSource` | raw `adb exec-out screencap` decoded to BGR; `screencap -p` is the fallback |
 | Replay | `vanta/live.py` `ImageSource` | repeats one saved frame, for rehearsals and calibration |
 | Detection | `vanta/screenvision.py` `BarDetector` | finds green, cyan and red health bars, answers `player`, `enemy` and `teammate` detections, and keeps each bar's identity across frames |
-| Detection | `vanta/scene.py` `SceneReader` | the floor (the frame's dominant colour), the walls, the bushes, and the ball or the gems when the mode names one, all in the same `Detection` list |
+| Detection | `vanta/scene.py` `SceneReader` | the floor (the frame's dominant colour), the walls, the bushes, and the ball or the gems when the mode names one or `auto` reads both, all in the same `Detection` list |
 | Detection | `vanta/scene.py` `SceneDetector` | `BarDetector` plus `SceneReader`: one `detect()` that keeps the `bars`/`ids`/`hold` contract every report already reads |
 | Assembly | `vanta/vision.py` `build_world` | the same `World` the sandbox produces |
 | HUD | `vanta/hud.py` `HudReader` | `hp` and `ammo` from the bar over the player; `super_charge` and `time_left` from fixed zones; a field that goes unreadable is held for a few frames and marked stale |
@@ -57,18 +57,22 @@ Three guards keep the map from lying:
 - **The controls are not walls.** The joystick, the attack/super cluster,
   "Teams left" and the corner buttons are masked: they are bright and they sit
   over the map.
-- **The objective is mode-gated.** `--mode brawl_ball` looks for the ball and
-  `--mode gem_grab` for the gems; every other mode looks for nothing. A white
-  round prop on a Showdown map is sushi, and the mode is the only thing that
-  can say a round white thing is a ball. A safe and a zone have no detector,
-  and the scene says `objective none` rather than guessing.
+- **The objective is mode-gated, and auto reads it.** `--mode brawl_ball`
+  looks for the ball, `--mode gem_grab` for the gems, and every other mode
+  looks for nothing. `--mode auto` looks for both and fixes the mode to Brawl
+  Ball, Gem Grab, or the fight-first fallback from the first match frame that
+  shows an objective. A white round prop on a Showdown map is sushi, and the
+  mode is the only thing that can say a round white thing is a ball. A safe
+  and a zone have no detector, so Heist and Hot Zone still say `objective
+  none` rather than guessing.
 
 The ball and the gems are **not validated on a real capture of their modes**:
 no Brawl Ball or Gem Grab frame ships with the repository, so the rules were
 built from the game's design (a white sphere with black pentagons, a small
 magenta diamond) and validated to *reject* the lookalikes on the two real
-frames. Add a first real capture of either mode to `docs/calibration/` and pin
-it with a test before trusting them in a match.
+frames. Auto chooses between them from those rules; it does not make their
+finding validated. Add a first real capture of either mode to
+`docs/calibration/` and pin it with a test before trusting them in a match.
 
 The known hole: a **green pitch** (Brawl Ball) cannot be told from a bush by
 colour. When the floor itself is green the foliage rule is switched off and
@@ -148,6 +152,7 @@ same block a person reads after any single frame:
       bars    ally#1 111x12 77% +3pips, enemy#2 94x6 40%
       ids     2 handed out · 0 held
       scene   walls 64 · bushes 83 · objective none
+      mode    bounty (auto)
       player  111x12 at 908,428 · hp 77% · ammo 3/3 · fresh
 
 `bars` is `label_bars`: kind, detector id, size, fill and pips where there are
@@ -240,11 +245,21 @@ and stops on its own via `LiveSession`.
 `--allow` is a comma list: `attack` (default), `super`, `gadget`. `--max-actions`
 defaults to `200` total taps and abilities (movement is not counted).
 `--fps` defaults to `30`; `--brawler` to `bull`; `--playstyle` to
-`playstyles/universal.pyla`. `--mode` defaults to `bounty`: the scene reader
-can see a ball and the gems, but not a safe or a zone, so a fight-first mode
-is the safe default. Pass the real mode with `--mode brawl_ball` or `--mode
-gem_grab` and the objective is read; `heist` and `hot_zone` still play with
-`objective none`, because nothing detects a safe or a zone yet.
+`playstyles/universal.pyla`. `--mode` defaults to `auto`: the scene reader
+can see a ball and the gems, but not a safe or a zone, so it fixes Brawl Ball
+or Gem Grab from the first match frame that shows an objective and falls back
+to a fight-first mode otherwise. Pass the real mode with `--mode brawl_ball`
+or `--mode gem_grab` to skip that read; `heist` and `hot_zone` still play
+with `objective none`, because nothing detects a safe or a zone yet. A session
+that started in the lobby waits for the first player bar before resolving auto.
+A respawn is not a new match: auto keeps the mode through the 7 s a Brawl Ball
+respawn can take while the match clock keeps counting. A result either hides
+that clock or freezes it for two seconds, and the next player bar then re-arms
+auto for the next match; a player bar gone for 8 s is the fallback.
+
+`--keep-playing` keeps watching after a match ends, through the result and the
+next lobby, and resumes on the next player bar. It sends nothing outside a
+match: the next one starts when you start it, not by a tap from VANTA.
 
 Exit codes: `8` if the run produced no frames; `0` otherwise. A run that stops
 for a safety reason after at least one frame exits `0` and prints the reason;
@@ -292,7 +307,9 @@ only exists in a match.
 uses `StageManager(lobby_after=12, leave_after=3)`: a menu sends nothing, and
 a bar that disappears mid-match stops dispatch within three frames (~0.1 s at
 30 fps) instead of the two seconds a sandbox death is given. The session has
-its own `player lost` watchdog on top of that.
+its own `player lost` watchdog on top of that, with an 8 s grace so a Brawl
+Ball respawn (7 s) comes back before the run stops; `--keep-playing` removes
+that stop and waits through the result into the next match.
 
 **The allow-list and the cap.** Every call into the device is classified by
 coordinates, not by what the brain intended. `InputPolicy.tap()` finds the
@@ -328,7 +345,8 @@ dimensions move, rather than tapping where the attack button used to be.
 (create it from any window when the console is not focused) and then for ESC
 in the console queue; Ctrl+C is caught around the frame and the sleep. The
 session also halts on `player lost` after the bar has been gone for
-`player_grace` (2.0 s by default) *after* it was first seen, on any
+`player_grace` (8.0 s by default, enough for a Brawl Ball respawn) *after*
+it was first seen, on any
 `bot.stats.device_errors`, and on an engine exception. `--seconds` is a hard
 deadline regardless.
 
@@ -443,10 +461,11 @@ Not verified:
   1.5 fps on this machine; the raw `screencap` skips the device's PNG encoder
   and the window source's `mss` frame rate has not been measured here, so a
   session wants the route it has measured.
-- **The mode, the score and the map are not detected.** `--mode` tells the
-  brain which win condition to assume and nothing reads the lobby or the
-  scoreboard, so a session never knows it is in a real match, who is
-  winning or where the objective is.
+- **The mode name, the score and the map are not detected.** `--mode` tells
+  the brain which win condition to assume, and `auto` infers Brawl Ball or Gem
+  Grab from the ball or the gems. Nothing reads the lobby or the scoreboard,
+  so a session never knows the mode's name, who is winning or where the
+  objective is.
 - **The scene reader has not run on an armed session.** Its thresholds come
   from two captures (a mauve-floor Showdown map and a purple-floor graveyard
   one). A new palette is an unknown, and a green pitch reports no cover on
@@ -519,5 +538,5 @@ captures has no such problem and is the better path once the recorder
 
 Automating Brawl Stars breaks Supercell's terms of service and can get the
 account banned. Use an account you are willing to lose. The bot only sees what
-is on screen: it does not detect the mode, the score or the map, and `--mode`
-tells it which win condition to assume.
+is on screen: it does not read the mode name, the score or the map, and
+`--mode` or the auto objective tells it which win condition to assume.

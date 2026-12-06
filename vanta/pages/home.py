@@ -1,138 +1,291 @@
-"""The first screen: the stage, the mode and the one button."""
+"""The first screen: the greeting, the mode, the button, the band and the queue.
+
+The dashboard answers every question at once, which is what an operator
+wants and what a new user cannot read. This page answers the only question
+that matters first: what does pressing this do, and what is it doing now.
+
+The shape is one hero, one strip, one band and the queue under it. The
+hero says who is here and how the session stands; the strip holds the
+mode, the one button and the pause beside it, which an idle shell has
+nothing to hold and starts switched off; the band says what it will play
+and with which playstyle; the rail says which modes those are, the five
+after the one now. Nothing is boxed twice: the old floating card put the
+mode and the Start inside a card, and the state in a third one.
+"""
 from __future__ import annotations
 
 import os
+import time
 import tkinter as tk
 
 from .. import theme as T
 from ..brawlers import ROLE_COLOR
 from ..modes import MODES, get
 from ..ui_hero import HeroStage, HomeBackdrop
-from ..ui_tokens import (
-    HOME_GAP,
-    HOME_HERO_W,
-    HOME_PAD,
-    HOME_STAGE_W,
-)
+from ..ui_tokens import HOME_STAGE_W, greet
+from ..ui_widgets import ModeRow
+
+GREETING_STEPS = 6    # frames the hero's words take to arrive: about 96 ms
+GREETING_MS = 16      # one of those frames
+HERO_BAND_H = 200     # the hero's own height, so the strip cannot ride up
+GREETING_WRAP = HOME_STAGE_W + 160   # the first guess: the copy column
+WORDS_W = 240         # below this the words, not the stage, give way
+SANDBOX_WRAP = HOME_STAGE_W - 24
+HINT_WRAP = HOME_STAGE_W - 86
+RAIL_CARDS = 5   # the five modes the session plays after the one now
+
+
+def account_name() -> str:
+    """The account the hero greets: the Windows user, or "" on a system one."""
+    return os.environ.get("USERNAME") or os.environ.get("USER") or ""
 
 
 class HomePage(tk.Frame):
-    """The whole app in one screen: a lit stage, a mode and one button.
+    """The whole app in one screen: a greeting, a mode, one button and the queue.
 
-    The dashboard answers every question at once, which is what an operator
-    wants and what a new user cannot read. This page answers the only question
-    that matters first: what does pressing this do, and what is it doing now.
+    The page is four bands, so the eye reads it in one pass: the hero (the
+    greeting on the left, the stage on the right), the strip (the mode switch,
+    the pause and the one button), the band (what the session will play) and
+    the rail (the modes after the one now). A fixed hero height keeps the
+    strip from moving when the greeting is a long name instead of two words.
     """
 
     def __init__(self, master, app):
         super().__init__(master, bg=T.STAGE)
         self.app = app
+        self._reveal_job = None
+        self.bind("<Map>", self._on_map, add="+")
+        self.bind("<Destroy>", self._stop_reveal, add="+")
 
         self.backdrop = HomeBackdrop(self)
         self.backdrop.place(x=0, y=0, relwidth=1, relheight=1)
 
-        # A wide control deck instead of a tall card: the stage owns the
-        # left half (who plays) and the controls the right (which mode and
-        # the one button), so the first screen reads in one glance. The
-        # backdrop puts its copper light behind the stage and its cool one
-        # behind the controls.
-        hero = T.Panel(self, fill=T.SURFACE,
-                       border=T.mix(T.LINE, T.ACCENT, 0.26),
-                       radius=T.RADIUS_HERO, pad=HOME_PAD, bg=T.STAGE)
-        hero.place(relx=0.5, rely=0.5, anchor="center", width=HOME_HERO_W)
+        page = tk.Frame(self, bg=T.STAGE)
+        page.pack(fill="both", expand=True, padx=T.PAD_PAGE_X,
+                  pady=(T.PAD_PAGE, 0))
+        self.page = page
+        # The three bands are one block on a page that answers one question:
+        # the spare height is split above and below it, so the stack reads
+        # centred at every window size instead of pinned under the header.
+        tk.Frame(page, bg=T.STAGE).pack(fill="both", expand=True)
+        self._build_hero()
+        self._build_strip()
+        self._build_hints()
+        self._build_band()
+        self._build_rail()
+        tk.Frame(page, bg=T.STAGE).pack(fill="both", expand=True)
+
+        self.sync()
+
+    # -------------------------------------------------------------- hero
+    def _build_hero(self):
+        # The words keep the eye and the stage answers them: the greeting
+        # is the one loud sentence on the page, and the mark is the theatre
+        # beside it, as a photograph would be on another app's dashboard.
+        hero = tk.Frame(self.page, bg=T.STAGE, height=HERO_BAND_H)
+        hero.pack(fill="x")
+        hero.pack_propagate(False)
         self.hero = hero
-        body = hero.body
-        columns = tk.Frame(body, bg=T.SURFACE)
-        columns.pack(fill="both", expand=True)
-        left = tk.Frame(columns, bg=T.SURFACE)
-        left.pack(side="left", fill="y", anchor="n")
-        right = tk.Frame(columns, bg=T.SURFACE)
-        right.pack(side="left", fill="y", anchor="n", padx=(HOME_GAP, 0))
+        # The theatre is packed before the words, and the words wrap: a long
+        # account takes its column's lines, never the stage's width.
+        self.stage = HeroStage(hero, self.app, bg=T.STAGE)
+        self.stage.pack(side="right", anchor="n", pady=(20, 0))
 
-        self.stage = HeroStage(left, app)
-        self.stage.pack(fill="x")
-        T.label(left, self.app.t("home.tagline"), size=T.BODY, fg=T.MUTED,
-                wraplength=HOME_STAGE_W, justify="center",
-                anchor="center").pack(pady=(8, 0))
+        copy = tk.Frame(hero, bg=T.STAGE)
+        # fill="both" matters: a parcel that only grows sideways leaves the
+        # default centre anchor free to centre the words instead of the left.
+        copy.pack(side="left", fill="both", expand=True)
+        self.greeting = T.label(copy, "", size=T.GREETING, weight="bold",
+                                fg=T.TEXT, bg=T.STAGE,
+                                wraplength=GREETING_WRAP)
+        self.greeting.pack(anchor="w", pady=(22, 0))
+        self.tagline = T.label(copy, self.app.t("home.tagline"), size=T.BODY,
+                               fg=T.MUTED, bg=T.STAGE)
+        self.tagline.pack(anchor="w", pady=(4, 0))
+        # The pill stays beside the greeting: a state is read before the
+        # button that changes it, and the band is about the queue.
+        self.status = T.Pill(copy, self.app.t("home.ready"), tone=T.MUTED,
+                             bg=T.STAGE)
+        self.status.pack(anchor="w", pady=(14, 0))
+        # A column that changes size re-wraps the words once. A label alone
+        # does not clip: it would push the stage, so the width is a promise.
+        copy.bind("<Configure>", self._wrap_greeting, add="+")
 
-        # The pick sits on the column's foot, so both columns end together
-        # at every scale.
-        pick = tk.Frame(left, bg=T.SURFACE)
-        pick.pack(side="bottom", pady=(12, 0))
-        self.pick_avatar = tk.Canvas(pick, width=32, height=32, bg=T.SURFACE,
-                                     highlightthickness=0, bd=0)
-        self.pick_avatar.pack(side="left")
-        names = tk.Frame(pick, bg=T.SURFACE)
-        names.pack(side="left", padx=(8, 0))
-        self.pick_name = T.label(names, "", size=T.BODY, weight="bold", fg=T.TEXT,
-                                 bg=T.SURFACE)
-        self.pick_name.pack(anchor="w")
-        self.pick_file = T.label(names, "", size=T.EYEBROW, fg=T.DIM, bg=T.SURFACE)
-        self.pick_file.pack(anchor="w")
-        self._pick_photo = None
-
-        # A raised switch on a card does not need its own outline: RAISED
-        # lifts it one clear step (1.19:1) instead of the 1.07:1 that read as
-        # flat, and a line would make the hero read as two boxes.
-        mode_fill = T.RAISED
-        mode_card = T.Panel(right, fill=mode_fill, border=None,
-                            pad=4, bg=T.SURFACE)
-        mode_card.pack(fill="x")
-        row = tk.Frame(mode_card.body, bg=mode_fill)
-        row.pack()
-        T.IconButton(row, "chevron_left", lambda: self.step_mode(-1),
-                     size=30, bg=mode_fill).pack(side="left")
-        self.mode_icon = tk.Canvas(row, width=30, height=30, bg=mode_fill,
-                                   highlightthickness=0, bd=0)
+    # ------------------------------------------------------------- strip
+    def _build_strip(self):
+        # One panel, one row: the mode on the left and the pause beside the
+        # button on the right. Every action is 56 px, so the two hands of
+        # the page end on the same baseline at every scale.
+        strip = tk.Frame(self.page, bg=T.STAGE)
+        strip.pack(fill="x", pady=(6, 0))
+        control = T.Panel(strip, fill=T.SURFACE,
+                          border=T.mix(T.LINE, T.ACCENT, 0.26),
+                          radius=T.RADIUS_CARD, pad=T.PAD_CARD, bg=T.STAGE)
+        control.pack(fill="x")
+        self.control = control
+        body = control.body
+        left = tk.Frame(body, bg=T.SURFACE)
+        left.pack(side="left")
+        T.label(left, self.app.t("home.mode"), size=T.EYEBROW,
+                weight="bold", fg=T.DIM, bg=T.SURFACE).pack(anchor="w")
+        switch = tk.Frame(left, bg=T.SURFACE)
+        switch.pack(anchor="w", pady=(6, 0))
+        T.IconButton(switch, "chevron_left", lambda: self.step_mode(-1),
+                     size=30, bg=T.SURFACE).pack(side="left")
+        self.mode_icon = tk.Canvas(switch, width=30, height=30, bg=T.SURFACE,
+                                  highlightthickness=0, bd=0)
         self.mode_icon.pack(side="left", padx=(6, 2))
-        self.mode_lbl = T.label(row, "", size=T.TITLE, weight="bold", fg=T.TEXT,
-                                bg=mode_fill)
+        self.mode_lbl = T.label(switch, "", size=T.TITLE, weight="bold",
+                                fg=T.TEXT, bg=T.SURFACE)
         self.mode_lbl.pack(side="left", padx=4)
-        T.IconButton(row, "chevron", lambda: self.step_mode(1),
-                     size=30, bg=mode_fill).pack(side="left")
-        mode_card.fit()
+        T.IconButton(switch, "chevron", lambda: self.step_mode(1),
+                     size=30, bg=T.SURFACE).pack(side="left")
 
-        self.status = T.Pill(right, self.app.t("home.ready"), tone=T.MUTED,
-                             bg=T.SURFACE)
-        self.status.pack(pady=(10, 10))
-
-        self.button = T.Button(right, self.app.t("home.start"), self.app.toggle,
-                               variant="primary", width=HOME_STAGE_W, height=56,
-                               icon_name="play", font_size=T.TITLE,
-                               bg=T.SURFACE)
-        self.button.pack()
-
-        # The sandbox line stays under the button: the one promise a new
-        # user must read before pressing it. It is a limit, not an action,
-        # so the shield and the quiet ink keep the copper for Start.
+        right = tk.Frame(body, bg=T.SURFACE)
+        right.pack(side="right")
+        actions = tk.Frame(right, bg=T.SURFACE)
+        actions.pack()
+        # The pause is the dashboard's second action, not a Home invention:
+        # a session that can be held says so here as well, and an idle shell
+        # has nothing to hold, so the action starts switched off. It sits on
+        # Start's own line, which leaves the strip the same height.
+        self.pause = T.Button(actions, self.app.t("action.pause"),
+                               self.app.toggle_pause, variant="ghost",
+                               width=96, height=56, icon_name="pause",
+                               font_size=T.LABEL, bg=T.SURFACE)
+        self.pause.pack(side="left", padx=(0, 8))
+        self.button = T.Button(actions, self.app.t("home.start"), self._primary,
+                               variant="primary", width=HOME_STAGE_W,
+                               height=56, icon_name="play",
+                               font_size=T.TITLE, bg=T.SURFACE)
+        self.button.pack(side="left")
+        # The one promise a new user must read before pressing it: a limit,
+        # not an action, so the shield and the quiet ink keep the copper
+        # for Start.
         sandbox = tk.Frame(right, bg=T.SURFACE)
         sandbox.pack(pady=(9, 0))
         shield = T.IconSlot(sandbox, "safe", size=13, color=T.DIM,
                             bg=T.SURFACE)
         shield.pack(side="left", anchor="n")
         T.label(sandbox, self.app.t("home.sandbox"), size=T.EYEBROW,
-                fg=T.MUTED, wraplength=HOME_STAGE_W - 24,
-                justify="left").pack(side="left", padx=(6, 0))
+                fg=T.MUTED, wraplength=SANDBOX_WRAP, justify="left").pack(
+                    side="left", padx=(6, 0))
+        # A full-width card keeps the canvas' own 1 px height until it is
+        # asked for its content's: without the fit the strip is a line.
+        control.fit()
 
-        # The secondary row sits on the deck's foot, so both columns end
-        # together at every scale.
-        advanced = tk.Frame(right, bg=T.SURFACE, cursor="hand2")
-        advanced.pack(side="bottom", pady=(12, 0))
-        link = T.label(advanced, self.app.t("home.advanced"),
-                       size=T.BODY, fg=T.DIM, bg=T.SURFACE)
+    # ------------------------------------------------------------- hints
+    def _build_hints(self):
+        # The keyboard is not the only way in, so the link to the dashboard
+        # is the quiet one on the left and the key that starts a session is
+        # the printed one on the right.
+        hints = tk.Frame(self.page, bg=T.STAGE)
+        hints.pack(fill="x", pady=(10, 0))
+        advanced = tk.Frame(hints, bg=T.STAGE, cursor="hand2")
+        advanced.pack(side="left")
+        link = T.label(advanced, self.app.t("home.advanced"), size=T.BODY,
+                       fg=T.DIM, bg=T.STAGE)
         link.pack()
+        keys = tk.Frame(hints, bg=T.STAGE)
+        keys.pack(side="right")
+        self.space_key = T.Keycap(keys, self.app.t("key.space"),
+                                  font_size=T.EYEBROW)
+        self.space_key.pack(side="left", anchor="n", pady=(2, 0))
+        self._space_key_shown = True
+        self.space_hint = T.label(keys, self.app.t("home.space"), size=T.EYEBROW,
+                                  fg=T.DIM, wraplength=HINT_WRAP,
+                                  justify="left", bg=T.STAGE)
+        self.space_hint.pack(side="left", anchor="n", padx=(6, 0),
+                             pady=(2, 0))
+        self._bind_advanced(advanced, link)
 
-        hints = tk.Frame(right, bg=T.SURFACE)
-        hints.pack(side="bottom", pady=(9, 0))
-        tk.Label(hints, text=self.app.t("key.space"), bg=T.SURFACE2, fg=T.MUTED,
-                 font=T.font(T.EYEBROW, face=T.MONO), padx=5, pady=1).pack(
-                     side="left", anchor="n", pady=(2, 0))
-        # The deck is a fixed 300 px: at 150% the key line wraps under
-        # itself instead of running out of the card.
-        T.label(hints, self.app.t("home.space"), size=T.EYEBROW,
-                fg=T.DIM, wraplength=HOME_STAGE_W - 86,
-                justify="left").pack(side="left", anchor="n", padx=(6, 0),
-                                     pady=(2, 0))
+    # -------------------------------------------------------------- band
+    def _build_band(self):
+        # One band, three readings: the brawler the mode picked, the queue it
+        # belongs to and the playstyle it runs. The mode itself is the strip
+        # right above, so the band does not print it a second time; one line
+        # of labels with the value under each says what the next press does.
+        band = T.Panel(self.page, fill=T.SURFACE, border=T.LINE_SOFT,
+                       radius=T.RADIUS_CARD, pad=T.PAD_CARD, bg=T.STAGE)
+        band.pack(fill="x", pady=(T.GAP_CARD, 0))
+        self.band = band
+        grid = tk.Frame(band.body, bg=T.SURFACE)
+        grid.pack(fill="x")
+        for column in range(3):
+            grid.columnconfigure(column, weight=1)
+        pick_cell = self._cell(grid, 0, self.app.t("home.band.pick"), None)[0]
+        avatar = tk.Frame(pick_cell, bg=T.SURFACE)
+        avatar.pack(anchor="w", pady=(6, 0))
+        self.pick_avatar = tk.Canvas(avatar, width=26, height=26,
+                                     bg=T.SURFACE, highlightthickness=0,
+                                     bd=0)
+        self.pick_avatar.pack(side="left")
+        self.pick_name = T.label(avatar, "", size=T.TITLE, weight="bold",
+                                 fg=T.TEXT, bg=T.SURFACE)
+        self.pick_name.pack(side="left", padx=(8, 0))
+        self._pick_photo = None
+        self.band_queue = self._cell(grid, 1, self.app.t("home.band.queue"))[1]
+        self.band_playstyle = self._cell(
+            grid, 2, self.app.t("home.band.playstyle"))[1]
+        self.band_queue.configure(
+            text=self.app.t("home.queued", count=len(MODES)))
+        # A full-width card keeps the canvas' own 1 px height until it is
+        # asked for its content's: without the fit the band is a line.
+        band.fit()
+
+    # -------------------------------------------------------------- rail
+    def _build_rail(self):
+        """The queue the band counts, one mode at a time.
+
+        The band says how many modes the session will play; the rail says
+        which, in the brain's order: the five after the mode the session is
+        on. It is the dashboard's queue card in one row, so a mode reads the
+        same everywhere in the app, and it fills the page's foot that the
+        three bands were leaving to the air alone.
+        """
+        rail = tk.Frame(self.page, bg=T.STAGE)
+        rail.pack(fill="x", pady=(T.GAP_SECTION, 0))
+        self.rail = rail
+        head = tk.Frame(rail, bg=T.STAGE)
+        head.pack(fill="x")
+        T.label(head, self.app.t("home.next"), size=T.EYEBROW,
+                weight="bold", fg=T.DIM, bg=T.STAGE).pack(side="left")
+        self.rail_pos = T.label(head, "", size=T.EYEBROW, fg=T.MUTED,
+                                 bg=T.STAGE)
+        self.rail_pos.pack(side="right")
+        body = tk.Frame(rail, bg=T.STAGE)
+        body.pack(fill="x", pady=(T.GAP_ROW, 0))
+        self.rail_cards = []
+        for column in range(RAIL_CARDS):
+            body.columnconfigure(column, weight=1, uniform="rail")
+            card = ModeRow(body, self.app, compact=True)
+            # One padx on every column: the grid gives a column its own
+            # padding, so the last card without it was 12 px wider than
+            # the others, and the rail's cards did not share one width.
+            card.grid(row=0, column=column, sticky="nsew",
+                      padx=(0, T.GAP_CARD))
+            self.rail_cards.append(card)
+
+    def _cell(self, grid, column, caption, text=""):
+        """One reading of the band: its small caption over its value.
+
+        The pick has a face and a name instead of a line of text, and an
+        empty value would push them below the other cells' values: it asks
+        for no value at all.
+        """
+        cell = tk.Frame(grid, bg=T.SURFACE)
+        cell.grid(row=0, column=column, sticky="nw", padx=(0, 12))
+        T.label(cell, caption, size=T.EYEBROW, weight="bold", fg=T.DIM,
+                bg=T.SURFACE).pack(anchor="w")
+        if text is None:
+            return cell, None
+        value = T.label(cell, text, size=T.TITLE, weight="bold", fg=T.TEXT,
+                        bg=T.SURFACE)
+        value.pack(anchor="w", pady=(6, 0))
+        return cell, value
+
+    def _bind_advanced(self, advanced, link):
+        """The link is a control, not a canvas: Space runs it like a click."""
 
         def open_advanced(_event=None):
             self.app.show_page("dashboard")
@@ -146,15 +299,24 @@ class HomePage(tk.Frame):
             widget.bind("<Button-1>", open_advanced)
             widget.bind("<Enter>", lambda e: mark(True))
             widget.bind("<Leave>", lambda e: mark(False))
-        # It is a link, not a canvas, so its focus cue is the copper the
-        # mouse already gets, and Space follows it like a click.
         advanced.bind("<FocusIn>", lambda e: mark(True))
         advanced.bind("<FocusOut>", lambda e: mark(False))
         advanced.bind("<space>", open_advanced)
         advanced.bind("<Return>", open_advanced)
 
-        hero.fit()
-        self.sync()
+    # ------------------------------------------------------------ state
+    def _greeting(self) -> str:
+        return greet(self.app, time.localtime().tm_hour, account_name())
+
+    def _primary(self):
+        """Start, stop, or leave a source Python cannot kill.
+
+        A blocked capture cannot be joined safely, so the only action that
+        frees it is closing the app. The one button says that instead of
+        staying disabled and leaving the user with no way out but the frame.
+        """
+        if not self.app.primary_action():
+            self.app.toggle()
 
     def step_mode(self, delta: int):
         ids = [mode.id for mode in MODES.values()]
@@ -162,16 +324,108 @@ class HomePage(tk.Frame):
             index = ids.index(self.app.mode_id)
         except ValueError:
             index = 0
+        # `set_mode` mirrors the Home from the app: the strip and the rail
+        # hear about the change once, not on a second repaint here.
         self.app.set_mode(ids[(index + delta) % len(ids)])
-        self.sync()
+
+    def _sync_rail(self):
+        """The rail is what the session plays after the mode it is on.
+
+        The mode itself is the strip right above, so the rail does not
+        print it a second time: the first card is the next mode and the
+        fifth is the one after that. Pressing a card is the same press as
+        a row on the queue page. The order wraps, like the strip's arrows
+        and the queue's grid: the last mode is followed by the first one.
+        """
+        ids = [mode.id for mode in MODES.values()]
+        try:
+            index = ids.index(self.app.mode_id)
+        except ValueError:
+            index = 0
+        count = len(ids)
+        first = (index + 1) % count
+        self.rail_pos.configure(text=self.app.t("home.queue.position",
+                                                i=first + 1, n=count))
+        for column, card in enumerate(self.rail_cards):
+            mode = get(ids[(first + column) % count])
+            card.set_mode(mode, False)
+
+    def _rail_visible(self) -> bool:
+        """The rail paints for the Home on a window a person can see.
+
+        Every page stays mapped behind the one in front, so ``ismapped``
+        alone would let a mode change for another page decode the Home's
+        five maps; the page in front decides, and the window must be up.
+        """
+        return (bool(self.rail_cards) and self.app.current_page == "home"
+                and bool(self.app.winfo_ismapped()))
 
     def on_show(self):
         self.stage.resume()
         self.sync()
+        self._start_reveal()
 
     def on_hide(self):
         self.stage.pause()
+        self._stop_reveal()
 
+    # -------------------------------------------------------- the arrival
+    def _on_map(self, _event=None):
+        """The first screen arrives when its window is mapped.
+
+        The page is built before the window is shown, so ``on_show`` runs
+        with nothing to fade yet: the map is the app's first arrival.
+        """
+        self._start_reveal()
+        # The first map is a real show of the Home: the rail takes its
+        # five modes here, and a hidden window stays undecoded.
+        if self._rail_visible():
+            self._sync_rail()
+
+    def _wrap_greeting(self, event):
+        """A long account wraps inside its column, never under the stage."""
+        wrap = max(WORDS_W, event.width - 2)
+        if int(self.greeting.cget("wraplength")) != wrap:
+            self.greeting.configure(wraplength=wrap)
+
+    def _start_reveal(self):
+        """The hero arrives in six frames; a hidden window stays still.
+
+        Only the words fade: a colour write does not re-fit the panel, so
+        the page that opens a session does not pay for a layout it already
+        has. Tests, the selftest and the README captures build the page
+        with the animation off and read the final colours at once.
+        """
+        self._stop_reveal()
+        if not self.app.animations or not self.winfo_ismapped():
+            return
+        # Start from the page's own floor, not from a sixth of the way: the
+        # first frame is the fade's first frame, not a visible jump.
+        self.greeting.configure(fg=T.STAGE)
+        self.tagline.configure(fg=T.STAGE)
+        self._reveal_job = self.after(GREETING_MS, self._reveal_step, 1)
+
+    def _reveal_step(self, step):
+        self._reveal_job = None
+        if not self.winfo_exists() or not self.app.animations:
+            return
+        t = min(1.0, step / float(GREETING_STEPS))
+        self.greeting.configure(fg=T.mix(T.STAGE, T.TEXT, t))
+        self.tagline.configure(fg=T.mix(T.STAGE, T.MUTED, t))
+        if step < GREETING_STEPS:
+            self._reveal_job = self.after(GREETING_MS, self._reveal_step,
+                                          step + 1)
+
+    def _stop_reveal(self, _event=None):
+        job, self._reveal_job = self._reveal_job, None
+        T.cancel(self, job)
+        try:
+            self.greeting.configure(fg=T.TEXT)
+            self.tagline.configure(fg=T.MUTED)
+        except tk.TclError:
+            pass
+
+    # ----------------------------------------------------------- drawing
     def _draw_mode_icon(self, mode):
         self.mode_icon.delete("all")
         T.rounded(self.mode_icon, 0, 0, 29, 29, 9,
@@ -183,16 +437,17 @@ class HomePage(tk.Frame):
     def _draw_pick(self, brawler):
         self.pick_avatar.delete("all")
         color = ROLE_COLOR.get(brawler.role, T.ACCENT)
-        T.rounded(self.pick_avatar, 0, 0, 31, 31, 9,
+        T.rounded(self.pick_avatar, 0, 0, 25, 25, 8,
                   fill=T.mix(T.SURFACE2, color, 0.20),
                   outline=T.mix(T.LINE, color, 0.35))
         photo = self.app.portrait(brawler.id, 26)
         if photo is not None:
-            self.pick_avatar.create_image(16, 16, image=photo)
+            self.pick_avatar.create_image(12, 12, image=photo)
             self._pick_photo = photo
         else:
-            self.pick_avatar.create_text(16, 16, text=brawler.initials,
-                                         fill=color, font=T.font(T.BODY, "bold"))
+            self.pick_avatar.create_text(12, 12, text=brawler.initials,
+                                          fill=color, font=T.font(T.SMALL,
+                                                                  "bold"))
 
     def sync(self):
         """One repaint from the app's own state, never a second copy of it."""
@@ -200,35 +455,99 @@ class HomePage(tk.Frame):
         # A paused session is still a session (Stop, not Start), and it is
         # not a live one: the chip must not breathe green over a held clock.
         paused = running and bool(getattr(self.app, "paused", False))
-        self.stage.set_live(running and not paused)
-        self.button.set_label(self.app.t("home.stop") if running
-                              else self.app.t("home.start"),
-                              "stop" if running else "play")
-        if paused:
+        controller = getattr(self.app, "controller", None)
+        stopping = running and bool(getattr(controller, "_stopping", False))
+        stalled = running and bool(getattr(controller, "_watchdogged", False))
+        self.stage.set_live(running and not paused and not stopping
+                            and not stalled)
+        self.button.set_label(self.app.t("state.close_app") if stalled
+                              else (self.app.t("state.stopping") if stopping
+                                    else (self.app.t("home.stop") if running
+                                          else self.app.t("home.start"))),
+                              "power" if stalled else ("stop" if running
+                                                       else "play"))
+        self.button.set_enabled(not stopping)
+        # Space cannot stop a blocked source, so the keycap would be a
+        # promise it cannot keep. The line names the real way to the
+        # Close button instead; every other state keeps its key.
+        if stalled:
+            if self._space_key_shown:
+                self.space_key.pack_forget()
+                self._space_key_shown = False
+            self.space_hint.configure(text=self.app.t("session.close_hint"))
+        else:
+            if not self._space_key_shown:
+                self.space_key.pack(side="left", anchor="n", pady=(2, 0),
+                                    before=self.space_hint)
+                self._space_key_shown = True
+            # An idle shell has nothing to pause: the hint only promises
+            # the second key once a session exists to hold.
+            self.space_hint.configure(
+                text=self.app.t("home.space" if running
+                                else "session.space_hint"))
+        if stalled:
+            self.status.set(self.app.t("state.stalled"), tone=T.BAD,
+                            fill=T.mix(T.SURFACE, T.BAD, 0.10),
+                            border=T.mix(T.LINE, T.BAD, 0.35))
+        elif stopping:
+            self.status.set(self.app.t("state.stopping"), tone=T.ACCENT,
+                            fill=T.ACCENT_TINT,
+                            border=T.mix(T.LINE, T.ACCENT, 0.4))
+        elif paused:
             self.status.set(self.app.t("home.paused"), tone=T.ACCENT,
                             fill=T.ACCENT_TINT,
                             border=T.mix(T.LINE, T.ACCENT, 0.4))
         elif running:
-            self.status.set(self.app.t("home.running"), tone=T.OK,
-                            fill=T.mix(T.SURFACE, T.OK, 0.10),
-                            border=T.mix(T.LINE, T.OK, 0.35))
-        else:
-            # At rest the Home says what the pill says: after a failure the
-            # hero said «Listo» while the top of the app said «Fallida».
+            # A stalled or failed session still has a runner object while
+            # the thread is being given up. Home says what the top status
+            # says instead of claiming it is running on its own.
             pill = self.app.status_pill
-            self.status.set(pill.text, tone=pill.tone,
-                            fill=pill.fill or T.SURFACE,
-                            border=pill.border or T.LINE_SOFT)
+            if pill.text != self.app.t("home.running"):
+                self.status.set(pill.text, tone=pill.tone,
+                                fill=pill.fill or T.SURFACE,
+                                border=pill.border or T.LINE_SOFT)
+            else:
+                self.status.set(self.app.t("home.running"), tone=T.OK,
+                                fill=T.mix(T.SURFACE, T.OK, 0.10),
+                                border=T.mix(T.LINE, T.OK, 0.35))
+        else:
+            # At rest the Home says «Listo», not a second «Idle»: the top
+            # pill already says there is no session, and the hero's job is
+            # the button it sits above. After a failure it still says what
+            # the top of the app says, so «Fallida» cannot become «Listo».
+            pill = self.app.status_pill
+            if pill.text == self.app.t("stage.idle"):
+                self.status.set(self.app.t("home.ready"), tone=T.MUTED,
+                                fill=T.SURFACE2, border=T.LINE)
+            else:
+                self.status.set(pill.text, tone=pill.tone,
+                                fill=pill.fill or T.SURFACE,
+                                border=pill.border or T.LINE_SOFT)
+        # The pause is a state, not a second stop: a tick must not relabel
+        # a held clock as running, and an idle shell has nothing to hold.
+        self.pause.set_enabled(running and not stopping and not stalled)
+        # A session that is closing is not a held clock: the resume is
+        # only offered while the session can still be held.
+        held = paused and not stopping and not stalled
+        self.pause.set_label(
+            self.app.t("action.resume" if held else "action.pause"),
+            "play" if held else "pause")
         mode = get(self.app.mode_id)
         self.mode_lbl.configure(text=mode.name)
         self._draw_mode_icon(mode)
+        # The rail's five maps are decoded for the Home on a window a
+        # person can see: a mode change while another page is open is no
+        # reason to decode five minis the Home paints when it is shown.
+        if self._rail_visible():
+            self._sync_rail()
+        self.greeting.configure(text=self._greeting())
         pick = getattr(self.app, "pick", None)
         if pick is not None:
             self.pick_name.configure(text=pick.name)
-            self.pick_file.configure(
+            self.band_playstyle.configure(
                 text=os.path.basename(self.app.playstyle_file))
             self._draw_pick(getattr(pick, "brawler", pick))
         else:
             self.pick_name.configure(text="")
-            self.pick_file.configure(text="")
+            self.band_playstyle.configure(text="")
             self._pick_photo = None

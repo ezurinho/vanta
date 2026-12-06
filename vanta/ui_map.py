@@ -12,7 +12,7 @@ from . import theme as T
 from .map_sizes import MAP_RADIUS, MAP_SIZES, ROW_SIZE
 
 
-class MapThumb(tk.Canvas):
+class MapThumb(tk.Canvas, T.HoverMotion):
     """A map's own render in a square tile.
 
     Most renders are 131x200 portrait and a few Showdown ones are square.
@@ -38,33 +38,63 @@ class MapThumb(tk.Canvas):
         self._command = command
         self._map_id = ""
         self._image = None
-        self._hover = False
+        self._image_job = None
+        self._hover_setup()
         if command is not None:
-            self.bind("<Button-1>", lambda _event: command())
-            self.bind("<Enter>", self._enter)
-            self.bind("<Leave>", self._leave)
+            self._press_setup(command)
             T.focusable(self, command, self._draw, radius=self._radius,
                         inset=1.0)
         self.bind("<Configure>", lambda _event: self._draw())
-        self._draw()
-
-    def _enter(self, _event=None):
-        self._hover = True
-        self._draw()
-
-    def _leave(self, _event=None):
-        self._hover = False
+        self.bind("<Destroy>", self._stop_image, add="+")
         self._draw()
 
     def set_map(self, map_id: str):
-        """Load once per map and height; an unchanged map is not decoded."""
+        """Show the fallback now and decode the render after the first paint.
+
+        A page that was never shown no longer calls this: the queue and the
+        dashboard take their rows' modes on the first show, so the app's
+        startup pays no hidden render. On a shown tile the objective mark is
+        painted first, the render is read once the window has painted, and
+        the next open reads the app's cache.
+        """
         map_id = map_id or ""
         if map_id == self._map_id:
             return
         self._map_id = map_id
-        self._image = (self.app.map_portrait(map_id, self._size)
-                       if map_id else None)
+        self._image = None
         self._draw()
+        self._schedule_image()
+
+    def _schedule_image(self):
+        if not self._map_id or self._image_job is not None:
+            return
+        # Spread the decode past the first paint: the queue's rows and the
+        # dashboard's minis take their modes only when their page is shown,
+        # so this delay is no longer paid inside the app's startup. A tile
+        # destroyed before its turn cancels its decode instead of painting
+        # into a widget Tk no longer owns.
+        delay = 140 + (hash(self._map_id) % 16) * 5
+        try:
+            self._image_job = self.after(delay, self._load_image)
+        except tk.TclError:
+            self._image_job = None
+
+    def _load_image(self):
+        self._image_job = None
+        if not self._map_id:
+            return
+        self._image = self.app.map_portrait(self._map_id, self._size)
+        self._draw()
+
+    def _stop_image(self, event=None):
+        if event is not None and event.widget is not self:
+            return
+        job, self._image_job = self._image_job, None
+        if job is not None:
+            try:
+                self.after_cancel(job)
+            except tk.TclError:
+                pass
 
     def _draw(self):
         self.delete("all")
@@ -74,9 +104,14 @@ class MapThumb(tk.Canvas):
             return
         fill = self._fill
         outline = self._outline
-        if self._hover and self._command is not None:
-            fill = T.SURFACE3
-            outline = T.mix(T.LINE, T.ACCENT, 0.35)
+        lift = max(self._hover, 1.0 if self._pressed else 0.0)
+        if self._command is not None and lift > 0.01:
+            fill = T.mix(self._fill, T.SURFACE3, lift)
+            outline = T.mix(self._outline,
+                            T.mix(T.LINE, T.ACCENT, 0.35), lift)
+            if self._pressed:
+                fill = T.mix(fill, T.BG, 0.18)
+                outline = T.mix(outline, T.BG, 0.16)
         T.rounded(self, 0.5, 0.5, w - 0.5, h - 0.5, self._radius,
                   fill=fill, outline=outline)
         if self._image is not None:

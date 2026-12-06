@@ -148,6 +148,8 @@ class RealDuoCaptureTest(unittest.TestCase):
                          describe(bars))
         ally = [bar for bar in bars if bar.ally][0]
         self.assertEqual(ally.pips, 3)
+        self.assertGreaterEqual(ally.fill, 0.995,
+                                "a full bar is not 96.4%%")
         player = pick_player(bars, self.frame.shape[1], self.frame.shape[0])
         self.assertIs(player, ally)
 
@@ -454,7 +456,7 @@ class RealDamagedCaptureTest(unittest.TestCase):
         self.assertEqual(kinds.count("mate"), 0, describe(bars))
         ally = [bar for bar in bars if bar.ally][0]
         self.assertEqual(int(round(ally.rect.width)), 111)
-        self.assertAlmostEqual(ally.fill, 0.775, delta=0.03)
+        self.assertAlmostEqual(ally.fill, 0.775, delta=0.005)
         self.assertEqual(ally.pips, 3)
         enemy = [bar for bar in bars if bar.kind == "enemy"][0]
         self.assertAlmostEqual(enemy.fill, 0.404, delta=0.03)
@@ -575,7 +577,7 @@ class WoundedBarSweepTest(unittest.TestCase):
             self.skipTest("needs numpy")
 
     def test_the_detector_finds_the_bar_at_every_damage_level(self):
-        for fill in (1.0, 0.75, 0.5, 0.25, 0.19):
+        for fill in (1.0, 0.99, 0.96, 0.75, 0.5, 0.25, 0.19):
             frame = sweep_frame(fill)
             bars = find_bars(frame)
             player = pick_player(bars, 1280, 720)

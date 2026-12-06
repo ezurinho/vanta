@@ -417,37 +417,3 @@ class AdbDevice:
         if self._channel is not None:
             self._channel.close()
             self._channel = None
-
-
-class ScreenSource:
-    """Protocol: grab() -> BGR numpy array."""
-
-    def grab(self):  # pragma: no cover - interface
-        raise NotImplementedError
-
-
-class MssSource(ScreenSource):
-    def __init__(self, region: dict | None = None):
-        import mss  # noqa: F401  (optional dependency)
-        self._mss = mss.mss()
-        self.region = region or self._mss.monitors[1]
-
-    def grab(self):  # pragma: no cover - needs a display
-        import numpy as np
-        shot = self._mss.grab(self.region)
-        return np.array(shot)[:, :, :3]
-
-
-class SimSource(ScreenSource):
-    """A blank frame: lets the whole pipeline run with no emulator."""
-
-    def __init__(self, width=1280, height=720):
-        self.width = width
-        self.height = height
-
-    def grab(self):  # pragma: no cover - trivial
-        try:
-            import numpy as np
-            return np.zeros((self.height, self.width, 3), dtype=np.uint8)
-        except ImportError:
-            return None

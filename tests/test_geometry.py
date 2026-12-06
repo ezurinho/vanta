@@ -1,6 +1,14 @@
+import math
 import unittest
 
-from vanta.geometry import Rect, first_hit_distance, line_of_sight, seg_point_dist, segment_rect_hit
+from vanta.geometry import (
+    Rect,
+    first_hit_distance,
+    line_of_sight,
+    seg_point_dist,
+    segment_rect_entry,
+    segment_rect_hit,
+)
 
 
 class SegmentRectTest(unittest.TestCase):
@@ -47,6 +55,16 @@ class LineOfSightTest(unittest.TestCase):
         self.assertIsNotNone(dist)
         self.assertLess(dist, 120)
         self.assertGreater(dist, 80)
+
+    def test_a_diagonal_wall_is_hit_at_its_exact_entry(self):
+        # The old four-pixel walk hit this corner at 140 px instead of the
+        # physical 142.835: a wall the aim thought it could shoot past.
+        wall = Rect(101, 101, 200, 200)
+        entry = segment_rect_entry((0, 0), (300, 300), wall)
+        self.assertIsNotNone(entry)
+        self.assertAlmostEqual(entry, 101.0 / 300.0, places=6)
+        dist = first_hit_distance((0, 0), (300, 300), [wall])
+        self.assertAlmostEqual(dist, 101.0 * math.sqrt(2.0), places=4)
 
 
 class RectTest(unittest.TestCase):

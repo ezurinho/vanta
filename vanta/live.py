@@ -58,10 +58,11 @@ from .stage import StageManager
 PACKAGE = "com.supercell.brawlstars"
 DEFAULT_SERIAL = "127.0.0.1:16384"
 DEFAULT_MANAGER = r"C:\Program Files\Netease\MuMuPlayer\nx_main\MuMuManager.exe"
-# A fight-first mode by default: the scene reader can see the ball and the
-# gems the mode names, but it cannot see a safe or a zone, and marching to a
-# goal nothing detects is worse than fighting what is on screen.
-LIVE_MODE = "bounty"
+# Auto by default: Brawl Ball and Gem Grab are the two modes the scene
+# reader actually sees, and anything else falls back to a fight-first mode.
+# A safe or a zone is still invisible, so Heist and Hot Zone are never
+# guessed from a pixel.
+LIVE_MODE = "auto"
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_PLAYSTYLE = os.path.join(HERE, "..", "playstyles", "universal.pyla")
@@ -860,14 +861,19 @@ class LiveSession:
     """One live run: frames through the brain, with every guard in one place."""
 
     def __init__(self, source, detector, bot, seconds: float = 20.0,
-                 fps: float = 30.0, player_grace: float = 2.0, stop=None,
-                 on_report=None, size: tuple[int, int] | None = None):
+                 fps: float = 30.0, player_grace: float = 8.0, stop=None,
+                 on_report=None, size: tuple[int, int] | None = None,
+                 keep_playing: bool = False):
         self.source = source
         self.detector = detector
         self.bot = bot
         self.seconds = max(0.5, float(seconds))
         self.fps = max(1.0, float(fps))
         self.player_grace = max(0.5, float(player_grace))
+        # A real session can watch the result and the next lobby without
+        # sending anything: the player bar coming back starts the next match.
+        # Without it, one run is one match, which is the old behaviour.
+        self.keep_playing = bool(keep_playing)
         self.stop = stop
         self.on_report = on_report
         self.size = size
@@ -912,7 +918,8 @@ class LiveSession:
                 break
             if world.player is None:
                 self.lost_at = self.lost_at or time.perf_counter()
-                if self.seen_player and time.perf_counter() - self.lost_at > self.player_grace:
+                if (not self.keep_playing and self.seen_player
+                        and time.perf_counter() - self.lost_at > self.player_grace):
                     self._halt("player lost")
                     break
             else:
@@ -980,6 +987,9 @@ def build_session(source, layout: Layout, playstyle_path: str, brawler: str = "b
     # objective to look for: a white round prop on a Showdown map is not a
     # ball, and only the mode can say the difference.
     detector = build_detector(width, height, mode, model, classes)
+    # `auto` is resolved by the first frame that has a player bar, not by
+    # the frame the command started on: a run started in the lobby would
+    # otherwise lock every Brawl Ball match into the fallback mode.
     device = None
     if not shadow:
         tools = find_tools()
@@ -1036,7 +1046,26 @@ def objective_for(mode: str) -> str | None:
     """
     from . import modes
 
+    if (mode or "").lower() == "auto":
+        return "auto"
     return {"ball": "ball", "gems": "gems"}.get(modes.get(mode).objective)
+
+
+def auto_mode(scene) -> str:
+    """The real mode id from the objective the frame actually shows.
+
+    A ball on the floor is Brawl Ball (the Basket and Volley variants share
+    its objective and its weights closely enough), gems are Gem Grab, and no
+    objective is the fight-first fallback. A safe or a zone stays invisible,
+    so Heist and Hot Zone are never guessed.
+    """
+    if scene is None:
+        return "bounty"
+    if getattr(scene, "ball", None) is not None:
+        return "brawl_ball"
+    if getattr(scene, "gems", None):
+        return "gem_grab"
+    return "bounty"
 
 
 def build_detector(width: int, height: int, mode: str = LIVE_MODE,
@@ -1383,14 +1412,19 @@ def ready_to_arm(checks: list[Check]) -> tuple[bool, str]:
 
 # ---------------------------------------------------------------- cli
 def _open_report(live: bool, source_name: str, seconds: float, fps: float,
-                 allow: tuple, max_actions: int) -> None:
+                 allow: tuple, max_actions: int,
+                 keep_playing: bool = False) -> None:
     """The banner, and for a live run the input contract, before frame one."""
     print("\n" + format.banner(
         "LIVE INPUT" if live else "SHADOW (no input)", source_name,
         "%.1f s at up to %.0f fps" % (seconds, fps)))
     if live:
-        print("  allow   %s · max %d actions · stops when the player bar is lost"
-              % (", ".join(allow) or "none", max_actions))
+        if keep_playing:
+            print("  allow   %s · max %d actions · keeps watching the next match"
+                  % (", ".join(allow) or "none", max_actions))
+        else:
+            print("  allow   %s · max %d actions · stops 8 s after the player "
+                  "bar is lost" % (", ".join(allow) or "none", max_actions))
 
 
 def save_frame(frame, path: str) -> int:
@@ -1416,6 +1450,8 @@ def _frame_report(detector, player, frame, width: int, height: int) -> None:
     scene = getattr(detector, "scene", None)
     if scene is not None:
         print("  scene   %s" % scene.describe())
+    if getattr(detector, "objective", None) == "auto":
+        print("  mode    %s (auto)" % auto_mode(scene))
     if player is None:
         print("  player  not found (not in a match, or the layout is not 16:9)")
         return
@@ -1459,9 +1495,10 @@ def main(argv=None) -> int:
     parser.add_argument("--playstyle", default=None)
     parser.add_argument("--brawler", default="bull")
     parser.add_argument("--mode", default=LIVE_MODE,
-                        help="the mode being played (sets the objective: %s)"
-                        % LIVE_MODE)
+                        help="the mode being played, or auto: %s" % LIVE_MODE)
     parser.add_argument("--fps", type=float, default=30.0)
+    parser.add_argument("--keep-playing", action="store_true",
+                        help="keep watching after a match ends; the next one starts when the player bar appears")
     parser.add_argument("--model", default=None, metavar="PATH",
                         help="an ONNX detector to read beside the bars and the scene "
                              "(default: the first .onnx in models)")
@@ -1594,6 +1631,7 @@ def main(argv=None) -> int:
 
     session = LiveSession(source, detector, bot, seconds=seconds, fps=args.fps,
                           size=(width, height),
+                          keep_playing=args.keep_playing,
                           on_report=lambda s: print(
                               "  %.0fs · %d frames · stage %s · hp %s"
                               % (time.perf_counter() - s.started, s.frames,
@@ -1601,7 +1639,8 @@ def main(argv=None) -> int:
                                  _pct(bot.api.world.player_hp)), flush=True))
     # The contract is read before the first frame, not after the run.
     _open_report(args.live is not None, getattr(source, "name", "?"), seconds,
-                 args.fps, allow, args.max_actions)
+                 args.fps, allow, args.max_actions,
+                 keep_playing=args.keep_playing)
     try:
         summary = session.run()
     finally:

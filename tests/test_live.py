@@ -289,6 +289,69 @@ class SessionTest(unittest.TestCase):
         self.assertLess(summary["frames"], 40, "the watchdog must be quick")
         self.assertTrue(summary["seen_match"])
 
+    def test_keep_playing_watches_the_next_match_without_sending(self):
+        # A real session can span a result and the next match: it must not
+        # stop on the first missing bar, and it must send nothing in the lobby.
+        bot = StubBot(player_frames=3)
+        session = LiveSession(None, None, bot, seconds=0.2, fps=60,
+                              player_grace=0.05, keep_playing=True)
+        summary = session.run()
+        self.assertEqual(summary["reason"], "time")
+        self.assertTrue(summary["seen_match"])
+        # A Brawl Ball respawn takes 7 s: the default must outlast it,
+        # rather than ending the run on the first death.
+        default = LiveSession(None, None, StubBot(), seconds=0.01, fps=60)
+        self.assertGreaterEqual(default.player_grace, 8.0)
+
+    def test_auto_mode_is_read_when_the_match_starts(self):
+        from types import SimpleNamespace
+
+        from vanta.loop import Bot
+        from vanta.scene import Scene
+
+        bot = Bot.__new__(Bot)
+        bot.mode = "auto"
+        bot._auto_mode = True
+        bot._auto_since = None
+        seen = []
+        bot.api = SimpleNamespace(set_mode=seen.append)
+        bot._resolve_auto(Scene(), True, 1000.0)
+        self.assertEqual(bot.mode, "auto", "a menu must not start the clock")
+        bot._resolve_auto(Scene(), True, 1001.9)
+        self.assertEqual(bot.mode, "auto", "the grace is not over")
+        bot._resolve_auto(Scene(), True, 1002.1)
+        self.assertEqual(bot.mode, "bounty")
+        self.assertEqual(seen, ["bounty"])
+        # A Brawl Ball respawn takes 7 s and has no loose ball, but the
+        # match clock keeps counting: it is not a result and must keep the
+        # mode even if the player bar is absent for the whole respawn.
+        bot.mode = "brawl_ball"
+        bot._awaiting_match = False
+        bot._absent_since = None
+        bot._last_clock = None
+        bot._clock_seen_at = None
+        for now, clock in ((3000.0, 60.0), (3003.0, 57.0), (3007.0, 53.0)):
+            bot._remember_absence(False, now, time_left=clock)
+        bot._resolve_auto(Scene(), False, 3007.5)
+        self.assertEqual(bot.mode, "brawl_ball", "a respawn is not a result")
+        # A frozen clock is a result even when the result screen still
+        # draws it, and a hidden one is a result at once. Fast results
+        # must rearm before the next match starts.
+        bot._remember_absence(False, 3008.0, time_left=60.0)
+        bot._remember_absence(False, 3009.0, time_left=60.0)
+        bot._remember_absence(False, 3010.1, time_left=60.0)
+        self.assertTrue(bot._awaiting_match)
+        bot._remember_absence(True, 3011.0)
+        self.assertEqual(bot.mode, "auto")
+        bot._resolve_auto(Scene(ball=(320.0, 180.0)), True, 4000.0)
+        self.assertEqual(bot.mode, "brawl_ball")
+        self.assertEqual(seen[-1], "brawl_ball")
+        # A result with no clock rearms on the first next-match frame.
+        bot._remember_absence(False, 5000.0, time_left=None)
+        self.assertTrue(bot._awaiting_match)
+        bot._remember_absence(True, 5001.0)
+        self.assertEqual(bot.mode, "auto")
+
     def test_a_lobby_keeps_watching_but_never_saw_a_match(self):
         # Without a first sighting there is nothing to lose: the run watches
         # until its clock runs out instead of declaring "player lost" in the
@@ -845,6 +908,14 @@ class ReportTest(unittest.TestCase):
         self.assertTrue(text.startswith("\nVANTA"), text)
         self.assertIn("LIVE INPUT · adb · 60.0 s at up to 30 fps", text)
         self.assertIn("allow   attack, super · max 50 actions", text)
+
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            live._open_report(True, "adb", 60.0, 30, ("attack",), 50,
+                              keep_playing=True)
+        text = out.getvalue()
+        self.assertIn("keeps watching the next match", text)
+        self.assertNotIn("stops", text, "a keep-playing run does not stop")
 
         out = io.StringIO()
         with contextlib.redirect_stdout(out):

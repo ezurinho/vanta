@@ -104,7 +104,8 @@ class EmptyState(tk.Frame):
         self.button = None
         if command is not None and action:
             self.button = T.Button(words, action, command, variant="ghost",
-                                   width=136, height=28, font_size=T.SMALL, bg=bg)
+                                   width=136, height=T.BUTTON_H_CARD,
+                                   font_size=T.SMALL, bg=bg)
             self.button.pack(anchor="w", pady=(9, 0))
 
 
@@ -191,7 +192,7 @@ class CommandPill(tk.Canvas):
         self.configure(width=width, height=height)
         mid = height / 2 + 0.5
         T.rounded(self, 0.5, 0.5, width - 0.5, height - 0.5, 9, fill=fill,
-                  outline=T.LINE)
+                  outline=T.CONTROL)
         T.icon(self, "search", 17, mid, size=14, color=T.MUTED, width=1.5)
         self.create_text(30, mid, text=self.text, anchor="w", fill=T.MUTED,
                          font=label)
@@ -340,6 +341,15 @@ class CommandPalette(tk.Frame):
         widget.bind("<Down>", lambda e: self._move(1))
         widget.bind("<Tab>", lambda e: self._move(1))
         widget.bind("<Shift-Tab>", lambda e: self._move(-1))
+        # The list holds 36 commands in eight rows: page and end keys
+        # reach the rest without walking every row one at a time.
+        widget.bind("<Prior>", lambda e: self._page(-1))
+        widget.bind("<Next>", lambda e: self._page(1))
+        # Ctrl, not Home alone: Home and End belong to the search text
+        # while the entry has focus, so they move its cursor as usual.
+        widget.bind("<Control-Home>", lambda e: self._move_to(0))
+        widget.bind("<Control-End>",
+                    lambda e: self._move_to(len(self.matches) - 1))
         widget.bind("<Escape>", self._escape)
         return widget
 
@@ -464,6 +474,19 @@ class CommandPalette(tk.Frame):
         self._refresh()
         return "break"
 
+    def _page(self, step):
+        """One screenful, not one row: eight rows at a time."""
+        if self.matches:
+            self._move_to(self.selected + step * len(self.rows))
+        return "break"
+
+    def _move_to(self, index):
+        """Reach a row directly, clamped to the matches on screen."""
+        if self.matches:
+            self.selected = max(0, min(index, len(self.matches) - 1))
+            self._refresh()
+        return "break"
+
     def _run_selected(self, _event=None):
         self._run_at(self.selected)
         return "break"
@@ -543,7 +566,8 @@ def build_shell(app):
     brand.pack(fill="x", padx=18, pady=(22, 18))
     mark = tk.Canvas(brand, width=40, height=40, bg=T.RAIL, highlightthickness=0)
     mark.pack(side="left")
-    T.rounded(mark, 1, 1, 39, 39, 10, fill=T.ACCENT_TINT, outline=T.LINE)
+    T.rounded(mark, 1, 1, 39, 39, 10, fill=T.ACCENT_TINT,
+              outline=T.CONTROL)
     markart.draw(mark, 26, 7, 7, color=markart.GOLD)
     names = tk.Frame(brand, bg=T.RAIL)
     names.pack(side="left", padx=(10, 0))
@@ -579,7 +603,8 @@ def build_shell(app):
     bottom = tk.Frame(rail, bg=T.RAIL)
     bottom.pack(side="bottom", fill="x", padx=14, pady=(0, 16))
     # A quiet version footer, no second mark: the brand already carries
-    # the ghost 200 px above, so the foot is the version and the state.
+    # the ghost 200 px above, so the foot is the version and whether
+    # this is the local build, never a third copy of the session state.
     rail_fill = T.RAISED
     card = T.Panel(bottom, fill=rail_fill, border=None,
                    radius=T.RADIUS_INSET, pad=T.PAD_TIGHT, bg=T.RAIL,
@@ -590,7 +615,7 @@ def build_shell(app):
     copy.pack(side="left")
     tk.Label(copy, text="%s v%s" % (APP_NAME, __version__), bg=rail_fill,
              fg=T.TEXT, font=T.font(T.SMALL, "bold"), anchor="w").pack(anchor="w")
-    rail_state = tk.Label(copy, text=app.t("stage.idle"), bg=rail_fill, fg=T.MUTED,
+    rail_state = tk.Label(copy, text=app.t("rail.local"), bg=rail_fill, fg=T.MUTED,
                                font=T.font(T.EYEBROW), anchor="w")
     rail_state.pack(anchor="w")
     rail_dot = tk.Canvas(inner, width=12, height=12, bg=rail_fill,
@@ -636,14 +661,14 @@ def build_shell(app):
     page_icon = tk.Canvas(badge, width=24, height=24, bg=T.STAGE,
                                highlightthickness=0, bd=0)
     page_icon.place(x=0, rely=0.5, anchor="w")
+    # A solid copper tile with dark ink, not a tinted square with a
+    # copper glyph: the page's mark is the one solid control in the
+    # header, and it reads before the title instead of beside it.
     T.rounded(page_icon, 0.5, 0.5, 23.5, 23.5, T.RADIUS_BADGE,
-              fill=T.ACCENT_TINT,
-              outline=T.mix(T.LINE, T.ACCENT, 0.22))
-    # A 1 px catch of copper on the straight top: the badge is a small
-    # card and gets the same lit edge as every other card.
+              fill=T.ACCENT, outline=T.mix(T.ACCENT, T.TEXT, 0.14))
     page_icon.create_line(
         7.5, 1.5, 16.5, 1.5, width=1,
-        fill=T.mix(T.ACCENT_TINT, T.ACCENT, 0.32))
+        fill=T.mix(T.ACCENT, T.TEXT, 0.26))
 
     actions = tk.Frame(top, bg=T.STAGE)
     actions.grid(row=0, column=1, sticky="e", padx=GUTTER_X, pady=(16, 0))
@@ -652,8 +677,9 @@ def build_shell(app):
     # The status chip owns its own dot; a second free-floating dot beside it
     # was saying the same thing twice, one accent apart.
     status_pill = T.Pill(actions, app.t("stage.idle"), tone=T.MUTED)
-    status_pill.pack(side="left", padx=(0, 12))
-    T.IconButton(actions, "power", app.toggle, size=32).pack(side="left")
+    # No unnamed power button: Home, Dashboard, Space and the palette
+    # already start and stop, and an icon-only toggle can only be guessed.
+    status_pill.pack(side="left")
     # The header band is closed by a hairline drawn inside the bar's own
     # height, so every page keeps the height the adaptive thresholds
     # count on. It uses the cards' EDGE: the rail, the header and the
