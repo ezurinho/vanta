@@ -938,7 +938,7 @@ STRINGS = {
     "debug.engine": {"es": "MOTOR", "en": "ENGINE", "pt": "MOTOR"},
     "debug.field": {"es": "\u00daLTIMO CUADRO", "en": "LAST FRAME",
                      "pt": "\u00daLTIMO QUADRO"},
-    "debug.version": {"es": "VANTA", "en": "VANTA", "pt": "VANTA"},
+    "debug.version": {"es": "Versión", "en": "Version", "pt": "Versão"},
     "debug.python": {"es": "Python", "en": "Python", "pt": "Python"},
     "debug.tk": {"es": "Tk", "en": "Tk", "pt": "Tk"},
     "debug.platform": {"es": "Sistema", "en": "System", "pt": "Sistema"},

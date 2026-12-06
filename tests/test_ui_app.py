@@ -3941,6 +3941,23 @@ class ScaledLayoutTest(unittest.TestCase):
         report = app.clipboard_get()
         self.assertIn("VANTA v", report)
         self.assertIn(app.t("debug.python") + ":", report)
+        # A frame the brain read: the field card paints it and the report
+        # carries the same numbers, not the dashes of the first paint.
+        app.snaps.append({"stage": "match", "mode": "bounty", "clock": 95,
+                          "hp": 0.62, "ammo": 2 / 3, "ball": True,
+                          "enemies": [1, 1]})
+        page._follow_now()
+        app.update()
+        self.assertEqual(page.field_rows["clock"].cget("text"), "01:35")
+        self.assertEqual(page.field_rows["health"].cget("text"), "62%")
+        self.assertEqual(page.field_rows["ammo"].cget("text"), "2/3")
+        self.assertEqual(page.field_rows["ball"].cget("text"),
+                         app.t("debug.yes"))
+        self.assertEqual(page.field_rows["enemies"].cget("text"), "2")
+        page.copy_report()
+        report = app.clipboard_get()
+        self.assertIn(app.t("debug.clock") + ": 01:35", report)
+        self.assertIn(app.t("debug.health") + ": 62%", report)
 
     def test_every_page_fits_the_minimum_window(self):
         """Every page has to fit the 1120x700 minimum the app declares.
