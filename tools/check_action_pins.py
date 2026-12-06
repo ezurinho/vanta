@@ -115,33 +115,38 @@ def tags(repo: str) -> "dict[str, set[str]] | None":
     return fetch_tags(lambda: ls_remote(repo))
 
 
-def problems_for(
+def classify(
     ref: str, label: "str | None", resolve: Resolver, root: Path = Path(".")
-) -> list[str]:
-    """Lo que impide publicar esta referencia, sin tocar la red."""
+) -> tuple[list[str], "str | None", "str | None"]:
+    """Los fallos de una referencia y, cuando la nombra, la accion y su commit.
+
+    Una sola lectura: quien necesite el repositorio para comprobar que un mismo
+    commit no lleva dos etiquetas lo recibe aqui, sin volver a interpretar la
+    referencia.
+    """
     if ref.startswith(("./", "../")):
-        return [] if (root / ref).exists() else [f"{ref} does not exist"]
+        return ([] if (root / ref).exists() else [f"{ref} does not exist"]), None, None
     match = PINNED.match(ref)
     if not match:
-        return [f"{ref} is not a full commit"]
+        return [f"{ref} is not a full commit"], None, None
     repo, sha = match.group("repo"), match.group("sha").lower()
     if not label or not RELEASE.match(label):
-        return [f"{repo}@{sha[:12]} has no release label"]
+        return [f"{repo}@{sha[:12]} has no release label"], repo, sha
     if sha == PLACEHOLDER:
-        return [f"{repo}@{sha[:12]} is a placeholder commit"]
+        return [f"{repo}@{sha[:12]} is a placeholder commit"], repo, sha
     pinned = resolve(repo)
     if pinned is None:
-        return [f"cannot reach {repo}: the pin is not verified"]
+        return [f"cannot reach {repo}: the pin is not verified"], repo, sha
     if label not in pinned:
-        return [f"{repo} has no tag {label}"]
+        return [f"{repo} has no tag {label}"], repo, sha
     if sha not in pinned[label]:
         real = sorted(
             (tag for tag, shas in pinned.items() if sha in shas),
             key=lambda tag: [int(part) for part in re.findall(r"\d+", tag)],
         )
         hint = f" (it is {real[-1]})" if real else ""
-        return [f"{repo}@{sha[:12]} is not {label}{hint}"]
-    return []
+        return [f"{repo}@{sha[:12]} is not {label}{hint}"], repo, sha
+    return [], repo, sha
 
 
 def self_test() -> int:
@@ -193,7 +198,7 @@ def self_test() -> int:
         ]
         failed = 0
         for name, ref, label, resolver, root, want in cases:
-            got = 1 if problems_for(ref, label, resolver, root) else 0
+            got = 1 if classify(ref, label, resolver, root)[0] else 0
             if got != want:
                 failed += 1
                 print(f"self-test: {name}: expected {want}, got {got}", file=sys.stderr)
@@ -218,13 +223,13 @@ def main() -> int:
 
     for path, number, ref, label in actions(root):
         where = f"{path}:{number}"
-        for problem in problems_for(ref, label, resolve, root):
+        problems, repo, sha = classify(ref, label, resolve, root)
+        for problem in problems:
             bad.append(f"{where}: {problem}")
-        match = PINNED.match(ref)
-        if not match or not label:
+        if repo is None or sha is None or not label:
             continue
         # El mismo commit no puede llevar dos etiquetas: una de las dos es falsa.
-        key = (match.group("repo"), match.group("sha").lower())
+        key = (repo, sha)
         if key in seen and seen[key][0] != label:
             bad.append(
                 f"{where}: {key[0]}@{key[1][:12]} is {label} here and "
