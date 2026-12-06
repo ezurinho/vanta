@@ -17,7 +17,8 @@ from .. import theme as T
 from ..i18n import LANGUAGES
 from ..i18n import normalise as normalise_language
 from ..modes import get
-from ..resources import engine_status, logs_dir, playstyles_dirs
+from ..resources import logs_dir, playstyles_dirs
+from ..ui_engine import EngineCard
 from ..ui_jobs import PageJobs
 from ..ui_section import card_title
 from ..ui_shell import PageHeader
@@ -40,8 +41,6 @@ class DebugPage(tk.Frame):
         # paints with the rows it has and fills them from the worker.
         self.jobs = PageJobs(self)
         self._full = {}
-        self._engine_states = None
-        self._engine_text = {}
         self._follow_job = None
         self._note_job = None
         # Tk deletes a widget's callback when the widget dies but keeps the
@@ -93,18 +92,10 @@ class DebugPage(tk.Frame):
             ("playstyles", app.t("debug.playstyles"), playstyles_dirs()[1]),
         ), cut=True)
 
-        engine = T.Panel(right, pad=T.PAD_TIGHT)
-        engine.pack(fill="x")
-        card_title(engine.body, app.t("debug.engine"))
-        # The engine rows hold the reading itself (the state), not its name:
-        # the probe paints here when the worker answers.
-        self.engine_rows = {}
-        for key, label_text in (("simulator", app.t("settings.simulator")),
-                                ("capture", app.t("settings.capture")),
-                                ("detector", app.t("settings.detector")),
-                                ("device", app.t("settings.device"))):
-            self.engine_rows[key] = self._row(engine.body, label_text,
-                                              "\u2014", cut=True)
+        # The engine rows are the ones Settings shows: one card owns the
+        # probe, the cut and the five-second guard.
+        self.engine = EngineCard(right, app, app.t("debug.engine"), pady=0)
+        self.engine_rows = self.engine.readings
 
         field = T.Panel(right, pad=T.PAD_TIGHT)
         field.pack(fill="x", pady=(T.GAP_TIGHT, 0))
@@ -126,7 +117,7 @@ class DebugPage(tk.Frame):
                                   justify="left")
         self.field_note.pack(anchor="w", pady=(4, 0))
 
-        for panel in (runtime, files, engine, field):
+        for panel in (runtime, files, self.engine.panel, field):
             panel.fit()
 
     def _rows(self, parent, spec, cut=False):
@@ -160,30 +151,38 @@ class DebugPage(tk.Frame):
         T.set_if_changed(reading, text=fit(full, max(60, room), T.SMALL))
 
     def _set(self, key, text):
-        T.set_if_changed(self.field_rows[key], text=text)
+        reading = self.field_rows[key]
+        T.set_if_changed(reading, text=text)
+        # The report reads the full text, not the cut the row shows.
+        self._full[reading] = text
+        self._cut(reading)
 
     def on_show(self):
         self._follow()
-        self._read_engine()
+        self.engine.refresh(self.jobs)
 
     def on_hide(self):
         self._forget_timers()
+        T.set_if_changed(self.copy_note, text="")
         self.jobs.stop()
 
     def _forget_timers(self, event=None):
-        for name in ("_follow_job", "_note_job"):
-            job = getattr(self, name, None)
-            setattr(self, name, None)
-            if job is None:
-                continue
-            try:
-                self.after_cancel(job)
-            except tk.TclError:
-                pass
+        self._cancel_timer("_follow_job")
+        self._cancel_timer("_note_job")
+
+    def _cancel_timer(self, name):
+        job = getattr(self, name, None)
+        setattr(self, name, None)
+        if job is None:
+            return
+        try:
+            self.after_cancel(job)
+        except tk.TclError:
+            pass
 
     def _follow(self):
         """The last frame, twice a second: the page never decodes one."""
-        if not self.winfo_exists():
+        if not self.winfo_exists() or self._follow_job is not None:
             return
         self._follow_now()
         try:
@@ -209,29 +208,6 @@ class DebugPage(tk.Frame):
         self._set("enemies", fmt_count(len(snap.get("enemies") or ())))
         T.set_if_changed(self.field_note, text=app.t("debug.field_note"))
 
-    def _read_engine(self):
-        """Ask the page lane for the engine rows; the page keeps painting."""
-        if self.jobs.busy:
-            return
-        self.jobs.submit(engine_status, apply=self._engine_ready)
-
-    def _engine_ready(self, states, error):
-        if error is not None or not states:
-            return
-        self._engine_states = states
-        self._paint_engine(states)
-
-    def _paint_engine(self, states):
-        for key, (ok, state_key, args) in states.items():
-            text = self.app.t(state_key)
-            if args:
-                text = text % args
-            self._engine_text[key] = text
-            state = self.engine_rows[key]
-            self._full[state] = text
-            state.configure(fg=T.OK if ok else T.DIM)
-            self._cut(state)
-
     def copy_report(self):
         """The same lines, on the clipboard: a report is not a screenshot."""
         app = self.app
@@ -243,9 +219,18 @@ class DebugPage(tk.Frame):
                 name = reading.master.winfo_children()[0]
                 value = self._full.get(reading, reading.cget("text"))
                 lines.append("%s: %s" % (name.cget("text"), value))
+        # The card's own sentence says what a dash means, so a pasted
+        # report is not seven empty rows with no explanation.
+        note = self.field_note.cget("text")
+        if note:
+            lines.append(note)
         app.clipboard_clear()
         app.clipboard_append("\n".join(lines))
         T.set_if_changed(self.copy_note, text=app.t("debug.copied"))
+        # A second copy replaces the first one's timer: leaving it to fire
+        # into a deleted widget is the "invalid command name" a closed
+        # window must not print.
+        self._cancel_timer("_note_job")
         try:
             self._note_job = self.after(1600, self._clear_note)
         except tk.TclError:
