@@ -4387,7 +4387,10 @@ class ScaledLayoutTest(unittest.TestCase):
             narrow.show_page("home")
             narrow.update()
             narrow.update()
-            self.assertIn("Good night", page.greeting.cget("text"),
+            # The hour is the one the test runs at, not a fixed one: a
+            # suite run at 07:xx local time is a morning, not a night.
+            expected = page._greeting().split(",")[0]
+            self.assertIn(expected, page.greeting.cget("text"),
                           "the greeting lost the hour it greets")
             self.assertIn("equipo de soporte", page.greeting.cget("text"),
                           "the greeting lost the account it greets")
