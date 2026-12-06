@@ -210,6 +210,13 @@ Twenty modes are data, not twenty files: one brain reads the mode's win
 condition and weights. Playstyles use the Pyla format, so `ball_hawk.pyla` runs
 unchanged. Details in `docs/FEATURES.md`.
 
+## Checks
+
+`python scripts/headless_suite.py` is the headless slice; it still needs Tk
+(`python3-tk` on Debian/Ubuntu). The full quality gate builds real Tk windows
+and runs the whole suite on `windows-latest`, so Windows is the supported
+gate platform.
+
 ## Warning
 
 Automating Brawl Stars breaks Supercell's terms of service and can get the
