@@ -3935,7 +3935,7 @@ class ScaledLayoutTest(unittest.TestCase):
             app.update()
             time.sleep(0.005)
         app.update()
-        self.assertEqual(page.engine_rows["simulator_state"].cget("text"),
+        self.assertEqual(page.engine_rows["simulator"].cget("text"),
                          app.t("engine.active"))
         page.copy_report()
         report = app.clipboard_get()

@@ -96,13 +96,15 @@ class DebugPage(tk.Frame):
         engine = T.Panel(right, pad=T.PAD_TIGHT)
         engine.pack(fill="x")
         card_title(engine.body, app.t("debug.engine"))
+        # The engine rows hold the reading itself (the state), not its name:
+        # the probe paints here when the worker answers.
         self.engine_rows = {}
         for key, label_text in (("simulator", app.t("settings.simulator")),
                                 ("capture", app.t("settings.capture")),
                                 ("detector", app.t("settings.detector")),
                                 ("device", app.t("settings.device"))):
-            self.engine_rows[key], self.engine_rows[key + "_state"] = \
-                self._row(engine.body, label_text, "\u2014", cut=True)
+            self.engine_rows[key] = self._row(engine.body, label_text,
+                                              "\u2014", cut=True)
 
         field = T.Panel(right, pad=T.PAD_TIGHT)
         field.pack(fill="x", pady=(T.GAP_TIGHT, 0))
@@ -115,8 +117,8 @@ class DebugPage(tk.Frame):
                                 ("ammo", app.t("debug.ammo")),
                                 ("ball", app.t("debug.ball")),
                                 ("enemies", app.t("debug.enemies"))):
-            self.field_rows[key], _state = self._row(field.body, label_text,
-                                                     "\u2014", cut=False)
+            self.field_rows[key] = self._row(field.body, label_text,
+                                             "\u2014", cut=False)
         # The page says what it is waiting for: a dash alone reads as a
         # field that was read and came back empty.
         self.field_note = T.label(field.body, app.t("debug.no_frame"),
@@ -131,8 +133,7 @@ class DebugPage(tk.Frame):
         """One name and its reading per row; a long value is cut to the row."""
         rows = {}
         for key, label_text, value in spec:
-            _name, reading = self._row(parent, label_text, value, cut)
-            rows[key] = reading
+            rows[key] = self._row(parent, label_text, value, cut)
         return rows
 
     def _row(self, parent, label_text, value, cut):
@@ -145,15 +146,16 @@ class DebugPage(tk.Frame):
         self._full[reading] = value
         if cut:
             row.bind("<Configure>",
-                     lambda event, row=row, name=name, reading=reading:
-                     self._cut(row, name, reading))
-        return name, reading
+                     lambda event, reading=reading: self._cut(reading))
+        return reading
 
-    def _cut(self, row, name, reading):
+    def _cut(self, reading):
         """The reading is one line: cut to the room its row leaves."""
         full = self._full.get(reading)
         if not full:
             return
+        row = reading.master
+        name = row.winfo_children()[0]
         room = row.winfo_width() - name.winfo_reqwidth() - 12
         T.set_if_changed(reading, text=fit(full, max(60, room), T.SMALL))
 
@@ -225,23 +227,22 @@ class DebugPage(tk.Frame):
             if args:
                 text = text % args
             self._engine_text[key] = text
-            state = self.engine_rows[key + "_state"]
+            state = self.engine_rows[key]
             self._full[state] = text
             state.configure(fg=T.OK if ok else T.DIM)
-            self._cut(state.master, self.engine_rows[key], state)
+            self._cut(state)
 
     def copy_report(self):
         """The same lines, on the clipboard: a report is not a screenshot."""
         app = self.app
         lines = ["%s v%s" % (APP_NAME, __version__)]
+        # The report is the full text, not the cut a narrow row shows.
         for group in (self.runtime_rows, self.files_rows, self.engine_rows,
                       self.field_rows):
-            for key, reading in group.items():
-                if key.endswith("_state"):
-                    continue
+            for reading in group.values():
                 name = reading.master.winfo_children()[0]
-                lines.append("%s: %s" % (name.cget("text"),
-                                         reading.cget("text")))
+                value = self._full.get(reading, reading.cget("text"))
+                lines.append("%s: %s" % (name.cget("text"), value))
         app.clipboard_clear()
         app.clipboard_append("\n".join(lines))
         T.set_if_changed(self.copy_note, text=app.t("debug.copied"))
