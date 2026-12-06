@@ -593,9 +593,11 @@ class PreflightFakeTest(unittest.TestCase):
         self.assertNotIn("geometry", checks, "no wm size, no geometry check")
 
     def test_a_hung_wm_size_returns_none_from_the_real_adapter(self):
+        adb = live.Adb("adb")
         timeout = subprocess.TimeoutExpired("adb shell wm size", 6.0)
         with mock.patch.object(live.subprocess, "run", side_effect=timeout):
-            self.assertIsNone(live.Adb("adb").size())
+            self.assertIsNone(adb.size())
+        self.assertIn("TimeoutExpired", adb.last_error)
 
     def test_a_portrait_display_and_a_landscape_frame_are_named(self):
         checks = self.named(self.check(
