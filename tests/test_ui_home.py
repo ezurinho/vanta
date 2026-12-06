@@ -7,6 +7,11 @@ from __future__ import annotations
 
 import unittest
 
+try:
+    import tkinter as tk  # noqa: F401
+except ImportError as exc:  # headless: vanta.theme imports Tk
+    raise unittest.SkipTest("Tk is unavailable") from exc
+
 from vanta.ui_tokens import display_name, greet, greeting_key
 
 

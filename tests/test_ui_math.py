@@ -8,6 +8,11 @@ import math
 import pathlib
 import unittest
 
+try:
+    import tkinter as tk  # noqa: F401
+except ImportError as exc:  # headless: vanta.theme imports Tk
+    raise unittest.SkipTest("Tk is unavailable") from exc
+
 from vanta import mark as markart
 from vanta import theme as T
 from vanta.theme import (

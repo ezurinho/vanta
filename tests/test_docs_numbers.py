@@ -19,6 +19,12 @@ import os
 import re
 import unittest
 
+try:
+    import tkinter  # noqa: F401
+except ImportError:
+    tkinter = None
+
+
 from coverage import Coverage
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -120,6 +126,8 @@ def _measured():
 class DocsNumbersTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        if tkinter is None:
+            raise unittest.SkipTest("the counts need the Tk modules; Windows checks them")
         cls.total, cls.headless, cls.window = _counts()
 
     def test_the_docs_count_the_tests_the_suite_runs(self):

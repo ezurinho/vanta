@@ -3,6 +3,11 @@ import os
 import struct
 import unittest
 
+try:
+    import tkinter as tk  # noqa: F401
+except ImportError as exc:  # headless: vanta.theme imports Tk
+    raise unittest.SkipTest("Tk is unavailable") from exc
+
 from vanta.brawlers import ROSTER
 from vanta.portraits import SIZES, path_for
 from vanta.resources import asset_path
