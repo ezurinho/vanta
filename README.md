@@ -1,10 +1,10 @@
 # VANTA
 
-![The VANTA home: the greeting, the floating mark, the mode switch, Start and the band](docs/home.png)
+![The VANTA home: the greeting, the floating mark, the mode switch, Start and the band](docs/home.webp)
 
 | The 109 brawlers and their photos | The session, its real map, the live field and the queue |
 | --- | --- |
-| ![Every brawler on the roster with its photo and its edge](docs/brawlers.png) | ![The dashboard: the session, the live field and the queue](docs/dashboard.png) |
+| ![Every brawler on the roster with its photo and its edge](docs/brawlers.webp) | ![The dashboard: the session, the live field and the queue](docs/dashboard.webp) |
 
 **The app plays the sandbox; the live route is a separate command.** The
 window runs a synthetic match and says **SANDBOX** on its start screen.

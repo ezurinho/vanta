@@ -4297,6 +4297,28 @@ class ScaledLayoutTest(unittest.TestCase):
                     "the %s page cuts %r at %dx%d@%s"
                     % (name, stuck, width, height, scaling))
 
+            # The Debug page's unreadable-folder line is a second state: it
+            # answers, and it has to fit the same slot as the normal rows.
+            page = app.pages["debug"]
+            with mock.patch("vanta.ui.pages.debug.app_data_dir",
+                            side_effect=OSError("no")):
+                page._fill()
+            app.update()
+            self.assertLessEqual(
+                page.winfo_reqheight(), page.winfo_height() + 2,
+                "the Debug failure line asks for more height at "
+                "%dx%d@%s" % (width, height, scaling))
+            self.assertLessEqual(
+                page.winfo_reqwidth(), page.winfo_width() + 2,
+                "the Debug failure line asks for more width at "
+                "%dx%d@%s" % (width, height, scaling))
+            bottom = max(child.winfo_y() + child.winfo_height()
+                         for child in page.winfo_children())
+            self.assertLessEqual(
+                bottom, page.winfo_height(),
+                "the Debug failure line ends below the %dx%d@%s window"
+                % (width, height, scaling))
+
     def test_a_settings_column_that_must_cut_keeps_its_panels_whole(self):
         """The playstyle grows after the first pass: the shortcuts give way."""
         app = self._window(1120, 700, 1.333)

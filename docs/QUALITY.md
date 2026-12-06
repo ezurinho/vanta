@@ -16,7 +16,7 @@ a map render decodes only on the page that shows it),
 openness/privacy **10**, live perception **4.5**. The live route is the low
 score, and it is why this is not a 9+. As a live bot rather than an
 engineering product, the honest number is **6.3 / 10**. The structure is 8.1
-and not more: the `App` still owns about 700 lines of window, tick and status.
+and not more: the `App` still owns about 1,300 lines of window, tick and status.
 The window's modules live under `vanta/ui/` and the engine's under
 `vanta/core/`. The UI's ten pages live under `vanta/ui/pages/`, one module each (the biggest
 is `settings.py`), and `ui_pages.py` is only a compatibility
@@ -63,9 +63,10 @@ judgment built on them.
   destroyed before its turn cancels. The UI palette is now warm graphite
   with the same copper: DIM clears
   6.16/5.77/5.20 on the three surfaces, EDGE 1.77 on the page and 1.67 on a
-  card, and RAISED 1.18 on a card. The type ladder is now read in two
-  faces: Display carries the title and up, Text carries the body and every
-  control, and each summary metric carries its own small mark. That pair
+  card, and RAISED 1.18 on a card. The type ladder is one family,
+  Segoe UI Variable, at two optical sizes: Display carries the title and up,
+  Text the body and every control, and each summary metric carries its own
+  small mark. That pair
   now passes a measured 1120x700/150 % in both languages: the longest
   Spanish stat caption wraps and its card grows to hold the value under
   it, the session's `ESPACIO` keeps its edge and its sentence steps
@@ -93,8 +94,8 @@ judgment built on them.
 - The UI's selftest is its own module now (`ui_selftest.py`): the pages,
   the grid, the queue, the palette, the session, the field, the view, the
   data pages and the idle shell are nine sections, and a window test runs
-  it and reads the report. `ui.py` now only exposes names, and the tree
-  measures 87%.
+  it and reads the report. `vanta/ui/app.py` holds the app and its entry
+  points, `ui_pages.py` is the page facade, and the tree measures 87%.
 - Precision, measured where every decision crosses: `ATTACK_PROJ_SPEED`
   normalises a roster stat and scales it to the capture (the game's 4000
   stat is 480 px/s at 720p and 720 at 1080p, so a 1080p lead no longer
@@ -144,7 +145,7 @@ judgment built on them.
 | `.test` extra (numpy, Pillow), CI installs `.[dev,test]`, coverage floor | The gate runs on a clean checkout with the packages the tests actually use |
 | Version consistency test; docs corrected to 83% / ~10,770 / 688 | The docs stop lying as the code moves |
 | This page and the README link | The score and the comparison are reproducible, not a claim in chat |
-| `ui.py` split into `ui_tokens.py` (378 lines, the numbers), `theme.py` (1,343, the palette, the type and the card's foot), `ui_widgets.py` (2,552, the cards and `build_shell`), the engine probes in `resources.py`, and today `ui.py` is 1,184 lines with a 9-line `ui_pages.py` compatibility shim (it was 1,273 and 1,424 in that split) | A 5,370-line file became modules with no API change: `from vanta import ui` still exposes the same 106 names, the shell is one `build_shell(app)` call and `engine_status`/`list_playstyles` left the pages |
+| `ui.py` split into `ui_tokens.py` (378 lines, the numbers), `theme.py` (the palette, the type and the card's foot), `ui_widgets.py` (the cards and `build_shell`), the engine probes in `resources.py`; today the app is `vanta/ui/app.py` (about 1,300 lines) and `vanta/ui/ui_pages.py` is the page facade (the old file was 1,273 and 1,424 in that split) | A 5,370-line file became modules with no API change: `from vanta import ui` re-exports the app's entry points and the page classes, the shell is one `build_shell(app)` call and `engine_status`/`list_playstyles` left the pages |
 | The session loop moved to `ui_session.py` (442 lines, `SessionController`); a start failure is a named *Failed* state (status pill, badge and the error log) instead of an exception in the Tk callback; the page glides in the direction of the tab; `build_shell` returns a `Shell` the app assigns | A failing start can no longer leave the window saying *Running* with no runner; the tab's direction is no longer ignored; one owner per state |
 | `BrawlersPage._resize` budgets the page's `PageHeader`; the roster decodes on an idle task | The supported 1120x700 minimum fits again (it was 313 px against 348), and the Home paints before 36 faces decode |
 | `theme.Panel` tags its shadow `shadow`; the two language tests open the app with `language="en"` | A borderless card draws one shape, and a test no longer asserts English against the app's Spanish default |

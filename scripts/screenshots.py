@@ -129,8 +129,8 @@ def main() -> int:
         raw = capture(hwnd, user32, gdi32)
         image = Image.frombuffer("RGB", (WIDTH, HEIGHT), raw, "raw", "BGRX",
                                  0, 1)
-        path = os.path.join(docs, page + ".png")
-        image.save(path, optimize=True)
+        path = os.path.join(docs, page + ".webp")
+        image.save(path, "WEBP", quality=92, method=6)
         print("OK: %s" % path)
     app.destroy()
     return 0

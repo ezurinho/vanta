@@ -57,8 +57,10 @@ INFO = "#9FCBFF"
 # action", so the ring that says "the keyboard is here" cannot borrow it.
 FOCUS = "#9FC3FF"
 
-FONT = "Segoe UI Variable Display"   # Windows 11's display face
-FONT_TEXT = "Segoe UI Variable Text"  # the reading face, at body sizes
+# One family, two optical sizes: Display carries the title and up, Text the
+# body and every control. FALLBACK is the Windows 10 substitute.
+FONT = "Segoe UI Variable Display"
+FONT_TEXT = "Segoe UI Variable Text"
 FALLBACK = "Segoe UI"                # Windows 10, or a missing face
 MONO = "Cascadia Mono"   # Windows 11's fixed-width face
 MONO_FALLBACK = "Consolas"  # Windows 10, or a missing face
@@ -76,8 +78,8 @@ PAD_PAGE_X = 20        # the same margin on the sides, with a little more air
 PAD_CARD = 16          # the inset inside a page-level card
 PAD_TIGHT = 12          # the inset inside a small card or a strip
 GAP_CARD = 12           # between two cards
-GAP_TIGHT = 6           # between cards in a dense column
-GAP_CONTROL = 6         # between two controls of equal weight
+GAP_TIGHT = 4           # between cards in a dense column
+GAP_CONTROL = 8         # between two controls of equal weight
 GAP_ROW = 4             # between two rows of a list
 GAP_SECTION = 8          # between a page's header and its first block
 

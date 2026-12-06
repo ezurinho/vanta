@@ -123,12 +123,13 @@ included, live under `vanta/ui/`. The names below are basenames.
   is the one place a terminal record is shaped, and it enforces the invariant
   every consumer relies on: a session that failed is `open`, never `won` and
   never `ended`, even when the detector had already decided the match.
-- `ui.py` — the tkinter app: the `App` (the window, the state, the page
-  tick, `_status` and `_stalled`, and the handles `build_shell` returns), the
-  selftest that builds the widgets in a withdrawn window and plays one
-  session, the CLI helpers (`run_ui`, `selftest_ui`) and a facade that
-  re-exports the widgets and the pages, so `from vanta import ui` keeps its
-  public surface. The app is the one thing that owns a window.
+- `vanta/ui/app.py` — the tkinter app: the `App` (the window, the state,
+  the page tick, `_status` and `_stalled`, and the handles `build_shell`
+  returns), the selftest that builds the widgets in a withdrawn window and
+  plays one session, and the CLI helpers (`run_ui`, `selftest_ui`).
+  `vanta/ui/__init__.py` re-exports those entry points and the page classes,
+  so `from vanta import ui` keeps its public surface. The app is the one
+  thing that owns a window.
   `_status(text, tone)` paints the pill, the rail label and the rail dot from a
   single call, so one state cannot show two colours; `_stalled()` is the only
   place that decides a stall: a live thread that stopped sending frames. A tab

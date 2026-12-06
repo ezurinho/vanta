@@ -11,6 +11,7 @@ import threading
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 try:
     import tkinter as tk  # noqa: F401
@@ -225,6 +226,16 @@ class PageStructureTest(unittest.TestCase):
         for _key, page in PAGE_CLASSES:
             self.assertIn(page.__name__, exported)
             self.assertIs(getattr(ui, page.__name__), page)
+        # The package is the public surface, and the CLI's --ui branch must
+        # resolve it without opening a window.
+        from vanta.ui import App, run_ui, selftest_ui
+        self.assertIs(App, ui.App)
+        self.assertIs(run_ui, ui.run_ui)
+        self.assertIs(selftest_ui, ui.selftest_ui)
+        with mock.patch.object(ui, "run_ui", return_value=0) as run:
+            from vanta.__main__ import main
+            self.assertEqual(main(["--ui"]), 0)
+            run.assert_called_once()
 
     def test_the_pages_package_star_exports_the_classes(self):
         namespace = {}

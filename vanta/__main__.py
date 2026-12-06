@@ -162,7 +162,7 @@ def main(argv=None) -> int:
     if args.input_bench:
         return input_bench()
     if args.ui:
-        from .ui import run_ui
+        from .ui.app import run_ui
         return run_ui()
     parser.print_help()
     return 0
