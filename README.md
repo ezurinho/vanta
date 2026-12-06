@@ -224,11 +224,12 @@ account banned. Use an account you are willing to lose.
 
 ## Skills
 
-The design and anti-slop skills this project was built with live in
-`.codex/skills/`: `antislop` (the seven anti-slop filters), `ui-ux-pro-max` and
-its six design skills, `design-taste-frontend`, `impeccable` and `unslop`. They
-are plain `SKILL.md` folders: an agent that reads `.codex/skills/` picks them up
-with no other setup.
+The design and anti-slop skills this project was built with are a local
+`SKILL.md` tree under `.codex/skills/`: `antislop` (the seven anti-slop
+filters), `ui-ux-pro-max` and its six design skills, `design-taste-frontend`,
+`impeccable` and `unslop`. They are development-time only, not app code, and
+they are not tracked in the repository (48.5 MB of vendored text); recreate
+them locally or copy them from another checkout when an agent needs them.
 
 ## Author
 

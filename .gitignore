@@ -21,3 +21,6 @@ tk-window.txt
 
 # One-off gate logs
 .qc-*
+
+# Local agent skills: development-time only, not app code.
+.codex/
