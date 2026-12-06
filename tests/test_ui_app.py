@@ -38,6 +38,7 @@ from vanta import (
     resources,
     theme,
     ui,
+    ui_engine,
     ui_map,
     ui_tokens,
 )
@@ -1158,10 +1159,11 @@ class ShellTest(unittest.TestCase):
                 for _ in range(80):
                     app.update()
                     time.sleep(0.02)
-                    if page.engine.last is not None:
+                    if page.engine.state == "ready":
                         break
-                self.assertIsNotNone(page.engine.last)
-                self.assertTrue(page.engine_rows["simulator_state"].cget("text"))
+                self.assertEqual(page.engine.state, "ready")
+                self.assertTrue(page.engine.cards["simulator"].reading
+                                .cget("text"))
         finally:
             gate.set()
             app.destroy()
@@ -2625,7 +2627,7 @@ class SelftestTest(unittest.TestCase):
                       report)
         self.assertIn("queue title: Queue  rows: %d" % len(modes.MODES), report)
         # The report counts its claims: a deleted check must fail here.
-        self.assertIn("checks: 31", report)
+        self.assertIn("checks: 35", report)
         self.assertEqual(report.splitlines()[-1], "OK")
 
 
@@ -3937,6 +3939,8 @@ class ScaledLayoutTest(unittest.TestCase):
                         .startswith("VANTA v"))
         self.assertTrue(page.runtime_rows["tk"].reading.cget("text"))
         self.assertTrue(page.files_rows["logs"].reading.cget("text"))
+        self.assertEqual(page.files_rows["data"].full,
+                         resources.app_data_dir())
         # The engine probe is a subprocess, like the Settings rows: wait
         # for the worker instead of reading the dash it has not painted.
         deadline = time.monotonic() + 5.0
@@ -3946,16 +3950,40 @@ class ScaledLayoutTest(unittest.TestCase):
         app.update()
         self.assertEqual(page.engine_rows["simulator"].reading.cget("text"),
                          app.t("engine.active"))
-        # The card said what it was doing and cleared it when the probe
+        # The page said what it was doing and cleared it when the probe
         # answered: a dash is not a failure to explain, and a failure is.
-        self.assertEqual(page.engine.note.cget("text"), "")
+        self.assertEqual(page.engine_note.cget("text"), "")
+        # The receipt appears without moving the action: the button owns
+        # the header's edge, so the word grows leftward beside it.
+        at = page.copy_button.winfo_rootx()
         page.copy_report()
-        report = app.clipboard_get()
-        self.assertIn("VANTA ", report)
+        app.update()
+        self.assertEqual(page.copy_button.winfo_rootx(), at)
+        self.assertLess(page.copy_note.winfo_rootx(),
+                        page.copy_button.winfo_rootx())
+        report = app.clipboard_get().replace("\r\n", "\n")
+        self.assertTrue(report.startswith("VANTA "))
+        self.assertNotIn("VANTA v", report,
+                         "the banner already names the build")
         self.assertIn(app.t("debug.python") + ":", report)
+        # A report is grouped like the page: one heading per card, in the
+        # page's order, a blank line between cards, and every heading
+        # before the rows it names. Eighteen loose lines made a reader
+        # guess which row belonged to which card.
+        order = [app.t(key) for key in ("debug.runtime", "debug.files",
+                                        "debug.engine", "debug.field")]
+        places = [report.index(title) for title in order]
+        self.assertEqual(places, sorted(places))
+        self.assertLess(places[0], report.index(app.t("debug.python") + ":"))
+        self.assertLess(places[1], report.index(app.t("debug.data") + ":"))
+        self.assertLess(places[2], report.index(app.t("settings.simulator")
+                                                + ":"))
+        self.assertLess(places[3], report.index(app.t("debug.stage") + ":"))
+        self.assertEqual(report.count("\n\n"), 4)
+        self.assertNotIn("\n\n\n", report)
         # A frame the brain read: the field card paints it and the report
         # carries the same numbers, not the dashes of the first paint.
-        app.snaps.append({"stage": "match", "mode": "bounty", "clock": 95,
+        app.snaps.append({"stage": "match", "mode": "heist", "clock": 95,
                           "hp": 0.62, "ammo": 2 / 3, "ball": True,
                           "enemies": [1, 1]})
         page._follow_now()
@@ -3967,10 +3995,235 @@ class ScaledLayoutTest(unittest.TestCase):
         self.assertEqual(page.field_rows["ball"].reading.cget("text"),
                          app.t("debug.yes"))
         self.assertEqual(page.field_rows["enemies"].reading.cget("text"), "2")
+        # The card reads the frame's mode, not the app's pick after it.
+        self.assertEqual(page.field_rows["mode"].reading.cget("text"),
+                         modes.get("heist").name)
         page.copy_report()
         report = app.clipboard_get()
         self.assertIn(app.t("debug.clock") + ": 01:35", report)
         self.assertIn(app.t("debug.health") + ": 62%", report)
+
+    def test_the_debug_page_follows_a_frame_on_its_own_timer(self):
+        """The follow is a job, not a one-shot: a frame the brain reads
+        after the page opened reaches the rows without another show.
+        """
+        app = self._window(1320, 860, 1.333)
+        app.show_page("debug")
+        app.update()
+        page = app.pages["debug"]
+        self.assertIsNotNone(page._follow_job)
+        app.snaps.append({"stage": "match", "mode": "bounty", "clock": 42,
+                          "hp": 0.5, "ammo": 1, "ball": False,
+                          "enemies": []})
+        deadline = time.monotonic() + 5.0
+        while (page.field_rows["clock"].reading.cget("text") != "00:42"
+               and time.monotonic() < deadline):
+            app.update()
+            time.sleep(0.01)
+        self.assertEqual(page.field_rows["clock"].reading.cget("text"),
+                         "00:42")
+
+    def test_a_new_session_clears_the_previous_frame(self):
+        """Starting a session empties the frame buffer: the page must not
+        keep the old numbers beside a sentence about the new session.
+        """
+        app = self._window(1320, 860, 1.333)
+        app.show_page("debug")
+        app.update()
+        page = app.pages["debug"]
+        app.snaps.append({"stage": "match", "mode": "heist", "clock": 95,
+                          "hp": 0.62, "ammo": 1, "ball": True,
+                          "enemies": [1]})
+        page._follow_now()
+        app.update()
+        self.assertEqual(page.field_rows["clock"].reading.cget("text"),
+                         "01:35")
+        # What SessionController.start does before the first frame arrives.
+        app.snaps = []
+        app.runner = object()
+        page._follow_now()
+        app.update()
+        self.assertEqual(page.field_rows["clock"].reading.cget("text"),
+                         "\u2014")
+        self.assertEqual(page.field_note.cget("text"),
+                         app.t("debug.waiting"))
+        page.copy_report()
+        report = app.clipboard_get()
+        self.assertNotIn("01:35", report)
+        self.assertIn(app.t("debug.waiting"), report)
+        app.runner = None
+        page._follow_now()
+        app.update()
+        self.assertEqual(page.field_note.cget("text"),
+                         app.t("debug.no_frame"))
+
+    def test_ctrl_zero_opens_the_tenth_page(self):
+        """The rail's tenth page is one keystroke away like the other nine."""
+        app = self._window(1320, 860, 1.333)
+        # The suite builds several windows; the tenth page's key must land
+        # on this one rather than on a leftover root.
+        app.focus_force()
+        app.update()
+        app.event_generate("<Control-Key-0>", when="now")
+        app.update()
+        self.assertEqual(app.current_page, "debug")
+
+    def test_a_cancelled_probe_is_asked_again_when_the_page_returns(self):
+        """Hiding cancels the lane; the card must not keep saying it is
+        asking for an answer nobody will bring, and the next show asks.
+        """
+        app = self._window(1320, 860, 1.333)
+        gate = threading.Event()
+        calls = []
+        states = {key: (True, "engine.active", ()) for key in ui_engine.KEYS}
+
+        def probe():
+            calls.append(1)
+            gate.wait(5.0)
+            return states
+
+        with mock.patch.object(ui_engine, "engine_status", probe):
+            app.show_page("debug")
+            app.update()
+            page = app.pages["debug"]
+            self.assertEqual(page.engine.state, "asking")
+            self.assertEqual(page.engine_note.cget("text"),
+                             app.t("engine.asking"))
+            app.show_page("home")
+            app.update()
+            self.assertFalse(page.jobs.busy)
+            # Well inside the five-second guard: the stale state, not the
+            # clock, is what decides that the probe has to run again.
+            app.show_page("debug")
+            app.update()
+            self.assertTrue(page.jobs.busy)
+            # The second worker may not have reached `calls.append` yet:
+            # wait for its start instead of racing it.
+            deadline = time.monotonic() + 5.0
+            while len(calls) < 2 and time.monotonic() < deadline:
+                time.sleep(0.005)
+            self.assertEqual(len(calls), 2)
+            gate.set()
+            deadline = time.monotonic() + 5.0
+            while page.jobs.busy and time.monotonic() < deadline:
+                app.update()
+                time.sleep(0.005)
+            app.update()
+        self.assertEqual(page.engine.state, "ready")
+        self.assertEqual(page.engine_note.cget("text"), "")
+        page.copy_report()
+        report = app.clipboard_get()
+        self.assertNotIn(app.t("engine.asking"), report)
+        self.assertIn(app.t("engine.active"), report)
+
+    def test_the_debug_page_says_when_the_manager_fails(self):
+        """A probe that raised is not four empty engines: the page says so,
+        and a copied report carries the same sentence with its rows.
+        """
+        app = self._window(1320, 860, 1.333)
+        with mock.patch.object(ui_engine, "engine_status",
+                               side_effect=RuntimeError("boom")):
+            app.show_page("debug")
+            app.update()
+            page = app.pages["debug"]
+            deadline = time.monotonic() + 5.0
+            while page.jobs.busy and time.monotonic() < deadline:
+                app.update()
+                time.sleep(0.005)
+            app.update()
+            self.assertEqual(page.engine.state, "failed")
+            self.assertEqual(page.engine_note.cget("text"),
+                             app.t("engine.failed"))
+            page.copy_report()
+            self.assertIn(app.t("engine.failed"), app.clipboard_get())
+
+    def test_a_failed_probe_does_not_leave_the_last_answer_on_screen(self):
+        """A later probe that fails empties the rows: four green "Active"
+        readings under "the manager did not answer" is the one thing the
+        page promises never to say.
+        """
+        app = self._window(1320, 860, 1.333)
+        states = {key: (True, "engine.active", ()) for key in ui_engine.KEYS}
+        calls = []
+
+        def probe():
+            calls.append(1)
+            if len(calls) == 1:
+                return states
+            raise RuntimeError("boom")
+
+        with mock.patch.object(ui_engine, "engine_status", probe):
+            app.show_page("debug")
+            app.update()
+            page = app.pages["debug"]
+            deadline = time.monotonic() + 5.0
+            while page.jobs.busy and time.monotonic() < deadline:
+                app.update()
+                time.sleep(0.005)
+            app.update()
+            self.assertEqual(page.engine.state, "ready")
+            self.assertEqual(page.engine_rows["simulator"].reading.cget("text"),
+                             app.t("engine.active"))
+            page.engine.at = 0.0    # the five-second guard has passed
+            page.engine.refresh(page.jobs)
+            deadline = time.monotonic() + 5.0
+            while page.jobs.busy and time.monotonic() < deadline:
+                app.update()
+                time.sleep(0.005)
+            app.update()
+        self.assertEqual(page.engine.state, "failed")
+        self.assertEqual(page.engine_rows["simulator"].reading.cget("text"),
+                         "\u2014")
+        page.copy_report()
+        report = app.clipboard_get()
+        self.assertNotIn(app.t("engine.active"), report)
+        self.assertIn(app.t("engine.failed"), report)
+        self.assertIn("boom", app.pages["logs"].text.get("1.0", "end"))
+
+    def test_settings_does_not_restore_a_failed_probe(self):
+        """A re-show asks again or leaves the failure alone: a failed
+        probe's empty rows must not return as four green ones.
+        """
+        app = self._window(1320, 860, 1.333)
+        states = {key: (True, "engine.active", ()) for key in ui_engine.KEYS}
+        calls = []
+
+        def probe():
+            calls.append(1)
+            if len(calls) == 1:
+                return states
+            raise RuntimeError("boom")
+
+        with mock.patch.object(ui_engine, "engine_status", probe):
+            app.show_page("settings")
+            app.update()
+            page = app.pages["settings"]
+            deadline = time.monotonic() + 5.0
+            while page.jobs.busy and time.monotonic() < deadline:
+                app.update()
+                time.sleep(0.005)
+            app.update()
+            self.assertEqual(page.engine.cards["simulator"].reading
+                             .cget("text"), app.t("engine.active"))
+            page.engine.at = 0.0
+            page.engine.refresh(page.jobs)
+            deadline = time.monotonic() + 5.0
+            while page.jobs.busy and time.monotonic() < deadline:
+                app.update()
+                time.sleep(0.005)
+            app.update()
+            self.assertEqual(page.engine.state, "failed")
+            self.assertEqual(page.engine.cards["simulator"].reading
+                             .cget("text"), "\u2014")
+            # Inside the guard the re-show asks nothing, so only the card's
+            # own state can decide what the rows show.
+            app.show_page("home")
+            app.update()
+            app.show_page("settings")
+            app.update()
+            self.assertEqual(page.engine.cards["simulator"].reading
+                             .cget("text"), "\u2014")
+        self.assertEqual(len(calls), 2)
 
     def test_every_page_fits_the_minimum_window(self):
         """Every page has to fit the 1120x700 minimum the app declares.

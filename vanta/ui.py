@@ -291,10 +291,14 @@ class App(tk.Tk):
         self.bind("<space>", self._space)
         self.bind("<Key-p>", self._pause_key)
         # A page is one keystroke away, not only one palette search away.
-        # The rail's order is the number: Ctrl 1 is Home and Ctrl 9 Settings.
+        # The rail's order is the number: Ctrl 1 is Home, Ctrl 9 Settings
+        # and Ctrl 0 the tenth page, Debug.
         for _number, (_key, _icon) in enumerate(NAV[:9], start=1):
             self.bind("<Control-Key-%d>" % _number,
                        lambda event, key=_key: self._jump_page(key))
+        if len(NAV) > 9:
+            self.bind("<Control-Key-0>",
+                      lambda event, key=NAV[9][0]: self._jump_page(key))
         self.bind_all("<Control-k>", lambda e: self.toggle_palette())
         self.bind("<Escape>", lambda e: self.palette_open and self.close_palette())
         self.controller = SessionController(self)

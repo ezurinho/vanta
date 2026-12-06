@@ -170,10 +170,6 @@ class SettingsPage(tk.Frame):
         # The engine rows are the ones the Debug page shows: one card owns
         # the probe, the cut and the five-second guard.
         self.engine = EngineCard(right, app, app.t("settings.engine"))
-        self.engine_rows = dict(self.engine.rows)
-        self.engine_rows.update({key + "_state": label
-                                 for key, label in
-                                 self.engine.state_labels.items()})
 
         data = T.Panel(right, pad=T.PAD_TIGHT)
         data.pack(fill="x", pady=(T.GAP_TIGHT, 0))
@@ -394,7 +390,6 @@ class SettingsPage(tk.Frame):
         self.refresh_persistence()
         if self._buttons_language is None:
             self._build_language_buttons()
-        self.engine.repaint()
         # The engine probe is a subprocess: reopening Settings must not
         # start another one while the rows it already painted are fresh.
         self.engine.refresh(self.jobs)

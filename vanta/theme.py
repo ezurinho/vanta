@@ -742,6 +742,13 @@ def _icon_code(cv, x, y, s, color, w):
     _stroke(cv, (x + 15, y + 5, x + 21, y + 12, x + 15, y + 19), color, w)
 
 
+def _icon_copy(cv, x, y, s, color, w):
+    """Two sheets: the page behind and the copy in front."""
+    _stroke(cv, (x + 8, y + 4, x + 4, y + 4, x + 4, y + 16, x + 8, y + 16),
+            color, w)
+    cv.create_rectangle(x + 8, y + 8, x + 20, y + 20, outline=color, width=w)
+
+
 def _icon_trash(cv, x, y, s, color, w):
     _stroke(cv, (x + 4, y + 6, x + 20, y + 6), color, w)
     _stroke(cv, (x + 6, y + 6, x + 7, y + 20, x + 17, y + 20, x + 18, y + 6),
@@ -777,7 +784,8 @@ ICONS = {
     "refresh": _icon_refresh, "ball": _icon_ball, "gem": _icon_gem,
     "star": _icon_star, "safe": _icon_safe, "zone": _icon_zone,
     "crown": _icon_crown, "cup": _icon_cup, "target": _icon_target,
-    "monitor": _icon_monitor, "code": _icon_code, "trash": _icon_trash,
+    "monitor": _icon_monitor, "code": _icon_code, "copy": _icon_copy,
+    "trash": _icon_trash,
     "alert": _icon_alert, "disk": _icon_disk,
 }
 

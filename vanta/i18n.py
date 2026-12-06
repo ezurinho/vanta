@@ -1,10 +1,10 @@
 """The words the shell says, in more than one language.
 
-Only the shell is translated: the pages that explain the engine keep their
-English copy, because that copy is the product's documentation. The menu, the
-page headers, the start screen, the brawler pick's labels and the language
-strip are what someone reads before they know what any of it means, so those
-are the ones that travel.
+Only the shell is translated: the menu, the page headers, the Debug page's
+headings and copied report, and the language strip follow the chosen language,
+because those are what someone reads before they know what any of it means.
+The command line stays in English, because its output is the product's
+documentation.
 
 A language is a code in LANGUAGES; an unknown code uses the default language,
 a missing string falls back to English and then to the key, so a missing
@@ -407,8 +407,9 @@ STRINGS = {
     "settings.shortcut_close_action": {
         "es": "cerrar la paleta de comandos", "en": "close the command palette",
         "pt": "fechar a paleta de comandos"},
-    "settings.shortcut_pages": {"es": "Ctrl 1\u20139", "en": "Ctrl 1\u20139",
-                                 "pt": "Ctrl 1\u20139"},
+    "settings.shortcut_pages": {"es": "Ctrl 1\u20139 \u00b7 0",
+                                 "en": "Ctrl 1\u20139 \u00b7 0",
+                                 "pt": "Ctrl 1\u20139 \u00b7 0"},
     "settings.shortcut_pages_action": {
         "es": "ir directo a una p\u00e1gina", "en": "jump straight to a page",
         "pt": "ir direto a uma p\u00e1gina"},
@@ -968,6 +969,10 @@ STRINGS = {
         "es": "Empieza una sesi\u00f3n para leer el campo.",
         "en": "Start a session to read the field.",
         "pt": "Inicie uma sess\u00e3o para ler o campo."},
+    "debug.waiting": {
+        "es": "Esperando el primer cuadro de esta sesi\u00f3n\u2026",
+        "en": "Waiting for this session's first frame\u2026",
+        "pt": "Aguardando o primeiro quadro desta sess\u00e3o\u2026"},
     "debug.field_note": {
         "es": "El \u00faltimo cuadro que el cerebro ley\u00f3.",
         "en": "The last frame the brain read.",
