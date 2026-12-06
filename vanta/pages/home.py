@@ -22,7 +22,7 @@ from .. import theme as T
 from ..brawlers import ROLE_COLOR
 from ..modes import MODES, get
 from ..ui_hero import HeroStage, HomeBackdrop
-from ..ui_tokens import HOME_STAGE_W, greet
+from ..ui_tokens import HOME_STAGE_W, fit, greet
 from ..ui_widgets import ModeRow
 
 GREETING_STEPS = 6    # frames the hero's words take to arrive: about 96 ms
@@ -99,9 +99,9 @@ class HomePage(tk.Frame):
                                 fg=T.TEXT, bg=T.STAGE,
                                 wraplength=GREETING_WRAP)
         self.greeting.pack(anchor="w", pady=(22, 0))
-        self.tagline = T.label(copy, self.app.t("home.tagline"), size=T.BODY,
-                               fg=T.MUTED, bg=T.STAGE,
-                               wraplength=GREETING_WRAP, justify="left")
+        self._tagline_text = self.app.t("home.tagline")
+        self.tagline = T.label(copy, self._tagline_text, size=T.BODY,
+                               fg=T.MUTED, bg=T.STAGE)
         self.tagline.pack(anchor="w", pady=(4, 0))
         # The pill stays beside the greeting: a state is read before the
         # button that changes it, and the band is about the queue.
@@ -388,8 +388,9 @@ class HomePage(tk.Frame):
         wrap = max(WORDS_W, event.width - 2)
         if int(self.greeting.cget("wraplength")) != wrap:
             self.greeting.configure(wraplength=wrap)
-        if int(self.tagline.cget("wraplength")) != wrap:
-            self.tagline.configure(wraplength=wrap)
+        tagline = fit(self._tagline_text, wrap, T.BODY)
+        if str(self.tagline.cget("text")) != tagline:
+            self.tagline.configure(text=tagline)
 
     def _start_reveal(self):
         """The hero arrives in six frames; a hidden window stays still.
