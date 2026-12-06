@@ -12,7 +12,7 @@ worth. "Today" means this commit, not the roadmap.
 | Action pacing | 0.5 s attack / 1.2 s ability | `ActionQueue`, same values, testable clock | A playstyle cannot spam the device |
 | Match logs | JSONL | JSONL (`logger.py`), replayable | Frame, HP, ammo, ball, enemies, movement, stage |
 | Home queue | brawler carousel at the foot of its Home | the five modes after the one now, as cards (map, name, the objective's bar); a press switches the mode | The band counts the queue and the rail says which modes |
-| Home Debug | detection overlay during a live match | not yet | The live field and the Logs carry the engine's decision; a Debug page is the next one and needs no credentials |
+| Debug page | detection overlay during a live match | the sandbox's own Debug page (runtime, engine, folders, the last frame, a copyable report) | No overlay and no client: it reads only what the app already knows, and needs no credentials |
 | Lobby / result | menu automation | `stage.py` state machine + commands | Playstyle is gated to MATCH only |
 | Playstyle format | `.pyla`, JSON header + Python | same | Existing playstyles run unchanged |
 | Playstyle sandbox | exec with `__builtins__ = {}` | same, audited whitelist | `bool` is missing there too; we match it on purpose |
@@ -36,7 +36,7 @@ worth. "Today" means this commit, not the roadmap.
 | **Real match pixels** | — | two live Duo Showdown frames pinned in the tests | Green player, cyan teammate, pink band rejected, wounded bar at 77% |
 | **Coach confidence** | — | edge shrunk by sample, decayed by age, with its evidence on the card | Two lucky wins are not knowledge |
 | **Field detail** | — | green player ring, red enemy numbers, blue super halo, ammo pips under the body | The rings are the HUD's numbers, drawn where the eye already is, in shades derived from the palette; the numbers stay legible and move clear of the bar at the arena's edge, unknown health or super draws no gauge (zero draws an empty one), a held reading is dashed, dimmed and named by the card beside it even at zero, and an enemy never wears the player's green; the mark key takes whichever side (below or beside) leaves the bigger arena for the card's shape |
-| **Offline test suite** | none public | 964 tests: 756 headless and 208 Tk-window checks, all green; runs a real playstyle and three real captures | The point of this repo |
+| **Offline test suite** | none public | 965 tests: 756 headless and 209 Tk-window checks, all green; runs a real playstyle and three real captures | The point of this repo |
 | **Lint gate** | — | `ruff` (`E4,E7,E9,F,I,B`) inside the suite | Imports, unused names, exception chaining and bugbear, in `pyproject.toml` |
 | **Simulation harness** | no | yes (`--selftest`, `--bench-aim`) | Develop without the game; shots have real flight time, so the lead can be scored |
 
