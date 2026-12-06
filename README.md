@@ -281,6 +281,7 @@ MIT
 
 ## Download for Windows
 
-GitHub Releases carries `VANTA.exe` and `VANTA-*-windows-x64.zip`, plus
+The 0.4.0 tag is source-only; 0.3.7 is the latest Windows binary. GitHub
+Releases carries `VANTA.exe` and `VANTA-*-windows-x64.zip`, plus
 `SHA256SUMS.txt`. It is an unsigned one-file preview: Windows SmartScreen can
 warn because no trusted certificate is configured.
