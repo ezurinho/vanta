@@ -544,8 +544,13 @@ class PreflightFakeTest(unittest.TestCase):
         self.assertNotIn("hud", self.named(checks), "no frame, no HUD check")
 
     def test_a_burst_that_dies_mid_capture_is_a_failure(self):
+        # The budget must outlast one detection on a loaded machine: at 0.05 s
+        # the burst could end after the first frame, before the fake source
+        # fails, and the test then read a slow-capture failure instead. The
+        # fake raises on its second grab, so a long budget still ends at once.
         checks = self.named(self.check(
-            source=self.FakeSource(drawn_frame(1280, 720), fail_after=1)))
+            source=self.FakeSource(drawn_frame(1280, 720), fail_after=1),
+            capture_seconds=5.0))
         self.assertEqual(checks["capture"].state, "fail")
         self.assertIn("window went away", checks["capture"].detail)
         self.assertIn("burst", checks["capture"].hint)
