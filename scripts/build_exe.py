@@ -4,6 +4,10 @@ One file, no console, playstyles bundled, with a Windows version resource so
 the exe's properties say what it is. Run from anywhere:
 
     python scripts/build_exe.py
+
+By default the build ends by launching the new exe with ``--selftest``. Pass
+``--no-smoke`` on a machine where nothing may be opened; CI still runs the
+packaged selftest, so the release path keeps that check.
 """
 from __future__ import annotations
 
@@ -56,6 +60,16 @@ def write_version_file() -> str:
     return path
 
 
+def hidden():
+    """Windows flags that keep a child process off the desktop."""
+    if os.name != "nt":
+        return {}
+    info = subprocess.STARTUPINFO()
+    info.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+    info.wShowWindow = subprocess.SW_HIDE
+    return {"creationflags": subprocess.CREATE_NO_WINDOW, "startupinfo": info}
+
+
 def smoke(exe: str) -> bool:
     """Run the packaged app's own selftest on a data folder of its own.
 
@@ -69,7 +83,8 @@ def smoke(exe: str) -> bool:
         out = os.path.join(base, "ui-selftest.txt")
         try:
             done = subprocess.run([exe, "--selftest", "--out", out], env=env,
-                                  capture_output=True, text=True, timeout=300)
+                                  capture_output=True, text=True, timeout=300,
+                                  **hidden())
         except (OSError, subprocess.SubprocessError) as exc:
             print("FAIL: the packaged selftest did not run: %s" % exc)
             return False
@@ -84,7 +99,9 @@ def smoke(exe: str) -> bool:
         return False
 
 
-def main() -> int:
+def main(argv=None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    skip_smoke = "--no-smoke" in argv
     args = [
         sys.executable, "-m", "PyInstaller",
         "--noconfirm", "--clean", "--onefile", "--windowed",
@@ -101,13 +118,15 @@ def main() -> int:
     args.append(os.path.join(ROOT, "run_gui.py"))
 
     print("building %s %s..." % (NAME, __version__))
-    subprocess.run(args, cwd=ROOT, check=True)
+    subprocess.run(args, cwd=ROOT, check=True, **hidden())
     exe = os.path.join(ROOT, "dist", NAME + ".exe")
     if not os.path.exists(exe):
         print("FAIL: %s was not produced" % exe)
         return 1
     size = os.path.getsize(exe) / (1024 * 1024)
-    if not smoke(exe):
+    if skip_smoke:
+        print("smoke skipped (--no-smoke): the exe was not launched")
+    elif not smoke(exe):
         return 1
     print("OK: %s (%.1f MB)" % (exe, size))
     return 0
