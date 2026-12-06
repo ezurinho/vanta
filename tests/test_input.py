@@ -129,6 +129,7 @@ class ShellTest(unittest.TestCase):
         timeout = subprocess.TimeoutExpired(["adb", "shell", "wm", "size"], 5.0)
         with mock.patch.object(input_module.subprocess, "run", side_effect=timeout):
             self.assertEqual(device.shell("wm", "size"), "")
+            self.assertIsNone(device.size())
         self.assertIn("timed out", device._last_error)
 
 

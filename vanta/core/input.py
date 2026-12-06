@@ -359,7 +359,7 @@ class AdbDevice:
             return ""
         return out.stdout.strip()
 
-    def size(self) -> tuple[int, int]:
+    def size(self) -> tuple[int, int] | None:
         out = self.shell("wm", "size")
         # "Physical size: 1280x720"
         try:
@@ -367,7 +367,7 @@ class AdbDevice:
             w, h = value.split("x")
             return int(w), int(h)
         except (ValueError, IndexError):
-            return (1280, 720)
+            return None
 
     # ---------- commands ----------
     def swipe(self, x1, y1, x2, y2, ms: int = 60, replace: bool = True):
