@@ -103,6 +103,9 @@ class HomePage(tk.Frame):
         self.tagline = T.label(copy, self._tagline_text, size=T.BODY,
                                fg=T.MUTED, bg=T.STAGE)
         self.tagline.pack(anchor="w", pady=(4, 0))
+        # The copy column is narrower at 150% than the tagline: hide the
+        # secondary line rather than cut it, and restore it when it fits.
+        self.after_idle(self._fit_tagline)
         # The pill stays beside the greeting: a state is read before the
         # button that changes it, and the band is about the queue.
         self.status = T.Pill(copy, self.app.t("home.ready"), tone=T.MUTED,
@@ -391,6 +394,24 @@ class HomePage(tk.Frame):
         tagline = fit(self._tagline_text, wrap, T.BODY)
         if str(self.tagline.cget("text")) != tagline:
             self.tagline.configure(text=tagline)
+        self._fit_tagline()
+
+    def _fit_tagline(self):
+        """The tagline is secondary: hide it before it cuts a letter.
+
+        At 150% the copy column is narrower than the phrase, and a label
+        that does not fit its column loses its descenders. The greeting
+        is the page's one loud line; the tagline gives way first.
+        """
+        if not self.tagline.winfo_exists():
+            return
+        room = self.tagline.master.winfo_width()
+        if room <= 1:
+            return
+        if room < 520:
+            self.tagline.pack_forget()
+        elif not self.tagline.winfo_ismapped():
+            self.tagline.pack(anchor="w", pady=(4, 0))
 
     def _start_reveal(self):
         """The hero arrives in six frames; a hidden window stays still.
