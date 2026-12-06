@@ -123,9 +123,11 @@ judgment built on them.
   is covered whole, while `ui_shell.py` and `ui_hero.py` land as the
   split's own files.
 - Startup: `python -m vanta --selftest` 164 ms; the Tk app builds in
-  about 200 ms with all ten pages loaded (three warm builds: 184-226 ms),
-  and a map render now decodes only on the page that shows it, not inside
-  that build. numpy and Pillow are not on the UI import path.
+  about 400 ms with all ten pages loaded on this machine while the suite
+  runs (six warm builds: 372-454 ms; the same build without the Debug page
+  is 380-433 ms, so its 19 rows add about 20 ms), and a map render now
+  decodes only on the page that shows it, not inside that build. numpy and
+  Pillow are not on the UI import path.
 - CI: Windows + Python 3.12, lint, the headless suite (756 tests in this
   tree, the fast gate) and the whole suite of 965 tests (blocking)
   with the coverage floor.
@@ -174,7 +176,7 @@ judgment built on them.
 |---|---|---|---|
 | Licence | MIT | CC BY-NC 4.0 public; v0.9+ closed paid | no public product |
 | Tests / CI | 965 tests (headless 756, plus 209 Tk-window checks), 87%, ruff, coverage gate | no public suite; docs thin | n/a |
-| The sandbox's own **Debug page** (`pages/debug.py`): ENTORNO, ARCHIVOS, MOTOR and ÚLTIMO CUADRO, with **Copiar** putting the same lines on the clipboard; the follow job reads the last frame twice a second and the engine probe comes from the page lane, with one `EngineCard` owning its four rows on both pages | The app can say what it is doing (runtime, engine, folders, last frame) without opening the game, a screenshot or a single credential; the new page fits the 1120x700 minimum at 100% and 150% like the rest |
+| The sandbox's own **Debug page** (`pages/debug.py`): ENTORNO, ARCHIVOS, MOTOR and ÚLTIMO CUADRO, with **Copiar** putting the same lines on the clipboard; the follow job reads the last frame twice a second and the engine probe comes from the page lane, with one `EngineCard` owning its four rows on both pages and one `ReadingRow` keeping every name beside its reading; the platform query and the folders wait for the page's first show, and the card says it is asking, or that the manager did not answer | The app can say what it is doing (runtime, engine, folders, last frame) without opening the game, a screenshot or a single credential; the new page fits the 1120x700 minimum at 100% and 150% like the rest |
 | Automation | sandbox; live = health bars only, shadow/arm gate, **no armed run** | full auto-play, four models, lobby/queue/result | local copy with six models (`docs/FORKS.md`) |
 | UX | Tk, 9 pages, one sentence per page in ES/EN/PT, command palette, focus rings | Flask dashboard | local panel |
 | Price | free / local | free v0.8; paid one-off roughly 3–50€ | n/a |
