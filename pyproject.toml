@@ -37,7 +37,7 @@ line-length = 100
 target-version = "py310"
 # Third-party agent skills and their scripts are vendored text, not this
 # project's code: the gate lints `vanta`, `tests` and `scripts`.
-extend-exclude = [".codex", ".tmp-skills"]
+extend-exclude = [".tmp-skills"]
 
 [tool.ruff.lint]
 # The gate this repo is held to: pycodestyle errors and warnings, pyflakes,
