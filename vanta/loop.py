@@ -74,6 +74,19 @@ class Bot:
         self.detector = detector
         self.device = device
         self.mode = mode
+        # Auto is per match, not per session: a keep-playing session that
+        # moves from Brawl Ball to Gem Grab must resolve the next mode again.
+        self._auto_mode = str(mode).lower() == "auto"
+        # The clock the auto mode gets to find an objective before it falls
+        # back to fighting. A match frame can miss the ball behind a wall
+        # or under a brawler for a moment; a mode is not a per-frame read.
+        self._auto_since: float | None = None
+        # A player bar that is gone for longer than a respawn is a result
+        # or a lobby, not a death: the next match has to read its mode again.
+        self._absent_since: float | None = None
+        self._awaiting_match = False
+        self._last_clock: float | None = None
+        self._clock_seen_at: float | None = None
         self.info = brawlers_info or {}
         self.options = options or {}
         self.origin = joystick_origin
@@ -165,12 +178,42 @@ class Bot:
             if hasattr(self.detector, key):
                 setattr(world, key, getattr(self.detector, key))
 
+        # A respawn is not a result: 7 s at most in Brawl Ball. Only an
+        # absence longer than that, or a stopped match clock, is allowed
+        # to arm a new match. The clock is still drawn during a respawn.
+        player_present = world.player is not None
+        quiet = None
+        if not player_present and self.hud is not None:
+            try:
+                quiet = self.hud.read(frame, None, width, height)
+            except Exception:
+                quiet = None
+        self._remember_absence(
+            player_present, clock_now,
+            time_left=None if quiet is None else quiet.time_left)
+
         # Outside a match the playstyle must not run: no player, no decision.
         if self.stage is not None:
             self.stage.observe(world.player is not None)
             if self.stage.stage != Stage.MATCH:
                 self.stats.record(time.perf_counter() - started)
                 return (0.0, 0.0)
+
+        # A respawn still has no player under the (missing) bar. The stage
+        # may stay MATCH for a few frames, but the playstyle would be dead
+        # input: no HUD, no target, no movement until the player is back.
+        # A bench has no stage, and there a playstyle must still run.
+        if self.stage is not None and world.player is None:
+            self.last_hud = None
+            self.actions["super_ready"] = False
+            self.api.time_left = None
+            self.api.set_world(world)
+            self.api.game_time = clock_now
+            self.stats.record(time.perf_counter() - started)
+            return (0.0, 0.0)
+
+        self._resolve_auto(getattr(self.detector, "scene", None),
+                            world.player is not None, clock_now)
 
         if self.hud is not None:
             # A HUD reader sees arbitrary frames; one malformed capture must
@@ -205,6 +248,7 @@ class Bot:
         self._track_ball(world, clock_now)
         self._track_shots(world, clock_now)
         self.api.set_world(world)
+        self.api.game_time = clock_now
         movement = self.playstyle.run(self.api.globals())
         self.last_movement = movement
         self.api.last_movement = movement
@@ -246,19 +290,98 @@ class Bot:
         self.stats.last_error = self.playstyle.last_error
         return movement
 
+    def _arm_auto(self) -> None:
+        """Wait for the next match's frame before choosing its mode."""
+        self.mode = "auto"
+        self._auto_since = None
+        self._awaiting_match = False
+
+    def _remember_absence(self, player_present: bool, now: float,
+                          time_left: float | None = None) -> None:
+        """After a real result, the next match must resolve auto again.
+
+        A respawn is 7 s at most, and the match clock keeps running during
+        it. A result either hides the clock or freezes it for two seconds.
+        The first match frame then rearms auto; rearming at three frames
+        treated every death as a new match and lost Brawl Ball and Gem Grab.
+        """
+        if not self._auto_mode:
+            return
+        if player_present:
+            if self._awaiting_match:
+                self._arm_auto()
+            self._absent_since = None
+            self._last_clock = None
+            self._clock_seen_at = None
+            return
+        if self._absent_since is None:
+            self._absent_since = now
+        if time_left is None:
+            # A result screen has no clock, and neither has a lobby.
+            self._awaiting_match = True
+            self._last_clock = None
+            self._clock_seen_at = None
+            return
+        if (self._last_clock is None
+                or abs(time_left - self._last_clock) > 1e-3):
+            # A respawn clock keeps counting: this is still the same match.
+            self._last_clock = time_left
+            self._clock_seen_at = now
+            return
+        # A frozen clock for two seconds is a result that still draws it.
+        if (self._clock_seen_at is not None
+                and now - self._clock_seen_at >= 2.0):
+            self._awaiting_match = True
+        elif now - self._absent_since >= 8.0:
+            self._awaiting_match = True
+
+    def _resolve_auto(self, scene, player_present: bool, now: float) -> None:
+        """Fix auto from a match frame, after a short grace otherwise.
+
+        A menu frame has no player and must not start the clock: a run that
+        started in the lobby would spend the grace before the match began.
+        """
+        if not self._auto_mode or self.mode != "auto" or not player_present:
+            return
+        from .live import auto_mode
+
+        found = auto_mode(scene)
+        if found != "bounty":
+            self.set_mode(found)
+        elif self._auto_since is None:
+            self._auto_since = now
+        elif now - self._auto_since >= 2.0:
+            self.set_mode("bounty")
+
+    def set_mode(self, mode: str) -> None:
+        """Fix the mode of this match, for auto and for a caller that knows.
+
+        The playstyle's mode layer is per frame, so changing it here is what
+        lets a session that started in the lobby play the mode it found.
+        """
+        self.mode = mode
+        self.api.set_mode(mode)
+
     def _track_enemies(self, world, now: float) -> None:
         """A short history per enemy, so a shot can lead the one it is aimed at.
 
         `enemy_history` stays as the nearer enemy's history for playstyles
-        written against it; `enemy_tracks` carries every enemy, which is what
-        makes leading the focused target possible.
+        written against it; `enemy_tracks` carries the enemies seen this
+        frame, which is what makes leading the focused target possible, and
+        `enemy_memory` the bodies lost within `TRACK_MEMORY`, which no
+        aim rule reads: leading a body that is behind a bush aims at empty
+        ground.
         """
-        self._tracks, self.actions["enemy_tracks"] = track_enemies(
-            self._tracks, world, now)
+        self._tracks, seen = track_enemies(self._tracks, world, now)
+        self.actions["enemy_tracks"] = seen
+        live = {id(track) for track in seen}
+        self.actions["enemy_memory"] = [(tr[0], list(tr[1]))
+                                       for tr in self._tracks
+                                       if id(tr) not in live]
         nearest = None
-        if self._tracks and world.player_pos is not None:
+        if seen and world.player_pos is not None:
             px, py = world.player_pos
-            nearest = min(self._tracks, key=lambda tr: (
+            nearest = min(seen, key=lambda tr: (
                 (tr[0][0] - px) ** 2 + (tr[0][1] - py) ** 2))
         self.actions["enemy_history"] = list(nearest[1]) if nearest else []
 
@@ -368,6 +491,7 @@ class Bot:
 
 
 TRACK_GAP = 220.0        # px between frames: that is not a walk, it is a new enemy
+TRACK_MEMORY = 2.0       # s a lost body is still remembered: it stepped behind cover
 
 
 def track_enemies(tracks, world, now: float):
@@ -375,16 +499,22 @@ def track_enemies(tracks, world, now: float):
 
     Identity is position, as in the HUD reader: NMS reorders detections, so
     an index would hand one enemy's velocity to another. A track that is not
-    matched this frame is dropped, and a new detection starts its own.
+    matched this frame is kept at its last position for `TRACK_MEMORY`
+    seconds (the body stepped behind a bush; the threat did not end), and
+    after that it is dropped. A new detection starts its own history.
     """
     if not world.enemies:
-        return [], []
+        kept = [tr for tr in tracks if now - tr[2] <= TRACK_MEMORY]
+        return kept, []
     centres = [enemy.center for enemy in world.enemies[:4]]
     matches, _unmatched = pair([(tr[0][0], tr[0][1]) for tr in tracks], centres)
     held = {ni: oi for oi, ni in matches}
-    kept = []
+    matched = set(held.values())
+    kept = [tr for oi, tr in enumerate(tracks)
+            if oi not in matched and now - tr[2] <= TRACK_MEMORY]
+    seen = []
     for ni, center in enumerate(centres):
-        track = tracks[held[ni]] if ni in held else [center, []]
+        track = tracks[held[ni]] if ni in held else [center, [], now]
         history = track[1]
         if history and math.hypot(center[0] - history[-1][1][0],
                                   center[1] - history[-1][1][1]) > TRACK_GAP:
@@ -393,8 +523,9 @@ def track_enemies(tracks, world, now: float):
         if len(history) > 6:
             history.pop(0)
         track[0] = center
-        kept.append(track)
-    return kept, [(tr[0], list(tr[1])) for tr in kept]
+        track[2] = now
+        seen.append(track)
+    return seen + kept, [(tr[0], list(tr[1])) for tr in seen]
 
 
 def frame_size(frame, default=(1280, 720)):

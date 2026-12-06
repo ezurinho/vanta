@@ -33,11 +33,13 @@ class PlaystylesPage(tk.Frame):
         self.header.grid(row=0, column=0, sticky="ew", padx=gx,
                          pady=(pad, T.GAP_ROW))
         T.Button(self.header.right, app.t("playstyles.reload"), app.reload_playstyles,
-                 variant="ghost", width=96, height=30, icon_name="refresh",
+                 variant="ghost", width=96, height=T.BUTTON_H,
+                 icon_name="refresh",
                  font_size=T.SMALL).pack(side="right")
         T.Button(self.header.right, app.t("playstyles.open_folder"),
                  app.open_playstyles,
-                 variant="quiet", width=102, height=30, icon_name="folder",
+                 variant="quiet", width=102, height=T.BUTTON_H,
+                 icon_name="folder",
                  font_size=T.SMALL).pack(side="right", padx=(0, T.GAP_CONTROL))
 
         self.list = tk.Frame(self, bg=T.STAGE)
@@ -54,15 +56,7 @@ class PlaystylesPage(tk.Frame):
         self.jobs = PageJobs(self)
 
     def _wrap_note(self, event):
-        width = max(200, event.width - 4)
-        # Tk 8.6 hands back a Tcl_Obj here on some Python builds, which int()
-        # rejects even though it prints like a number.
-        try:
-            current = int(str(self.note.cget("wraplength")))
-        except (TypeError, ValueError):
-            current = -1
-        if current != width:
-            self.note.configure(wraplength=width)
+        T.rewrap(self.note, event.width - 4)
 
     def on_show(self):
         self.reload_async()

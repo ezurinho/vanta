@@ -25,6 +25,10 @@ class PageJobs:
         self._apply = None
         self._want = 0
         self._thread = None
+        # The work itself can watch this: a scan that would outlive the
+        # page stops at its next file instead of burning CPU in every
+        # other section of the app.
+        self.cancelled = threading.Event()
         page.bind("<Destroy>", self._destroyed, add="+")
 
     @property
@@ -41,6 +45,7 @@ class PageJobs:
         if not self._alive():
             return False
         self.stop()
+        self.cancelled = threading.Event()
         self._want += 1
         want = self._want
         self._apply = apply
@@ -60,6 +65,7 @@ class PageJobs:
 
     def stop(self):
         """Drop the pending answer and cancel the Tk poll."""
+        self.cancelled.set()
         self._want += 1
         self._apply = None
         job, self._poll_job = self._poll_job, None

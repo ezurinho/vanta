@@ -147,8 +147,8 @@ screen ──► capture ──► detector ──► build_world ──► Play
 - `ui_tokens.py` — the numbers the widgets share: the sizes (the rail gutter,
   the bars, the hero stage), the tones, the timing constants and the
   formatters, so a height cannot drift between two widgets.
-- `ui_widgets.py` — the cards, the rows and the pitch: every reading the
-  app draws. The live pulse only re-tints the chip's own dot
+- `ui_widgets.py` — the cards, the rows (also, compact, the Home rail's five
+  mode cards) and the pitch: every reading the app draws. The live pulse only re-tints the chip's own dot
   (`Pill.set_dot_tone`), in the chip's own colour, so a paused session never
   breathes green. The situation chip is tinted by stage (`STAGE_TONE`), so on
   the dashboard green means a live match and nothing else: a lobby or a
@@ -192,15 +192,14 @@ the same command inside the suite, so a change that breaks the gate fails the
 tests on any machine with `ruff` installed (it skips otherwise, and the skip is
 itself tested). `.github/workflows/quality.yml` runs on a Windows runner, the
 platform the app targets: `ruff`, then `scripts/headless_suite.py` as the fast
-gate, then the whole suite (918 tests in this tree; the last windowed gate was
-914, and it builds real Tk windows, lays them out at 1120x700 and checks every
-page fits it), also blocking, then the coverage floor. The portrait map faces
-were not rerun through the windowed gate because they do not open a window.
+gate, then the whole suite (964 tests in this tree, all of them the windowed
+gate too: it builds real Tk windows, lays them out at 1120x700 at 100 % and
+150 % and checks every page fits it), also blocking, then the coverage floor.
 
-Line coverage of `vanta/` measured with `coverage.py` is 88% of about 11,795
-statements, about 1,800 missed (the exact counts move with any edit, so the
-percentage is the durable number; CI fails under 80%). The live route is the
-largest remaining gap, at about 70%:
+Line coverage of `vanta/` measured with `coverage.py` is 87% (the counts
+move with any edit, so the percentage is the durable number; CI fails under
+84%). The live route is the
+largest remaining gap:
 its `preflight()` is driven by injected fakes in the tests (offline device,
 missing game, a capture that will not open, a burst that dies, no `wm size`,
 both geometry warnings, a capture under 5 fps, an `echo` that does not answer,

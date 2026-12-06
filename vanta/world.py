@@ -39,7 +39,6 @@ class World:
     gems: list[Rect] = dc_field(default_factory=list)
     safes: list[Rect] = dc_field(default_factory=list)
     zones: list[Rect] = dc_field(default_factory=list)
-    trophy: tuple[float, float] | None = None
     # Shells in the air, the ground an enemy super covers, and the pets that
     # outlive their owner. The brain dodges on the first and steps out of the
     # second; both used to be invisible to it.
@@ -100,9 +99,6 @@ class World:
     def to_tiles(self, px: float) -> float:
         return px / self.tile_px if self.tile_px else 0.0
 
-    def to_px(self, tiles: float) -> float:
-        return tiles * self.tile_px
-
     # ---------- helpers ----------
     @property
     def player_pos(self) -> tuple[float, float] | None:
@@ -117,6 +113,3 @@ class World:
 
     def is_in_bush(self, pt: tuple[float, float]) -> bool:
         return any(b.contains(pt) for b in self.bushes)
-
-    def wall_at(self, pt: tuple[float, float]) -> bool:
-        return any(w.inflated(self.body_radius * 0.6).contains(pt) for w in self.walls)

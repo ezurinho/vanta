@@ -33,6 +33,9 @@ class DashboardPage(tk.Frame):
         # fits 1120x700 at 100% and at 150% and the weights then grow the
         # arena above it. The stat row needs no floor: its four cards
         # request 96 px and that request is the row.
+        # Content-sized bands: at the minimum both rows fit their cards,
+        # and on a taller window the extra room goes to the live field, not
+        # into the session cards. The field is the page's growing surface.
         self.grid_rowconfigure(1, minsize=224, weight=1)
         self.grid_rowconfigure(3, weight=4, minsize=84)
 
@@ -81,4 +84,10 @@ class DashboardPage(tk.Frame):
         self.queue = QueueCard(self, app)
         self.queue.grid(row=3, column=1, sticky="nsew", padx=(T.GAP_CARD // 2, gx), pady=(8, pad))
         app.queue_card = self.queue
+        # The dashboard starts hidden: this strip and the session card take
+        # their map renders on the first show, not while Home is opening.
+
+    def on_show(self):
+        """The session header and the mode strip take their renders now."""
+        self.session.set_map(self.app.map_id)
         self.queue.refresh()

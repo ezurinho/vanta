@@ -28,9 +28,6 @@ from .geometry import Rect
 from .track import close_to, track_like
 from .tracking import pair
 
-# Channels, in memory order.
-B, G, R = 0, 1, 2
-
 
 @dataclass(frozen=True)
 class Zone:
@@ -436,11 +433,10 @@ def _bar_row(frame: Frame, y: int, x1: int, x2: int, left: float,
         total = length
     if total < width * 0.85 or total > width * 1.15:
         return None
-    # A bar that is full has no track left; a few lit pixels past the fill
-    # are its own rounded, antialiased end, not health still to lose. Without
-    # this, a full bar read 94.7% and the HUD's "full" never existed.
-    if track - end <= width * 0.08:
-        total = length
+    # Do not cap by width here: a 96% bar and a full bar both leave a few
+    # dark pixels at the rounded end, so a width cap turned 0.96 into 1.0.
+    # A full bar is the `track == end + 1` case above; real dark track below
+    # that width is health, however few pixels are left.
     return length, total
 
 
@@ -484,7 +480,7 @@ def _bar_rows_numpy(frame: Frame, top: int, bottom: int, x1: int, x2: int,
     rising = padded[:, 1:] & ~padded[:, :-1]
     falling = padded[:, :-1] & ~padded[:, 1:]
     start_rows, start_cols = np.nonzero(rising)
-    end_rows, end_cols = np.nonzero(falling)
+    _end_rows, end_cols = np.nonzero(falling)
     if start_rows.size == 0:
         return None
     starts = x1 + start_cols - 1
@@ -619,6 +615,31 @@ def read_overhead(frame: Frame, box: Rect) -> tuple[float | None, float | None]:
         return (None, None)
 
     hp = max(0.0, min(1.0, best / float(max(1, track))))
+    # A full bar's right cap is rounded: its dark edge is 2-5 px and changes
+    # width from row to row, while real health track is the same width on
+    # every row (4 px on a 96% bar, 1 px on a 99% one). Without this the
+    # MuMu full capture read 94.7%, but a width-only cap turned 96% into
+    # 100%, which is the wrong direction for health.
+    if (0 < track - best < width * 0.12 and hp < 0.98
+            and (frame._numpy or frame._flat)):
+        import numpy as np
+
+        if frame._flat:
+            base = np.frombuffer(frame.data, dtype=np.uint8).reshape(
+                frame.height, frame.width, 3)
+        else:
+            base = frame.data
+        top = max(0, bar_y - 2)
+        bottom = min(frame.height, bar_y + 6)
+        block = base[top:bottom, x1:x2 + 1].astype(np.int16)
+        if block.size:
+            dark = track_like(block[:, :, 0], block[:, :, 1], block[:, :, 2])
+            dark[:, :max(0, best)] = False
+            counts = dark.sum(axis=1)
+            counts = counts[counts > 0]
+            if (counts.size >= 2 and counts.max() <= max(6, width * 0.12)
+                    and counts.max() - counts.min() >= 1):
+                hp = 1.0
     # The pips' top edge can merge them into two runs; the widest row is
     # the one that tells the truth.
     pips_count = None

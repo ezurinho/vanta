@@ -56,11 +56,13 @@ class ProfilePage(tk.Frame):
             self.cards[key] = card
         stats.bind("<Configure>", lambda e: T.fit_stat_row(self.cards.values()))
         stats.grid_rowconfigure(0, minsize=78, weight=0)
+        self.stats = stats
 
         self.record_note = tk.Label(
             self, text=app.t("profile.no_matches"),
             bg=T.STAGE, fg=T.DIM, font=T.font(T.EYEBROW), anchor="w")
-        self.record_note.grid(row=2, column=0, sticky="ew", padx=gx, pady=(6, 0))
+        self.record_note.grid(row=2, column=0, sticky="ew", padx=gx,
+                              pady=(T.GAP_SECTION, 0))
 
         body = tk.Frame(self, bg=T.STAGE)
         self.body = body
@@ -150,7 +152,7 @@ class ProfilePage(tk.Frame):
             wraplength=max(200, e.width - 2)))
         self.rows = []
         for _ in range(6):
-            self.rows.append(CoachRow(coach.body, app, height=38))
+            self.rows.append(CoachRow(coach.body, app))
         # Six empty rows are not a page: the grid stays hidden until it has
         # something to say, and the empty block takes its place.
         self.empty = EmptyState(
@@ -171,7 +173,8 @@ class ProfilePage(tk.Frame):
 
         note = tk.Label(self, text=self.app.t("profile.sandbox_note"),
                         bg=T.STAGE, fg=T.DIM, font=T.font(T.EYEBROW), anchor="w")
-        note.grid(row=4, column=0, sticky="ew", padx=gx, pady=(6, pad))
+        note.grid(row=4, column=0, sticky="ew", padx=gx,
+                  pady=(T.GAP_SECTION, pad))
 
     def _fit_edge(self, event):
         """The edge keeps its numbers: the paragraph goes first, then the panel."""

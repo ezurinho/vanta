@@ -24,21 +24,29 @@ class LogsPage(tk.Frame):
         self.header.grid(row=0, column=0, sticky="ew", padx=gx,
                          pady=(pad, T.GAP_ROW))
         T.Button(self.header.right, app.t("logs.clear"), app.clear_log,
-                 variant="quiet",
-                 width=72, height=30, font_size=T.SMALL).pack(side="right")
+                 variant="quiet", width=84, height=T.BUTTON_H,
+                 font_size=T.SMALL, icon_name="trash").pack(side="right")
         T.Button(self.header.right, app.t("logs.open_folder"), app.open_logs,
-                 variant="ghost", width=108, height=30, icon_name="folder",
+                 variant="ghost", width=108, height=T.BUTTON_H,
+                 icon_name="folder",
                  font_size=T.SMALL).pack(side="right", padx=(0, T.GAP_CONTROL))
 
         wrap = tk.Frame(self, bg=T.STAGE)
         self.header.body_grid(wrap, padx=gx)
+        # The console scrolls with the roster's rail: a thin copper thumb on
+        # the page's stage, not the square native trough Tk draws inside the
+        # card. It is one pixel wide, and hidden, while the session fits.
+        self.rail = T.ScrollRail(wrap, self._scroll_text, width=10,
+                                  bg=T.STAGE)
+        self.rail.pack(side="right", fill="y")
         panel = T.Panel(wrap, pad=2)
-        panel.pack(fill="both", expand=True)
+        panel.pack(side="left", fill="both", expand=True, padx=(0, 4))
         self.text = tk.Text(panel.body, bg=T.SURFACE, fg=T.MUTED, bd=0, relief="flat",
                             highlightthickness=0, font=T.font(T.BODY, face=T.MONO), padx=14, pady=12,
                             wrap="word", insertbackground=T.BG, state="disabled",
                             selectbackground=T.SURFACE3,
-                            selectforeground=T.TEXT)
+                            selectforeground=T.TEXT,
+                            yscrollcommand=self.rail.set)
         self.text.pack(fill="both", expand=True)
         self.text.tag_configure("ok", foreground=T.OK)
         self.text.tag_configure("err", foreground=T.BAD)
@@ -64,3 +72,19 @@ class LogsPage(tk.Frame):
         """The first real line takes the empty block away."""
         if self.empty.place_info():
             self.empty.place_forget()
+
+    def _scroll_text(self, *args):
+        """The rail's thumb and track drive the console's own view."""
+        self.text.yview(*args)
+
+    def follows(self):
+        """True when the console should scroll to the engine's newest line.
+
+        A console off the page, or in a window that is not on screen, has
+        no reader up it, so its tail keeps up. On the page the reader
+        keeps their line unless it is already at the end: Tk holds a
+        scrolled-up view across the append and the trim.
+        """
+        return (self.app.current_page != "logs"
+                or not self.text.winfo_ismapped()
+                or self.text.yview()[1] >= 0.999)

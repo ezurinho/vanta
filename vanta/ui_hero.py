@@ -278,9 +278,13 @@ def wordmark_size(room, linespace, base=30, floor=6):
 class HeroStage(tk.Canvas):
     """Animated mark and wordmark: the one piece of theatre in the app."""
 
-    def __init__(self, master, app):
+    def __init__(self, master, app, bg=None):
+        # The stage was a card's picture on SURFACE. Home floats it on the
+        # page instead, so a caller names the page's own floor and the
+        # square canvas stops reading as a card with unrounded corners.
+        bg = T.SURFACE if bg is None else bg
         super().__init__(master, width=HOME_STAGE_W, height=HOME_STAGE_H,
-                         bg=T.SURFACE, highlightthickness=0, bd=0)
+                         bg=bg, highlightthickness=0, bd=0)
         self.app = app
         self.phase = 0.0
         self.live = False

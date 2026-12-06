@@ -358,6 +358,30 @@ class EnemyTrackTest(unittest.TestCase):
         self.assertGreater(vx, 100.0)
         self.assertAlmostEqual(vy, 0.0, places=6)
 
+    class Vanisher:
+        def __init__(self):
+            self.i = 0
+
+        def detect(self, frame):
+            self.i += 1
+            out = [Detection(PLAYER, Rect(600, 600, 680, 680), 0.99)]
+            if self.i == 1:
+                out.append(Detection(ENEMY, Rect(300, 300, 340, 340), 0.9))
+            return out
+
+    def test_a_lost_body_is_memory_and_never_the_aim(self):
+        clock = Clock()
+        bot = Bot(playstyle(MEMORY), Source(), self.Vanisher(), Device(),
+                  humanize=False, clock=clock)
+        bot.step(now=0.0)
+        bot.step(now=0.1)
+        self.assertEqual(bot.actions["enemy_history"], [],
+                         "leading a body behind a bush aims at empty ground")
+        self.assertEqual(bot.actions["enemy_tracks"], [])
+        self.assertEqual(len(bot.actions["enemy_memory"]), 1)
+        vx, vy = bot.api.globals()["compute_enemy_movement"]((320, 320), (680, 680))
+        self.assertEqual((vx, vy), (0.0, 0.0))
+
 
 class StageGateTest(unittest.TestCase):
     def test_playstyle_does_not_run_outside_a_match(self):

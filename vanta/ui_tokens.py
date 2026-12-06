@@ -12,8 +12,6 @@ from .tracking import MATCH_RADIUS, pair
 
 REPO_URL = "https://github.com/ezurinho/vanta"
 
-
-
 NAV = (
     ("home", "play"),
     ("dashboard", "dashboard"),
@@ -26,61 +24,30 @@ NAV = (
     ("settings", "settings"),
 )
 
-
-
 NAV_SPLIT = 5
 
-
-
-HOME_HERO_W = 680
-
-
-
-HOME_STAGE_W = 300
-
-
+HOME_STAGE_W = 340
 
 HOME_STAGE_H = 158
 
-
 HOME_STAGE_TOP = 108
-
-
 
 HOME_GAP = 28
 
-
-
-HOME_PAD = 26
-
-
-
 GUTTER = T.PAD_PAGE   # the page margin: theme.PAD_PAGE, the vertical edge
-
-
 
 GUTTER_X = T.PAD_PAGE_X   # the side margin: a little more air than the top
 
-
-
 STAGE_TONE = {"match": T.OK, "result": T.ACCENT, "lobby": T.INFO}
 
-
-
 TRAIT_KEYS = {label: key for key, label in TRAIT_LABEL.items()}
-
-
 
 def local_role(app, role: str) -> str:
     """Role names are UI copy, not roster data."""
     return app.t("role.%s" % role) if role else role
 
-
-
 def local_reach(app, reach: str) -> str:
     return app.t("reach.%s" % reach) if reach else reach
-
-
 
 def local_description(app, path, description="", bundled=False) -> str:
     """A shipped playstyle speaks the page's language; a user's file as written."""
@@ -96,7 +63,6 @@ def local_description(app, path, description="", bundled=False) -> str:
         return description or app.t("playstyles.no_description")
     return text
 
-
 def local_reasons(app, reasons) -> str:
     """The picker returns English labels; show them in the app language."""
     parts = []
@@ -105,37 +71,18 @@ def local_reasons(app, reasons) -> str:
         parts.append(app.t("trait.%s" % key) if key else reason)
     return "  \u00b7  ".join(parts)
 
-
-
-
-
-
-
-
-
 LOG_LINES = 2000          # visible session log; the JSONL on disk is complete
-
-
+                          # (tests patch it through `vanta.ui`)
 
 LOG_TRIM = 64             # trim in batches, not once per appended line
 
-
-
 AUTO_NEXT_MS = 1600       # pause after a decided match
-
-
 
 RETRY_NEXT_MS = 3000      # pause after an engine failure
 
-
-
 MAX_SESSION_FAILURES = 3  # stop auto-next instead of spinning on a broken engine
 
-
-
 STALL_SECONDS = 15.0      # a frame gap this long is a stalled source, not slow play
-
-
 
 def fit(text: str, width: int, size: int = T.BODY, weight: str = "normal") -> str:
     """Shorten to fit a pixel width, with an ellipsis, never mid-word.
@@ -165,17 +112,76 @@ def fit(text: str, width: int, size: int = T.BODY, weight: str = "normal") -> st
         cut = head
     return cut + "\u2026"
 
+SYSTEM_ACCOUNTS = frozenset({
+    "administrator", "administrador", "administrateur", "admin", "user",
+    "usuario", "utilizador", "usuário", "default", "system", "root",
+    "owner", "guest", "convidado",
+})
 
+NAME_CHARS = 24
+
+def _shorten(text: str) -> str:
+    """A name the hero can say: cut at a word boundary, then an ellipsis.
+
+    The greeting is the page's one loud line; an account is not a
+    paragraph. A name longer than ``NAME_CHARS`` is cut at its last whole
+    word, and a word longer than that is cut at the character, so the
+    greeting keeps one line instead of three and the state pill stays
+    inside the hero.
+    """
+    if len(text) <= NAME_CHARS:
+        return text
+    head = text[:NAME_CHARS + 1]
+    cut = head.rsplit(" ", 1)[0] if " " in head else text[:NAME_CHARS - 1]
+    return cut.rstrip(" -,._") + "\u2026"
+
+def display_name(raw) -> str:
+    """The Windows account as a name, or "" when it is a machine account.
+
+    The hero greets a person, so a system account (Administrator, Default,
+    SYSTEM) is no name at all: the greeting stays a plain "Buenas noches"
+    instead of addressing a role. A domain or an e-mail is cut down to the
+    account, `_`, `-` and `.` become spaces, the case is kept as written
+    (`ezur` is `ezur`, not `Ezur`), and a name longer than a greeting can
+    cut at a word (`equipo de soporte…`).
+    """
+    text = str(raw or "").strip()
+    if "\\" in text:
+        text = text.rsplit("\\", 1)[-1]
+    if "@" in text:
+        text = text.split("@", 1)[0]
+    text = " ".join(text.replace("_", " ").replace("-", " ")
+                     .replace(".", " ").split())
+    if not text or text.casefold() in SYSTEM_ACCOUNTS:
+        return ""
+    return _shorten(text)
+
+def greeting_key(hour) -> str:
+    """The part of the day at an hour: night, morning, afternoon, evening."""
+    try:
+        hour = int(hour) % 24
+    except (TypeError, ValueError):
+        return "evening"
+    if hour < 5 or hour >= 22:
+        return "night"
+    if hour < 12:
+        return "morning"
+    if hour < 18:
+        return "afternoon"
+    return "evening"
+
+def greet(app, hour, raw="") -> str:
+    """The hero's greeting: the part of the day and, if there is one, a name."""
+    greeting = app.t("home.greeting." + greeting_key(hour))
+    name = display_name(raw)
+    return app.t("home.greeting.named", greeting=greeting,
+                 name=name) if name else greeting
 
 def fmt_pct(value) -> str:
     return "\u2014" if value is None else "%d%%" % round(value * 100)
 
-
-
 def fmt_ammo(value) -> str:
     return "\u2014" if value is None else ammo(value)
-
-
 
 def fmt_time(seconds) -> str:
     if seconds is None:
@@ -183,14 +189,10 @@ def fmt_time(seconds) -> str:
     seconds = int(max(0, seconds))
     return "%02d:%02d" % (seconds // 60, seconds % 60)
 
-
-
 def fmt_size(size: float) -> str:
     if size >= 1024 * 1024:
         return "%.1f MB" % (size / (1024 * 1024))
     return "%.0f KB" % max(1, size / 1024)
-
-
 
 def fmt_duration(seconds: float) -> str:
     """A length of time in the words a person reads, not a stopwatch.
@@ -206,8 +208,6 @@ def fmt_duration(seconds: float) -> str:
         return "%d min %02d s" % (seconds // 60, seconds % 60)
     return "%d s" % seconds
 
-
-
 def fmt_count(value) -> str:
     """A whole number grouped by a thin space: 1 234 567.
 
@@ -222,35 +222,19 @@ def fmt_count(value) -> str:
         return "\u2014"
     return "{:,}".format(number).replace(",", " ")
 
-
-
 HALO_R = 9.0
-
-
 
 CORE_R = 6.0
 
-
-
 BAR_W = 30.0
-
-
 
 BAR_H = 4.5
 
-
-
 BAR_LIFT = 13.0
-
-
 
 BAR_MIN_W = 20.0
 
-
-
 BAR_MIN_H = 3.5
-
-
 
 def mark(raw):
     """(x, y, health) from a snapshot mark; anything unusable is None."""
@@ -259,8 +243,6 @@ def mark(raw):
         return (float(raw[0]), float(raw[1]), hp)
     except (TypeError, IndexError, KeyError, ValueError):
         return None
-
-
 
 def normalise_snap(snap) -> dict:
     """A snapshot the canvas can draw: every enemy mark is a 3-tuple.
@@ -275,8 +257,6 @@ def normalise_snap(snap) -> dict:
     out = dict(out)
     out["enemies"] = [m for m in (mark(raw) for raw in marks) if m is not None]
     return out
-
-
 
 def ease_enemies(old, new, k: float = 0.34, radius: float = MATCH_RADIUS) -> list:
     """Glide each enemy towards the detection that is actually it.
@@ -306,8 +286,6 @@ def ease_enemies(old, new, k: float = 0.34, radius: float = MATCH_RADIUS) -> lis
         out.append(new[ni])          # it appears there, it does not fly in
     return out
 
-
-
 def bar_boxes(cx: float, cy: float, s: float, hp: float):
     """(track, fill) rectangles in canvas pixels for one enemy health bar.
 
@@ -322,58 +300,34 @@ def bar_boxes(cx: float, cy: float, s: float, hp: float):
     return ((cx - w / 2.0, top, cx + w / 2.0, bottom),
             (cx - w / 2.0, top, cx - w / 2.0 + fill, bottom))
 
-
-
 def field_view(snap) -> dict:
     """The declared snapshot fields, and nothing the field cannot draw."""
     return {key: snap.get(key) for key in FIELD_KEYS}
 
-
-
 def _clamp01(value) -> float:
     return max(0.0, min(1.0, float(value)))
 
-
-
 ARENA = "#0E1217"
-
-
 
 BODY_HALO = "#1A1309"
 
-
-
 BAR_TRACK = T.mix(T.SURFACE3, T.TEXT, 0.26)
-
-
 
 BAR_TRACK_EDGE = T.mix(BAR_TRACK, T.TEXT, 0.10)
 
-
-
 PIP_EMPTY = T.mix(T.SURFACE3, T.TEXT, 0.28)
-
-
 
 PLAYER_LOW = T.mix(T.OK, T.SURFACE, 0.38)
 
-
-
 ENEMY_LOW = T.mix(T.BAD, T.SURFACE, 0.78)
-
-
 
 def held_style(held: bool) -> dict:
     """The one mark for a reading the HUD served from its hold: dashed."""
     return {"dash": (2, 2)} if held else {}
 
-
-
 def held_tone(color: str) -> str:
     """A held mark's colour: the same hue, dimmed toward the field's surface."""
     return T.mix(color, T.SURFACE3, 0.45)
-
-
 
 def hp_tone(hp) -> str:
     """The player's green family: bright at full health, never fading at 0.
@@ -384,29 +338,8 @@ def hp_tone(hp) -> str:
     """
     return T.mix(PLAYER_LOW, T.OK, _clamp01(hp))
 
-
-
 def enemy_tone(hp) -> str:
     """The enemy's red family: dark when nearly dead, the bar's red at full."""
     return T.mix(ENEMY_LOW, T.BAD, _clamp01(hp))
 
-
-
 ENEMY_NUMBER = T.mix(T.BAD, T.TEXT, 0.22)
-
-
-
-
-def __getattr__(name):
-    """The public face, read when asked instead of frozen at import.
-
-    `ui_tokens` is imported before Tk exists, so a module-level
-    `UI = T.family()` would answer "Segoe UI" on every Windows, including
-    the 11 that has the display face. A module `__getattr__` (PEP 562)
-    resolves the name at the read, when the root exists.
-    """
-    if name == "UI":
-        return T.family()
-    if name == "MONO":
-        return T.mono()
-    raise AttributeError("module %r has no attribute %r" % (__name__, name))

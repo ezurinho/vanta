@@ -33,13 +33,14 @@ class HistoryPage(tk.Frame):
                          pady=(pad, T.GAP_ROW))
         T.Button(self.header.right, app.t("history.open_folder"), app.open_logs,
                  variant="ghost",
-                 width=108, height=30, icon_name="folder",
+                 width=108, height=T.BUTTON_H, icon_name="folder",
                  font_size=T.SMALL).pack(side="right")
 
         # The same four cards the Profile shows, at the same size and in the
         # same order: a total is a total whichever page states it.
         self.summary = tk.Frame(self, bg=T.STAGE)
-        self.header.body_grid(self.summary, sticky="ew", padx=gx, bottom=6)
+        self.header.body_grid(self.summary, sticky="ew", padx=gx,
+                              bottom=T.GAP_SECTION)
         self.summary_cards = {}
         for index, (key, label_text) in enumerate((
                 ("sessions", app.t("history.sessions")),
@@ -57,12 +58,10 @@ class HistoryPage(tk.Frame):
         self.summary.bind(
             "<Configure>",
             lambda e: T.fit_stat_row(self.summary_cards.values()))
-        # Kept for a reader that wants the label, not the card.
-        self.summary_labels = {key: card.value
-                               for key, card in self.summary_cards.items()}
 
         self.list = tk.Frame(self, bg=T.STAGE)
-        self.list.grid(row=2, column=0, sticky="nsew", padx=gx, pady=(0, 6))
+        self.list.grid(row=2, column=0, sticky="nsew", padx=gx,
+                        pady=(0, pad))
         self.empty = EmptyState(
             self.list, "history", app.t("empty.history.title"),
             app.t("empty.history.hint"), action=app.t("empty.start"),
@@ -93,7 +92,9 @@ class HistoryPage(tk.Frame):
 
     def reload_async(self):
         """Scan the logs in a worker; the page paints before the scan."""
-        self.jobs.submit(lambda: scan_history(limit=7), apply=self._loaded)
+        self.jobs.submit(lambda: scan_history(limit=7,
+                                               cancel=self.jobs.cancelled.is_set),
+                         apply=self._loaded)
 
     def _loaded(self, result, error):
         self.loading.pack_forget()

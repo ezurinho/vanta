@@ -10,7 +10,10 @@ brawler_info = brawlers_info.get(_brawler_name)
 if not brawler_info:
     brawler_info = {"attack_range": 7.0, "safe_range": 5.0, "super_range": 8.0, "speed": 720.0}
 
-now = time.time()
+try:
+    now = time_now()
+except:
+    now = time.time()
 persistent_data.setdefault("time_since_holding_attack", None)
 persistent_data.setdefault("last_gadget_use", 0.0)
 persistent_data.setdefault("last_super_use", 0.0)

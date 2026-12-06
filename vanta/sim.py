@@ -140,8 +140,6 @@ class SimDetector:
         self.spawnables: list[Rect] = []
         self.enemy_spawnables: list[Rect] = []
         self.teammate_spawnables: list[Rect] = []
-        self.cubes_collected = 0
-        self.gas_damage = 0.0
         # The body the planner thinks it has, not a number of its own: a
         # sandbox with a smaller circle let it walk into a band the plan
         # called blocked, where every candidate was refused and it froze.
@@ -292,14 +290,12 @@ class SimDetector:
             if self.gas and any(box.contains(self.player) for box in self.gas):
                 burn = 0.12 * self.dt
                 self.hp = max(0.0, self.hp - burn)
-                self.gas_damage += burn
                 self.damage_taken += burn
             for cube in list(self.power_cubes):
                 centre = cube.center
                 if math.hypot(centre[0] - self.player[0],
                               centre[1] - self.player[1]) <= 44.0:
                     self.power_cubes.remove(cube)
-                    self.cubes_collected += 1
                     self.hp = min(1.0, self.hp + 0.18)
                     self.super_charge = min(1.0, self.super_charge + 0.12)
         self.ammo = min(3.0, self.ammo + 0.55 * self.dt)
