@@ -1355,7 +1355,7 @@ def _probe_device() -> None:
     try:
         tools = find_tools()
         if not tools.adb:
-            value = (False, "adb not found · sandbox only")
+            value = (False, "device.none", ())
         else:
             adb = Adb(tools.adb, tools.serial, timeout=3.0)
             state = adb.state()
