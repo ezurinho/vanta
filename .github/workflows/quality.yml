@@ -91,3 +91,8 @@ jobs:
               sys.exit(1)
           print("all action references are full commit SHAs")
           PY
+      # Un SHA y su comentario son una sola afirmacion: el script compara las
+      # etiquetas de todo el repositorio y falla si el mismo commit tiene dos.
+      - name: Require one label per pinned SHA
+        shell: bash
+        run: python3 tools/check_action_pins.py
