@@ -78,11 +78,24 @@ class WordmarkTest(unittest.TestCase):
 
 
 class LadderTest(unittest.TestCase):
-    def test_the_ladder_rises(self):
+    def test_the_ladder_has_six_steps(self):
+        """Eight sizes were eight pages choosing their own near-misses."""
+        self.assertEqual(T.TYPE_STEPS, (12, 14, 16, 20, 28, 40))
         ladder = [T.EYEBROW, T.SMALL, T.BODY, T.LABEL, T.TITLE, T.DISPLAY,
-                  T.METRIC, T.HERO]
+                  T.METRIC, T.HERO, T.GREETING]
         self.assertEqual(ladder, sorted(ladder))
-        self.assertEqual(len(set(ladder)), len(ladder))
+        self.assertEqual(set(ladder), set(T.TYPE_STEPS))
+        # Tk's 1.667 scaling is 120 dpi, not 150%; the folds are 150%.
+        class Screen:
+            def __init__(self, pixels):
+                self.pixels = pixels
+
+            def winfo_fpixels(self, _spec):
+                return self.pixels
+
+        self.assertFalse(T.is_scaled(Screen(96)))
+        self.assertFalse(T.is_scaled(Screen(120)))
+        self.assertTrue(T.is_scaled(Screen(144)))
 
 
 class FamilyTest(unittest.TestCase):

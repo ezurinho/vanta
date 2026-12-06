@@ -956,6 +956,7 @@ class SituationCard(T.Panel):
         self.app = app
         self._footer_shown = True
         self._meters_shown = ()
+        self._big_note_shown = True
         b = self.body
         head = self.head = tk.Frame(b, bg=T.SURFACE)
         head.pack(fill="x")
@@ -1006,6 +1007,7 @@ class SituationCard(T.Panel):
         # The first frame is idle too: one owner for its badge and foot,
         # like the Stop path that calls set_idle later.
         self.set_idle()
+        self._mid_full_req = self.mid.winfo_reqheight()
 
     # What a short card gives up, in order. Health is the reading a player
     # acts on, so it outlives Threat and Super; Objective is the plan.
@@ -1018,19 +1020,41 @@ class SituationCard(T.Panel):
         # Threat and Super; the slack is two pixels, the price of a border.
         body = event.height - 2 * self.pad
         meters = self.meters
+        if self._mid_full_req <= 1:
+            # The first Configure is the first time Tk has measured the
+            # packed objective block; the constructor's request is still 1.
+            self._mid_full_req = self.mid.winfo_reqheight()
+        # The objective's note is the first line to go: at 150% the head,
+        # the big figure and the note ask for 197 px in a 205 px body, and
+        # the packer cut the label above them to keep the note. The note is
+        # secondary; the objective and its figure stay whole.
+        want_note = (body >= (self.head.winfo_reqheight() + 2
+                              + self._mid_full_req + 16)
+                     and not (T.is_scaled(self) and body < 240))
+        if want_note != self._big_note_shown:
+            self._big_note_shown = want_note
+            if want_note:
+                self.big_note.pack(anchor="w")
+            else:
+                self.big_note.pack_forget()
         head = self.head.winfo_reqheight() + 2 + self.mid.winfo_reqheight()
         footer = self.footer.winfo_reqheight() + 1
         # One pixel is the price of a border, not a reason to hide a meter:
         # the drop below and the footer above have to give it the same
         # slack, or the card kept Super off for want of one pixel.
         slack = 2
+        # At 200% the objective meter and Health together are 44 px taller
+        # than the 46 px the card has left; Health is the one reading a
+        # player acts on, so the objective bar is the third to go there.
+        drop = (("super", "threat", "objective")
+                if T.is_scaled(self) else self.METER_DROP)
         hidden = set()
-        while len(hidden) < len(self.METER_DROP):
+        while len(hidden) < len(drop):
             total = head + sum(m.winfo_reqheight()
                                for key, m in meters.items() if key not in hidden)
             if body + slack >= total + footer:
                 break
-            hidden.add(self.METER_DROP[len(hidden)])
+            hidden.add(drop[len(hidden)])
         shown = tuple(key for key in meters if key not in hidden)
         if shown != self._meters_shown:
             self._meters_shown = shown
@@ -1160,6 +1184,7 @@ class LiveCard(T.Panel):
                                fg=T.DIM, font=T.font(T.EYEBROW), justify="left",
                                anchor="nw")
         self._legend_beside = None
+        self._legend_shown = True
         self._legend_font = tkfont.Font(font=self.legend.cget("font"))
         self._place_legend(False)
         b.bind("<Configure>", self._fit)
@@ -1183,15 +1208,36 @@ class LiveCard(T.Panel):
         if event.width <= 2 or event.height <= 2:
             return
         key_w = self._key_metrics(140)[0] + 10
-        legend_h = self._key_metrics(event.width)[1]
+        beside_h = self._key_metrics(140)[1]
+        bottom_h = self._key_metrics(event.width)[1]
         head = self.head.winfo_reqheight() + 10
+        space = event.height - head
+        # A key taller than the card is not a key: at 150% it was 230 px in
+        # a 135 px card and the field lost half its height to a clipped
+        # legend. The field is the reading; the key gives way.
+        if beside_h > space and bottom_h > space:
+            self._hide_legend()
+            return
+        if not self._legend_shown:
+            self._legend_shown = True
+            self._legend_beside = None
         # The body loses a few pixels before pack hands the rest over.
         inside = 6
-        bottom = Pitch.arena_size(event.width,
-                                  event.height - head - legend_h - inside)
-        beside = Pitch.arena_size(event.width - key_w,
-                                  event.height - head - inside)
+        bottom = (Pitch.arena_size(event.width,
+                                   event.height - head - bottom_h - inside)
+                  if bottom_h <= space else (0, 0))
+        beside = (Pitch.arena_size(event.width - key_w,
+                                   event.height - head - inside)
+                  if beside_h <= space else (0, 0))
         self._place_legend(beside[0] * beside[1] > bottom[0] * bottom[1])
+
+    def _hide_legend(self):
+        if not self._legend_shown:
+            return
+        self._legend_shown = False
+        self.legend.pack_forget()
+        self.pitch.pack_forget()
+        self.pitch.pack(fill="both", expand=True)
 
     def _place_legend(self, beside):
         if beside == self._legend_beside:
@@ -1460,7 +1506,11 @@ class ModeRow(tk.Canvas, T.HoverMotion):
 
     def __init__(self, master, app, *, compact=False):
         self.compact = bool(compact)
-        self.H = self.COMPACT_H if self.compact else type(self).H
+        self._scaled = T.is_scaled(master)
+        # At 150% the queue's two lines do not fit ten times under the
+        # header. The name stays; the win line and the team are the fold.
+        self.H = (self.COMPACT_H if self.compact
+                  else (44 if self._scaled else 50))
         super().__init__(master, bg=T.STAGE, height=self.H, width=1,
                          highlightthickness=0, bd=0, cursor="hand2")
         self.app = app
@@ -1565,28 +1615,33 @@ class ModeRow(tk.Canvas, T.HoverMotion):
 
     def _draw_row(self, w, h):
         """The queue's row: the win sentence, the team and the weight."""
-        self.create_text(62, 18, text=self.mode.name, anchor="w",
-                         fill=T.TEXT, font=T.font(T.LABEL, "bold"))
         weight = float(self.mode.weights.get("objective", 1.0))
-        # The weight in the corner shares this line at a scaled display:
-        # its own box, not a guessed 92 px, is the room the description
-        # has to leave it.
         weight_text = "%s %.1f" % (self.app.t("weights.objective"), weight)
-        weight_item = self.create_text(w - 14, 40, text=weight_text, anchor="e",
+        weight_item = self.create_text(w - 14, h - 4,
+                                       text=weight_text, anchor="se",
                                        fill=T.DIM,
                                        font=T.font(T.EYEBROW, face=T.MONO))
         weight_box = self.bbox(weight_item)
         room = max(80, weight_box[0] - 64) if weight_box else max(80, w - 98)
-        self.create_text(62, 35, text=fit(self.app.t(self.mode.win), room,
-                                          T.EYEBROW), anchor="w",
-                         fill=T.MUTED, font=T.font(T.EYEBROW))
-        self.create_text(w - 14, 15, text=self.mode.team, anchor="e",
-                         fill=T.MUTED, font=T.font(T.SMALL, face=T.MONO))
+        self.create_text(62, 2, text=fit(self.mode.name, room, T.LABEL, "bold"),
+                         anchor="nw", fill=T.TEXT,
+                         font=T.font(T.LABEL, "bold"))
+        if not self._scaled:
+            # Two lines are the 100% reading. At 150% the second line would
+            # overlap the first in a row ten times taller than the page.
+            self.create_text(62, 27, text=fit(self.app.t(self.mode.win), room,
+                                              T.EYEBROW), anchor="nw",
+                             fill=T.MUTED, font=T.font(T.EYEBROW))
+            self.create_text(w - 14, 2, text=self.mode.team, anchor="ne",
+                             fill=T.MUTED, font=T.font(T.SMALL, face=T.MONO))
         bar_w = 54
-        T.rounded(self, w - bar_w - 14, 27, w - 14, 31, 2, fill=T.SURFACE3,
+        bar_y = h - 4
+        T.rounded(self, w - bar_w - 14, bar_y, w - 14, bar_y + 4, 2,
+                  fill=T.SURFACE3,
                   outline="")
-        T.rounded(self, w - bar_w - 14, 27, w - 14 - bar_w * (1.0 - weight), 31,
-                  2, fill=T.ACCENT if self.active else T.MUTED, outline="")
+        T.rounded(self, w - bar_w - 14, bar_y,
+                  w - 14 - bar_w * (1.0 - weight), bar_y + 4, 2,
+                  fill=T.ACCENT if self.active else T.MUTED, outline="")
         T.draw_ring(self, w, h, 9)
 
 
@@ -1594,6 +1649,7 @@ class PlaystyleRow(tk.Canvas, T.HoverMotion):
     H = 78
 
     def __init__(self, master, app):
+        self._scaled = T.is_scaled(master)
         super().__init__(master, bg=T.STAGE, height=self.H, highlightthickness=0,
                          bd=0, cursor="hand2")
         self.app = app
@@ -1633,34 +1689,44 @@ class PlaystyleRow(tk.Canvas, T.HoverMotion):
         T.icon(self, "playstyle", 35, h / 2, size=22,
                color=T.ACCENT if self.active else T.MUTED)
         entry = self.entry
-        self.create_text(70, 20, text=entry["name"], anchor="w", fill=T.TEXT,
+        name_line = T.font(T.LABEL, "bold").metrics("linespace")
+        small_line = T.font(T.SMALL).metrics("linespace")
+        self.create_text(70, 2, text=entry["name"], anchor="nw", fill=T.TEXT,
                          font=T.font(T.LABEL, "bold"))
         # The description is its own line: the status sits in the top band,
         # so the sentence can use the row's width instead of stopping a
         # third of the way short with an ellipsis.
-        self.create_text(70, 40, text=fit(
+        self.create_text(70, 2 + name_line + 2, text=fit(
                              local_description(self.app, entry["path"],
                                                entry["description"],
                                                entry.get("bundled", False)),
-                             w - 86, T.SMALL), anchor="w", fill=T.MUTED,
+                             w - 86, T.SMALL), anchor="nw", fill=T.MUTED,
                          font=T.font(T.SMALL))
         meta = "%s%s  \u00b7  %s" % (entry["author"], "  \u00b7  " + entry["date"]
                                       if entry["date"] else "", fmt_size(entry["size"]))
-        self.create_text(70, 60, text=meta, anchor="w", fill=T.DIM,
-                         font=T.font(T.EYEBROW, face=T.MONO))
+        if not self._scaled:
+            self.create_text(70, 2 + name_line + small_line + 4, text=meta,
+                             anchor="nw", fill=T.DIM,
+                             font=T.font(T.EYEBROW, face=T.MONO))
+        status_h = max(20, T.font(T.EYEBROW, "bold").metrics("linespace") + 6)
+        status_top, status_bottom = 2, 2 + status_h
+        status_mid = (status_top + status_bottom) / 2.0
         if self.active:
-            T.rounded(self, w - 86, 12, w - 14, 30, 9, fill=T.mix(T.SURFACE, T.OK, 0.12),
+            T.rounded(self, w - 86, status_top, w - 14, status_bottom, 9,
+                      fill=T.mix(T.SURFACE, T.OK, 0.12),
                       outline=T.mix(T.LINE, T.OK, 0.35))
-            self.create_text(w - 50, 21, text=self.app.t("playstyles.active"),
+            self.create_text(w - 50, status_mid,
+                             text=self.app.t("playstyles.active"),
                               fill=T.OK,
                              font=T.font(T.EYEBROW, "bold"))
         else:
             # The row is clickable as a whole, but the action reads as a
             # quiet capsule: plain text at the edge looked like a caption
             # that never got a control.
-            T.rounded(self, w - 58, 12, w - 14, 30, 9, fill=T.SURFACE2,
+            T.rounded(self, w - 58, status_top, w - 14, status_bottom, 9,
+                      fill=T.SURFACE2,
                       outline=T.LINE_SOFT)
-            self.create_text(w - 36, 21, text=self.app.t("playstyles.use"),
+            self.create_text(w - 36, status_mid, text=self.app.t("playstyles.use"),
                               anchor="center", fill=T.MUTED,
                              font=T.font(T.EYEBROW, "bold"))
         T.draw_ring(self, w, h, 11)
@@ -1691,6 +1757,7 @@ class HistoryRow(tk.Canvas, T.HoverMotion):
     H = 54
 
     def __init__(self, master, app):
+        self._scaled = T.is_scaled(master)
         super().__init__(master, bg=T.STAGE, height=self.H, highlightthickness=0,
                          bd=0, cursor="hand2")
         self.app = app
@@ -1727,16 +1794,20 @@ class HistoryRow(tk.Canvas, T.HoverMotion):
             when = time.localtime(when)
         day = "%02d %s" % (when.tm_mday,
                            self.app.t("month.%d" % when.tm_mon).upper())
-        self.create_text(14, 18, text=day, anchor="w", fill=T.DIM,
+        eyebrow_line = T.font(T.EYEBROW).metrics("linespace")
+        name_line = T.font(T.LABEL, "bold").metrics("linespace")
+        self.create_text(14, 2, text=day, anchor="nw", fill=T.DIM,
                          font=T.font(T.EYEBROW, "bold"))
-        self.create_text(14, 35, text=self.entry["time"], anchor="w", fill=T.MUTED,
-                         font=T.font(T.SMALL, face=T.MONO))
+        if not self._scaled:
+            self.create_text(14, 2 + eyebrow_line + 2, text=self.entry["time"],
+                             anchor="nw", fill=T.MUTED,
+                             font=T.font(T.SMALL, face=T.MONO))
         mode = self.entry["mode"]
         if self.entry.get("brawler"):
             known = BY_ID.get(self.entry["brawler"])
             name = known.name if known else self.entry["brawler"]
             mode = "%s  ·  %s" % (mode, name)
-        self.create_text(84, 19, text=mode, anchor="w", fill=T.TEXT,
+        self.create_text(84, 2, text=mode, anchor="nw", fill=T.TEXT,
                          font=T.font(T.LABEL, "bold"))
         frames = (self.app.t("history.one_frame")
                   if self.entry["frames"] == 1
@@ -1746,8 +1817,10 @@ class HistoryRow(tk.Canvas, T.HoverMotion):
         numbers = record_numbers(self.app, self.entry)
         if numbers:
             meta = "%s  \u00b7  %s" % (meta, numbers)
-        self.create_text(84, 36, text=meta,
-                         anchor="w", fill=T.DIM, font=T.font(T.EYEBROW, face=T.MONO))
+        if not self._scaled:
+            self.create_text(84, 2 + name_line + 2, text=meta,
+                             anchor="nw", fill=T.DIM,
+                             font=T.font(T.EYEBROW, face=T.MONO))
         result = self.entry.get("result")
         if self.entry.get("failed"):
             # A broken session is not a silent stop: the row says so.
@@ -1755,21 +1828,26 @@ class HistoryRow(tk.Canvas, T.HoverMotion):
         if result in ("win", "loss", "fail", "open"):
             color = T.BAD if result == "loss" else (
                 T.OK if result == "win" else T.MUTED)
-            T.rounded(self, w - 268, 12, w - 204, 30, 9,
+            badge_h = max(20, eyebrow_line + 6)
+            T.rounded(self, w - 268, 2, w - 204, 2 + badge_h, 9,
                       fill=T.mix(color, T.BG, 0.82), outline="")
-            self.create_text(w - 236, 21, text=self.app.t("badge." + result),
+            self.create_text(w - 236, 2 + badge_h / 2,
+                             text=self.app.t("badge." + result),
                              anchor="center", fill=color,
                              font=T.font(T.EYEBROW, "bold"))
-        self.create_text(w - 90, 19, text=fmt_duration(self.entry["seconds"]),
-                         anchor="e", fill=T.TEXT, font=T.font(T.BODY, face=T.MONO))
+        self.create_text(w - 90, 2, text=fmt_duration(self.entry["seconds"]),
+                         anchor="ne", fill=T.TEXT,
+                         font=T.font(T.BODY, face=T.MONO))
         T.draw_ring(self, w, h, 9)
-        self.create_text(w - 16, 19, text="REC", anchor="e", fill=T.DIM,
+        self.create_text(w - 16, 2, text="REC", anchor="ne", fill=T.DIM,
                          font=T.font(T.EYEBROW, "bold"))
-        T.rounded(self, w - 90, 32, w - 16, 36, 2, fill=T.SURFACE3, outline="")
+        bar_y = h - 4
+        T.rounded(self, w - 90, bar_y, w - 16, bar_y + 4, 2,
+                  fill=T.SURFACE3, outline="")
         share = min(1.0, self.entry["seconds"] / 210.0)
         if share > 0.01:
-            T.rounded(self, w - 90, 32, w - 90 + 74 * share, 36, 2, fill=T.ACCENT,
-                      outline="")
+            T.rounded(self, w - 90, bar_y, w - 90 + 74 * share, bar_y + 4, 2,
+                      fill=T.ACCENT, outline="")
 
 
 class SettingRow(tk.Frame):
@@ -1778,10 +1856,30 @@ class SettingRow(tk.Frame):
         self.pack(fill="x", pady=6)
         self.left = tk.Frame(self, bg=T.SURFACE)
         self.left.pack(side="left", fill="x", expand=True)
-        T.label(self.left, label_text, size=T.BODY, fg=T.TEXT).pack(anchor="w")
+        self.name = T.label(self.left, label_text, size=T.BODY, fg=T.TEXT)
+        self.name.pack(anchor="w")
         self.value = T.label(self.left, value, size=T.EYEBROW, fg=T.DIM)
         self.value.pack(anchor="w")
+        # A hint is prose: at a scaled display it wraps inside the row's
+        # label column instead of running under the control and clipping.
+        self.left.bind("<Configure>", self._fit_value, add="+")
+        self.after_idle(self._wrap_value)
         self.control = None
+
+    def _fit_value(self, event):
+        if event.width > 1:
+            width = max(80, event.width - 4)
+            T.rewrap(self.name, width, 80)
+            T.rewrap(self.value, width, 80)
+
+    def _wrap_value(self):
+        if not self.winfo_exists():
+            return
+        width = self.left.winfo_width()
+        if width > 1:
+            width = max(80, width - 4)
+            T.rewrap(self.name, width, 80)
+            T.rewrap(self.value, width, 80)
 
     def attach(self, control):
         """Pack the control before the labels, or the expanding half eats it."""
@@ -1791,6 +1889,7 @@ class SettingRow(tk.Frame):
 
     def set(self, value):
         self.value.configure(text=value)
+        self.after_idle(self._wrap_value)
 
 
 class ReadingRow(tk.Frame):
@@ -1803,10 +1902,10 @@ class ReadingRow(tk.Frame):
     """
 
     def __init__(self, master, label_text, value="\u2014", cut=False,
-                 floor=60):
+                 floor=60, size=T.BODY, pady=3):
         super().__init__(master, bg=T.SURFACE)
-        self.pack(fill="x", pady=3)
-        self.name = T.label(self, label_text, T.BODY, fg=T.MUTED)
+        self.pack(fill="x", pady=pady)
+        self.name = T.label(self, label_text, size, fg=T.MUTED)
         self.name.pack(side="left")
         self.reading = T.label(self, value, T.SMALL, fg=T.DIM)
         self.reading.pack(side="right")
@@ -1976,14 +2075,13 @@ class BrawlerCard(tk.Canvas):
             self.create_text(23, h / 2, text=self.brawler.initials, fill=color,
                              font=T.font(T.LABEL, "bold"), tags="initials")
         name_w = w - 82
-        name_size = 9 if T.measure(self.brawler.name, 9, "bold") <= name_w else 8
-        self.create_text(46, h / 2 - 12,
-                         text=fit(self.brawler.name, name_w, name_size, "bold"),
-                         anchor="w", fill=T.TEXT,
-                         font=T.font(name_size, "bold"))
-        self.create_text(w - 11, h / 2 - 12,
+        self.create_text(46, h / 2 - 2,
+                         text=fit(self.brawler.name, name_w, T.SMALL, "bold"),
+                         anchor="sw", fill=T.TEXT,
+                         font=T.font(T.SMALL, "bold"))
+        self.create_text(w - 11, h / 2 - 2,
                          text=("%d%%" % self.match) if self.match else "\u2014",
-                         anchor="e",
+                         anchor="se",
                          fill=T.ACCENT if self.best else (T.OK if self.form else T.MUTED),
                          font=T.font(T.EYEBROW, "bold", face=T.MONO))
         # Why this brawler fits the mode: the same line, in the same place,
@@ -1999,12 +2097,12 @@ class BrawlerCard(tk.Canvas):
             # A cell is narrower than the hero: a cut reason reads unfinished,
             # and the role alone is the honest short line.
             label = fit(local_role(self.app, role), w - 52, T.EYEBROW)
-        self.create_text(46, h / 2 + 3, text=label,
-                         anchor="w", fill=T.MUTED, font=T.font(T.EYEBROW))
+        self.create_text(46, h / 2 + 1, text=label,
+                         anchor="nw", fill=T.MUTED, font=T.font(T.EYEBROW))
         if self.learned:
             # The coach's edge, under the match: a percentage it won or lost
             # by, not a second bar beside the one the bar already draws.
-            self.create_text(w - 11, h / 2 - 2, text="%+d%%" % self.learned,
+            self.create_text(w - 11, h / 2 + 1, text="%+d%%" % self.learned,
                              anchor="e", fill=T.OK,
                              font=T.font(T.EYEBROW, "bold", face=T.MONO))
         bar_w = 42

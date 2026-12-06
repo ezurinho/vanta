@@ -11,6 +11,7 @@ to the probe lands in one place and a change to its words in another.
 from __future__ import annotations
 
 import time
+import tkinter as tk
 
 from ..core.resources import engine_status
 from . import theme as T
@@ -27,7 +28,7 @@ class EngineCard:
     """The engine panel: four rows, one probe and the state it is in."""
 
     def __init__(self, parent, app, title, pad=T.PAD_TIGHT,
-                 pady=(T.GAP_TIGHT, 0), on_state=None):
+                 pady=(T.GAP_TIGHT, 0), on_state=None, columns=1):
         self.app = app
         self.state = "idle"
         self.at = 0.0
@@ -36,10 +37,23 @@ class EngineCard:
         self.panel.pack(fill="x", pady=pady)
         card_title(self.panel.body, title)
         self.cards = {}
-        for key in KEYS:
-            self.cards[key] = ReadingRow(self.panel.body,
+        if columns == 1:
+            parents = [self.panel.body] * len(KEYS)
+        else:
+            grid = tk.Frame(self.panel.body, bg=T.SURFACE)
+            grid.pack(fill="x")
+            parents = []
+            for column in range(columns):
+                grid.columnconfigure(column, weight=1, uniform="engine")
+                cell = tk.Frame(grid, bg=T.SURFACE)
+                cell.grid(row=0, column=column, sticky="nsew")
+                parents.append(cell)
+        for index, key in enumerate(KEYS):
+            self.cards[key] = ReadingRow(parents[index % columns],
                                          app.t("settings." + key),
-                                         cut=True, floor=48)
+                                          cut=True, floor=48,
+                                          size=(T.SMALL if columns > 1
+                                                else T.BODY))
 
     def paint(self, states):
         for key, (ok, state_key, args) in states.items():

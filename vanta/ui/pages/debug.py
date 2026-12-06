@@ -91,7 +91,7 @@ class DebugPage(tk.Frame):
             ("platform", app.t("debug.platform"), "\u2014"),
             ("language", app.t("debug.language"),
              LANGUAGES.get(normalise_language(app.language), app.language)),
-        ))
+        ), cut=True)
 
         files = T.Panel(left, pad=T.PAD_TIGHT)
         files.pack(fill="x", pady=(T.GAP_TIGHT, 0))
@@ -103,7 +103,7 @@ class DebugPage(tk.Frame):
             ("data", app.t("debug.data"), "\u2014"),
             ("logs", app.t("debug.logs"), "\u2014"),
             ("playstyles", app.t("debug.playstyles"), "\u2014"),
-        ), cut=True)
+        ), cut=True, columns=2)
         # Only a failed read shows this line: the normal page pays no height
         # for a sentence it does not need, and the reason is not a dash.
         self.files_note = T.label(files.body, "", T.EYEBROW, fg=T.DIM,
@@ -113,40 +113,81 @@ class DebugPage(tk.Frame):
         # the probe, the cut and the guard; the page that promised to
         # explain owns the sentence about it.
         self.engine = EngineCard(right, app, app.t("debug.engine"), pady=0,
-                                 on_state=self._engine_state)
+                                 on_state=self._engine_state, columns=2)
         self.engine_rows = self.engine.cards
         self.engine_note = T.label(self.engine.panel.body, "", T.EYEBROW,
                                     fg=T.DIM, wraplength=380, justify="left")
         self.engine_note.pack(anchor="w", pady=(4, 0))
 
-        field = self.field_panel = T.Panel(right, pad=T.PAD_TIGHT)
+        field = self.field_panel = T.Panel(right, pad=10)
         field.pack(fill="x", pady=(T.GAP_TIGHT, 0))
         card_title(field.body, app.t("debug.field"))
+        field_grid = tk.Frame(field.body, bg=T.SURFACE)
+        field_grid.pack(fill="x")
+        field_cols = []
+        for column in range(2):
+            field_grid.columnconfigure(column, weight=1, uniform="field")
+            cell = tk.Frame(field_grid, bg=T.SURFACE)
+            cell.grid(row=0, column=column, sticky="nsew")
+            field_cols.append(cell)
         self.field_rows = {}
-        for key, label_text in (("stage", app.t("debug.stage")),
+        for index, (key, label_text) in enumerate((("stage", app.t("debug.stage")),
                                 ("mode", app.t("debug.mode")),
                                 ("clock", app.t("debug.clock")),
                                 ("health", app.t("debug.health")),
                                 ("ammo", app.t("debug.ammo")),
                                 ("ball", app.t("debug.ball")),
-                                ("enemies", app.t("debug.enemies"))):
-            self.field_rows[key] = ReadingRow(field.body, label_text)
+                                ("enemies", app.t("debug.enemies")))):
+            self.field_rows[key] = ReadingRow(field_cols[index % 2],
+                                              label_text, pady=1)
         # The page says what it is waiting for: a dash alone reads as a
         # field that was read and came back empty.
         self.field_note = T.label(field.body, app.t("debug.no_frame"),
                                   T.EYEBROW, fg=T.DIM, wraplength=380,
                                   justify="left")
         self.field_note.pack(anchor="w", pady=(4, 0))
+        self._field_note_shown = True
+        self.bind("<Configure>", self._fit_field_note, add="+")
 
         for panel in (runtime, files, self.engine.panel, field):
             panel.fit()
 
-    def _rows(self, parent, spec, cut=False):
+    def _rows(self, parent, spec, cut=False, columns=1):
         """One name and its reading per row; a long value is cut to it."""
+        if columns > 1:
+            grid = tk.Frame(parent, bg=T.SURFACE)
+            grid.pack(fill="x")
+            cells = []
+            for column in range(columns):
+                grid.columnconfigure(column, weight=1, uniform="rows")
+                cell = tk.Frame(grid, bg=T.SURFACE)
+                cell.grid(row=0, column=column, sticky="nsew")
+                cells.append(cell)
+            rows = {}
+            for index, (key, label_text, value) in enumerate(spec):
+                rows[key] = ReadingRow(cells[index % columns], label_text,
+                                       value, cut=cut)
+            return rows
         rows = {}
         for key, label_text, value in spec:
             rows[key] = ReadingRow(parent, label_text, value, cut=cut)
         return rows
+
+    def _fit_field_note(self, event=None):
+        """The waiting sentence is the field card's quietest line."""
+        if event is not None and event.widget is not self:
+            return
+        if not self.winfo_exists():
+            return
+        want = not (T.is_scaled(self) and self.winfo_height() < 660)
+        if want == self._field_note_shown:
+            return
+        self._field_note_shown = want
+        if want:
+            self.field_note.pack(anchor="w", pady=(4, 0))
+        else:
+            self.field_note.pack_forget()
+        self.field_panel.fit()
 
     def _set(self, key, text):
         self.field_rows[key].set(text)

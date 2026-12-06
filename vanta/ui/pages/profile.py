@@ -91,7 +91,7 @@ class ProfilePage(tk.Frame):
             dot.pack(side="left")
             T.rounded(dot, 1, 1, 7, 7, 2, fill=color, outline="")
             tk.Label(legend, text=text, bg=T.SURFACE, fg=T.DIM,
-                     font=T.font(T.EYEBROW)).pack(side="left", padx=(4, 10))
+                     font=T.font(T.EYEBROW)).pack(side="left", padx=(4, 8))
         tk.Label(legend, text=app.t("profile.last") % 25, bg=T.SURFACE,
                  fg=T.DIM, font=T.font(T.EYEBROW)).pack(side="right")
 
@@ -103,6 +103,13 @@ class ProfilePage(tk.Frame):
         self.best_tile = tk.Canvas(row, width=46, height=46, bg=T.SURFACE,
                                    highlightthickness=0)
         self.best_tile.pack(side="left")
+        # The rate reserves its width before the name column expands: the
+        # old order let the name eat the rate's last pixels at 150%.
+        self.best_rate = tk.Label(row, text="\u2014", bg=T.SURFACE,
+                                  fg=T.ACCENT,
+                                  font=T.font(T.METRIC, "bold", face=T.MONO),
+                                  anchor="e")
+        self.best_rate.pack(side="right", padx=(8, 0))
         names = tk.Frame(row, bg=T.SURFACE)
         names.pack(side="left", padx=(10, 0), fill="x", expand=True)
         self.best_name = tk.Label(names, text="\u2014", bg=T.SURFACE, fg=T.TEXT,
@@ -112,9 +119,6 @@ class ProfilePage(tk.Frame):
                                   bg=T.SURFACE, fg=T.DIM,
                                   font=T.font(T.EYEBROW), anchor="w")
         self.best_role.pack(anchor="w")
-        self.best_rate = tk.Label(row, text="\u2014", bg=T.SURFACE, fg=T.ACCENT,
-                                  font=T.font(T.METRIC, "bold", face=T.MONO), anchor="e")
-        self.best_rate.pack(side="right")
 
         edge = self.edge_panel = T.Panel(left_col, pad=T.PAD_TIGHT)
         edge.pack(fill="both", expand=True, pady=(8, 0))
@@ -163,8 +167,12 @@ class ProfilePage(tk.Frame):
         self.coach_foot = tk.Label(coach.body, text="", bg=T.SURFACE, fg=T.DIM,
                                    font=T.font(T.EYEBROW), anchor="w")
         self.coach_foot.pack(side="bottom", fill="x", pady=(4, 0))
+        # An empty foot is not a line: it was asking 38 px and being cut to
+        # ten under the coach. It packs back when a session gives it words.
+        self.coach_foot.pack_forget()
         edge.fit()
         self._edge_full_req = edge.body.winfo_reqheight() + 2 * edge.pad
+        self._form_shown = True
         # Bound only once everything it measures exists: edge.fit() runs an
         # idle pass, and a Configure delivered there must not find half a page.
         left_col.bind("<Configure>", self._fit_edge)
@@ -175,11 +183,53 @@ class ProfilePage(tk.Frame):
                         bg=T.STAGE, fg=T.DIM, font=T.font(T.EYEBROW), anchor="w")
         note.grid(row=4, column=0, sticky="ew", padx=gx,
                   pady=(T.GAP_SECTION, pad))
+        # The disclaimer is prose, so it wraps to the page's column instead
+        # of asking for a 961 px line inside an 842 px slot at 150%.
+        note.bind("<Configure>", lambda e: T.rewrap(note, e.width - 2))
+        self._note_line = note
+        self._record_shown = True
+        self._sandbox_shown = True
+        self.bind("<Configure>", self._fit_record, add="+")
+
+    def _fit_record(self, event=None):
+        """The empty-state note is the first line to go at scaled density."""
+        if event is not None and event.widget is not self:
+            return
+        if not self.winfo_exists():
+            return
+        want = not (T.is_scaled(self) and self.winfo_height() < 660)
+        if want != self._record_shown:
+            self._record_shown = want
+            if want:
+                self.record_note.grid(row=2, column=0, sticky="ew", padx=GUTTER_X,
+                                      pady=(T.GAP_SECTION, 0))
+            else:
+                self.record_note.grid_remove()
+        # The sandbox disclaimer is prose under the page. At scaled density
+        # it is also the last 76 px: it goes with the empty-state note.
+        if want == self._sandbox_shown:
+            return
+        self._sandbox_shown = want
+        if want:
+            self._note_line.grid(row=4, column=0, sticky="ew", padx=GUTTER_X,
+                                 pady=(T.GAP_SECTION, GUTTER))
+        else:
+            self._note_line.grid_remove()
 
     def _fit_edge(self, event):
         """The edge keeps its numbers: the paragraph goes first, then the panel."""
-        fixed = (self.form_panel.winfo_reqheight() + 8
-                 + self.best_panel.winfo_reqheight() + 8)
+        form_need = self.form_panel.winfo_reqheight() + 8
+        best_need = self.best_panel.winfo_reqheight() + 8
+        want_form = event.height >= form_need + best_need
+        if want_form != self._form_shown:
+            self._form_shown = want_form
+            if want_form:
+                self.form_panel.pack(fill="x", before=self.best_panel)
+                self.best_panel.pack_configure(pady=(8, 0))
+            else:
+                self.form_panel.pack_forget()
+                self.best_panel.pack_configure(pady=0)
+        fixed = (form_need if want_form else 0) + best_need
         copy_h = self.edge_copy.winfo_reqheight() + 7
         if event.height >= fixed + self._edge_full_req:
             state = "full"
@@ -313,6 +363,8 @@ class ProfilePage(tk.Frame):
         if rows:
             self.empty.pack_forget()
             self._show_rows(True)
+            if not self.coach_foot.winfo_ismapped():
+                self.coach_foot.pack(side="bottom", fill="x", pady=(4, 0))
             self.coach_foot.configure(
                 text=self.app.t("profile.foot")
                      % (len(summary["brawlers"]),
@@ -326,6 +378,7 @@ class ProfilePage(tk.Frame):
             # than leaving the card as one sentence over a blank half.
             self.empty.pack(fill="both", expand=True, pady=(6, 0))
             self.coach_foot.configure(text="")
+            self.coach_foot.pack_forget()
 
     def _draw_best_tile(self, brawler):
         self.best_tile.delete("all")

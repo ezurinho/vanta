@@ -94,10 +94,13 @@ class BrawlersPage(tk.Frame):
         foot.pack(fill="x", pady=(2, 0))
         self.note = tk.Label(foot, text="", bg=T.SURFACE, fg=T.DIM,
                              font=T.font(T.EYEBROW), anchor="w")
-        self.note.pack(side="left", fill="x", expand=True)
         self.next = tk.Label(foot, text="", bg=T.SURFACE, fg=T.DIM,
                              font=T.font(T.EYEBROW), anchor="e")
+        # The pick is a control's word and keeps its whole line; the note
+        # is prose and takes what is left, then wraps inside it. Packing
+        # the note first let it eat the pick down to a clipped half at 150%.
         self.next.pack(side="right", padx=(8, 0))
+        self.note.pack(side="left", fill="x", expand=True)
         # A scaled font makes the note wider than its share of the foot:
         # wrap it instead of letting Tk cut the last words off, and let the
         # hero re-fit the canvas it sizes from the note's new height.
@@ -323,7 +326,8 @@ class BrawlersPage(tk.Frame):
         # first card 2 px in, so five whole rows need 5 * (row + 4) + 2.
         # Round the height down: a pixel over the viewport leaves the next
         # row's foot under the window as a cut-off line at the page's edge.
-        row_h = (max(56, (height - 2 - 4 * (visible - 1)) // visible)
+        floor = 64 if T.is_scaled(self) else 56
+        row_h = (max(floor, (height - 2 - 4 * (visible - 1)) // visible)
                  if height > 60 else 56)
         rows = max(1, (len(self.cards) + self.columns - 1) // self.columns)
         if row_h != self._row_h or rows != self._rows:

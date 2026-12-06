@@ -45,7 +45,7 @@ EDGE = "#4C4E57"
 CONTROL = "#73757F"
 TEXT = "#FAF7EF"
 MUTED = "#C6C0B6"
-DIM = "#BCB7AD"        # the 8 px labels: 8.8:1 on a card, 7.2:1 on a raised surface
+DIM = "#BCB7AD"        # the 12 pt captions: 8.8:1 on a card, 7.2:1 on a raised surface
 ACCENT = "#FF966C"      # copper, the VvokAI warmth
 ACCENT_HI = "#FFC0A0"
 ACCENT_INK = "#1B0A05"
@@ -94,23 +94,38 @@ BUTTON_H = 30
 BUTTON_H_CARD = 28
 BUTTON_H_TINY = 24
 
-# The type scale. An eyebrow is the 7 px label above a block, then the
-# small copy, the body copy, the label on a control, the title above it,
-# the page's own title, a page metric and a page headline. A block picks
-# one of these instead of its own size, so a control, a card and a page
-# share one ladder instead of three guesses at the same numbers.
-EYEBROW = 8
-SMALL = 9
-BODY = 10
-LABEL = 12               # a control's own word: an arrow, a compact button
-TITLE = 14               # a mode's or a card's title above its label
-DISPLAY = 18             # the page's own title in the top bar
-METRIC = 23              # the one big number a card shows
-HERO = 28                # a page's hero figure
-GREETING = 34            # Home's one loud line: the part of the day and
-                         # the account, above the page's title and the
-                         # wordmark, so the first screen reads as a greeting
-                         # instead of a second header
+# The type scale is six steps, and nothing picks a size between them. An
+# eyebrow is a caption, the body is reading copy, a control's word is the
+# third step, a card title the fourth, the page title and its one big figure
+# the fifth, and Home's greeting the sixth. The names below are roles; the
+# tuple is the ladder itself, so a new role has to reuse a step instead of
+# inventing a seventh.
+TYPE_STEPS = (12, 14, 16, 20, 28, 40)
+EYEBROW = TYPE_STEPS[0]  # the small label above a block
+SMALL = TYPE_STEPS[0]    # a caption, a timestamp, a quiet note
+BODY = TYPE_STEPS[1]     # reading copy and a control's ordinary word
+LABEL = TYPE_STEPS[2]    # a control's own strong word
+TITLE = TYPE_STEPS[3]    # a mode's or a card's title
+DISPLAY = TYPE_STEPS[4]  # the page's own title in the top bar
+METRIC = TYPE_STEPS[4]   # the one big number a card shows
+HERO = TYPE_STEPS[4]     # a page's hero figure
+GREETING = TYPE_STEPS[5]  # Home's one loud line: the part of the day and
+                          # the account, above the page's title and the
+                          # wordmark, so the first screen reads as a greeting
+                          # instead of a second header
+
+
+def is_scaled(widget, floor=1.5):
+    """Whether the display is at least `floor` times the 96 dpi layout.
+
+    Reading a font's linespace as a proxy for the display fixed five
+    different thresholds that disagreed at 150%: Tk's font metrics are not
+    linear in DPI. The display itself is.
+    """
+    try:
+        return widget.winfo_fpixels("1i") / 96.0 >= floor - 0.01
+    except tk.TclError:
+        return False
 # One radius scale for panels: the page badge, an inset inside a card, a
 # page card or control, and the Home hero. A button's corner follows its
 # height; rows and avatars keep their own small radii; a pill is half its
@@ -1712,7 +1727,12 @@ class Sparkline(tk.Canvas):
 class StatCard(Panel):
     def __init__(self, master, label_text, value="0", *, spark=False, tone=TEXT,
                  icon_name=None):
-        super().__init__(master, pad=12)
+        # The caption and its mark share the card's width. At 150% a 12 px
+        # inset left 134 px for a 124 px caption plus its mark, so the
+        # caption wrapped and pushed the whole summary row down. Eight px
+        # gives the caption its line back without changing the 100% card.
+        inset = 8 if is_scaled(master) else 12
+        super().__init__(master, pad=inset)
         row = tk.Frame(self.body, bg=SURFACE)
         row.pack(fill="both", expand=True)
         self.labels = tk.Frame(row, bg=SURFACE)
@@ -1732,6 +1752,7 @@ class StatCard(Panel):
                                 fg=MUTED, font=font(SMALL, "bold"), anchor="w",
                                 justify="left", wraplength=0)
         self.caption.pack(side="left", anchor="w")
+        self._mark_on = self.mark is not None
         # Monospaced on purpose: a counting figure is redrawn every frame,
         # and proportional digits make the number jump sideways as it counts.
         self.value = tk.Label(labels, text=value, bg=SURFACE, fg=tone,
@@ -1747,7 +1768,7 @@ class StatCard(Panel):
         # At 150 % the Spanish dashboard caption is wider than its card.
         # It wraps under its own mark, and the sparkline steps aside
         # instead of shrinking to one column of pixels.
-        labels.bind("<Configure>", lambda e: self._fit_caption())
+        labels.bind("<Configure>", self._fit_caption_soon, add="+")
         self._caption_job = None
         self.bind("<Destroy>", self._stop_caption_fit, add="+")
         # A summary row shares one figure size (fit_stat_row, below): a row
@@ -1757,6 +1778,10 @@ class StatCard(Panel):
         # needs. The grid's row minimum used to cut the digits in half when
         # the display scaled the font above 100%.
         self.fit()
+        # The card is wider than its label frame, and the label frame only
+        # knows its text's width: wait for the card's real width before
+        # deciding whether the caption needs a second line.
+        self._fit_caption_soon()
 
     def value_text(self):
         return str(self.value.cget("text"))
@@ -1801,7 +1826,18 @@ class StatCard(Panel):
             return
         if width <= 2:
             return
-        mark = self.mark.winfo_reqwidth() + 4 if self.mark is not None else 0
+        # At 150% the mark plus a Spanish caption is wider than the card.
+        # The mark is decoration; the caption is the reading's name. Hide
+        # the mark before wrapping the name into a second line.
+        want_mark = not is_scaled(self)
+        if self.mark is not None and want_mark != self._mark_on:
+            self._mark_on = want_mark
+            if want_mark:
+                self.mark.pack(side="left", padx=(0, 4), before=self.caption)
+            else:
+                self.mark.pack_forget()
+        mark = (self.mark.winfo_reqwidth()
+                if self.mark is not None and self._mark_on else 0)
         wrap = max(60, width - mark)
         set_if_changed(self.caption, wraplength=wrap)
         # Only a caption that needs a second line takes the sparkline's
@@ -1824,6 +1860,10 @@ class StatCard(Panel):
         except tk.TclError:
             return
         set_if_changed(self._canvas, height=height)
+
+    def _fit_caption_soon(self, _event=None):
+        if self._caption_job is None:
+            self._caption_job = self.after_idle(self._fit_caption)
 
     def push(self, value):
         if self.spark is not None:

@@ -4236,12 +4236,14 @@ class ScaledLayoutTest(unittest.TestCase):
         field was pinned at its request instead of growing into the row.
         The pages fold their cards, so their request is what they need
         once folded, and this pins that it never grows past the slot.
-        Both languages are walked: a Spanish caption is longer than its
-        English one, so a page can fit in English and not in Spanish.
+        All three languages are walked at 100% and 150%: a Spanish or
+        Portuguese caption is longer than its English one, so a page can
+        fit in English and not in the other two.
         """
         for language, width, height, scaling in (
-                ("en", 1120, 700, 1.333), ("en", 1120, 700, 1.667),
-                ("es", 1120, 700, 1.333), ("es", 1120, 700, 1.667)):
+                ("en", 1120, 700, 1.333), ("en", 1120, 700, 2.0),
+                ("es", 1120, 700, 1.333), ("es", 1120, 700, 2.0),
+                ("pt", 1120, 700, 1.333), ("pt", 1120, 700, 2.0)):
             app = self._window(width, height, scaling, language)
             for name in ("home", "dashboard", "queue", "playstyles",
                          "history", "brawlers", "profile", "settings",
@@ -4296,6 +4298,16 @@ class ScaledLayoutTest(unittest.TestCase):
                     stuck, [],
                     "the %s page cuts %r at %dx%d@%s"
                     % (name, stuck, width, height, scaling))
+                if name == "dashboard" and scaling >= 2.0:
+                    # The meter the player acts on survives the true 150%
+                    # fold, even when the objective note has given way.
+                    situation = page.situation
+                    self.assertIn("health", situation._meters_shown)
+                    health = situation.meters["health"]
+                    self.assertTrue(health.winfo_ismapped())
+                    self.assertGreaterEqual(
+                        health.name.winfo_height(),
+                        health.name.winfo_reqheight())
 
             # The Debug page's unreadable-folder line is a second state: it
             # answers, and it has to fit the same slot as the normal rows.

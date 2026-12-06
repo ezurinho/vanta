@@ -88,6 +88,9 @@ class SettingsPage(tk.Frame):
                                            variant="ghost", width=78,
                                            height=T.BUTTON_H_CARD,
                                            font_size=T.SMALL, bg=T.SURFACE))
+        self.session_panel = session
+        self._all_rows = (self.record, self.next_row, self.brawler_row,
+                          self.mode_row, self.playstyle_row)
 
         self.play_panel = playstyle = T.Panel(left, pad=T.PAD_TIGHT)
         playstyle.pack(fill="x", pady=(T.GAP_TIGHT, 0))
@@ -110,6 +113,7 @@ class SettingsPage(tk.Frame):
         self.play_sandbox.pack(anchor="w", pady=(6, 0))
         play_row = tk.Frame(playstyle.body, bg=T.SURFACE)
         play_row.pack(fill="x", pady=(10, 0))
+        self.play_row = play_row
         T.Button(play_row, app.t("settings.open_folder"), app.open_playstyles,
                  variant="ghost",
                  width=106, height=T.BUTTON_H_CARD,
@@ -124,10 +128,21 @@ class SettingsPage(tk.Frame):
         # A dense column on purpose: at 150% the last of the seven cards is
         # a few pixels short, so these cards use GAP_TIGHT between them. The
         # page's outer blocks still use the page margins and page foot.
-        shortcuts = T.Panel(left, pad=T.PAD_TIGHT)
-        shortcuts.pack(fill="x", pady=(T.GAP_TIGHT, 0))
+        shortcuts = T.Panel(left, pad=6)
+        shortcuts.pack(fill="x", pady=(2, 0))
         card_title(shortcuts.body, app.t("settings.shortcuts"))
-        for keys, action in (
+        # Two columns of two: four shortcut rows in one panel were taller
+        # than the room a 1320x860 column leaves once the six-step scale is
+        # in. The pairs still read left to right, and the panel is short.
+        shortcut_grid = tk.Frame(shortcuts.body, bg=T.SURFACE)
+        shortcut_grid.pack(fill="x")
+        shortcut_cols = []
+        for column in range(2):
+            shortcut_grid.columnconfigure(column, weight=1, uniform="shortcut")
+            cell = tk.Frame(shortcut_grid, bg=T.SURFACE)
+            cell.grid(row=0, column=column, sticky="nsew")
+            shortcut_cols.append(cell)
+        for index, (keys, action) in enumerate((
                 (app.t("settings.shortcut_start"),
                  app.t("settings.shortcut_start_action")),
                 (app.t("settings.shortcut_palette"),
@@ -135,8 +150,8 @@ class SettingsPage(tk.Frame):
                 (app.t("settings.shortcut_pages"),
                  app.t("settings.shortcut_pages_action")),
                 (app.t("settings.shortcut_close"),
-                 app.t("settings.shortcut_close_action"))):
-            row = tk.Frame(shortcuts.body, bg=T.SURFACE)
+                 app.t("settings.shortcut_close_action")))):
+            row = tk.Frame(shortcut_cols[index % 2], bg=T.SURFACE)
             row.pack(fill="x", pady=3)
             T.Keycap(row, keys, font_size=T.EYEBROW,
                      bg=T.SURFACE).pack(side="left", pady=2)
@@ -165,13 +180,15 @@ class SettingsPage(tk.Frame):
         self.lang_buttons.pack(side="left")
         self.lang_note = T.label(self.lang_row, "", T.EYEBROW, fg=T.DIM)
         self.lang_note.pack(side="left", padx=(T.GAP_CONTROL, 0))
+        self._lang_note_shown = True
+        self.lang_row.bind("<Configure>", self._fit_lang_note, add="+")
         self._build_language_buttons()
 
         # The engine rows are the ones the Debug page shows: one card owns
         # the probe, the cut and the five-second guard.
         self.engine = EngineCard(right, app, app.t("settings.engine"))
 
-        data = T.Panel(right, pad=T.PAD_TIGHT)
+        data = self.data_panel = T.Panel(right, pad=T.PAD_TIGHT)
         data.pack(fill="x", pady=(T.GAP_TIGHT, 0))
         card_title(data.body, app.t("settings.data"))
         # A path has no spaces: wrapping does nothing and its line sticks
@@ -191,6 +208,7 @@ class SettingsPage(tk.Frame):
                                    T.EYEBROW, fg=T.DIM, wraplength=380,
                                    justify="left")
         self.persistence.pack(anchor="w", pady=(4, 0))
+        self._persistence_shown = True
         row = tk.Frame(data.body, bg=T.SURFACE)
         row.pack(fill="x", pady=(8, 0))
         T.Button(row, app.t("settings.open_logs"), app.open_logs,
@@ -234,12 +252,19 @@ class SettingsPage(tk.Frame):
         # the version and the licence do not need the last 25 pixels.
         self._right_panels = (lang, self.engine.panel, data, about)
         self._about_shown = True
+        self._about_need = 0
         right.bind("<Configure>", self._fit_right)
 
         # Shortcuts are the last panel in the column: on a scaled display
         # they are the part that no longer fits, and a clipped panel is
         # worse than a hidden one.
+        self._shortcuts = shortcuts
+        # Kept for the fold checks: the two full panels and the last one.
         self._left_panels = (session, playstyle, shortcuts)
+        self._left_state = None
+        self._left_needs = {}
+        self._left_width = 0
+        self._measuring_left = False
         self._shortcuts_shown = True
         left.bind("<Configure>", self._fit_left)
 
@@ -251,6 +276,21 @@ class SettingsPage(tk.Frame):
         """
         text = fit(self._logs_dir, max(120, width - 16), T.SMALL)
         T.set_if_changed(self.logs_path, text=text)
+
+    def _fit_lang_note(self, event):
+        """The restart note gives way before it runs under the options."""
+        if event.width <= 1:
+            return
+        need = (self.lang_buttons.winfo_reqwidth() + T.GAP_CONTROL
+                + self.lang_note.winfo_reqwidth())
+        want = event.width >= need
+        if want == self._lang_note_shown:
+            return
+        self._lang_note_shown = want
+        if want:
+            self.lang_note.pack(side="left", padx=(T.GAP_CONTROL, 0))
+        else:
+            self.lang_note.pack_forget()
 
     def _fit_play_desc(self, width):
         """One line, cut to the panel: the description never wraps."""
@@ -294,32 +334,124 @@ class SettingsPage(tk.Frame):
         self._fold_soon()
 
     def _fit_left(self, event):
+        if event.width <= 1 or self._measuring_left:
+            return
+        if (not self._left_needs
+                or abs(event.width - self._left_width) > 2):
+            self._measure_left()
         self._apply_left(event.height)
         self._fold_soon()
 
     def _apply_right(self, height):
         if height <= 1:
             return
-        want = height >= self._column_need(self._right_panels)
-        if want == self._about_shown:
+        lang, engine, data, about = self._right_panels
+        # The note is part of the card's full height even when it is hidden:
+        # measuring the folded card let the next pass decide the note fit
+        # and put it back, the classic two-state fold.
+        full_data = data.winfo_reqheight()
+        if not self._persistence_shown:
+            full_data += self.persistence.winfo_reqheight() + 4
+        need = (lang.winfo_reqheight() + engine.winfo_reqheight()
+                + full_data + 2 * T.GAP_TIGHT)
+        visible = (lang.winfo_reqheight() + engine.winfo_reqheight()
+                   + data.winfo_reqheight() + 2 * T.GAP_TIGHT)
+        self._about_need = visible + T.GAP_TIGHT + about.winfo_reqheight()
+        want_about = height >= self._about_need
+        if want_about != self._about_shown:
+            self._about_shown = want_about
+            if want_about:
+                about.pack(fill="x", pady=(T.GAP_TIGHT, 0))
+            else:
+                about.pack_forget()
+        # The persistence line is the data card's quietest sentence: it
+        # gives way when the column is short, before the card is cut.
+        want_note = height >= need
+        if want_note != self._persistence_shown:
+            self._persistence_shown = want_note
+            if want_note:
+                self.persistence.pack(anchor="w", pady=(4, 0))
+            else:
+                self.persistence.pack_forget()
+            data.fit()
+
+    def _set_left_state(self, state):
+        """Show the rows and prose the chosen density can hold."""
+        if state == self._left_state:
             return
-        self._about_shown = want
-        if want:
-            self._right_panels[3].pack(fill="x", pady=(T.GAP_TIGHT, 0))
+        self._left_state = state
+        if state == "all":
+            rows = self._all_rows
+            desc = sandbox = True
+            gap = T.GAP_TIGHT
+        elif state == "compact":
+            rows = self._all_rows[:3]
+            desc, sandbox = False, False
+            gap = 2
         else:
-            self._right_panels[3].pack_forget()
+            rows = self._all_rows[:2]
+            desc = sandbox = False
+            gap = 2
+        for row in self._all_rows:
+            row.pack_forget()
+        for row in rows:
+            row.pack(fill="x", pady=6)
+        for line, want, gap_y in ((self.play_desc, desc, (2, 0)),
+                                  (self.play_sandbox, sandbox, (6, 0))):
+            if want:
+                line.pack(anchor="w", pady=gap_y, before=self.play_row)
+            else:
+                line.pack_forget()
+        self.play_panel.pack_configure(pady=(gap, 0))
+        self.session_panel.fit()
+        self.play_panel.fit()
+
+    def _measure_left(self):
+        """Measure each density once, against the column it will live in."""
+        if self._measuring_left or self.left.winfo_width() <= 1:
+            return
+        self._measuring_left = True
+        try:
+            self.left.update_idletasks()
+            self._left_width = self.left.winfo_width()
+            for state in ("all", "compact", "tight"):
+                self._left_state = None
+                self._set_left_state(state)
+                gap = T.GAP_TIGHT if state == "all" else 2
+                self._left_needs[state] = (
+                    self.session_panel.winfo_reqheight()
+                    + gap + self.play_panel.winfo_reqheight())
+            self._left_state = None
+            self._set_left_state("all")
+        finally:
+            self._measuring_left = False
 
     def _apply_left(self, height):
         if height <= 1:
             return
-        want = height >= self._column_need(self._left_panels)
+        if not self._left_needs:
+            if self.left.winfo_width() <= 1:
+                return
+            self._measure_left()
+        if not self._left_needs:
+            return
+        state = "all" if height >= self._left_needs["all"] else "compact"
+        if state == "compact" and height < self._left_needs["compact"]:
+            state = "tight"
+        self._set_left_state(state)
+        # The shortcut fold is judged against the full column, never the
+        # folded one: otherwise dropping rows for the shortcuts made room
+        # for the shortcuts the rows were dropped to avoid.
+        want = (height >= self._left_needs["all"] + 2
+                + self._shortcuts.winfo_reqheight())
         if want == self._shortcuts_shown:
             return
         self._shortcuts_shown = want
         if want:
-            self._left_panels[2].pack(fill="x", pady=(T.GAP_TIGHT, 0))
+            self._shortcuts.pack(fill="x", pady=(2, 0))
+            self._shortcuts.fit()
         else:
-            self._left_panels[2].pack_forget()
+            self._shortcuts.pack_forget()
 
     def _fold_soon(self):
         """Re-check the fold on the settled height, not the resize event."""

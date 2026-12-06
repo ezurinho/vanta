@@ -54,8 +54,12 @@ class HomePage(tk.Frame):
         super().__init__(master, bg=T.STAGE)
         self.app = app
         self._reveal_job = None
+        self._compact = False
+        self._layout_job = None
         self.bind("<Map>", self._on_map, add="+")
         self.bind("<Destroy>", self._stop_reveal, add="+")
+        self.bind("<Destroy>", self._stop_layout, add="+")
+        self.bind("<Configure>", self._fit_layout, add="+")
 
         self.backdrop = HomeBackdrop(self)
         self.backdrop.place(x=0, y=0, relwidth=1, relheight=1)
@@ -95,6 +99,7 @@ class HomePage(tk.Frame):
         # fill="both" matters: a parcel that only grows sideways leaves the
         # default centre anchor free to centre the words instead of the left.
         copy.pack(side="left", fill="both", expand=True)
+        self.copy = copy
         self.greeting = T.label(copy, "", size=T.GREETING, weight="bold",
                                 fg=T.TEXT, bg=T.STAGE,
                                 wraplength=GREETING_WRAP)
@@ -388,7 +393,8 @@ class HomePage(tk.Frame):
 
     def _wrap_greeting(self, event):
         """A long account wraps inside its column, never under the stage."""
-        wrap = max(WORDS_W, event.width - 2)
+        width = event.width if hasattr(event, "width") else int(event)
+        wrap = max(WORDS_W, width - 2)
         if int(self.greeting.cget("wraplength")) != wrap:
             self.greeting.configure(wraplength=wrap)
         tagline = fit(self._tagline_text, wrap, T.BODY)
@@ -403,7 +409,9 @@ class HomePage(tk.Frame):
         that does not fit its column loses its descenders. The greeting
         is the page's one loud line; the tagline gives way first.
         """
-        if not self.tagline.winfo_exists():
+        if not self.tagline.winfo_exists() or self._compact:
+            if self.tagline.winfo_ismapped():
+                self.tagline.pack_forget()
             return
         room = self.tagline.master.winfo_width()
         if room <= 1:
@@ -412,6 +420,46 @@ class HomePage(tk.Frame):
             self.tagline.pack_forget()
         elif not self.tagline.winfo_ismapped():
             self.tagline.pack(anchor="w", pady=(4, 0))
+
+    # ----------------------------------------------------------- compact
+    def _fit_layout(self, event=None):
+        """Drop the theatre and the rail when the scaled page cannot hold them.
+
+        At 150% on the 1120x700 minimum the six bands ask for 676 px in a
+        588 px page. The greeting is the page's one loud line and keeps its
+        40 pt step; the stage and the five-mode rail are the parts that give
+        way. The mode strip, Start and the band stay. At 100% both are back.
+        """
+        if event is not None and event.widget is not self:
+            return
+        if self._layout_job is not None:
+            return
+        self._layout_job = self.after_idle(self._settle_layout)
+
+    def _settle_layout(self):
+        self._layout_job = None
+        if not self.winfo_exists():
+            return
+        compact = T.is_scaled(self) and self.winfo_height() < 660
+        if compact != self._compact:
+            self._compact = compact
+            if compact:
+                self.stage.pack_forget()
+                self.rail.pack_forget()
+            else:
+                self.stage.pack(side="right", anchor="n", pady=(20, 0),
+                                before=self.copy)
+                self.rail.pack(fill="x", pady=(T.GAP_SECTION, 0),
+                               after=self.band)
+            self._fit_tagline()
+            self._wrap_greeting(self.copy.winfo_width())
+        self._fit_tagline()
+
+    def _stop_layout(self, event=None):
+        if event is not None and event.widget is not self:
+            return
+        job, self._layout_job = self._layout_job, None
+        T.cancel(self, job)
 
     def _start_reveal(self):
         """The hero arrives in six frames; a hidden window stays still.

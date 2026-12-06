@@ -24,10 +24,11 @@ class PageHeader(tk.Frame):
     same margin.
 
     The block keeps one height whether its right side carries a sentence,
-    a pill or a 30 px button. The sentence and the controls are centred on
-    the same line, and the page body starts below a fixed 32 px band. A
-    header that grew with its controls moved the first card of the page down
-    by up to twelve pixels and left the title's copy a few pixels above the
+    a pill or a 30 px button. The sentence is a caption, so the band is the
+    caption's own line height; at 100% that is the old 32 px, and a scaled
+    display grows it instead of cutting the sentence's descenders. A header
+    that grew with its controls moved the first card of the page down by up
+    to twelve pixels and left the title's copy a few pixels above the
     buttons beside it.
     """
 
@@ -40,18 +41,48 @@ class PageHeader(tk.Frame):
 
     def __init__(self, master, sub):
         super().__init__(master, bg=T.STAGE, height=self.HEIGHT)
-        # The fixed height is the contract; the width still follows the page.
-        self.grid_propagate(False)
         self.columnconfigure(0, weight=1)
         self.grid_rowconfigure(0, weight=1)
         left = tk.Frame(self, bg=T.STAGE)
         left.grid(row=0, column=0, sticky="w")
-        self.sub = T.label(left, sub, size=T.BODY, fg=T.MUTED)
+        self.sub = T.label(left, sub, size=T.SMALL, fg=T.MUTED)
         self.sub.pack(anchor="w")
+        # The band follows the caption's line, never the other way around: a
+        # fixed 32 px cut the sentence at 150%, and a page's body starts
+        # after the band it really has.
+        self.configure(height=max(self.HEIGHT,
+                                  self.sub.winfo_reqheight() + 2))
+        self.grid_propagate(False)
         # The controls sit on the sentence's own line, so a pill or a button
         # never pushes it down.
         self.right = tk.Frame(self, bg=T.STAGE)
         self.right.grid(row=0, column=1, sticky="e")
+        # A long page sentence wraps beside the page's own controls: at a
+        # scaled display the sentence is wider than the column, and a page
+        # that asks for that width is a page that pushes past the window.
+        self._sub_job = None
+        self.bind("<Configure>", self._fit_sub, add="+")
+        self.right.bind("<Configure>", self._fit_sub, add="+")
+
+    def _fit_sub(self, _event=None):
+        """Give the sentence the room the controls leave, never more."""
+        if self._sub_job is not None:
+            return
+        self._sub_job = self.after_idle(self._settle_sub)
+
+    def _settle_sub(self):
+        self._sub_job = None
+        if not self.winfo_exists():
+            return
+        width = self.winfo_width()
+        if width <= 1:
+            return
+        room = max(160, width - self.right.winfo_reqwidth() - 8)
+        if int(self.sub.cget("wraplength")) != room:
+            self.sub.configure(wraplength=room)
+        height = max(self.HEIGHT, self.sub.winfo_reqheight() + 2)
+        if int(self.cget("height")) != height:
+            self.configure(height=height)
 
     @classmethod
     def body_grid(cls, widget, *, row=1, column=0, columnspan=1,
@@ -107,6 +138,31 @@ class EmptyState(tk.Frame):
                                    width=136, height=T.BUTTON_H_CARD,
                                    font_size=T.SMALL, bg=bg)
             self.button.pack(anchor="w", pady=(9, 0))
+        self.words = words
+        self._hint_shown = True
+        words.bind("<Configure>", self._fit_words, add="+")
+
+    def _fit_words(self, event):
+        """The empty block wraps its title and drops its hint when scaled.
+
+        At 150% the coach's empty block is 153 px high: a one-line title
+        was wider than its column and the hint below it was cut. The title
+        takes the words' room; the hint is the block's secondary sentence.
+        """
+        if event.width <= 1:
+            return
+        T.rewrap(self.title, event.width, 160)
+        want = not T.is_scaled(self)
+        if want == self._hint_shown:
+            return
+        self._hint_shown = want
+        if want:
+            if self.button is not None:
+                self.hint.pack(anchor="w", pady=(2, 0), before=self.button)
+            else:
+                self.hint.pack(anchor="w", pady=(2, 0))
+        else:
+            self.hint.pack_forget()
 
 
 class LinkRow(tk.Canvas):

@@ -298,8 +298,8 @@ STRINGS = {
                       "pt": "\u00faltimas %d"},
     "profile.best": {"es": "MEJOR BRAWLER", "en": "BEST BRAWLER",
                       "pt": "MELHOR BRAWLER"},
-    "profile.waiting": {"es": "esperando dos sesiones", "en": "waiting for two sessions",
-                         "pt": "esperando duas sess\u00f5es"},
+    "profile.waiting": {"es": "esperando 2 sesiones", "en": "waiting for 2 sessions",
+                         "pt": "esperando 2 sess\u00f5es"},
     "profile.edge": {"es": "LA VENTAJA", "en": "THE EDGE", "pt": "A VANTAGEM"},
     "profile.edge_copy": {
         "es": "Un brawler por encima de la tasa de victorias de su modo "
@@ -414,8 +414,8 @@ STRINGS = {
         "es": "ir directo a una p\u00e1gina", "en": "jump straight to a page",
         "pt": "ir direto a uma p\u00e1gina"},
     "settings.simulator": {"es": "Simulador", "en": "Simulator", "pt": "Simulador"},
-    "settings.capture": {"es": "Captura de pantalla", "en": "Screen capture",
-                          "pt": "Captura de tela"},
+    "settings.capture": {"es": "Captura", "en": "Screen capture",
+                          "pt": "Captura"},
     "settings.detector": {"es": "Modelo detector", "en": "Detector model",
                             "pt": "Modelo detector"},
     "settings.device": {"es": "Dispositivo", "en": "Device", "pt": "Dispositivo"},
