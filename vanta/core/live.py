@@ -1214,7 +1214,10 @@ def preflight(tools: Tools | None = None, capture_seconds: float = 0.0,
         checks.append(Check("game", "fail", "the device is not online",
                             "the game needs the device: fix the line above"))
         return checks
-    size = adb.size()
+    try:
+        size = adb.size()
+    except (OSError, subprocess.SubprocessError):
+        size = None
     checks.append(Check("screen", "ok" if size else "warn",
                         "%dx%d" % size if size else "wm size did not answer",
                         "" if size else

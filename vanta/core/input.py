@@ -347,8 +347,16 @@ class AdbDevice:
 
     def shell(self, *args, timeout: float = 5.0) -> str:
         # Rare, one-shot reads (screen size): a separate call is fine here.
-        out = subprocess.run(self._args("shell", *args), capture_output=True,
-                             text=True, timeout=timeout)
+        try:
+            out = subprocess.run(self._args("shell", *args), capture_output=True,
+                                 text=True, timeout=timeout)
+        except (OSError, subprocess.SubprocessError) as error:
+            self._last_error = "adb shell %s failed: %s" % (" ".join(args), error)
+            return ""
+        if out.returncode != 0:
+            self._last_error = "adb shell %s failed (exit %d): %s" % (
+                " ".join(args), out.returncode, (out.stderr or "").strip())
+            return ""
         return out.stdout.strip()
 
     def size(self) -> tuple[int, int]:

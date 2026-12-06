@@ -1,4 +1,5 @@
 import os
+import subprocess
 import sys
 import tempfile
 import time
@@ -120,6 +121,15 @@ class ChannelTest(unittest.TestCase):
         self.assertTrue(fake.channel.drain())
         self.assertEqual(fake.written()[-1], "input swipe 250 600 350 600 45")
         self.assertIn("end-to-end", device.report())
+
+
+class ShellTest(unittest.TestCase):
+    def test_a_timed_out_shell_returns_empty_and_keeps_the_reason(self):
+        device = AdbDevice(adb="adb")
+        timeout = subprocess.TimeoutExpired(["adb", "shell", "wm", "size"], 5.0)
+        with mock.patch.object(input_module.subprocess, "run", side_effect=timeout):
+            self.assertEqual(device.shell("wm", "size"), "")
+        self.assertIn("timed out", device._last_error)
 
 
 class RecoveryTest(unittest.TestCase):

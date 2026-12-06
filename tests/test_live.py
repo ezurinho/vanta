@@ -8,6 +8,7 @@ import importlib.util
 import io
 import json
 import os
+import subprocess
 import tempfile
 import time
 import unittest
@@ -590,6 +591,16 @@ class PreflightFakeTest(unittest.TestCase):
         self.assertEqual(checks["screen"].state, "warn")
         self.assertIn("--layout", checks["screen"].hint)
         self.assertNotIn("geometry", checks, "no wm size, no geometry check")
+
+    def test_a_hung_wm_size_is_a_warning_not_a_crash(self):
+        class HungSize(self.FakeAdb):
+            def size(self):
+                raise subprocess.TimeoutExpired("adb shell wm size", 5.0)
+
+        checks = self.named(self.check(adb=HungSize(), player=None))
+        self.assertEqual(checks["screen"].state, "warn")
+        self.assertIn("wm size did not answer", checks["screen"].detail)
+        self.assertIn("--layout", checks["screen"].hint)
 
     def test_a_portrait_display_and_a_landscape_frame_are_named(self):
         checks = self.named(self.check(
