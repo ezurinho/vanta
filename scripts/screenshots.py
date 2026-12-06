@@ -4,7 +4,9 @@ The app is built from the shipped settings, not this machine's profile: the
 saved pin and playstyle are the capturer's, and a public image would say
 "pinned by you" to a reader. The capture runs on a private Windows desktop:
 the app is mapped and painted there, ``BitBlt`` reads its window, and the
-desktop is never switched to, so nothing reaches the monitor.
+desktop is never switched to, so nothing reaches the monitor. At 100% the
+three screens are 1320x860; a scaled display captures the same layout at its
+own scale instead of clipping it.
 """
 from __future__ import annotations
 
@@ -65,25 +67,28 @@ def pump(app, times: int = 4, pause: float = 0.0) -> None:
             time.sleep(pause)
 
 
-def capture(hwnd: int, user32, gdi32) -> bytes:
+def capture(hwnd: int, user32, gdi32, width: int, height: int) -> bytes:
     window = user32.GetWindowDC(hwnd)
     memory = gdi32.CreateCompatibleDC(window)
-    bitmap = gdi32.CreateCompatibleBitmap(window, WIDTH, HEIGHT)
+    bitmap = gdi32.CreateCompatibleBitmap(window, width, height)
     gdi32.SelectObject(memory, bitmap)
-    copied = gdi32.BitBlt(memory, 0, 0, WIDTH, HEIGHT, window, 0, 0, SRCCOPY)
-    data = ctypes.create_string_buffer(WIDTH * HEIGHT * 4)
+    copied = gdi32.BitBlt(memory, 0, 0, width, height, window, 0, 0, SRCCOPY)
+    data = ctypes.create_string_buffer(width * height * 4)
     info = BitmapInfoHeader()
     info.biSize = ctypes.sizeof(BitmapInfoHeader)
-    info.biWidth = WIDTH
-    info.biHeight = -HEIGHT
+    info.biWidth = width
+    info.biHeight = -height
     info.biPlanes = 1
     info.biBitCount = 32
-    gdi32.GetDIBits(memory, bitmap, 0, HEIGHT, data, ctypes.byref(info), 0)
+    lines = gdi32.GetDIBits(memory, bitmap, 0, height, data,
+                            ctypes.byref(info), 0)
     gdi32.DeleteObject(bitmap)
     gdi32.DeleteDC(memory)
     user32.ReleaseDC(hwnd, window)
     if not copied:
         raise OSError("BitBlt did not copy the window")
+    if lines != height:
+        raise OSError("GetDIBits returned %d of %d lines" % (lines, height))
     return data.raw
 
 
@@ -97,23 +102,38 @@ def capture_pages() -> int:
     ui.load_settings = shipped_settings
     app = ui.App(None, persist=False, hidden=True, language="en")
     app.overrideredirect(True)
-    app.geometry("%dx%d+0+0" % (WIDTH, HEIGHT))
+    scale = app.winfo_fpixels("1i") / 96.0
+    width = max(1, round(WIDTH * scale))
+    height = max(1, round(HEIGHT * scale))
+    app.geometry("%dx%d+0+0" % (width, height))
     app.deiconify()
     pump(app)
     hwnd = user32.GetAncestor(int(app.winfo_id()), GA_ROOT)
     pump(app, 4, 0.05)
     docs = os.path.join(ROOT, "docs")
-    for page in PAGES:
-        app.show_page(page)
-        pump(app)
-        pump(app, 30, 0.01)
-        raw = capture(hwnd, user32, gdi32)
-        image = Image.frombuffer("RGB", (WIDTH, HEIGHT), raw, "raw", "BGRX",
-                                 0, 1)
-        path = os.path.join(docs, page + ".webp")
-        image.save(path, "WEBP", quality=92, method=6)
-        print("OK: %s" % path)
-    app.destroy()
+    staged = []
+    try:
+        for page in PAGES:
+            app.show_page(page)
+            pump(app)
+            pump(app, 30, 0.01)
+            raw = capture(hwnd, user32, gdi32, width, height)
+            image = Image.frombuffer("RGB", (width, height), raw, "raw",
+                                     "BGRX", 0, 1)
+            colors = image.resize((66, 43)).getcolors(66 * 43)
+            if not colors or len(colors) < 8:
+                raise OSError("the %s capture is blank" % page)
+            tmp = os.path.join(docs, ".tmp-%s.webp" % page)
+            image.save(tmp, "WEBP", quality=92, method=6)
+            staged.append((tmp, os.path.join(docs, page + ".webp")))
+        for tmp, path in staged:
+            os.replace(tmp, path)
+            print("OK: %s" % path)
+    finally:
+        for tmp, _path in staged:
+            if os.path.exists(tmp):
+                os.remove(tmp)
+        app.destroy()
     return 0
 
 
