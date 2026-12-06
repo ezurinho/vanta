@@ -78,9 +78,8 @@ class RememberedPlaceTest(unittest.TestCase):
     def _mapped(app):
         """Map the window at zero alpha: a real place, never on screen.
 
-        The trick from `scripts/screenshots.py`: Tk lays out and maps a
-        real window, so `winfo_*` reports the place, and zero alpha keeps
-        it off the monitor.
+        Tk lays out and maps a real window, so `winfo_*` reports the place,
+        and zero alpha keeps it off the monitor.
         """
         app.overrideredirect(True)
         app.attributes("-alpha", 0.0)

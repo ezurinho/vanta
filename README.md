@@ -6,9 +6,6 @@
 | --- | --- |
 | ![Every brawler on the roster with its photo and its edge](docs/brawlers.webp) | ![The dashboard: the session, the live field and the queue](docs/dashboard.webp) |
 
-*The screenshots are from 0.3.1 and were compressed in place; the current
-window is 0.4.0.*
-
 **The app plays the sandbox; the live route is a separate command.** The
 window runs a synthetic match and says **SANDBOX** on its start screen.
 `python -m vanta.live` is the real route: emulator or ADB capture, health-bar
