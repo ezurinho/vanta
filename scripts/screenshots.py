@@ -5,8 +5,8 @@ saved pin and playstyle are the capturer's, and a public image would say
 "pinned by you" to a reader. The capture runs on a private Windows desktop:
 the app is mapped and painted there, ``BitBlt`` reads its window, and the
 desktop is never switched to, so nothing reaches the monitor. At 100% the
-three screens are 1320x860; a scaled display captures the same layout at its
-own scale instead of clipping it.
+three screens are 1320x860; a scaled display captures the size the app opens,
+capped to the screen, so the image shows a window the app can show.
 """
 from __future__ import annotations
 
@@ -67,6 +67,13 @@ def pump(app, times: int = 4, pause: float = 0.0) -> None:
             time.sleep(pause)
 
 
+def capture_size(scale: float, screen_width: int,
+                 screen_height: int) -> tuple[int, int]:
+    """The size the app opens at, capped to the screen it is on."""
+    return (min(round(WIDTH * scale), screen_width - 80),
+            min(round(HEIGHT * scale), screen_height - 120))
+
+
 def capture(hwnd: int, user32, gdi32, width: int, height: int) -> bytes:
     window = user32.GetWindowDC(hwnd)
     memory = gdi32.CreateCompatibleDC(window)
@@ -96,6 +103,7 @@ def capture_pages() -> int:
     from PIL import Image
 
     from vanta.ui import app as ui
+    from vanta.ui import theme
 
     user32 = ctypes.windll.user32
     gdi32 = ctypes.windll.gdi32
@@ -103,8 +111,8 @@ def capture_pages() -> int:
     app = ui.App(None, persist=False, hidden=True, language="en")
     app.overrideredirect(True)
     scale = app.winfo_fpixels("1i") / 96.0
-    width = max(1, round(WIDTH * scale))
-    height = max(1, round(HEIGHT * scale))
+    width, height = capture_size(scale, app.winfo_screenwidth(),
+                                 app.winfo_screenheight())
     app.geometry("%dx%d+0+0" % (width, height))
     app.deiconify()
     pump(app)
@@ -123,6 +131,10 @@ def capture_pages() -> int:
             colors = image.resize((66, 43)).getcolors(66 * 43)
             if not colors or len(colors) < 8:
                 raise OSError("the %s capture is blank" % page)
+            rail = tuple(int(theme.RAIL[i:i + 2], 16) for i in (1, 3, 5))
+            corner = image.getpixel((3, 3))
+            if any(abs(a - b) > 2 for a, b in zip(corner, rail, strict=True)):
+                raise OSError("the %s capture has no rail" % page)
             tmp = os.path.join(docs, ".tmp-%s.webp" % page)
             image.save(tmp, "WEBP", quality=92, method=6)
             staged.append((tmp, os.path.join(docs, page + ".webp")))
