@@ -47,7 +47,8 @@ class BrawlersPage(tk.Frame):
         self.badge.pack(side="right", padx=(0, 10))
         self.unpin = T.Button(head, app.t("brawlers.unpin"),
                               lambda: app.set_pinned(""),
-                              variant="ghost", width=64, height=24,
+                              variant="ghost", width=64,
+                              height=T.BUTTON_H_TINY,
                               font_size=T.EYEBROW, bg=T.SURFACE)
 
         row = tk.Frame(b, bg=T.SURFACE)
@@ -183,14 +184,8 @@ class BrawlersPage(tk.Frame):
 
     def _wrap_note(self, event):
         """The note re-wraps; the hero sizes from it again, next idle."""
-        width = max(200, event.width - 2)
-        try:
-            current = int(str(self.note.cget("wraplength")))
-        except (TypeError, ValueError):
-            current = -1
-        if current == width:
+        if not T.rewrap(self.note, event.width - 2):
             return
-        self.note.configure(wraplength=width)
         # The hero's canvas was fitted to the note's old wrap: a new wrap
         # is new content, and the six rows re-split the new height.
         # Deferred, because a fit inside Configure would re-enter the idle
@@ -228,19 +223,11 @@ class BrawlersPage(tk.Frame):
             self._faces_job = self.after(8, self._load_faces)
 
     def on_hide(self):
-        if self._fit_job is not None:
-            self.after_cancel(self._fit_job)
-            self._fit_job = None
-        if self._card_job is not None:
-            self.after_cancel(self._card_job)
-            self._card_job = None
+        self._stop_fit()
         if self._card_queue:
             # Leaving mid-batch leaves cells on the old ranking: the page is
             # still dirty, and showing it again resumes from scratch.
             self.dirty = True
-        if self._faces_job is not None:
-            self.after_cancel(self._faces_job)
-            self._faces_job = None
 
     def _resize(self, event):
         """Keep the header and the grid on one readable column."""
@@ -257,11 +244,8 @@ class BrawlersPage(tk.Frame):
         self._fit_rows()
 
     def _fit_hero_soon(self):
-        if self._fit_job is not None:
-            try:
-                self.after_cancel(self._fit_job)
-            except tk.TclError:
-                pass
+        """Re-fit the hero next idle; one job, never a queue of them."""
+        T.cancel(self, self._fit_job)
         self._fit_job = self.after_idle(self._fit_hero)
 
     def _fit_hero(self):
@@ -273,16 +257,10 @@ class BrawlersPage(tk.Frame):
         self._fit_rows()
 
     def _stop_fit(self, _event=None):
+        """Cancel every job this page queued, numbered or not."""
         for name in ("_fit_job", "_card_job", "_faces_job"):
-            job = getattr(self, name, None)
-            if job is not None:
-                try:
-                    self.after_cancel(job)
-                except tk.TclError:
-                    pass
-                setattr(self, name, None)
-        if self._card_queue:
-            self.dirty = True
+            T.cancel(self, getattr(self, name, None))
+            setattr(self, name, None)
 
     def _fit_rows(self):
         """All 109 cards, with whole rows instead of a sliced last one.
@@ -412,9 +390,8 @@ class BrawlersPage(tk.Frame):
         held the window for most of a second; the hero and the order change
         at once, the cells catch up six at a time over the next frames.
         """
-        if self._card_job is not None:
-            self.after_cancel(self._card_job)
-            self._card_job = None
+        T.cancel(self, self._card_job)
+        self._card_job = None
         self._card_queue = list(entries)
         self.dirty = True
         self._card_job = self.after(1, self._apply_cards)
