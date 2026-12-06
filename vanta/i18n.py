@@ -33,6 +33,7 @@ STRINGS = {
     "nav.profile": {"es": "Perfil", "en": "Profile", "pt": "Perfil"},
     "nav.logs": {"es": "Registros", "en": "Logs", "pt": "Registros"},
     "nav.settings": {"es": "Ajustes", "en": "Settings", "pt": "Configura\u00e7\u00f5es"},
+    "nav.debug": {"es": "Debug", "en": "Debug", "pt": "Debug"},
 
     # ---- page headers
     "page.home.title": {"es": "Inicio", "en": "Home", "pt": "In\u00edcio"},
@@ -82,6 +83,15 @@ STRINGS = {
         "es": "La sesi\u00f3n, el motor y la carpeta de datos; el resto por defecto.",
         "en": "The session, the engine and the data folder; the rest are defaults.",
         "pt": "A sess\u00e3o, o motor e a pasta de dados; o resto \u00e9 padr\u00e3o."},
+    # ---- the debug page: the sandbox's own report, with no credentials
+    "page.debug.title": {"es": "Debug", "en": "Debug", "pt": "Debug"},
+    "page.debug.sub": {
+        "es": "Lo que el sandbox hace ahora: el motor, los archivos y el "
+              "\u00faltimo cuadro.",
+        "en": "What the sandbox is doing now: the engine, the files and the "
+              "last frame.",
+        "pt": "O que o sandbox faz agora: o motor, os arquivos e o \u00faltimo "
+              "quadro."},
 
     # ---- start screen
     "home.tagline": {
@@ -921,6 +931,39 @@ STRINGS = {
                      "en": "Open the GitHub page",
                      "pt": "Abrir a p\u00e1gina do GitHub"},
     "palette.play": {"es": "Jugar", "en": "Play", "pt": "Jogar"},
+    "debug.copy": {"es": "Copiar", "en": "Copy", "pt": "Copiar"},
+    "debug.copied": {"es": "Copiado", "en": "Copied", "pt": "Copiado"},
+    "debug.runtime": {"es": "ENTORNO", "en": "RUNTIME", "pt": "AMBIENTE"},
+    "debug.files": {"es": "ARCHIVOS", "en": "FILES", "pt": "ARQUIVOS"},
+    "debug.engine": {"es": "MOTOR", "en": "ENGINE", "pt": "MOTOR"},
+    "debug.field": {"es": "\u00daLTIMO CUADRO", "en": "LAST FRAME",
+                     "pt": "\u00daLTIMO QUADRO"},
+    "debug.version": {"es": "VANTA", "en": "VANTA", "pt": "VANTA"},
+    "debug.python": {"es": "Python", "en": "Python", "pt": "Python"},
+    "debug.tk": {"es": "Tk", "en": "Tk", "pt": "Tk"},
+    "debug.platform": {"es": "Sistema", "en": "System", "pt": "Sistema"},
+    "debug.language": {"es": "Idioma", "en": "Language", "pt": "Idioma"},
+    "debug.data": {"es": "Datos", "en": "Data", "pt": "Dados"},
+    "debug.logs": {"es": "Registros", "en": "Logs", "pt": "Registros"},
+    "debug.playstyles": {"es": "Estilos", "en": "Playstyles",
+                          "pt": "Estilos"},
+    "debug.stage": {"es": "Etapa", "en": "Stage", "pt": "Etapa"},
+    "debug.mode": {"es": "Modo", "en": "Mode", "pt": "Modo"},
+    "debug.clock": {"es": "Reloj", "en": "Clock", "pt": "Rel\u00f3gio"},
+    "debug.health": {"es": "Salud", "en": "Health", "pt": "Vida"},
+    "debug.ammo": {"es": "Munici\u00f3n", "en": "Ammo", "pt": "Muni\u00e7\u00e3o"},
+    "debug.ball": {"es": "Bal\u00f3n", "en": "Ball", "pt": "Bola"},
+    "debug.enemies": {"es": "Enemigos", "en": "Enemies", "pt": "Inimigos"},
+    "debug.yes": {"es": "S\u00ed", "en": "Yes", "pt": "Sim"},
+    "debug.no": {"es": "No", "en": "No", "pt": "N\u00e3o"},
+    "debug.no_frame": {
+        "es": "Empieza una sesi\u00f3n para leer el campo.",
+        "en": "Start a session to read the field.",
+        "pt": "Inicie uma sess\u00e3o para ler o campo."},
+    "debug.field_note": {
+        "es": "El \u00faltimo cuadro que el cerebro ley\u00f3.",
+        "en": "The last frame the brain read.",
+        "pt": "O \u00faltimo quadro que o c\u00e9rebro leu."},
     "action.pause": {"es": "Pausar", "en": "Pause", "pt": "Pausar"},
     "action.resume": {"es": "Seguir", "en": "Resume", "pt": "Retomar"},
     "action.cancel": {"es": "Cancelar", "en": "Cancel", "pt": "Cancelar"},

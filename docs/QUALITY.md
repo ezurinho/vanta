@@ -8,16 +8,16 @@ VANTA 0.3.1, on this Windows machine; the test gate was refreshed on
 ## The number
 
 **8.2 / 10 overall.** The structure is the useful part: code structure **8.1**,
-testing **9.4** (the last full windowed gate: all 964 tests and ruff passed,
+testing **9.4** (the last full windowed gate: all 965 tests and ruff passed,
 the Tk layout checks included; the headless slice is 756, all green),
 UX **9.7**, docs **9.4**, CI **9.3** (the whole suite is the gate),
-startup **8.8** (the Tk app builds in about 200 ms with all nine pages, and
+startup **8.8** (the Tk app builds in about 200 ms with all ten pages, and
 a map render decodes only on the page that shows it),
 openness/privacy **10**, live perception **4.5**. The live route is the low
 score, and it is why this is not a 9+. As a live bot rather than an
 engineering product, the honest number is **6.3 / 10**. The structure is 8.1
 and not more: the `App` still owns about 700 lines of window, tick and status.
-The UI's nine pages now live under `vanta/pages/`, one module each (the biggest
+The UI's ten pages now live under `vanta/pages/`, one module each (the biggest
 is `settings.py`), and `ui_pages.py` is only a compatibility
 facade; the biggest library module is now `ui_widgets.py`. The previous UI split
 took the old 2,487-line `ui_widgets.py` down by moving the shell
@@ -28,14 +28,14 @@ judgment built on them.
 
 ## What was measured
 
-- Last windowed pass: 964 tests, all green. The headless
+- Last windowed pass: 965 tests, all green. The headless
   slice is 756 tests, all green. The full count also includes
   the Tk-window checks, including the page alignment contract, the three
   map-face contracts, the two input-recovery tests and the four precision
   contracts.
   (Profile, Settings, Dashboard and QueueCard). A short page now drops its
   prose, its meters and its panels in a named order with a measured margin
-  instead of clipping them, and every one of the nine pages fits the
+  instead of clipping them, and every one of the ten pages fits the
   1120x700 minimum at 100% and at 150%, in height and in width, with every
   label keeping its own text (3 Dec 2026). A page says itself once: its
   sentence is the page's header, in the app's own language, and the top bar
@@ -123,11 +123,11 @@ judgment built on them.
   is covered whole, while `ui_shell.py` and `ui_hero.py` land as the
   split's own files.
 - Startup: `python -m vanta --selftest` 164 ms; the Tk app builds in
-  about 200 ms with all nine pages loaded (three warm builds: 184-226 ms),
+  about 200 ms with all ten pages loaded (three warm builds: 184-226 ms),
   and a map render now decodes only on the page that shows it, not inside
   that build. numpy and Pillow are not on the UI import path.
 - CI: Windows + Python 3.12, lint, the headless suite (756 tests in this
-  tree, the fast gate) and the whole suite of 964 tests (blocking)
+  tree, the fast gate) and the whole suite of 965 tests (blocking)
   with the coverage floor.
 - Persistence: a failed settings or learning write now returns False, records
   the error and shows it on Settings instead of disappearing.
@@ -151,14 +151,14 @@ judgment built on them.
 | The dashboard's rows and the queue's rows now fit the app's own minimum: `Pitch` requests 420x160 and grows into its row, the dashboard's floors are 224 + 84, the queue's rows are 48 px under the header, and `ModeRow`/`ModeMini`/`WeightsStrip` ask for 1 px wide so the grid decides (the queue asked 1002 px in an 882 px slot before) | Every page, the dashboard and the queue included, now requests at most its 1120x700 slot at 100% and 150%, in height and in width; `test_every_page_fits_the_minimum_window` pins both |
 | The brawlers' hero re-fits after its note re-wraps (the canvas stayed 253 px against a 38 px note), the session's pick inset is 54 px (52 cut 3 px of the play file's descenders at 100%), and the data folder's path is cut to its column instead of claiming a 400 px wrap (a path has no spaces to wrap at) | Every mapped label keeps its own text at 1120x700 at 100% and 150%; the page test walks the labels as well as the page's edges |
 | The stat card re-fits its caption and grows its canvas to keep the value under it; the session packs its keycap before its sentence, fits its optional lines to the real body, and the radar draws for the box it is given | At 1120x700/150 % in Spanish the number no longer loses its mark to a wrapped caption, `ESPACIO` keeps its 11 px, the session's three buttons keep their 30 px edge and the clock sentence goes before them, and the radar is no longer drawn 64 px wide in a 51 px column; the page walk measures English and Spanish and a new test pins the three parts |
-| CI runs the whole suite of 964 tests as the gate; the headless slice stays the fast one | The workflow blocks on every check now, and the ratchet for the old layout reds is gone because there are none |
+| CI runs the whole suite of 965 tests as the gate; the headless slice stays the fast one | The workflow blocks on every check now, and the ratchet for the old layout reds is gone because there are none |
 | `scripts/headless_suite.py` names the headless slice and `tests/test_headless_suite.py` pins it | The fast gate cannot silently list nothing or run a window module |
 | One header per page: the page's `PageHeader` is its one sentence (from `i18n.py`) and the top bar keeps the icon, the title and a static rule; the `SheenBar`, the `Button`'s ambient halo and the backdrop's dust are gone, and the mode switch steps with `chevron_left`/`chevron` | A Spanish screen is no longer half English (the bar was translated, the page under it was not), a page no longer repeats its own name, the title's rule stops looking like a loading bar, and the shell keeps its motion for what changes |
 | The pick inset sizes from its two fonts (a fixed 54 px box cut the file's line at 150%), the settings' sandbox sentence wraps to its panel, the data path fills its column and re-cuts itself on its own width (using the label's box, not the body's border-inclusive width), and `_fit_playstyle` asks for the file's whole line, not three quarters of it | Every mapped label keeps its own text at 1120x700 at 100% and 150%, now including the ones the type's own height provision had to guess before; the `fit()` cut walks back to a word when the words keep 60% of the room |
 | The playstyles, history, logs, profile and settings pages read their copy from `i18n.py` too (Reload, Open folder, ACTIVE, use, the history's four totals and its row meta, the profile's five cards, its form and legend, the edge and its four rows, the coach note and foot, the corroborated sandbox notes, the settings' six panels, its shortcuts, its engine rows and its about line) | Every page a user opens is now the app's language, not only the dashboard: the app has no English body left under a Spanish header |
 | A page that was never shown pays no map render: `QueuePage` builds its rows without a mode, and the dashboard takes the session card's map and its five minis on `on_show`; a shown `MapThumb` paints its mark at once, decodes past the first paint and cancels when destroyed; the brawlers' first show pins that no face is decoded when the page opens | The startup click is no longer followed by map decodes on pages the user had not opened, the brawlers' 109 faces start after the first paint, and a destroyed tile no longer paints into a widget Tk deleted |
 | `ui_shell.py` (the rail, the header, the page host, the palette and the rule) and `ui_hero.py` (the backdrop, the mark with its glint and the wordmark) leave `ui_widgets.py`; the recorder, the recommendation and the mark get tests | The biggest UI module is no longer the 2,487-line file it was, and the recorder, the recommendation and the mark now pin behaviour no test did (a PNG's every row, the resolver's empty folder, the mark's gold): a PNG that did not round-trip or the mark's gold drifting from its constant fails the suite |
-| The nine pages moved to `vanta/pages/`, one module each, plus `errors.py`; `ui_pages.py` is a compatibility facade and `vanta/ui.py` imports `vanta.pages` | A page can no longer be changed only by finding it in a 1,856-line file, and a caller cannot accidentally depend on the facade |
+| The ten pages moved to `vanta/pages/`, one module each, plus `errors.py`; `ui_pages.py` is a compatibility facade and `vanta/ui.py` imports `vanta.pages` | A page can no longer be changed only by finding it in a 1,856-line file, and a caller cannot accidentally depend on the facade |
 | `PageHeader` owns the body's first line (`BODY_TOP`/`body_grid`) and `card_title` owns every card heading; the two `_title` copies and the inline Language label are gone | The body gap and the card title can no longer drift from one page to another; the Settings language head packs its action before its title so the card does not grow a row |
 | `tests/test_ui_structure.py` pins the one-module-per-page split, the facade and both layout contracts | A page added back into `ui_pages.py`, a second body offset or a third title rule now fails without opening a window |
 | The dashboard's words, the palette's categories and the top status read from `i18n.py` (the four card eyebrows, the state and badge words, the meter names, the footer, `+N modos`, `espacio · empezar / parar`), and the first paint does too (the top bar and the rail's status, the card badges and `Ready`, the `simulator` hint, the four stat cards, the weight strip's four labels, the `SPACE` key and the field's `GOL` flash); the shell tests that assert the copy open the app in English | A Spanish screen is Spanish past its header on the screen a user looks at most, at launch and after a session: the card under `SESIÓN` no longer says `IDLE`/`Ready`/`match clock`, and the window opens on `Inactivo`, not `Idle` |
@@ -173,7 +173,8 @@ judgment built on them.
 | | VANTA 0.3.1 | PylaAI | VvokAI |
 |---|---|---|---|
 | Licence | MIT | CC BY-NC 4.0 public; v0.9+ closed paid | no public product |
-| Tests / CI | 964 tests (headless 756, plus 208 Tk-window checks), 87%, ruff, coverage gate | no public suite; docs thin | n/a |
+| Tests / CI | 965 tests (headless 756, plus 209 Tk-window checks), 87%, ruff, coverage gate | no public suite; docs thin | n/a |
+| The sandbox's own **Debug page** (`pages/debug.py`): ENTORNO, ARCHIVOS, MOTOR and ÚLTIMO CUADRO, with **Copiar** putting the same lines on the clipboard; the follow job reads the last frame twice a second and the engine probe comes from the page lane | The app can say what it is doing (runtime, engine, folders, last frame) without opening the game, a screenshot or a single credential; the new page fits the 1120x700 minimum at 100% and 150% like the rest |
 | Automation | sandbox; live = health bars only, shadow/arm gate, **no armed run** | full auto-play, four models, lobby/queue/result | local copy with six models (`docs/FORKS.md`) |
 | UX | Tk, 9 pages, one sentence per page in ES/EN/PT, command palette, focus rings | Flask dashboard | local panel |
 | Price | free / local | free v0.8; paid one-off roughly 3–50€ | n/a |
@@ -199,7 +200,7 @@ that copy's URL or build.
 
 ## Verdict
 
-VANTA is the better **engineering** product: MIT, 964 tests, 87% coverage, a
+VANTA is the better **engineering** product: MIT, 965 tests, 87% coverage, a
 real CI gate, docs, no account, no telemetry, local-first, and a UI a person can
 use. PylaAI is the more complete **live farmer** (models, lobby, queue) but has
 no public test suite, thin docs, closed paid builds, and self-published numbers

@@ -33,7 +33,7 @@ jobs:
           OMP_NUM_THREADS: "1"
       - name: The whole suite, with coverage (also blocking)
         # This run builds real windows and lays them out at 1120x700. Every
-        # layout check is green now, so the full 964-test suite blocks like
+        # layout check is green now, so the full 965-test suite blocks like
         # the headless slice. It is also where the coverage floor's data
         # comes from.
         shell: bash

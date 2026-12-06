@@ -42,14 +42,14 @@ holds the clock beside it, the arrows around the mode name switch it, and
 **Advanced settings** opens the dashboard for everything else.
 
 Alyp's remaining extras sit outside this sandbox: a live queue built from a
-player tag and an API key, Discord and Telegram, a portable data folder and
-its Debug page. VANTA never talks to the network and never opens Brawl Stars;
-the next page worth building is the sandbox's own Debug view, the one extra
-that needs no credentials.
+player tag and an API key, Discord and Telegram, and a portable data folder.
+VANTA never talks to the network and never opens Brawl Stars; its Debug page
+is the sandbox's own report: the runtime, the engine probe, the data folders
+and the last frame, with a copyable report and no credentials.
 
 The rail is one menu with one break in it: **Home, Dashboard, Modes, Brawlers,
 Playstyles** are the match, and below the rule **History, Profile, Logs,
-Settings** are what it left behind. The shell opens in **English**, and Settings
+Settings, Debug** are what it left behind. The shell opens in **English**, and Settings
 has an EN/ES/PT strip that restarts VANTA in the chosen language (Spanish keeps
 `Inicio` and the Spanish names; English and Portuguese name every page the same
 way). The technical pages stay in English.
@@ -214,9 +214,9 @@ python scripts/screenshots.py    # the three README screens
 ```
 
 The full `discover` run also builds real Tk windows and lays them out at
-1120x700: the last full windowed pass was 964 tests, all green (the headless
+1120x700: the last full windowed pass was 965 tests, all green (the headless
 suite, then the window checks, every page's fit in both languages included;
-about four minutes here). The current tree has 964 tests, including the page
+about four minutes here). The current tree has 965 tests, including the page
 alignment contract
 and the headless slice (756 tests). CI runs both as the gate, and
 `docs/QUALITY.md` names the pages and how they fold. The windows settings test

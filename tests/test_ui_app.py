@@ -3910,6 +3910,38 @@ class ScaledLayoutTest(unittest.TestCase):
         self.assertLess(page.edge_copy.winfo_y(), page.edge_rows[0].winfo_y(),
                         "the prose comes back above the numbers it explains")
 
+    def test_the_debug_page_reports_the_sandbox(self):
+        """The Debug page reads what the app already knows, never the game.
+
+        It is the sandbox's own report: the runtime, the engine probe, the
+        folders the data lands in and the last frame the brain read. Copy
+        writes those lines to the clipboard, so a report carries the state
+        instead of a screenshot.
+        """
+        app = self._window(1320, 860, 1.333)
+        app.show_page("debug")
+        app.update()
+        page = app.pages["debug"]
+        self.assertEqual(app.title_lbl.cget("text"), "Debug")
+        self.assertTrue(app.nav["debug"].active)
+        self.assertTrue(page.runtime_rows["version"].cget("text")
+                        .startswith("VANTA v"))
+        self.assertTrue(page.runtime_rows["tk"].cget("text"))
+        self.assertTrue(page.files_rows["logs"].cget("text"))
+        # The engine probe is a subprocess, like the Settings rows: wait
+        # for the worker instead of reading the dash it has not painted.
+        deadline = time.monotonic() + 5.0
+        while page.jobs.busy and time.monotonic() < deadline:
+            app.update()
+            time.sleep(0.005)
+        app.update()
+        self.assertEqual(page.engine_rows["simulator_state"].cget("text"),
+                         app.t("engine.active"))
+        page.copy_report()
+        report = app.clipboard_get()
+        self.assertIn("VANTA v", report)
+        self.assertIn(app.t("debug.python") + ":", report)
+
     def test_every_page_fits_the_minimum_window(self):
         """Every page has to fit the 1120x700 minimum the app declares.
 
@@ -3929,7 +3961,7 @@ class ScaledLayoutTest(unittest.TestCase):
             app = self._window(width, height, scaling, language)
             for name in ("home", "dashboard", "queue", "playstyles",
                          "history", "brawlers", "profile", "settings",
-                         "logs"):
+                         "logs", "debug"):
                 app.show_page(name)
                 app.update()
                 app.update()
@@ -4010,7 +4042,7 @@ class ScaledLayoutTest(unittest.TestCase):
     def test_every_data_page_sits_on_the_same_quiet_stage(self):
         app = self._window(1320, 860, 1.333)
         for key in ("dashboard", "queue", "brawlers", "playstyles",
-                    "history", "profile", "logs", "settings"):
+                    "history", "profile", "logs", "settings", "debug"):
             page = app.pages[key]
             backdrops = [child for child in page.winfo_children()
                          if isinstance(child, ui.PageBackdrop)]
@@ -4147,7 +4179,7 @@ class ScaledLayoutTest(unittest.TestCase):
         """Every full-width block keeps the header gap and the page foot."""
         app = self._window(1320, 860, 1.333)
         for key in ("dashboard", "queue", "brawlers", "playstyles",
-                    "history", "profile", "logs", "settings"):
+                    "history", "profile", "logs", "settings", "debug"):
             page = app.pages[key]
             app.show_page(key)
             app.update()
