@@ -100,7 +100,8 @@ class HomePage(tk.Frame):
                                 wraplength=GREETING_WRAP)
         self.greeting.pack(anchor="w", pady=(22, 0))
         self.tagline = T.label(copy, self.app.t("home.tagline"), size=T.BODY,
-                               fg=T.MUTED, bg=T.STAGE)
+                               fg=T.MUTED, bg=T.STAGE,
+                               wraplength=GREETING_WRAP, justify="left")
         self.tagline.pack(anchor="w", pady=(4, 0))
         # The pill stays beside the greeting: a state is read before the
         # button that changes it, and the band is about the queue.
@@ -387,6 +388,8 @@ class HomePage(tk.Frame):
         wrap = max(WORDS_W, event.width - 2)
         if int(self.greeting.cget("wraplength")) != wrap:
             self.greeting.configure(wraplength=wrap)
+        if int(self.tagline.cget("wraplength")) != wrap:
+            self.tagline.configure(wraplength=wrap)
 
     def _start_reveal(self):
         """The hero arrives in six frames; a hidden window stays still.
