@@ -32,11 +32,35 @@ def names(root: str = ROOT) -> list:
     return found
 
 
+def load(root: str = ROOT) -> tuple[unittest.TestSuite, list[str]]:
+    """Every module's tests, plus the modules that skipped themselves.
+
+    A module may raise `unittest.SkipTest` at import time when its dependency
+    is missing (the Tk modules on a host without Tk). Loading the whole list
+    at once would turn that into a loader error, so each module is loaded on
+    its own and a self-skip is reported rather than failed.
+    """
+    if root not in sys.path:
+        sys.path.insert(0, root)
+    loader = unittest.defaultTestLoader
+    suite = unittest.TestSuite()
+    skipped = []
+    for name in names(root):
+        try:
+            suite.addTests(loader.loadTestsFromName(name))
+        except unittest.SkipTest as exc:
+            skipped.append("%s (%s)" % (name, exc))
+    return suite, skipped
+
+
 def main(argv=None) -> int:
-    if ROOT not in sys.path:
-        sys.path.insert(0, ROOT)
-    suite = unittest.defaultTestLoader.loadTestsFromNames(names())
+    suite, skipped = load()
     result = unittest.TextTestRunner(verbosity=1).run(suite)
+    for line in skipped:
+        print("skipped module: %s" % line, file=sys.stderr)
+    if not result.testsRun and not skipped:
+        print("the headless gate ran no tests", file=sys.stderr)
+        return 5
     return 0 if result.wasSuccessful() else 1
 
 

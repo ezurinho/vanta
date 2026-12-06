@@ -5,9 +5,18 @@ across a close and a reopen.
 """
 import os
 import tempfile
-import tkinter as tk
 import unittest
 from unittest import mock
+
+try:
+    import tkinter as tk  # noqa: F401
+except ImportError as exc:  # headless: the GUI modules need a real Tk
+    raise unittest.SkipTest("Tk is unavailable") from exc
+
+try:
+    import tkinter as tk  # noqa: F401
+except ImportError as exc:  # headless: vanta.theme imports Tk
+    raise unittest.SkipTest("Tk is unavailable") from exc
 
 from vanta import resources, ui
 

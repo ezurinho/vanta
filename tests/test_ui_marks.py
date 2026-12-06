@@ -5,6 +5,11 @@ of only through the headless selftest.
 """
 import unittest
 
+try:
+    import tkinter as tk  # noqa: F401
+except ImportError as exc:  # headless: vanta.theme imports Tk
+    raise unittest.SkipTest("Tk is unavailable") from exc
+
 from vanta.ui import bar_boxes, ease_enemies, mark, normalise_snap
 
 

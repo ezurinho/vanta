@@ -3,8 +3,17 @@
 The mark is the app's face: the .ico, the window icon and the rail all
 draw from the same constants, so a colour changed once changes them all.
 """
-import tkinter as tk
 import unittest
+
+try:
+    import tkinter as tk  # noqa: F401
+except ImportError as exc:  # headless: the GUI modules need a real Tk
+    raise unittest.SkipTest("Tk is unavailable") from exc
+
+try:
+    import tkinter as tk  # noqa: F401
+except ImportError as exc:  # headless: vanta.theme imports Tk
+    raise unittest.SkipTest("Tk is unavailable") from exc
 
 from vanta import mark
 from vanta import theme as T

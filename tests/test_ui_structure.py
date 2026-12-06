@@ -12,6 +12,11 @@ import time
 import unittest
 from pathlib import Path
 
+try:
+    import tkinter as tk  # noqa: F401
+except ImportError as exc:  # headless: vanta.theme imports Tk
+    raise unittest.SkipTest("Tk is unavailable") from exc
+
 from vanta import theme as T
 from vanta import ui_pages
 from vanta.pages import PAGE_CLASSES
