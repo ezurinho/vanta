@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import os
-import time
 import tkinter as tk
 
 from .. import APP_NAME, __version__
@@ -11,11 +10,11 @@ from ..i18n import LANGUAGES
 from ..i18n import normalise as normalise_language
 from ..modes import get
 from ..resources import (
-    engine_status,
     logs_dir,
     playstyles_dirs,
 )
 from ..sandbox import read_meta
+from ..ui_engine import EngineCard
 from ..ui_jobs import PageJobs
 from ..ui_section import card_title
 from ..ui_shell import PageHeader
@@ -36,10 +35,8 @@ class SettingsPage(tk.Frame):
         super().__init__(master, bg=T.STAGE)
         self.app = app
         # The engine rows ask the MuMu manager, which is a subprocess. The
-        # page paints with the last answer it got and fills the rows when
+        # card paints with the last answer it got and fills the rows when
         # the worker lands: the first click on Settings waits for neither.
-        self._engine_states = None
-        self._engine_at = 0.0
         self.jobs = PageJobs(self)
         self._buttons_language = None
         self._fit_play_key = None
@@ -170,29 +167,10 @@ class SettingsPage(tk.Frame):
         self.lang_note.pack(side="left", padx=(T.GAP_CONTROL, 0))
         self._build_language_buttons()
 
-        engine = T.Panel(right, pad=T.PAD_TIGHT)
-        engine.pack(fill="x", pady=(T.GAP_TIGHT, 0))
-        card_title(engine.body, app.t("settings.engine"))
-        self.engine_rows = {}
-        self._engine_text = {}
-        for key, label_text in (("simulator", app.t("settings.simulator")),
-                                ("capture", app.t("settings.capture")),
-                                ("detector", app.t("settings.detector")),
-                                ("device", app.t("settings.device"))):
-            row = tk.Frame(engine.body, bg=T.SURFACE)
-            row.pack(fill="x", pady=3)
-            self.engine_rows[key] = T.label(row, label_text, T.BODY, fg=T.MUTED)
-            self.engine_rows[key].pack(side="left")
-            self.engine_rows[key + "_state"] = T.label(row, "\u2014", T.SMALL,
-                                                       fg=T.DIM)
-            self.engine_rows[key + "_state"].pack(side="right")
-            # The device state carries the address and the game ("En vivo ·
-            # 127.0.0.1:16384 · Brawl Stars en marcha"): at 150% it is
-            # wider than its row, and a label that asks for more width than
-            # it is given loses its last words. Cut it to the room the row
-            # leaves once the row knows how wide it is.
-            row.bind("<Configure>",
-                     lambda e, key=key: self._fit_engine_state(key))
+        # The engine rows are the ones the Debug page shows: one card owns
+        # the probe, the cut and the five-second guard.
+        self.engine = EngineCard(right, app, app.t("settings.engine"))
+        self.engine_rows = self.engine.rows
 
         data = T.Panel(right, pad=T.PAD_TIGHT)
         data.pack(fill="x", pady=(T.GAP_TIGHT, 0))
@@ -249,12 +227,13 @@ class SettingsPage(tk.Frame):
                  height=T.BUTTON_H_CARD, font_size=T.SMALL, icon_name="code",
                  bg=T.SURFACE).pack(anchor="w", pady=(6, 0))
 
-        for panel in (session, playstyle, shortcuts, lang, engine, data, about):
+        for panel in (session, playstyle, shortcuts, lang, self.engine.panel,
+                       data, about):
             panel.fit()
 
         # The right column loses its About panel before that panel is cut:
         # the version and the licence do not need the last 25 pixels.
-        self._right_panels = (lang, engine, data, about)
+        self._right_panels = (lang, self.engine.panel, data, about)
         self._about_shown = True
         right.bind("<Configure>", self._fit_right)
 
@@ -412,13 +391,10 @@ class SettingsPage(tk.Frame):
         self.refresh_persistence()
         if self._buttons_language is None:
             self._build_language_buttons()
-        if self._engine_states is not None:
-            self._paint_engine(self._engine_states)
+        self.engine.repaint()
         # The engine probe is a subprocess: reopening Settings must not
         # start another one while the rows it already painted are fresh.
-        if (self._engine_states is None
-                or time.monotonic() - self._engine_at > 5.0):
-            self._read_engine()
+        self.engine.refresh(self.jobs)
         # The card was fitted before it had a name or a description. The
         # wrapped lines it grew here made its box a line short, so its
         # rounded foot was cut at the default size. Fit it again now that
@@ -473,48 +449,9 @@ class SettingsPage(tk.Frame):
         self._paint_playstyle()
         self.refresh_brawler()
 
-    def _paint_engine(self, states):
-        for key, (ok, state_key, args) in states.items():
-            text = self.app.t(state_key)
-            if args:
-                text = text % args
-            self._engine_text[key] = text
-            self.engine_rows[key + "_state"].configure(
-                fg=T.OK if ok else T.DIM)
-            # The row's Configure cuts it to the real room once the card is
-            # laid out; this is the cut for a state painted before that.
-            self._fit_engine_state(key)
-
-    def _fit_engine_state(self, key):
-        """The engine state is one line: cut to the room its row leaves.
-
-        The room is the row's width minus the key and its gap, never the
-        state's own box, which is the text it would lose. A state fitted to
-        the whole row still asks for the key's pixels and sticks out of it.
-        """
-        full = self._engine_text.get(key)
-        if not full:
-            return
-        row = self.engine_rows[key].master
-        room = (row.winfo_width() - self.engine_rows[key].winfo_reqwidth()
-                - 12)
-        state = self.engine_rows[key + "_state"]
-        text = fit(full, max(48, room), T.SMALL)
-        T.set_if_changed(state, text=text)
-
-    def _read_engine(self):
-        """Ask the page lane for the engine rows; the page keeps painting."""
-        if self.jobs.busy:
-            return
-        self._engine_at = time.monotonic()
-        self.jobs.submit(engine_status, apply=self._engine_ready)
-
-    def _engine_ready(self, states, error):
-        if error is not None or not states:
-            return
-        self._engine_states = states
-        self._engine_at = time.monotonic()
-        self._paint_engine(states)
+    @property
+    def _engine_states(self):
+        return self.engine.states
 
     def refresh_persistence(self):
         message = save_error_text(self.app)

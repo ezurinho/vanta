@@ -174,7 +174,7 @@ judgment built on them.
 |---|---|---|---|
 | Licence | MIT | CC BY-NC 4.0 public; v0.9+ closed paid | no public product |
 | Tests / CI | 965 tests (headless 756, plus 209 Tk-window checks), 87%, ruff, coverage gate | no public suite; docs thin | n/a |
-| The sandbox's own **Debug page** (`pages/debug.py`): ENTORNO, ARCHIVOS, MOTOR and ÚLTIMO CUADRO, with **Copiar** putting the same lines on the clipboard; the follow job reads the last frame twice a second and the engine probe comes from the page lane | The app can say what it is doing (runtime, engine, folders, last frame) without opening the game, a screenshot or a single credential; the new page fits the 1120x700 minimum at 100% and 150% like the rest |
+| The sandbox's own **Debug page** (`pages/debug.py`): ENTORNO, ARCHIVOS, MOTOR and ÚLTIMO CUADRO, with **Copiar** putting the same lines on the clipboard; the follow job reads the last frame twice a second and the engine probe comes from the page lane, with one `EngineCard` owning its four rows on both pages | The app can say what it is doing (runtime, engine, folders, last frame) without opening the game, a screenshot or a single credential; the new page fits the 1120x700 minimum at 100% and 150% like the rest |
 | Automation | sandbox; live = health bars only, shadow/arm gate, **no armed run** | full auto-play, four models, lobby/queue/result | local copy with six models (`docs/FORKS.md`) |
 | UX | Tk, 9 pages, one sentence per page in ES/EN/PT, command palette, focus rings | Flask dashboard | local panel |
 | Price | free / local | free v0.8; paid one-off roughly 3–50€ | n/a |

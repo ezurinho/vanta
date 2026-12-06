@@ -163,6 +163,9 @@ screen ──► capture ──► detector ──► build_world ──► Play
   engine read, one answer at a time, applied on Tk's thread, cancelled when its
   page hides or dies, and a newer submit invalidates an older answer. The page
   keeps painting; History, Playstyles and Settings' engine probe use it.
+- `ui_engine.py` — the four engine rows one card owns (`EngineCard`):
+  the MuMu-manager probe, its five-second guard, the re-cut of each state
+  and the paint, shared by the Settings and Debug pages.
 - `ui_hero.py` — the home's lit stage: the backdrop, the mark with its
   glint and the wordmark, which `HeroStage` sizes to fit the stage at
   every display scale.
