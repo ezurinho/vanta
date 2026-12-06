@@ -28,6 +28,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 from typing import Callable
 
@@ -71,7 +72,7 @@ def actions(root: Path):
                     yield path, number, match.group("ref"), match.group("label")
 
 
-def tags(repo: str) -> "dict[str, set[str]] | None":
+def ls_remote(repo: str) -> "dict[str, set[str]] | None":
     """Las etiquetas del repositorio y los commits a los que apuntan."""
     result = subprocess.run(
         ["git", "ls-remote", "--tags", f"https://github.com/{repo}"],
@@ -89,6 +90,29 @@ def tags(repo: str) -> "dict[str, set[str]] | None":
         base = name[:-3] if name.endswith("^{}") else name
         found.setdefault(base, set()).add(sha.lower())
     return found
+
+
+def fetch_tags(
+    fetch: Callable[[], "dict[str, set[str]] | None"],
+    attempts: int = 2,
+    pause: float = 1.0,
+) -> "dict[str, set[str]] | None":
+    """Un fallo de red no decide una politica: se reintenta antes de fallar.
+
+    La puerta sigue cerrada cuando el segundo intento tampoco responde; lo que
+    se evita es que un parpadeo de DNS ponga en rojo un repositorio sano.
+    """
+    for attempt in range(attempts):
+        found = fetch()
+        if found is not None:
+            return found
+        if attempt + 1 < attempts:
+            time.sleep(pause)
+    return None
+
+
+def tags(repo: str) -> "dict[str, set[str]] | None":
+    return fetch_tags(lambda: ls_remote(repo))
 
 
 def problems_for(
@@ -128,6 +152,22 @@ def self_test() -> int:
     def resolve(repo: str) -> "dict[str, set[str]] | None":
         return pinned.get(repo)
 
+    # El reintento: un fallo de red no se convierte en una etiqueta falsa, pero
+    # tampoco tumba el job al primer parpadeo.
+    extra = 0
+    calls = {"n": 0}
+
+    def flaky() -> "dict[str, set[str]] | None":
+        calls["n"] += 1
+        return None if calls["n"] == 1 else {"v1.2.3": {first}}
+
+    if fetch_tags(flaky, pause=0) != {"v1.2.3": {first}} or calls["n"] != 2:
+        extra += 1
+        print("self-test: retry: an outage did not recover on the second try", file=sys.stderr)
+    if fetch_tags(lambda: None, pause=0) is not None:
+        extra += 1
+        print("self-test: retry: two outages have to stay unreachable", file=sys.stderr)
+
     with tempfile.TemporaryDirectory() as tmp:
         local = Path(tmp) / "action"
         local.mkdir()
@@ -157,9 +197,9 @@ def self_test() -> int:
             if got != want:
                 failed += 1
                 print(f"self-test: {name}: expected {want}, got {got}", file=sys.stderr)
-    if failed:
+    if failed or extra:
         return 1
-    print(f"self-test: {len(cases)} cases hold")
+    print(f"self-test: {len(cases) + 2} cases hold")
     return 0
 
 
