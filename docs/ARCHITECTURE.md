@@ -166,9 +166,9 @@ screen ──► capture ──► detector ──► build_world ──► Play
 - `ui_hero.py` — the home's lit stage: the backdrop, the mark with its
   glint and the wordmark, which `HeroStage` sizes to fit the stage at
   every display scale.
-- `pages/` — the nine pages, one module each (`home.py`, `dashboard.py`,
+- `pages/` — the ten pages, one module each (`home.py`, `dashboard.py`,
   `queue.py`, `playstyles.py`, `history.py`, `logs.py`, `brawlers.py`,
-  `profile.py`, `settings.py`) plus `errors.py` for the failed-write
+  `profile.py`, `settings.py`, `debug.py`) plus `errors.py` for the failed-write
   sentence. `pages/__init__.py` owns `PAGE_CLASSES`, the one ordered registry
   the app builds from. A page reads the app's state and never starts a session
   of its own; a page's neighbours cannot reach into its widgets. `ui_pages.py`
@@ -192,7 +192,7 @@ the same command inside the suite, so a change that breaks the gate fails the
 tests on any machine with `ruff` installed (it skips otherwise, and the skip is
 itself tested). `.github/workflows/quality.yml` runs on a Windows runner, the
 platform the app targets: `ruff`, then `scripts/headless_suite.py` as the fast
-gate, then the whole suite (964 tests in this tree, all of them the windowed
+gate, then the whole suite (965 tests in this tree, all of them the windowed
 gate too: it builds real Tk windows, lays them out at 1120x700 at 100 % and
 150 % and checks every page fits it), also blocking, then the coverage floor.
 

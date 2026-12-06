@@ -306,6 +306,8 @@ class CommandPalette(tk.Frame):
             (open_page("logs"), app.t("palette.cat.page"), lambda: app.show_page("logs")),
             (open_page("settings"), app.t("palette.cat.page"),
              lambda: app.show_page("settings")),
+            (open_page("debug"), app.t("palette.cat.page"),
+             lambda: app.show_page("debug")),
             (app.t("palette.autopick_on"), app.t("palette.cat.brawler"),
              lambda: app.set_autopick(True)),
             (app.t("palette.autopick_off"), app.t("palette.cat.brawler"),
@@ -341,7 +343,7 @@ class CommandPalette(tk.Frame):
         widget.bind("<Down>", lambda e: self._move(1))
         widget.bind("<Tab>", lambda e: self._move(1))
         widget.bind("<Shift-Tab>", lambda e: self._move(-1))
-        # The list holds 36 commands in eight rows: page and end keys
+        # The list holds 38 commands in eight rows: page and end keys
         # reach the rest without walking every row one at a time.
         widget.bind("<Prior>", lambda e: self._page(-1))
         widget.bind("<Next>", lambda e: self._page(1))
