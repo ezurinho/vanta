@@ -148,7 +148,9 @@ screen ──► capture ──► detector ──► build_world ──► Play
   the bars, the hero stage), the tones, the timing constants and the
   formatters, so a height cannot drift between two widgets.
 - `ui_widgets.py` — the cards, the rows (also, compact, the Home rail's five
-  mode cards) and the pitch: every reading the app draws. The live pulse only re-tints the chip's own dot
+  mode cards) and the pitch: every reading the app draws. `ReadingRow` is the
+  one name-and-reading line the Debug cards and the engine card share, so a
+  report is a join over those pairs and not a walk over the widget tree. The live pulse only re-tints the chip's own dot
   (`Pill.set_dot_tone`), in the chip's own colour, so a paused session never
   breathes green. The situation chip is tinted by stage (`STAGE_TONE`), so on
   the dashboard green means a live match and nothing else: a lobby or a
@@ -164,8 +166,9 @@ screen ──► capture ──► detector ──► build_world ──► Play
   page hides or dies, and a newer submit invalidates an older answer. The page
   keeps painting; History, Playstyles and Settings' engine probe use it.
 - `ui_engine.py` — the four engine rows one card owns (`EngineCard`):
-  the MuMu-manager probe, its five-second guard, the re-cut of each state
-  and the paint, shared by the Settings and Debug pages.
+  the MuMu-manager probe, its five-second guard, the re-cut of each state,
+  the paint and the card's own sentence about a probe in flight or one the
+  manager did not answer, shared by the Settings and Debug pages.
 - `ui_hero.py` — the home's lit stage: the backdrop, the mark with its
   glint and the wordmark, which `HeroStage` sizes to fit the stage at
   every display scale.

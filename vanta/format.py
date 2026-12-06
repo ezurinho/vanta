@@ -18,7 +18,7 @@ FIELD_KEYS = ("player", "enemies", "ball", "gems", "safes", "zone",
 
 
 def banner(*parts) -> str:
-    """`VANTA 0.3.1 · section`: the first line of every report."""
+    """`VANTA <version> · section`: the first line of every report."""
     line = "%s %s" % (APP_NAME, __version__)
     if parts:
         line += " \u00b7 " + " \u00b7 ".join(str(part) for part in parts)
