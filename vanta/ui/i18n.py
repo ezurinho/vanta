@@ -748,13 +748,13 @@ STRINGS = {
         "en": "Advanced settings \u203a",
         "pt": "Configura\u00e7\u00f5es avan\u00e7adas \u203a"},
     "home.space": {
-        "es": "empezar / parar  \u00b7  P para pausar",
-        "en": "start / stop  \u00b7  P to pause",
-        "pt": "iniciar / parar  \u00b7  P para pausar"},
+        "es": "empezar / parar \u00b7 P para pausar",
+        "en": "start / stop \u00b7 P to pause",
+        "pt": "iniciar / parar \u00b7 P para pausar"},
     "home.sandbox": {
-        "es": "SANDBOX  \u00b7  simulaci\u00f3n; esto no abre Brawl Stars",
-        "en": "SANDBOX  \u00b7  simulation; this does not open Brawl Stars",
-        "pt": "SANDBOX  \u00b7  simula\u00e7\u00e3o; isto n\u00e3o abre o Brawl Stars"},
+        "es": "SANDBOX \u00b7 simulaci\u00f3n; esto no abre Brawl Stars",
+        "en": "SANDBOX \u00b7 simulation; this does not open Brawl Stars",
+        "pt": "SANDBOX \u00b7 simula\u00e7\u00e3o; isto n\u00e3o abre o Brawl Stars"},
 
     # ---- brawlers hero
     # ---- brawler roles, reach and reasons
@@ -952,6 +952,12 @@ STRINGS = {
     "debug.tk": {"es": "Tk", "en": "Tk", "pt": "Tk"},
     "debug.platform": {"es": "Sistema", "en": "System", "pt": "Sistema"},
     "debug.language": {"es": "Idioma", "en": "Language", "pt": "Idioma"},
+    "debug.unreadable": {"es": "no se pudo leer", "en": "could not be read",
+                         "pt": "n\u00e3o foi poss\u00edvel ler"},
+    "debug.files_unreadable": {
+        "es": "Una carpeta no se pudo leer ({error}).",
+        "en": "A folder could not be read ({error}).",
+        "pt": "N\u00e3o foi poss\u00edvel ler uma pasta ({error})."},
     "debug.data": {"es": "Datos", "en": "Data", "pt": "Dados"},
     "debug.logs": {"es": "Registros", "en": "Logs", "pt": "Registros"},
     "debug.playstyles": {"es": "Estilos", "en": "Playstyles",

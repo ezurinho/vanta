@@ -1,4 +1,4 @@
-"""Write assets/icon.ico and icon.png from vanta.mark."""
+"""Write assets/icon.ico and icon.png from vanta.ui.mark."""
 from __future__ import annotations
 
 import os
@@ -7,7 +7,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from vanta.mark import render  # noqa: E402
+from vanta.ui.mark import render  # noqa: E402
 
 
 def main() -> int:

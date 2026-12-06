@@ -1,6 +1,6 @@
 # Session supervisor
 
-`vanta/supervisor.py` keeps the MuMu emulator and Brawl Stars alive while the
+`vanta/core/supervisor.py` keeps the MuMu emulator and Brawl Stars alive while the
 project is being tested, and records what the machine looked like when they
 died. It only uses manager, process and ADB queries: it never touches the game.
 

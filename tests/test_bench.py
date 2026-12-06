@@ -4,8 +4,8 @@ import os
 import time
 import unittest
 
-from vanta.bench import duel, run_bench, run_match
-from vanta.sim import SimDetector
+from vanta.core.bench import duel, run_bench, run_match
+from vanta.core.sim import SimDetector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 UNIVERSAL = os.path.join(HERE, "..", "playstyles", "universal.pyla")

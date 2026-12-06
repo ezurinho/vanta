@@ -17,20 +17,17 @@ import time
 import tkinter as tk
 import webbrowser
 
-from . import APP_NAME, mapdata, portraits
-from . import theme as T
-from .brawlers import BY_ID, ROSTER
-from .dpi import aware as dpi_aware
-from .format import FIELD_KEYS, ammo_pips
-from .history import scan_history
-from .i18n import LANGUAGES, tr
-from .i18n import normalise as normalise_language
-from .learning import Learning
-from .modes import DEFAULT_MODE, MODES, get
-from .pages import PAGE_CLASSES, save_error_text
-from .picker import Picker
-from .recommend import playstyle_path_for
-from .resources import (
+from .. import APP_NAME
+from ..core import mapdata
+from ..core.brawlers import BY_ID, ROSTER
+from ..core.dpi import aware as dpi_aware
+from ..core.format import FIELD_KEYS, ammo_pips
+from ..core.history import scan_history
+from ..core.learning import Learning
+from ..core.modes import DEFAULT_MODE, MODES, get
+from ..core.picker import Picker
+from ..core.recommend import playstyle_path_for
+from ..core.resources import (
     asset_path,
     engine_status,
     list_playstyles,
@@ -42,7 +39,12 @@ from .resources import (
     settings_path,
     window_geometry,
 )
-from .runner import Runner
+from ..core.runner import Runner
+from . import portraits
+from . import theme as T
+from .i18n import LANGUAGES, tr
+from .i18n import normalise as normalise_language
+from .pages import PAGE_CLASSES, save_error_text
 from .ui_hero import HeroStage, HomeBackdrop, PageBackdrop
 from .ui_selftest import run as run_selftest
 from .ui_session import SessionController

@@ -1,7 +1,7 @@
 import unittest
 
-from vanta.geometry import Rect
-from vanta.vision import Detection, build_world, iou, nms
+from vanta.core.geometry import Rect
+from vanta.core.vision import Detection, build_world, iou, nms
 
 
 class NmsTest(unittest.TestCase):
@@ -34,7 +34,7 @@ class PreprocessTest(unittest.TestCase):
             import numpy as np
         except ImportError:
             self.skipTest("numpy not installed")
-        from vanta.vision import OnnxDetector
+        from vanta.core.vision import OnnxDetector
 
         detector = OnnxDetector.__new__(OnnxDetector)
         detector.size = (64, 64)

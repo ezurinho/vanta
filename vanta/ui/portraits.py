@@ -10,7 +10,7 @@ from __future__ import annotations
 import os
 import tkinter as tk
 
-from .resources import asset_path
+from ..core.resources import asset_path
 
 SIZES = (26, 34, 38, 50)
 

@@ -10,9 +10,9 @@ from __future__ import annotations
 
 import time
 
-from .brawlers import ROSTER
-from .modes import DEFAULT_MODE, MODES
-from .resources import engine_status
+from ..core.brawlers import ROSTER
+from ..core.modes import DEFAULT_MODE, MODES
+from ..core.resources import engine_status
 from .ui_tokens import HALO_R, NAV, bar_boxes
 
 

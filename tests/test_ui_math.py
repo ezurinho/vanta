@@ -13,9 +13,9 @@ try:
 except ImportError as exc:  # headless: vanta.theme imports Tk
     raise unittest.SkipTest("Tk is unavailable") from exc
 
-from vanta import mark as markart
-from vanta import theme as T
-from vanta.theme import (
+from vanta.ui import mark as markart
+from vanta.ui import theme as T
+from vanta.ui.theme import (
     family,
     glow_steps,
     lit_corner_points,
@@ -24,7 +24,7 @@ from vanta.theme import (
     stroke_for,
     text_family,
 )
-from vanta.ui_hero import (
+from vanta.ui.ui_hero import (
     GLINT_INSET,
     GLINT_SIZES,
     crest_point,

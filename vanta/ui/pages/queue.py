@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import tkinter as tk
 
+from ...core.modes import MODES
 from .. import theme as T
-from ..modes import MODES
 from ..ui_shell import PageHeader
 from ..ui_tokens import (
     GUTTER,

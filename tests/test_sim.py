@@ -1,8 +1,8 @@
 import math
 import unittest
 
-from vanta.sim import STANDOFF, SimDetector
-from vanta.vision import BALL, ENEMY, GEM, SAFE, TEAMMATE, ZONE, build_world
+from vanta.core.sim import STANDOFF, SimDetector
+from vanta.core.vision import BALL, ENEMY, GEM, SAFE, TEAMMATE, ZONE, build_world
 
 
 def classes(dets):

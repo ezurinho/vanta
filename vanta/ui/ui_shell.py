@@ -4,10 +4,10 @@ from __future__ import annotations
 import tkinter as tk
 from dataclasses import dataclass
 
-from . import APP_NAME, __version__
+from .. import APP_NAME, __version__
+from ..core.modes import MODES
 from . import mark as markart
 from . import theme as T
-from .modes import MODES
 from .ui_tokens import (
     GUTTER_X,
     NAV,

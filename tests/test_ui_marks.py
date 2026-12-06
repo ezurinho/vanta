@@ -10,7 +10,8 @@ try:
 except ImportError as exc:  # headless: vanta.theme imports Tk
     raise unittest.SkipTest("Tk is unavailable") from exc
 
-from vanta.ui import bar_boxes, ease_enemies, mark, normalise_snap
+from vanta.ui.app import bar_boxes, ease_enemies, normalise_snap
+from vanta.ui.ui_tokens import mark
 
 
 class BarGeometryTest(unittest.TestCase):

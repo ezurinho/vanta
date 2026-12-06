@@ -21,7 +21,8 @@ if ROOT not in sys.path:
 
 from PIL import Image  # noqa: E402
 
-from vanta import resources, ui  # noqa: E402
+from vanta.core import resources  # noqa: E402
+from vanta.ui import app as ui  # noqa: E402
 
 WIDTH, HEIGHT = 1320, 860
 PAGES = ("home", "dashboard", "brawlers")

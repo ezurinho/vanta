@@ -4,11 +4,11 @@ from __future__ import annotations
 import os
 import tkinter as tk
 
+from ...core.brawlers import ROLE_COLOR, ROSTER
+from ...core.modes import get
+from ...core.picker import reasons_for
+from ...core.recommend import playstyle_path_for
 from .. import theme as T
-from ..brawlers import ROLE_COLOR, ROSTER
-from ..modes import get
-from ..picker import reasons_for
-from ..recommend import playstyle_path_for
 from ..ui_shell import PageHeader
 from ..ui_tokens import (
     GUTTER,

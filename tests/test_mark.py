@@ -15,8 +15,8 @@ try:
 except ImportError as exc:  # headless: vanta.theme imports Tk
     raise unittest.SkipTest("Tk is unavailable") from exc
 
-from vanta import mark
-from vanta import theme as T
+from vanta.ui import mark
+from vanta.ui import theme as T
 
 try:
     import PIL  # noqa: F401  (only the icon build needs it)

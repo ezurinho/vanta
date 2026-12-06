@@ -7,7 +7,7 @@ itself so a change lands in one place and is checked here.
 
 import unittest
 
-from vanta.track import TRACK_TOLERANCE, close_to, track_like
+from vanta.core.track import TRACK_TOLERANCE, close_to, track_like
 
 
 class TrackLikeTest(unittest.TestCase):

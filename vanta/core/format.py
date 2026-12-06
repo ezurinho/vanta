@@ -7,7 +7,7 @@ field's frame message has one owner.
 """
 from __future__ import annotations
 
-from . import APP_NAME, __version__
+from .. import APP_NAME, __version__
 
 # The snapshot fields the live field draws. The runner's frame message must
 # carry every one of them (tested), so a reading cannot be silently dropped

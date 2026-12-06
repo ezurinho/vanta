@@ -19,8 +19,9 @@ ui-selftest.txt
 .tmp-*
 tk-window.txt
 
-# One-off gate logs
+# One-off gate logs and their exit stamps
 .qc-*
+*.status
 
 # Local agent skills: development-time only, not app code.
 .codex/

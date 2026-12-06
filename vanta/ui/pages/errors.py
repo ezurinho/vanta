@@ -1,7 +1,7 @@
 """The writes that failed, in one sentence for the page."""
 from __future__ import annotations
 
-from .. import resources
+from ...core import resources
 
 
 def save_error_text(app) -> str:

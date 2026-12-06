@@ -165,7 +165,7 @@ leaves the default alone, and the change is logged at the start of the session.
 
 ## Real maps and practice
 
-The sandbox is not one grey field: `vanta/mapdata.py` carries **128 real
+The sandbox is not one grey field: `vanta/core/mapdata.py` carries **128 real
 maps** across 16 modes, their 31x31 grid, spawns, walls, bushes and goals,
 with a render under `assets/maps/`. The Dashboard session card shows the map
 and its art, and a match named a map plays on that geometry.
@@ -203,6 +203,10 @@ Everything lives under `%LOCALAPPDATA%\Vanta`:
 - `playstyles\` — drop your own `.pyla` here and press **Reload**.
 
 ## From source
+
+The engine lives in `vanta/core/` and the Tk window in `vanta/ui/`.
+`python -m vanta.gui`, `python -m vanta.live` and `python -m vanta` keep their
+commands; the split is inside the package.
 
 ```bash
 python -m vanta.gui       # the dashboard

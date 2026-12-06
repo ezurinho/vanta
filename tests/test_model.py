@@ -5,8 +5,8 @@ import tempfile
 import unittest
 from unittest import mock
 
-from vanta.geometry import Rect
-from vanta.model import (
+from vanta.core.geometry import Rect
+from vanta.core.model import (
     CompositeDetector,
     find_model,
     load_into,
@@ -16,7 +16,7 @@ from vanta.model import (
     resolve_model,
     same_body,
 )
-from vanta.vision import BUSH, ENEMY, PLAYER, WALL, Detection
+from vanta.core.vision import BUSH, ENEMY, PLAYER, WALL, Detection
 
 
 class FakeDetector:
@@ -157,14 +157,14 @@ class ResolveModelTest(unittest.TestCase):
         self.assertEqual(resolve_model("a/entities.onnx"), ("a/entities.onnx", True))
 
     def test_without_an_argument_the_folder_is_asked(self):
-        with mock.patch("vanta.model.find_model", return_value="b/entities.onnx"):
+        with mock.patch("vanta.core.model.find_model", return_value="b/entities.onnx"):
             self.assertEqual(resolve_model(), ("b/entities.onnx", False))
 
 
 class LoadIntoTest(unittest.TestCase):
     def test_without_a_model_the_primary_is_returned_untouched(self):
         primary = object()
-        with mock.patch("vanta.model.find_model", return_value=None):
+        with mock.patch("vanta.core.model.find_model", return_value=None):
             self.assertIs(load_into(primary), primary)
 
     def test_an_explicit_missing_model_is_an_error_not_a_silent_skip(self):
@@ -180,7 +180,7 @@ class LoadIntoTest(unittest.TestCase):
             path = os.path.join(folder, "entities.onnx")
             with open(path, "wb") as handle:
                 handle.write(b"\x00")
-            with mock.patch("vanta.model.find_model", return_value=path):
+            with mock.patch("vanta.core.model.find_model", return_value=path):
                 skipped = []
                 self.assertIs(load_into(primary, on_skip=skipped.append), primary)
             self.assertEqual(len(skipped), 1)
@@ -224,18 +224,18 @@ class LoadIntoTest(unittest.TestCase):
 
 class BuildDetectorTest(unittest.TestCase):
     def test_without_a_model_the_live_route_is_the_rule_based_detector(self):
-        from vanta.live import build_detector
-        from vanta.scene import SceneDetector
+        from vanta.core.live import build_detector
+        from vanta.core.scene import SceneDetector
 
-        with mock.patch("vanta.model.find_model", return_value=None):
+        with mock.patch("vanta.core.model.find_model", return_value=None):
             detector = build_detector(1280, 720, "bounty")
         self.assertIsInstance(detector, SceneDetector)
         self.assertIsNone(detector.objective)
 
     def test_the_mode_sets_the_objective_and_the_model_classes_arg_splits(self):
-        from vanta.live import build_detector, model_classes_arg
+        from vanta.core.live import build_detector, model_classes_arg
 
-        with mock.patch("vanta.model.find_model", return_value=None):
+        with mock.patch("vanta.core.model.find_model", return_value=None):
             ball = build_detector(1280, 720, "brawl_ball")
             gems = build_detector(1280, 720, "gem_grab")
         self.assertEqual(ball.objective, "ball")

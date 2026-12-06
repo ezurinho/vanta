@@ -9,9 +9,9 @@ try:
 except ImportError:  # the test gate installs Pillow; the app never needs it
     Image = None
 
-from vanta import mapdata
-from vanta.map_sizes import MAP_RADII, MAP_RADIUS, MAP_SIZES
-from vanta.mapdata import BUSH, WALL, MapDef, parse_boxes
+from vanta.core import mapdata
+from vanta.core.mapdata import BUSH, WALL, MapDef, parse_boxes
+from vanta.ui.map_sizes import MAP_RADII, MAP_RADIUS, MAP_SIZES
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)

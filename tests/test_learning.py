@@ -6,7 +6,7 @@ import os
 import tempfile
 import unittest
 
-from vanta.learning import Learning
+from vanta.core.learning import Learning
 
 
 class LearningTest(unittest.TestCase):
@@ -210,7 +210,7 @@ class LearningTest(unittest.TestCase):
         self.assertIn("goals a session", coach.evidence_text("heist", "colt"))
 
     def test_half_a_point_of_edge_still_reads_as_one_percent(self):
-        from vanta.learning import _percent
+        from vanta.core.learning import _percent
         self.assertEqual(_percent(0.005), "+1%")
         self.assertEqual(_percent(-0.005), "-1%")
         self.assertEqual(_percent(0.0149), "+1%")

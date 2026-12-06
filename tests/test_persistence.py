@@ -14,8 +14,9 @@ try:
 except ImportError as exc:  # headless: vanta.theme imports Tk
     raise unittest.SkipTest("Tk is unavailable") from exc
 
-from vanta import resources, ui
-from vanta.learning import Learning
+from vanta.core import resources
+from vanta.core.learning import Learning
+from vanta.ui import app as ui
 
 
 class SettingsSaveTest(unittest.TestCase):
@@ -28,7 +29,7 @@ class SettingsSaveTest(unittest.TestCase):
         self.addCleanup(setattr, resources, "LAST_SAVE_ERROR", None)
 
     def test_a_failed_save_is_reported(self):
-        with mock.patch("vanta.resources.os.replace",
+        with mock.patch("vanta.core.resources.os.replace",
                         side_effect=OSError("disk full")):
             ok = resources.save_settings(
                 dict(resources.SETTINGS_DEFAULTS, mode="gem_grab"))
@@ -123,7 +124,7 @@ class LearningSaveTest(unittest.TestCase):
 
     def test_a_failed_save_is_reported(self):
         song = Learning(self.path)
-        with mock.patch("vanta.learning.os.replace",
+        with mock.patch("vanta.core.learning.os.replace",
                         side_effect=OSError("disk full")):
             song.record("bounty", "bull", 1, 30.0, 10, 1,
                         finished=True, won=True)

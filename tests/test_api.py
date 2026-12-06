@@ -1,8 +1,8 @@
 import unittest
 
-from vanta.api import PlaystyleAPI
-from vanta.geometry import Rect
-from vanta.world import World
+from vanta.core.api import PlaystyleAPI
+from vanta.core.geometry import Rect
+from vanta.core.world import World
 
 BULL = {"safe_range": 210, "attack_range": 341, "super_range": 704}
 

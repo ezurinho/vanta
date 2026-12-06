@@ -17,12 +17,12 @@ try:
 except ImportError as exc:  # headless: vanta.theme imports Tk
     raise unittest.SkipTest("Tk is unavailable") from exc
 
-from vanta import theme as T
-from vanta import ui_pages
-from vanta.pages import PAGE_CLASSES
-from vanta.ui_jobs import PageJobs
-from vanta.ui_section import card_title
-from vanta.ui_shell import PageHeader
+from vanta.ui import theme as T
+from vanta.ui import ui_pages
+from vanta.ui.pages import PAGE_CLASSES
+from vanta.ui.ui_jobs import PageJobs
+from vanta.ui.ui_section import card_title
+from vanta.ui.ui_shell import PageHeader
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -157,19 +157,19 @@ class PageStructureTest(unittest.TestCase):
 
     def test_the_app_reads_the_pages_package_not_the_facade(self):
         """The compatibility facade is for callers outside the package."""
-        app = (ROOT / "vanta" / "ui.py").read_text(encoding="utf-8")
+        app = (ROOT / "vanta" / "ui" / "app.py").read_text(encoding="utf-8")
         self.assertIn("from .pages import", app)
         self.assertNotIn("from .ui_pages import", app)
 
     def test_every_page_has_one_module_and_the_same_object(self):
         for module_name, page in PAGE_CLASSES:
-            module = importlib.import_module("vanta.pages." + module_name)
+            module = importlib.import_module("vanta.ui.pages." + module_name)
             self.assertIs(getattr(module, page.__name__), page)
-            self.assertEqual(page.__module__, "vanta.pages." + module_name)
+            self.assertEqual(page.__module__, "vanta.ui.pages." + module_name)
             self.assertIs(getattr(ui_pages, page.__name__), page,
                           "%s is exported from two places" % page.__name__)
         self.assertIs(ui_pages.save_error_text,
-                      importlib.import_module("vanta.pages.errors")
+                      importlib.import_module("vanta.ui.pages.errors")
                       .save_error_text)
 
     def test_the_body_gap_is_owned_by_the_header(self):
@@ -196,7 +196,7 @@ class PageStructureTest(unittest.TestCase):
         """The first line is the header's contract, not each page's copy."""
         for module_name in ("dashboard", "queue", "playstyles", "history",
                             "logs", "profile", "settings", "debug"):
-            module = importlib.import_module("vanta.pages." + module_name)
+            module = importlib.import_module("vanta.ui.pages." + module_name)
             tree = ast.parse(Path(module.__file__).read_text(encoding="utf-8"))
             calls = [node for node in ast.walk(tree)
                      if isinstance(node, ast.Call)
@@ -219,7 +219,7 @@ class PageStructureTest(unittest.TestCase):
                              "%s starts its body with a copied gap" % module_name)
 
     def test_the_app_exports_every_registered_page(self):
-        from vanta import ui
+        from vanta.ui import app as ui
 
         exported = set(ui.__all__)
         for _key, page in PAGE_CLASSES:
@@ -228,28 +228,28 @@ class PageStructureTest(unittest.TestCase):
 
     def test_the_pages_package_star_exports_the_classes(self):
         namespace = {}
-        exec("from vanta.pages import *", namespace)
+        exec("from vanta.ui.pages import *", namespace)
         for _key, page in PAGE_CLASSES:
             self.assertIs(namespace[page.__name__], page)
         self.assertIs(namespace["save_error_text"], ui_pages.save_error_text)
 
     def test_the_card_heading_has_one_helper(self):
-        profile = (ROOT / "vanta" / "pages" / "profile.py").read_text(
+        profile = (ROOT / "vanta" / "ui" / "pages" / "profile.py").read_text(
             encoding="utf-8")
-        settings = (ROOT / "vanta" / "pages" / "settings.py").read_text(
+        settings = (ROOT / "vanta" / "ui" / "pages" / "settings.py").read_text(
             encoding="utf-8")
         self.assertNotIn("def _title(", profile)
         self.assertNotIn("def _title(", settings)
         self.assertIn("card_title(", profile)
         self.assertIn("card_title(", settings)
         self.assertTrue(callable(card_title))
-        self.assertTrue((ROOT / "vanta" / "pages" / "settings.py").is_file())
+        self.assertTrue((ROOT / "vanta" / "ui" / "pages" / "settings.py").is_file())
 
     def test_a_map_face_has_one_owner(self):
         """Cards place a square map face; they do not each decode one."""
-        widgets = (ROOT / "vanta" / "ui_widgets.py").read_text(
+        widgets = (ROOT / "vanta" / "ui" / "ui_widgets.py").read_text(
             encoding="utf-8")
-        map_face = (ROOT / "vanta" / "ui_map.py").read_text(
+        map_face = (ROOT / "vanta" / "ui" / "ui_map.py").read_text(
             encoding="utf-8")
         self.assertIn("class MapThumb", map_face)
         self.assertIn("from .map_sizes import MINI_SIZE, ROW_SIZE", widgets)

@@ -4,8 +4,8 @@ import tempfile
 import unittest
 from unittest import mock
 
-from vanta import recommend
-from vanta.recommend import DEFAULT_PLAYSTYLE, playstyle_name, playstyle_path_for
+from vanta.core import recommend
+from vanta.core.recommend import DEFAULT_PLAYSTYLE, playstyle_name, playstyle_path_for
 
 
 class RecommendationTests(unittest.TestCase):
@@ -42,7 +42,7 @@ class PlaystylePathTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
         for name in names:
             open(os.path.join(folder, name), "w").close()
-        patcher = mock.patch("vanta.recommend.playstyles_dirs",
+        patcher = mock.patch("vanta.core.recommend.playstyles_dirs",
                              return_value=[folder])
         patcher.start()
         self.addCleanup(patcher.stop)

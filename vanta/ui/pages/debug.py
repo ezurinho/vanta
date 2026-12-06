@@ -11,13 +11,13 @@ from __future__ import annotations
 import platform
 import tkinter as tk
 
-from .. import APP_NAME, __version__
+from ... import APP_NAME, __version__
+from ...core.format import banner
+from ...core.modes import get
+from ...core.resources import app_data_dir, logs_dir, playstyles_dirs
 from .. import theme as T
-from ..format import banner
 from ..i18n import LANGUAGES
 from ..i18n import normalise as normalise_language
-from ..modes import get
-from ..resources import app_data_dir, logs_dir, playstyles_dirs
 from ..ui_engine import EngineCard
 from ..ui_jobs import PageJobs
 from ..ui_section import card_title
@@ -98,11 +98,16 @@ class DebugPage(tk.Frame):
         card_title(files.body, app.t("debug.files"))
         # A path has no spaces: wrapping does nothing, so each line is cut to
         # the row it sits in, like the Settings page's data folder.
+        self.files_panel = files
         self.files_rows = self._rows(files.body, (
             ("data", app.t("debug.data"), "\u2014"),
             ("logs", app.t("debug.logs"), "\u2014"),
             ("playstyles", app.t("debug.playstyles"), "\u2014"),
         ), cut=True)
+        # Only a failed read shows this line: the normal page pays no height
+        # for a sentence it does not need, and the reason is not a dash.
+        self.files_note = T.label(files.body, "", T.EYEBROW, fg=T.DIM,
+                                   wraplength=300, justify="left")
 
         # The four engine rows are the ones Settings shows: one card owns
         # the probe, the cut and the guard; the page that promised to
@@ -165,11 +170,29 @@ class DebugPage(tk.Frame):
                   self.app.t(key) if key else "")
 
     def _fill(self):
-        """The measured rows, once: a page nobody opened costs the start."""
-        self.runtime_rows["platform"].set(platform.platform())
-        self.files_rows["data"].set(app_data_dir())
-        self.files_rows["logs"].set(logs_dir())
-        self.files_rows["playstyles"].set(playstyles_dirs()[1])
+        """The measured rows, once: a page nobody opened costs the start.
+
+        A folder can be missing or unwritable. Its row says it could not be
+        read instead of showing a dash a reader would take for empty, and the
+        files card names the failure class under its rows.
+        """
+        try:
+            self.runtime_rows["platform"].set(platform.platform())
+        except Exception:
+            self.runtime_rows["platform"].set(self.app.t("debug.unreadable"))
+        failures = []
+        for key, read in (("data", app_data_dir), ("logs", logs_dir),
+                          ("playstyles", lambda: playstyles_dirs()[1])):
+            try:
+                self.files_rows[key].set(read())
+            except OSError as exc:
+                self.files_rows[key].set(self.app.t("debug.unreadable"))
+                failures.append(type(exc).__name__)
+        if failures:
+            self.files_note.pack(anchor="w", pady=(4, 0))
+            self._say(self.files_panel, self.files_note,
+                      self.app.t("debug.files_unreadable",
+                                 error=", ".join(sorted(set(failures)))))
 
     def on_show(self):
         if not self._filled:
@@ -272,7 +295,7 @@ class DebugPage(tk.Frame):
         # field has no frame yet.
         groups = (
             (app.t("debug.runtime"), runtime, None),
-            (app.t("debug.files"), self.files_rows, None),
+            (app.t("debug.files"), self.files_rows, self.files_note),
             (app.t("debug.engine"), self.engine_rows, self.engine_note),
             (app.t("debug.field"), self.field_rows, self.field_note),
         )

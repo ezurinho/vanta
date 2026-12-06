@@ -12,19 +12,19 @@ capture -> BarDetector + SceneReader -> build_world -> HudReader -> Bot/playstyl
 
 | Stage | Module | What it does |
 |---|---|---|
-| Capture | `vanta/live.py` `WindowSource` | `mss` grab of the emulator window's client area, DPI-aware, no title bar |
-| Capture | `vanta/live.py` `AdbSource` | raw `adb exec-out screencap` decoded to BGR; `screencap -p` is the fallback |
-| Replay | `vanta/live.py` `ImageSource` | repeats one saved frame, for rehearsals and calibration |
-| Detection | `vanta/screenvision.py` `BarDetector` | finds green, cyan and red health bars, answers `player`, `enemy` and `teammate` detections, and keeps each bar's identity across frames |
-| Detection | `vanta/scene.py` `SceneReader` | the floor (the frame's dominant colour), the walls, the bushes, and the ball or the gems when the mode names one or `auto` reads both, all in the same `Detection` list |
-| Detection | `vanta/scene.py` `SceneDetector` | `BarDetector` plus `SceneReader`: one `detect()` that keeps the `bars`/`ids`/`hold` contract every report already reads |
-| Assembly | `vanta/vision.py` `build_world` | the same `World` the sandbox produces |
-| HUD | `vanta/hud.py` `HudReader` | `hp` and `ammo` from the bar over the player; `super_charge` and `time_left` from fixed zones; a field that goes unreadable is held for a few frames and marked stale |
-| Brain | `vanta/loop.py` `Bot` | one playstyle, the same API as the sandbox, `StageManager` gating |
-| Input | `vanta/input.py` `AdbDevice` | one long-lived `adb shell`; `input swipe`, `input tap`; a silent shell is stopped after 3 s and reopened within a 2 s budget, never one process per frame |
-| Gate | `vanta/live.py` `InputPolicy` | allow-list, action cap and counters in front of the device |
+| Capture | `vanta/core/live.py` `WindowSource` | `mss` grab of the emulator window's client area, DPI-aware, no title bar |
+| Capture | `vanta/core/live.py` `AdbSource` | raw `adb exec-out screencap` decoded to BGR; `screencap -p` is the fallback |
+| Replay | `vanta/core/live.py` `ImageSource` | repeats one saved frame, for rehearsals and calibration |
+| Detection | `vanta/core/screenvision.py` `BarDetector` | finds green, cyan and red health bars, answers `player`, `enemy` and `teammate` detections, and keeps each bar's identity across frames |
+| Detection | `vanta/core/scene.py` `SceneReader` | the floor (the frame's dominant colour), the walls, the bushes, and the ball or the gems when the mode names one or `auto` reads both, all in the same `Detection` list |
+| Detection | `vanta/core/scene.py` `SceneDetector` | `BarDetector` plus `SceneReader`: one `detect()` that keeps the `bars`/`ids`/`hold` contract every report already reads |
+| Assembly | `vanta/core/vision.py` `build_world` | the same `World` the sandbox produces |
+| HUD | `vanta/core/hud.py` `HudReader` | `hp` and `ammo` from the bar over the player; `super_charge` and `time_left` from fixed zones; a field that goes unreadable is held for a few frames and marked stale |
+| Brain | `vanta/core/loop.py` `Bot` | one playstyle, the same API as the sandbox, `StageManager` gating |
+| Input | `vanta/core/input.py` `AdbDevice` | one long-lived `adb shell`; `input swipe`, `input tap`; a silent shell is stopped after 3 s and reopened within a 2 s budget, never one process per frame |
+| Gate | `vanta/core/live.py` `InputPolicy` | allow-list, action cap and counters in front of the device |
 
-`vanta/live.py` also resolves the tools: `VANTA_MUMU_MANAGER` (default
+`vanta/core/live.py` also resolves the tools: `VANTA_MUMU_MANAGER` (default
 `C:\Program Files\Netease\MuMuPlayer\nx_main\MuMuManager.exe`), `VANTA_ADB`,
 `VANTA_ADB_SERIAL` (default `127.0.0.1:16384`). Without an explicit serial it
 asks `MuMuManager info -v 0` for `adb_host_ip` and `adb_port`. `VANTA_WINDOW`
@@ -484,7 +484,7 @@ Not verified:
 
 ## Optional model path
 
-`vanta/model.py` is the socket for a trained detector, and the live route
+`vanta/core/model.py` is the socket for a trained detector, and the live route
 loads one when it finds one:
 
     python -m vanta.live --shot frame.png --model models/entities.onnx

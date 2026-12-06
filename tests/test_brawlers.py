@@ -5,8 +5,8 @@ import json
 import os
 import unittest
 
-from vanta import brawlers
-from vanta.defaults import BULL
+from vanta.core import brawlers
+from vanta.core.defaults import BULL
 
 
 class FullRosterTest(unittest.TestCase):

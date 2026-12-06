@@ -2,7 +2,7 @@
 
 What VANTA is worth as an engineering product, what this pass changed, and how
 it compares with PylaAI and the local VvokAI copy. Measured on 2026-12-06,
-VANTA 0.3.7, on this Windows machine; the test gate was refreshed on
+VANTA 0.4.0, on this Windows machine; the test gate was refreshed on
 2026-12-06.
 
 ## The number
@@ -17,7 +17,8 @@ openness/privacy **10**, live perception **4.5**. The live route is the low
 score, and it is why this is not a 9+. As a live bot rather than an
 engineering product, the honest number is **6.3 / 10**. The structure is 8.1
 and not more: the `App` still owns about 700 lines of window, tick and status.
-The UI's ten pages now live under `vanta/pages/`, one module each (the biggest
+The window's modules live under `vanta/ui/` and the engine's under
+`vanta/core/`. The UI's ten pages live under `vanta/ui/pages/`, one module each (the biggest
 is `settings.py`), and `ui_pages.py` is only a compatibility
 facade; the biggest library module is now `ui_widgets.py`. The previous UI split
 took the old 2,487-line `ui_widgets.py` down by moving the shell
@@ -52,7 +53,7 @@ judgment built on them.
   which maps the window at zero alpha).
 - One `MapThumb` owns every map face: the session header, the dashboard's
   mode rows and the queue all draw the same 30/44 square render, and the
-  session card no longer shows the same map twice. `vanta/map_sizes.py` owns
+  session card no longer shows the same map twice. `vanta/ui/map_sizes.py` owns
   the sizes and the 7/8 px radii the alpha corners use; `portraits.load_map`
   prefers `assets/maps/30` and `44`, and `scripts/import_maps.py` writes
   them. A hidden page now pays none: the queue's 20 rows and the
@@ -160,7 +161,8 @@ judgment built on them.
 | The playstyles, history, logs, profile and settings pages read their copy from `i18n.py` too (Reload, Open folder, ACTIVE, use, the history's four totals and its row meta, the profile's five cards, its form and legend, the edge and its four rows, the coach note and foot, the corroborated sandbox notes, the settings' six panels, its shortcuts, its engine rows and its about line) | Every page a user opens is now the app's language, not only the dashboard: the app has no English body left under a Spanish header |
 | A page that was never shown pays no map render: `QueuePage` builds its rows without a mode, and the dashboard takes the session card's map and its five minis on `on_show`; a shown `MapThumb` paints its mark at once, decodes past the first paint and cancels when destroyed; the brawlers' first show pins that no face is decoded when the page opens | The startup click is no longer followed by map decodes on pages the user had not opened, the brawlers' 109 faces start after the first paint, and a destroyed tile no longer paints into a widget Tk deleted |
 | `ui_shell.py` (the rail, the header, the page host, the palette and the rule) and `ui_hero.py` (the backdrop, the mark with its glint and the wordmark) leave `ui_widgets.py`; the recorder, the recommendation and the mark get tests | The biggest UI module is no longer the 2,487-line file it was, and the recorder, the recommendation and the mark now pin behaviour no test did (a PNG's every row, the resolver's empty folder, the mark's gold): a PNG that did not round-trip or the mark's gold drifting from its constant fails the suite |
-| The ten pages moved to `vanta/pages/`, one module each, plus `errors.py`; `ui_pages.py` is a compatibility facade and `vanta/ui.py` imports `vanta.pages` | A page can no longer be changed only by finding it in a 1,856-line file, and a caller cannot accidentally depend on the facade |
+| The ten pages moved to `vanta/ui/pages/`, one module each, plus `errors.py`; `ui_pages.py` is a compatibility facade and `vanta/ui/app.py` imports `vanta.ui.pages` | A page can no longer be changed only by finding it in a 1,856-line file, and a caller cannot accidentally depend on the facade |
+| The engine and the window split into `vanta/core/` and `vanta/ui/`; 71 files moved and every import, mock target and test updated | The window can no longer hide an engine import behind a same-folder module, and the engine imports no Tk; `python -m vanta.gui`, `python -m vanta.live` and the CLI keep their commands |
 | `PageHeader` owns the body's first line (`BODY_TOP`/`body_grid`) and `card_title` owns every card heading; the two `_title` copies and the inline Language label are gone | The body gap and the card title can no longer drift from one page to another; the Settings language head packs its action before its title so the card does not grow a row |
 | `tests/test_ui_structure.py` pins the one-module-per-page split, the facade and both layout contracts | A page added back into `ui_pages.py`, a second body offset or a third title rule now fails without opening a window |
 | The dashboard's words, the palette's categories and the top status read from `i18n.py` (the four card eyebrows, the state and badge words, the meter names, the footer, `+N modos`, `espacio · empezar / parar`), and the first paint does too (the top bar and the rail's status, the card badges and `Ready`, the `simulator` hint, the four stat cards, the weight strip's four labels, the `SPACE` key and the field's `GOL` flash); the shell tests that assert the copy open the app in English | A Spanish screen is Spanish past its header on the screen a user looks at most, at launch and after a session: the card under `SESIÓN` no longer says `IDLE`/`Ready`/`match clock`, and the window opens on `Inactivo`, not `Idle` |
@@ -173,7 +175,7 @@ judgment built on them.
 
 ## The comparison
 
-| | VANTA 0.3.7 | PylaAI | VvokAI |
+| | VANTA 0.4.0 | PylaAI | VvokAI |
 |---|---|---|---|
 | Licence | MIT | CC BY-NC 4.0 public; v0.9+ closed paid | no public product |
 | Tests / CI | 972 tests (headless 756, plus 216 Tk-window checks), 87%, ruff, coverage gate | no public suite; docs thin | n/a |

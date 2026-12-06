@@ -1,8 +1,8 @@
 """Shells in the air: track them, read them, step off the line."""
 import unittest
 
-from vanta.geometry import Rect
-from vanta.threats import Cadence, dodge, escape_area, incoming, track
+from vanta.core.geometry import Rect
+from vanta.core.threats import Cadence, dodge, escape_area, incoming, track
 
 
 class TrackTest(unittest.TestCase):
@@ -115,7 +115,7 @@ class GunsTest(unittest.TestCase):
     """One reload clock per body, attributed from the shells themselves."""
 
     def setUp(self):
-        from vanta.threats import Guns
+        from vanta.core.threats import Guns
 
         self.Guns = Guns
 

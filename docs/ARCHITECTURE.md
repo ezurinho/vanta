@@ -11,6 +11,9 @@ screen ──► capture ──► detector ──► build_world ──► Play
 
 ## Modules
 
+The engine files live under `vanta/core/`; the window's files, `portraits.py`
+included, live under `vanta/ui/`. The names below are basenames.
+
 - `geometry.py` — rects, Liang-Barsky segment/rect tests, line of sight. No game
   knowledge.
 - `tracking.py` — enemy identity across frames: `nearest` and `pair` match
@@ -181,7 +184,7 @@ screen ──► capture ──► detector ──► build_world ──► Play
   the app builds from. A page reads the app's state and never starts a session
   of its own; a page's neighbours cannot reach into its widgets. `ui_pages.py`
   is the generated compatibility facade for callers outside the package, and
-  `vanta/ui.py` imports `vanta.pages` directly.
+  `vanta/ui/app.py` imports `vanta.ui.pages` directly.
 - `resources.py` — where bundled files live in development and inside the
   .exe, plus `engine_status()` (what the app can actually reach: capture, adb,
   bars, models) and `list_playstyles()` (the `.pyla` files on disk), so the

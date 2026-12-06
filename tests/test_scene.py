@@ -8,10 +8,10 @@ the gems, because no capture of those modes ships with the repository.
 import os
 import unittest
 
-from vanta.geometry import Rect
-from vanta.scene import SceneDetector, SceneReader, _components, _rects
-from vanta.screenvision import Bar, find_bars, pick_player
-from vanta.vision import BUSH, ENEMY, PLAYER, TEAMMATE, WALL, build_world
+from vanta.core.geometry import Rect
+from vanta.core.scene import SceneDetector, SceneReader, _components, _rects
+from vanta.core.screenvision import Bar, find_bars, pick_player
+from vanta.core.vision import BUSH, ENEMY, PLAYER, TEAMMATE, WALL, build_world
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DUO_CAPTURE = os.path.join(ROOT, "docs", "calibration", "showdown-duo-1080p.webp")
@@ -285,7 +285,7 @@ class DetectorTest(unittest.TestCase):
         self.assertIsNotNone(world.player)
 
     def test_the_objective_is_chosen_by_the_mode(self):
-        from vanta.live import objective_for
+        from vanta.core.live import objective_for
 
         self.assertEqual(objective_for("brawl_ball"), "ball")
         self.assertEqual(objective_for("gem_grab"), "gems")

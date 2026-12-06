@@ -10,11 +10,11 @@ import os
 import sys
 import time
 
-from .api import PlaystyleAPI
-from .format import banner
-from .geometry import Rect
-from .sandbox import PlaystyleError, load
-from .world import World
+from .core.api import PlaystyleAPI
+from .core.format import banner
+from .core.geometry import Rect
+from .core.sandbox import PlaystyleError, load
+from .core.world import World
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_PLAYSTYLE = os.path.join(HERE, "..", "playstyles", "ball_hawk.pyla")
@@ -74,7 +74,7 @@ for line in sys.stdin:
 
 def input_bench(frames: int = 180, delay_ms: float = 12.0) -> int:
     """Drive the channel at 60 fps and report the measured latency."""
-    from .input import AdbChannel
+    from .core.input import AdbChannel
 
     channel = AdbChannel([sys.executable, "-u", "-c", FAKE_SHELL,
                           str(delay_ms / 1000.0)]).start()
@@ -131,7 +131,7 @@ def main(argv=None) -> int:
             print("cannot load: %s" % error)
             return 2
     if args.bench:
-        from .bench import BENCH_MODES, run_bench
+        from .core.bench import BENCH_MODES, run_bench
         modes = BENCH_MODES if args.mode == "all" else tuple(
             m.strip() for m in args.mode.split(",") if m.strip())
         try:
@@ -143,8 +143,8 @@ def main(argv=None) -> int:
             print("cannot load: %s" % error)
             return 2
     if args.practice:
-        from .recommend import playstyle_path_for
-        from .training import PRACTICE_MODES, practice
+        from .core.recommend import playstyle_path_for
+        from .core.training import PRACTICE_MODES, practice
         modes = PRACTICE_MODES if args.mode == "all" else tuple(
             m.strip() for m in args.mode.split(",") if m.strip())
         path = args.playstyle or playstyle_path_for(modes[0] if modes else "")
@@ -157,7 +157,7 @@ def main(argv=None) -> int:
             print("cannot load: %s" % error)
             return 2
     if args.bench_aim:
-        from .bench import run_aim_bench
+        from .core.bench import run_aim_bench
         return run_aim_bench()
     if args.input_bench:
         return input_bench()

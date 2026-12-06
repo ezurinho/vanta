@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import tkinter as tk
 
+from ...core.history import scan_history
 from .. import theme as T
-from ..history import scan_history
 from ..ui_jobs import PageJobs
 from ..ui_shell import EmptyState, PageHeader
 from ..ui_tokens import (

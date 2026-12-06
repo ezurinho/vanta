@@ -1,8 +1,8 @@
 import unittest
 
-from vanta.geometry import Rect
-from vanta.modes import MODES, ObjectiveTracker, detect_from_id, get
-from vanta.world import World
+from vanta.core.geometry import Rect
+from vanta.core.modes import MODES, ObjectiveTracker, detect_from_id, get
+from vanta.core.world import World
 
 
 def world_with(**kw):

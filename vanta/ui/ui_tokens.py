@@ -5,10 +5,10 @@ height cannot drift between two widgets.
 """
 from __future__ import annotations
 
+from ..core.brawlers import TRAIT_LABEL
+from ..core.format import FIELD_KEYS, ammo
+from ..core.tracking import MATCH_RADIUS, pair
 from . import theme as T
-from .brawlers import TRAIT_LABEL
-from .format import FIELD_KEYS, ammo
-from .tracking import MATCH_RADIUS, pair
 
 REPO_URL = "https://github.com/ezurinho/vanta"
 

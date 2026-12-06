@@ -5,7 +5,7 @@ import tempfile
 import unittest
 import zlib
 
-from vanta.recorder import (
+from vanta.core.recorder import (
     BOXES,
     LABELS,
     Recorder,

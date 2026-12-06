@@ -14,8 +14,8 @@ try:
 except ImportError as exc:  # headless: vanta.theme imports Tk
     raise unittest.SkipTest("Tk is unavailable") from exc
 
-from vanta import theme
-from vanta.brawlers import ROLE_COLOR
+from vanta.core.brawlers import ROLE_COLOR
+from vanta.ui import theme
 
 
 def luminance(color: str) -> float:

@@ -3,7 +3,8 @@ import pathlib
 import string
 import unittest
 
-from vanta import i18n, modes
+from vanta.core import modes
+from vanta.ui import i18n
 
 
 class TranslationTests(unittest.TestCase):
@@ -31,7 +32,7 @@ class TranslationTests(unittest.TestCase):
 
     def test_english_is_the_shells_default(self):
         """The app opens in English: the constants and the fallback pin it."""
-        from vanta import resources
+        from vanta.core import resources
         self.assertEqual(i18n.DEFAULT_LANGUAGE, "en")
         self.assertEqual(resources.SETTINGS_DEFAULTS["language"], "en")
         self.assertEqual(i18n.tr("fr", "nav.home"), "Home")

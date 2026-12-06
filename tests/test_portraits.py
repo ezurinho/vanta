@@ -8,9 +8,9 @@ try:
 except ImportError as exc:  # headless: vanta.theme imports Tk
     raise unittest.SkipTest("Tk is unavailable") from exc
 
-from vanta.brawlers import ROSTER
-from vanta.portraits import SIZES, path_for
-from vanta.resources import asset_path
+from vanta.core.brawlers import ROSTER
+from vanta.core.resources import asset_path
+from vanta.ui.portraits import SIZES, path_for
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 

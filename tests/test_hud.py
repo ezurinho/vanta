@@ -3,8 +3,8 @@ import os
 import tempfile
 import unittest
 
-from vanta.geometry import Rect
-from vanta.hud import (
+from vanta.core.geometry import Rect
+from vanta.core.hud import (
     _DIGITS,
     DEFAULT_LAYOUT,
     HudLayout,
@@ -16,10 +16,10 @@ from vanta.hud import (
     read_overhead,
     read_super,
 )
-from vanta.hudprobe import ammo_text, probe
-from vanta.loop import Bot
-from vanta.sandbox import Playstyle, load
-from vanta.vision import ENEMY, PLAYER, Detection
+from vanta.core.hudprobe import ammo_text, probe
+from vanta.core.loop import Bot
+from vanta.core.sandbox import Playstyle, load
+from vanta.core.vision import ENEMY, PLAYER, Detection
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 UNIVERSAL = os.path.join(HERE, "..", "playstyles", "universal.pyla")
@@ -254,7 +254,7 @@ class RetreatTest(unittest.TestCase):
 class ClockCacheTest(unittest.TestCase):
     def probe(self, value, clock_every=5, frames=12, reset_after=None):
         """Read `frames` HUD frames and report which frames scanned the clock."""
-        import vanta.hud as hud_mod
+        import vanta.core.hud as hud_mod
 
         scans, read = [], []
         original = hud_mod.read_clock
@@ -390,7 +390,7 @@ class OverheadTest(unittest.TestCase):
     def test_an_empty_magazine_is_zero_not_unknown(self):
         # Three dark slots under the bar are the game saying 0/3. Returning
         # None there made a real-device bot keep tapping with nothing to fire.
-        from vanta.sim import SimDetector, SimHud
+        from vanta.core.sim import SimDetector, SimHud
 
         det = SimDetector("gem_grab")
         det.ammo = 0.0
@@ -405,7 +405,7 @@ class OverheadTest(unittest.TestCase):
     def test_enemy_bars_follow_the_box_when_the_order_changes(self):
         # The detector sorts by score, so two enemies swap places between
         # frames. Caching by index handed one enemy's bar to the other.
-        from vanta.sim import SimDetector, SimHud
+        from vanta.core.sim import SimDetector, SimHud
 
         det = SimDetector("gem_grab")
         det.enemy_hp = [0.5, 1.0]
@@ -422,7 +422,7 @@ class OverheadTest(unittest.TestCase):
     def test_an_absent_enemy_does_not_leave_its_health_behind(self):
         # The cache is keyed by position. If it survives a frame with no
         # enemies, the next one to stand there inherits a dead brawler's bar.
-        from vanta.sim import SimDetector, SimHud
+        from vanta.core.sim import SimDetector, SimHud
 
         det = SimDetector("gem_grab")
         det.enemy_hp = [0.5, 1.0]
@@ -442,7 +442,7 @@ class OverheadTest(unittest.TestCase):
         self.assertAlmostEqual(again.enemy_hp[0], 1.0, delta=0.08)
 
     def test_enemy_bars_are_read_in_order(self):
-        from vanta.sim import SimDetector, SimHud
+        from vanta.core.sim import SimDetector, SimHud
 
         det = SimDetector("gem_grab")
         det.enemy_hp = [0.5, 1.0]
@@ -461,7 +461,7 @@ class OverheadTest(unittest.TestCase):
             import numpy as np
         except ImportError:
             self.skipTest("numpy not installed")
-        from vanta.sim import SimDetector, SimHud
+        from vanta.core.sim import SimDetector, SimHud
 
         det = SimDetector("gem_grab")
         det.hp, det.ammo = 0.6, 1.0
@@ -485,8 +485,8 @@ class OverheadTest(unittest.TestCase):
             import numpy as np
         except ImportError:
             self.skipTest("numpy not installed")
-        from vanta.hud import read_ammo
-        from vanta.sim import SimDetector, SimHud
+        from vanta.core.hud import read_ammo
+        from vanta.core.sim import SimDetector, SimHud
 
         for hp in (0.1, 0.37, 0.6, 1.0):
             for ammo in (0.0, 1.0, 2.0, 3.0):
@@ -508,7 +508,7 @@ class OverheadTest(unittest.TestCase):
                                        delta=0.001)
 
     def test_the_simulator_hud_matches_the_reader(self):
-        from vanta.sim import SimDetector, SimHud
+        from vanta.core.sim import SimDetector, SimHud
 
         det = SimDetector("gem_grab")
         det.hp, det.ammo = 0.5, 2.0
@@ -523,7 +523,7 @@ class OverheadTest(unittest.TestCase):
     def test_a_static_simulator_super_and_clock_survive_repeated_grabs(self):
         # The fake HUD skips repainting a clock and a ring that did not change;
         # anything else clearing those zones would erode them frame by frame.
-        from vanta.sim import SimDetector, SimHud
+        from vanta.core.sim import SimDetector, SimHud
 
         det = SimDetector("gem_grab")
         det.super_charge = 0.5
@@ -548,7 +548,7 @@ class HoldTest(unittest.TestCase):
     """A field that is unreadable for a moment is held, then unknown again."""
 
     def setUp(self):
-        from vanta.sim import SimDetector, SimHud
+        from vanta.core.sim import SimDetector, SimHud
 
         self.det = SimDetector("gem_grab")
         self.hud = SimHud(self.det)
@@ -637,8 +637,8 @@ class ProbeTest(unittest.TestCase):
                 import PIL  # noqa: F401
             except ImportError:
                 self.skipTest("neither opencv nor Pillow installed")
-        from vanta.recorder import _rows, write_png
-        from vanta.sim import SimDetector, SimHud
+        from vanta.core.recorder import _rows, write_png
+        from vanta.core.sim import SimDetector, SimHud
 
         det = SimDetector("gem_grab")
         det.hp, det.ammo, det.super_charge = 0.5, 2.0, 0.5

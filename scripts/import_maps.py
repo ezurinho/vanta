@@ -35,7 +35,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
-from vanta.map_sizes import MAP_RADII, MAP_SIZES  # noqa: E402
+from vanta.ui.map_sizes import MAP_RADII, MAP_SIZES  # noqa: E402
 
 ASSETS = ROOT / "assets"
 MAP_DIR = ASSETS / "maps"

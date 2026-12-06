@@ -2,10 +2,10 @@
 import os
 import unittest
 
-from vanta.geometry import Rect
-from vanta.hud import HudReader
-from vanta.screenvision import Bar, BarDetector, describe, find_bars, pick_player
-from vanta.vision import ENEMY, PLAYER, TEAMMATE, build_world
+from vanta.core.geometry import Rect
+from vanta.core.hud import HudReader
+from vanta.core.screenvision import Bar, BarDetector, describe, find_bars, pick_player
+from vanta.core.vision import ENEMY, PLAYER, TEAMMATE, build_world
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CAPTURE = os.path.join(ROOT, "docs", "calibration", "mumu-default.webp")
@@ -343,7 +343,7 @@ class BarIdentityTest(unittest.TestCase):
         self.assertEqual(detector.ids, 3, "two bodies, then one stranger")
 
     def test_a_held_id_expires_instead_of_living_forever(self):
-        from vanta.screenvision import HOLD_FRAMES
+        from vanta.core.screenvision import HOLD_FRAMES
 
         detector = BarDetector(640, 360)
         detector.detect(self.frame)
@@ -465,8 +465,8 @@ class RealDamagedCaptureTest(unittest.TestCase):
         # One owner for a bar's health: the detector measured the fill, so the
         # HUD must report that number and not a second reading of the same
         # pixels (they differed by 1.2 pp on this enemy).
-        from vanta.screenvision import BarDetector
-        from vanta.vision import ENEMY
+        from vanta.core.screenvision import BarDetector
+        from vanta.core.vision import ENEMY
 
         detections = BarDetector(1920, 1080).detect(self.frame)
         enemies = [d for d in detections if d.cls == ENEMY]
@@ -483,8 +483,8 @@ class RealDamagedCaptureTest(unittest.TestCase):
         # The owner path for real, not just the number: a detection whose
         # fill disagrees with the bar must have its fill reported. This
         # failed when the HUD re-read the bar here (0.404 instead of 0.42).
-        from vanta.screenvision import BarDetector
-        from vanta.vision import ENEMY, Detection
+        from vanta.core.screenvision import BarDetector
+        from vanta.core.vision import ENEMY, Detection
 
         detections = BarDetector(1920, 1080).detect(self.frame)
         enemy = [d for d in detections if d.cls == ENEMY][0]
@@ -617,7 +617,7 @@ class GroupingTest(unittest.TestCase):
             self.skipTest("needs numpy")
 
     def groups(self, mask):
-        from vanta.screenvision import _groups
+        from vanta.core.screenvision import _groups
 
         return sorted(_groups(mask, 4, 200))
 
@@ -661,7 +661,7 @@ class GroupingTest(unittest.TestCase):
     def test_the_grouping_matches_a_linear_reference_on_random_masks(self):
         import numpy as np
 
-        from vanta.screenvision import (
+        from vanta.core.screenvision import (
             MAX_ROWS,
             MIN_ASPECT,
             MIN_ROWS,
@@ -757,7 +757,7 @@ class SolidTest(unittest.TestCase):
         return np.zeros((rows, cols, 3), dtype=np.uint8)
 
     def test_a_solid_green_bar_returns_its_rows(self):
-        from vanta.screenvision import _solid
+        from vanta.core.screenvision import _solid
 
         frame = self.frame()
         frame[10:14, 10:60] = (71, 219, 54)      # BGR: the player's green
@@ -766,7 +766,7 @@ class SolidTest(unittest.TestCase):
     def test_only_the_solid_rows_are_reported(self):
         # The health number is printed over the bar: the two rows it crosses
         # are not solid, and the outline is sampled around the rest.
-        from vanta.screenvision import _solid
+        from vanta.core.screenvision import _solid
 
         frame = self.frame()
         frame[10:14, 10:60] = (71, 219, 54)
@@ -775,7 +775,7 @@ class SolidTest(unittest.TestCase):
         self.assertEqual(_solid(frame, 10, 14, 10, 60, "ally"), (11, 12))
 
     def test_three_pips_are_not_a_bar(self):
-        from vanta.screenvision import _solid
+        from vanta.core.screenvision import _solid
 
         frame = self.frame()
         for left in (10, 30, 50):
@@ -784,21 +784,21 @@ class SolidTest(unittest.TestCase):
 
     def test_one_row_is_still_sampled(self):
         # The caller can pass y2 == y1; the old loop always read one row.
-        from vanta.screenvision import _solid
+        from vanta.core.screenvision import _solid
 
         frame = self.frame()
         frame[10, 10:60] = (71, 219, 54)
         self.assertEqual(_solid(frame, 10, 10, 10, 60, "ally"), (10, 10))
 
     def test_a_block_outside_the_frame_is_not_a_bar(self):
-        from vanta.screenvision import _solid
+        from vanta.core.screenvision import _solid
 
         self.assertIsNone(_solid(self.frame(), 10, 14, 190, 400, "ally"))
 
     def test_a_negative_left_edge_is_clamped(self):
         # Numpy would wrap a negative slice; the block is clamped to the
         # frame instead, and this pins that no caller gets wrapped pixels.
-        from vanta.screenvision import _solid
+        from vanta.core.screenvision import _solid
 
         frame = self.frame()
         frame[10:14, 0:60] = (71, 219, 54)
@@ -824,14 +824,14 @@ class TrackEndTest(unittest.TestCase):
         return np.zeros((rows, cols, 3), dtype=np.uint8)
 
     def test_a_track_runs_until_its_last_pixel(self):
-        from vanta.screenvision import _track_end
+        from vanta.core.screenvision import _track_end
 
         frame = self.frame()
         frame[20, 20:60] = (98, 48, 49)          # BGR: the measured track
         self.assertEqual(_track_end(frame, 18, 22, 20, 120), 60)
 
     def test_the_track_stops_at_the_map(self):
-        from vanta.screenvision import _track_end
+        from vanta.core.screenvision import _track_end
 
         frame = self.frame()
         frame[20, 20:60] = (98, 48, 49)
@@ -839,21 +839,21 @@ class TrackEndTest(unittest.TestCase):
         self.assertEqual(_track_end(frame, 18, 22, 20, 120), 60)
 
     def test_a_lit_fill_where_the_track_should_start_ends_it_at_once(self):
-        from vanta.screenvision import _track_end
+        from vanta.core.screenvision import _track_end
 
         frame = self.frame()
         frame[20, 20:60] = (53, 227, 72)         # BGR: the green fill
         self.assertEqual(_track_end(frame, 18, 22, 20, 120), 20)
 
     def test_the_scan_stops_at_the_limit(self):
-        from vanta.screenvision import _track_end
+        from vanta.core.screenvision import _track_end
 
         frame = self.frame()
         frame[20, 20:80] = (98, 48, 49)
         self.assertEqual(_track_end(frame, 18, 22, 20, 40), 40)
 
     def test_a_start_at_the_right_edge_is_returned_as_is(self):
-        from vanta.screenvision import _track_end
+        from vanta.core.screenvision import _track_end
 
         self.assertEqual(_track_end(self.frame(), 18, 22, 139, 140), 139)
 
@@ -877,7 +877,7 @@ class RowRunsEquivalenceTest(unittest.TestCase):
     def test_a_random_mask_gives_the_same_runs_as_the_per_row_scan(self):
         import numpy as np
 
-        from vanta.screenvision import _row_runs, _runs
+        from vanta.core.screenvision import _row_runs, _runs
 
         rng = np.random.default_rng(20261202)
         for _trial in range(4):

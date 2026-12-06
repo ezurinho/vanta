@@ -4,16 +4,16 @@ from __future__ import annotations
 import os
 import tkinter as tk
 
-from .. import APP_NAME, __version__
-from .. import theme as T
-from ..i18n import LANGUAGES
-from ..i18n import normalise as normalise_language
-from ..modes import get
-from ..resources import (
+from ... import APP_NAME, __version__
+from ...core.modes import get
+from ...core.resources import (
     logs_dir,
     playstyles_dirs,
 )
-from ..sandbox import read_meta
+from ...core.sandbox import read_meta
+from .. import theme as T
+from ..i18n import LANGUAGES
+from ..i18n import normalise as normalise_language
 from ..ui_engine import EngineCard
 from ..ui_jobs import PageJobs
 from ..ui_section import card_title

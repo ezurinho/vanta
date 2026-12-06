@@ -1,8 +1,8 @@
 import unittest
 
-from vanta.geometry import Rect
-from vanta.nav import astar, is_path_blocked, path_length_tiles
-from vanta.world import World
+from vanta.core.geometry import Rect
+from vanta.core.nav import astar, is_path_blocked, path_length_tiles
+from vanta.core.world import World
 
 
 def make_world(walls=()):

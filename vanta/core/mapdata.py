@@ -95,7 +95,7 @@ DEFAULT_IDS = {
     "boss_fight": "15001298",      # Mega Boss Duo
 }
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parent.parent.parent
 DATA = ROOT / "assets" / "maps.json"
 
 

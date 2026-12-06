@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from vanta import supervisor as sup
+from vanta.core import supervisor as sup
 
 
 class FakeSystem:

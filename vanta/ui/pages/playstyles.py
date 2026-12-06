@@ -4,11 +4,11 @@ from __future__ import annotations
 import os
 import tkinter as tk
 
-from .. import theme as T
-from ..resources import (
+from ...core.resources import (
     list_playstyles,
     playstyles_dirs,
 )
+from .. import theme as T
 from ..ui_jobs import PageJobs
 from ..ui_shell import EmptyState, PageHeader
 from ..ui_tokens import (

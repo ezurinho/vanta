@@ -1,6 +1,6 @@
 import unittest
 
-from vanta.actions import ActionQueue
+from vanta.core.actions import ActionQueue
 
 
 class Clock:

@@ -105,7 +105,7 @@ def _brawler(entry: dict) -> Brawler:
 
 
 def _roster_path() -> str:
-    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     return os.path.join(root, "assets", "roster.json")
 
 

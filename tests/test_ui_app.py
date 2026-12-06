@@ -27,26 +27,15 @@ try:
 except ImportError as exc:  # headless: vanta.theme imports Tk
     raise unittest.SkipTest("Tk is unavailable") from exc
 
-from vanta import (
-    dpi,
-    gui,
-    history,
-    i18n,
-    live,
-    mapdata,
-    modes,
-    resources,
-    theme,
-    ui,
-    ui_engine,
-    ui_map,
-    ui_tokens,
-)
-from vanta import runner as runner_module
-from vanta.brawlers import ROSTER
-from vanta.pages import PAGE_CLASSES
-from vanta.pages import history as history_page
-from vanta.pages import playstyles as playstyles_page
+from vanta import gui
+from vanta.core import dpi, history, live, mapdata, modes, resources
+from vanta.core import runner as runner_module
+from vanta.core.brawlers import ROSTER
+from vanta.ui import app as ui
+from vanta.ui import i18n, theme, ui_engine, ui_map, ui_tokens
+from vanta.ui.pages import PAGE_CLASSES
+from vanta.ui.pages import history as history_page
+from vanta.ui.pages import playstyles as playstyles_page
 
 
 def luminance(color: str) -> float:
@@ -735,7 +724,7 @@ class ShellTest(unittest.TestCase):
 
     def test_a_finished_match_stops_and_learns_an_open_timeout(self):
         with mock.patch.dict(runner_module.MODE_SECONDS, {"brawl_ball": 0.5}), \
-                mock.patch("vanta.learning.MIN_SECONDS", 0.1):
+                mock.patch("vanta.core.learning.MIN_SECONDS", 0.1):
             # The test reads English labels: pin the language, or the
             # host's saved setting decides which words this asserts.
             app = ui.App("brawl_ball", persist=True, hidden=True,
@@ -770,7 +759,7 @@ class ShellTest(unittest.TestCase):
     def test_auto_next_retries_a_failing_engine_then_stops(self):
         # This exercises the real Runner -> poll -> _finish -> after() loop,
         # not a hand-called _finish with a fabricated summary.
-        with mock.patch("vanta.ui_session.RETRY_NEXT_MS", 40):
+        with mock.patch("vanta.ui.ui_session.RETRY_NEXT_MS", 40):
             app = ui.App("bounty", persist=True, hidden=True, language="en")
             try:
                 app.set_recording(False)
@@ -891,7 +880,7 @@ class ShellTest(unittest.TestCase):
         """Three surfaces, one answer: the hero said «Listo» and the rest failed."""
         app = ui.App(None, persist=False, hidden=True, language="es")
         try:
-            with mock.patch("vanta.ui_session.Runner",
+            with mock.patch("vanta.ui.ui_session.Runner",
                             side_effect=RuntimeError("no capture")):
                 app.start()
             app.update()
@@ -1324,7 +1313,7 @@ class ShellTest(unittest.TestCase):
         app = ui.App("bounty", persist=False, hidden=True, language="en")
         app.runner = LiveRunner()
         try:
-            with mock.patch("vanta.ui.subprocess.Popen") as launch:
+            with mock.patch("vanta.ui.app.subprocess.Popen") as launch:
                 app.restart_app()
             launch.assert_not_called()
             self.assertTrue(app.controller._stopping)
@@ -1373,7 +1362,7 @@ class ShellTest(unittest.TestCase):
                     app.learning = ui.Learning(
                         path=os.path.join(tmp, "learning.json"), enabled=True)
                     before = app.learning.summary()
-                    with mock.patch("vanta.ui_session.Runner", FakeRunner):
+                    with mock.patch("vanta.ui.ui_session.Runner", FakeRunner):
                         app.start()
                     app.stop()
                     won = result == "win"
@@ -1457,7 +1446,7 @@ class ShellTest(unittest.TestCase):
 
     def test_auto_next_starts_a_second_match(self):
         with mock.patch.dict(runner_module.MODE_SECONDS, {"brawl_ball": 0.5}), \
-                mock.patch("vanta.learning.MIN_SECONDS", 0.1):
+                mock.patch("vanta.core.learning.MIN_SECONDS", 0.1):
             app = ui.App("brawl_ball", persist=True, hidden=True,
                          language="en")
             try:
@@ -3586,7 +3575,7 @@ class StartFailureTest(unittest.TestCase):
     def test_a_failed_start_names_the_state_and_can_retry(self):
         app = ui.App(None, persist=False, hidden=True, language="en")
         try:
-            with mock.patch("vanta.ui_session.Runner",
+            with mock.patch("vanta.ui.ui_session.Runner",
                             side_effect=RuntimeError("no capture")):
                 app.start()
             app.update()
@@ -3594,7 +3583,7 @@ class StartFailureTest(unittest.TestCase):
             self.assertEqual(app.session_card.state.cget("text"), "Failed")
             self.assertEqual(app.session_card.badge.text, "FAIL")
             self.assertTrue(app.session_card.start_btn._enabled)
-            with mock.patch("vanta.ui_session.Runner",
+            with mock.patch("vanta.ui.ui_session.Runner",
                             side_effect=RuntimeError("no capture")):
                 app.start()
             app.update()
@@ -4002,6 +3991,18 @@ class ScaledLayoutTest(unittest.TestCase):
         report = app.clipboard_get()
         self.assertIn(app.t("debug.clock") + ": 01:35", report)
         self.assertIn(app.t("debug.health") + ": 62%", report)
+        # A folder that cannot be read says so, in its row and under the
+        # card, instead of showing the same dash as an unread field.
+        with mock.patch("vanta.ui.pages.debug.app_data_dir",
+                        side_effect=OSError("no")):
+            page._fill()
+        app.update()
+        self.assertEqual(page.files_rows["data"].reading.cget("text"),
+                         app.t("debug.unreadable"))
+        self.assertIn("OSError", page.files_note.cget("text"))
+        self.assertTrue(page.files_note.winfo_ismapped())
+        page.copy_report()
+        self.assertIn("OSError", app.clipboard_get())
 
     def test_the_debug_page_follows_a_frame_on_its_own_timer(self):
         """The follow is a job, not a one-shot: a frame the brain reads

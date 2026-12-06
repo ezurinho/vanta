@@ -61,7 +61,7 @@ our own code; no fork's code is copied into this repository.
 
 ## What we took from them
 
-`vanta/threats.py::Guns` keeps one firing model per enemy body: last shot, its
+`vanta/core/threats.py::Guns` keeps one firing model per enemy body: last shot, its
 own reload estimate (EWMA), and shell attribution — a new shell belongs to the
 nearest body behind it, or, at birth (no velocity yet), to the nearest muzzle.
 Bodies are matched to their guns one to one through `tracking.pair`, and a

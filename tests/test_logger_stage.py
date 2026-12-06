@@ -3,10 +3,10 @@ import shutil
 import tempfile
 import unittest
 
-from vanta.geometry import Rect
-from vanta.logger import MatchLogger, read
-from vanta.stage import Stage, StageManager
-from vanta.world import World
+from vanta.core.geometry import Rect
+from vanta.core.logger import MatchLogger, read
+from vanta.core.stage import Stage, StageManager
+from vanta.core.world import World
 
 
 class LoggerTest(unittest.TestCase):

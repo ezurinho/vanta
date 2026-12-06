@@ -1,7 +1,7 @@
 import math
 import unittest
 
-from vanta.humanize import ReactionBuffer, Tremor, curved_swipe
+from vanta.core.humanize import ReactionBuffer, Tremor, curved_swipe
 
 
 class ReactionTest(unittest.TestCase):

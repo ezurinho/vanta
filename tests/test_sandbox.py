@@ -3,10 +3,10 @@ import os
 import tempfile
 import unittest
 
-from vanta.api import PlaystyleAPI
-from vanta.geometry import Rect
-from vanta.sandbox import PlaystyleError, check_source, load, validate_movement
-from vanta.world import World
+from vanta.core.api import PlaystyleAPI
+from vanta.core.geometry import Rect
+from vanta.core.sandbox import PlaystyleError, check_source, load, validate_movement
+from vanta.core.world import World
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PLAYSTYLE = os.path.join(HERE, "..", "playstyles", "ball_hawk.pyla")

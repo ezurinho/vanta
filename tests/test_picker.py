@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import unittest
 
-from vanta import brawlers, modes, resources, session
-from vanta.picker import Picker
+from vanta.core import brawlers, modes, resources, session
+from vanta.core.picker import Picker
 
 
 class PickerTest(unittest.TestCase):

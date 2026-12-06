@@ -9,8 +9,8 @@ import threading
 import time
 import unittest
 
-from vanta import resources
-from vanta import runner as worker
+from vanta.core import resources
+from vanta.core import runner as worker
 
 
 class SnapshotShapeTest(unittest.TestCase):
@@ -20,7 +20,7 @@ class SnapshotShapeTest(unittest.TestCase):
         # the engine and the screen (the bug that hid `stale` once).
         from types import SimpleNamespace
 
-        from vanta import format
+        from vanta.core import format
 
         world = SimpleNamespace(
             player_pos=(600.0, 400.0), to_tiles=lambda px: px / 60.0,
@@ -127,9 +127,9 @@ class RunnerTest(unittest.TestCase):
                             for m in messages))
 
     def test_the_loop_reports_a_repeating_playstyle_error_once(self):
-        from vanta.sandbox import Playstyle
-        from vanta.session import build
-        from vanta.sim import SimDetector
+        from vanta.core.sandbox import Playstyle
+        from vanta.core.session import build
+        from vanta.core.sim import SimDetector
 
         song, detector, bot = build(
             "bounty", resources.playstyle_path("universal.pyla"),
@@ -156,8 +156,8 @@ class RunnerTest(unittest.TestCase):
         self.assertIn("undefined_name", errors[0])
 
     def test_the_loop_reports_a_repeating_hud_error_once(self):
-        from vanta.session import build
-        from vanta.sim import SimDetector
+        from vanta.core.session import build
+        from vanta.core.sim import SimDetector
 
         class BrokenHud:
             def read(self, *args, **kwargs):

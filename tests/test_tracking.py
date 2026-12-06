@@ -5,11 +5,11 @@ closest, even when it was shooting at another one.
 """
 import unittest
 
-from vanta.api import PlaystyleAPI
-from vanta.geometry import Rect
-from vanta.loop import track_enemies
-from vanta.tracking import MATCH_RADIUS, nearest, pair
-from vanta.world import World
+from vanta.core.api import PlaystyleAPI
+from vanta.core.geometry import Rect
+from vanta.core.loop import track_enemies
+from vanta.core.tracking import MATCH_RADIUS, nearest, pair
+from vanta.core.world import World
 
 
 def world(centres):

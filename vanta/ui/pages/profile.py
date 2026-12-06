@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import tkinter as tk
 
+from ...core.brawlers import BY_ID, ROLE_COLOR
 from .. import theme as T
-from ..brawlers import BY_ID, ROLE_COLOR
 from ..ui_section import card_title
 from ..ui_shell import EmptyState, PageHeader
 from ..ui_tokens import (

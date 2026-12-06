@@ -1,11 +1,11 @@
 import math
 import unittest
 
-from vanta.geometry import Rect
-from vanta.hud import Hud
-from vanta.loop import Bot, LoopStats, frame_size
-from vanta.sandbox import Playstyle
-from vanta.vision import ENEMY, PLAYER, Detection
+from vanta.core.geometry import Rect
+from vanta.core.hud import Hud
+from vanta.core.loop import Bot, LoopStats, frame_size
+from vanta.core.sandbox import Playstyle
+from vanta.core.vision import ENEMY, PLAYER, Detection
 
 
 class Clock:
@@ -385,7 +385,7 @@ class EnemyTrackTest(unittest.TestCase):
 
 class StageGateTest(unittest.TestCase):
     def test_playstyle_does_not_run_outside_a_match(self):
-        from vanta.stage import StageManager
+        from vanta.core.stage import StageManager
         clock = Clock()
         bot = make_bot(MEMORY, clock)
         bot.stage = StageManager(lobby_after=1)
@@ -396,7 +396,7 @@ class StageGateTest(unittest.TestCase):
     def test_logger_writes_a_frame(self):
         import tempfile
 
-        from vanta.logger import MatchLogger, read
+        from vanta.core.logger import MatchLogger, read
         with tempfile.TemporaryDirectory() as tmp:
             clock = Clock()
             bot = make_bot(MEMORY, clock)

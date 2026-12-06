@@ -41,10 +41,10 @@ lanes. That single fact is most of the map knowledge a bot needs:
 
 ## What VANTA does with this
 
-`vanta/maps.py` turns that into geometry: `lane_of` (thirds of the field),
+`vanta/core/maps.py` turns that into geometry: `lane_of` (thirds of the field),
 `hold_point` (three tiles on this side of the objective), `retreat_anchor`
 (a short step towards this edge, not the corner), and a per-mode playbook with
-the win condition and the mistake to avoid. `vanta/threats.py` covers the other
+the win condition and the mistake to avoid. `vanta/core/threats.py` covers the other
 half of reading a fight: the shells already in the air. It tracks them frame to
 frame for a velocity, tests closest approach against the body, and steps off
 the line of every shell that reaches the body — perpendicular when one shell is

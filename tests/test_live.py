@@ -14,9 +14,9 @@ import unittest
 from unittest import mock
 
 from tests.test_screenvision import drawn_frame
-from vanta import format, live, report
-from vanta.geometry import Rect
-from vanta.live import (
+from vanta.core import format, live, report
+from vanta.core.geometry import Rect
+from vanta.core.live import (
     AdbSource,
     Check,
     ImageSource,
@@ -34,7 +34,7 @@ from vanta.live import (
     preflight,
     ready_to_arm,
 )
-from vanta.screenvision import Bar, BarDetector
+from vanta.core.screenvision import Bar, BarDetector
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -306,8 +306,8 @@ class SessionTest(unittest.TestCase):
     def test_auto_mode_is_read_when_the_match_starts(self):
         from types import SimpleNamespace
 
-        from vanta.loop import Bot
-        from vanta.scene import Scene
+        from vanta.core.loop import Bot
+        from vanta.core.scene import Scene
 
         bot = Bot.__new__(Bot)
         bot.mode = "auto"
@@ -898,7 +898,7 @@ class ReportTest(unittest.TestCase):
                          "VANTA %s · preflight" % __version__)
 
     def test_a_stage_is_spelled_one_way(self):
-        from vanta.stage import Stage
+        from vanta.core.stage import Stage
 
         self.assertEqual(report.stage(Stage.MATCH), "MATCH")
         self.assertEqual(report.stage("Stage.MATCH"), "MATCH")
@@ -1219,7 +1219,7 @@ class RealCaptureRouteTest(unittest.TestCase):
         return run_route(source, seconds=seconds)
 
     def test_the_wounded_capture_drives_the_whole_route(self):
-        from vanta.stage import Stage
+        from vanta.core.stage import Stage
 
         bot, shadow, summary = self.rehearsal("showdown-duo-damaged-1080p.webp")
         self.assertTrue(summary["seen_match"], "the player bar is there")
@@ -1241,7 +1241,7 @@ class RealCaptureRouteTest(unittest.TestCase):
         self.assertGreater(shadow.moves, 0, "the brain wants to move")
 
     def test_the_single_frame_report_reads_like_a_tool(self):
-        from vanta.screenvision import BarDetector, pick_player
+        from vanta.core.screenvision import BarDetector, pick_player
 
         path = os.path.join(ROOT, "docs", "calibration",
                             "showdown-duo-damaged-1080p.webp")
@@ -1268,7 +1268,7 @@ class RealCaptureRouteTest(unittest.TestCase):
         self.assertIn("hp 77%", text)
 
     def test_the_full_health_capture_drives_the_whole_route(self):
-        from vanta.stage import Stage
+        from vanta.core.stage import Stage
 
         bot, _shadow, summary = self.rehearsal("showdown-duo-1080p.webp")
         self.assertTrue(summary["seen_match"])

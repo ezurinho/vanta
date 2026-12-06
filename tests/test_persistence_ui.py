@@ -18,7 +18,8 @@ try:
 except ImportError as exc:  # headless: vanta.theme imports Tk
     raise unittest.SkipTest("Tk is unavailable") from exc
 
-from vanta import resources, ui
+from vanta.core import resources
+from vanta.ui import app as ui
 
 
 class PersistenceNoticeTest(unittest.TestCase):

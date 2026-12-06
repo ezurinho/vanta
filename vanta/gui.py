@@ -20,7 +20,7 @@ def main(argv=None) -> int:
                         dest="background", help="start in the taskbar, do not steal focus")
     args = parser.parse_args(argv)
 
-    from .ui import run_ui, selftest_ui
+    from .ui.app import run_ui, selftest_ui
     if args.selftest:
         return selftest_ui(args.out)
     return run_ui(args.mode, background=args.background)

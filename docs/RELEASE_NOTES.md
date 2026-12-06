@@ -1,36 +1,34 @@
-# VANTA 0.3.7
+# VANTA 0.4.0
 
-Windows preview, built from the tag. Verify every download against
-`SHA256SUMS.txt`.
+The engine and the window are separate packages now. Nothing changes for a
+player: `python -m vanta.gui`, `python -m vanta.live` and `python -m vanta`
+keep their commands.
 
-## Debug page
+## Layout
 
-- Every state says what is true. A probe that fails now clears the four
-  engine rows instead of leaving green "Active" rows under a sentence that
-  says the manager did not answer. The reason goes to Logs.
-- A probe cancelled by hiding the page is asked again when the page comes
-  back, and the follow timer keeps running instead of freezing after the
-  first frame.
-- A new session clears the previous frame's numbers, and the frame carries
-  the mode it was played in.
-- The copied report is grouped under the page's own headings, with a blank
-  line between cards; each card's sentence travels with its rows.
-- Copy stays anchored when the "Copied" receipt appears, and uses a copy
-  icon rather than code brackets.
+- `vanta/core/` holds the engine: the world, the loop, the screen reader, the
+  session worker and the data files. It imports no Tk.
+- `vanta/ui/` holds the window: the app, the theme, the widgets and the ten
+  pages under `vanta/ui/pages/`.
+- 71 files moved; every import, mock target and test was updated. The live
+  command stays at `vanta/live.py` as a one-line entry.
 
-## Shell
+## Debug
 
-- `Ctrl 0` opens the tenth page (Debug); `Ctrl 1`-`Ctrl 9` keep their order.
-- The packaged selftest shows Debug, checks its rows and reads the copied
-  report (35 checks).
+- A folder that cannot be read says so in its row and under the Files card,
+  with the failure class, instead of showing a dash.
+
+## Home
+
+- The gaps follow the app's 4/8 rhythm, and the two hints use one separator
+  instead of double spaces.
 
 ## Limits
 
-The live route has not been run armed against the game. It is screen-only
-and never reads memory or touches game files. The full list, including
-display scales and untested emulators, is in the README.
+The live route has not been run armed against the game. The README lists what
+is untested, including other emulators and display scales above 150%.
 
 ## Checks
 
-The tag is built only after ruff and the full suite pass. The release
-executable runs its own selftest before upload.
+The full suite (972 tests) and ruff pass. The published 0.3.7 release is the
+last tagged build.

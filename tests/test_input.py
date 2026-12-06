@@ -5,8 +5,8 @@ import time
 import unittest
 from unittest import mock
 
-import vanta.input as input_module
-from vanta.input import AdbChannel, AdbDevice, LatencyStats
+import vanta.core.input as input_module
+from vanta.core.input import AdbChannel, AdbDevice, LatencyStats
 
 # Stands in for `adb shell`: reads command lines, records them, answers each
 # with the echo token after a known delay. No device and no game involved.

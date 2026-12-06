@@ -12,8 +12,8 @@ from __future__ import annotations
 
 import time
 
+from ..core.resources import engine_status
 from . import theme as T
-from .resources import engine_status
 from .ui_section import card_title
 from .ui_widgets import ReadingRow
 

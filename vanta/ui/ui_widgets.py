@@ -7,14 +7,14 @@ import time
 import tkinter as tk
 import tkinter.font as tkfont
 
-from . import mapdata
+from ..core import mapdata
+from ..core.brawlers import BY_ID, ROLE_COLOR
+from ..core.format import ammo_pips
+from ..core.modes import MODES, get
+from ..core.sim import BUSHES, FIELD_H, FIELD_W, WALLS
 from . import mark as markart
 from . import theme as T
-from .brawlers import BY_ID, ROLE_COLOR
-from .format import ammo_pips
 from .map_sizes import MINI_SIZE, ROW_SIZE
-from .modes import MODES, get
-from .sim import BUSHES, FIELD_H, FIELD_W, WALLS
 from .ui_map import MapThumb
 from .ui_tokens import (
     ARENA,

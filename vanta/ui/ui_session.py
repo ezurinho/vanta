@@ -10,9 +10,9 @@ import queue
 import threading
 import time
 
+from ..core.modes import get
+from ..core.runner import Runner
 from . import theme as T
-from .modes import get
-from .runner import Runner
 from .ui_tokens import (
     AUTO_NEXT_MS,
     MAX_SESSION_FAILURES,

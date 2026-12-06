@@ -12,7 +12,7 @@ try:
 except ImportError as exc:  # headless: vanta.theme imports Tk
     raise unittest.SkipTest("Tk is unavailable") from exc
 
-from vanta.ui_tokens import display_name, greet, greeting_key
+from vanta.ui.ui_tokens import display_name, greet, greeting_key
 
 
 class GreetingKeyTest(unittest.TestCase):

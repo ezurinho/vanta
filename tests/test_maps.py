@@ -1,8 +1,8 @@
 """What a player knows about the map before the first shot."""
 import unittest
 
-from vanta.geometry import Rect
-from vanta.maps import (
+from vanta.core.geometry import Rect
+from vanta.core.maps import (
     covered_step,
     hold_point,
     lane_anchor,

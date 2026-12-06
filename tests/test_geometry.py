@@ -1,7 +1,7 @@
 import math
 import unittest
 
-from vanta.geometry import (
+from vanta.core.geometry import (
     Rect,
     first_hit_distance,
     line_of_sight,
