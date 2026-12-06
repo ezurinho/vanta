@@ -1793,6 +1793,45 @@ class SettingRow(tk.Frame):
         self.value.configure(text=value)
 
 
+class ReadingRow(tk.Frame):
+    """A name on the left and what it reads on the right.
+
+    Settings and Debug both show what the app is doing as lines of a table:
+    a name and the value it has now. The row keeps the pair, so a report is
+    a join over those pairs instead of a walk over the widget tree, and a
+    value wider than its row is cut to the room the row leaves.
+    """
+
+    def __init__(self, master, label_text, value="\u2014", cut=False,
+                 floor=60):
+        super().__init__(master, bg=T.SURFACE)
+        self.pack(fill="x", pady=3)
+        self.name = T.label(self, label_text, T.BODY, fg=T.MUTED)
+        self.name.pack(side="left")
+        self.reading = T.label(self, value, T.SMALL, fg=T.DIM)
+        self.reading.pack(side="right")
+        self.full = value
+        self.floor = floor
+        self.cut = cut
+        if cut:
+            self.bind("<Configure>", lambda event: self.fit())
+
+    def set(self, value):
+        """Keep the full text, paint it and cut it to its row again."""
+        self.full = value
+        T.set_if_changed(self.reading, text=value)
+        if self.cut:
+            self.fit()
+
+    def fit(self):
+        """The reading is one line: cut to the room its row leaves."""
+        if not self.full:
+            return
+        room = self.winfo_width() - self.name.winfo_reqwidth() - 12
+        T.set_if_changed(self.reading,
+                         text=fit(self.full, max(self.floor, room), T.SMALL))
+
+
 class BrawlerCard(tk.Canvas):
     """One roster cell: role tint, name, match and the pin mark."""
 

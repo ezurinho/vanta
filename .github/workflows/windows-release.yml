@@ -27,15 +27,8 @@ jobs:
         run: |
           set -o pipefail
           python -m unittest discover -s tests 2>&1 | tee full-suite.txt
-      - name: Build the one-file GUI
-        shell: pwsh
-        run: |
-          $assets = Join-Path $PWD.Path "assets"
-          $playstyles = Join-Path $PWD.Path "playstyles"
-          pyinstaller --noconfirm --clean --onefile --windowed --name Vanta `
-            --distpath dist --workpath build/pyinstaller --specpath build `
-            --add-data "$assets;assets" --add-data "$playstyles;playstyles" `
-            --collect-submodules vanta run_gui.py
+      - name: Build the one-file GUI and run its packaged selftest
+        run: python scripts/build_exe.py
       - name: Verify the executable and package checksums
         shell: pwsh
         run: |
