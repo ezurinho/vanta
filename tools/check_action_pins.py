@@ -10,7 +10,6 @@ fijada sin label tampoco pasa: nadie puede revisar que version es.
 from __future__ import annotations
 
 import re
-import sys
 from pathlib import Path
 
 PIN = re.compile(r"uses:\s*([\w.-]+/[\w.-]+)@([0-9a-f]{40})(?:\s*#\s*(\S+))?")
