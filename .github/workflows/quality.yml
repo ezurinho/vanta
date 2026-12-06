@@ -70,6 +70,9 @@ jobs:
           persist-credentials: false
       # Un SHA y su comentario son una sola afirmacion: el script compara las
       # etiquetas de todo el repositorio y falla si el mismo commit tiene dos.
+      # Un workflow roto no falla: no corre, y el verde del resto tapa que esa
+      # mitad nunca se ejecuto. actionlint lee el YAML y lo pone en rojo.
+      - uses: raven-actions/actionlint@b2c081142d48083ced1b35912160cab58b91b816 # v2
       - name: Prove the pin policy with fixtures
         shell: bash
         run: python3 tools/check_action_pins.py --self-test
