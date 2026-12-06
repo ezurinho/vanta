@@ -1,3 +1,3 @@
 """VANTA: a headless, testable Brawl Stars bot."""
-__version__ = "0.3.3"
+__version__ = "0.3.4"
 APP_NAME = "VANTA"
