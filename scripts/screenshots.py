@@ -159,10 +159,14 @@ def on_private_desktop() -> int:
         child = subprocess.run(
             [sys.executable, os.path.abspath(__file__), "--capture"],
             startupinfo=startup, creationflags=CREATE_NO_WINDOW,
-            timeout=180,
+            capture_output=True, text=True, timeout=180,
         )
     finally:
         user32.CloseDesktop(desktop)
+    if child.stdout:
+        print(child.stdout, end="")
+    if child.returncode != 0 and child.stderr:
+        print(child.stderr, end="", file=sys.stderr)
     return child.returncode
 
 
