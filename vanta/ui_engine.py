@@ -10,12 +10,11 @@ shown again, so a change to the probe lands in one place.
 from __future__ import annotations
 
 import time
-import tkinter as tk
 
 from . import theme as T
 from .resources import engine_status
 from .ui_section import card_title
-from .ui_tokens import fit
+from .ui_widgets import ReadingRow
 
 # Reopening the page must not start another manager query while the rows
 # it already painted are fresh.
@@ -24,81 +23,71 @@ KEYS = ("simulator", "capture", "detector", "device")
 
 
 class EngineCard:
-    """The engine panel: four rows, one probe and one cut per row."""
+    """The engine panel: four rows, one probe and its own sentence."""
 
     def __init__(self, parent, app, title, pad=T.PAD_TIGHT,
-                 pady=(T.GAP_TIGHT, 0)):
+                 pady=(T.GAP_TIGHT, 0), explain=False):
         self.app = app
-        self.states = None
+        self.last = None
         self.at = 0.0
-        self._text = {}
-        self.names = {}
-        self.readings = {}
         self.panel = T.Panel(parent, pad=pad)
         self.panel.pack(fill="x", pady=pady)
         card_title(self.panel.body, title)
+        self.cards = {}
         for key in KEYS:
-            row = tk.Frame(self.panel.body, bg=T.SURFACE)
-            row.pack(fill="x", pady=3)
-            name = T.label(row, app.t("settings." + key), T.BODY, fg=T.MUTED)
-            name.pack(side="left")
-            reading = T.label(row, "\u2014", T.SMALL, fg=T.DIM)
-            reading.pack(side="right")
-            self.names[key] = name
-            self.readings[key] = reading
-            # The device state carries the address and the game ("En vivo ·
-            # 127.0.0.1:16384 · Brawl Stars en marcha"): at 150% it is
-            # wider than its row, and a label that asks for more width than
-            # it is given loses its last words. Cut it to the room the row
-            # leaves once the row knows how wide it is.
-            row.bind("<Configure>", lambda e, key=key: self.fit(key))
+            self.cards[key] = ReadingRow(self.panel.body,
+                                         app.t("settings." + key),
+                                         cut=True, floor=48)
         # Settings reads both halves of a row the way it always has, the
         # name and the state: one dictionary, two keys per engine.
-        self.rows = dict(self.names)
-        self.rows.update({key + "_state": reading
-                          for key, reading in self.readings.items()})
-
-    def fit(self, key):
-        """The state is one line: cut to the room its row leaves.
-
-        The room is the row's width minus the key and its gap, never the
-        state's own box, which is the text it would lose. A state fitted to
-        the whole row still asks for the key's pixels and sticks out of it.
-        """
-        full = self._text.get(key)
-        if not full:
-            return
-        row = self.readings[key].master
-        room = row.winfo_width() - self.names[key].winfo_reqwidth() - 12
-        reading = self.readings[key]
-        T.set_if_changed(reading, text=fit(full, max(48, room), T.SMALL))
+        self.rows = {key: row.name for key, row in self.cards.items()}
+        self.state_labels = {key: row.reading
+                             for key, row in self.cards.items()}
+        self.note = None
+        if explain:
+            # A dash before the probe lands reads as "measured empty": the
+            # card says it is asking, and that it could not ask.
+            self.note = T.label(self.panel.body, "", T.EYEBROW, fg=T.DIM,
+                                wraplength=380, justify="left")
+            self.note.pack(anchor="w", pady=(4, 0))
 
     def paint(self, states):
         for key, (ok, state_key, args) in states.items():
             text = self.app.t(state_key)
             if args:
                 text = text % args
-            self._text[key] = text
-            self.readings[key].configure(fg=T.OK if ok else T.DIM)
+            row = self.cards[key]
+            row.reading.configure(fg=T.OK if ok else T.DIM)
             # The row's Configure cuts it to the real room once the card is
             # laid out; this is the cut for a state painted before that.
-            self.fit(key)
+            row.set(text)
 
     def repaint(self):
         """The last probe, painted again for a page shown again."""
-        if self.states is not None:
-            self.paint(self.states)
+        if self.last is not None:
+            self.paint(self.last)
 
     def refresh(self, jobs):
         """Ask the page lane for the rows; the page keeps painting."""
         if jobs.busy or time.monotonic() - self.at < REFRESH:
             return
         self.at = time.monotonic()
+        self.say("engine.asking")
         jobs.submit(engine_status, apply=self._ready)
+
+    def say(self, key):
+        """The card's one sentence: what it is waiting for, or what failed."""
+        if self.note is None:
+            return
+        T.set_if_changed(self.note, text=self.app.t(key) if key else "")
 
     def _ready(self, states, error):
         if error is not None or not states:
+            # A probe that failed must not read as four empty engines: the
+            # card says so, and the Logs carry the reason the app got.
+            self.say("engine.failed")
             return
-        self.states = states
+        self.last = states
         self.at = time.monotonic()
+        self.say(None)
         self.paint(states)

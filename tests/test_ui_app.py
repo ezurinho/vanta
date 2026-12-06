@@ -1149,9 +1149,9 @@ class ShellTest(unittest.TestCase):
                 for _ in range(80):
                     app.update()
                     time.sleep(0.02)
-                    if page._engine_states is not None:
+                    if page.engine.last is not None:
                         break
-                self.assertIsNotNone(page._engine_states)
+                self.assertIsNotNone(page.engine.last)
                 self.assertTrue(page.engine_rows["simulator_state"].cget("text"))
         finally:
             gate.set()
@@ -3924,10 +3924,10 @@ class ScaledLayoutTest(unittest.TestCase):
         page = app.pages["debug"]
         self.assertEqual(app.title_lbl.cget("text"), "Debug")
         self.assertTrue(app.nav["debug"].active)
-        self.assertTrue(page.runtime_rows["version"].cget("text")
+        self.assertTrue(page.runtime_rows["version"].reading.cget("text")
                         .startswith("VANTA v"))
-        self.assertTrue(page.runtime_rows["tk"].cget("text"))
-        self.assertTrue(page.files_rows["logs"].cget("text"))
+        self.assertTrue(page.runtime_rows["tk"].reading.cget("text"))
+        self.assertTrue(page.files_rows["logs"].reading.cget("text"))
         # The engine probe is a subprocess, like the Settings rows: wait
         # for the worker instead of reading the dash it has not painted.
         deadline = time.monotonic() + 5.0
@@ -3935,11 +3935,14 @@ class ScaledLayoutTest(unittest.TestCase):
             app.update()
             time.sleep(0.005)
         app.update()
-        self.assertEqual(page.engine_rows["simulator"].cget("text"),
+        self.assertEqual(page.engine_rows["simulator"].reading.cget("text"),
                          app.t("engine.active"))
+        # The card said what it was doing and cleared it when the probe
+        # answered: a dash is not a failure to explain, and a failure is.
+        self.assertEqual(page.engine.note.cget("text"), "")
         page.copy_report()
         report = app.clipboard_get()
-        self.assertIn("VANTA v", report)
+        self.assertIn("VANTA ", report)
         self.assertIn(app.t("debug.python") + ":", report)
         # A frame the brain read: the field card paints it and the report
         # carries the same numbers, not the dashes of the first paint.
@@ -3948,12 +3951,13 @@ class ScaledLayoutTest(unittest.TestCase):
                           "enemies": [1, 1]})
         page._follow_now()
         app.update()
-        self.assertEqual(page.field_rows["clock"].cget("text"), "01:35")
-        self.assertEqual(page.field_rows["health"].cget("text"), "62%")
-        self.assertEqual(page.field_rows["ammo"].cget("text"), "2/3")
-        self.assertEqual(page.field_rows["ball"].cget("text"),
+        self.assertEqual(page.field_rows["clock"].reading.cget("text"),
+                         "01:35")
+        self.assertEqual(page.field_rows["health"].reading.cget("text"), "62%")
+        self.assertEqual(page.field_rows["ammo"].reading.cget("text"), "2/3")
+        self.assertEqual(page.field_rows["ball"].reading.cget("text"),
                          app.t("debug.yes"))
-        self.assertEqual(page.field_rows["enemies"].cget("text"), "2")
+        self.assertEqual(page.field_rows["enemies"].reading.cget("text"), "2")
         page.copy_report()
         report = app.clipboard_get()
         self.assertIn(app.t("debug.clock") + ": 01:35", report)

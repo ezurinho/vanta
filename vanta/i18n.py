@@ -432,6 +432,14 @@ STRINGS = {
     "pick.match": {"es": "%d%% encaje", "en": "%d%% match",
                     "pt": "%d%% encaixe"},
     "engine.active": {"es": "Activo", "en": "Active", "pt": "Ativo"},
+    "engine.asking": {
+        "es": "Preguntando al gestor de MuMu\u2026",
+        "en": "Asking the MuMu manager\u2026",
+        "pt": "Perguntando ao gerenciador do MuMu\u2026"},
+    "engine.failed": {
+        "es": "La consulta al gestor falló; el motor no contestó.",
+        "en": "The manager query failed; the engine did not answer.",
+        "pt": "A consulta ao gerenciador falhou; o motor não respondeu."},
     "engine.window": {"es": "Ventana lista", "en": "Window ready",
                         "pt": "Janela pronta"},
     "engine.window_adb": {"es": "Ventana + adb listos", "en": "Window + adb ready",

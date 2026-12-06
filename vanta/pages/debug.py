@@ -14,6 +14,7 @@ import tkinter as tk
 
 from .. import APP_NAME, __version__
 from .. import theme as T
+from ..format import banner
 from ..i18n import LANGUAGES
 from ..i18n import normalise as normalise_language
 from ..modes import get
@@ -25,12 +26,12 @@ from ..ui_shell import PageHeader
 from ..ui_tokens import (
     GUTTER,
     GUTTER_X,
-    fit,
     fmt_ammo,
     fmt_count,
     fmt_pct,
     fmt_time,
 )
+from ..ui_widgets import ReadingRow
 
 
 class DebugPage(tk.Frame):
@@ -40,7 +41,7 @@ class DebugPage(tk.Frame):
         # The engine probe asks the MuMu manager, a subprocess: the page
         # paints with the rows it has and fills them from the worker.
         self.jobs = PageJobs(self)
-        self._full = {}
+        self._filled = False
         self._follow_job = None
         self._note_job = None
         # Tk deletes a widget's callback when the widget dies but keeps the
@@ -76,7 +77,10 @@ class DebugPage(tk.Frame):
              "%s v%s" % (APP_NAME, __version__)),
             ("python", app.t("debug.python"), platform.python_version()),
             ("tk", app.t("debug.tk"), "%s" % tk.TkVersion),
-            ("platform", app.t("debug.platform"), platform.platform()),
+            # The platform query reads the system and the folders touch the
+            # disk: they wait for the page to be shown instead of making
+            # every app start pay for a page the user did not open.
+            ("platform", app.t("debug.platform"), "\u2014"),
             ("language", app.t("debug.language"),
              LANGUAGES.get(normalise_language(app.language), app.language)),
         ))
@@ -87,15 +91,16 @@ class DebugPage(tk.Frame):
         # A path has no spaces: wrapping does nothing, so each line is cut to
         # the row it sits in, like the Settings page's data folder.
         self.files_rows = self._rows(files.body, (
-            ("data", app.t("debug.data"), os.path.dirname(logs_dir())),
-            ("logs", app.t("debug.logs"), logs_dir()),
-            ("playstyles", app.t("debug.playstyles"), playstyles_dirs()[1]),
+            ("data", app.t("debug.data"), "\u2014"),
+            ("logs", app.t("debug.logs"), "\u2014"),
+            ("playstyles", app.t("debug.playstyles"), "\u2014"),
         ), cut=True)
 
-        # The engine rows are the ones Settings shows: one card owns the
-        # probe, the cut and the five-second guard.
-        self.engine = EngineCard(right, app, app.t("debug.engine"), pady=0)
-        self.engine_rows = self.engine.readings
+        # The four engine rows are the ones Settings shows: one card owns
+        # the probe, the cut, the guard and its own sentence.
+        self.engine = EngineCard(right, app, app.t("debug.engine"), pady=0,
+                                 explain=True)
+        self.engine_rows = self.engine.cards
 
         field = T.Panel(right, pad=T.PAD_TIGHT)
         field.pack(fill="x", pady=(T.GAP_TIGHT, 0))
@@ -108,8 +113,7 @@ class DebugPage(tk.Frame):
                                 ("ammo", app.t("debug.ammo")),
                                 ("ball", app.t("debug.ball")),
                                 ("enemies", app.t("debug.enemies"))):
-            self.field_rows[key] = self._row(field.body, label_text,
-                                             "\u2014", cut=False)
+            self.field_rows[key] = ReadingRow(field.body, label_text)
         # The page says what it is waiting for: a dash alone reads as a
         # field that was read and came back empty.
         self.field_note = T.label(field.body, app.t("debug.no_frame"),
@@ -121,43 +125,26 @@ class DebugPage(tk.Frame):
             panel.fit()
 
     def _rows(self, parent, spec, cut=False):
-        """One name and its reading per row; a long value is cut to the row."""
+        """One name and its reading per row; a long value is cut to it."""
         rows = {}
         for key, label_text, value in spec:
-            rows[key] = self._row(parent, label_text, value, cut)
+            rows[key] = ReadingRow(parent, label_text, value, cut=cut)
         return rows
 
-    def _row(self, parent, label_text, value, cut):
-        row = tk.Frame(parent, bg=T.SURFACE)
-        row.pack(fill="x", pady=3)
-        name = T.label(row, label_text, T.BODY, fg=T.MUTED)
-        name.pack(side="left")
-        reading = T.label(row, value, T.SMALL, fg=T.DIM)
-        reading.pack(side="right")
-        self._full[reading] = value
-        if cut:
-            row.bind("<Configure>",
-                     lambda event, reading=reading: self._cut(reading))
-        return reading
-
-    def _cut(self, reading):
-        """The reading is one line: cut to the room its row leaves."""
-        full = self._full.get(reading)
-        if not full:
-            return
-        row = reading.master
-        name = row.winfo_children()[0]
-        room = row.winfo_width() - name.winfo_reqwidth() - 12
-        T.set_if_changed(reading, text=fit(full, max(60, room), T.SMALL))
-
     def _set(self, key, text):
-        reading = self.field_rows[key]
-        T.set_if_changed(reading, text=text)
-        # The report reads the full text, not the cut the row shows.
-        self._full[reading] = text
-        self._cut(reading)
+        self.field_rows[key].set(text)
+
+    def _fill(self):
+        """The measured rows, once: a page nobody opened costs the start."""
+        self.runtime_rows["platform"].set(platform.platform())
+        self.files_rows["data"].set(os.path.dirname(logs_dir()))
+        self.files_rows["logs"].set(logs_dir())
+        self.files_rows["playstyles"].set(playstyles_dirs()[1])
 
     def on_show(self):
+        if not self._filled:
+            self._filled = True
+            self._fill()
         self._follow()
         self.engine.refresh(self.jobs)
 
@@ -211,14 +198,15 @@ class DebugPage(tk.Frame):
     def copy_report(self):
         """The same lines, on the clipboard: a report is not a screenshot."""
         app = self.app
-        lines = ["%s v%s" % (APP_NAME, __version__)]
-        # The report is the full text, not the cut a narrow row shows.
+        lines = [banner()]
+        # The banner already says which build this is: the version row
+        # would print the same identity twice in one report.
         for group in (self.runtime_rows, self.files_rows, self.engine_rows,
                       self.field_rows):
-            for reading in group.values():
-                name = reading.master.winfo_children()[0]
-                value = self._full.get(reading, reading.cget("text"))
-                lines.append("%s: %s" % (name.cget("text"), value))
+            for key, row in group.items():
+                if group is self.runtime_rows and key == "version":
+                    continue
+                lines.append("%s: %s" % (row.name.cget("text"), row.full))
         # The card's own sentence says what a dash means, so a pasted
         # report is not seven empty rows with no explanation.
         note = self.field_note.cget("text")
