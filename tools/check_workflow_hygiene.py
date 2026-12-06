@@ -4,15 +4,17 @@
 Tres invariantes que este repositorio mantiene a mano y que se pierden en
 silencio cuando alguien anade un job:
 
-- Cada job lleva `timeout-minutes`: sin el, un cuelgue espera las seis horas
-  del limite por defecto.
+- Cada job lleva `timeout-minutes` con un valor: sin el, un cuelgue espera las
+  seis horas del limite por defecto.
 - Un workflow que no empuja deja el token fuera del checkout
   (`persist-credentials: false`). El que empuja lo conserva.
-- Donde corre la puerta de pines corre actionlint, con su version fijada: un
+- El repositorio lintea sus workflows con actionlint, con la version fijada: un
   `latest` convierte una release del linter en un rojo de este repositorio.
 
 Se lee el YAML por indentacion, como la puerta de pines: sin dependencias y sin
-depender de como este escrito el resto del fichero.
+depender de como este escrito el resto del fichero. Un comentario no cuenta
+como codigo: ni un `git push` comentado exime al checkout, ni un `uses:`
+comentado satisface la regla del linter.
 """
 
 from __future__ import annotations
@@ -22,12 +24,17 @@ import sys
 import tempfile
 from pathlib import Path
 
-JOB = re.compile(r"^  (?P<name>[A-Za-z0-9_-]+):\s*$")
+JOB = re.compile(r"^  (?P<name>[^\s:#][^:#]*?):\s*$")
 PUSH = re.compile(r"git push|gh release create|gh release upload|npm publish|git tag ", re.I)
 CHECKOUT = re.compile(r"^(\s*)(?:- )?uses: actions/checkout@")
-ACTIONLINT = re.compile(r"uses: raven-actions/actionlint@(?P<sha>[0-9a-f]{40})\s*(?:#|$)")
+ACTIONLINT = re.compile(r"uses: raven-actions/actionlint@(?P<sha>[0-9a-f]{40})(?:\s|$)")
+TIMEOUT = re.compile(r"^    timeout-minutes:\s*[1-9]\d*\s*$")
 VERSION = re.compile(r"^\s+version:\s*(?P<value>\S+)\s*$")
 PIN_GATE = "check_action_pins.py"
+
+
+def is_comment(line: str) -> bool:
+    return line.lstrip().startswith("#")
 
 
 def jobs(lines: list[str]) -> list[tuple[str, list[str]]]:
@@ -43,38 +50,62 @@ def jobs(lines: list[str]) -> list[tuple[str, list[str]]]:
     ]
 
 
+def pushes(lines: list[str]) -> bool:
+    """Un comentario no empuja: solo cuenta el codigo."""
+    return any(PUSH.search(line) for line in lines if not is_comment(line))
+
+
+def lint_step(lines: list[str]) -> tuple[bool, list[str]]:
+    """La linea de actionlint y el bloque de su step (`with:` incluido)."""
+    for index, line in enumerate(lines):
+        if is_comment(line) or not ACTIONLINT.search(line):
+            continue
+        indent = len(line) - len(line.lstrip())
+        block: list[str] = []
+        for follower in lines[index + 1:]:
+            stripped = follower.strip()
+            if not stripped:
+                continue
+            deeper = len(follower) - len(follower.lstrip()) > indent
+            if not deeper and not stripped.startswith("-"):
+                break
+            block.append(follower)
+        return True, block
+    return False, []
+
+
 def file_problems(path: Path) -> list[str]:
     """Lo que este workflow no cumple, con la linea cuando se puede."""
     text = path.read_text()
     lines = text.splitlines()
-    pushes = bool(PUSH.search(text))
     found: list[str] = []
 
     blocks = jobs(lines)
     if not blocks:
         found.append(f"{path}: no jobs")
     for name, block in blocks:
-        if not any(line.startswith("    timeout-minutes:") for line in block):
-            found.append(f"{path}: job {name} has no timeout-minutes")
+        if not any(TIMEOUT.match(line) for line in block):
+            found.append(f"{path}: job {name} has no timeout-minutes with a value")
 
-    if not pushes:
+    if not pushes(lines):
         for number, line in enumerate(lines, 1):
-            if CHECKOUT.match(line):
-                window = lines[number:number + 8]
-                if not any("persist-credentials:" in item for item in window):
-                    found.append(f"{path}:{number}: checkout keeps the token")
+            if is_comment(line) or not CHECKOUT.match(line):
+                continue
+            window = lines[number:number + 8]
+            if not any("persist-credentials:" in item for item in window if not is_comment(item)):
+                found.append(f"{path}:{number}: checkout keeps the token")
 
     if PIN_GATE in text:
-        match = ACTIONLINT.search(text)
-        if not match:
-            found.append(f"{path}: the pin job does not run actionlint")
+        present, block = lint_step(lines)
+        if not present:
+            found.append(f"{path}: no actionlint step lints the workflows")
         else:
-            after = text[match.end():].splitlines()[:4]
-            version = next((VERSION.match(item) for item in after if VERSION.match(item)), None)
+            version = next((VERSION.match(item) for item in block
+                            if not is_comment(item) and VERSION.match(item)), None)
             if version is None:
                 found.append(f"{path}: the actionlint step has no pinned version")
-            elif version.group("value").strip("\"'") == "latest":
-                found.append(f"{path}: the actionlint version is latest")
+            elif version.group("value").strip("\"'") in ("latest", ""):
+                found.append(f"{path}: the actionlint version is not pinned")
     return found
 
 
@@ -86,7 +117,7 @@ def scan(root: Path) -> list[str]:
 
 
 def self_test() -> int:
-    """Las tres reglas con ficheros fijos: sin red y sin este repositorio."""
+    """Las reglas con ficheros fijos: sin red y sin este repositorio."""
     job = "  build:\n    runs-on: ubuntu-latest\n    timeout-minutes: 20\n"
     checkout = "      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n"
     with_token = "        with:\n          persist-credentials: false\n"
@@ -98,13 +129,30 @@ def self_test() -> int:
     cases = [
         ("complete", "jobs:\n" + job + "    steps:\n" + checkout + with_token + actionlint + gate, 0),
         ("no timeout", "jobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n" + checkout + with_token, 1),
+        ("empty timeout", "jobs:\n  build:\n    runs-on: ubuntu-latest\n    timeout-minutes:\n"
+         "    steps:\n" + checkout + with_token, 1),
+        ("quoted job name", "jobs:\n  \"deploy job\":\n    runs-on: ubuntu-latest\n"
+         "    steps:\n" + checkout + with_token, 1),
         ("token kept", "jobs:\n" + job + "    steps:\n" + checkout, 1),
+        (
+            "commented push does not exempt the checkout",
+            "jobs:\n" + job + "    steps:\n" + checkout
+            + "      # This workflow never runs git push.\n",
+            1,
+        ),
         (
             "pushing workflow keeps the token",
             "jobs:\n" + job + "    steps:\n" + checkout + "      - run: git push origin main\n",
             0,
         ),
         ("no actionlint", "jobs:\n" + job + "    steps:\n" + checkout + with_token + gate, 1),
+        (
+            "commented actionlint does not count",
+            "jobs:\n" + job + "    steps:\n" + checkout + with_token
+            + "      # - uses: raven-actions/actionlint@b2c081142d48083ced1b35912160cab58b91b816\n"
+            + "      #   with:\n      #     version: 1.7.12\n" + gate,
+            1,
+        ),
         (
             "floating actionlint",
             "jobs:\n" + job + "    steps:\n" + checkout + with_token
@@ -142,7 +190,7 @@ def main() -> int:
     for problem in found:
         print(problem)
     if not found:
-        print("workflow hygiene holds: timeouts, credentials and the linter")
+        print("workflow hygiene holds: timeouts, credentials and the pinned linter")
     return 1 if found else 0
 
 
