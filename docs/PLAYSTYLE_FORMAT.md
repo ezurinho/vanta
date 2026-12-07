@@ -98,9 +98,10 @@ movement = (0.0, 0.0)
 `vanta.core.pyla.discover(folder)` reads every `.pyla` file, returns documents
 sorted by id, and rejects two files with the same id. `resolve(name, folder)`
 accepts an explicit path, a filename or an id. The default folder is
-`playstyles/`; `VANTA_PLAYSTYLE_DIR` changes it. The duplicate check and the
-editor's write check are scoped to one folder: a custom folder and the
-bundled folder are separate namespaces.
+`playstyles/`; `VANTA_PLAYSTYLE_DIR` changes it. The CLI's discovery is scoped
+to the folder it is given. Every editor write also checks the target folder
+plus the app's bundled and user folders, so a file cannot quietly shadow a
+bundled id even when a custom `--dir` is used.
 
 ```powershell
 # list id, name, brawler and author

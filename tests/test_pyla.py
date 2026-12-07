@@ -10,6 +10,7 @@ from dataclasses import replace
 from vanta.__main__ import _playstyle_path
 from vanta.core.projectiles import DodgeConfig, ProjectileConfig
 from vanta.core.pyla import (
+    PylaDocument,
     PylaError,
     apply_dodge_config,
     discover,
@@ -203,6 +204,17 @@ class PylaFormatTest(unittest.TestCase):
         self.assertEqual(reread.parameters["dodge"]["threat_priority"],
                          "closest")
         self.assertEqual(written.canonical(), reread.canonical())
+
+    def test_a_write_cannot_shadow_a_bundled_playstyle_id(self):
+        with tempfile.TemporaryDirectory() as folder:
+            document = PylaDocument(
+                id="universal", name="Shadow",
+                body="movement = (0.0, 0.0)\n",
+            )
+            with self.assertRaises(PylaError) as caught:
+                save_document(os.path.join(folder, "universal.pyla"), document)
+            self.assertEqual(caught.exception.field, "id")
+            self.assertIn("unique", str(caught.exception))
 
     def test_an_invalid_edit_is_rejected_before_it_can_be_written(self):
         with tempfile.TemporaryDirectory() as folder:

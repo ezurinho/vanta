@@ -415,25 +415,41 @@ def _assert_unique_id(path: str, document: PylaDocument) -> None:
     """A write must not create the duplicate that discovery would reject."""
     folder = os.path.dirname(os.path.abspath(path))
     target = os.path.abspath(path)
+    folders = [folder]
     try:
-        names = sorted(os.listdir(folder))
-    except OSError:
-        return
-    for name in names:
-        if not name.endswith(".pyla"):
+        # The app's own folders are the bundled one and the user's one. A
+        # custom --dir is a separate namespace, but a write into either app
+        # folder must not shadow an id that is already listed there.
+        from .resources import playstyles_dirs
+        folders.extend(playstyles_dirs())
+    except Exception:
+        pass
+    seen = set()
+    for candidate in folders:
+        candidate = os.path.abspath(candidate)
+        if candidate in seen:
             continue
-        other = os.path.abspath(os.path.join(folder, name))
-        if other == target or not os.path.isfile(other):
-            continue
+        seen.add(candidate)
         try:
-            sibling = parse_file(other)
-        except PylaError:
-            # A broken unrelated file is not this write's business; loading
-            # the folder will still report it with its own field and line.
+            names = sorted(os.listdir(candidate))
+        except OSError:
             continue
-        if sibling.id == document.id:
-            raise PylaError(path, "id", "a unique playstyle id (already in %s)"
-                            % other, got=document.id)
+        for name in names:
+            if not name.endswith(".pyla"):
+                continue
+            other = os.path.abspath(os.path.join(candidate, name))
+            if other == target or not os.path.isfile(other):
+                continue
+            try:
+                sibling = parse_file(other)
+            except PylaError:
+                # A broken unrelated file is not this write's business;
+                # loading its folder will report it with its own field/line.
+                continue
+            if sibling.id == document.id:
+                raise PylaError(path, "id",
+                                "a unique playstyle id (already in %s)"
+                                % other, got=document.id)
 
 
 def save_document(path: str, document: PylaDocument) -> PylaDocument:
