@@ -559,6 +559,12 @@ def discover(env=None, exists=os.path.isfile, which=shutil.which,
     env = os.environ if env is None else env
     port_open = port_open or _open_port
     specs = list(specs if specs is not None else emulator_specs(env))
+    # One process scan, shared with adb selection: a running emulator is the
+    # strongest hint for an otherwise ambiguous port such as 5554/5555.
+    # `None` means "not computed yet"; an empty set is a real answer.
+    if running is None:
+        running = running_processes(
+            [name for spec in specs for name in spec.processes])
     if adb_path is None:
         adb_path, hint = choose_adb(env, exists=exists, which=which, specs=specs,
                                     running=running)
@@ -724,8 +730,12 @@ def detect(env=None, exists=os.path.isfile, which=shutil.which,
             print("%s: adb no encontrado" % spec.label
                   if lang == "es" else "%s: adb not found" % spec.label)
     if adb_path and chosen not in [spec.key for spec in specs]:
-        print("USB/genérico: %s (elegido)" % adb_path if lang == "es"
-              else "USB/generic: %s (selected)" % adb_path)
+        # When VANTA_ADB points at one profile's own adb, that profile's line
+        # already says "elegido"; do not claim a second, generic owner.
+        owned = any(find_adb(spec, exists=exists) == adb_path for spec in specs)
+        if not owned:
+            print("USB/genérico: %s (elegido)" % adb_path if lang == "es"
+                  else "USB/generic: %s (selected)" % adb_path)
     found_any_adb = bool(adb_path)
 
     infos = discover(env=env, exists=exists, which=which, run=run,

@@ -277,16 +277,15 @@ def find_tools(manager: str | None = None, *, fresh: bool = False) -> Tools:
     profile = profiles.latest_profile()
     adb = os.environ.get("VANTA_ADB") or None
     how = "env"
-    if not adb and manager:
-        candidate = os.path.join(os.path.dirname(manager), "adb.exe")
-        if os.path.exists(candidate):
-            adb, how = candidate, "mumu"
     if not adb and profile and os.path.isfile(profile.adb):
         adb, how = profile.adb, "profile"
+    specs = ()
     if not adb:
-        # The supported emulators ship their own adb. Reuse the same path
-        # table `vanta setup` uses instead of requiring a PATH entry.
-        from .setup import emulator_specs, find_adb
+        # The supported emulators ship their own adb. A profile whose process
+        # is running wins over an installed-but-idle manager: otherwise MuMu
+        # installed on the machine would hand doctor the MuMu window title
+        # while LDPlayer is the emulator actually on screen.
+        from .setup import emulator_specs, find_adb, running_processes
         try:
             specs = emulator_specs()
         except (OSError, ValueError):
@@ -294,6 +293,20 @@ def find_tools(manager: str | None = None, *, fresh: bool = False) -> Tools:
             # down: PATH and VANTA_ADB still work. `vanta doctor` reports
             # the missing table separately.
             specs = ()
+        live = running_processes(
+            [name for spec in specs for name in spec.processes]) or set()
+        running = [spec for spec in specs
+                   if any(name.lower() in live for name in spec.processes)]
+        for spec in running:
+            candidate = find_adb(spec)
+            if candidate:
+                adb, how = candidate, spec.key
+                break
+    if not adb and manager:
+        candidate = os.path.join(os.path.dirname(manager), "adb.exe")
+        if os.path.exists(candidate):
+            adb, how = candidate, "mumu"
+    if not adb:
         for spec in specs:
             candidate = find_adb(spec)
             if candidate:

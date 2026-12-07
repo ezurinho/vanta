@@ -98,6 +98,35 @@ class InventoryToolsTest(unittest.TestCase):
         self.assertEqual(tools.port_how, "inventory")
         self.assertEqual(tools.how, "path")
 
+    def test_find_tools_prefers_the_emulator_that_is_running(self):
+        """MuMu installed but idle must not own an LDPlayer session."""
+        with tempfile.TemporaryDirectory() as root:
+            paths = {}
+            specs = []
+            for key, process in (("mumu", "MuMuPlayer.exe"),
+                                 ("ldplayer", "dnplayer.exe")):
+                adb = os.path.join(root, key, "adb.exe")
+                os.makedirs(os.path.dirname(adb))
+                with open(adb, "wb"):
+                    pass
+                paths[key] = adb
+                specs.append(setup.Emulator(key, key.title(), (adb,),
+                                            processes=(process,)))
+            with mock.patch.dict(os.environ, {
+                    "VANTA_ADB": "", "VANTA_ADB_SERIAL": "127.0.0.1:5555",
+                    "VANTA_MUMU_MANAGER": ""}), \
+                    mock.patch.object(live, "DEFAULT_MANAGER",
+                                      os.path.join(root, "missing", "m.exe")), \
+                    mock.patch.object(live.profiles, "latest_profile",
+                                      return_value=None), \
+                    mock.patch.object(setup, "emulator_specs",
+                                      return_value=specs), \
+                    mock.patch.object(setup, "running_processes",
+                                      return_value={"dnplayer.exe"}):
+                tools = live.find_tools(fresh=True)
+        self.assertEqual(tools.adb, paths["ldplayer"])
+        self.assertEqual(tools.how, "ldplayer")
+
 
 class HiddenProcessTest(unittest.TestCase):
     def test_windows_helpers_have_no_console_window(self):

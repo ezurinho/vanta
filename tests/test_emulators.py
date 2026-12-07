@@ -83,6 +83,41 @@ class ProfileFileTest(unittest.TestCase):
             setup._classify_source("192.168.1.50:5555", None, None, []),
             "generic")
 
+    def test_a_running_emulator_names_the_shared_5555_port(self):
+        """BlueStacks and LDPlayer both use 5555; the live process decides."""
+        with tempfile.TemporaryDirectory() as root:
+            system = os.path.join(root, "system", "adb.exe")
+            os.makedirs(os.path.dirname(system))
+            with open(system, "wb"):
+                pass
+            specs = [
+                setup.Emulator("bluestacks", "BlueStacks", (system,),
+                               ports=(5555, 5554),
+                               processes=("HD-Player.exe",)),
+                setup.Emulator("ldplayer", "LDPlayer", (system,),
+                               ports=(5555,), processes=("dnplayer.exe",)),
+            ]
+
+            def run(argv, timeout=8.0):
+                if "devices" in argv:
+                    return 0, ("List of devices attached\n"
+                               "127.0.0.1:5555\tdevice\n")
+                if "size" in argv:
+                    return 0, "Physical size: 1920x1080\n"
+                if "density" in argv:
+                    return 0, "Physical density: 240\n"
+                if "dumpsys" in argv:
+                    return 0, "SurfaceOrientation: 1\n"
+                return 0, ""
+
+            found = setup.discover(
+                env={"VANTA_ADB": system}, exists=os.path.isfile,
+                which=lambda name: None, run=run,
+                port_open=lambda port: False, specs=specs,
+                running={"dnplayer.exe"}, probe_ports=False)
+        self.assertEqual([(item.serial, item.source) for item in found],
+                         [("127.0.0.1:5555", "ldplayer")])
+
 
 class GeometryTest(unittest.TestCase):
     def test_normalized_points_use_the_live_frame_and_dpi_is_carried(self):
