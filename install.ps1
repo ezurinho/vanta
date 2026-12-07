@@ -25,6 +25,8 @@ try {
 } catch { }
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $ManifestPath = Join-Path $Root "installer-manifest.json"
+# Even the interpreter probes are read-only: no __pycache__ from python -c.
+$env:PYTHONDONTWRITEBYTECODE = "1"
 $OfficialPython = "https://www.python.org/downloads/windows/"
 
 if ($DryRun -and $Check) {
