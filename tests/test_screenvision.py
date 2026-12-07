@@ -4,7 +4,7 @@ import unittest
 
 from vanta.core.geometry import Rect
 from vanta.core.hud import HudReader
-from vanta.core.screenvision import SCAN_EVERY, Bar, BarDetector, describe, find_bars, pick_player
+from vanta.core.screenvision import STRIPES, Bar, BarDetector, describe, find_bars, pick_player
 from vanta.core.vision import ENEMY, PLAYER, TEAMMATE, build_world
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -387,16 +387,44 @@ class BarCacheTest(unittest.TestCase):
         return [(bar.kind, bar.rect, bar.fill, bar.pips, bar.id)
                 for bar in detector.bars]
 
-    def test_two_frames_in_three_reuse_the_confirmed_windows(self):
+    def test_only_the_seeding_frame_scans_the_whole_frame(self):
+        from unittest import mock
+
+        from vanta.core import screenvision
+
+        detector = BarDetector(1280, 720)
+        with mock.patch.object(screenvision, "_scan_bars",
+                               wraps=screenvision._scan_bars) as scan:
+            detector.detect(self.frame)
+            for _ in range(STRIPES * 2):
+                detector.detect(self.frame)
+        self.assertEqual(scan.call_count, 1, "no periodic full-frame spike")
+
+    def test_moving_frames_do_not_fall_back_to_a_full_scan(self):
+        from unittest import mock
+
+        from vanta.core import screenvision
+
+        detector = BarDetector(1280, 720)
+        detector.detect(self.frame)
+        moved = self.frame[:, ::-1].copy()
+        with mock.patch.object(screenvision, "_scan_bars",
+                               wraps=screenvision._scan_bars) as scan:
+            for _ in range(STRIPES):
+                detector.detect(moved)
+        self.assertEqual(scan.call_count, 0)
+
+    def test_repeated_frames_stay_exact_without_a_full_scan(self):
         detector = BarDetector(1280, 720)
         detector.detect(self.frame)
         first = self.shape(detector)
-        for _ in range(2):
+        for _ in range(STRIPES):
             detector.detect(self.frame)
             self.assertEqual(self.shape(detector), first)
-        self.assertEqual(sorted(bar.frames for bar in detector.bars), [3, 3])
+        self.assertEqual(sorted(bar.frames for bar in detector.bars),
+                         [STRIPES + 1, STRIPES + 1])
 
-    def test_a_moved_bar_forces_a_full_scan_on_the_same_frame(self):
+    def test_a_moved_bar_is_re_found_by_the_stripe_cycle(self):
         detector = BarDetector(1280, 720)
         detector.detect(self.frame)
         enemy = [bar for bar in detector.bars if not bar.ally][0]
@@ -405,19 +433,20 @@ class BarCacheTest(unittest.TestCase):
         moved[int(rect.y1) - 4:int(rect.y2) + 4,
               int(rect.x1) - 4:int(rect.x2) + 4] = (30, 24, 40)
         moved[240:252, 160:248] = (40, 40, 210)
-        detector.detect(moved)
+        for _ in range(STRIPES):
+            detector.detect(moved)
         self.assertEqual([(bar.kind, bar.rect, bar.fill, bar.pips)
                           for bar in detector.bars],
                          [(bar.kind, bar.rect, bar.fill, bar.pips)
                           for bar in find_bars(moved)],
-                         "the cached window failed and the same frame rescanned")
+                         "the moved bar is back after one stripe cycle")
 
-    def test_a_new_bar_is_found_by_the_scheduled_full_scan(self):
+    def test_a_new_bar_is_found_by_the_stripe_cycle(self):
         detector = BarDetector(1280, 720)
         detector.detect(self.frame)
         extra = self.frame.copy()
         extra[240:252, 160:248] = (40, 40, 210)
-        for _ in range(SCAN_EVERY):
+        for _ in range(STRIPES):
             detector.detect(extra)
         self.assertEqual([(bar.kind, bar.rect, bar.fill, bar.pips)
                           for bar in detector.bars],
@@ -425,7 +454,7 @@ class BarCacheTest(unittest.TestCase):
                           for bar in find_bars(extra)],
                          "the added bar is found, not just the cached enemy")
 
-    def test_a_vanished_cached_bar_forces_a_full_scan(self):
+    def test_a_vanished_cached_bar_is_not_reported(self):
         detector = BarDetector(1280, 720)
         detector.detect(self.frame)
         enemy = [bar for bar in detector.bars if not bar.ally][0]
@@ -439,27 +468,42 @@ class BarCacheTest(unittest.TestCase):
                          [(bar.kind, bar.rect, bar.fill, bar.pips)
                           for bar in find_bars(blank)])
 
-    def test_a_menu_without_bars_scans_the_first_match_frame(self):
+    def test_a_menu_without_bars_finds_the_match_in_one_stripe_cycle(self):
         import numpy as np
 
         detector = BarDetector(1280, 720)
         detector.detect(np.zeros((720, 1280, 3), dtype=np.uint8))
-        detector.detect(self.frame)
+        for _ in range(STRIPES):
+            detector.detect(self.frame)
         self.assertEqual([(bar.kind, bar.rect, bar.fill, bar.pips)
                           for bar in detector.bars],
                          [(bar.kind, bar.rect, bar.fill, bar.pips)
                           for bar in find_bars(self.frame)])
 
+    def test_two_distinct_bars_that_touch_are_not_merged(self):
+        from vanta.core.screenvision import Rect, _merge_pairs
+
+        first = Bar(Rect(100, 100, 180, 112), True, pips=3)
+        second = Bar(Rect(100, 108, 180, 120), True, pips=0)
+        merged = _merge_pairs([(first, (100, 112, 100, 180, "ally"))],
+                              [(second, (108, 120, 100, 180, "ally"))])
+        self.assertEqual(len(merged), 2, "a touching pair is still two bodies")
+
     def test_two_allies_in_overlapping_bands_are_not_duplicated(self):
         frame = self.frame.copy()
         frame[260:272, 596:684] = (80, 210, 90)     # a second green bar
         detector = BarDetector(1280, 720)
-        detector.detect(frame)
-        detector.detect(frame)
+        for _ in range(STRIPES):
+            detector.detect(frame)
         self.assertEqual([(bar.kind, bar.rect, bar.fill, bar.pips)
                           for bar in detector.bars],
                          [(bar.kind, bar.rect, bar.fill, bar.pips)
                           for bar in find_bars(frame)])
+
+    def test_a_dropped_frame_returns_nothing_instead_of_crashing(self):
+        detector = BarDetector(1280, 720)
+        detector.detect(self.frame)
+        self.assertEqual(detector.detect(None), [])
 
     def test_a_new_viewport_drops_the_cached_layout(self):
         detector = BarDetector(1280, 720)
@@ -481,7 +525,8 @@ class BarCacheTest(unittest.TestCase):
         frame = drawn_frame(1920, 1080)
         detector.detect(frame)
         moved = np.roll(frame, 1, axis=1)
-        detector.detect(moved)
+        for _ in range(STRIPES):
+            detector.detect(moved)
         self.assertEqual([(bar.kind, bar.rect, bar.fill, bar.pips)
                           for bar in detector.bars],
                          [(bar.kind, bar.rect, bar.fill, bar.pips)
@@ -1007,6 +1052,63 @@ class RowRunsEquivalenceTest(unittest.TestCase):
                 for x1, x2 in _runs(mask[y], 3):
                     expected.append((y, x1, x2))
             self.assertEqual(sorted(_row_runs(mask, 3)), sorted(expected))
+
+
+class FixtureReadingsTest(unittest.TestCase):
+    """The six fixture/size rows keep the readings the docs publish."""
+
+    def test_the_six_rows_keep_their_readings(self):
+        from vanta.core.live import LIVE_MODE, Layout, ShadowDevice, build_bot, build_detector
+        from vanta.core.pipeline_bench import (
+            DEFAULT_PLAYSTYLE,
+            StaticSource,
+            default_fixtures,
+            load_fixture,
+            resize_frame,
+        )
+        from vanta.core.pyla import resolve_path
+        from vanta.core.sandbox import load
+
+        cases = [
+            ("launcher", 1920, 1080, 0, 0, 0, None),
+            ("launcher", 1280, 720, 0, 0, 0, None),
+            ("real", 1920, 1080, 3, 52, 120, 1.0),
+            ("real", 1280, 720, 2, 45, 98, 1.0),
+            ("drawn", 1920, 1080, 3, 1, 3, 1.0),
+            ("drawn", 1280, 720, 3, 1, 2, 1.0),
+        ]
+        fixtures = default_fixtures()
+        for kind, width, height, bars, walls, bushes, expected_hp in cases:
+            fixture = {"launcher": fixtures[0], "real": fixtures[1],
+                       "drawn": fixtures[2]}[kind]
+            try:
+                frame = resize_frame(load_fixture(fixture), width, height)
+            except Exception as error:  # noqa: BLE001 - cv2 is optional
+                self.skipTest(str(error))
+            source = StaticSource(frame)
+            detector = build_detector(width, height, LIVE_MODE, model=None,
+                                      on_skip=lambda _reason: None)
+            layout = Layout()
+            song = load(resolve_path(DEFAULT_PLAYSTYLE))
+            bot = build_bot(song, source, detector, layout, width, height,
+                            brawler="bull", mode=LIVE_MODE,
+                            device=ShadowDevice(layout, width, height),
+                            humanize=True, humanize_seed=0)
+            for step in range(4):
+                bot.step(now=step / 30.0)
+            world, hud = bot.last_world, bot.last_hud
+            label = "%s %dx%d" % (kind, width, height)
+            self.assertEqual(len(detector.bars), bars, label)
+            self.assertEqual(len(getattr(world, "walls", []) or []), walls,
+                             label)
+            self.assertEqual(len(getattr(world, "bushes", []) or []), bushes,
+                             label)
+            if expected_hp is not None:
+                self.assertEqual(getattr(hud, "hp", None), expected_hp, label)
+            if kind == "real":
+                self.assertEqual(getattr(hud, "ammo", None), 1.0, label)
+                self.assertAlmostEqual(getattr(hud, "super_charge", 0.0),
+                                       0.2916666666666667, places=6)
 
 
 if __name__ == "__main__":

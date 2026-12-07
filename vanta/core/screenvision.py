@@ -85,20 +85,27 @@ HOLD_FRAMES = 3
 # The scan may propose a short fill (a wounded bar), because the track decides
 # the bar's width. Measured: a 22 px fill on a 110 px track is a body at 20%.
 SCAN_MIN_BAR_WIDTH = 0.006
-# A live viewport repeats its bar layout from frame to frame. After one full
-# scan, the next frames re-confirm the exact candidate windows and only every
-# third frame runs the full frame scan again. This is what turns the bar scan
-# from a full-frame cost into a handful of small block reads; a moved bar
-# makes its old candidate fail and triggers a full scan that same frame.
-SCAN_EVERY = 3
+# A live viewport repeats its bar layout from frame to frame. After one
+# seeding scan, every frame re-confirms the exact candidate windows and scans
+# one stripe; six stripes cover the frame, so there is no full-frame spike and
+# no full scan when a bar moves. A bar outside its band is re-found by the
+# stripe that reaches its new rows, within one stripe cycle.
 # Rows and columns around a cached bar that the fast path rescans (in
 # half-scale pixels). A bar that moves further than this in one frame fails
-# the fast path and is re-found by a full scan in the same frame, so this is a
-# speed bound, not a read bound.
+# the fast path and is re-found by the stripe that reaches its new rows, so
+# this is a speed bound, not a read bound.
 BAND_PAD = 10
 BAND_PAD_X = 32
+# The full scan is amortised over this many frames: each frame scans one
+# horizontal stripe at half scale, and together they cover the frame. The
+# overlap is larger than MAX_ROWS so a bar cannot be cut by a stripe edge.
+STRIPES = 6
+STRIPE_OVERLAP = MAX_ROWS + 2
 CACHE_MIN_WIDTH = 1280
 CACHE_MIN_HEIGHT = 720
+# The player's bar sits at this fraction of the height: the camera follows
+# the player, so the bar is the one fixed anchor a match frame has.
+PLAYER_ANCHOR_Y = 0.41
 
 
 @dataclass
@@ -175,27 +182,6 @@ def _bar_lit(kind: str, blue, green, red, strict: bool = True):
     if strict:
         return (red > 130) & (red - green > 120) & (red - blue > 120)
     return (red > 130) & (red - green > 100) & (red - blue > 85)
-
-
-def _masks(frame):
-    """Boolean masks for the three bar colours, in BGR or RGB order.
-
-    `frame` is BGR, the order mss and OpenCV hand over. The game's greens are
-    bright and saturated, the teammate's bar is cyan, and the reds are the
-    enemy's.
-    """
-    import numpy as np
-
-    # One conversion for the whole frame: three per-channel astype calls
-    # allocated 5 MB each and were most of the scan's cost.
-    image = frame.astype(np.int16)
-    blue, green, red = image[:, :, 0], image[:, :, 1], image[:, :, 2]
-    # There is no third mask for the pips. They were counted as warm, and a
-    # real 1080p capture draws a lit pip blue-grey (bgr 182/146/111): the
-    # pass was wrong and was paid for on every frame, so it is gone.
-    return (_bar_lit("ally", blue, green, red),
-            _bar_lit("mate", blue, green, red),
-            _bar_lit("enemy", blue, green, red, strict=False))
 
 
 def _runs(row, minimum: int):
@@ -695,25 +681,31 @@ def _confirm(frame, fy1: int, fy2: int, fx1: int, fx2: int, kind: str,
                fill=max(0.0, min(1.0, fill)))
 
 
-def _scan_bars(frame) -> list[tuple[Bar, tuple[int, int, int, int, str]]]:
-    """A full scan, keeping the exact candidate that confirmed each bar.
+def _scan_regions(frame, regions, view=None):
+    """Confirm the bar candidates in a list of half-scale regions.
 
-    `BarDetector` uses these windows to bound the next fast scan instead of
-    scanning the whole frame again. The candidate, not the final bar rect,
-    is the cached unit: `_confirm` grows the track from the candidate and
-    re-running it with the final rect changed the fill by 1.3 pp at 720p.
+    One owner for the scan rules: thresholds, the control-cluster and
+    score-panel exclusions, coordinate mapping and `_confirm` are here, and
+    the full scan, a cached band and a stripe differ only in their regions.
+    `regions` is `(y1, y2, x1, x2, kind)` in half-scale frame pixels,
+    end-exclusive. `view` is `(small, y_offset, x_offset)` when the caller
+    already reduced a crop; the regions stay in frame coordinates.
+
+    A group touching a region edge is cut by it and is dropped, so a region
+    never invents a bar that the full frame would not confirm.
     """
     if frame is None or getattr(frame, "shape", (0, 0))[0] < 40:
         return []
-    try:
-        import numpy as np  # noqa: F401
-    except ImportError:      # pragma: no cover - live extras are optional
-        return []
+    import numpy as np
+
     height = int(frame.shape[0])
     width = int(frame.shape[1])
-    small = frame[::DETECT_SCALE, ::DETECT_SCALE]
-    sheight, swidth = int(small.shape[0]), int(small.shape[1])
-    ally_mask, mate_mask, enemy_mask = _masks(small)
+    sheight = (height + DETECT_SCALE - 1) // DETECT_SCALE
+    swidth = (width + DETECT_SCALE - 1) // DETECT_SCALE
+    if view is None:
+        small, oy, ox = frame[::DETECT_SCALE, ::DETECT_SCALE], 0, 0
+    else:
+        small, oy, ox = view
     # The scan may propose a short fill: a wounded bar's fill is short and the
     # track behind it is what says it is a bar. The real width is checked
     # after the track is read, at full resolution.
@@ -721,15 +713,39 @@ def _scan_bars(frame) -> list[tuple[Bar, tuple[int, int, int, int, str]]]:
     max_width = max(scan_min + 6, int(MAX_BAR_WIDTH * sheight))
     floor = max(8, int(MIN_BAR_WIDTH * height))
     ceiling = max(floor + 6, int(MAX_BAR_WIDTH * height))
-    bars: list[tuple[Bar, tuple[int, int, int, int, str]]] = []
-    for mask, kind in ((ally_mask, "ally"), (mate_mask, "mate"),
-                       (enemy_mask, "enemy")):
+    pairs: list[tuple[Bar, tuple[int, int, int, int, str]]] = []
+    seen: set = set()
+    # The three colour passes share one crop; converting it to int16 once per
+    # region instead of once per colour removes two full copies from the
+    # stripe scan.
+    converted: dict = {}
+    for sy1, sy2, sx1, sx2, kind in regions:
+        ly1, ly2 = sy1 - oy, sy2 - oy
+        lx1, lx2 = sx1 - ox, sx2 - ox
+        if ly1 < 0 or lx1 < 0 or ly2 > small.shape[0] or lx2 > small.shape[1]:
+            continue
+        key = (ly1, ly2, lx1, lx2)
+        image = converted.get(key)
+        if image is None:
+            image = small[ly1:ly2, lx1:lx2].astype(np.int16)
+            converted[key] = image
+        blue, green, red = image[:, :, 0], image[:, :, 1], image[:, :, 2]
+        # The enemy scan is the loose one at half scale; using the strict
+        # test here would drop real bars.
+        mask = _bar_lit(kind, blue, green, red, strict=(kind != "enemy"))
         for y1, y2, x1, x2 in _groups(mask, scan_min, max_width):
+            if ((sy1 > 0 and y1 <= 0)
+                    or (sy2 < sheight and y2 >= ly2 - ly1 - 1)
+                    or (sx1 > 0 and x1 <= 0)
+                    or (sx2 < swidth and x2 >= lx2 - lx1 - 1)):
+                continue
+            gy1, gy2 = y1 + sy1, y2 + sy1
+            gx1, gx2 = x1 + sx1, x2 + sx1
+
             # The control cluster is drawn in the same greens as an ally bar.
             # Only the corner is excluded, not the whole lower-right quadrant:
             # a teammate really can stand at 75% width and 70% height.
-            if (kind == "ally" and x1 > swidth * 0.78
-                    and y1 > sheight * 0.82):
+            if kind == "ally" and gx1 > swidth * 0.78 and gy1 > sheight * 0.82:
                 continue
             # The score panel in the top-right corner draws the two players'
             # trophy totals on cyan strips: two "teammates" at 81% width and
@@ -737,16 +753,93 @@ def _scan_bars(frame) -> list[tuple[Bar, tuple[int, int, int, int, str]]]:
             # corner. A teammate that really stands there is lost, and that
             # is the cheaper mistake: a phantom teammate walks the brain
             # toward the HUD.
-            if kind == "mate" and x1 > swidth * 0.70 and y2 < sheight * 0.22:
+            if kind == "mate" and gx1 > swidth * 0.70 and gy2 < sheight * 0.22:
                 continue
             # Read the edges and the pips at full resolution: the scan found
             # the candidate, `_confirm` decides whether it is real.
-            fx1, fx2 = x1 * DETECT_SCALE, min(width, (x2 + 1) * DETECT_SCALE)
-            fy1, fy2 = y1 * DETECT_SCALE, min(height, (y2 + 1) * DETECT_SCALE)
-            bar = _confirm(frame, fy1, fy2, fx1, fx2, kind, floor, ceiling)
+            candidate = (gy1 * DETECT_SCALE,
+                         min(height, (gy2 + 1) * DETECT_SCALE),
+                         gx1 * DETECT_SCALE,
+                         min(width, (gx2 + 1) * DETECT_SCALE), kind)
+            if candidate in seen:
+                continue
+            seen.add(candidate)
+            bar = _confirm(frame, *candidate, floor, ceiling)
             if bar is not None:
-                bars.append((bar, (fy1, fy2, fx1, fx2, kind)))
-    return bars
+                pairs.append((bar, candidate))
+    return pairs
+
+
+def _scan_bars(frame) -> list[tuple[Bar, tuple[int, int, int, int, str]]]:
+    """A full scan, keeping the exact candidate that confirmed each bar.
+
+    `BarDetector` uses these candidates to bound the next fast scans. The
+    candidate, not the final bar rect, is the cached unit: `_confirm` grows
+    the track from the candidate and re-running it with the final rect
+    changed the fill by 1.3 pp at 720p.
+    """
+    if frame is None or getattr(frame, "shape", (0, 0))[0] < 40:
+        return []
+    small = frame[::DETECT_SCALE, ::DETECT_SCALE]
+    sheight, swidth = int(small.shape[0]), int(small.shape[1])
+    # Pass the reduced frame once: `_scan_regions` would reduce it again.
+    return _scan_regions(frame, [(0, sheight, 0, swidth, kind)
+                                 for kind in ("ally", "mate", "enemy")],
+                         (small, 0, 0))
+
+
+def _merge_bands(bands):
+    """Union overlapping bands of one colour, so a close pair keeps its
+    context. Scanning two overlapping crops separately read the same green
+    blob twice and could return one bar where the full frame read two."""
+    merged = list(bands)
+    changed = True
+    while changed:
+        changed = False
+        out = []
+        for region in merged:
+            for index, other in enumerate(out):
+                if (region[4] == other[4]
+                        and region[0] <= other[1] and region[1] >= other[0]
+                        and region[2] <= other[3] and region[3] >= other[2]):
+                    out[index] = (min(region[0], other[0]),
+                                  max(region[1], other[1]),
+                                  min(region[2], other[2]),
+                                  max(region[3], other[3]), region[4])
+                    changed = True
+                    break
+            else:
+                out.append(region)
+        merged = out
+    return merged
+
+
+def _merge_pairs(base, extra):
+    """Union two scan results, keeping the first reading of the same body.
+
+    The band path and the stripe see the same bar from different crops, so
+    the same body can come back twice with a pixel of difference. Only
+    overlapping rects of one colour are the same body: a stacked pair of
+    ally bars sits a few rows apart and must stay two, and the first reading
+    wins so a known bar keeps its exact current value.
+    """
+    out = list(base)
+    for bar, candidate in extra:
+        duplicate = any(
+            other.kind == bar.kind
+            and bar.rect.x1 < other.rect.x2 and other.rect.x1 < bar.rect.x2
+            and bar.rect.y1 < other.rect.y2 and other.rect.y1 < bar.rect.y2
+            and abs(bar.rect.center[1] - other.rect.center[1])
+            <= max(3.0, other.rect.height * 0.5)
+            and abs(bar.rect.center[0] - other.rect.center[0])
+            <= max(6.0, other.rect.width * 0.15)
+            for other, _candidate in out)
+        if not duplicate:
+            out.append((bar, candidate))
+    order = {"ally": 0, "mate": 1, "enemy": 2}
+    out.sort(key=lambda pair: (order[pair[1][4]],
+                               pair[0].rect.y1, pair[0].rect.x1))
+    return out
 
 
 def find_bars(frame) -> list[Bar]:
@@ -767,7 +860,7 @@ def pick_player(bars: list[Bar], width: int, height: int) -> Bar | None:
     MATCH and send input while the real player is dead or off screen. The
     fallback is therefore tight, and no match at all is a valid answer.
     """
-    anchor_x, anchor_y = width * 0.5, height * 0.41
+    anchor_x, anchor_y = width * 0.5, height * PLAYER_ANCHOR_Y
     piped = [bar for bar in bars if bar.pips]
     if piped:
         best = min(piped, key=lambda bar: (
@@ -818,150 +911,126 @@ class BarDetector:
         self.hold: list[dict] = []
         self.matched = 0        # bars that came back from a held id
         # Exact candidate windows from the last scan, with the frame shape
-        # they belong to. The next frames re-run the half-scale group scan on
-        # the rows around each window, so the candidate is derived from the
-        # current pixels exactly like a full scan; a bar that left its band
-        # forces a full scan in the same frame.
+        # they belong to. The next frames rescan the rows around each window
+        # and one stripe of the frame, so every reading still comes from the
+        # current pixels; there is no periodic full-frame spike.
         self._candidates: list[tuple[int, int, int, int, str]] | None = None
         self._candidate_shape: tuple[int, int] | None = None
-        self._candidate_age = 0
+        self._stripe_index = 0
 
-    def _band_scan(self, frame):
-        """Re-find the cached bars in their row bands, or None for a full scan.
+    def _stripe_bounds(self, height: int) -> tuple[int, int]:
+        """The half-scale rows of the stripe this frame scans."""
+        sheight = (height + DETECT_SCALE - 1) // DETECT_SCALE
+        step = (sheight + STRIPES - 1) // STRIPES
+        index = self._stripe_index % STRIPES
+        return (max(0, index * step - STRIPE_OVERLAP),
+                min(sheight, (index + 1) * step + STRIPE_OVERLAP))
 
-        This is not a re-confirmation of an old window: `_masks`, `_groups`
-        and `_confirm` run on the current frame, restricted to the rows a
-        cached bar can have moved into, and only for that bar's colour. The
-        result is the same candidate a full scan would build for those bars,
-        so the reading is the current frame's, not the cached one. A bar that
-        left its band, vanished or changed shape leaves its kind short and
-        returns None; the caller then scans the whole frame.
+    def _band_scan(self, frame, stripe: tuple[int, int] | None = None):
+        """Re-find the cached bars in the rows and columns around each one.
+
+        The candidate is derived from the current frame with the same rules
+        as a full scan; this is not a re-confirmation of an old window. A bar
+        that left its band is not invented, and the stripe that reaches its
+        new rows re-finds it. Bars the current stripe already covers are left
+        to it, so the frame does not scan the same rows twice.
         """
         height = int(frame.shape[0])
-        width = int(frame.shape[1])
-        small = frame[::DETECT_SCALE, ::DETECT_SCALE]
-        sheight, swidth = int(small.shape[0]), int(small.shape[1])
-        scan_min = max(4, int(SCAN_MIN_BAR_WIDTH * sheight))
-        max_width = max(scan_min + 6, int(MAX_BAR_WIDTH * sheight))
-        floor = max(8, int(MIN_BAR_WIDTH * height))
-        ceiling = max(floor + 6, int(MAX_BAR_WIDTH * height))
-        import numpy as np
-
-        bands: set[tuple[int, int, int, int, str]] = set()
-        wanted: dict[str, int] = {}
+        sheight = (height + DETECT_SCALE - 1) // DETECT_SCALE
+        swidth = (int(frame.shape[1]) + DETECT_SCALE - 1) // DETECT_SCALE
+        bands = []
         for fy1, fy2, fx1, fx2, kind in self._candidates or ():
-            bands.add((max(0, fy1 // DETECT_SCALE - BAND_PAD),
-                       min(sheight, fy2 // DETECT_SCALE + BAND_PAD + 1),
-                       max(0, fx1 // DETECT_SCALE - BAND_PAD_X),
-                       min(swidth, fx2 // DETECT_SCALE + BAND_PAD_X + 1),
-                       kind))
-            wanted[kind] = wanted.get(kind, 0) + 1
-        found: dict[str, int] = {}
+            bands.append((max(0, fy1 // DETECT_SCALE - BAND_PAD),
+                          min(sheight, fy2 // DETECT_SCALE + BAND_PAD + 1),
+                          max(0, fx1 // DETECT_SCALE - BAND_PAD_X),
+                          min(swidth, fx2 // DETECT_SCALE + BAND_PAD_X + 1),
+                          kind))
         pairs: list = []
-        seen: set = set()
-        bars_seen: set = set()
-        for sy1, sy2, sx1, sx2, kind in sorted(bands):
-            image = small[sy1:sy2, sx1:sx2].astype(np.int16)
-            blue, green, red = image[:, :, 0], image[:, :, 1], image[:, :, 2]
-            # The enemy scan is the loose one at half scale, exactly as in
-            # `_masks`; using the strict test here would drop real bars.
-            mask = _bar_lit(kind, blue, green, red, strict=(kind != "enemy"))
-            for y1, y2, x1, x2 in _groups(mask, scan_min, max_width):
-                # A group that touches the crop is cut by it, and a cut bar is
-                # not the bar a full scan would read. The cached bar sits
-                # `BAND_PAD`/`BAND_PAD_X` away from every edge, so this only
-                # drops a stranger; it is re-found by the scheduled scan.
-                if ((sy1 > 0 and y1 <= 0)
-                        or (sy2 < sheight and y2 >= sy2 - sy1 - 1)
-                        or (sx1 > 0 and x1 <= 0)
-                        or (sx2 < swidth and x2 >= sx2 - sx1 - 1)):
-                    continue
-                gy1, gy2 = y1 + sy1, y2 + sy1
-                gx1, gx2 = x1 + sx1, x2 + sx1
-                if kind == "ally" and gx1 > swidth * 0.78 and gy1 > sheight * 0.82:
-                    continue
-                if kind == "mate" and gx1 > swidth * 0.70 and gy2 < sheight * 0.22:
-                    continue
-                candidate = (gy1 * DETECT_SCALE,
-                             min(height, (gy2 + 1) * DETECT_SCALE),
-                             gx1 * DETECT_SCALE,
-                             min(width, (gx2 + 1) * DETECT_SCALE), kind)
-                if candidate in seen:
-                    continue
-                seen.add(candidate)
-                bar = _confirm(frame, *candidate, floor, ceiling)
-                if bar is None:
-                    continue
-                key = (bar.kind, bar.rect, bar.fill, bar.pips)
-                if key in bars_seen:
-                    continue
-                bars_seen.add(key)
-                found[kind] = found.get(kind, 0) + 1
-                pairs.append((bar, candidate))
-        if any(found.get(kind, 0) < count for kind, count in wanted.items()):
-            return None
-        # A count is not enough: one same-kind bar could replace another and
-        # keep the total. Every cached bar must be present at its own place.
-        if not self._covers(self._candidates or (), pairs):
-            return None
-        # Same order a full scan produces: colour pass, then row, then left.
-        order = {"ally": 0, "mate": 1, "enemy": 2}
-        pairs.sort(key=lambda pair: (order[pair[1][4]],
-                                     pair[0].rect.y1, pair[0].rect.x1))
+        for region in _merge_bands(bands):
+            if (stripe is not None
+                    and region[0] >= stripe[0] + STRIPE_OVERLAP
+                    and region[1] <= stripe[1] - STRIPE_OVERLAP):
+                continue
+            # Reduce only this band, not the whole frame: the stripe already
+            # paid for the rows it covers.
+            crop = frame[region[0] * DETECT_SCALE:region[1] * DETECT_SCALE:
+                         DETECT_SCALE,
+                         region[2] * DETECT_SCALE:region[3] * DETECT_SCALE:
+                         DETECT_SCALE]
+            pairs = _merge_pairs(pairs, _scan_regions(
+                frame, [region], (crop, region[0], region[2])))
         return pairs
 
-    @staticmethod
-    def _covers(cached, pairs) -> bool:
-        """True when every cached bar has a found bar at its own position.
+    def _stripe_scan(self, frame, stripe: tuple[int, int] | None = None):
+        """Scan one horizontal stripe; `STRIPES` frames cover the frame."""
+        height = int(frame.shape[0])
+        swidth = (int(frame.shape[1]) + DETECT_SCALE - 1) // DETECT_SCALE
+        sy1, sy2 = stripe or self._stripe_bounds(height)
+        return self._rows_scan(frame, sy1, sy2, swidth)
 
-        Matching is one-to-one, by colour and centre, with a radius of a bar
-        and a half. A same-kind stranger that took a vanished bar's place is
-        outside that radius and sends the frame to a full scan instead of
-        being reported as the missing body.
+    def _anchor_scan(self, frame):
+        """Scan the rows where the player's bar sits when nothing is cached.
+
+        A menu has no bars, so the stripe cycle would take up to `STRIPES`
+        frames to find the first match frame. The player bar is anchored at
+        0.41 of the height, so one narrow band there makes the transition
+        immediate without scanning the whole frame.
         """
-        used: set[int] = set()
-        for fy1, fy2, fx1, fx2, kind in cached:
-            cx = (fx1 + fx2) / 2.0
-            cy = (fy1 + fy2) / 2.0
-            limit = max(80.0, (fx2 - fx1) * 1.5)
-            best = None
-            for index, (_bar, found) in enumerate(pairs):
-                if index in used or found[4] != kind:
-                    continue
-                distance = (abs((found[2] + found[3]) / 2.0 - cx)
-                            + abs((found[0] + found[1]) / 2.0 - cy))
-                if distance <= limit and (best is None or distance < best[0]):
-                    best = (distance, index)
-            if best is None:
-                return False
-            used.add(best[1])
-        return True
+        height = int(frame.shape[0])
+        sheight = (height + DETECT_SCALE - 1) // DETECT_SCALE
+        swidth = (int(frame.shape[1]) + DETECT_SCALE - 1) // DETECT_SCALE
+        centre = int(height * PLAYER_ANCHOR_Y) // DETECT_SCALE
+        return self._rows_scan(frame, max(0, centre - 2 * MAX_ROWS),
+                               min(sheight, centre + 2 * MAX_ROWS), swidth)
+
+    def _rows_scan(self, frame, sy1: int, sy2: int, swidth: int):
+        # Crop the rows before reducing them: the stride over the whole frame
+        # copied every row only to throw most of them away.
+        small = frame[sy1 * DETECT_SCALE:sy2 * DETECT_SCALE:DETECT_SCALE,
+                      ::DETECT_SCALE]
+        return _scan_regions(frame, [(sy1, sy2, 0, swidth, kind)
+                                     for kind in ("ally", "mate", "enemy")],
+                             (small, sy1, 0))
 
     def detect(self, frame) -> list[Detection]:
+        if frame is None or not hasattr(frame, "shape"):
+            # A dropped capture is a frame with no detections, not a crash:
+            # the next good frame keeps its cached layout.
+            return []
         height = int(getattr(frame, "shape", (self.height,))[0] or self.height)
         width = int(getattr(frame, "shape", (0, self.width))[1] or self.width)
         shape = (height, width)
         can_cache = width >= CACHE_MIN_WIDTH and height >= CACHE_MIN_HEIGHT
-        cache_ready = (can_cache and self._candidates
-                       and self._candidate_shape == shape)
-        bars = None
-        # An empty cache is a menu with no bars, and a changed frame there is
-        # a transition: it scans immediately so the first match frame after
-        # the launcher is not delayed. With bars cached, two frames in three
-        # re-find them in their bands and only every third frame runs the
-        # full scan that can discover a bar outside every band.
-        if cache_ready and self._candidate_age < SCAN_EVERY - 1:
-            pairs = self._band_scan(frame)
-            if pairs is not None:
-                self._candidates = [candidate for _bar, candidate in pairs]
-                self._candidate_age += 1
-                bars = [bar for bar, _candidate in pairs]
-        if bars is None:
+        # An empty cache is not a reason to rescan everything: after the
+        # seeding scan, a menu stays on the stripe cycle, and a match that
+        # starts is found by the stripe that reaches its bars. Only a new
+        # shape pays for another full scan.
+        cache_ready = can_cache and self._candidate_shape == shape
+        if cache_ready:
+            # One full frame in `STRIPES` is scanned per frame plus the bands
+            # of the known bars; the two cover every row without a 20 ms
+            # spike, and a new bar is visible within `STRIPES` frames.
+            stripe = self._stripe_bounds(int(frame.shape[0]))
+            # The stripe's reading wins when both see the same body: it is a
+            # full-width crop with the same context as a full scan, while a
+            # band sees only the rows around one cached bar.
+            pairs = self._stripe_scan(frame, stripe)
+            if not self._candidates:
+                # A menu with no bars: the next match must not wait for the
+                # stripe cycle, so the player anchor is read every frame
+                # until something is found.
+                pairs = _merge_pairs(pairs, self._anchor_scan(frame))
+            pairs = _merge_pairs(pairs, self._band_scan(frame, stripe))
+            self._candidates = [candidate for _bar, candidate in pairs]
+            self._stripe_index = (self._stripe_index + 1) % STRIPES
+        else:
+            # No layout yet, a new shape, or the small-canvas path: one
+            # seeding full scan. After it, the stripe cycle covers the frame.
             pairs = _scan_bars(frame)
             self._candidates = [candidate for _bar, candidate in pairs]
             self._candidate_shape = shape
-            self._candidate_age = 0
-            bars = [bar for bar, _candidate in pairs]
+            self._stripe_index = 0
+        bars = [bar for bar, _candidate in pairs]
         self._identify(bars)
         self.bars = bars
         self.frames += 1
@@ -1057,7 +1126,7 @@ class BarDetector:
         self.matched = 0
         self._candidates = None
         self._candidate_shape = None
-        self._candidate_age = 0
+        self._stripe_index = 0
 
 
 def describe(bars: list[Bar]) -> str:
