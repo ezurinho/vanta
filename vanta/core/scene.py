@@ -354,7 +354,15 @@ class SceneReader:
         self._geometries = {}
 
     def read(self, frame, bars=(), objective: str | None = None,
-             profile: dict | None = None) -> Scene:
+             profile: dict | None = None,
+             reuse_floor: bool = False) -> Scene:
+        """Read one frame.
+
+        A caller that reuses a reader across frames gets a fresh floor by
+        default: a label helper walking a video may cross maps of the same
+        size. `SceneDetector` opts into `reuse_floor=True` because its own
+        match/menu signal is the one that knows when the floor may be kept.
+        """
         import numpy as np
 
         started = time.perf_counter()
@@ -366,13 +374,17 @@ class SceneReader:
         h, w = int(small.shape[0]), int(small.shape[1])
         cell = max(8, int(round(w / float(CELLS))))
         geometry = _Geometry.get(self, np, h, w)
-        key = (h, w)
-        if getattr(self, "_floor_key", None) != key:
+        if not reuse_floor:
             self.forget_floor()
-            self._floor_key = key
-        floor = self._floor
-        if floor is None:
-            floor = self._floor = _dominant(small)
+            floor = _dominant(small)
+        else:
+            key = (h, w)
+            if getattr(self, "_floor_key", None) != key:
+                self.forget_floor()
+                self._floor_key = key
+            floor = self._floor
+            if floor is None:
+                floor = self._floor = _dominant(small)
         started = _lap(profile, "map_floor", started)
         image = small.astype(np.int16)
         blue, green, red = image[:, :, 0], image[:, :, 1], image[:, :, 2]
@@ -667,7 +679,7 @@ class SceneDetector:
         with self._profile("map"):
             scene = self.reader.read(frame, bars=self.detector.bars,
                                      objective=self.objective,
-                                     profile=profile)
+                                     profile=profile, reuse_floor=True)
         self.scene = scene
         self.scene_reason = OK
         for rect in scene.walls:

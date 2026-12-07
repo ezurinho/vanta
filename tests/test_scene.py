@@ -233,6 +233,18 @@ class DrawnMapTest(unittest.TestCase):
             coverage(one.bushes, 640, 360),
             coverage(two.bushes, 1280, 720), delta=0.05)
 
+    def test_a_reused_reader_refreshes_the_floor_by_default(self):
+        import numpy as np
+
+        first = np.full((108, 192, 3), (30, 24, 40), dtype=np.uint8)
+        second = np.full((108, 192, 3), (80, 170, 90), dtype=np.uint8)
+        reader = SceneReader()
+        one = reader.read(first)
+        two = reader.read(second)
+        self.assertNotEqual(one.floor, two.floor)
+        cached = reader.read(second, reuse_floor=True)
+        self.assertEqual(cached.floor, two.floor)
+
 
 class MergeTest(unittest.TestCase):
     """The grid-to-rectangles step: exact boxes, no L-shaped bounding boxes."""

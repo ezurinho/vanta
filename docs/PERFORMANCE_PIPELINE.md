@@ -440,8 +440,8 @@ is not included because `LIVE_MODE=auto` does not ask for it.
 | **sum of the pieces** | **14.59 / 16.13** | **8.06 / 8.97** | **7.38 / 10.20** | **4.30 / 4.83** |
 
 The bench's own `map` stage, which includes the reader's wrapper, measures
-**8.11-8.19 ms p50 / 8.82-9.44 p95** for the real 1080p frame and
-**4.29-4.41 / 4.54-5.18** for the real 720p frame over the three final runs.
+**8.40-8.72 ms p50 / 11.92-13.25 p95** for the real 1080p frame and
+**4.42-4.53 / 6.99-7.28** for the real 720p frame over the three final runs.
 The floor is read once on the first match frame (0.3-0.5 ms) and reused until
 a menu/result frame or a resize; it is not in the per-frame table.
 
@@ -492,9 +492,11 @@ frames after warm-up, 1080p:
 | decode + NMS | 2.19 | **0.90** |
 | **sum** | **10.23** | **6.76** |
 
-The bench's `model` stage is **6.48-6.67 ms p50 / 7.16-9.38 p95** on the real
-1080p frame and **6.03-6.18 / 6.39-7.45** on the synthetic one. The session is
-the floor of this export; the pipeline saved what was around it.
+The bench's `model` stage is **6.89-6.99 ms p50 / 8.14-8.25 p95** on the real
+1080p frame, **6.77-7.05 / 8.05-8.45** on the real 720p frame,
+**6.46-6.58 / 7.31-7.60** on the synthetic 1080p frame and
+**6.25-6.34 / 7.07-7.28** on the synthetic 720p frame. The session is the
+floor of this export; the pipeline saved what was around it.
 
 - **The letterbox has an exact fast path.** When the scale lands on the source
   grid (1920x1080 and 1280x720 both do: 640x360 or 640x640 source pixels), a
@@ -503,11 +505,11 @@ the floor of this export; the pipeline saved what was around it.
   advanced-index path remains for arbitrary sizes, so 1366x768 stays
   bit-identical too. This is 2.56 -> 0.99 ms; it is not a lower-resolution
   input.
-- **Decode only considers the seven live classes.** The export has 99
-  channels; 23 boxes contained 14 live ones. The argmax and NMS now run over
-  the seven indices the brain consumes, and the nine brawler-name boxes are
-  dropped. The 14 live boxes are exactly the old decode's live boxes; the
-  non-live ones had no consumer. This is 2.19 -> 0.90 ms.
+- **Decode only considers the classes `build_world` consumes.** That is the
+  seven live classes plus optional `safe`, `zone`, `projectile`, `super_area`
+  and `pet`; the current export has only the seven, so its nine brawler-name
+  boxes are dropped. The 14 live boxes are exactly the old decode's live
+  boxes; the brawler-name ones had no consumer. This is 2.19 -> 0.90 ms.
 - **512 was tested and is refused by the export.** The ONNX input is declared
   `[1, 3, 640, 640]`; feeding a 512 tensor fails with `INVALID_ARGUMENT: Got:
   512 Expected: 640`. It is not a runtime knob: a 512 test needs a model
@@ -524,23 +526,25 @@ runs, not three selected rows from one run.
 
 | Fixture | Canvas | `total` p50 r1 / r2 / r3 | `total` p95 r1 / r2 / r3 | `total` max r1 / r2 / r3 |
 |---|---:|---:|---:|---:|
-| match-real | 1920x1080 | **26.35 / 26.61 / 26.52** | **28.95 / 29.80 / 29.49** | 35.52 / 35.79 / 32.94 |
-| match-drawn | 1920x1080 | **23.62 / 23.72 / 23.67** | **24.90 / 26.44 / 25.69** | 26.59 / 28.08 / 29.16 |
-| match-real | 1280x720 | **17.96 / 18.44 / 17.98** | **18.74 / 21.98 / 19.18** | 21.99 / 25.54 / 22.33 |
-| match-drawn | 1280x720 | **15.88 / 16.05 / 15.95** | **16.92 / 17.88 / 16.93** | 56.01 / 63.36 / 55.17 |
+| match-real | 1920x1080 | **28.07 / 28.49 / 28.31** | **39.46 / 38.27 / 36.56** | 42.78 / 42.52 / 40.81 |
+| match-drawn | 1920x1080 | **25.42 / 25.32 / 25.41** | **35.59 / 31.93 / 33.29** | 39.98 / 37.19 / 37.00 |
+| match-real | 1280x720 | **18.65 / 19.76 / 19.24** | **24.62 / 27.39 / 26.61** | 27.35 / 29.34 / 28.70 |
+| match-drawn | 1280x720 | **16.79 / 16.50 / 16.84** | **23.61 / 20.96 / 21.49** | 67.48 / 67.69 / 56.12 |
 
 The honest verdict:
 
-- **1080p p50 < 33 ms: yes, repeatably.** Worst of the three runs is 26.61 ms
-  (real) and 23.72 ms (synthetic).
-- **720p p95 < 33 ms: yes, repeatably.** Worst is 21.98 ms (real) and 17.88 ms
+- **1080p p50 < 33 ms: yes, repeatably.** Worst of the three runs is 28.49 ms
+  (real) and 25.42 ms (synthetic).
+- **720p p95 < 33 ms: yes, repeatably.** Worst is 27.39 ms (real) and 23.61 ms
   (synthetic).
-- The 1080p p95 also stayed under 33 ms in these three runs (worst 29.80 ms),
-  but that is not the claim: the per-frame max still reaches 35.8 ms on the
-  real frame and 63.4 ms on the synthetic 720p frame from scheduler outliers.
-  Do not turn the p95 into "33 ms every frame".
-- The bar stage is still in the total (5.7 ms p50 at 1080p); this pass did not
-  touch its algorithm. The map and model work is what moved the total.
+- The 1080p p95 did **not** stay under 33 ms in this final set: 36.56-39.46 ms
+  real and 31.93-35.59 ms synthetic. That is not the claim (the claim is p50
+  at 1080p, p95 at 720p), and it should not be reported as a 1080p p95 pass.
+  The per-frame max reaches 42.8 ms on the real 1080p frame and 67.7 ms on the
+  synthetic 720p frame from scheduler outliers; do not turn the p95 into
+  "33 ms every frame".
+- The bar stage is still in the total; this pass did not touch its algorithm.
+  The map and model work is what moved the total.
 
 ### Reproducible moving replays
 

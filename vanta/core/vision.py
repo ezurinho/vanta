@@ -37,6 +37,10 @@ PET = "pet"
 # detector can read more when a model has more, but these are the names the
 # brain and the scene assembler depend on.
 LIVE_CLASSES = (PLAYER, ENEMY, TEAMMATE, WALL, BUSH, BALL, GEM)
+# Everything `build_world` consumes. The live seven are required; the rest
+# are optional outputs a richer export may carry, and none of them should be
+# dropped at decode just because they are not in the seven-class contract.
+WORLD_CLASSES = LIVE_CLASSES + (SAFE, ZONE, PROJECTILE, SUPER_AREA, PET)
 # YOLOv8's export shape and colour order. The capture is BGR; preprocess flips
 # it to RGB before the blob is built, because a model trained on RGB sees the
 # red and blue channels swapped otherwise.
@@ -150,10 +154,11 @@ class OnnxDetector(Detector):
         self.path = model_path
         self.classes = list(classes)
         # Only these indices reach decode/NMS. Community exports carry dozens
-        # of brawler-name channels the brain never reads; filtering them here
-        # is the same downstream world and a much smaller argmax.
+        # of brawler-name channels the brain never reads; the filter keeps
+        # every class `build_world` consumes and drops the rest, which is the
+        # same downstream world and a much smaller argmax.
         self._wanted = tuple(index for index, name in enumerate(self.classes)
-                             if name in LIVE_CLASSES) or None
+                             if name in WORLD_CLASSES) or None
         self._input_name = None
         # Optional pipeline timer; None on a live run.
         self.profile = None
