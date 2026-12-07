@@ -27,11 +27,14 @@ game yet. The safety model, the calibration and the limits are in
 
 ## Install (Windows)
 
-1. Build **`dist/VANTA.exe`** with `python scripts/build_exe.py` (PyInstaller).
+1. Download **`VANTA.exe`** from the latest GitHub Release, or the zip if you
+   want the checksum and notes together.
 2. Run it. No installer, no Python, nothing to configure first.
 
 Windows SmartScreen warns about unsigned programs: choose **More info → Run
-anyway**. The binary is built from this repository by `scripts/build_exe.py`.
+anyway**. To build the same binary from source, run
+`python scripts/build_exe.py` (PyInstaller); the release workflow does that
+and checks the packaged `--version`.
 
 The window opens on **Home** in English: a greeting for the hour and the
 account, the mode, the one button, a band that says what it will play and,
@@ -281,7 +284,7 @@ MIT
 
 ## Download for Windows
 
-The 0.4.0 tag is source-only; 0.3.7 is the latest Windows binary. GitHub
-Releases carries `VANTA.exe` and `VANTA-*-windows-x64.zip`, plus
+GitHub Releases carries `VANTA.exe` and `VANTA-*-windows-x64.zip`, plus
 `SHA256SUMS.txt`. It is an unsigned one-file preview: Windows SmartScreen can
-warn because no trusted certificate is configured.
+warn because no trusted certificate is configured. The binary needs Windows
+10 or 11 x64 and no Python installation.
