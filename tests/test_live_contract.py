@@ -193,6 +193,34 @@ class BenchTest(unittest.TestCase):
                 self.assertEqual(json.load(handle), result)
         self.assertEqual(json.loads(text), result)
 
+    def test_bench_out_parses_three_provider_rows(self):
+        rows = [
+            {"device": "cuda", "provider": "CUDAExecutionProvider",
+             "requested_device": "cuda", "fallback": False,
+             "samples": 10, "ms_mean": 8.0, "ms_p50": 7.9,
+             "ms_p95": 9.0, "fps": 126.6},
+            {"device": "dml", "provider": "DmlExecutionProvider",
+             "requested_device": "dml", "fallback": False,
+             "samples": 10, "ms_mean": 18.0, "ms_p50": 17.8,
+             "ms_p95": 20.0, "fps": 56.2},
+            {"device": "cpu", "provider": "CPUExecutionProvider",
+             "requested_device": "cpu", "fallback": False,
+             "samples": 10, "ms_mean": 64.0, "ms_p50": 63.0,
+             "ms_p95": 68.0, "fps": 15.9},
+        ]
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "bench-three.json")
+            dump_bench({"schema": 1, "providers": rows}, path)
+            with open(path, encoding="utf-8") as handle:
+                parsed = json.load(handle)
+        self.assertEqual([row["device"] for row in parsed["providers"]],
+                         ["cuda", "dml", "cpu"])
+        for row in parsed["providers"]:
+            self.assertEqual(row["fallback"], False)
+            self.assertIsNotNone(row["ms_p50"])
+            self.assertIsNotNone(row["ms_p95"])
+            self.assertIsNotNone(row["fps"])
+
     def test_the_bench_cli_prints_json_and_returns_zero(self):
         result = {"schema": 1, "frames": 3, "capture": {}, "inference": {},
                   "input": {}, "pipeline_fps": 12.0}
@@ -231,6 +259,8 @@ class BenchTest(unittest.TestCase):
         tools.assert_not_called()
         payload = json.loads(output.getvalue())
         self.assertEqual(payload["model"]["status"], "missing")
+        self.assertIn("no model at", payload["model"]["error"])
+        self.assertIn("scripts/fetch_model.py", payload["model"]["error"])
         self.assertEqual(payload["providers"], [])
         self.assertEqual(payload["frames"], 0)
 

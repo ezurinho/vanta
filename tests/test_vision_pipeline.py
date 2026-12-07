@@ -1,5 +1,6 @@
 """The typed normalized pipeline: model optional, fallback explicit."""
 import unittest
+from unittest import mock
 
 from vanta.core.geometry import Rect
 from vanta.core.vision import LIVE_CLASSES, PROJECTILE, Detection
@@ -132,8 +133,9 @@ class PipelineTest(unittest.TestCase):
         from vanta.core.live import build_pipeline
 
         frame = np.zeros((720, 1280, 3), dtype=np.uint8)
-        pipeline = build_pipeline(1280, 720, fallback=False,
-                                  on_skip=lambda text: None)
+        with mock.patch("vanta.core.model.find_model", return_value=None):
+            pipeline = build_pipeline(1280, 720, fallback=False,
+                                      on_skip=lambda text: None)
         result = pipeline.detect(frame)
         self.assertEqual(result.model_status, "missing")
         self.assertIn("no model", result.note)

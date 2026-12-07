@@ -20,7 +20,7 @@ check every download against the checksums printed in the release body.
 - History no longer keeps a deleted session in its header when Windows leaves
   the logs folder timestamp unchanged. It compares the folder's names with its
   index before trusting the fast path.
-- The full Windows test suite (1198 tests) and the documentation counts are
+- The full Windows test suite (1199 tests) and the documentation counts are
   part of the release gate again, next to the headless suite on both platforms.
 - Playstyle aliases, settings migration and the full-auto cycle from 0.5.0 are
   unchanged.
