@@ -515,8 +515,9 @@ floor of this export; the pipeline saved what was around it.
   512 Expected: 640`. It is not a runtime knob: a 512 test needs a model
   re-exported/retrained at 512, and none exists in this checkout. No quality
   claim is made for 512.
-- The final NMS still runs on the live classes only, class-wise and in the
-  same greedy order. `merge` remains the rule boxes plus the model's.
+- The final NMS still runs on the classes `build_world` consumes, class-wise
+  and in the same greedy order. `merge` remains the rule boxes plus the
+  model's.
 
 ### Final three runs
 
