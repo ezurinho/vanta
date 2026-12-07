@@ -53,6 +53,11 @@ MOVING_SCENARIOS = ("shift", "leave", "band")
 # frames; the warm-up consumes the first few, so the measured run sees both
 # the present and the absent phase.
 LEAVE_AFTER = 45
+# A cached bar band tolerates BAND_PAD half-scale rows on each side: 20 full
+# pixels at DETECT_SCALE=2. The vertical stress must clear both sides so the
+# stripe cycle has to re-acquire the bar; 16 px stayed inside it and tested
+# nothing.
+BAND_AMPLITUDE = 48.0
 
 
 class PipelineProfiler:
@@ -173,7 +178,11 @@ class MovingSource:
         self.index = 0
         self.frame = frame
         self.victim = self._pick_victim() if scenario == "leave" else None
+        if scenario == "leave" and self.victim is None:
+            raise ValueError("leave needs a non-player bar with an 8 px margin")
         self.last_expected = len(self.bars)
+        self.last_dx = 0.0
+        self.last_dy = 0.0
         self._cv2 = None
 
     def _pick_victim(self):
@@ -251,7 +260,7 @@ class MovingSource:
         if self.scenario == "shift":
             dx = 6.0 * math.sin(index * 0.13)
         elif self.scenario == "band":
-            dy = 16.0 * math.sin(index * 0.09)
+            dy = BAND_AMPLITUDE * math.sin(index * 0.09)
         elif self.scenario == "leave":
             hidden = index >= LEAVE_AFTER
         frame = self._warp(dx, dy)
@@ -259,6 +268,8 @@ class MovingSource:
             self._clear_victim(frame)
         self.index += 1
         self.frame = frame
+        self.last_dx = dx
+        self.last_dy = dy
         self.last_expected = self._expected(dx, dy, hidden)
         return frame
 

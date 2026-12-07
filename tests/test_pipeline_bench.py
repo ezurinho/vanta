@@ -238,12 +238,37 @@ class MovingReplayTest(unittest.TestCase):
         source.grab()
         self.assertFalse((source.frame == source.base).all())
 
+    def test_band_clears_the_cached_pad(self):
+        from vanta.core.pipeline_bench import BAND_AMPLITUDE
+        from vanta.core.screenvision import BAND_PAD, DETECT_SCALE
+
+        self.assertGreater(BAND_AMPLITUDE, 2 * BAND_PAD * DETECT_SCALE,
+                           "a smaller shift stays inside the cached band")
+        try:
+            import cv2  # noqa: F401
+        except ImportError:
+            self.skipTest("needs opencv")
+        source = self.source("band")
+        offsets = []
+        for _ in range(12):
+            source.grab()
+            offsets.append(abs(source.last_dy))
+        self.assertGreater(max(offsets), 2 * BAND_PAD * DETECT_SCALE)
+
     def test_leave_hides_the_picked_bar_after_the_phase(self):
         source = self.source("leave")
         for _ in range(46):
             source.grab()
         self.assertEqual(source.last_expected, 0)
         self.assertFalse((source.frame == source.base).all())
+
+    def test_leave_refuses_a_frame_with_only_the_player(self):
+        import numpy as np
+
+        frame = np.zeros((120, 160, 3), dtype=np.uint8)
+        player = Bar(Rect(70, 45, 90, 53), True, pips=1)
+        with self.assertRaises(ValueError):
+            MovingSource(frame, [player], "leave", 160, 120)
 
     def test_scenarios_are_checked(self):
         self.assertEqual(parse_scenarios("shift,leave,band"),

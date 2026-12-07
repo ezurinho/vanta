@@ -391,6 +391,9 @@ exit code 6. The JSON `budget` object has `measured`, `over`, `over_frames`,
 
 ## What this says about playing
 
+These bullets are the fourth-pass measurement, kept as history. The fifth
+pass below supersedes them; do not use these as the current numbers.
+
 - The synthetic 1280x720 match is under the 30 fps budget at p50 (24.98 ms)
   and at p95 (29.16 ms).
 - The real Duo window at the same canvas is 27.54 ms p50 and 30.78 ms p95 in
@@ -448,10 +451,13 @@ What changed, without moving a single wall, bush or ball:
   bool/int16/float64 buffers depend on the canvas, not on the pixels. Rotation
   or resize clears them; a new frame writes into them. This removes the HUD
   allocation and several 960x540 temporaries per frame.
-- **The floor is cached per match.** `SceneReader` computes `_dominant` once,
-  and `SceneDetector` calls `forget_floor()` whenever the player bar says this
-  is not a match, plus `reset()` on a rescale. A new map cannot inherit the
-  old floor just because the resolution did not change.
+- **The floor is cached until the match signal ends.** `SceneReader` computes
+  `_dominant` once, and `SceneDetector` calls `forget_floor()` whenever the
+  player bar says this is not a match, plus `reset()` on a rescale. This
+  covers the usual menu/result transition; a direct match-to-match cut with
+  the player bar continuously present has no signal here, so it is the one
+  case that can inherit the previous floor. Do not read the cache as a map
+  identity check.
 - **The luminance multiply/add sequence is unchanged; only its destination is
   reused.** It is still float64 and the `LIFT` comparison is bit-identical.
   The one-ULP float32 experiment from the previous pass remains rejected.
@@ -560,26 +566,31 @@ One full run (150 measured frames per case, 12 cases):
 
 | Fixture | Canvas | Scenario | `total` p50 / p95 / max | `map` p50 / p95 | `model` p50 / p95 |
 |---|---:|---|---:|---:|---:|
-| match-real | 1920x1080 | shift | 28.89 / 32.35 / 50.56 | 9.05 / 9.99 | 6.69 / 7.26 |
-| match-real | 1920x1080 | leave | 27.81 / 30.06 / 34.91 | 8.80 / 9.91 | 6.68 / 7.42 |
-| match-real | 1920x1080 | band | 28.52 / 31.28 / 38.47 | 8.40 / 9.52 | 6.66 / 7.47 |
-| match-drawn | 1920x1080 | shift | 26.05 / 29.06 / 33.84 | 7.44 / 8.79 | 6.29 / 7.20 |
-| match-drawn | 1920x1080 | leave | 25.07 / 28.15 / 31.51 | 7.53 / 8.27 | 6.23 / 7.22 |
-| match-drawn | 1920x1080 | band | 25.36 / 28.02 / 32.16 | 7.38 / 8.72 | 6.21 / 7.08 |
-| match-real | 1280x720 | shift | 19.15 / 21.20 / 23.46 | 4.79 / 5.33 | 6.62 / 7.32 |
-| match-real | 1280x720 | leave | 18.04 / 19.69 / 21.22 | 4.44 / 4.79 | 6.56 / 7.52 |
-| match-real | 1280x720 | band | 18.93 / 20.50 / 58.46 | 4.65 / 5.08 | 6.57 / 7.22 |
-| match-drawn | 1280x720 | shift | 17.91 / 20.26 / 22.56 | 4.06 / 4.70 | 6.24 / 7.06 |
-| match-drawn | 1280x720 | leave | 17.07 / 20.99 / 56.30 | 4.13 / 5.14 | 6.25 / 7.55 |
-| match-drawn | 1280x720 | band | 17.89 / 20.59 / 26.54 | 4.01 / 5.18 | 6.36 / 7.51 |
+| match-real | 1920x1080 | shift | 29.01 / 35.33 / 51.94 | 8.52 / 12.14 | 6.95 / 7.67 |
+| match-real | 1920x1080 | leave | 28.29 / 37.13 / 40.61 | 8.56 / 13.12 | 6.94 / 8.02 |
+| match-real | 1920x1080 | band | 29.47 / 36.04 / 41.24 | 8.37 / 11.32 | 6.95 / 8.41 |
+| match-drawn | 1920x1080 | shift | 27.30 / 36.22 / 123.08 | 8.06 / 11.98 | 6.65 / 7.71 |
+| match-drawn | 1920x1080 | leave | 25.67 / 32.73 / 37.15 | 7.62 / 11.18 | 6.52 / 7.30 |
+| match-drawn | 1920x1080 | band | 27.26 / 35.69 / 36.90 | 8.02 / 12.00 | 6.59 / 7.67 |
+| match-real | 1280x720 | shift | 20.29 / 26.69 / 28.77 | 4.73 / 7.34 | 6.95 / 8.37 |
+| match-real | 1280x720 | leave | 18.75 / 22.61 / 24.42 | 4.45 / 6.31 | 6.98 / 7.91 |
+| match-real | 1280x720 | band | 21.02 / 28.30 / 63.22 | 4.73 / 7.51 | 6.99 / 8.14 |
+| match-drawn | 1280x720 | shift | 17.79 / 21.60 / 24.34 | 3.82 / 5.84 | 6.41 / 7.02 |
+| match-drawn | 1280x720 | leave | 16.81 / 20.74 / 24.76 | 3.80 / 5.24 | 6.48 / 7.28 |
+| match-drawn | 1280x720 | band | 18.14 / 23.57 / 24.28 | 3.92 / 5.95 | 6.49 / 7.62 |
 
 The generator found a detector limitation, not a stale-value bug: on the real
-720p fixture the thin top bar is missed on 107/150 `shift` frames and 96/150
+720p fixture the thin top bar is missed on 107/150 `shift` frames and 62/150
 `band` frames after interpolation changes its fractional phase; on 1080p
-`shift` there are 7 edge partials (`extras`) and on `band` 6 misses / 3
+`shift` there are 7 edge partials (`extras`) and on `band` 8 misses / 8
 extras. The synthetic rows have zero mismatches, and `leave` has **0 misses
 and 0 extras** at both sizes, so no bar survived after being painted out.
-The harness prints the counts and does not turn a miss into a pass.
+The harness prints the counts and does not turn a miss into a pass. The 48 px
+band movement deliberately exceeds `2 * BAND_PAD * DETECT_SCALE` (40 px), so
+the scanner must re-acquire bars through its stripe cycle; this is why the
+moving p95 at 1080p is 32.7-37.1 ms and one max outlier is 123 ms. Those are
+the stress numbers, not the static target: the three-run table above is the
+one that must stay under 33 ms.
 
 The whole loop is measured with `ShadowDevice`; no input is sent and no
 Brawl Stars, login or window is opened by these commands.

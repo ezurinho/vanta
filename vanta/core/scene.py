@@ -656,7 +656,9 @@ class SceneDetector:
             self.scene_reason = NO_MATCH
             # A menu/result frame ends the map; the next match must not
             # inherit this floor colour (a new map usually arrives without a
-            # size change). Geometry buffers stay, they only depend on size.
+            # size change). A direct match-to-match cut with the player bar
+            # still present is not distinguishable here. Geometry buffers
+            # stay; they only depend on size.
             self.reader.forget_floor()
             return out
         # `SceneReader` can itemise a map read when the pipeline bench is
