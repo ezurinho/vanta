@@ -223,7 +223,10 @@ class ScrcpyConstructionTest(unittest.TestCase):
                 self.assertIn("--record", argv)
                 self.assertIn("-s", argv)
                 self.assertIn("127.0.0.1:16416", argv)
-                self.assertIn("creationflags", popen.call_args.kwargs)
+                if os.name == "nt":
+                    self.assertIn("creationflags", popen.call_args.kwargs)
+                else:
+                    self.assertNotIn("creationflags", popen.call_args.kwargs)
             finally:
                 source.close()
 
