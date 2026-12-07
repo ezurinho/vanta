@@ -9,7 +9,7 @@ description = "VANTA: screen-only Brawl Stars bot, one brain for every mode"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
-authors = [{ name = "ezur" }]
+authors = [{ name = "ezurinho" }]
 keywords = ["brawl-stars", "bot", "computer-vision", "onnx"]
 dependencies = ["tomli>=2.0; python_version < '3.11'"]
 
@@ -19,7 +19,7 @@ dependencies = ["tomli>=2.0; python_version < '3.11'"]
 live = ["numpy>=1.26", "onnxruntime>=1.17", "mss>=9.0",
         "opencv-python>=4.9"]
 # The real-frame tests decode captures and read pixels: numpy + Pillow.
-test = ["numpy>=1.26", "pillow>=10.0"]
+test = ["numpy>=1.26", "pillow>=10.0", "opencv-python>=4.9"]
 train = ["ultralytics>=8.2"]
 # The gate: lint, the suite and the coverage floor, pinned so a new ruff or
 # coverage cannot move the bar on its own.
