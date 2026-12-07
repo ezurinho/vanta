@@ -3363,8 +3363,11 @@ class DpiOrderTest(unittest.TestCase):
     """
 
     def _realize(self, app):
-        # A withdrawn root reports 1x1 on X11; show it invisibly so geometry
-        # answers with the size the app requested.
+        # Only X11 reports 1x1 for a withdrawn root. Mapping on Windows makes
+        # the window manager clamp the size to the real desktop, which replaces
+        # the requested geometry this test is checking.
+        if app.tk.call("tk", "windowingsystem") != "x11":
+            return
         app.attributes("-alpha", 0.0)
         app.geometry("+0+0")
         app.deiconify()
