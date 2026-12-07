@@ -225,6 +225,27 @@ class ScreenVision:
         self.thresholds = thresholds or ScreenThresholds()
         self._last_select_digest: str | None = None
 
+    def _menu_pass(self, frame, centre_image):
+        """The menu-only reads, shared by DISCONNECT and the menu path."""
+        bottom_image = _slice(frame, BOTTOM, step=2)
+        bottom = _shares(bottom_image, self.thresholds)
+        grid_image = _slice(frame, GRID, step=4)
+        grid, tile_cells = self._tiles(grid_image)
+        centre_texture = _texture(centre_image)
+        grid_texture = _texture(grid_image)
+        control = _control_run(bottom_image, self.thresholds)
+        signals = {
+            "bottom_bright": round(bottom["bright"], 3),
+            "bottom_colour": round(bottom["colour"], 3),
+            "tiles": grid,
+            "tile_cells": tile_cells,
+            "centre_texture": round(centre_texture, 3),
+            "grid_texture": round(grid_texture, 3),
+            "bottom_run": round(control, 3),
+        }
+        return (signals, bottom, grid, tile_cells, centre_texture,
+                grid_texture, control, grid_image)
+
     def read(self, frame, bars=None, width: int | None = None,
              height: int | None = None) -> ScreenObservation:
         if frame is None or not hasattr(frame, "shape") or len(frame.shape) < 2:
@@ -244,20 +265,14 @@ class ScreenVision:
             bars = find_bars(frame)
         player = pick_player(list(bars or []), width, height) is not None
 
+        # A match needs the player bar and the dialog check, not the menu
+        # regions below it. The border and the centre are enough to rule out
+        # the disconnect overlay, and a match frame has no bottom button,
+        # grid or texture to name. Skipping them here is the difference
+        # between a ~2 ms screen read and ~10 ms on every live match frame.
         centre_image = _slice(frame, CENTRE, step=2)
-        bottom_image = _slice(frame, BOTTOM, step=2)
         centre = _shares(centre_image, self.thresholds)
-        bottom = _shares(bottom_image, self.thresholds)
         border = [_shares(_slice(frame, box), self.thresholds) for box in BORDER]
-        grid_image = _slice(frame, GRID, step=4)
-        grid, tile_cells = self._tiles(grid_image)
-        centre_texture = _texture(centre_image)
-        grid_texture = _texture(grid_image)
-        control = _control_run(bottom_image, self.thresholds)
-
-        # A disconnect dialog is a dimmed field with a panel and a red
-        # warning. It outranks a match because the player bar can still be
-        # visible behind the overlay.
         border_dark = sum(part["dark"] for part in border) / len(border)
         dialog = (border_dark >= self.thresholds.dialog_border_dark
                   and centre["bright"] >= 0.12
@@ -267,15 +282,23 @@ class ScreenVision:
             "player": player,
             "centre_bright": round(centre["bright"], 3),
             "centre_warning": round(centre["warning"], 3),
-            "bottom_bright": round(bottom["bright"], 3),
-            "bottom_colour": round(bottom["colour"], 3),
             "border_dark": round(border_dark, 3),
-            "tiles": grid,
-            "tile_cells": tile_cells,
-            "centre_texture": round(centre_texture, 3),
-            "grid_texture": round(grid_texture, 3),
-            "bottom_run": round(control, 3),
         }
+        if dialog:
+            # A dialog is rare and already outranks the menu path: keep the
+            # full signal set it had before the match fast path existed.
+            signals.update(self._menu_pass(frame, centre_image)[0])
+            self._last_select_digest = None
+            return ScreenObservation(Screen.DISCONNECT, 0.90, player, signals)
+        if player:
+            # MATCH deliberately carries only the player, centre and border
+            # signals: the menu-only regions are not read on this path.
+            self._last_select_digest = None
+            return ScreenObservation(Screen.MATCH, 0.95, True, signals)
+
+        (menu_signals, bottom, grid, tile_cells, centre_texture,
+         grid_texture, control, grid_image) = self._menu_pass(frame, centre_image)
+        signals.update(menu_signals)
         # A portrait grid is many saturated cells; a disconnect dialog is one
         # panel with a warning strip. A match dominates the grid: a real map
         # is full of saturated ground and props and produced 22 tile cells on
@@ -299,14 +322,6 @@ class ScreenVision:
             self._last_select_digest = digest
         else:
             self._last_select_digest = None
-        # A dialog outranks both a match and a portrait grid: its overlay can
-        # leave a visible player bar or enough saturated blocks behind it.
-        if dialog:
-            return ScreenObservation(Screen.DISCONNECT, 0.90, player, signals)
-        if player:
-            # The measured part: a bar at the camera anchor is a match. A
-            # bare green UI strip elsewhere is not enough for `pick_player`.
-            return ScreenObservation(Screen.MATCH, 0.95, True, signals)
         if portrait_grid:
             # Confidence is evidence beyond the minimum, not "at least six
             # cells": the old `cells / tile_total` saturated at 1.0 on six

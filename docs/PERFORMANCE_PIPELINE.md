@@ -139,6 +139,60 @@ At 1920x1080 the real Duo frame spends 22.55 ms in `bars`, 17.92 in `map`,
 wide at 1080p versus 640 at 720p); the model does not, because its input stays
 640x640. That is why 1080p is ~20 ms above 720p on the same fixture.
 
+### Second pass: `screen`, `bars` and `map`
+
+The same command, same fixtures, after 10 warm-up frames and 150 measured
+frames per match row. The `World` counts (what the bench records after
+`build_world`) and every HUD value are unchanged: `walls` 52/45 and `bushes`
+120/98 on the real frame at 1080/720, and 1/3 and 1/2 on the synthetic one;
+`bars` 3/2/3/3; `hp` 1.0, `ammo` 1.0, `super` 0.2916666666666667, stage
+`MATCH`. `SceneReader` itself still returns 44/115 and 37/92 on the real
+frame; the larger `World` counts are its post-assembly view, not a second
+reading.
+
+| Fixture | Canvas | Before `total` p50 | After `total` p50 | After `total` p95 | Change |
+|---|---:|---:|---:|---:|---:|
+| match-real | 1920x1080 | 66.81 | 58.73 | 71.41 | -8.08 ms |
+| match-real | 1280x720 | 39.90 | 35.60 | 40.83 | -4.30 ms |
+| match-drawn | 1920x1080 | 58.24 | 45.15 | 50.31 | -13.09 ms |
+| match-drawn | 1280x720 | 34.64 | 28.51 | 32.15 | -6.13 ms |
+
+| Stage (real 1080p) | Before p50 | After p50 | After p95 | What changed |
+|---|---:|---:|---:|---|
+| `bars` | 22.55 | 23.15 | 32.88 | unchanged scan; 23.15 vs 22.55 is run-to-run noise, not a regression (a union-of-masks variant saved ~2 ms but merged two adjacent bars of different colours; reverted) |
+| `map` | 17.92 | 15.37 | 20.58 | `_dominant` reads a 1/8 view of the already-subsampled frame; the floor is identical on every fixture |
+| `model` | 11.46 | 11.46 | 13.12 | unchanged |
+| `detect` | 52.0 | 52.30 | 65.25 | sum of the three leaves |
+| `screen` | 10.39 | 4.32 | 6.26 | a player bar plus no dimmed dialog now returns `MATCH` before the bottom/grid/texture/control regions are read |
+| **total** | **66.81** | **58.73** | **71.41** | still over budget at 1080p |
+
+At 720p the same build measures `bars` 11.58/14.20, `map` 8.38/10.16,
+`model` 11.26/12.36, `detect` 32.33/37.43 and `screen` 1.95/2.89, for a
+`total` of **35.60/40.83 ms** (27.6 fps sustained).
+
+The first goal, **`total` p50 below 33 ms at 1080p with a real match, was not
+met**. `bars` and `map` together are 38.5 ms at p50, already over the whole
+frame budget; the model is another 11.5 ms, and the stage machine/HUD/command
+add ~4 ms. The 1080p capture has four times the sampled pixels of 720p in
+`map` and twice the rows in `bars`, so the same code cannot close the gap
+without a different algorithm for the bar scan. Two concurrency attempts
+(model beside the rule pass, and the map beside the bar scan) measured
+34-40 ms in the best run but 42-51 ms in the repeated run: the GIL and the
+DML queue made both passes slower, and the latency was not reproducible.
+They were reverted rather than shipped as a noisy win. `screen` is no longer
+a bottleneck at 4 ms; the remaining 1080p bottleneck is `bars`. The MATCH
+fast path deliberately omits the menu-only signal keys (`bottom_*`, `tiles`,
+`tile_cells`, the textures and `bottom_run`); DISCONNECT and the menu paths
+still carry the full set. No match consumer reads those keys, and `live.py`
+uses a defensive `.get("tile_cells", 0)`.
+
+**Resolution note for MuMu:** use **1280x720**. It is the largest canvas in
+this bench where the bar/scene rules still read a real match (`960x540` drops
+the player bar and reports a lobby, so it is not a valid lower setting). At
+720p this machine is 35.6 ms p50 / 40.8 ms p95, about 28 fps sustained: close
+to 30 fps, but **not a stable 30 fps** with this model. 1080p is 58.7 ms p50
+and is not a 30 fps setting on this hardware.
+
 ## Before / after
 
 Baseline is the same checkout at `38e359e` with only the stage hooks added;
@@ -211,9 +265,9 @@ it. The summary prints a warning when any measured frame crosses it and names
 the worst leaf stage by p95, plus the top four (`screen` included):
 
 ```text
-budget 33.3 ms: 150/150 frames over; frame p95 46.5 ms (max 66.4 ms);
-worst bars 15.3 ms (33% of p95)
-detail: bars 15.3, model 12.9, map 11.9, screen 7.0 (ms p95)
+budget 33.3 ms: 150/150 frames over; frame p95 71.4 ms (max 80.0 ms);
+worst bars 32.9 ms (46% of p95)
+detail: bars 32.9, map 20.6, model 13.1, screen 6.3 (ms p95)
 ```
 
 The exit code stays 0: over-budget is a measurement, not a broken fixture. A
@@ -223,19 +277,20 @@ exit code 6. The JSON `budget` object has `measured`, `over`, `over_frames`,
 
 ## What this says about playing
 
-- The synthetic 1280x720 match misses the 30 fps budget even at p50
-  (34.64 ms; 120/150 frames over, p95 38.96 ms). Its `step` alone is 29.64 ms,
-  so the command path is close; the screen read is what pushes the whole
-  frame over.
-- The real Duo window at the same canvas is 39.90 ms p50 and 150/150 frames
-  over; the extra foliage is in `bars`, not in the model.
+- The synthetic 1280x720 match is under the 30 fps budget at p50
+  (28.51 ms) and at p95 (32.15 ms).
+- The real Duo window at the same canvas is 35.60 ms p50 and 40.83 ms p95,
+  150/150 frames over; the extra foliage is in `bars`, not in the model.
 - 1920x1080 does not fit on this machine with this model and these rules:
-  58-67 ms per whole frame. The budget reports it, and `bars`/`map` are the
-  stages to attack next. Do not read the 1080p numbers as 30 fps.
-- The inference stage alone is 10-12 ms on DirectML, so the model is no
+  58.7 ms p50 / 71.4 ms p95 per whole frame. The budget reports it, and
+  `bars` is the stage to attack next. Do not read the 1080p numbers as 30 fps.
+- The inference stage alone is 11-13 ms on DirectML, so the model is no
   longer the frame budget; the rule-based bar scan and map reader are. That
   is the opposite of the pre-optimization state, where the model + decode
   could exceed 30 ms by itself.
+- For MuMu, 1280x720 is the recommended canvas: 960x540 no longer finds the
+  player bar in this fixture and reports a lobby. 720p is close to 30 fps but
+  is not a stable 30 fps on this machine; 1080p is not a 30 fps setting.
 
 The durable numbers are in `models/bench-pipeline.json` (ignored by git); the
 `cases` array keeps every size and fixture, and `providers` keeps the actual

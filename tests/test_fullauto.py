@@ -23,7 +23,9 @@ from vanta.core.fullauto import (
     ScreenThresholds,
     ScreenVision,
 )
+from vanta.core.geometry import Rect
 from vanta.core.live import Check, LiveSession, ready_to_arm
+from vanta.core.screenvision import Bar
 
 
 def _numpy():
@@ -163,6 +165,23 @@ class ScreenVisionTest(unittest.TestCase):
         got = self.read(result_frame())
         self.assertEqual(got.screen, Screen.RESULT, got.signals)
         self.assertLess(got.signals["tiles"], ScreenThresholds().tile_count)
+
+    def test_a_match_skips_the_menu_signals(self):
+        frame = select_frame()
+        bar = Bar(Rect(298, 140, 342, 146), True, pips=3)
+        got = self.vision.read(frame, bars=[bar])
+        self.assertEqual(got.screen, Screen.MATCH, got.signals)
+        self.assertTrue(got.player)
+        for key in ("bottom_bright", "bottom_colour", "tiles", "tile_cells",
+                    "centre_texture", "grid_texture", "bottom_run"):
+            self.assertNotIn(key, got.signals)
+
+    def test_a_disconnect_resets_the_select_digest(self):
+        self.vision.read(select_frame())
+        self.vision.read(disconnect_frame())
+        got = self.vision.read(select_frame())
+        self.assertEqual(got.screen, Screen.BRAWLER_SELECT, got.signals)
+        self.assertIsNone(got.selection_changed)
 
     def test_disconnect_needs_a_dimmed_border_and_a_warning(self):
         got = self.read(disconnect_frame())

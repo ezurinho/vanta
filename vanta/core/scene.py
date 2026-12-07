@@ -130,7 +130,11 @@ def _dominant(frame) -> tuple[int, int, int]:
     # channels is the same five-bit quantisation as casting to int16 first.
     # Building the packed key once also avoids repeating three shifts and
     # two ORs for the mask below.
-    sample = frame[::2, ::2]
+    # The floor is the same colour over the whole field; one eighth of the
+    # already-subsampled view (1/64 of those pixels, 1/256 of the capture)
+    # finds the same mode and median on every calibration map. The short
+    # sample is what makes this step cheap, not what makes it correct.
+    sample = frame[::8, ::8]
     quantised = (sample >> 3).astype(np.int32)
     keys = ((quantised[:, :, 0] << 10) | (quantised[:, :, 1] << 5)
             | quantised[:, :, 2])
