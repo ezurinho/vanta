@@ -1,6 +1,7 @@
 """The model socket: finding a file, reading its classes, merging its boxes."""
 import json
 import os
+import sys
 import tempfile
 import unittest
 from unittest import mock
@@ -284,7 +285,10 @@ class DeviceLoadTest(unittest.TestCase):
         shutil.rmtree(self.folder, ignore_errors=True)
 
     def test_load_model_forwards_the_requested_device(self):
-        with mock.patch("vanta.core.model.OnnxDetector") as detector:
+        # CI installs the engine and the test extras, not onnxruntime. The
+        # real package must not decide whether this forwarding test runs.
+        with mock.patch.dict(sys.modules, {"onnxruntime": mock.MagicMock()}), \
+                mock.patch("vanta.core.model.OnnxDetector") as detector:
             result = load_model(self.path, list(LIVE_CLASSES), device="dml")
         self.assertIs(result, detector.return_value)
         detector.assert_called_once_with(

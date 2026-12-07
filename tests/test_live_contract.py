@@ -154,7 +154,8 @@ class ProviderDetector(FakeDetector):
     device = "dml"
     provider = "DmlExecutionProvider"
     requested_device = "dml"
-    fallback = False
+    fallback = True
+    fallback_reason = "DML session failed; using CPU"
 
 
 class BenchTest(unittest.TestCase):
@@ -175,6 +176,9 @@ class BenchTest(unittest.TestCase):
         inference = result["inference"]
         self.assertEqual(inference["device"], "dml")
         self.assertEqual(inference["provider"], "DmlExecutionProvider")
+        self.assertTrue(inference["fallback"])
+        self.assertEqual(inference["fallback_reason"],
+                         "DML session failed; using CPU")
         self.assertIsNotNone(inference["ms_mean"])
         self.assertIsNotNone(inference["ms_p50"])
         self.assertIsNotNone(inference["ms_p95"])

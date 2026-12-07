@@ -153,9 +153,9 @@ def load_model(path: str, classes=None, conf: float = 0.35,
             % (", ".join(missing), ", ".join(LIVE_CLASSES)))
     try:
         import onnxruntime  # noqa: F401
-    except ImportError as error:
+    except (ImportError, OSError) as error:
         raise RuntimeError(
-            "onnxruntime is not installed: pip install -e .[live]") from error
+            "onnxruntime is not installed or cannot load: pip install -e .[live]") from error
     return OnnxDetector(path, names, conf=conf, device=device)
 
 

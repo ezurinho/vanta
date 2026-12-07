@@ -152,6 +152,7 @@ def run_live_bench(seconds: float, source, detector, adb_path: str | None = None
             "requested_device": getattr(
                 detector, "requested_device", None),
             "fallback": bool(getattr(detector, "fallback", False)),
+            "fallback_reason": getattr(detector, "fallback_reason", None) or None,
             **inference,
         },
         "input": measure_input(adb_path, serial, input_rounds),

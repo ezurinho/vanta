@@ -23,8 +23,9 @@ For the RTX 4060 Ti on Windows, DirectML is the simplest path:
 
 DirectML needs Windows 10 1903 or newer, a DirectX 12-capable GPU and a current
 NVIDIA driver. CUDA needs the NVIDIA driver plus the CUDA and cuDNN libraries
-that the installed `onnxruntime-gpu` wheel supports; a missing DLL becomes a
-CPU fallback, not a traceback.
+that the installed `onnxruntime-gpu` wheel supports. A provider that is listed
+but cannot create a session falls back to CPU; a wheel that cannot even be
+imported is reported as a setup error instead of a traceback.
 
 Do not install `.[live]` beside `.[gpu]` or `.[gpu-cuda]`; install the extra
 that matches the runtime you want. A CPU-only wheel has no DirectML or CUDA
@@ -72,7 +73,8 @@ same file contains the CPU and DirectML rows on a machine with both. Use
 `--device dml` or `--device cpu` for one row only. The pixel size and the
 driver affect the result; run on the target machine, not in a VM.
 
-The JSON has one `providers` entry per measured provider:
+The JSON has one `providers` entry per measured provider. The values below are
+only a shape example; a real run writes the measured numbers (or `null`):
 
     "providers": [
       {
@@ -80,11 +82,12 @@ The JSON has one `providers` entry per measured provider:
         "requested_device": "dml",
         "provider": "DmlExecutionProvider",
         "fallback": false,
-        "samples": 300,
-        "ms_mean": 18.4,
-        "ms_p50": 18.1,
-        "ms_p95": 20.2,
-        "fps": 55.2
+        "fallback_reason": null,
+        "samples": 0,
+        "ms_mean": null,
+        "ms_p50": null,
+        "ms_p95": null,
+        "fps": null
       }
     ]
 
