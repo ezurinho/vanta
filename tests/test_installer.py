@@ -7,6 +7,7 @@ Windows with the install root in a temporary folder and asserts that neither
 mode writes to the checkout.
 """
 import contextlib
+import hashlib
 import io
 import os
 import subprocess
@@ -289,19 +290,21 @@ class PlanAndLauncherTests(unittest.TestCase):
 
 
 def _snapshot(root):
-    """Files that a read-only installer must not create or modify."""
-    ignored = {".git", ".venv", "__pycache__", ".pytest_cache"}
+    """The installer's own files, by content, for the read-only check.
+
+    Hashing content avoids a false failure from another test's mtime changes
+    or from Windows coverage data; the install root and redirected profile are
+    checked separately and must not exist either.
+    """
+    names = ("install.ps1", "install.cmd", "installer.py",
+             "installer-manifest.json")
     result = {}
-    for path in root.rglob("*"):
+    for name in names:
+        path = root / name
         if not path.is_file():
             continue
-        relative = path.relative_to(root)
-        if any(part in ignored for part in relative.parts):
-            continue
-        if path.suffix in (".pyc", ".pyo"):
-            continue
-        stat = path.stat()
-        result[str(relative)] = (stat.st_size, stat.st_mtime_ns)
+        data = path.read_bytes()
+        result[name] = (len(data), hashlib.sha256(data).hexdigest())
     return result
 
 
