@@ -15,6 +15,8 @@ capture -> BarDetector + SceneReader -> build_world -> HudReader -> Bot/playstyl
 | Capture | `vanta/core/live.py` `ScrcpySource` | headless `scrcpy --no-window --no-playback --record`, decoded by OpenCV; no window |
 | Capture | `vanta/core/live.py` `WindowSource` | `mss` grab of the emulator window's client area, DPI-aware, no title bar |
 | Capture | `vanta/core/live.py` `AdbSource` | raw `adb exec-out screencap` decoded to BGR; last resort, measured |
+| Capture | `vanta/core/capture.py` `record_session` | frames plus `session.json` with timestamps, sizes and the source; a manifest is rewritten after every frame |
+| Replay | `vanta/core/capture.py` `replay_session` | a recorded session through the real detector, HUD, stage gate and `Bot`, with a `ShadowDevice`; one line per frame and no input |
 | Replay | `vanta/core/live.py` `ImageSource` | one frame, a sorted frame directory or animated WebP, for rehearsals and calibration |
 | Detection | `vanta/core/screenvision.py` `BarDetector` | finds green, cyan and red health bars, answers `player`, `enemy` and `teammate` detections, and keeps each bar's identity across frames |
 | Detection | `vanta/core/scene.py` `SceneReader` | the floor (the frame's dominant colour), the walls, the bushes, and the ball or the gems when the mode names one or `auto` reads both, all in the same `Detection` list |
@@ -24,6 +26,12 @@ capture -> BarDetector + SceneReader -> build_world -> HudReader -> Bot/playstyl
 | Brain | `vanta/core/loop.py` `Bot` | one playstyle, the same API as the sandbox, `StageManager` gating |
 | Input | `vanta/core/input.py` `AdbDevice` | one long-lived `adb shell`; `input swipe`, `input tap`; a silent shell is stopped after 3 s and reopened within a 2 s budget, never one process per frame |
 | Gate | `vanta/core/live.py` `InputPolicy` | allow-list, action cap and counters in front of the device |
+
+The viewport gate lives in `vanta/core/geometry_gate.py`: a frame that does
+not match the active geometry is `geometry_mismatch` and is not read until the
+new size is adopted. `docs/CAPTURE.md` has the record/replay commands, the
+manifest, the window fallback reasons and the frames that still need a real
+capture.
 
 `vanta/core/live.py` also resolves the tools: `VANTA_MUMU_MANAGER` (default
 `C:\Program Files\Netease\MuMuPlayer\nx_main\MuMuManager.exe`), `VANTA_ADB`,

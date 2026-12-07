@@ -13,6 +13,8 @@ from dataclasses import dataclass, field
 from .actions import ActionQueue
 from .api import PlaystyleAPI
 from .dodge_report import DodgeReporter
+from .gate import GEOMETRY_MISMATCH, OK
+from .geometry_gate import GeometryGate
 from .humanize import ReactionBuffer, Tremor
 from .modes import DEFAULT_MODE
 from .projectiles import ProjectileTracker, load_config
@@ -23,6 +25,12 @@ from .tracking import pair
 from .vision import ENEMY, build_world
 
 MIN_FRAME_SECONDS = 1e-4   # 100 us: the floor for a wall-clock sample
+
+
+class GeometryError(RuntimeError):
+    """The frame does not fit a viewport this run can read and tap safely."""
+
+    reason = GEOMETRY_MISMATCH
 
 
 @dataclass
@@ -105,6 +113,11 @@ class Bot:
         # keep the layout recalculation but not the live-only resolution gate.
         self.enforce_viewport = bool(enforce_viewport)
         self._last_frame_size = None
+        # The viewport this run resolved. A frame that does not match it is
+        # not read at all until the new size is adopted and the layout moved.
+        self.geometry: GeometryGate | None = None
+        self.last_geometry = None
+        self.last_geometry_reason = OK
         # Touch targets, relative to the joystick. A real layout differs per
         # device and resolution, so the arena can override them.
         self.buttons = {
@@ -195,6 +208,43 @@ class Bot:
         self.buttons.update(buttons)
         for name in ("gadget", "hypercharge"):
             self.buttons[name] = buttons.get(name, (-1.0, -1.0))
+        geometry = getattr(self, "geometry", None)
+        if geometry is not None:
+            geometry.adopt(int(width), int(height))
+
+    def _check_geometry(self, width: int, height: int):
+        if self.geometry is None:
+            if self.enforce_viewport and self.layout is not None:
+                from . import profiles
+
+                problem = profiles.resolution_problem(width, height)
+                if problem:
+                    raise GeometryError("geometry_mismatch: %s" % problem)
+            self.geometry = GeometryGate(width, height)
+        return self.geometry.check(width, height)
+
+    def _resolve_geometry(self, width: int, height: int) -> None:
+        """Adopt a supported new viewport; refuse one the layout cannot hold."""
+        from . import profiles
+
+        problem = profiles.resolution_problem(width, height)
+        if problem:
+            self.geometry.pending = None
+            if self.enforce_viewport:
+                raise GeometryError("geometry_mismatch: %s" % problem)
+            return
+        if self.layout is not None:
+            self.rescale(self.layout, width, height)
+            resizer = getattr(self.device, "resize", None)
+            if resizer is not None:
+                resizer(width, height, self.layout)
+        # With no layout the size is still safe to adopt (the zones are
+        # fractions); `resolve` is the gate's own adoption step.
+        self.geometry.resolve()
+        resizer = getattr(self.detector, "rescale", None)
+        if resizer is not None:
+            resizer(width, height)
+        self._last_frame_size = (width, height)
 
     # ---------- one frame ----------
     def step(self, now: float | None = None) -> tuple[float, float]:
@@ -213,26 +263,22 @@ class Bot:
         self.dodge_report.begin_frame(clock_now, self.stats.frames)
         frame = self.source.grab()
         self.last_frame = frame
-        detections = self.detector.detect(frame)
         width, height = frame_size(frame)
-        # A rotated phone or a resized emulator window is a new viewport.
-        # Move the loop's pixel targets and the input gate's classifier before
-        # the brain asks for a swipe, not one frame after it. The first frame
-        # only records the size; build_session already placed the initial
-        # targets from the same layout.
-        if self.layout is not None:
-            if self.enforce_viewport:
-                from . import profiles
-
-                problem = profiles.resolution_problem(width, height)
-                if problem:
-                    raise RuntimeError(problem)
-            if self._last_frame_size not in (None, (width, height)):
-                self.rescale(self.layout, width, height)
-                resizer = getattr(self.device, "resize", None)
-                if resizer is not None:
-                    resizer(width, height, self.layout)
-            self._last_frame_size = (width, height)
+        # The viewport gate runs before the detector: a rotated or resized
+        # frame has no valid pixel zones, so nothing is read from it. The
+        # first frame sets the active geometry; a changed one is reported as
+        # `geometry_mismatch` and is adopted (with its layout moved) only if
+        # the new size is one the project supports.
+        reading = self._check_geometry(width, height)
+        if not reading.ok:
+            self.last_geometry = reading
+            self.last_geometry_reason = reading.reason
+            self._resolve_geometry(width, height)
+            self.stats.record(time.perf_counter() - started)
+            return (0.0, 0.0)
+        self.last_geometry = None
+        self.last_geometry_reason = OK
+        detections = self.detector.detect(frame)
         world = build_world(detections, width, height)
         self.last_world = world
         # The map, the gas, the cubes and the spawnables are not detections:

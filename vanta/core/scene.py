@@ -487,6 +487,16 @@ class SceneDetector:
     def ids(self) -> int:
         return self.detector.ids
 
+    def rescale(self, width: int, height: int) -> None:
+        """Move the bar detector's viewport after a rotation or a resize.
+
+        `BarDetector.detect` reads the frame's shape, but `pick_player` is
+        given these two numbers; keeping them stale would place the player
+        with the previous frame's geometry.
+        """
+        self.detector.width = int(width)
+        self.detector.height = int(height)
+
     @property
     def hold(self) -> list:
         return self.detector.hold

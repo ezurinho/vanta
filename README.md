@@ -116,6 +116,7 @@ missing, the game is not detected or the bot stops moving, use
 
 - [Install on Windows](docs/INSTALL.md): private runtime, checks, SmartScreen and clean uninstall.
 - [Live route](docs/LIVE.md): capture, detection, input, safety and limits.
+- [Session capture and replay](docs/CAPTURE.md): record frames once, replay them through the real pipeline with no input, and read geometry changes frame by frame.
 - [Emulator and phone profiles](docs/EMULATORS.md): adb discovery, TOML profiles, doctor, supported viewports and rotation.
 - [Playstyles](docs/PLAYSTYLE_FORMAT.md): `.pyla` schema, validation, discovery, console editor and dodge parameters.
 - [Measured dodging](docs/DODGE_REPORT.md): event schema, failure reasons, success rate, offline trace replay.

@@ -199,6 +199,11 @@ class CompositeDetector(Detector):
         self.errors = 0
         self.last_error = ""
 
+    def rescale(self, width: int, height: int) -> None:
+        resize = getattr(self.primary, "rescale", None)
+        if resize is not None:
+            resize(width, height)
+
     @property
     def bars(self):
         return getattr(self.primary, "bars", [])

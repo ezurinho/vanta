@@ -13,10 +13,10 @@ earn their name: a label that only scrapes past its thresholds comes back as
 numbers that failed.
 
 Readings carry three things: the value, the confidence of the read that
-produced it (1.0 read this frame, 0.5 held from the last good frame, 0.0 not
+produced it (1.0 read this frame, decays with the age of a hold, 0.0 not
 read) and the reason when there is no value (`no_match`, `unreadable`,
-`no_ring`, `held`). A report that prints only the number is a report that lies
-about how much it knows.
+`no_ring`, `held`, `geometry_mismatch`). A report that prints only the number
+is a report that lies about how much it knows.
 """
 from __future__ import annotations
 
@@ -39,6 +39,8 @@ HELD = "held"
 STAGE_PROBE = "stage_probe"
 # A screen with no evidence for any known menu.
 NO_EVIDENCE = "no_evidence"
+# The frame does not fit the geometry the run resolved (rotation or resize).
+GEOMETRY_MISMATCH = "geometry_mismatch"
 
 
 def is_match(stage: Any) -> bool:

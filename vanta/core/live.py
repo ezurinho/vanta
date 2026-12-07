@@ -52,11 +52,11 @@ from .adbports import mumu_ports as _mumu_ports
 from .classical import ClassicalProjectileDetector
 from .dpi import aware as _dpi_aware
 from .fullauto import CycleState, FullAuto, MenuActions, MenuLayout, RotatingEventLog, ScreenVision
-from .gate import OK, is_match
+from .gate import GEOMETRY_MISMATCH, OK, is_match
 from .hud import HudReader
 from .input import AdbDevice, hidden_kwargs
 from .livebench import dump_bench, measure_input, parse_duration, run_live_bench
-from .loop import Bot
+from .loop import Bot, GeometryError
 from .model import MODEL_DIR, CompositeDetector, load_into, load_model, model_classes, resolve_model
 from .projectiles import load_config
 from .pyla import apply_dodge_config, apply_playstyle_options, resolve_path
@@ -960,24 +960,35 @@ def find_window_region(title: str | None = None,
 
 
 class WindowSource:
-    """Fast frames from the emulator window, cropped to its client area."""
+    """Fast frames from the emulator window, cropped to its client area.
+
+    `sct` and `on_top` exist so the frame contract can be tested on a machine
+    with no visible window: the real path is the same `grab()` that returns a
+    BGR array, and a failing grab is an `OSError` with the reason in
+    `last_error`. The source never sends input.
+    """
 
     name = "window (mss)"
 
-    def __init__(self, region: dict | None = None, title: str | None = None):
-        try:
-            import mss
-        except ImportError as error:
-            raise OSError(
-                "window capture needs mss: pip install -e .[live]") from error
-        dpi_aware()
+    def __init__(self, region: dict | None = None, title: str | None = None,
+                 sct=None, on_top=None):
+        if sct is None:
+            try:
+                import mss
+            except ImportError as error:
+                raise OSError(
+                    "window capture needs mss: pip install -e .[live]") from error
+            dpi_aware()
         self.region = region or find_window_region(title)
         if not self.region:
             raise OSError("no emulator window found: start MuMu or use --source adb")
-        # mss.MSS is the modern name; mss.mss is deprecated but still what
-        # older installs ship.
-        opener = getattr(mss, "MSS", None) or mss.mss
-        self._sct = opener()
+        if sct is None:
+            # mss.MSS is the modern name; mss.mss is deprecated but still
+            # what older installs ship.
+            opener = getattr(mss, "MSS", None) or mss.mss
+            sct = opener()
+        self._sct = sct
+        self._on_top = on_top or _window_on_top
         self.frames = 0
         self.errors = 0
         self.last_error: str | None = None
@@ -992,7 +1003,7 @@ class WindowSource:
     def grab(self):
         # Cheap enough per frame, and the only thing that notices the user
         # pulling another window over the game mid-run.
-        if self._hwnd and not _window_on_top(self._hwnd):
+        if self._hwnd and not self._on_top(self._hwnd):
             self.errors += 1
             self.last_error = "the emulator window is covered or not in front"
             raise OSError(self.last_error)
@@ -1105,31 +1116,49 @@ class ImageSource:
         return frame
 
 
-def open_source(tools: Tools, kind: str = "auto", window: str | None = None):
-    """Pick a capture path and say which one, instead of failing mysteriously."""
+def open_capture(tools: Tools, kind: str = "auto", window: str | None = None):
+    """Try every capture path in order: `(source, kind, notes)`.
+
+    `notes` keeps the reason each rejected path gave, so a caller can show
+    the fallback instead of a bare "no source". `source` is None when none
+    of the paths worked. No path sends input.
+    """
     window = window or getattr(tools, "window", None)
     notes = []
     if kind in ("auto", "scrcpy"):
         if tools.scrcpy and tools.adb:
             try:
-                return ScrcpySource(tools.scrcpy, tools.serial, tools.adb), "scrcpy"
+                return (ScrcpySource(tools.scrcpy, tools.serial, tools.adb),
+                        "scrcpy", notes)
             except OSError as error:
-                notes.append(str(error))
+                notes.append("scrcpy: %s" % error)
         elif kind == "scrcpy":
-            notes.append("scrcpy not found: set VANTA_SCRCPY or put it on PATH"
-                         if not tools.scrcpy else
-                         "scrcpy needs adb: set VANTA_ADB or install MuMu")
+            notes.append("scrcpy: %s" % (
+                "not found: set VANTA_SCRCPY or put it on PATH"
+                if not tools.scrcpy else
+                "needs adb: set VANTA_ADB or install MuMu"))
     if kind in ("auto", "window"):
         try:
-            return WindowSource(title=window), "window"
+            return WindowSource(title=window), "window", notes
         except OSError as error:
-            notes.append(str(error))
-    if kind in ("auto", "adb") and tools.adb:
-        adb = Adb(tools.adb, tools.serial)
-        if adb.state() != "device" and not adb.connect():
-            notes.append("adb device is %s" % adb.state())
-        elif adb.state() == "device":
-            return AdbSource(adb), "adb"
+            notes.append("window: %s" % error)
+    if kind in ("auto", "adb"):
+        if not tools.adb:
+            notes.append("adb: no adb binary: set VANTA_ADB or start MuMu")
+        else:
+            adb = Adb(tools.adb, tools.serial)
+            if adb.state() != "device" and not adb.connect():
+                notes.append("adb: device is %s" % adb.state())
+            elif adb.state() == "device":
+                return AdbSource(adb), "adb", notes
+    return None, None, notes
+
+
+def open_source(tools: Tools, kind: str = "auto", window: str | None = None):
+    """Pick a capture path and say which one, instead of failing mysteriously."""
+    source, kind_out, notes = open_capture(tools, kind, window)
+    if source is not None:
+        return source, kind_out
     raise OSError("; ".join(notes) or "no capture source")
 
 
@@ -1370,6 +1399,7 @@ class ShadowDevice:
         self.actions = 0
         self.total = 0
         self.commands: list[str] = []
+        self.last_command: str | None = None
 
     def resize(self, width: int, height: int,
                layout: Layout | None = None) -> None:
@@ -1378,6 +1408,9 @@ class ShadowDevice:
 
     def _record(self, command: str) -> None:
         self.total += 1
+        # The last command regardless of dedup: a capture replay prints what
+        # this frame would have sent, and a repeated swipe is still a command.
+        self.last_command = command
         if len(self.commands) < self.KEEP and (not self.commands
                                                or self.commands[-1] != command):
             self.commands.append(command)
@@ -1466,6 +1499,10 @@ class LiveSession:
         self.size = size
         self.layout = layout
         self.resizes = 0
+        # A mismatching frame is not read by the brain and must not reach the
+        # menu cycle either: `last_frame` is the rejected pixels and the
+        # detector's bars are from the previous geometry.
+        self.geometry_skips = 0
         self.seen_player = False
         self.started = 0.0
         self.frames = 0
@@ -1494,6 +1531,12 @@ class LiveSession:
             except KeyboardInterrupt:
                 self._halt("ESC pressed")
                 break
+            except GeometryError as error:
+                # The reason is the whole message: the frame cannot be read
+                # or tapped at this viewport, and a blind frame is worse than
+                # a stopped run.
+                self._halt(str(error))
+                break
             except Exception as error:
                 self._halt("engine: %s" % (str(error) or type(error).__name__))
                 break
@@ -1514,29 +1557,37 @@ class LiveSession:
                 if problem:
                     self._halt(problem)
                     break
-                rescale(self.layout, width, height)
-                resizer = getattr(getattr(self.bot, "device", None),
-                                  "resize", None)
-                if resizer is not None:
-                    resizer(width, height, self.layout)
+                # `Bot` owns the adoption: it already moved the layout, the
+                # device and the detector when the gate accepted the size.
+                # This block is the legacy path for a bot with no gate.
+                if getattr(self.bot, "geometry", None) is None:
+                    rescale(self.layout, width, height)
+                    resizer = getattr(getattr(self.bot, "device", None),
+                                      "resize", None)
+                    if resizer is not None:
+                        resizer(width, height, self.layout)
                 self.size = (width, height)
                 self.resizes += 1
             if self.full_auto is not None:
-                try:
-                    self.full_auto.observe(
-                        getattr(self.bot, "last_frame", None),
-                        bars=getattr(self.detector, "bars", []) or [],
-                        now=time.perf_counter())
-                except KeyboardInterrupt:
-                    self._halt("ESC pressed")
-                    break
-                except Exception as error:
-                    self._halt("full auto: %s"
-                               % (str(error) or type(error).__name__))
-                    break
-                if self.full_auto.done:
-                    self._halt(self.full_auto.stop_reason or "full auto stopped")
-                    break
+                if getattr(self.bot, "last_geometry_reason", OK) == GEOMETRY_MISMATCH:
+                    self.geometry_skips += 1
+                else:
+                    try:
+                        self.full_auto.observe(
+                            getattr(self.bot, "last_frame", None),
+                            bars=getattr(self.detector, "bars", []) or [],
+                            now=time.perf_counter())
+                    except KeyboardInterrupt:
+                        self._halt("ESC pressed")
+                        break
+                    except Exception as error:
+                        self._halt("full auto: %s"
+                                   % (str(error) or type(error).__name__))
+                        break
+                    if self.full_auto.done:
+                        self._halt(self.full_auto.stop_reason
+                                   or "full auto stopped")
+                        break
             if world.player is None:
                 self.lost_at = self.lost_at or time.perf_counter()
                 if (not self.keep_playing and self.seen_player
@@ -1585,6 +1636,7 @@ class LiveSession:
             "scene": getattr(self.detector, "scene", None),
             "model_errors": int(getattr(self.detector, "errors", 0) or 0),
             "resizes": self.resizes,
+            "geometry_skips": self.geometry_skips,
             "full_auto": (self.full_auto.summary()
                           if self.full_auto is not None else None),
         }
