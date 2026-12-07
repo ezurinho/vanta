@@ -33,6 +33,40 @@ game yet. The safety model, the calibration and the limits are in
 Windows SmartScreen warns about unsigned programs: choose **More info → Run
 anyway**. The binary is built from this repository by `scripts/build_exe.py`.
 
+### From a checkout, without knowing Python
+
+You do not need to know what a virtual environment is. You do need Python
+3.11 or 3.12 once; the installer checks for it and never installs it silently.
+If it is missing, install the 64-bit build from
+[python.org](https://www.python.org/downloads/windows/), tick **Add python.exe
+to PATH**, open a new PowerShell and run:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\install.ps1
+```
+
+The script creates `.venv` inside this folder, installs the `live` extras,
+and finishes with the plain-text preflight. It does not open VANTA, MuMu,
+Brawl Stars or a browser. A preflight that says `NO LISTO` is not an
+installation failure: the `FALTA`/`FALLA` lines and their `->` hints say what
+is missing. The install log is `install.log`.
+
+Then let VANTA find the emulator or a USB phone without clicking anything:
+
+```powershell
+.\.venv\Scripts\python.exe -m vanta setup
+.\.venv\Scripts\python.exe -m vanta.live --check --lang es
+```
+
+`vanta setup` tries MuMu, BlueStacks, LDPlayer and then an Android over USB.
+It uses the `adb.exe` that the emulator ships, reads the live port from the
+manager or config when possible, and probes the documented list only as a
+fallback. It saves one profile per serial under
+`%LOCALAPPDATA%\Vanta\profiles` (or `VANTA_PROFILE_DIR`). The profile records
+the serial, resolution, dpi, rotation and the two scales from pixels to 0..1.
+If no adb exists at all, it prints the exact install command:
+`winget install --id Google.PlatformTools -e`.
+
 The window opens on **Home** in English: a greeting for the hour and the
 account, the mode, the one button, a band that says what it will play and,
 under both, the brain's queue: the five modes after the one now, one press
@@ -202,6 +236,8 @@ Everything lives under `%LOCALAPPDATA%\Vanta`:
 - `learning.json` — per-mode session, goal and win/loss record used by the
   Profile page and the coach's edge.
 - `logs\` — one JSONL file per session, every third frame.
+- `profiles\` — one JSON per serial, written by `vanta setup`: resolution,
+  dpi, rotation and the pixel-to-0..1 scale.
 - `playstyles\` — drop your own `.pyla` here and press **Reload**.
 
 ## From source
@@ -225,8 +261,8 @@ python scripts/screenshots.py    # the three README screens
 The full `discover` run also builds real Tk windows and lays them out at
 1120x700: the last full windowed pass was all green (the headless suite, then
 the window checks, every page's fit in both languages included). The current
-tree has 1067 tests, including the page alignment contract and the headless
-slice (851 tests). CI runs both as the gate, and
+tree has 1098 tests, including the page alignment contract and the headless
+slice (882 tests). CI runs both as the gate, and
 `docs/QUALITY.md` names the pages and how they fold. The windows settings test
 now also walks the remembered place (including a negative x and a corrupt
 file) without opening a Tk root.
@@ -249,7 +285,8 @@ gate platform.
 - Live perception covers health bars, the floor, walls and bushes. Safes and
   zones are invisible, green Brawl Ball grass reads as no cover, and the live
   route has not been run armed against the game: `--arm` is untested here.
-- The live calibration is MuMu at 1080p. Other emulators are not tested.
+- The live calibration is MuMu at 1080p. `vanta setup` can find BlueStacks
+  and LDPlayer and save their geometry, but their live capture is not tested.
 - Windows 10/11 x64. The gate runs on Python 3.12; 3.10 and 3.11 are not in
   the CI matrix. 100% and 150% display scaling are tested; above 150% the Settings
   column and the live legend can clip at the 1120x700 minimum.

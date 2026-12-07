@@ -46,7 +46,9 @@ import tempfile
 import time
 from dataclasses import dataclass
 
-from . import format, report
+from . import format, profiles, report
+from .adbports import MUMU_PROBE_TIMEOUT, mumu_serials
+from .adbports import mumu_ports as _mumu_ports
 from .classical import ClassicalProjectileDetector
 from .dpi import aware as _dpi_aware
 from .hud import HudReader
@@ -64,17 +66,12 @@ from .stage import StageManager
 from .vision import LIVE_CLASSES
 from .vision_pipeline import VisionPipeline
 
+# Kept as a public name for the live contract tests and callers that imported
+# the search list from this module before it moved next to the other ports.
+mumu_ports = _mumu_ports
+
 PACKAGE = "com.supercell.brawlstars"
 DEFAULT_MANAGER = r"C:\Program Files\Netease\MuMuPlayer\nx_main\MuMuManager.exe"
-# MuMu's documented ports. The first instance usually answers 16384 and each
-# further instance adds 32, but a taken port moves by one. The code never
-# assumes a single port: it reads the manager first, then probes this list.
-MUMU_ADB_BASE_PORT = 16384
-MUMU_ADB_PORT_STEP = 32
-MUMU_ADB_INSTANCES = 12
-MUMU_ADB_LEGACY_PORTS = (7555,)
-MUMU_ADB_PORT_OFFSETS = (0, 1)
-MUMU_PROBE_TIMEOUT = 0.04
 # Auto by default: Brawl Ball and Gem Grab are the two modes the scene
 # reader actually sees, and anything else falls back to a fight-first mode.
 # A safe or a zone is still invisible, so Heist and Hot Zone are never
@@ -118,6 +115,7 @@ class Tools:
     how: str = "missing"
     scrcpy: str | None = None
     port_how: str = "unknown"
+    profile: profiles.DeviceProfile | None = None
 
     @property
     def ready(self) -> bool:
@@ -179,30 +177,6 @@ def _manager_serial(manager: str) -> str | None:
                 host = "127.0.0.1"
             return "%s:%d" % (host, port)
     return None
-
-
-def mumu_ports() -> list[int]:
-    """The documented MuMu port list, in the order worth probing.
-
-    Instance 0 is 16384, instance N adds 32, and a port already in use moves
-    by one. 7555 is the old build's port. This is a search list, not a
-    default: every entry is tried and the device state decides.
-    """
-    ports: list[int] = []
-    for index in range(MUMU_ADB_INSTANCES):
-        base = MUMU_ADB_BASE_PORT + index * MUMU_ADB_PORT_STEP
-        for offset in MUMU_ADB_PORT_OFFSETS:
-            port = base + offset
-            if port not in ports:
-                ports.append(port)
-    for port in MUMU_ADB_LEGACY_PORTS:
-        if port not in ports:
-            ports.append(port)
-    return ports
-
-
-def mumu_serials(host: str = "127.0.0.1") -> list[str]:
-    return ["%s:%d" % (host, port) for port in mumu_ports()]
 
 
 def _run_hidden(argv, timeout: float = 8.0) -> tuple[int, str]:
@@ -276,12 +250,24 @@ def find_tools(manager: str | None = None, *, fresh: bool = False) -> Tools:
     manager = manager or os.environ.get("VANTA_MUMU_MANAGER") or DEFAULT_MANAGER
     if not os.path.exists(manager):
         manager = None
+    profile = profiles.latest_profile()
     adb = os.environ.get("VANTA_ADB") or None
     how = "env"
     if not adb and manager:
         candidate = os.path.join(os.path.dirname(manager), "adb.exe")
         if os.path.exists(candidate):
             adb, how = candidate, "mumu"
+    if not adb and profile and os.path.isfile(profile.adb):
+        adb, how = profile.adb, "profile"
+    if not adb:
+        # The supported emulators ship their own adb. Reuse the same path
+        # table `vanta setup` uses instead of requiring a PATH entry.
+        from .setup import emulator_specs, find_adb
+        for spec in emulator_specs():
+            candidate = find_adb(spec)
+            if candidate:
+                adb, how = candidate, spec.key
+                break
     if not adb:
         adb = shutil.which("adb")
         how = "path" if adb else "missing"
@@ -299,9 +285,17 @@ def find_tools(manager: str | None = None, *, fresh: bool = False) -> Tools:
         serial = _connected_serial(adb)
         if serial:
             port_how = "connected"
+    if not serial and profile:
+        serial, port_how = profile.serial, "profile"
+    if serial:
+        matched = profiles.active_profile(serial)
+        if matched is not None:
+            profile = matched
+        elif profile is not None and profile.serial != serial:
+            profile = None
     scrcpy = os.environ.get("VANTA_SCRCPY") or shutil.which("scrcpy")
     tools = Tools(manager=manager, adb=adb, serial=serial, how=how,
-                  scrcpy=scrcpy, port_how=port_how)
+                  scrcpy=scrcpy, port_how=port_how, profile=profile)
     _TOOLS_CACHE[key] = (now, tools)
     return tools
 
@@ -1409,6 +1403,10 @@ class Check:
     # step is a wall: every line says which knob to turn, so a failed
     # preflight is a list of things to fix rather than a verdict.
     hint: str = ""
+    # The operator-facing Spanish line, when the check has one. English
+    # remains the default so existing scripts and JSON keep their shape.
+    detail_es: str = ""
+    hint_es: str = ""
 
     @property
     def ok(self) -> bool:
@@ -1563,17 +1561,26 @@ def model_check(path: str | None, explicit: bool, classes=None,
             return Check(
                 "model", "warn", "VANTA_MODEL points at %s, which does not exist"
                 % stale,
-                "fix VANTA_MODEL or drop it; models is %s" % folder)
+                "fix VANTA_MODEL or drop it; models is %s" % folder,
+                detail_es="VANTA_MODEL apunta a %s, que no existe" % stale,
+                hint_es="corrige VANTA_MODEL o quítala; models está en %s" % folder)
         return Check(
             "model", "warn", "none in %s: bars + scene only" % folder,
             "put a seven-class .onnx in %s, pass --model PATH, or set "
-            "VANTA_MODEL; train one with training/README.md" % folder)
+            "VANTA_MODEL; train one with training/README.md" % folder,
+            detail_es="no hay ninguno en %s: solo barras y escena" % folder,
+            hint_es="pon un .onnx de siete clases en %s, pasa --model PATH o "
+            "define VANTA_MODEL; entrena uno con training/README.md" % folder)
     if not os.path.isfile(path):
         return Check(
             "model", "fail" if explicit else "warn", "no model at %s" % (path,),
             "put the .onnx there, or point --model/VANTA_MODEL at an "
             "existing file; models is %s" % folder if explicit
-            else "a stale VANTA_MODEL is ignored: fix it or drop the variable")
+            else "a stale VANTA_MODEL is ignored: fix it or drop the variable",
+            detail_es="no hay modelo en %s" % (path,),
+            hint_es=("pon el .onnx ahí o apunta --model/VANTA_MODEL a un "
+                      "archivo existente; models está en %s" % folder) if explicit
+            else "un VANTA_MODEL obsoleto se ignora: corrígelo o quítalo")
     try:
         probe = loader(path, classes)
     except Exception as error:  # noqa: BLE001 - ONNX Runtime has its own errors
@@ -1586,7 +1593,11 @@ def model_check(path: str | None, explicit: bool, classes=None,
                      "%s: %s" % (os.path.basename(path), error),
                      "put a readable .onnx there, install onnxruntime with "
                      "python -m pip install -e \".[live]\", pass "
-                     "--model-classes, or delete the broken download")
+                     "--model-classes, or delete the broken download",
+                     detail_es="%s: %s" % (os.path.basename(path), error),
+                     hint_es="pon un .onnx legible, instala onnxruntime con "
+                     "python -m pip install -e \".[live]\", pasa "
+                     "--model-classes o borra la descarga rota")
     found = set(getattr(probe, "classes", []) or [])
     missing = [name for name in LIVE_CLASSES if name not in found]
     if missing:
@@ -1594,13 +1605,20 @@ def model_check(path: str | None, explicit: bool, classes=None,
             "model", "fail" if explicit else "warn",
             "%s · missing %s" % (os.path.basename(path), ", ".join(missing)),
             "the live contract needs " + ", ".join(LIVE_CLASSES) +
-            ": export with those names or pass --model-classes")
+            ": export with those names or pass --model-classes",
+            detail_es="%s · faltan %s" % (os.path.basename(path), ", ".join(missing)),
+            hint_es="el contrato live necesita " + ", ".join(LIVE_CLASSES) +
+            ": exporta con esos nombres o pasa --model-classes")
     return Check(
         "model", "ok", "%s · %d classes · %s"
         % (os.path.basename(path), len(probe.classes),
            ",".join(probe.classes[:4]) +
            ("..." if len(probe.classes) > 4 else "")),
-        "")
+        "",
+        detail_es="%s · %d clases · %s"
+        % (os.path.basename(path), len(probe.classes),
+           ",".join(probe.classes[:4]) +
+           ("..." if len(probe.classes) > 4 else "")))
 
 
 def scrcpy_check(tools: Tools, source_kind: str = "auto") -> Check:
@@ -1616,7 +1634,13 @@ def scrcpy_check(tools: Tools, source_kind: str = "auto") -> Check:
     return Check(
         "scrcpy", "fail" if required else "warn", detail,
         "install it with: winget install --exact Genymobile.scrcpy; open a "
-        "new terminal, or set VANTA_SCRCPY to the extracted scrcpy.exe")
+        "new terminal, or set VANTA_SCRCPY to the extracted scrcpy.exe",
+        detail_es=("%s no es un archivo" % configured if configured
+                   else "no instalado" + (
+                       " (no hace falta para --source %s)" % source_kind
+                       if source_kind not in ("auto", "scrcpy") else "")),
+        hint_es="instálalo con: winget install --exact Genymobile.scrcpy; abre "
+        "una terminal nueva, o define VANTA_SCRCPY con el scrcpy.exe extraído")
 
 
 def runtime_check(available: bool | None = None) -> Check:
@@ -1631,18 +1655,70 @@ def runtime_check(available: bool | None = None) -> Check:
         else:
             available = True
     if available:
-        return Check("onnxruntime", "ok", "installed", "")
+        return Check("onnxruntime", "ok", "installed", "",
+                     detail_es="instalado")
     return Check(
         "onnxruntime", "warn", "not installed: weights cannot be read",
         "install the live extra from the repository root with: python -m "
-        "pip install -e \".[live]\"; or: python -m pip install onnxruntime")
+        "pip install -e \".[live]\"; or: python -m pip install onnxruntime",
+        detail_es="no instalado: no se pueden leer los pesos",
+        hint_es="instala el extra live desde la raíz del repositorio con: "
+        "python -m pip install -e \".[live]\"; o: python -m pip install onnxruntime")
+
+
+def _layout_es(problems, width: int, height: int) -> str:
+    """The layout problems in the same words a Spanish operator reads."""
+    if not problems:
+        return "joystick y habilidades dentro del frame %dx%d" % (width, height)
+    out = []
+    for problem in problems:
+        if problem.startswith("frame is ") and "too small" in problem:
+            out.append("el frame es %dx%d: demasiado pequeño para el HUD"
+                       % (width, height))
+        elif problem.endswith(" is outside the frame"):
+            out.append("%s está fuera del frame" % problem[:-len(" is outside the frame")])
+        elif " are on top of each other" in problem:
+            first, second = problem.split(" and ", 1)
+            out.append("%s e %s están uno encima del otro"
+                       % (first, second.split(" ", 1)[0]))
+        else:
+            out.append(problem)
+    return " · ".join(out)
+
+
+def profile_check(tools: Tools, size=None) -> Check:
+    """The saved geometry line, and whether it still matches the device."""
+    profile = tools.profile
+    if profile is None:
+        who = tools.serial or "no serial"
+        who_es = tools.serial or "ningún serial"
+        return Check(
+            "profile", "warn", "no profile for %s" % who,
+            "run: vanta setup (it starts nothing and needs no clicks)",
+            detail_es="sin perfil para %s" % who_es,
+            hint_es="ejecuta: vanta setup (no inicia nada ni pide clics)")
+    detail = profile.to_line()
+    state, hint = "ok", ""
+    if size and (profile.width, profile.height) != tuple(size):
+        state = "warn"
+        hint = "the device now reports %dx%d: run vanta setup again" % tuple(size)
+        detail += " · device now %dx%d" % tuple(size)
+    return Check(
+        "profile", state, detail, hint,
+        detail_es=(profile.to_line("es") if state == "ok" else
+                   profile.to_line("es") + " · el dispositivo ahora da %dx%d"
+                   % tuple(size)),
+        hint_es="" if state == "ok" else
+        "el dispositivo ahora da %dx%d: ejecuta vanta setup otra vez" % tuple(size))
 
 
 def environment_checks(tools: Tools, source_kind: str = "auto",
-                       model: str | None = None, classes=None) -> list[Check]:
+                       model: str | None = None, classes=None,
+                       size=None) -> list[Check]:
     """Model setup that does not need a device, shown even when adb fails."""
     return [scrcpy_check(tools, source_kind), runtime_check(),
-            model_check(*resolve_model(model), classes=classes)]
+            model_check(*resolve_model(model), classes=classes),
+            profile_check(tools, size)]
 
 
 def preflight(tools: Tools | None = None, capture_seconds: float = 0.0,
@@ -1663,12 +1739,23 @@ def preflight(tools: Tools | None = None, capture_seconds: float = 0.0,
         "adb", "ok" if tools.adb else "fail",
         tools.adb or "not found (set VANTA_ADB or install MuMu)",
         "" if tools.adb else
-        "install MuMu, or point VANTA_ADB at adb.exe (platform-tools)"))
+        "install MuMu, or point VANTA_ADB at adb.exe; if none is installed: "
+        "winget install --id Google.PlatformTools -e",
+        detail_es=tools.adb or "no encontrado (define VANTA_ADB o instala MuMu)",
+        hint_es="" if tools.adb else
+        "instala MuMu o apunta VANTA_ADB a adb.exe; si no hay ninguno: "
+        "winget install --id Google.PlatformTools -e"))
     if not tools.adb:
         checks.append(Check("device", "fail", "no adb, so no device",
-                            "fix the adb line first: nothing below can run"))
+                            "fix the adb line first: nothing below can run",
+                            detail_es="sin adb no hay dispositivo",
+                            hint_es="arregla primero la línea de adb: sin ella "
+                            "no puede funcionar nada de abajo"))
         checks.append(Check("game", "fail", "no device",
-                            "fix the adb line first: nothing below can run"))
+                            "fix the adb line first: nothing below can run",
+                            detail_es="sin dispositivo",
+                            hint_es="arregla primero la línea de adb: sin ella "
+                            "no puede funcionar nada de abajo"))
         checks.extend(environment_checks(tools, source_kind, model, classes))
         return checks
     adb = Adb(tools.adb, tools.serial)
@@ -1677,30 +1764,52 @@ def preflight(tools: Tools | None = None, capture_seconds: float = 0.0,
         adb.connect()
         state = adb.state()
     detail = "%s · %s" % (state, tools.serial or "auto")
+    detail_es = "%s · %s" % (state, tools.serial or "auto")
     if tools.serial and tools.port_how:
         detail += " (%s)" % tools.port_how
+        how_es = {"env": "entorno", "manager": "gestor", "probe": "sondeo",
+                  "connected": "conectado", "profile": "perfil"}.get(
+                      tools.port_how, tools.port_how)
+        detail_es += " (%s)" % how_es
     checks.append(Check("device", "ok" if state == "device" else "fail",
                         detail,
                         "" if state == "device" else
                         "start MuMu, read its ADB port from Problem "
                         "Diagnostics (or the multi-instance ADB icon), then "
-                        "adb connect 127.0.0.1:<that port> and retry --check"))
+                        "adb connect 127.0.0.1:<that port> and retry --check",
+                        detail_es=detail_es,
+                        hint_es="" if state == "device" else
+                        "inicia MuMu, lee su puerto ADB en Problem Diagnostics "
+                        "(o el icono ADB de multi-instancia), ejecuta "
+                        "adb connect 127.0.0.1:<ese puerto> y repite --check"))
     if state != "device":
         checks.append(Check("game", "fail", "the device is not online",
-                            "the game needs the device: fix the line above"))
+                            "the game needs the device: fix the line above",
+                            detail_es="el dispositivo no está en línea",
+                            hint_es="el juego necesita el dispositivo: "
+                            "arregla la línea de arriba"))
         checks.extend(environment_checks(tools, source_kind, model, classes))
         return checks
     size = adb.size()
     checks.append(Check("screen", "ok" if size else "warn",
                         "%dx%d" % size if size else "wm size did not answer",
                         "" if size else
-                        "pass --layout with the viewport this window really draws"))
+                        "pass --layout with the viewport this window really draws",
+                        detail_es=("%dx%d" % size if size else
+                                   "wm size no respondió"),
+                        hint_es="" if size else
+                        "pasa --layout con el viewport que dibuja esta ventana"))
     pid = adb.game_pid()
     checks.append(Check("game", "ok" if pid else "fail",
                         "pid %d" % pid if pid else "%s is not running" % PACKAGE,
                         "" if pid else
-                        "open Brawl Stars on the emulator (%s)" % PACKAGE))
-    checks.extend(environment_checks(tools, source_kind, model, classes))
+                        "open Brawl Stars on the emulator (%s)" % PACKAGE,
+                        detail_es=("pid %d" % pid if pid else
+                                   "%s no está en ejecución" % PACKAGE),
+                        hint_es="" if pid else
+                        "abre Brawl Stars en el emulador (%s)" % PACKAGE))
+    checks.extend(environment_checks(tools, source_kind, model, classes,
+                                     size=size))
     # One harmless echo: a tap costs the same process, so this is how slow a
     # fresh command is on this machine. No touch is ever sent by --check.
     latency = input_latency(adb)
@@ -1708,14 +1817,22 @@ def preflight(tools: Tools | None = None, capture_seconds: float = 0.0,
         checks.append(Check("input", "warn",
                             "one `shell echo` did not answer",
                             "the device answers get-state but not shell: check "
-                            "adb devices for this serial"))
+                            "adb devices for this serial",
+                            detail_es="un `shell echo` no respondió",
+                            hint_es="el dispositivo responde get-state pero no "
+                            "shell: revisa adb devices para este serial"))
     else:
         slow = latency > INPUT_WARN_MS
         checks.append(Check(
             "input", "warn" if slow else "ok",
             "%.0f ms for one `shell echo` (no touch is sent)" % latency,
             "commands this slow lag the joystick: use the long-lived shell "
-            "the run keeps open, and a shorter adb path" if slow else ""))
+            "the run keeps open, and a shorter adb path" if slow else "",
+            detail_es="%.0f ms para un `shell echo` (no se envía ningún toque)"
+            % latency,
+            hint_es="comandos tan lentos retrasan el joystick: usa el shell "
+            "persistente de la ejecución y una ruta de adb más corta"
+            if slow else ""))
     width, height = size if size else (0, 0)
     try:
         source, _kind = open_source(tools, source_kind, window)
@@ -1723,7 +1840,11 @@ def preflight(tools: Tools | None = None, capture_seconds: float = 0.0,
         checks.append(Check("capture", "fail", str(error),
                             "install scrcpy headless, start the emulator "
                             "window (--source window), or connect the device "
-                            "and use --source adb"))
+                            "and use --source adb",
+                            detail_es="no se pudo abrir la captura: %s" % error,
+                            hint_es="instala scrcpy sin ventana, inicia la "
+                            "ventana del emulador (--source window) o conecta "
+                            "el dispositivo y usa --source adb"))
         return checks
     started = time.perf_counter()
     frames = 0
@@ -1741,7 +1862,10 @@ def preflight(tools: Tools | None = None, capture_seconds: float = 0.0,
         source.close()
         checks.append(Check("capture", "fail", str(error),
                             "the burst stopped: the window may have been "
-                            "covered or the device disconnected"))
+                            "covered or the device disconnected",
+                            detail_es="la captura se detuvo: %s" % error,
+                            hint_es="la ventana puede estar tapada o el "
+                            "dispositivo desconectado"))
         return checks
     elapsed = max(1e-6, time.perf_counter() - started)
     fps = frames / elapsed
@@ -1757,7 +1881,13 @@ def preflight(tools: Tools | None = None, capture_seconds: float = 0.0,
                                      " · under 30: prefer scrcpy or window"),
         "" if capture_state == "ok" else
         "the capture cannot keep up: use headless scrcpy or --source window "
-        "(mss), not adb screencap"))
+        "(mss), not adb screencap",
+        detail_es="%s · %dx%d · %.0f fps%s" % (
+            source.name, fw, fh, fps,
+            "" if fps >= 30 else " · menos de 30: prefiere scrcpy o window"),
+        hint_es="" if capture_state == "ok" else
+        "la captura no da abasto: usa scrcpy sin ventana o --source window "
+        "(mss), no adb screencap"))
     # The layout is validated against the frame the run will actually tap
     # on, not against `wm size`: `build_session` divides the captured
     # width and height, and on this machine the two disagree (a landscape
@@ -1769,7 +1899,11 @@ def preflight(tools: Tools | None = None, capture_seconds: float = 0.0,
                         "joystick and abilities inside the %dx%d frame" % (fw, fh),
                         "" if not problems else
                         "re-measure with --shot on a viewport capture, then "
-                        "write the fractions to a --layout JSON"))
+                        "write the fractions to a --layout JSON",
+                        detail_es=_layout_es(problems, fw, fh),
+                        hint_es="" if not problems else
+                        "vuelve a medir con --shot sobre una captura del "
+                        "viewport y escribe las fracciones en un JSON --layout"))
     # No `wm size` is not a geometry: the frame above is the only one the
     # run taps on, and it already passed the layout's own checks.
     if width and height:
@@ -1785,14 +1919,24 @@ def preflight(tools: Tools | None = None, capture_seconds: float = 0.0,
                 "the other orientation" % (fw, fh, width, height),
                 "the game runs landscape while wm size answers portrait: "
                 "the layout is checked against the frame, which is what the "
-                "run taps on"))
+                "run taps on",
+                detail_es="capturado %dx%d pero wm size da %dx%d: la captura "
+                "está en la otra orientación" % (fw, fh, width, height),
+                hint_es="el juego va en horizontal mientras wm size responde "
+                "vertical: el layout se comprueba contra el frame, que es "
+                "donde toca la ejecución"))
         elif abs(fw - width) > width * 0.15 or abs(fh - height) > height * 0.15:
             checks.append(Check(
                 "geometry", "warn",
                 "captured %dx%d but the device reports %dx%d: check "
                 "for letterboxing or window chrome" % (fw, fh, width, height),
                 "hide the key overlay and the title bar, or capture "
-                "the viewport itself with --source adb"))
+                "the viewport itself with --source adb",
+                detail_es="capturado %dx%d pero el dispositivo da %dx%d: "
+                "revisa el letterboxing o los bordes de la ventana"
+                % (fw, fh, width, height),
+                hint_es="oculta la superposición de teclas y la barra de "
+                "título, o captura el viewport con --source adb"))
     bars = detector.bars
     player = pick_player(bars, fw, fh)
     if player is None:
@@ -1800,7 +1944,11 @@ def preflight(tools: Tools | None = None, capture_seconds: float = 0.0,
             "hud", "warn",
             "no player bar: not in a match, or the player is respawning",
             "a lobby and a respawn both hide the bar: start a match, or "
-            "wait for the player to be back"))
+            "wait for the player to be back",
+            detail_es="sin barra de jugador: no estás en una partida o el "
+            "jugador está reapareciendo",
+            hint_es="el lobby y el respawn ocultan la barra: empieza una "
+            "partida o espera a que el jugador vuelva"))
     else:
         hud = HudReader().read(frame, player.body, fw, fh)
         # Arming needs the magazine too: a green strip with no pips can be a
@@ -1818,7 +1966,18 @@ def preflight(tools: Tools | None = None, capture_seconds: float = 0.0,
         checks.append(Check("hud", "ok" if armed else "warn",
                             "%s · hp %s · ammo %s · %d ids in %d frames"
                             % (label_bars(bars), _pct(hud.hp), _ammo(hud.ammo),
-                               detector.ids, frames), hint))
+                               detector.ids, frames), hint,
+                            detail_es="barras: %s · hp %s · munición %s · "
+                            "%d ids en %d frames"
+                            % (label_bars(bars), _pct(hud.hp), _ammo(hud.ammo),
+                               detector.ids, frames),
+                            hint_es=("" if armed else
+                                     "la barra sobre el jugador no se puede "
+                                     "leer: hay un efecto encima o el layout "
+                                     "no es 16:9") if hud.hp is None else
+                            ("" if armed else
+                             "el cargador está casi vacío: es una recarga, no "
+                             "un fallo -- repite --check cuando esté lleno")))
     source.close()
     return checks
 
@@ -1877,15 +2036,21 @@ def _ammo(value):
     return format.ammo(value)
 
 
-def ready_to_arm(checks: list[Check]) -> tuple[bool, str]:
+def ready_to_arm(checks: list[Check], lang: str = "en") -> tuple[bool, str]:
     """A live run needs the device, the game, a bar and a readable HUD."""
     failing = [check for check in checks if check.state == "fail"]
     if failing:
-        return False, "; ".join("%s: %s" % (check.name, check.detail) for check in failing)
+        return False, "; ".join(
+            "%s: %s" % (report.check_name(check, lang),
+                         report.check_detail(check, lang))
+            for check in failing)
     hud = next((check for check in checks if check.name == "hud"), None)
     if hud is None or hud.state != "ok":
-        return False, "not in a match: the player's health bar was not found"
-    return True, "device, game, capture and HUD are live"
+        return False, ("no estás en una partida: no se encontró la barra de vida "
+                       "del jugador" if lang == "es" else
+                       "not in a match: the player's health bar was not found")
+    return True, ("dispositivo, juego, captura y HUD en vivo" if lang == "es"
+                  else "device, game, capture and HUD are live")
 
 
 # ---------------------------------------------------------------- cli
@@ -1992,6 +2157,8 @@ def main(argv=None) -> int:
                         help="the model's export order (or classes.json beside "
                              "the model); no default is guessed")
     parser.add_argument("--json", action="store_true", help="machine-readable --check")
+    parser.add_argument("--lang", choices=("en", "es"), default="en",
+                        help="language for --check (default: en; es is clear Spanish)")
     args = parser.parse_args(argv)
 
     try:
@@ -2066,10 +2233,16 @@ def main(argv=None) -> int:
             print(json.dumps([check.__dict__ for check in checks], indent=2))
         else:
             print(format.banner("preflight"))
-            report.print_checks(checks)
-            ok, why = ready_to_arm(checks)
-            print("\n%s: %s" % ("READY" if ok else "NOT READY", why))
-        return 0 if all(check.ok for check in checks) else 5
+            report.print_checks(checks, lang=args.lang)
+            ok, why = ready_to_arm(checks, lang=args.lang)
+            if args.lang == "es":
+                print("\n%s: %s" % ("LISTO" if ok else "NO LISTO", why))
+            else:
+                print("\n%s: %s" % ("READY" if ok else "NOT READY", why))
+        # A warning is useful advice, but a warning-only preflight that says
+        # NOT READY must not return success: install.ps1 and scripts read this
+        # code, and a false success is worse than a missing answer.
+        return 0 if ready_to_arm(checks, lang=args.lang)[0] else 5
 
     from .brawlers import known as brawler_known
 

@@ -27,11 +27,14 @@ capture -> BarDetector + SceneReader -> build_world -> HudReader -> Bot/playstyl
 
 `vanta/core/live.py` also resolves the tools: `VANTA_MUMU_MANAGER` (default
 `C:\Program Files\Netease\MuMuPlayer\nx_main\MuMuManager.exe`), `VANTA_ADB`,
-`VANTA_SCRCPY` and `VANTA_ADB_SERIAL`. There is no default serial. Without an
-explicit one it reads `MuMuManager info` for the running instance's
-`adb_host_ip` and `adb_port`, then probes the documented MuMu list
-(`16384 + 32*N`, each `+1`, and `7555`), then checks an already connected
-loopback device. A candidate must answer `get-state` with `device`. `VANTA_WINDOW`
+`VANTA_SCRCPY`, `VANTA_ADB_SERIAL` and `VANTA_PROFILE_DIR`. There is no
+default serial. Without an explicit one it reads `MuMuManager info` for the
+running instance's `adb_host_ip` and `adb_port`, then probes the documented
+MuMu list (`16384 + 32*N`, each `+1`, and `7555`), then checks an already
+connected loopback device, then uses the newest saved profile. `vanta setup`
+writes one profile per adb serial under `%LOCALAPPDATA%\Vanta\profiles`; it
+also tries BlueStacks and LDPlayer, reading their config ports before probing
+the known lists. A candidate must answer `get-state` with `device`. `VANTA_WINDOW`
 adds a title to accept, for a build that calls the window something other than
 `Android Device` or `MuMu`. `docs/LIVESETUP.md` has the operator steps.
 
@@ -119,38 +122,45 @@ Pillow is an alternative only for the PNG path, not for scrcpy.
 ### `--check`
 
     python -m vanta.live --check
+    python -m vanta.live --check --lang es
     python -m vanta.live --check --json
 
 Runs `preflight()` in this order: `adb`, `device` (one `adb connect` retry),
-`screen` (`wm size`, override first), `game` (`pidof`, then `ps -A`), `scrcpy`
-(headless capture is available, or the exact Windows install command is
-printed), `onnxruntime` (importable, or the install command), `model` (a
-`.onnx` is present, loads and has the seven live classes; `warn` when there is
-none, with the absolute `models` path), `input` (one `shell echo` round-trip,
-no touch is sent), a capture burst (0.4 s by default, `FAIL` under 5 fps, with
-the measured rate and the frame budget in the detail), `layout` (the
-`--layout` in use, or the default, checked against the captured frame), an
-optional `geometry` warning when the captured frame and `wm size` disagree by
-more than 15%, then `hud` (`find_bars` + `HudReader`). A player bar only
-counts as `OK` when the magazine shows at least two pips: a green strip
-without them can be a teammate. `scrcpy` is a warning unless `--source scrcpy`
-was requested, where it is a failure; `onnxruntime` and a missing model are
-warnings because the bars and scene still run. Early stops are deliberate: no
-adb returns `adb`/`device`/`game` plus the three setup lines; a device that is
-not `device` returns before capture. A missing `wm size` only skips the
-geometry line: the capture still runs and the layout is checked against the
-frame it actually returns.
+the game (`pidof`, then `ps -A`), then when the device is online: `screen`
+(`wm size`, override first), `input` (one `shell echo` round-trip, no touch is
+sent), a capture burst (0.4 s by default, `FAIL` under 5 fps, with the
+measured rate and the frame budget in the detail), `layout` (the `--layout` in
+use, or the default, checked against the captured frame), an optional
+`geometry` warning when the captured frame and `wm size` disagree by more than
+15%, and `hud` (`find_bars` + `HudReader`). A player bar only counts as `OK`
+when the magazine shows at least two pips: a green strip without them can be
+a teammate. The setup lines come last: `scrcpy` (headless capture is
+available, or the exact Windows install command is printed), `onnxruntime`
+(importable, or the install command), `model` (a `.onnx` is present, loads
+and has the seven live classes; `warn` when there is none, with the absolute
+`models` path) and `profile` (the saved serial, resolution, dpi, rotation and
+pixel scale; warns when the device reports a different size).
+`scrcpy` is a warning unless `--source scrcpy` was requested, where it is a
+failure; `onnxruntime` and a missing model are warnings because the
+bars and scene still run. Early stops are deliberate: no adb returns
+`adb`/`device`/`game` plus the setup lines; a device that is not `device`
+returns before capture. A missing `wm size` only skips the geometry line: the
+capture still runs and the layout is checked against the frame it actually
+returns.
 
 The report opens with `VANTA <version> · preflight`, so a pasted transcript
-says which build produced it. Each line is `OK`, `WARN` or `FAIL`; a line that
-is not `OK` also prints a `-> hint`, the next step (set `VANTA_ADB`, start MuMu, open the game, play a
+says which build produced it. English uses `OK`, `WARN` or `FAIL`; `--lang es`
+uses the same shape with `OK`, `FALTA` or `FALLA`, a count in Spanish and
+`LISTO` / `NO LISTO` at the end. A line that is not `OK` also prints a
+`-> hint`, the next step (set `VANTA_ADB`, start MuMu, open the game, play a
 match, use `--source window`). A tally closes the list (for example
 `9 checks · 7 ok · 1 warn · 1 fail`), then the last line is `READY` or `NOT READY` from
 `ready_to_arm()`. `--json` prints the same list as
-`[{"name", "state", "detail", "hint"}]`.
+`[{"name", "state", "detail", "hint", "detail_es", "hint_es"}]`.
 
-Exit codes: `0` when no check failed (a lobby is a `WARN`, so a lobby exits
-`0` and still says `NOT READY`); `5` when any check failed.
+Exit codes: `0` only when `ready_to_arm()` passes; `5` when any check failed
+or when a warning-only preflight is still `NOT READY` (a lobby hides the HUD).
+The exit code and the last line always agree.
 
 ### `--shot`
 
@@ -310,7 +320,8 @@ the arming of the other would send real input for the wrong window.
 
 Exit codes across `main()`: `0` help, a clean `--check`, a successful
 `--shot`, or a run with frames; `1` PNG encoding failed; `4` capture or the
-session build failed; `5` a `--check` failed; `6` `--live` without `--arm`,
+session build failed; `5` a `--check` that is not ready (any fail or a
+warning-only preflight); `6` `--live` without `--arm`,
 `--replay` with `--live`, or `--shadow` with `--live`; `7` arming refused by
 preflight; `8` a run with zero frames; `9` a `--layout` file that is not JSON.
 

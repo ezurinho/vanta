@@ -676,7 +676,8 @@ class PreflightTest(unittest.TestCase):
 
     def test_find_tools_always_says_how_it_found_adb(self):
         tools = find_tools()
-        self.assertIn(tools.how, ("env", "mumu", "path", "missing"))
+        self.assertIn(tools.how, ("env", "mumu", "bluestacks", "ldplayer",
+                                  "profile", "path", "missing"))
         if tools.adb:
             self.assertTrue(os.path.exists(tools.adb))
 

@@ -94,7 +94,17 @@ def input_bench(frames: int = 180, delay_ms: float = 12.0) -> int:
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(prog="vanta")
+    argv = list(sys.argv[1:] if argv is None else argv)
+    # `vanta setup` is a small support command, not a GUI flag. Dispatch it
+    # before argparse so the installer can call it without importing Tk.
+    if argv[:1] == ["setup"]:
+        from .core.setup import main as setup_main
+        return setup_main(argv[1:])
+    parser = argparse.ArgumentParser(
+        prog="vanta",
+        epilog="vanta setup: find an emulator or USB phone and save its profile")
+    parser.add_argument("command", nargs="?", choices=("setup",), metavar="setup",
+                        help="setup: find an emulator or USB phone and save its profile")
     parser.add_argument("--version", action="version", version=banner())
     parser.add_argument("--selftest", action="store_true", help="run the headless engine check")
     parser.add_argument("--ui", action="store_true", help="open the desktop app")

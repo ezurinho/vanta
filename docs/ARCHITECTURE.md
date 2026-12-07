@@ -76,6 +76,13 @@ included, live under `vanta/ui/`. The names below are basenames.
   MuMu port discovery, preflight with a hint per failure, the touch layout,
   the input allow-list and the session watchdog. Shadow is the default;
   `--live` needs `--arm`.
+- `adbports.py` — the documented MuMu, BlueStacks and LDPlayer port lists,
+  shared by the live probe and setup. A list is searched, never assumed.
+- `profiles.py` — one local JSON per adb serial: resolution, dpi, rotation and
+  the pixel-to-0..1 scale. `vanta setup` writes it; `--check` reads it.
+- `setup.py` — `vanta setup`: tries MuMu, BlueStacks, LDPlayer and USB, reads
+  the emulator's own adb and config port when possible, and saves the first
+  serial that answers. No emulator is started and no window is opened.
 - `livebench.py` — offscreen `--bench`: capture fps, inference ms and one
   harmless adb echo round trip, as one JSON object. No brain and no touch.
 - `report.py` — the words every command prints: one banner (`VANTA <version> ·
@@ -232,7 +239,7 @@ the same command inside the suite, so a change that breaks the gate fails the
 tests on any machine with `ruff` installed (it skips otherwise, and the skip is
 itself tested). `.github/workflows/quality.yml` runs on a Windows runner, the
 platform the app targets: `ruff`, then `scripts/headless_suite.py` as the fast
-gate, then the whole suite (1067 tests in this tree, all of them the windowed
+gate, then the whole suite (1098 tests in this tree, all of them the windowed
 gate too: it builds real Tk windows, lays them out at 1120x700 at 100 % and
 150 % and checks every page fits it), also blocking, then the coverage floor.
 

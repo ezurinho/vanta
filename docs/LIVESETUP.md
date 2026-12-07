@@ -8,6 +8,53 @@ requires `--live --arm` and is not part of this setup.
 The route never reads or writes game files and never touches game memory. It
 reads screen pixels and, only when armed, sends ADB touches.
 
+## 0. One command for the device
+
+After the source install (`install.ps1` or `pip install -e ".[live]"`), run:
+
+```bat
+vanta setup
+```
+
+From a checkout without activating the environment:
+
+```bat
+.\.venv\Scripts\python.exe -m vanta setup
+```
+
+It tries MuMu, BlueStacks, LDPlayer and then an Android over USB, in that
+order. For each emulator it looks for the `adb.exe` in the usual install
+folder, reads the live port from MuMuManager or the BlueStacks/LDPlayer
+config when that file exists, and probes the documented port list only when
+the file cannot provide one. It keeps the first serial whose `get-state` is
+`device`. It starts no emulator, opens no window and asks for no click.
+
+The result is one JSON profile per serial:
+
+```json
+{
+  "schema": 1,
+  "serial": "127.0.0.1:16416",
+  "source": "mumu",
+  "adb": "C:\\Program Files\\Netease\\MuMuPlayer\\nx_main\\adb.exe",
+  "resolution": {"width": 1280, "height": 720},
+  "dpi": 240,
+  "rotation": 1,
+  "scale": {"x": 0.00078125, "y": 0.0013888888888888888}
+}
+```
+
+Profiles live in `%LOCALAPPDATA%\Vanta\profiles`, or in `VANTA_PROFILE_DIR`
+when it is set. The scale is exactly `1 / width` and `1 / height`; it maps a
+captured pixel to the 0..1 coordinates the live route uses. `--check` reads
+the matching profile, or the newest one when no serial is named, and prints
+one `profile` line. If no adb exists in the emulators or on the system,
+`setup` says so and prints:
+
+```bat
+winget install --id Google.PlatformTools -e
+```
+
 ## 1. MuMu Player
 
 1. Install MuMu Player 12 and start the instance that has Brawl Stars.
@@ -112,26 +159,35 @@ Force one path with `--source scrcpy`, `--source window` or `--source adb`.
 
 ```bat
 python -m vanta.live --check
+python -m vanta.live --check --lang es
 python -m vanta.live --check --json
 ```
 
-The report is a list of `OK`, `WARN` and `FAIL` lines, each failed line with a
-next step, then `READY` or `NOT READY`. It checks, in order:
+English is the default (`OK`, `WARN`, `FAIL`). `--lang es` prints the same
+lines in clear Spanish (`OK`, `FALTA`, `FALLA`) and `LISTO` / `NO LISTO`;
+`install.ps1` uses that mode. Each failed line has a `->` next step. The
+check order with a device is:
 
 - `adb` and the discovered `device`;
-- `wm size`;
 - the Brawl Stars process (`pidof` or `ps -A`);
+- `wm size`;
+- one harmless `adb shell echo` (no touch);
+- a capture burst with its measured fps and frame size;
+- the layout against the captured frame, and the geometry warning when the
+  capture and `wm size` disagree;
+- the player's health bar and magazine;
 - `scrcpy` (WARN under `--source auto`, FAIL under `--source scrcpy`);
 - `onnxruntime` (WARN when it cannot be imported);
 - the optional model (WARN when absent; the absolute `models` path is printed);
-- one harmless `adb shell echo` (no touch);
-- a capture burst with its measured fps and frame size;
-- the layout against the captured frame;
-- the player's health bar and magazine.
+- the saved `profile`: serial, resolution, dpi, rotation and scale; it warns
+  when the device now reports another size, and says to rerun `vanta setup`.
 
-A lobby is a `WARN`; it is not ready to arm. A capture under 5 fps is a
-`FAIL`. `--json` prints the same checks as an array of
-`{"name", "state", "detail", "hint"}`.
+Without a device it stops after `adb`, `device` and `game`, then adds the
+`scrcpy`, `onnxruntime`, model and `profile` lines that do not need a frame.
+
+A lobby is a `WARN`/`FALTA`; it is not ready to arm. A capture under 5 fps is
+a `FAIL`/`FALLA`. `--json` prints the same checks as an array with `name`,
+`state`, `detail`, `hint`, plus the optional `detail_es` and `hint_es`.
 
 Typical good lines:
 
@@ -143,6 +199,7 @@ OK    game        pid 12345
 WARN  scrcpy      not installed (not needed for --source window)
 OK    onnxruntime installed
 WARN  model       none in C:\...\brawl-wraith\models: bars + scene only
+OK    profile     127.0.0.1:16416 · 1920x1080 · 240 dpi · rotation 1 · scale 0.000521, 0.000926
 OK    capture     window (mss) · 1920x1080 · 30 fps
 OK    hud         ally#1 111x12 100% +3pips · hp 100% · ammo 3/3 · ...
 READY: device, game, capture and HUD are live
@@ -318,7 +375,10 @@ commands you expect. This setup does not send input.
 - A window capture needs MuMu visible and uncovered. No window or screenshot
   was inspected here.
 - `--check` and `--shadow` were not run against the emulator in this turn; the
-  tests use stubs and saved frames.
+  tests use stubs and saved frames. `vanta setup` was run without a device:
+  it found the installed emulator adb copies, opened no window and saved no
+  profile. The profile parser and path table are covered with a temporary
+  filesystem and fake adb output.
 
 Run `--check`, then `--shadow`, with the instance open. If `--check` fails,
 the `hint` on the failed line is the next action.

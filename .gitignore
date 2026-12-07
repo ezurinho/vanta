@@ -13,6 +13,8 @@ models/*.json
 models/*.txt
 models/*.license*
 logs/
+# Device profiles are local geometry, not project configuration.
+profiles/
 *.log
 .env
 *.spec
