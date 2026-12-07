@@ -205,9 +205,14 @@ def profile_for_serial(serial: str, profile_list) -> EmulatorProfile | None:
     for profile in profile_list:
         if text in profile.serials:
             return profile
-    for profile in profile_list:
-        if port is not None and port in profile.known_port_numbers:
-            return profile
+    if port is not None:
+        # 5555 is the Android emulator default and MuMu 15 keeps it open
+        # beside its manager port: a port two profiles declare is not proof
+        # of either. Only a port one profile owns names an emulator here.
+        owners = [profile for profile in profile_list
+                  if port in profile.known_port_numbers]
+        if len(owners) == 1:
+            return owners[0]
     return None
 
 

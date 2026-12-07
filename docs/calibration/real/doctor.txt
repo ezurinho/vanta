@@ -1,0 +1,21 @@
+VANTA 0.5.1 · doctor
+emulador     MuMu Player 12
+serial       127.0.0.1:16384
+resolución   1080x1920
+dpi          240
+rotación     1
+adb          C:\Program Files\Netease\MuMuPlayer\nx_main\adb.exe
+scrcpy       —
+onnxruntime  instalado
+modelo       <repo>/models\PylaSpecificBrawlerDetectorV1.onnx
+playstyle    VANTA UNIVERSAL v1.2
+perfil       mumu
+falta        game
+
+FALTA juego: com.supercell.brawlstars no está en ejecución
+  -> abre Brawl Stars en el emulador (com.supercell.brawlstars)
+
+AVISO scrcpy: no instalado
+  -> instálalo con: winget install --exact Genymobile.scrcpy; abre una terminal nueva, o define VANTA_SCRCPY con el scrcpy.exe extraído
+
+NO LISTO: falta game

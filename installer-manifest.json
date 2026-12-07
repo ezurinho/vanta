@@ -37,6 +37,7 @@
   },
   "dependencies": [
     "numpy>=1.26",
+    "psutil>=5.9",
     "onnxruntime>=1.17",
     "mss>=9.0",
     "opencv-python>=4.9"

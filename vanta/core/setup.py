@@ -459,6 +459,12 @@ def running_processes(names) -> set[str] | None:
     return found
 
 
+# Ports more than one emulator answers on. 5555 is the Android emulator
+# default and MuMu 15 keeps it open beside its manager port, so one profile
+# declaring it is not proof that the device is that profile.
+SHARED_ADB_PORTS = frozenset({5554, 5555})
+
+
 def _classify_source(serial: str, model: str | None, hint: str | None,
                      specs, running=None) -> str:
     """The most specific profile that can explain a serial.
@@ -469,6 +475,8 @@ def _classify_source(serial: str, model: str | None, hint: str | None,
     Model text is a conservative hint; anything else is generic. Nothing is
     invoked here: this is a name decision only.
     """
+    # `running_processes` lowercases; a caller may not (tests, a report).
+    running = {name.lower() for name in running} if running else running
     for spec in specs:
         if serial in spec.serials:
             return spec.key
@@ -481,6 +489,9 @@ def _classify_source(serial: str, model: str | None, hint: str | None,
             port = None
     if port is not None:
         candidates = [spec for spec in specs if port in spec.ports]
+        if len(candidates) == 1 and port not in SHARED_ADB_PORTS:
+            # 16384 belongs to MuMu alone: no hint or process needed.
+            return candidates[0].key
         if hint:
             for spec in candidates:
                 if spec.key == hint:
@@ -489,8 +500,18 @@ def _classify_source(serial: str, model: str | None, hint: str | None,
             for spec in candidates:
                 if any(name.lower() in running for name in spec.processes):
                     return spec.key
+            # A port is only evidence for an emulator that is running. MuMu 15
+            # answers on 5555 as well as on its manager port, so an idle
+            # BlueStacks profile used to claim a running MuMu device.
+            active = [spec for spec in specs
+                      if any(name.lower() in running
+                             for name in spec.processes)]
+            if len(active) == 1:
+                return active[0].key
         if candidates:
-            return candidates[0].key
+            # 5555 is BlueStacks, LDPlayer and MuMu 15 at once, and nothing
+            # says whose device this is: name the transport, not a guess.
+            return "usb" if _is_usb(serial) else "generic"
     try:
         found = emulators.profile_for_model(model, emulators.load_profiles())
     except emulators.EmulatorConfigError:
@@ -577,10 +598,17 @@ def discover(env=None, exists=os.path.isfile, which=shutil.which,
         adb_path, hint = choose_adb(env, exists=exists, which=which, specs=specs,
                                     running=running)
     else:
-        hint = next((spec.key for spec in specs
-                     if find_adb(spec, exists=exists) == adb_path), None)
+        hint = None
     if adb_path is None:
         return []
+    # Whose adb this is, however it was chosen: `VANTA_ADB` pointing at MuMu's
+    # own adb still says MuMu, and that is the strongest hint a shared port
+    # (5555 is MuMu 15 and BlueStacks) can get.
+    owners = [spec.key for spec in specs
+              if _same_path(find_adb(spec, exists=exists), adb_path)]
+    # Two profiles can ship the same adb copy (or tests share one); only a
+    # unique owner is evidence for one of them.
+    hint = owners[0] if len(owners) == 1 else hint
     adb = Adb(adb_path, run=run)
     found: dict[str, DeviceInfo] = {}
     for serial, state in adb.devices():
@@ -596,7 +624,11 @@ def discover(env=None, exists=os.path.isfile, which=shutil.which,
         source = _classify_source(serial, info.model, hint, specs, running)
         found[serial] = _with_source(info, source)
     if not probe_ports:
-        return list(found.values())
+        # Two serials of one boot can still arrive here (a second `adb
+        # connect` from an earlier run), and the interactive path must not
+        # pick the wrong one. Only pay for the identity read when it matters.
+        return _one_per_device(adb, found, specs, running, hint=hint,
+                               exists=exists, run=run, reader=reader)
     for spec in specs:
         if any(info.source == spec.key for info in found.values()):
             continue
@@ -629,34 +661,72 @@ def discover(env=None, exists=os.path.isfile, which=shutil.which,
                 continue
         found[serial] = _with_source(info, spec.key)
 
-    return _one_per_device(adb, found, specs, running)
+    return _one_per_device(adb, found, specs, running, hint=hint,
+                           exists=exists, run=run, reader=reader)
 
 
 def _one_per_device(adb: Adb, found: dict[str, DeviceInfo], specs,
-                    running=None) -> list[DeviceInfo]:
+                    running=None, hint: str | None = None,
+                    exists=os.path.isfile, run=run_hidden,
+                    reader=read_text) -> list[DeviceInfo]:
     """Collapse several serials that are the same Android boot.
 
     MuMu 15 listens on both its manager port and 5555. If both were already
     connected, `adb devices` lists them twice and one of them may read as
-    BlueStacks because of the shared port. The boot id is the device, and a
-    profile backed by a running process wins over a stale one.
+    BlueStacks because of the shared port. The boot id is the device; which
+    serial represents it is decided without relying on `adb devices` order or
+    on `psutil` being installed: the chosen emulator's own manager/config
+    port wins, then a running process, then the USB spelling over a TCP one.
     """
     if len(found) < 2:
         return list(found.values())
-    running = running or set()
+    declared: dict[str, set[int]] = {}
     kept: dict[str, DeviceInfo] = {}
     for info in found.values():
         identity = adb.shell(info.serial, "cat",
                              "/proc/sys/kernel/random/boot_id").strip()
         key = identity or info.serial
         other = kept.get(key)
-        if other is None or (_source_runs(info.source, specs, running) and
-                             not _source_runs(other.source, specs, running)):
+        if other is None or _better_serial(info, other, specs, running, hint,
+                                           declared, exists, run, reader):
             kept[key] = info
     return list(kept.values())
 
 
+def _better_serial(info: DeviceInfo, other: DeviceInfo, specs, running,
+                   hint, declared, exists, run, reader) -> bool:
+    """True when `info` is the better spelling of the same device."""
+    mine = _serial_rank(info, specs, running, hint, declared, exists, run,
+                        reader)
+    theirs = _serial_rank(other, specs, running, hint, declared, exists, run,
+                          reader)
+    return mine > theirs
+
+
+def _serial_rank(info: DeviceInfo, specs, running, hint, declared, exists,
+                 run, reader) -> tuple:
+    """Bigger is better; every component is independent of adb's order."""
+    own_port = unique_port = False
+    if info.port is not None:
+        owners = []
+        for spec in specs:
+            if spec.key not in declared:
+                declared[spec.key] = set(
+                    emulator_ports(spec, exists=exists, run=run, reader=reader))
+            if info.port in declared[spec.key]:
+                owners.append(spec.key)
+        # MuMu 15 answers on its own 16384 and on the shared 5555; the serial
+        # only one profile declares is the better spelling of that boot.
+        unique_port = len(owners) == 1
+        own_port = bool(hint) and owners == [hint]
+    return (own_port, unique_port, _source_runs(info.source, specs, running),
+            _is_usb(info.serial))
+
+
 def _source_runs(source: str, specs, running) -> bool:
+    if not running:
+        return False
+    running = {name.lower() for name in running}
     for spec in specs:
         if spec.key == source:
             return any(name.lower() in running for name in spec.processes)

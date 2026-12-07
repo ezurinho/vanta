@@ -1,0 +1,11 @@
+VANTA 0.5.1 · setup
+MuMu Player 12: C:\Program Files\Netease\MuMuPlayer\nx_main\adb.exe (elegido)
+BlueStacks 5: C:\Program Files\BlueStacks_nxt\HD-Adb.exe
+LDPlayer 9: adb no encontrado
+  adb      C:\Program Files\Netease\MuMuPlayer\nx_main\adb.exe
+  serial   127.0.0.1:16384
+  modelo   SM-A528B
+  puerto   16384
+  pantalla 1080x1920 · 240 dpi · rotación 1
+  escala   x=0.000926 y=0.000521
+  perfil   %LOCALAPPDATA%/Vanta/profiles\127.0.0.1_16384.json

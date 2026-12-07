@@ -30,6 +30,17 @@ running); scrcpy was the only warning. Before the emulator was on, the same
 command reported `MuMu Player 12 (solo adb)` with no serial, geometry or
 profile.
 
+With only `127.0.0.1:5555` online (16384 disconnected, same boot), setup
+still names MuMu because the chosen adb is MuMu's own and its process is
+running; doctor's header follows the saved profile. A bare 5555 with no
+profile and no running emulator is reported as `Android (ADB)`, never as
+BlueStacks.
+
+Raw outputs are saved beside this file: [`setup.txt`](setup.txt),
+[`doctor.txt`](doctor.txt), [`adb-devices.txt`](adb-devices.txt),
+[`shot.txt`](shot.txt) and [`replay.txt`](replay.txt). The absolute local
+paths in them are replaced with `%LOCALAPPDATA%`, `%TEMP%` or `<repo>`.
+
 ## Commands
 
 ```bat
@@ -47,8 +58,11 @@ device.
 - `--shot`: `frame 1920x1080`; screen reader `result (36%) · tiles 10` (a
   launcher is not a match screen, so this is a false positive, not a crash);
   no health bars; no ids; scene `walls 94 · bushes 16 · objective none`;
-  player not found. The HUD and scene readers returned values without an
-  exception on a real UI they were never calibrated for.
+  player not found. The HUD readers did not crash but they guessed on this
+  UI: `read_super` returned `0.0` and `read_ammo` `0.67` on launcher icons,
+  and `read_clock` returned `None`. Those numbers are meaningless outside a
+  match; the frame proves the code path survives real pixels, not that the
+  HUD zones are calibrated.
 - Geometry: the profile says `1080x1920` with rotation 1, and the captured
   frame is exactly `1920x1080`; the default normalized touch targets and HUD
   zones all map inside that frame. With an ADB capture there is no window
@@ -70,6 +84,8 @@ device.
 This MuMu build listens on `127.0.0.1:16384` (manager port) *and*
 `127.0.0.1:5555` (the standard emulator port). `adb devices` can list both
 serials for the same boot. `vanta setup` now collapses serials that report
-the same `/proc/sys/kernel/random/boot_id`, keeping the one backed by a
-running process. Before that, an idle BlueStacks fallback claimed the 5555
-serial and doctor reported BlueStacks for a MuMu device.
+the same `/proc/sys/kernel/random/boot_id` and keeps the one on the chosen
+emulator's own manager port, independent of the order `adb devices` lists
+them and of `psutil` being installed. Before that, an idle BlueStacks
+fallback claimed the 5555 serial and doctor reported BlueStacks for a MuMu
+device.

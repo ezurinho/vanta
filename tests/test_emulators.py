@@ -636,23 +636,44 @@ class DiscoveryTest(unittest.TestCase):
         self.assertEqual(saved.source, "generic")
 
     def test_two_serials_of_one_boot_are_saved_once(self):
-        """MuMu 15 listens on 16384 and 5555; that is one device, not two."""
+        """MuMu 15 listens on 16384 and 5555; that is one device, not two.
+
+        Repeated with the serials in both orders, without process knowledge
+        (`psutil` is not a dependency, so `running=None` is the real case on a
+        source install) and with only 5555 online: the chosen adb's own port
+        must win every time, not whichever serial `adb devices` listed first.
+        """
+        for order in (("127.0.0.1:16384", "127.0.0.1:5555"),
+                      ("127.0.0.1:5555", "127.0.0.1:16384")):
+            for running in ({"MuMuPlayer.exe"}, None):
+                for online in (order, ("127.0.0.1:5555",)):
+                    with self.subTest(order=order, running=running,
+                                      online=online):
+                        self._one_boot_is_one_device(order, running, online)
+
+    def _one_boot_is_one_device(self, order, running, online):
         with tempfile.TemporaryDirectory() as root:
-            adb = os.path.join(root, "adb.exe")
-            with open(adb, "wb"):
-                pass
-            specs = [
-                setup.Emulator("mumu", "MuMu", (adb,), ports=(16384,),
-                               processes=("MuMuPlayer.exe",)),
-                setup.Emulator("bluestacks", "BlueStacks", (adb,),
-                               ports=(5555,), processes=("HD-Player.exe",)),
-            ]
+            paths = {}
+            specs = []
+            for key, process, port in (("mumu", "MuMuPlayer.exe", 16384),
+                                       ("bluestacks", "HD-Player.exe", 5555)):
+                adb = os.path.join(root, key, "adb.exe")
+                os.makedirs(os.path.dirname(adb))
+                with open(adb, "wb"):
+                    pass
+                paths[key] = adb
+                specs.append(setup.Emulator(key, key.title(), (adb,),
+                                            ports=(port,),
+                                            processes=(process,)))
 
             def run(argv, timeout=8.0):
                 if "devices" in argv:
-                    return 0, ("List of devices attached\n"
-                               "127.0.0.1:16384\tdevice\n"
-                               "127.0.0.1:5555\tdevice\n")
+                    return 0, "List of devices attached\n" + "".join(
+                        "%s\tdevice\n" % serial for serial in online)
+                if "connect" in argv:
+                    return 0, "connected\n"
+                if "get-state" in argv:
+                    return 0, "device\n"
                 if any("boot_id" in arg for arg in argv):
                     return 0, "86965954-579f-42b6-a587-8ceeb6d3b2f4\n"
                 if "size" in argv:
@@ -664,12 +685,25 @@ class DiscoveryTest(unittest.TestCase):
                 return 0, ""
 
             found = setup.discover(
-                env={"VANTA_ADB": adb}, exists=os.path.isfile,
+                env={"VANTA_ADB": paths["mumu"]}, exists=os.path.isfile,
                 which=lambda name: None, run=run,
-                port_open=lambda port: False, specs=specs,
-                running={"MuMuPlayer.exe"})
-        self.assertEqual([(item.serial, item.source) for item in found],
-                         [("127.0.0.1:16384", "mumu")])
+                port_open=lambda port: port == 5555, specs=specs,
+                running=running)
+        self.assertEqual(len(found), 1, "one boot is one profile")
+        item = found[0]
+        if "127.0.0.1:16384" in online:
+            self.assertEqual((item.serial, item.source),
+                             ("127.0.0.1:16384", "mumu"),
+                             "the manager port names MuMu, whatever adb's order")
+        elif running:
+            self.assertEqual((item.serial, item.source),
+                             ("127.0.0.1:5555", "mumu"),
+                             "the running process names MuMu on a shared port")
+        else:
+            # Only the shared 5555, and no process list: naming BlueStacks
+            # would be a guess about another emulator's device.
+            self.assertEqual((item.serial, item.source),
+                             ("127.0.0.1:5555", "generic"))
 
 
 class SingleAdbTest(unittest.TestCase):

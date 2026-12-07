@@ -1,0 +1,6 @@
+List of devices attached
+127.0.0.1:16384        device product:a52sxq model:SM_A528B device:a52sxq transport_id:11
+127.0.0.1:5555         device product:a52sxq model:SM_A528B device:a52sxq transport_id:4
+
+Physical size: 1080x1920
+Physical density: 240

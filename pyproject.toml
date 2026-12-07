@@ -11,7 +11,10 @@ requires-python = ">=3.10"
 license = { text = "MIT" }
 authors = [{ name = "ezurinho" }]
 keywords = ["brawl-stars", "bot", "computer-vision", "onnx"]
-dependencies = ["tomli>=2.0; python_version < '3.11'"]
+# `psutil` tells a running emulator from an installed one; discovery and the
+# supervisor both read process names with it, and without it a shared ADB
+# port (5555 is MuMu 15 and BlueStacks) cannot be attributed.
+dependencies = ["tomli>=2.0; python_version < '3.11'", "psutil>=5.9"]
 
 [project.optional-dependencies]
 # Only needed to play for real. The engine needs nothing; the full test

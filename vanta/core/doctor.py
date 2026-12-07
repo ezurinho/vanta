@@ -43,6 +43,19 @@ def _playstyle(path: str | None, folder: str | None = None) -> tuple[str, str | 
                             os.path.basename(str(target))), None
 
 
+def _running_source() -> str | None:
+    """The one emulator whose declared process is running, if exactly one."""
+    try:
+        specs = setup.emulator_specs()
+    except (OSError, ValueError):
+        return None
+    names = [name for spec in specs for name in spec.processes]
+    running = setup.running_processes(names) or set()
+    active = [spec.key for spec in specs
+              if any(name.lower() in running for name in spec.processes)]
+    return active[0] if len(active) == 1 else None
+
+
 def _emulator_label(source: str | None, model: str | None,
                     serial: str | None = None) -> str:
     if not source:
@@ -206,8 +219,12 @@ def inspect(tools: live.Tools | None = None, playstyle: str | None = None,
             source = matched.key
         else:
             # An online serial with no emulator profile is still a device:
-            # say Android over ADB (or USB), never "sin detectar".
-            source = "usb" if setup._is_usb(tools.serial) else "generic"
+            # say Android over ADB (or USB), never "sin detectar". A running
+            # emulator process is the only evidence a shared port cannot give.
+            loopback = tools.serial.rsplit(":", 1)[0].strip("[]") in (
+                "127.0.0.1", "localhost", "::1")
+            source = (_running_source() if loopback else None) or (
+                "usb" if setup._is_usb(tools.serial) else "generic")
     if source is None and device_model:
         try:
             matched = emulators.profile_for_model(device_model,
