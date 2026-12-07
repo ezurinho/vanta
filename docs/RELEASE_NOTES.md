@@ -31,8 +31,8 @@ check every download against the checksums printed in the release body.
 - Window tests read the requested geometry on Windows and realise an invisible
   X11 root before reading it, then clear the font cache between roots. This is
   test infrastructure only; the app behaviour is unchanged by it.
-- The full local suite is green: 1323 tests, 15 skipped; the Windows and Ubuntu
-  release gate runs the headless suite, lint and the documentation checks.
+- The full Windows gate is green, and the Windows and Ubuntu release gates run
+  the headless suite, lint and the documentation checks.
 
 ## Upgrade and rollback
 
