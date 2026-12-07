@@ -2,7 +2,7 @@
 """Reject tool attribution trailers in commit messages.
 
 Reads git metadata only. No network, no window. A shallow checkout checks the
-commits it has; a full checkout checks the whole reachable history.
+commits it has; the CI checkout asks for the full history.
 """
 from __future__ import annotations
 
@@ -11,17 +11,22 @@ import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
+
+from vanta.core.input import hidden_kwargs  # noqa: E402
+
+TRAILERS = ("co-authored-by:", "generated with")
 
 
-def hidden_kwargs() -> dict:
-    """Keep the git child off the desktop on Windows."""
-    if os.name != "nt":
-        return {}
-    startupinfo = subprocess.STARTUPINFO()
-    startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
-    startupinfo.wShowWindow = subprocess.SW_HIDE
-    return {"startupinfo": startupinfo,
-            "creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)}
+def bad_trailers(text: str) -> list[str]:
+    found = []
+    for line in text.splitlines():
+        stripped = line.strip()
+        lower = stripped.lower()
+        if lower.startswith(TRAILERS) or stripped.startswith("🤖"):
+            found.append(stripped)
+    return found
 
 
 def messages() -> str:
@@ -40,22 +45,27 @@ def messages() -> str:
     return done.stdout
 
 
-def main() -> int:
+def self_test() -> int:
+    dirty = ("Subject\n\nCo-Authored-By: Tool <tool@example.invalid>\n"
+             "Generated with Tool\n🤖 Generated with Tool\n")
+    clean = "Subject\n\nBody only.\n"
+    if len(bad_trailers(dirty)) != 3 or bad_trailers(clean):
+        print("commit-trailer self-test failed", file=sys.stderr)
+        return 1
+    print("commit-trailer self-test holds")
+    return 0
+
+
+def main(argv=None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if "--self-test" in argv:
+        return self_test()
     try:
         text = messages()
     except (OSError, RuntimeError) as error:
         print("commit check failed: %s" % error, file=sys.stderr)
         return 1
-    bad = []
-    for line in text.splitlines():
-        stripped = line.strip()
-        lower = stripped.lower()
-        if lower.startswith("co-authored-by:"):
-            bad.append(stripped)
-        elif lower.startswith("generated with"):
-            bad.append(stripped)
-        elif stripped.startswith("🤖"):
-            bad.append(stripped)
+    bad = bad_trailers(text)
     if bad:
         print("tool attribution in commit messages:", file=sys.stderr)
         for line in bad:
