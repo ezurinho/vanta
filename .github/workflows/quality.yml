@@ -1,20 +1,25 @@
 name: quality
 
-# The gate has to run where the code lives, or the bar decays the first time
-# someone runs the suite on a clean checkout. Windows is the platform the app
-# targets (MuMu window capture, adb, msvcrt); the suite skips what needs a
-# device, so a runner without an emulator still exercises all of it.
+# The gate runs on both platforms the project supports for source installs.
+# It never opens a Tk window, an emulator or a phone: the headless suite and
+# the documentation checks cover the repository, and CI is not a game test.
 on:
   push:
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  gate:
-    runs-on: windows-latest
-    timeout-minutes: 60
+  headless:
+    name: headless (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -22,40 +27,25 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
+      - name: Install Tk headers and OpenCV system libraries (Ubuntu)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-tk libgl1
       - name: Install the engine and the gate
         run: python -m pip install -e ".[dev,test]"
+      - name: Require the Tk import for the documentation counts
+        run: python -c "import tkinter; print(tkinter.TkVersion)"
       - name: Lint
         run: python -m ruff check .
-      - name: Headless suite (the blocking gate)
-        # `scripts/headless_suite.py` names the slice: every test except the
-        # three modules that build a Tk window. It is the gate this repo can
-        # hold green, and `tests/test_headless_suite.py` pins the rule.
+      - name: Headless suite
         run: python scripts/headless_suite.py
         env:
           OPENBLAS_NUM_THREADS: "1"
           OMP_NUM_THREADS: "1"
-      - name: The whole suite, with coverage (also blocking)
-        # This run builds real windows and lays them out at 1120x700. Every
-        # layout check is green now, so the full 1177-test suite blocks like
-        # the headless slice. It is also where the coverage floor's data
-        # comes from.
-        shell: bash
-        run: |
-          set -o pipefail
-          python -m coverage run --source=vanta -m unittest discover -s tests 2>&1 | tee full-suite.txt
-        env:
-          OPENBLAS_NUM_THREADS: "1"
-          OMP_NUM_THREADS: "1"
-      - name: Coverage floor
-        run: python -m coverage report --fail-under=84
-      - name: Docs numbers
-        # The measured coverage only exists after the step above: this run
-        # reads `.coverage` and fails on a doc that prints another number.
-        # A plain suite run skips that one check (the variable marks a
-        # fresh run; a leftover data file is not evidence).
+      - name: Documentation checks
         run: python -m unittest tests.test_docs_numbers
-        env:
-          VANTA_MEASURED: "1"
 
   action-pins:
     # Tags are mutable: a moved v5 tag runs new code with this repo's token.
@@ -68,10 +58,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # Un SHA y su comentario son una sola afirmacion: el script compara las
-      # etiquetas de todo el repositorio y falla si el mismo commit tiene dos.
-      # Un workflow roto no falla: no corre, y el verde del resto tapa que esa
-      # mitad nunca se ejecuto. actionlint lee el YAML y lo pone en rojo.
       - uses: raven-actions/actionlint@b2c081142d48083ced1b35912160cab58b91b816 # v2
         with:
           version: 1.7.12

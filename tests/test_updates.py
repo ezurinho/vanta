@@ -61,7 +61,7 @@ def make_zip(path, files):
 
 
 def payload(version="v0.5.0", digest="", checksum_asset=False,
-            asset_name="VANTA-0.5.0-windows-x64.zip", body="Changes here."):
+            asset_name="VANTA-0.5.0-win64.zip", body="Changes here."):
     assets = [{
         "name": asset_name,
         "browser_download_url": "https://example.test/" + asset_name,
@@ -120,7 +120,7 @@ class ReleaseJsonTest(unittest.TestCase):
         self.assertEqual(check.version, "0.5.0")
         self.assertEqual(check.date, "2026-12-06")
         self.assertEqual(check.changelog, "Changes here.")
-        self.assertEqual(check.asset.name, "VANTA-0.5.0-windows-x64.zip")
+        self.assertEqual(check.asset.name, "VANTA-0.5.0-win64.zip")
         self.assertEqual(check.asset.sha256, "a" * 64)
 
     def test_a_same_version_is_up_to_date(self):
@@ -128,7 +128,7 @@ class ReleaseJsonTest(unittest.TestCase):
         self.assertFalse(check.available)
 
     def test_the_checksum_can_be_published_in_the_release_body(self):
-        data = payload(body="hash: %s  VANTA-0.5.0-windows-x64.zip"
+        data = payload(body="hash: %s  VANTA-0.5.0-win64.zip"
                        % ("b" * 64))
         check = updates.parse_release(data, "0.4.0")
         self.assertEqual(check.asset.sha256, "b" * 64)
@@ -186,7 +186,7 @@ class DownloadTest(unittest.TestCase):
     def test_a_verified_zip_is_extracted_only_after_the_hash(self):
         check = updates.parse_release(payload(digest=self.digest), "0.4.0")
         opener = opener_for({
-            "VANTA-0.5.0-windows-x64.zip": Response(self.zip_bytes),
+            "VANTA-0.5.0-win64.zip": Response(self.zip_bytes),
         })
         downloaded = updates.download_update(
             check, opener=opener, temp_dir=self.tmp.name)
@@ -198,7 +198,7 @@ class DownloadTest(unittest.TestCase):
     def test_a_bad_hash_is_discarded(self):
         check = updates.parse_release(payload(digest="d" * 64), "0.4.0")
         opener = opener_for({
-            "VANTA-0.5.0-windows-x64.zip": Response(self.zip_bytes),
+            "VANTA-0.5.0-win64.zip": Response(self.zip_bytes),
         })
         with self.assertRaises(updates.ChecksumError):
             updates.download_update(check, opener=opener, temp_dir=self.tmp.name)
@@ -208,9 +208,9 @@ class DownloadTest(unittest.TestCase):
 
     def test_a_checksum_asset_is_fetched_and_matched(self):
         check = updates.parse_release(payload(checksum_asset=True), "0.4.0")
-        sums = ("%s  VANTA-0.5.0-windows-x64.zip\n" % self.digest).encode()
+        sums = ("%s  VANTA-0.5.0-win64.zip\n" % self.digest).encode()
         opener = opener_for({
-            "VANTA-0.5.0-windows-x64.zip": Response(self.zip_bytes),
+            "VANTA-0.5.0-win64.zip": Response(self.zip_bytes),
             "SHA256SUMS.txt": Response(sums),
         })
         downloaded = updates.download_update(
@@ -221,7 +221,7 @@ class DownloadTest(unittest.TestCase):
     def test_a_missing_hash_refuses_the_update(self):
         check = updates.parse_release(payload(), "0.4.0")
         opener = opener_for({
-            "VANTA-0.5.0-windows-x64.zip": Response(self.zip_bytes),
+            "VANTA-0.5.0-win64.zip": Response(self.zip_bytes),
         })
         with self.assertRaises(updates.ReleaseError):
             updates.download_update(check, opener=opener, temp_dir=self.tmp.name)
@@ -434,7 +434,7 @@ class ControllerTest(unittest.TestCase):
         body = json.dumps(payload(digest=self.digest)).encode()
         opener = opener_for({
             "latest": Response(body),
-            "VANTA-0.5.0-windows-x64.zip": Response(self.zip_bytes),
+            "VANTA-0.5.0-win64.zip": Response(self.zip_bytes),
         })
         return UpdateController(current="0.4.0", repo="ezurinho/vanta",
                                 mode=mode, data_dir=self.data,

@@ -4,7 +4,7 @@ Run after ``scripts/build_exe.py``:
 
     python scripts/package_release.py
 
-Writes ``dist/VANTA-<version>-windows-x64.zip`` (the exe, README, LICENSE and
+Writes ``dist/VANTA-<version>-win64.zip`` (the exe, README, LICENSE and
 a SHA256SUMS.txt for those three) and ``dist/SHA256SUMS.txt`` for the exe and
 the zip. The GitHub workflow runs the same script, so a local package and the
 published one are made by one owner.
@@ -39,7 +39,7 @@ def main() -> int:
             print("FAIL: missing %s: %s" % (name, path))
             return 1
 
-    bundle = "%s-%s-windows-x64" % (NAME, __version__)
+    bundle = "%s-%s-win64" % (NAME, __version__)
     zip_path = os.path.join(dist, bundle + ".zip")
     inner = "\n".join(
         ["%s  %s" % (digest(exe), NAME + ".exe")]

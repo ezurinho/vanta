@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "vanta"
-version = "0.4.1"
+version = "0.5.0"
 description = "VANTA: screen-only Brawl Stars bot, one brain for every mode"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -21,8 +21,8 @@ live = ["numpy>=1.26", "onnxruntime>=1.17", "mss>=9.0",
 # The real-frame tests decode captures and read pixels: numpy + Pillow.
 test = ["numpy>=1.26", "pillow>=10.0", "opencv-python>=4.9"]
 train = ["ultralytics>=8.2"]
-# The gate: lint, the suite and the coverage floor, pinned so a new ruff or
-# coverage cannot move the bar on its own.
+# The gate: lint and the tests, pinned so a new ruff cannot move the bar on
+# its own. Coverage is measured locally with the full suite.
 dev = ["coverage>=7.6,<8", "ruff==0.17.6"]
 
 [project.scripts]

@@ -237,15 +237,14 @@ included, live under `vanta/ui/`. The names below are basenames.
 chaining, mutable defaults and the bugbear checks. `tests/test_quality.py` runs
 the same command inside the suite, so a change that breaks the gate fails the
 tests on any machine with `ruff` installed (it skips otherwise, and the skip is
-itself tested). `.github/workflows/quality.yml` runs on a Windows runner, the
-platform the app targets: `ruff`, then `scripts/headless_suite.py` as the fast
-gate, then the whole suite (1177 tests in this tree, all of them the windowed
-gate too: it builds real Tk windows, lays them out at 1120x700 at 100 % and
-150 % and checks every page fits it), also blocking, then the coverage floor.
+itself tested). `.github/workflows/quality.yml` runs the same `ruff` gate plus
+`scripts/headless_suite.py` and the documentation checks on Windows and
+Ubuntu. It does not build Tk windows and does not need an emulator, a phone or
+a visible window. The full 1177-test suite remains a local/manual check.
 
-Line coverage of `vanta/` measured with `coverage.py` is 87% (the counts
-move with any edit, so the percentage is the durable number; CI fails under
-84%). The live route is the
+Line coverage of `vanta/` measured with the full suite and `coverage.py` is
+87% (the counts move with any edit, so the percentage is the durable number).
+The headless CI does not set a coverage floor. The live route is the
 largest remaining gap:
 its `preflight()` is driven by injected fakes in the tests (offline device,
 missing game, a capture that will not open, a burst that dies, no `wm size`,

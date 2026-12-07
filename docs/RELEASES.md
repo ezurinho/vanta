@@ -1,13 +1,14 @@
 # Releases
 
 GitHub release titles use `VANTA X.Y.Z`; tags use `vX.Y.Z`. The current release
-is **v0.4.1**, built from `4c3d09735e94`.
+is **v0.5.0**.
 
 ## Tags
 
 | Tag | Commit | GitHub release |
 | --- | --- | --- |
-| v0.4.1 | `4c3d09735e94` | VANTA 0.4.1, latest |
+| v0.5.0 | current tag | VANTA 0.5.0, latest |
+| v0.4.1 | `4c3d09735e94` | VANTA 0.4.1 |
 | v0.4.0 | `802660e64576` | none; source-only tag |
 | v0.3.7 | `1af973aaec2a` | VANTA 0.3.7 (unsigned Windows preview), prerelease |
 | v0.3.6 | `3d5ea69d4ee4` | VANTA 0.3.6 (unsigned Windows preview), prerelease |
@@ -18,16 +19,16 @@ is **v0.4.1**, built from `4c3d09735e94`.
 | v0.3.1 | `af40f28c5126` | VANTA 0.3.1 |
 | v0.3.0 | `b16ed075cb70` | VANTA 0.3.0 |
 
-All ten tags already use `vX.Y.Z`; none had spaces or the old brand in its tag
-name, so no tag was renamed. Rewriting published tags would break the commits
-and downloads people already have.
-
 ## Naming and assets
 
-The 0.3.0 and 0.3.1 release titles and notes now use VANTA. Their binary and
-zip assets keep the filenames they were published with, so existing download
-URLs and SHA256 lines still resolve; those assets are not rebuilt or renamed.
-The 0.4.1 release has VANTA asset names and a clean VANTA title and body.
+From v0.5.0 the Windows archive is `VANTA-<version>-win64.zip`. The release
+also carries `VANTA.exe` and `SHA256SUMS.txt`; the release body repeats the
+SHA-256 values for both files. The executable is an unsigned Windows preview.
 
-There is no 0.5.1 release or tag. The next released version will use the same
-`vX.Y.Z` tag and `VANTA X.Y.Z` title rule.
+Older releases keep the asset names they were published with. Rewriting a
+published tag or asset would break downloads and checksum lines people already
+have.
+
+The release workflow runs the headless suite, the documentation checks and the
+ruff gate before it builds or publishes anything. A tag whose version
+does not match `.github/version` is refused.
