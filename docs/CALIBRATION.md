@@ -47,6 +47,13 @@ track or by pips.
 - **clock: n/a.** This mode (Showdown/duo) has no clock; the zone stays the
   16:9 default and is only used when a clock is on screen.
 
+## Real capture
+
+[`calibration/real/`](calibration/real/) has a 1920x1080 ADB capture from a
+live MuMu instance, its geometry and what `--shot`/`--replay` reported on it.
+It is the launcher, not a match: Brawl Stars was not open. Use it to check the
+capture path; the HUD numbers still need a real match frame.
+
 ## Before trusting any of this
 
 `docs/calibration/mumu-default.webp` is a MuMu window, not the game viewport:

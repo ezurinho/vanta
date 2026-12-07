@@ -629,7 +629,38 @@ def discover(env=None, exists=os.path.isfile, which=shutil.which,
                 continue
         found[serial] = _with_source(info, spec.key)
 
-    return list(found.values())
+    return _one_per_device(adb, found, specs, running)
+
+
+def _one_per_device(adb: Adb, found: dict[str, DeviceInfo], specs,
+                    running=None) -> list[DeviceInfo]:
+    """Collapse several serials that are the same Android boot.
+
+    MuMu 15 listens on both its manager port and 5555. If both were already
+    connected, `adb devices` lists them twice and one of them may read as
+    BlueStacks because of the shared port. The boot id is the device, and a
+    profile backed by a running process wins over a stale one.
+    """
+    if len(found) < 2:
+        return list(found.values())
+    running = running or set()
+    kept: dict[str, DeviceInfo] = {}
+    for info in found.values():
+        identity = adb.shell(info.serial, "cat",
+                             "/proc/sys/kernel/random/boot_id").strip()
+        key = identity or info.serial
+        other = kept.get(key)
+        if other is None or (_source_runs(info.source, specs, running) and
+                             not _source_runs(other.source, specs, running)):
+            kept[key] = info
+    return list(kept.values())
+
+
+def _source_runs(source: str, specs, running) -> bool:
+    for spec in specs:
+        if spec.key == source:
+            return any(name.lower() in running for name in spec.processes)
+    return False
 
 
 def first_serial(adb: Adb, ports=(), serials=(), accept=None,

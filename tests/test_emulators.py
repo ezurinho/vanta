@@ -635,6 +635,42 @@ class DiscoveryTest(unittest.TestCase):
         self.assertEqual(saved.serial, "192.168.1.50:5555")
         self.assertEqual(saved.source, "generic")
 
+    def test_two_serials_of_one_boot_are_saved_once(self):
+        """MuMu 15 listens on 16384 and 5555; that is one device, not two."""
+        with tempfile.TemporaryDirectory() as root:
+            adb = os.path.join(root, "adb.exe")
+            with open(adb, "wb"):
+                pass
+            specs = [
+                setup.Emulator("mumu", "MuMu", (adb,), ports=(16384,),
+                               processes=("MuMuPlayer.exe",)),
+                setup.Emulator("bluestacks", "BlueStacks", (adb,),
+                               ports=(5555,), processes=("HD-Player.exe",)),
+            ]
+
+            def run(argv, timeout=8.0):
+                if "devices" in argv:
+                    return 0, ("List of devices attached\n"
+                               "127.0.0.1:16384\tdevice\n"
+                               "127.0.0.1:5555\tdevice\n")
+                if any("boot_id" in arg for arg in argv):
+                    return 0, "86965954-579f-42b6-a587-8ceeb6d3b2f4\n"
+                if "size" in argv:
+                    return 0, "Physical size: 1080x1920\n"
+                if "density" in argv:
+                    return 0, "Physical density: 240\n"
+                if "dumpsys" in argv:
+                    return 0, "SurfaceOrientation: 1\n"
+                return 0, ""
+
+            found = setup.discover(
+                env={"VANTA_ADB": adb}, exists=os.path.isfile,
+                which=lambda name: None, run=run,
+                port_open=lambda port: False, specs=specs,
+                running={"MuMuPlayer.exe"})
+        self.assertEqual([(item.serial, item.source) for item in found],
+                         [("127.0.0.1:16384", "mumu")])
+
 
 class SingleAdbTest(unittest.TestCase):
     def test_an_explicit_empty_env_is_not_replaced_by_the_real_one(self):
