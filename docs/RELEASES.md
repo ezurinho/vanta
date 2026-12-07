@@ -30,5 +30,5 @@ published tag or asset would break downloads and checksum lines people already
 have.
 
 The release workflow runs the headless suite, the documentation checks and the
-ruff gate before it builds or publishes anything. A tag whose version
-does not match `.github/version` is refused.
+ruff gate on Windows and Ubuntu before it builds or publishes anything. A
+tag whose version does not match `.github/version` is refused.

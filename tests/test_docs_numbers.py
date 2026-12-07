@@ -7,11 +7,12 @@ before them: this module derives the numbers instead — the loader counts
 the tests, `quality.yml` states the floor, `coverage`'s parser counts the
 statements — and fails on a doc that prints anything else.
 
-The measured percentage needs a measured run: the workflow runs this module
+The measured percentage needs a measured run: a workflow can run this module
 once more after its `coverage run`, with `VANTA_MEASURED=1` and the data in
-`.coverage`, and that step fails on a doc that prints another number. A
-plain `python -m unittest` run skips that one check (a leftover data file
-from an old run is not evidence), and the rest still runs.
+`.coverage`, and that step fails on a doc that prints another number. The
+current headless workflow does not run coverage, so the coverage-floor and
+measured checks skip. A plain `python -m unittest` run does the same (a
+leftover data file from an old run is not evidence), and the rest still runs.
 """
 import importlib.util
 import io

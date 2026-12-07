@@ -6,8 +6,9 @@ the exe's properties say what it is. Run from anywhere:
     python scripts/build_exe.py
 
 By default the build ends by launching the new exe with ``--selftest``. Pass
-``--no-smoke`` on a machine where nothing may be opened; CI still runs the
-packaged selftest, so the release path keeps that check.
+``--no-smoke`` on a machine where nothing may be opened. The release workflow
+uses ``--no-smoke`` and checks only the packaged ``--version`` output; it never
+opens the Tk window.
 """
 from __future__ import annotations
 

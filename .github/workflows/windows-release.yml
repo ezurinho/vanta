@@ -5,16 +5,54 @@ on:
     tags: ["v*"]
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: windows-release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
+  gate:
+    name: release gate (${{ matrix.os }})
+    strategy:
+      fail-fast: true
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install Tk headers and OpenCV system libraries (Ubuntu)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-tk libgl1
+      - name: Install the engine and the gate
+        run: python -m pip install -e ".[dev,test]"
+      - name: Require the Tk import for the documentation counts
+        run: python -c "import tkinter; print(tkinter.TkVersion)"
+      - name: Lint
+        run: python -m ruff check .
+      - name: Headless suite
+        run: python scripts/headless_suite.py
+        env:
+          OPENBLAS_NUM_THREADS: "1"
+          OMP_NUM_THREADS: "1"
+      - name: Documentation checks
+        run: python -m unittest tests.test_docs_numbers
+
   release:
+    needs: gate
     runs-on: windows-latest
     timeout-minutes: 60
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -29,17 +67,8 @@ jobs:
           if ("${{ github.ref_name }}" -ne "v$version") {
             throw "Tag ${{ github.ref_name }} does not match release version $version"
           }
-      - name: Install the test and packaging tools
+      - name: Install the packaging tools
         run: python -m pip install ".[dev,test]" pyinstaller
-      - name: Lint
-        run: python -m ruff check .
-      - name: Headless suite
-        run: python scripts/headless_suite.py
-        env:
-          OPENBLAS_NUM_THREADS: "1"
-          OMP_NUM_THREADS: "1"
-      - name: Documentation checks
-        run: python -m unittest tests.test_docs_numbers
       - name: Build the one-file GUI without opening a Tk window
         run: python scripts/build_exe.py --no-smoke
       - name: Check the executable and the package checksums

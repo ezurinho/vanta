@@ -1,9 +1,9 @@
 """The headless gate: every test except the three that build a Tk window.
 
-The CI workflow also runs the full `discover`: `test_ui_app`,
-`test_persistence_ui` and `test_mark` build a Tk root, and the windowed
-layout checks at 1120x700 are green, so the whole suite blocks like this
-slice. The rule
+The CI workflow runs this headless slice on Windows and Ubuntu. It does not
+run the full `discover`: `test_ui_app`, `test_persistence_ui` and `test_mark`
+build a Tk root, and those windowed checks are not part of the headless gate.
+The rule
 lives here, once, where a test can read it
 (`tests/test_headless_suite.py`): a gate that silently listed nothing would
 exit 5, and a gate that listed the window modules would run them.
