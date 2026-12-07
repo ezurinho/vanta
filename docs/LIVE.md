@@ -15,7 +15,7 @@ capture -> BarDetector + SceneReader -> build_world -> HudReader -> Bot/playstyl
 | Capture | `vanta/core/live.py` `ScrcpySource` | headless `scrcpy --no-window --no-playback --record`, decoded by OpenCV; no window |
 | Capture | `vanta/core/live.py` `WindowSource` | `mss` grab of the emulator window's client area, DPI-aware, no title bar |
 | Capture | `vanta/core/live.py` `AdbSource` | raw `adb exec-out screencap` decoded to BGR; last resort, measured |
-| Replay | `vanta/core/live.py` `ImageSource` | repeats one saved frame, for rehearsals and calibration |
+| Replay | `vanta/core/live.py` `ImageSource` | one frame, a sorted frame directory or animated WebP, for rehearsals and calibration |
 | Detection | `vanta/core/screenvision.py` `BarDetector` | finds green, cyan and red health bars, answers `player`, `enemy` and `teammate` detections, and keeps each bar's identity across frames |
 | Detection | `vanta/core/scene.py` `SceneReader` | the floor (the frame's dominant colour), the walls, the bushes, and the ball or the gems when the mode names one or `auto` reads both, all in the same `Detection` list |
 | Detection | `vanta/core/scene.py` `SceneDetector` | `BarDetector` plus `SceneReader`: one `detect()` that keeps the `bars`/`ids`/`hold` contract every report already reads |
@@ -191,8 +191,10 @@ encoded; `0` otherwise. `--shot` never sends input.
 
     python -m vanta.live --replay docs/calibration/mumu-default.webp --crop 28 --shadow 6
 
-Runs the whole route against one saved frame. `--crop N` drops N rows from the
-top, which removes the title bar from a window screenshot. `--replay` with no
+Runs the whole route against one saved frame, a sorted directory of frames, or
+an animated WebP (read frame by frame; the last frame is held at the end).
+`--crop N` drops N rows from the top, which removes the title bar from a
+window screenshot. `--replay` with no
 `--shadow`/`--live` defaults to `--shadow 5`. `--replay` with `--live` is
 refused (exit `6`): a still frame is not a match.
 

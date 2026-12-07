@@ -893,35 +893,91 @@ class WindowSource:
         return np.array(shot)[:, :, :3].copy()
 
 
+_IMAGE_SUFFIXES = (".png", ".webp", ".jpg", ".jpeg", ".bmp")
+
+
+def _bgr_frame(image) -> "object":
+    """PIL image to the BGR array the detector expects."""
+    import numpy as np
+
+    rgb = np.asarray(image.convert("RGB"), dtype=np.uint8)
+    return rgb[:, :, ::-1].copy()
+
+
+def _image_frames(path: str) -> list:
+    """Every frame in a file (animated WebP) or directory, in name order."""
+    if os.path.isdir(path):
+        names = sorted(
+            name for name in os.listdir(path)
+            if name.lower().endswith(_IMAGE_SUFFIXES))
+        if not names:
+            raise OSError("no image frames in %s" % path)
+        frames = []
+        for name in names:
+            with open(os.path.join(path, name), "rb") as handle:
+                frame = decode_png(handle.read())
+            if frame is None:
+                raise OSError("cannot read %s" % os.path.join(path, name))
+            frames.append(frame)
+        return frames
+    if path.lower().endswith(".webp"):
+        # OpenCV reads an animated WebP through VideoCapture; imdecode would
+        # silently return only its first frame. A static WebP yields one.
+        try:
+            import cv2
+            capture = cv2.VideoCapture(path)
+            frames = []
+            while True:
+                ok, frame = capture.read()
+                if not ok:
+                    break
+                frames.append(frame)
+            capture.release()
+            if frames:
+                return frames
+        except Exception:
+            pass
+    with open(path, "rb") as handle:
+        data = handle.read()
+    frame = decode_png(data)
+    if frame is not None:
+        return [frame]
+    try:
+        from PIL import Image
+        with Image.open(path) as image:
+            count = int(getattr(image, "n_frames", 1) or 1)
+            frames = []
+            for index in range(count):
+                image.seek(index)
+                frames.append(_bgr_frame(image))
+            return frames
+    except Exception as error:
+        raise OSError("cannot read %s: %s" % (path, error)) from error
+
+
 class ImageSource:
-    """A saved frame, repeated. Rehearse the whole route with no device.
+    """A saved image, directory of frames or animated WebP, with no device.
 
     A capture from the real game replayed through the real detector, HUD
     reader and brain is the strongest safe test there is: every stage runs,
-    nothing is sent. `crop_top` removes a window's title bar from a screenshot
-    that still has one.
+    nothing is sent. A directory is read in sorted filename order and an
+    animated WebP frame by frame, so a short calibration sequence can carry
+    moving projectiles. The final frame is held after the sequence ends.
+    `crop_top` removes a window's title bar from a screenshot that still has
+    one.
     """
 
     name = "image replay"
 
     def __init__(self, path: str, crop_top: int = 0):
-        with open(path, "rb") as handle:
-            data = handle.read()
-        frame = decode_png(data)
-        if frame is None:
-            try:
-                import numpy as np
-                from PIL import Image
-                with Image.open(path) as image:
-                    rgb = np.asarray(image.convert("RGB"), dtype=np.uint8)
-                frame = rgb[:, :, ::-1].copy()
-            except Exception as error:
-                raise OSError("cannot read %s: %s" % (path, error)) from error
+        sequence = _image_frames(path)
         if crop_top:
-            frame = frame[max(0, int(crop_top)):]
-        if frame is None or frame.shape[0] < 40:
+            sequence = [frame[max(0, int(crop_top)):] for frame in sequence]
+        if not sequence or any(frame.shape[0] < 40 for frame in sequence):
             raise OSError("%s is not a usable frame" % path)
-        self.frame = frame
+        self.sequence = sequence
+        self.frame = sequence[0]
+        self._index = 0
         self.frames = 0
 
     def close(self) -> None:
@@ -929,7 +985,9 @@ class ImageSource:
 
     def grab(self):
         self.frames += 1
-        return self.frame
+        frame = self.sequence[min(self._index, len(self.sequence) - 1)]
+        self._index += 1
+        return frame
 
 
 def open_source(tools: Tools, kind: str = "auto", window: str | None = None):
@@ -2254,7 +2312,12 @@ def main(argv=None) -> int:
     parser.add_argument("--shot", default=None, metavar="PATH",
                         help="save one real frame and report what was detected")
     parser.add_argument("--replay", default=None, metavar="PATH",
-                        help="run the route on a saved frame (no device, no input)")
+                        help="run the route on a saved frame, image directory "
+                             "or animated WebP (no device, no input)")
+    parser.add_argument("--dodge-replay", default=None, metavar="PATH",
+                        help="offline dodge trace (JSON/JSONL): tracker + decision, no game")
+    parser.add_argument("--dodge-report", default=None, metavar="PATH",
+                        help="write the local dodge session summary as JSON")
     parser.add_argument("--crop", type=int, default=0,
                         help="with --replay: rows to drop from the top")
     parser.add_argument("--shadow", type=float, default=None, metavar="SECONDS",
@@ -2364,6 +2427,20 @@ def main(argv=None) -> int:
                 return 9
             print(text)
             return 0
+
+    if args.dodge_replay:
+        if (args.check or args.shot or args.bench is not None
+                or args.shadow is not None or args.live is not None
+                or args.replay):
+            print("--dodge-replay runs alone: it is the offline dodge trace, not a match")
+            return 6
+        from .dodge_replay import run_trace
+        try:
+            run_trace(args.dodge_replay, write_report=args.dodge_report)
+        except (OSError, ValueError) as error:
+            print("dodge replay: %s" % error)
+            return 4
+        return 0
 
     # A replay reads a saved frame, so it asks the machine for nothing: no
     # adb, no MuMuManager. Only a route that can capture needs the tools.
@@ -2664,6 +2741,19 @@ def main(argv=None) -> int:
     device_part = bot.device.summary() if hasattr(bot.device, "summary") else {}
     print("  frames  %d · %.1f fps · %.1f s · %s"
           % (summary["frames"], summary["fps"], summary["seconds"], summary["reason"]))
+    dodge_report = getattr(bot, "dodge_report", None)
+    if dodge_report is not None:
+        dodge_report.finish()
+        print(dodge_report.summary_text())
+        if args.dodge_report:
+            try:
+                target = dodge_report.write(args.dodge_report)
+            except OSError as error:
+                print("  dodge   cannot write %s: %s" % (args.dodge_report, error))
+            else:
+                print("  dodge   report written to %s" % target)
+    elif args.dodge_report:
+        print("  dodge   this session has no dodge reporter; report not written")
     print("  match   %s · stage %s"
           % ("seen" if summary["seen_match"] else "not seen",
              report.stage(summary["stage"])))

@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 
 from .actions import ActionQueue
 from .api import PlaystyleAPI
+from .dodge_report import DodgeReporter
 from .humanize import ReactionBuffer, Tremor
 from .modes import DEFAULT_MODE
 from .projectiles import ProjectileTracker, load_config
@@ -156,6 +157,8 @@ class Bot:
         self.actions["predicted_shots"] = []
         self._projectile_tracker = ProjectileTracker(
             projectile_config.tracker)
+        self.dodge_report = DodgeReporter(projectile_config.dodge)
+        self.actions["dodge_reporter"] = self.dodge_report
         self._cadence = Cadence(prior=(self.options or {}).get("volley_prior"))
         # One reload clock per body: a two-on-one is not one gun.
         self._guns = Guns(prior=(self.options or {}).get("volley_prior"))
@@ -179,6 +182,7 @@ class Bot:
         # time is what the FPS history must measure, or every bench frame
         # records a multi-hour delta and fps reads as zero.
         clock_now = started if now is None else now
+        self.dodge_report.begin_frame(clock_now, self.stats.frames)
         frame = self.source.grab()
         self.last_frame = frame
         detections = self.detector.detect(frame)
@@ -262,11 +266,24 @@ class Bot:
         self._track_enemies(world, clock_now)
         self._track_ball(world, clock_now)
         self._track_shots(world, clock_now)
+        origin = None
+        if world.player_pos is not None and world.width > 0 and world.height > 0:
+            origin = (world.player_pos[0] / world.width,
+                      world.player_pos[1] / world.height)
+        self.dodge_report.observe_threats(
+            self.actions["predicted_shots"] or self.actions["incoming_shots"] or [],
+            clock_now, origin, width=world.width, height=world.height,
+            reaction_ms=self._projectile_tracker.config.reaction_ms,
+            wall_now=started)
         self.api.set_world(world)
         self.api.game_time = clock_now
         movement = self.playstyle.run(self.api.globals())
         self.last_movement = movement
         self.api.last_movement = movement
+        # The playstyle's command is only a request. The humanizer may hold,
+        # replace or delay it, so `executed` is observed after the device has
+        # accepted the final command; `requested` keeps the earlier intent.
+        self.dodge_report.observe_request(movement, clock_now)
 
         if self.reaction:
             movement = self.reaction.push(movement, clock_now * 1000.0)
@@ -284,6 +301,8 @@ class Bot:
                 self.stats.device_errors += 1
                 self.stats.last_device_error = str(error) or type(error).__name__
                 self.queue.flush()      # never replay stale taps later
+            else:
+                self.dodge_report.observe_movement(movement, clock_now)
         else:
             # A super is an action too, but it is not an aimed shot: clearing
             # first keeps the last attack's point from being reused for it.
@@ -294,6 +313,13 @@ class Bot:
                     self.stats.supers += 1
                 elif action.kind == "attack":
                     self.last_aim = self._attack_point(action)
+            self.dodge_report.observe_movement(movement, clock_now)
+
+        # HP is read at the top of the frame, but the decision and the
+        # joystick command belong to this frame: record a drop after both so
+        # the event can say which decision it landed on, not only that a bar
+        # fell before the brain answered.
+        self.dodge_report.observe_hp(world.player_hp, clock_now)
 
         if self.logger is not None:
             current = getattr(self.stage, "stage", None)

@@ -86,6 +86,10 @@ class PlaystyleAPI:
         # otherwise this API is usable on its own in a sandbox or a test.
         self.projectile_config = (self.actions.get("projectile_config")
                                   or load_config())
+        # The loop hands in its session reporter. A sandbox or a unit test
+        # that builds the API directly has no report, and the decision is
+        # exactly the same as before.
+        self.dodge_reporter = self.actions.get("dodge_reporter")
         self.persistent: dict = {"time_since_holding_attack": None}
         self.last_movement = (0.0, 0.0)
         self.time_left: float | None = None   # filled by the HUD reader
@@ -290,6 +294,15 @@ class PlaystyleAPI:
         """
         if world.player_pos is None or world.width <= 0 or world.height <= 0:
             return None
+        now = self.game_time if self.game_time is not None else time.time()
+        # `Bot` fills the reporter into the shared actions after it has
+        # built this API, so read the live dictionary rather than the value
+        # copied at construction time.
+        reporter = self.actions.get("dodge_reporter") or self.dodge_reporter
+        if reporter is not None and reporter.cooling_down(now):
+            reporter.record_decision(None, now, suppressed=True,
+                                     wall_now=time.perf_counter())
+            return None
         shots = (self.actions.get("predicted_shots")
                  or self.actions.get("incoming_shots") or [])
         normalized = []
@@ -318,11 +331,14 @@ class PlaystyleAPI:
             nearest = min(normalized, key=lambda item: math.hypot(
                 item["x"] - origin[0], item["y"] - origin[1]))
             preferred = (nearest["x"] - origin[0], nearest["y"] - origin[1])
-        return dodge_from_config(
+        direction = dodge_from_config(
             (world.player_pos[0] / world.width,
              world.player_pos[1] / world.height),
             normalized, walls, config=config.dodge,
             reaction_ms=config.tracker.reaction_ms, preferred=preferred)
+        if reporter is not None:
+            reporter.record_decision(direction, now, wall_now=time.perf_counter())
+        return direction
 
     # ---------- globals ----------
     def globals(self) -> dict:

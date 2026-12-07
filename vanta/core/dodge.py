@@ -14,9 +14,33 @@ pretend-dodge.
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass
 
 from .geometry import Rect
 from .projectiles import DodgeConfig
+
+
+@dataclass(frozen=True)
+class Threat:
+    """One shell that can reach the body inside the horizon.
+
+    `id` is the tracker's id when the caller has one. The report uses it to
+    keep one event per shell across frames; a plain tuple or dict without an
+    id is still a valid decision input and gets `None`.
+    """
+
+    id: int | str | None
+    x: float
+    y: float
+    vx: float
+    vy: float
+    radius: float
+    t: float
+    miss: float
+    too_late: bool
+
+    def as_shot(self) -> tuple[float, float, float, float, float]:
+        return (self.x, self.y, self.vx, self.vy, self.radius)
 
 
 def _shot(item) -> tuple[float, float, float, float, float] | None:
@@ -28,6 +52,20 @@ def _shot(item) -> tuple[float, float, float, float, float] | None:
                 float(item["vy"]), float(item.get("radius", 0.0) or 0.0))
     except (KeyError, TypeError, ValueError):
         return None
+
+
+def _shot_id(item):
+    """The track id a prediction already carries, when it has one."""
+    for name in ("track_id", "id"):
+        value = getattr(item, name, None)
+        if value is not None:
+            return value
+    if isinstance(item, dict):
+        for name in ("id", "track_id"):
+            value = item.get(name)
+            if value is not None:
+                return value
+    return None
 
 
 def _wall(item) -> tuple[float, float, float, float] | None:
@@ -95,10 +133,70 @@ def _clearance(point, shots, body_radius: float, horizon_s: float):
     return max(0.0, best)
 
 
+def dodge_threats(origin, projectiles, *, body_radius: float = 0.024,
+                  horizon_ms: float = 450.0, reaction_ms: float = 120.0,
+                  clearance: float = 0.008, margin: float = 0.0,
+                  priority: str = "worst") -> list[Threat]:
+    """The shells that can reach the body, in the caller's priority order.
+
+    This is the same filter `dodge_direction` uses. Sharing it keeps the
+    report from counting a shell the decision never considered, or missing one
+    it did. A shell already inside `reaction_ms` is included and flagged: the
+    decision answers `(0, 0)` for it, and the report needs to know why.
+    """
+    if origin is None:
+        return []
+    try:
+        ox, oy = float(origin[0]), float(origin[1])
+    except (TypeError, ValueError, IndexError):
+        return []
+    if not (math.isfinite(ox) and math.isfinite(oy)):
+        return []
+    if priority not in DodgeConfig.PRIORITIES:
+        raise ValueError("dodge: threat_priority must be one of %s, got %r"
+                         % (", ".join(DodgeConfig.PRIORITIES), priority))
+    body = max(0.0, float(body_radius)) + max(0.0, float(margin))
+    horizon_s = max(0.0, float(horizon_ms) / 1000.0)
+    reaction_s = max(0.0, float(reaction_ms) / 1000.0)
+    out = []
+    for item in projectiles or []:
+        parsed = _shot(item)
+        if parsed is None:
+            continue
+        x, y, vx, vy, radius = parsed
+        if not all(math.isfinite(value) for value in (x, y, vx, vy, radius)):
+            continue
+        speed2 = vx * vx + vy * vy
+        if speed2 <= 1e-12:
+            continue
+        dx, dy = ox - x, oy - y
+        t = (dx * vx + dy * vy) / speed2
+        if t < 0.0:
+            continue
+        if t > horizon_s:
+            continue
+        miss = math.hypot(dx - vx * t, dy - vy * t)
+        if miss > body + radius + clearance:
+            continue
+        out.append(Threat(_shot_id(item), x, y, vx, vy, radius, t, miss,
+                          t < reaction_s))
+    if priority == "worst" or len(out) < 2:
+        return out
+    if priority == "soonest":
+        cutoff = min(threat.t for threat in out) + 0.050
+        return [threat for threat in out if threat.t <= cutoff]
+    distances = [math.hypot(origin[0] - threat.x, origin[1] - threat.y)
+                 for threat in out]
+    cutoff = min(distances) + 0.100
+    return [threat for threat, distance in zip(out, distances, strict=False)
+            if distance <= cutoff]
+
+
 def dodge_direction(origin, projectiles, walls=(), *, body_radius: float = 0.024,
                     step: float = 0.070, samples: int = 16,
                     horizon_ms: float = 450.0, reaction_ms: float = 120.0,
-                    clearance: float = 0.008,
+                    clearance: float = 0.008, margin: float = 0.0,
+                    priority: str = "worst",
                     bounds: tuple[float, float] = (0.0, 1.0),
                     preferred: tuple[float, float] | None = None,
                     ) -> tuple[float, float] | None:
@@ -117,40 +215,21 @@ def dodge_direction(origin, projectiles, walls=(), *, body_radius: float = 0.024
         return None
     if not (math.isfinite(ox) and math.isfinite(oy)):
         return None
-    shots = []
-    too_late = False
-    for item in projectiles or []:
-        parsed = _shot(item)
-        if parsed is None:
-            continue
-        x, y, vx, vy, radius = parsed
-        if not all(math.isfinite(value) for value in (x, y, vx, vy, radius)):
-            continue
-        speed2 = vx * vx + vy * vy
-        if speed2 <= 1e-12:
-            continue
-        dx, dy = ox - x, oy - y
-        t = (dx * vx + dy * vy) / speed2
-        if t < 0.0:
-            continue
-        if t > horizon_ms / 1000.0:
-            continue
-        miss = math.hypot(dx - vx * t, dy - vy * t)
-        if miss > body_radius + radius + clearance:
-            continue
-        if t < reaction_ms / 1000.0:
-            # A shell already inside the reaction window cannot be outrun by
-            # a step this frame. It is still a threat, not an empty sky: the
-            # caller gets `(0, 0)` below rather than `None`. This check comes
-            # after the miss test so a shell passing wide is still ignored.
-            too_late = True
-            continue
-        shots.append((x, y, vx, vy, radius))
+    threats = dodge_threats(
+        (ox, oy), projectiles, body_radius=body_radius,
+        horizon_ms=horizon_ms, reaction_ms=reaction_ms,
+        clearance=clearance, margin=margin, priority=priority)
+    # A shell already inside the reaction window cannot be outrun by a step
+    # this frame. It is still a threat, not an empty sky: the caller gets
+    # `(0, 0)` below rather than `None`.
+    too_late = any(threat.too_late for threat in threats)
+    shots = [threat.as_shot() for threat in threats if not threat.too_late]
     if not shots:
         return (0.0, 0.0) if too_late else None
     horizon_s = max(0.0, float(horizon_ms) / 1000.0)
     samples = max(4, min(128, int(samples)))
     step = max(1e-6, float(step))
+    body_radius = max(0.0, float(body_radius)) + max(0.0, float(margin))
     safe_limit = body_radius + clearance
     best = None
     best_key = None
@@ -187,5 +266,7 @@ def dodge_from_config(origin, projectiles, walls=(), *,
     return dodge_direction(
         origin, projectiles, walls,
         body_radius=config.body_radius, step=config.step, samples=config.samples,
-        horizon_ms=config.horizon_ms, reaction_ms=reaction_ms,
-        clearance=config.clearance, preferred=preferred)
+        horizon_ms=min(config.horizon_ms, config.reaction_window_ms),
+        reaction_ms=reaction_ms, clearance=config.clearance,
+        margin=config.distance_margin, priority=config.threat_priority,
+        preferred=preferred)

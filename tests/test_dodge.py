@@ -2,7 +2,8 @@
 import math
 import unittest
 
-from vanta.core.dodge import dodge_direction
+from vanta.core.dodge import dodge_direction, dodge_from_config, dodge_threats
+from vanta.core.projectiles import DodgeConfig
 
 
 def shot(x, y, vx, vy, radius=0.01):
@@ -71,6 +72,40 @@ class DodgeTest(unittest.TestCase):
     def test_the_same_input_is_deterministic(self):
         args = ((0.5, 0.5), [shot(0.1, 0.5, 1.0, 0.0)])
         self.assertEqual(dodge_direction(*args), dodge_direction(*args))
+
+    def test_distance_margin_is_off_by_default_and_can_widen_the_body(self):
+        wide = shot(0.1, 0.56, 1.0, 0.0)
+        self.assertIsNone(dodge_direction((0.5, 0.5), [wide]))
+        direction = dodge_direction((0.5, 0.5), [wide], margin=0.02)
+        self.assertIsNotNone(direction)
+
+    def test_soonest_priority_narrows_the_threat_set(self):
+        threats = [shot(0.1, 0.5, 1.0, 0.0),
+                   shot(0.46, 0.5, 1.0, 0.0)]
+        all_threats = dodge_threats(
+            (0.5, 0.5), threats, reaction_ms=0.0, priority="worst")
+        soonest = dodge_threats(
+            (0.5, 0.5), threats, reaction_ms=0.0, priority="soonest")
+        self.assertEqual(len(all_threats), 2)
+        self.assertEqual(len(soonest), 1)
+        self.assertLessEqual(soonest[0].t, all_threats[1].t)
+
+    def test_the_configured_reaction_window_caps_the_horizon(self):
+        late = shot(0.1, 0.5, 1.0, 0.0)
+        config = DodgeConfig(max_reaction_ms=100.0)
+        self.assertIsNone(dodge_direction(
+            (0.5, 0.5), [late], horizon_ms=config.max_reaction_ms))
+        self.assertIsNone(dodge_from_config(
+            (0.5, 0.5), [late], config=config))
+        self.assertIsNotNone(dodge_direction((0.5, 0.5), [late]))
+
+    def test_an_old_long_horizon_is_not_capped_by_the_new_zero_default(self):
+        # Existing TOMLs may set horizon_ms without the new key. Zero means
+        # "follow horizon_ms", so that file keeps its old behaviour.
+        long_shot = shot(0.1, 0.5, 0.5, 0.0)
+        config = DodgeConfig(horizon_ms=900.0)
+        self.assertIsNotNone(dodge_from_config(
+            (0.5, 0.5), [long_shot], config=config))
 
 
 if __name__ == "__main__":

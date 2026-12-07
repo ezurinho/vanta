@@ -229,8 +229,9 @@ python -m vanta.live --shadow 20 --source adb
 python -m vanta.live --shot frame.png
 ```
 
-`--replay <image>` runs the same route on one saved frame with no device and no
-capture. `--replay` and `--live` together are refused.
+`--replay <image|directory>` runs the same route on one saved frame, a sorted
+frame directory or an animated WebP with no device and no capture. `--replay`
+and `--live` together are refused.
 
 ## 6. `--bench`
 

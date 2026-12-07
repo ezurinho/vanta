@@ -107,6 +107,7 @@ missing, the game is not detected or the bot stops moving, use
 ## Documentation
 
 - [Live route](docs/LIVE.md): capture, detection, input, safety and limits.
+- [Measured dodging](docs/DODGE_REPORT.md): event schema, failure reasons, success rate, offline trace replay.
 - [Full auto](docs/FULLAUTO.md): states, timeouts, recovery and calibration.
 - [Releases](docs/RELEASES.md): tags, asset names and checksums.
 - [Troubleshooting](docs/TROUBLESHOOTING.md): the common failures.

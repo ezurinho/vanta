@@ -53,6 +53,16 @@ perpendicular to one shell is the other one's line. It also learns the enemy's
 firing rhythm, so the brain knows when the magazine is empty and the push is
 free.
 
+The dodge is now measured, not just asserted: `vanta/core/dodge_report.py`
+keeps one event per shell that enters the reaction geometry, records the
+source frame, decision latency, direction, whether the final joystick command
+carried it and whether the HUD's player health fell afterwards. A session
+summary separates no decision, a late decision, a blocked direction, a
+movement conflict, an undetected threat and a detected-but-impacted shell.
+`--dodge-report` writes the local JSON; `--dodge-replay` runs the tracker and
+decision over a frame trace without a game or a model. See
+[DODGE_REPORT.md](DODGE_REPORT.md).
+
 The playstyle (`playstyles/universal.pyla`) reads all of it through the API:
 `incoming_shots`, `dodge_point`, `escape_area` for a super's ground, `lane`,
 `hold_point`, `retreat_point`, and `seconds_since_enemy_shot` /
@@ -67,6 +77,11 @@ which is why the same file still runs on the paid client.
 * The brain can only dodge what the detector reports. The new classes
   (`projectile`, `super_area`, `pet`) have to exist in the model, or the
   playstyle sees an empty sky and falls back to its old behaviour.
+* The dodge numbers are local and screen-only. Damage is inferred from the
+  player's HUD fraction; one drop is one hit, and gas or a shell the detector
+  never saw can only appear as `threat_missed`. There is no real-match dodge
+  dataset yet, so an offline trace is a measurement of the pipeline, not of a
+  player population.
 * Enemy health, ammo and supers are read from the HUD, not from enemy state:
   the bot cannot know an enemy's cooldown, only how long it has been since the
   last shell it fired.

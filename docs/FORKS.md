@@ -53,7 +53,7 @@ our own code; no fork's code is copied into this repository.
 | Wall unstuck + semicircle escape | XXZ | native A* in the sandbox | Not now: A* does not get stuck |
 | Team spacing / follow with hysteresis | XXZ | tried, measured, reverted | Reverted: cost kills in our bench |
 | Passive roam when alone and safe | XXZ | none (the bot holds a point) | Later: a slow rotation is cheaper than eating a skillshot standing still |
-| Damage sense from HP drops | VvokAI `dodge/damage.py` | HP is read, but a hit is not inferred | Later: debounce + median; it tells a dodge that worked from a lucky miss |
+| Damage sense from HP drops | VvokAI `dodge/damage.py` | HP is read and a drop is attributed to the earliest live threat; a drop with no tracked shell is `threat_missed` | One drop is one hit; gas and two hits in one frame are explicit limits, not smoothed away |
 | Intents + commit windows | VvokAI `tactics.py` | stage blocks, no committed intent | Later: press/hold/cover/flank/retreat/support with `COMMIT_SECONDS` beats re-deciding every frame |
 | Archetype character with noise | VvokAI `tactics.py` | one playstyle for every brawler | Later: aggression/patience/cover per archetype, jittered, stops the bot being predictable |
 | Multi-instance | XXZ, RL, Amethyst | — | Last |

@@ -217,6 +217,23 @@ class ImageSourceTest(unittest.TestCase):
         with self.assertRaises(OSError):
             ImageSource(os.path.join(tempfile.gettempdir(), "vanta-no-such.png"))
 
+    def test_a_directory_is_read_as_a_frame_sequence(self):
+        with tempfile.TemporaryDirectory() as folder:
+            data = png_bytes(drawn_frame(1280, 720))
+            if not data:
+                self.skipTest("no PNG encoder available")
+            for name in ("01.png", "02.png"):
+                with open(os.path.join(folder, name), "wb") as handle:
+                    handle.write(data)
+            source = ImageSource(folder)
+            first = source.grab()
+            second = source.grab()
+            third = source.grab()
+        self.assertEqual(len(source.sequence), 2)
+        self.assertEqual(first.shape, second.shape)
+        self.assertEqual(second.shape, third.shape)
+        self.assertEqual(source.frames, 3)
+
 
 class LayoutLoadTest(unittest.TestCase):
     def test_a_button_outside_the_frame_is_a_problem(self):

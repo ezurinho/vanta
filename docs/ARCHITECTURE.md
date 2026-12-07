@@ -57,6 +57,16 @@ included, live under `vanta/ui/`. The names below are basenames.
   already inside the reaction window. The default `universal.pyla` uses
   `dodge_vector` first and keeps the old pixel `dodge_point` as its fallback
   for engines that do not expose the normalized name.
+- `dodge_report.py` — the measurement around the pure decision: one event per
+  predicted shell that can reach the body, its source frame, decision latency,
+  chosen direction, whether the joystick carried it, the HP-drop outcome and a
+  closed failure reason. It owns the local session summary and the optional
+  JSON report; it has no capture, input or network path.
+- `dodge_replay.py` — the model-free offline dodge route. A JSON/JSONL frame
+  trace feeds the real tracker and decision, prints each new threat's decision
+  and closes the same report. The image route stays `--replay`, which runs the
+  detector over one frame, a sorted frame directory or an animated WebP
+  instead of reading trace coordinates.
 - `track.py` — the dark track behind a health bar as one rule: the three
   thresholds, `track_like` and `close_to`, shared by the HUD's pixel walk and
   the scan's numpy rows. It used to be two copies that could drift apart.
@@ -240,7 +250,7 @@ tests on any machine with `ruff` installed (it skips otherwise, and the skip is
 itself tested). `.github/workflows/quality.yml` runs the same `ruff` gate plus
 `scripts/headless_suite.py` and the documentation checks on Windows and
 Ubuntu. It does not build Tk windows and does not need an emulator, a phone or
-a visible window. The full 1199-test suite remains a local/manual check.
+a visible window. The full 1228-test suite remains a local/manual check.
 
 Line coverage of `vanta/` measured with the full suite and `coverage.py` is
 87% (the counts move with any edit, so the percentage is the durable number).

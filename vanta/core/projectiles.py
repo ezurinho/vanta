@@ -52,6 +52,14 @@ def _positive(value, default: float, name: str) -> float:
     return number
 
 
+def _priority(value, default: str, name: str) -> str:
+    chosen = str(default if value is None else value).strip().lower()
+    if chosen not in DodgeConfig.PRIORITIES:
+        raise ValueError("projectiles: %s must be one of %s, got %r"
+                         % (name, ", ".join(DodgeConfig.PRIORITIES), value))
+    return chosen
+
+
 @dataclass(frozen=True)
 class TrackerConfig:
     match_distance: float = 0.18
@@ -160,6 +168,30 @@ class DodgeConfig:
     samples: int = 16
     horizon_ms: float = 450.0
     clearance: float = 0.008
+    # The report's clock for "too late": a decision slower than this is a
+    # failure even when the shell happened to miss. Keeping it separate from
+    # `horizon_ms` lets a session describe the same decision it made before
+    # the report existed; `dodge_from_config` uses the smaller of the two.
+    # Zero means "use horizon_ms", so an older TOML with a longer horizon
+    # keeps exactly the horizon it had. A positive value is an explicit cap.
+    max_reaction_ms: float = 0.0
+    # Extra distance the body wants from a shell line. Zero is the current
+    # geometry: `clearance` already owns the existing margin.
+    distance_margin: float = 0.0
+    # "worst" is the current rule: every shell inside the horizon vetoes a
+    # direction. The other values narrow the decision to the most urgent
+    # group, which is a deliberate tuning change, not a new default.
+    threat_priority: str = "worst"
+    # Milliseconds during which a new threat is recorded but not dodged.
+    # Zero preserves the old behaviour: no dodge is ever suppressed.
+    cooldown_ms: float = 0.0
+
+    PRIORITIES = ("worst", "soonest", "closest")
+
+    @property
+    def reaction_window_ms(self) -> float:
+        """The effective decision window, with 0 following `horizon_ms`."""
+        return self.max_reaction_ms if self.max_reaction_ms > 0.0 else self.horizon_ms
 
     @classmethod
     def from_table(cls, table: dict | None) -> "DodgeConfig":
@@ -178,6 +210,18 @@ class DodgeConfig:
             clearance=max(0.0, _number(
                 table.get("clearance", cls.clearance), cls.clearance,
                 "dodge.clearance")),
+            max_reaction_ms=max(0.0, _number(
+                table.get("max_reaction_ms", cls.max_reaction_ms),
+                cls.max_reaction_ms, "dodge.max_reaction_ms")),
+            distance_margin=max(0.0, _number(
+                table.get("distance_margin", cls.distance_margin),
+                cls.distance_margin, "dodge.distance_margin")),
+            threat_priority=_priority(
+                table.get("threat_priority", cls.threat_priority),
+                cls.threat_priority, "dodge.threat_priority"),
+            cooldown_ms=max(0.0, _number(
+                table.get("cooldown_ms", cls.cooldown_ms), cls.cooldown_ms,
+                "dodge.cooldown_ms")),
         )
 
 

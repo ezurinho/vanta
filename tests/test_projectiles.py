@@ -11,6 +11,11 @@ class ConfigTest(unittest.TestCase):
         config = load_config()
         self.assertEqual(config.tracker.max_track_ms, 900.0)
         self.assertEqual(config.dodge.samples, 16)
+        self.assertEqual(config.dodge.max_reaction_ms, 0.0)
+        self.assertEqual(config.dodge.reaction_window_ms, 450.0)
+        self.assertEqual(config.dodge.distance_margin, 0.0)
+        self.assertEqual(config.dodge.threat_priority, "worst")
+        self.assertEqual(config.dodge.cooldown_ms, 0.0)
         self.assertEqual(config.classical.hue_ranges[0], (0, 12))
 
     def test_an_explicit_toml_is_read(self):
@@ -37,6 +42,17 @@ samples = 8
     def test_a_missing_explicit_toml_is_an_error(self):
         with self.assertRaises(FileNotFoundError):
             load_config("/no/such/projectiles.toml")
+
+    def test_an_unknown_threat_priority_is_rejected(self):
+        handle = tempfile.NamedTemporaryFile("w", suffix=".toml", delete=False,
+                                             encoding="utf-8")
+        try:
+            handle.write("[dodge]\nthreat_priority = 'nearest'\n")
+            handle.close()
+            with self.assertRaises(ValueError):
+                load_config(handle.name)
+        finally:
+            os.unlink(handle.name)
 
 
 class TrackerTest(unittest.TestCase):

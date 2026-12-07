@@ -33,6 +33,7 @@ worth. "Today" means this commit, not the roadmap.
 | **Ammo in the API** | **no** | **yes** (`ammo`) | Same |
 | **Ball velocity** | inferred from frames only | exposed | Interception gets a better input |
 | **Crossfire dodge** | perpendicular to the nearest shell | the worst shell decides; `dodge_vector` samples 16 directions at one body step, checks the whole step against walls, and keeps the legacy pixel helper as a fallback | Two crossing lines have no single perpendicular |
+| **Measured dodge** | none | per-threat events with source frame, decision latency, direction, execution and HP outcome; success rate, p95 and classified failures; local `--dodge-report`; model-free `--dodge-replay` trace | `impact` is its own reason; a late dodge that got lucky still counts as failed |
 | **Gadget** | never exposed to a playstyle | spent once below the withdraw threshold, re-armed by a heal | One charge, remembered per life |
 | **Live bar identity** | — | `Bar.id`/`frames`, 3-frame hold, never across colours | A cyan teammate and a red enemy are separate bodies |
 | **HUD hold** | — | 12 frames (~0.4 s) marked `Hud.stale`, then `None` | An effect over a bar is not a reload |
@@ -40,7 +41,7 @@ worth. "Today" means this commit, not the roadmap.
 | **Real match pixels** | — | two live Duo Showdown frames pinned in the tests | Green player, cyan teammate, pink band rejected, wounded bar at 77% |
 | **Coach confidence** | — | edge shrunk by sample, decayed by age, with its evidence on the card | Two lucky wins are not knowledge |
 | **Field detail** | — | green player ring, red enemy numbers, blue super halo, ammo pips under the body | The rings are the HUD's numbers, drawn where the eye already is, in shades derived from the palette; the numbers stay legible and move clear of the bar at the arena's edge, unknown health or super draws no gauge (zero draws an empty one), a held reading is dashed, dimmed and named by the card beside it even at zero, and an enemy never wears the player's green; the mark key takes whichever side (below or beside) leaves the bigger arena for the card's shape |
-| **Offline test suite** | none public | 1199 tests: 982 headless checks green in this pass; the 217 Tk-window checks were not opened for the zero-window rule; runs a real playstyle and three real captures | The point of this repo |
+| **Offline test suite** | none public | 1228 tests: 1011 headless checks green in this pass; the 217 Tk-window checks were not opened for the zero-window rule; runs a real playstyle and three real captures | The point of this repo |
 | **Lint gate** | — | `ruff` (`E4,E7,E9,F,I,B`) inside the suite | Imports, unused names, exception chaining and bugbear, in `pyproject.toml` |
 | **Simulation harness** | no | yes (`--selftest`, `--bench-aim`) | Develop without the game; shots have real flight time, so the lead can be scored |
 
