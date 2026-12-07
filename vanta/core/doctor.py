@@ -253,14 +253,13 @@ def inspect(tools: live.Tools | None = None, playstyle: str | None = None,
     # size and a stale calibration are both failures, and a size read from the
     # saved profile is never presented as the live one.
     screen = live.screen_check(tools, live_size)
-    if live_size is None and size is not None:
-        saved = "%dx%d (perfil guardado, sin lectura viva)" % size
+    saved_geometry = live_size is None and size is not None
+    if saved_geometry:
         screen = live.Check(
             "screen", "warn", "%dx%d (saved profile, not read live)" % size,
-            screen.hint or "start the device and run vanta doctor again",
-            detail_es=saved,
-            hint_es=screen.hint_es or
-            "inicia el dispositivo y ejecuta vanta doctor otra vez")
+            "start the device and run vanta doctor again",
+            detail_es="%dx%d (perfil guardado, sin lectura viva)" % size,
+            hint_es="inicia el dispositivo y ejecuta vanta doctor otra vez")
     check_list.append(screen)
     if adb is not None and tools.serial and state == "device":
         pid = adb.game_pid()
@@ -299,9 +298,12 @@ def inspect(tools: live.Tools | None = None, playstyle: str | None = None,
     return DoctorReport(
         emulator=_emulator_label(source, device_model, tools.serial),
         serial=tools.serial,
-        resolution=("%dx%d" % size) if size else None,
-        dpi=dpi,
-        rotation=rotation,
+        resolution=(("%dx%d (perfil)" % size) if saved_geometry else
+                    ("%dx%d" % size) if size else None),
+        # Offline, there is no live DPI or rotation: the saved ones are in the
+        # screen check detail, not in the header as if they had been read.
+        dpi=None if saved_geometry else dpi,
+        rotation=None if saved_geometry else rotation,
         adb=tools.adb,
         scrcpy=tools.scrcpy,
         onnxruntime=(next((check.state == "ok" for check in check_list

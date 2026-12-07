@@ -73,6 +73,16 @@ class ProfileFileTest(unittest.TestCase):
         self.assertIsNone(
             emulators.profile_for_serial("127.0.0.1:17777", found))
 
+    def test_a_phone_over_wifi_is_not_stolen_by_an_emulator_port(self):
+        found = emulators.load_profiles()
+        self.assertIsNone(
+            emulators.profile_for_serial("192.168.1.50:5555", found))
+        self.assertIsNone(
+            emulators.profile_for_serial("192.168.1.50:16416", found))
+        self.assertEqual(
+            setup._classify_source("192.168.1.50:5555", None, None, []),
+            "generic")
+
 
 class GeometryTest(unittest.TestCase):
     def test_normalized_points_use_the_live_frame_and_dpi_is_carried(self):
@@ -669,6 +679,10 @@ class DoctorTest(unittest.TestCase):
                       if check.name == "screen")
         self.assertEqual(screen.state, "warn")
         self.assertIn("saved profile", screen.detail)
+        self.assertIn("start the device", screen.hint)
+        self.assertIn("(perfil)", report.resolution)
+        self.assertIsNone(report.dpi)
+        self.assertIsNone(report.rotation)
 
     def test_a_named_serial_overrides_the_newest_profile(self):
         tools = Tools(adb=None, serial="old", how="missing")

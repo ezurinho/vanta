@@ -312,10 +312,10 @@ def find_tools(manager: str | None = None, *, fresh: bool = False) -> Tools:
         if _adb_state(adb, profile.serial) == "device":
             serial, port_how = profile.serial, "profile"
     if not serial:
-        # Reuse the same read-only inventory as `vanta setup`: every profile
-        # adb plus the system adb, with `adb devices` first. Port probing is
-        # deliberately off here so the UI path stays quick; the fallback below
-        # still probes when the inventory has no online device.
+        # Reuse the same read-only inventory as `vanta setup`, on the adb
+        # already chosen above: `adb devices` first, no geometry reads and no
+        # port probing, so the UI path stays quick. The fallback below still
+        # probes when the inventory has no online device.
         from . import setup as setup_inventory
         try:
             inventory = setup_inventory.discover(probe_ports=False,
@@ -422,23 +422,10 @@ class Adb:
 
     def size(self) -> tuple[int, int] | None:
         """The drawable screen: an override wins, because that is what is drawn."""
+        from .setup import parse_size
+
         _code, out = self.run("shell", "wm", "size", timeout=6)
-        override = physical = None
-        for line in out.splitlines():
-            if ":" not in line:
-                continue
-            label = line.split(":", 1)[0].strip().lower()
-            value = line.split(":", 1)[1].strip()
-            try:
-                width, height = value.split("x")
-                pair = (int(width), int(height))
-            except ValueError:
-                continue
-            if label.startswith("override"):
-                override = pair
-            elif label.startswith("physical"):
-                physical = pair
-        return override or physical
+        return parse_size(out)
 
     def density(self) -> int | None:
         """The live display density, preferring the override."""
@@ -469,14 +456,6 @@ class Adb:
                 "shell", "getprop", "ro.product.manufacturer", timeout=6)
             text = (out or "").strip()
         return text or None
-
-    def geometry(self):
-        """The live viewport as `profiles.ScreenGeometry`, or None."""
-        size = self.size()
-        if size is None:
-            return None
-        return profiles.ScreenGeometry(
-            size[0], size[1], self.density() or 0, self.rotation() or 0)
 
     def game_pid(self) -> int | None:
         code, out = self.run("shell", "pidof", PACKAGE, timeout=6)

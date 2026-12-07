@@ -242,17 +242,6 @@ class DeviceProfile:
     def resolution(self) -> str:
         return "%dx%d" % (self.width, self.height)
 
-    @property
-    def geometry(self) -> ScreenGeometry:
-        """The saved display as a typed viewport; live reads replace it."""
-        return ScreenGeometry(self.width, self.height, self.dpi, self.rotation)
-
-    def viewport(self, width: int | None = None,
-                 height: int | None = None) -> ScreenGeometry:
-        """The saved geometry, or the live capture size with the saved DPI."""
-        return ScreenGeometry(width or self.width, height or self.height,
-                              self.dpi, self.rotation)
-
     def as_dict(self) -> dict:
         return {
             "schema": SCHEMA,

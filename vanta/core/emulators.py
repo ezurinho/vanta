@@ -26,6 +26,7 @@ except ModuleNotFoundError:  # pragma: no cover - Python 3.10 with tomli
 from .resources import asset_path
 
 CONFIG_PATH = ("config", "emulators.toml")
+LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 SCHEMA = 1
 _KEY = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 _ENV_KEYS = ("ProgramFiles", "ProgramFiles(x86)", "ProgramData",
@@ -190,8 +191,11 @@ def profile_for_serial(serial: str, profile_list) -> EmulatorProfile | None:
     text = str(serial).strip()
     port = None
     if ":" in text:
-        tail = text.rsplit(":", 1)[1]
-        if tail.isdigit():
+        host, tail = text.rsplit(":", 1)
+        # `192.168.1.50:5555` is a phone over Wi-Fi, not an emulator: the
+        # emulator port table only means something on loopback. Accepting it
+        # remotely would label a phone as BlueStacks and pick its window.
+        if tail.isdigit() and host.strip("[]") in LOOPBACK_HOSTS:
             port = int(tail)
     elif text.startswith("emulator-") and text[9:].isdigit():
         port = int(text[9:])
@@ -219,9 +223,3 @@ def profile_for_model(model: str | None, profile_list) -> EmulatorProfile | None
     return None
 
 
-def labels() -> dict[str, str]:
-    """Stable source keys to human labels, for reports and tests."""
-    try:
-        return {profile.key: profile.label for profile in load_profiles()}
-    except EmulatorConfigError:
-        return {}

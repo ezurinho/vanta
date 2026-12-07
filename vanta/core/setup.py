@@ -1,12 +1,12 @@
 """`vanta setup`: find an emulator or phone and save its geometry.
 
-Discovery is one inventory: every profile adb and the system adb run
-`adb devices`, all online serials are classified (exact emulator serial first,
-then a live/declared port, then a model hint, then generic), and a profile
-only probes its manager/config port or documented fallbacks when no online
-serial matched it. Every complete device is saved; one emulator cannot hide a
-phone, and a custom TCP phone is kept as generic. No emulator is started, no
-window is opened and no click is requested.
+Discovery is one inventory on one adb: `adb devices` first, then every online
+serial is classified (exact emulator serial first, then a loopback
+declared/live port, then a running process or model hint, then generic), and a
+profile only probes its manager/config port or documented fallbacks when no
+online serial matched it. Every complete device is saved; one emulator cannot
+hide a phone, and a TCP phone on any host is kept as generic. No emulator is
+started, no window is opened and no click is requested.
 
 The result is one JSON profile per serial in the local Vanta data folder, or
 in `VANTA_PROFILE_DIR` when that is set. `--check` reads the profile through
@@ -353,25 +353,6 @@ class DeviceInfo:
             return None
         return (self.width, self.height)
 
-    @property
-    def resolution_text(self) -> str:
-        pair = self.resolution
-        return "%dx%d" % pair if pair else "unknown"
-
-    def as_dict(self) -> dict:
-        return {
-            "serial": self.serial,
-            "state": self.state,
-            "source": self.source,
-            "adb": self.adb,
-            "model": self.model,
-            "resolution": ({"width": self.width, "height": self.height}
-                           if self.resolution else None),
-            "dpi": self.dpi,
-            "rotation": self.rotation,
-            "port": self.port,
-        }
-
     def as_profile(self, lang: str = "es") -> profiles.DeviceProfile:
         missing = []
         if self.resolution is None:
@@ -478,12 +459,6 @@ def running_processes(names) -> set[str] | None:
     return found
 
 
-def _running(spec: Emulator) -> bool:
-    """True when one of the profile's declared processes is running."""
-    names = running_processes(spec.processes)
-    return bool(names and any(name.lower() in names for name in spec.processes))
-
-
 def _classify_source(serial: str, model: str | None, hint: str | None,
                      specs, running=None) -> str:
     """The most specific profile that can explain a serial.
@@ -498,6 +473,12 @@ def _classify_source(serial: str, model: str | None, hint: str | None,
         if serial in spec.serials:
             return spec.key
     port = parse_port(serial)
+    if port is not None:
+        # The emulator port tables are loopback conventions. A Wi-Fi phone at
+        # 192.168.1.50:5555 must stay generic, never become BlueStacks.
+        host = serial.rsplit(":", 1)[0].strip("[]") if ":" in serial else ""
+        if host not in emulators.LOOPBACK_HOSTS:
+            port = None
     if port is not None:
         candidates = [spec for spec in specs if port in spec.ports]
         if hint:
@@ -702,12 +683,6 @@ def _save_info(info: DeviceInfo, folder: str | None,
     return profile
 
 
-def _save(adb: Adb, source: str, serial: str,
-          folder: str | None, lang: str = "es") -> profiles.DeviceProfile:
-    info = read_device(adb, serial, source, lang=lang, strict=True)
-    return _save_info(info, folder, lang)
-
-
 def _profile_hint(error) -> tuple[str, str]:
     return (
         ("no se pudo escribir el perfil: revisa permisos o VANTA_PROFILE_DIR"
@@ -754,7 +729,8 @@ def detect(env=None, exists=os.path.isfile, which=shutil.which,
     found_any_adb = bool(adb_path)
 
     infos = discover(env=env, exists=exists, which=which, run=run,
-                     reader=reader, port_open=port_open, specs=specs)
+                     reader=reader, port_open=port_open, specs=specs,
+                     adb_path=adb_path)
     profile_error = ""
     profile_hint = ("", "")
     saved = 0
