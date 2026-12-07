@@ -67,7 +67,8 @@ class ArchitectureAndPythonTests(unittest.TestCase):
             root = Path(temporary) / "VANTA App"
             paths = installer.resolve_paths(root)
             self.assertEqual(paths.python_dir.name, "python-3.12.10-amd64")
-            self.assertEqual(paths.launcher, root / "vanta.cmd")
+            self.assertEqual(paths.root.name, "VANTA App")
+            self.assertEqual(paths.launcher, paths.root / "vanta.cmd")
             self.assertEqual(paths.embedded_python,
                              paths.python_dir / "python.exe")
             explicit = installer.resolve_paths(
