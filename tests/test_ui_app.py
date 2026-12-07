@@ -2321,6 +2321,27 @@ class HistoryScanTest(unittest.TestCase):
             self.assertEqual(third["sessions"], 2)
         history.clear_cache()
 
+    def test_a_deleted_log_is_seen_even_when_the_folder_stamp_is_stale(self):
+        # Windows does not always stamp the folder when a child is deleted,
+        # so the fast path must also compare the folder's names with the
+        # index instead of trusting the stamp alone.
+        history.clear_cache()
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = [os.path.join(tmp, "match_%d_bounty.jsonl" % at)
+                     for at in range(3)]
+            for path, at in zip(paths, (10.0, 20.0, 30.0), strict=False):
+                with open(path, "w", encoding="utf-8") as fh:
+                    fh.write(json.dumps({"t": at, "mode": "bounty"}) + "\n")
+            with mock.patch.object(history, "logs_dir", return_value=tmp):
+                _entries, first = ui.scan_history(limit=7)
+                stamp = os.stat(tmp).st_mtime_ns
+                os.remove(paths[1])
+                os.utime(tmp, ns=(stamp, stamp))
+                _entries, second = ui.scan_history(limit=7)
+            self.assertEqual(first["sessions"], 3)
+            self.assertEqual(second["sessions"], 2)
+        history.clear_cache()
+
     def test_a_cancelled_scan_does_not_leave_its_totals(self):
         history.clear_cache()
         with tempfile.TemporaryDirectory() as tmp:

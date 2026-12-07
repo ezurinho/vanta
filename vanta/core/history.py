@@ -160,6 +160,21 @@ def _write_index() -> None:
     _INDEX_DIRTY = False
 
 
+def _log_names(directory: str) -> set | None:
+    """The log names in the folder, without stat-ing any of them.
+
+    Windows does not always stamp a directory's mtime when a child is
+    deleted, so the folder stamp alone cannot prove the cache is the
+    folder. Names are cheap to list and catch an add, delete or rename.
+    """
+    try:
+        with os.scandir(directory) as entries:
+            return {item.name for item in entries
+                    if item.name.endswith(".jsonl")}
+    except OSError:
+        return None
+
+
 def _log_files() -> tuple:
     """Newest first, with one stat per file for the whole scan."""
     directory = logs_dir()
@@ -349,8 +364,10 @@ def scan_history(limit: int = 8, cancel=None) -> tuple:
         # change. When neither moved, the saved index is still the disk,
         # and reading 7,600 stats or 7,600 JSONL files would say nothing
         # the index does not already say.
+        cached_names = {os.path.basename(path) for path in _CACHE}
         if (_INDEX_STATE is not None
-                and folder_mtime == _INDEX_STATE[0]):
+                and folder_mtime == _INDEX_STATE[0]
+                and _log_names(directory) == cached_names):
             newest_name = _INDEX_STATE[1]
             if newest_name is None:
                 return _summary(limit)
