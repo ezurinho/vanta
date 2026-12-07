@@ -17,6 +17,8 @@ if ROOT not in sys.path:
 from vanta.core.input import hidden_kwargs  # noqa: E402
 
 TRAILERS = ("co-authored-by:", "generated with")
+AUTHOR_NAME = "ezurinho"
+AUTHOR = "300234059+ezurinho@users.noreply.github.com"
 
 
 def bad_trailers(text: str) -> list[str]:
@@ -29,9 +31,9 @@ def bad_trailers(text: str) -> list[str]:
     return found
 
 
-def messages() -> str:
+def git_output(fmt: str) -> str:
     done = subprocess.run(
-        ["git", "log", "--format=%B"],
+        ["git", "log", "--format=" + fmt],
         cwd=ROOT,
         capture_output=True,
         text=True,
@@ -45,6 +47,15 @@ def messages() -> str:
     return done.stdout
 
 
+def wrong_identities(text: str) -> list[str]:
+    wrong = []
+    wanted = "\t".join((AUTHOR_NAME, AUTHOR, AUTHOR_NAME, AUTHOR))
+    for line in text.splitlines():
+        if line.strip() != wanted:
+            wrong.append(line.strip())
+    return wrong
+
+
 def self_test() -> int:
     dirty = ("Subject\n\nCo-Authored-By: Tool <tool@example.invalid>\n"
              "Generated with Tool\n🤖 Generated with Tool\n")
@@ -52,7 +63,15 @@ def self_test() -> int:
     if len(bad_trailers(dirty)) != 3 or bad_trailers(clean):
         print("commit-trailer self-test failed", file=sys.stderr)
         return 1
-    print("commit-trailer self-test holds")
+    good = "\t".join((AUTHOR_NAME, AUTHOR, AUTHOR_NAME, AUTHOR))
+    if wrong_identities("someone\tother@example.invalid\t" + good) != [
+            "someone\tother@example.invalid\t" + good]:
+        print("commit-author self-test failed", file=sys.stderr)
+        return 1
+    if wrong_identities(good):
+        print("commit-author self-test failed", file=sys.stderr)
+        return 1
+    print("commit-message self-test holds")
     return 0
 
 
@@ -61,17 +80,24 @@ def main(argv=None) -> int:
     if "--self-test" in argv:
         return self_test()
     try:
-        text = messages()
+        text = git_output("%B")
+        identities = git_output("%an%x09%ae%x09%cn%x09%ce")
     except (OSError, RuntimeError) as error:
         print("commit check failed: %s" % error, file=sys.stderr)
         return 1
     bad = bad_trailers(text)
+    wrong = wrong_identities(identities)
     if bad:
         print("tool attribution in commit messages:", file=sys.stderr)
         for line in bad:
             print("  " + line, file=sys.stderr)
+    if wrong:
+        print("commits outside the allowed author:", file=sys.stderr)
+        for line in wrong:
+            print("  " + line, file=sys.stderr)
+    if bad or wrong:
         return 1
-    print("commit messages are clean")
+    print("commit messages and authors are clean")
     return 0
 
 
