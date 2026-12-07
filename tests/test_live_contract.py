@@ -193,32 +193,39 @@ class BenchTest(unittest.TestCase):
                 self.assertEqual(json.load(handle), result)
         self.assertEqual(json.loads(text), result)
 
-    def test_bench_out_parses_three_provider_rows(self):
-        rows = [
-            {"device": "cuda", "provider": "CUDAExecutionProvider",
-             "requested_device": "cuda", "fallback": False,
-             "samples": 10, "ms_mean": 8.0, "ms_p50": 7.9,
-             "ms_p95": 9.0, "fps": 126.6},
-            {"device": "dml", "provider": "DmlExecutionProvider",
-             "requested_device": "dml", "fallback": False,
-             "samples": 10, "ms_mean": 18.0, "ms_p50": 17.8,
-             "ms_p95": 20.0, "fps": 56.2},
-            {"device": "cpu", "provider": "CPUExecutionProvider",
-             "requested_device": "cpu", "fallback": False,
-             "samples": 10, "ms_mean": 64.0, "ms_p50": 63.0,
-             "ms_p95": 68.0, "fps": 15.9},
-        ]
+    def test_bench_out_parses_auto_dml_cpu_and_rejects_a_broken_row(self):
+        dml = {"device": "dml", "provider": "DmlExecutionProvider",
+               "requested_device": "dml", "fallback": False,
+               "samples": 10, "ms_mean": 18.0, "ms_p50": 17.8,
+               "ms_p95": 20.0, "fps": 56.2}
+        cpu = {"device": "cpu", "provider": "CPUExecutionProvider",
+               "requested_device": "cpu", "fallback": False,
+               "samples": 10, "ms_mean": 64.0, "ms_p50": 63.0,
+               "ms_p95": 68.0, "fps": 15.9}
+        cases = {
+            "auto": [dict(dml), dict(cpu)],
+            "dml": [dict(dml)],
+            "cpu": [dict(cpu)],
+        }
         with tempfile.TemporaryDirectory() as folder:
-            path = os.path.join(folder, "bench-three.json")
-            dump_bench({"schema": 1, "providers": rows}, path)
-            parsed = load_bench(path)
-        self.assertEqual([row["device"] for row in parsed["providers"]],
-                         ["cuda", "dml", "cpu"])
-        for row in parsed["providers"]:
-            self.assertEqual(row["fallback"], False)
-            self.assertIsNotNone(row["ms_p50"])
-            self.assertIsNotNone(row["ms_p95"])
-            self.assertIsNotNone(row["fps"])
+            for requested, rows in cases.items():
+                path = os.path.join(folder, "bench-%s.json" % requested)
+                dump_bench({"schema": 1, "requested_device": requested,
+                            "providers": rows}, path)
+                parsed = load_bench(path)
+                self.assertEqual(parsed["requested_device"], requested)
+                self.assertEqual([row["device"] for row in parsed["providers"]],
+                                 [row["device"] for row in rows])
+                for row in parsed["providers"]:
+                    self.assertFalse(row["fallback"])
+                    self.assertIsNotNone(row["ms_p50"])
+                    self.assertIsNotNone(row["ms_p95"])
+                    self.assertIsNotNone(row["fps"])
+            broken = os.path.join(folder, "bench-broken.json")
+            dump_bench({"schema": 1, "providers": [{"device": "dml"}]},
+                       broken)
+            with self.assertRaisesRegex(ValueError, "provider row 0 is missing"):
+                load_bench(broken)
 
     def test_the_bench_cli_prints_json_and_returns_zero(self):
         result = {"schema": 1, "frames": 3, "capture": {}, "inference": {},
