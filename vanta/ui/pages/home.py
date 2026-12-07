@@ -315,7 +315,10 @@ class HomePage(tk.Frame):
 
     # ------------------------------------------------------------ state
     def _greeting(self) -> str:
-        return greet(self.app, time.localtime().tm_hour, account_name())
+        # The compact hero has one line and no stage: the account is the
+        # part that gives way so the greeting never clips at 150%.
+        return greet(self.app, time.localtime().tm_hour,
+                     "" if self._compact else account_name())
 
     def _primary(self):
         """Start, stop, or leave a source Python cannot kill.
@@ -443,6 +446,7 @@ class HomePage(tk.Frame):
         compact = T.is_scaled(self) and self.winfo_height() < 660
         if compact != self._compact:
             self._compact = compact
+            self.greeting.configure(text=self._greeting())
             if compact:
                 self.stage.pack_forget()
                 self.rail.pack_forget()
