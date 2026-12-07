@@ -70,18 +70,59 @@ def iou(a: Rect, b: Rect) -> float:
     return inter / union if union > 0 else 0.0
 
 
+def _nms_python(items: list[Detection], threshold: float) -> list[Detection]:
+    """The original greedy loop, kept for a checkout without numpy."""
+    items.sort(key=lambda d: d.score, reverse=True)
+    kept: list[Detection] = []
+    while items:
+        best = items.pop(0)
+        kept.append(best)
+        items = [d for d in items if iou(best.box, d.box) < threshold]
+    return kept
+
+
 def nms(detections: list[Detection], threshold: float = 0.45) -> list[Detection]:
-    """Class-wise non-maximum suppression."""
+    """Class-wise non-maximum suppression, greedy and stable.
+
+    A busy real frame produced ~135 boxes and the Python `iou` loop spent
+    most of its time re-testing pairs. The matrix below is the same greedy
+    rule: take the highest score still alive, keep it, suppress everything
+    after it that overlaps more than `threshold`.
+    """
     kept: list[Detection] = []
     by_class: dict[str, list[Detection]] = {}
     for det in detections:
         by_class.setdefault(det.cls, []).append(det)
+    try:
+        import numpy as np
+    except ImportError:  # pragma: no cover - live extras are optional
+        for items in by_class.values():
+            kept.extend(_nms_python(items, threshold))
+        return kept
     for items in by_class.values():
+        if len(items) == 1:
+            kept.append(items[0])
+            continue
         items.sort(key=lambda d: d.score, reverse=True)
-        while items:
-            best = items.pop(0)
-            kept.append(best)
-            items = [d for d in items if iou(best.box, d.box) < threshold]
+        boxes = np.array([[d.box.x1, d.box.y1, d.box.x2, d.box.y2]
+                          for d in items], dtype=np.float64)
+        x1 = np.maximum(boxes[:, None, 0], boxes[None, :, 0])
+        y1 = np.maximum(boxes[:, None, 1], boxes[None, :, 1])
+        x2 = np.minimum(boxes[:, None, 2], boxes[None, :, 2])
+        y2 = np.minimum(boxes[:, None, 3], boxes[None, :, 3])
+        inter = np.maximum(0.0, x2 - x1) * np.maximum(0.0, y2 - y1)
+        areas = (boxes[:, 2] - boxes[:, 0]) * (boxes[:, 3] - boxes[:, 1])
+        union = areas[:, None] + areas[None, :] - inter
+        overlap = np.divide(inter, union, out=np.zeros_like(inter),
+                            where=union > 0)
+        alive = np.ones(len(items), dtype=bool)
+        for index in range(len(items)):
+            if not alive[index]:
+                continue
+            kept.append(items[index])
+            # The original loop kept a box only when `iou < threshold`;
+            # equality was suppressed.
+            alive &= overlap[index] < threshold
     return kept
 
 
@@ -135,6 +176,14 @@ class OnnxDetector(Detector):
             if choice.fallback and choice.reason:
                 self.fallback_reason = choice.reason
 
+        # The letterbox index arrays depend only on the frame shape, not on
+        # the pixels. A live run repeats one shape for the whole match, so
+        # rebuilding `arange` and `minimum` per frame was pure overhead.
+        self._resize_index: dict[tuple[int, int, int, int], tuple] = {}
+        # One float32 input buffer: `astype` plus `/` built two 4.9 MB
+        # arrays per frame, and ORT copies the result into its own tensor
+        # anyway. `copyto` converts in place, then the scale is one pass.
+        self._blob = None
         self.session = session
         if session is not None and self.choice is not None:
             self._reconcile_session_provider()
@@ -277,24 +326,50 @@ class OnnxDetector(Detector):
         resized = np.zeros((target_h, target_w, 3), dtype=np.uint8)
         if not h or not w:
             return resized, 1.0
-        scale = min(target_w / w, target_h / h)
-        new_w = max(1, int(round(w * scale)))
-        new_h = max(1, int(round(h * scale)))
+        key = (h, w, target_w, target_h)
+        # `__new__` is how the contract tests build a detector without a
+        # session; keep the cache optional for them instead of requiring a
+        # constructor they deliberately skip.
+        cache = getattr(self, "_resize_index", None)
+        if cache is None:
+            cache = self._resize_index = {}
+        cached = cache.get(key)
+        if cached is None:
+            scale = min(target_w / w, target_h / h)
+            new_w = max(1, int(round(w * scale)))
+            new_h = max(1, int(round(h * scale)))
+            rows = np.minimum((np.arange(new_h) / scale).astype(np.intp), h - 1)
+            cols = np.minimum((np.arange(new_w) / scale).astype(np.intp), w - 1)
+            if len(cache) >= 4:
+                cache.clear()
+            cache[key] = (scale, new_w, new_h, rows, cols)
+        else:
+            scale, new_w, new_h, rows, cols = cached
         # Resize the whole frame, then pad it into a square. Slicing the
         # source (the old code) kept only its top-left corner, so every
         # detection was decoded from an image the model never saw. The
         # capture is BGR and YOLO is trained on RGB: flip before resizing.
         rgb = frame[:, :, ::-1]
-        rows = np.minimum((np.arange(new_h) / scale).astype(np.intp), h - 1)
-        cols = np.minimum((np.arange(new_w) / scale).astype(np.intp), w - 1)
-        resized[:new_h, :new_w] = rgb[rows][:, cols]
+        # One advanced-index pass, not `rgb[rows][:, cols]`: the old form
+        # allocated the whole row-selected image and then a column-selected
+        # copy of it on every frame.
+        resized[:new_h, :new_w] = rgb[rows[:, None], cols]
         return resized, scale
 
     def detect(self, frame) -> list[Detection]:  # pragma: no cover - needs a model
         import numpy as np
 
         img, scale = self.preprocess(frame)
-        blob = img.transpose(2, 0, 1)[None].astype(np.float32) / 255.0
+        shape = (1, 3, int(img.shape[0]), int(img.shape[1]))
+        blob = getattr(self, "_blob", None)
+        if blob is None or blob.shape != shape:
+            blob = np.empty(shape, dtype=np.float32)
+            self._blob = blob
+        np.copyto(blob[0], img.transpose(2, 0, 1), casting="unsafe")
+        # Divide in place, not by a precomputed reciprocal: float32 `a / 255`
+        # and `a * (1/255)` differ by one ULP for many values, and the model
+        # must see exactly the tensor it saw before the buffer was reused.
+        blob /= 255.0
         name = self.session.get_inputs()[0].name
         try:
             out = self.session.run(None, {name: blob})[0]
@@ -326,13 +401,20 @@ def decode_yolo(output, classes, conf, scale, iou_threshold=0.45) -> list[Detect
     if not single and (preds.shape[1] == 1 or preds.shape[0] == expected
                        or preds.shape[0] < preds.shape[1]):
         preds = preds.T
+    if preds.shape[0] == 0:
+        return []
+    # The per-anchor Python loop spent 26 ms on a 640x640 frame just to
+    # argmax 8.4k score rows. Select the winners with one vectorised pass,
+    # then walk only the boxes that already cleared `conf`.
+    scores = preds[:, 4:]
+    classes_at = np.argmax(scores, axis=1)
+    best = scores[np.arange(scores.shape[0]), classes_at]
+    keep = best >= conf
     boxes = []
-    for row in preds:
-        scores = row[4:]
-        cls = int(np.argmax(scores))
-        score = float(scores[cls])
-        if score < conf:
-            continue
+    for row, cls, score in zip(preds[keep], classes_at[keep], best[keep],
+                               strict=True):
+        cls = int(cls)
+        score = float(score)
         cx, cy, bw, bh = row[:4]
         x1 = (cx - bw / 2) / scale
         y1 = (cy - bh / 2) / scale

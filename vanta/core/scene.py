@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import math
 from collections import deque
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 
 from .gate import NO_MATCH, OK
@@ -125,15 +126,18 @@ def _dominant(frame) -> tuple[int, int, int]:
     """
     import numpy as np
 
-    sample = frame[::2, ::2].astype(np.int16)
+    # The sample is a view, and its values are positive: shifting the uint8
+    # channels is the same five-bit quantisation as casting to int16 first.
+    # Building the packed key once also avoids repeating three shifts and
+    # two ORs for the mask below.
+    sample = frame[::2, ::2]
     quantised = (sample >> 3).astype(np.int32)
     keys = ((quantised[:, :, 0] << 10) | (quantised[:, :, 1] << 5)
-            | quantised[:, :, 2]).ravel()
-    counts = np.bincount(keys)
+            | quantised[:, :, 2])
+    flat = keys.ravel()
+    counts = np.bincount(flat)
     key = int(counts.argmax())
-    mask = ((quantised[:, :, 0] << 10) | (quantised[:, :, 1] << 5)
-            | quantised[:, :, 2]) == key
-    median = np.median(sample[mask].reshape(-1, 3), axis=0)
+    median = np.median(sample[keys == key].reshape(-1, 3), axis=0)
     return int(median[0]), int(median[1]), int(median[2])
 
 
@@ -284,6 +288,8 @@ class SceneReader:
         image = small.astype(np.int16)
         blue, green, red = image[:, :, 0], image[:, :, 1], image[:, :, 2]
         floor_lum = 0.299 * floor[2] + 0.587 * floor[1] + 0.114 * floor[0]
+        # float64, not a float32 approximation: the LIFT comparison decides
+        # wall cells, and a one-ULP change is still a different reading.
         lum = 0.299 * red + 0.587 * green + 0.114 * blue
         foliage = ((green - np.maximum(red, blue) > GREEN_MARGIN) & (green > FOLIAGE_FLOOR)
                    | ((blue > TEAL_FLOOR) & (green > TEAL_FLOOR)
@@ -478,6 +484,15 @@ class SceneDetector:
         # back as ~100 walls; the map is only read when the player's own bar
         # says this is a match.
         self.scene_reason: str = OK
+        # Optional pipeline timer: `bars` for the bar scan and `map` for the
+        # scene reader. A live run leaves it None and pays one `if`.
+        self.profile = None
+
+    def _profile(self, stage: str):
+        profile = getattr(self, "profile", None)
+        if profile is None:
+            return nullcontext()
+        return profile(stage)
 
     @property
     def bars(self) -> list:
@@ -506,7 +521,8 @@ class SceneDetector:
         return self.detector.frames
 
     def detect(self, frame) -> list[Detection]:
-        out = self.detector.detect(frame)
+        with self._profile("bars"):
+            out = self.detector.detect(frame)
         # The player's bar is the match evidence the rest of the pipeline
         # already trusts (`StageManager`, `--check`, `--arm`). No bar, no
         # match, no map: the floor/wall reader on a menu is pure noise.
@@ -515,8 +531,9 @@ class SceneDetector:
             self.scene = None
             self.scene_reason = NO_MATCH
             return out
-        scene = self.reader.read(frame, bars=self.detector.bars,
-                                 objective=self.objective)
+        with self._profile("map"):
+            scene = self.reader.read(frame, bars=self.detector.bars,
+                                     objective=self.objective)
         self.scene = scene
         self.scene_reason = OK
         for rect in scene.walls:

@@ -143,16 +143,22 @@ def main(argv=None) -> int:
     if argv[:1] == ["capture"]:
         from .core.capture import main as capture_main
         return capture_main(argv[1:])
+    if argv[:1] == ["bench"]:
+        from .core.pipeline_bench import cli as bench_cli
+        return bench_cli(argv[1:])
     parser = argparse.ArgumentParser(
         prog="vanta",
         epilog="vanta setup: find an emulator or USB phone and save its profile; "
                "vanta doctor: report what is missing to play; "
-               "vanta capture: record frames and replay them, no input")
+               "vanta capture: record frames and replay them, no input; "
+               "vanta bench --pipeline: measure one frame per stage")
     parser.add_argument("command", nargs="?",
-                        choices=("setup", "doctor", "pyla", "capture"),
-                        metavar="setup|doctor|pyla|capture",
+                        choices=("setup", "doctor", "pyla", "capture",
+                                 "bench"),
+                        metavar="setup|doctor|pyla|capture|bench",
                         help="setup: find a device; doctor: report setup; "
-                             "pyla: edit playstyles; capture: record and replay frames")
+                             "pyla: edit playstyles; capture: record and replay "
+                             "frames; bench: measure the pipeline")
     parser.add_argument("--version", action="version", version=banner())
     parser.add_argument("--selftest", action="store_true", help="run the headless engine check")
     parser.add_argument("--ui", action="store_true", help="open the desktop app")

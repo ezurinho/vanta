@@ -54,12 +54,14 @@ def percentile(values, share: float):
 
 def _metric(values, digits: int = 2) -> dict:
     if not values:
-        return {"samples": 0, "ms_mean": None, "ms_p50": None, "ms_p95": None}
+        return {"samples": 0, "ms_mean": None, "ms_p50": None,
+                "ms_p95": None, "ms_max": None}
     return {
         "samples": len(values),
         "ms_mean": round(sum(values) / len(values), digits),
         "ms_p50": round(percentile(values, 0.50), digits),
         "ms_p95": round(percentile(values, 0.95), digits),
+        "ms_max": round(max(values), digits),
     }
 
 

@@ -286,8 +286,11 @@ def _groups(mask, min_width: int, max_width: int):
         buckets: dict[int, list[int]] = {}
         for index, group in enumerate(groups):
             buckets.setdefault(group[-1][1] // bucket_of, []).append(index)
-        matched: list[int] = []
-        for _row, x1, x2 in flat[start:position]:
+        matched: set[int] = set()
+        # Index the run list instead of slicing it once per row: a busy
+        # foliage frame has runs on most of 540 rows.
+        for position_index in range(start, position):
+            _row, x1, x2 = flat[position_index]
             key = x1 // bucket_of
             # Ascending index order, the order the old linear scan used, so
             # a run that several groups could continue joins the same one.
@@ -313,7 +316,7 @@ def _groups(mask, min_width: int, max_width: int):
                 groups.append([(y, x1, x2)])
             else:
                 groups[chosen].append((y, x1, x2))
-                matched.append(chosen)
+                matched.add(chosen)
         # A group that did not continue this row is finished.
         keep = []
         for group in groups:

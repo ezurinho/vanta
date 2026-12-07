@@ -8,6 +8,7 @@ from __future__ import annotations
 import math
 import time
 from collections import deque
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 
 from .actions import ActionQueue
@@ -79,7 +80,8 @@ class Bot:
                  mode: str = DEFAULT_MODE,
                  clock=time.monotonic, logger=None, stage=None, hud_reader=None,
                  arena: dict | None = None, projectile_config=None,
-                 layout=None, enforce_viewport: bool = False):
+                 layout=None, enforce_viewport: bool = False,
+                 profiler=None):
         self.playstyle = playstyle
         self.source = source
         self.detector = detector
@@ -157,6 +159,9 @@ class Bot:
         # file without the header is 1.1.
         self.api.pyla_version = str(getattr(playstyle, "api_version", "1.1"))
         self.stats = LoopStats()
+        # A pipeline bench passes a callable stage -> context manager; the
+        # live loop passes nothing and pays a single `if` per stage.
+        self.profiler = profiler
         self.last_movement = (0.0, 0.0)
         # The point the last attack was aimed at, so a simulator can tell a
         # shot at the focused enemy from one at whoever happens to be closest.
@@ -245,6 +250,15 @@ class Bot:
         if resizer is not None:
             resizer(width, height)
 
+    def _measure(self, stage: str):
+        """A stage's timer, or a no-op context when nothing is profiling."""
+        # A test may build a Bot with `__new__`; no profiler is the normal
+        # live case, not an error.
+        profiler = getattr(self, "profiler", None)
+        if profiler is None:
+            return nullcontext()
+        return profiler(stage)
+
     # ---------- one frame ----------
     def step(self, now: float | None = None) -> tuple[float, float]:
         # FPS is a wall-clock measurement. perf_counter has a much finer
@@ -260,7 +274,8 @@ class Bot:
         # records a multi-hour delta and fps reads as zero.
         clock_now = started if now is None else now
         self.dodge_report.begin_frame(clock_now, self.stats.frames)
-        frame = self.source.grab()
+        with self._measure("capture"):
+            frame = self.source.grab()
         self.last_frame = frame
         width, height = frame_size(frame)
         # The viewport gate runs before the detector: a rotated or resized
@@ -268,25 +283,30 @@ class Bot:
         # first frame sets the active geometry; a changed one is reported as
         # `geometry_mismatch` and is adopted (with its layout moved) only if
         # the new size is one the project supports.
-        reading = self._check_geometry(width, height)
-        if not reading.ok:
-            self.last_geometry = reading
-            self.last_geometry_reason = reading.reason
-            self._resolve_geometry(width, height)
-            self.stats.record(time.perf_counter() - started)
-            return (0.0, 0.0)
-        self.last_geometry = None
-        self.last_geometry_reason = OK
-        detections = self.detector.detect(frame)
-        world = build_world(detections, width, height)
-        self.last_world = world
-        # The map, the gas, the cubes and the spawnables are not detections:
-        # they belong to the field, and rebuilding the world every frame must
-        # not lose them. A live frame without them leaves the empty defaults.
-        for key in ("field", "gas", "power_cubes", "cube_boxes",
-                    "spawnables", "enemy_spawnables", "teammate_spawnables"):
-            if hasattr(self.detector, key):
-                setattr(world, key, getattr(self.detector, key))
+        with self._measure("geometry"):
+            reading = self._check_geometry(width, height)
+            if not reading.ok:
+                self.last_geometry = reading
+                self.last_geometry_reason = reading.reason
+                self._resolve_geometry(width, height)
+                self.stats.record(time.perf_counter() - started)
+                return (0.0, 0.0)
+            self.last_geometry = None
+            self.last_geometry_reason = OK
+        with self._measure("detect"):
+            detections = self.detector.detect(frame)
+        with self._measure("world"):
+            world = build_world(detections, width, height)
+            self.last_world = world
+            # The map, the gas, the cubes and the spawnables are not
+            # detections: they belong to the field, and rebuilding the world
+            # every frame must not lose them. A live frame without them
+            # leaves the empty defaults.
+            for key in ("field", "gas", "power_cubes", "cube_boxes",
+                        "spawnables", "enemy_spawnables",
+                        "teammate_spawnables"):
+                if hasattr(self.detector, key):
+                    setattr(world, key, getattr(self.detector, key))
 
         # A respawn is not a result: 7 s at most in Brawl Ball. Only an
         # absence longer than that, or a stopped match clock, is allowed
@@ -302,38 +322,42 @@ class Bot:
         if (not player_present and self.hud is not None
                 and (self.stage is None or self._match_open)):
             try:
-                # Only the clock: ammo, super and enemy bars are combat reads
-                # and must not happen outside a match.
-                quiet = self.hud.read(frame, None, width, height,
-                                      stage=Stage.MATCH, clock_only=True,
-                                      assume_match=self.stage is None)
+                with self._measure("clock_probe"):
+                    # Only the clock: ammo, super and enemy bars are combat
+                    # reads and must not happen outside a match.
+                    quiet = self.hud.read(frame, None, width, height,
+                                          stage=Stage.MATCH, clock_only=True,
+                                          assume_match=self.stage is None)
             except Exception:
                 quiet = None
-        self._remember_absence(
-            player_present, clock_now,
-            time_left=None if quiet is None else quiet.time_left)
+        with self._measure("stage"):
+            self._remember_absence(
+                player_present, clock_now,
+                time_left=None if quiet is None else quiet.time_left)
 
-        # Outside a match the playstyle must not run: no player, no decision.
-        if self.stage is not None:
-            before = stage_now
-            self.stage.observe(world.player is not None)
-            # The HUD read below must use the stage this frame produced, not
-            # the one the previous frame ended with: otherwise the first
-            # match frame (and the first one after a respawn) is read as a
-            # menu and loses its health, ammo and super.
-            stage_now = self.stage.stage
-            if before == Stage.MATCH and self.stage.stage != Stage.MATCH:
-                # The match is over. Its held numbers must not seed the next
-                # one: without this, a super ring read at 100% just before
-                # the result is still "held" on the first frame of the next
-                # match, and nothing between the two ever ages it.
-                if self.hud is not None:
-                    self.hud.reset()
-                self.last_hud = None
-                self.actions["super_ready"] = False
-            if self.stage.stage != Stage.MATCH:
-                self.stats.record(time.perf_counter() - started)
-                return (0.0, 0.0)
+            # Outside a match the playstyle must not run: no player, no
+            # decision.
+            if self.stage is not None:
+                before = stage_now
+                self.stage.observe(world.player is not None)
+                # The HUD read below must use the stage this frame produced,
+                # not the one the previous frame ended with: otherwise the
+                # first match frame (and the first one after a respawn) is
+                # read as a menu and loses its health, ammo and super.
+                stage_now = self.stage.stage
+                if before == Stage.MATCH and self.stage.stage != Stage.MATCH:
+                    # The match is over. Its held numbers must not seed the
+                    # next one: without this, a super ring read at 100% just
+                    # before the result is still "held" on the first frame
+                    # of the next match, and nothing between the two ever
+                    # ages it.
+                    if self.hud is not None:
+                        self.hud.reset()
+                    self.last_hud = None
+                    self.actions["super_ready"] = False
+                if self.stage.stage != Stage.MATCH:
+                    self.stats.record(time.perf_counter() - started)
+                    return (0.0, 0.0)
 
         # A respawn still has no player under the (missing) bar. The stage
         # may stay MATCH for a few frames, but the playstyle would be dead
@@ -355,15 +379,17 @@ class Bot:
             # A HUD reader sees arbitrary frames; one malformed capture must
             # degrade to "unknown" for that frame, not kill the session.
             try:
-                # Detections, not just boxes: the detector already measured
-                # each bar's fill, and the HUD uses that number instead of
-                # reading the same pixels again and disagreeing with it.
-                enemies = [d for d in detections if d.cls == ENEMY]
-                hud = self.hud.read(
-                    frame, world.player, width, height,
-                    enemies=enemies or world.enemies, stage=stage_now,
-                    # A bench has no stage machine: it says so explicitly.
-                    assume_match=self.stage is None)
+                with self._measure("hud"):
+                    # Detections, not just boxes: the detector already
+                    # measured each bar's fill, and the HUD uses that number
+                    # instead of reading the same pixels again and
+                    # disagreeing with it.
+                    enemies = [d for d in detections if d.cls == ENEMY]
+                    hud = self.hud.read(
+                        frame, world.player, width, height,
+                        enemies=enemies or world.enemies, stage=stage_now,
+                        # A bench has no stage machine: it says so explicitly.
+                        assume_match=self.stage is None)
             except Exception as error:
                 self.stats.hud_errors += 1
                 self.stats.last_hud_error = str(error) or type(error).__name__
@@ -383,57 +409,65 @@ class Bot:
                 self.actions["super_ready"] = (hud.super_charge is not None
                                                 and hud.super_charge >= 0.95)
 
-        self._track_enemies(world, clock_now)
-        self._track_ball(world, clock_now)
-        self._track_shots(world, clock_now)
-        origin = None
-        if world.player_pos is not None and world.width > 0 and world.height > 0:
-            origin = (world.player_pos[0] / world.width,
-                      world.player_pos[1] / world.height)
-        self.dodge_report.observe_threats(
-            self.actions["predicted_shots"] or self.actions["incoming_shots"] or [],
-            clock_now, origin, width=world.width, height=world.height,
-            reaction_ms=self._projectile_tracker.config.reaction_ms,
-            wall_now=started)
-        self.api.set_world(world)
-        self.api.game_time = clock_now
-        movement = self.playstyle.run(self.api.globals())
-        self.last_movement = movement
-        self.api.last_movement = movement
-        # The playstyle's command is only a request. The humanizer may hold,
-        # replace or delay it, so `executed` is observed after the device has
-        # accepted the final command; `requested` keeps the earlier intent.
-        self.dodge_report.observe_request(movement, clock_now)
+        with self._measure("decision"):
+            self._track_enemies(world, clock_now)
+            self._track_ball(world, clock_now)
+            self._track_shots(world, clock_now)
+            origin = None
+            if (world.player_pos is not None and world.width > 0
+                    and world.height > 0):
+                origin = (world.player_pos[0] / world.width,
+                          world.player_pos[1] / world.height)
+            self.dodge_report.observe_threats(
+                self.actions["predicted_shots"]
+                or self.actions["incoming_shots"] or [],
+                clock_now, origin, width=world.width, height=world.height,
+                reaction_ms=self._projectile_tracker.config.reaction_ms,
+                wall_now=started)
+            self.api.set_world(world)
+            self.api.game_time = clock_now
+            movement = self.playstyle.run(self.api.globals())
+            self.last_movement = movement
+            self.api.last_movement = movement
+            # The playstyle's command is only a request. The humanizer may
+            # hold, replace or delay it, so `executed` is observed after the
+            # device has accepted the final command; `requested` keeps the
+            # earlier intent.
+            self.dodge_report.observe_request(movement, clock_now)
 
-        if self.reaction:
-            movement = self.reaction.push(movement, clock_now * 1000.0)
-        if self.tremor:
-            movement = self.tremor.apply(movement)
+        with self._measure("command"):
+            if self.reaction:
+                movement = self.reaction.push(movement, clock_now * 1000.0)
+            if self.tremor:
+                movement = self.tremor.apply(movement)
 
-        if self.device is not None:
-            # adb dies mid-match: a dropped pipe must not take the loop with it.
-            try:
-                self.device.move(self.origin, movement)
+            if self.device is not None:
+                # adb dies mid-match: a dropped pipe must not take the loop
+                # with it.
+                try:
+                    self.device.move(self.origin, movement)
+                    self.last_aim = None
+                    for action in self.queue.flush():
+                        self._dispatch(action)
+                except Exception as error:
+                    self.stats.device_errors += 1
+                    self.stats.last_device_error = (str(error)
+                                                    or type(error).__name__)
+                    self.queue.flush()  # never replay stale taps later
+                else:
+                    self.dodge_report.observe_movement(movement, clock_now)
+            else:
+                # A super is an action too, but it is not an aimed shot:
+                # clearing first keeps the last attack's point from being
+                # reused for it.
                 self.last_aim = None
                 for action in self.queue.flush():
-                    self._dispatch(action)
-            except Exception as error:
-                self.stats.device_errors += 1
-                self.stats.last_device_error = str(error) or type(error).__name__
-                self.queue.flush()      # never replay stale taps later
-            else:
+                    self.stats.actions += 1
+                    if action.kind == "super":
+                        self.stats.supers += 1
+                    elif action.kind == "attack":
+                        self.last_aim = self._attack_point(action)
                 self.dodge_report.observe_movement(movement, clock_now)
-        else:
-            # A super is an action too, but it is not an aimed shot: clearing
-            # first keeps the last attack's point from being reused for it.
-            self.last_aim = None
-            for action in self.queue.flush():
-                self.stats.actions += 1
-                if action.kind == "super":
-                    self.stats.supers += 1
-                elif action.kind == "attack":
-                    self.last_aim = self._attack_point(action)
-            self.dodge_report.observe_movement(movement, clock_now)
 
         # HP is read at the top of the frame, but the decision and the
         # joystick command belong to this frame: record a drop after both so

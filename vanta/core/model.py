@@ -26,6 +26,7 @@ from __future__ import annotations
 import json
 import math
 import os
+from contextlib import nullcontext
 
 from .resources import asset_path
 from .vision import ENEMY, LIVE_CLASSES, PLAYER, TEAMMATE, Detection, Detector, OnnxDetector, nms
@@ -198,6 +199,14 @@ class CompositeDetector(Detector):
         self.extra = [detector for detector in extra if detector is not None]
         self.errors = 0
         self.last_error = ""
+        # Optional pipeline timer for the model pass; None on a live run.
+        self.profile = None
+
+    def _profile(self, stage: str):
+        profile = getattr(self, "profile", None)
+        if profile is None:
+            return nullcontext()
+        return profile(stage)
 
     def rescale(self, width: int, height: int) -> None:
         resize = getattr(self.primary, "rescale", None)
@@ -277,12 +286,13 @@ class CompositeDetector(Detector):
         if getattr(self.primary, "scene_reason", "ok") != "ok":
             return base
         extra: list[Detection] = []
-        for detector in self.extra:
-            try:
-                extra.extend(detector.detect(frame))
-            except Exception as error:  # noqa: BLE001 - one model, one frame
-                self.errors += 1
-                self.last_error = str(error) or type(error).__name__
+        with self._profile("model"):
+            for detector in self.extra:
+                try:
+                    extra.extend(detector.detect(frame))
+                except Exception as error:  # noqa: BLE001 - one model, one frame
+                    self.errors += 1
+                    self.last_error = str(error) or type(error).__name__
         return merge(base, extra)
 
 def load_into(primary, model: str | None = None, classes=None, on_skip=None,

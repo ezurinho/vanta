@@ -187,15 +187,20 @@ def _shares(image, thresholds: ScreenThresholds) -> dict:
     """Bright, colourful and warning shares for one small region."""
     import numpy as np
 
-    data = image.astype(np.int16)
+    # `high`/`low` and `high - low` are exact on uint8 because high is the
+    # maximum. The warning subtraction needs `red` to win first: without that
+    # guard a dark red underflows to 255 and reads as a warning. With the
+    # guards the result is the same as the old int16 copy, minus the copy.
+    data = image
     blue, green, red = data[:, :, 0], data[:, :, 1], data[:, :, 2]
-    high = np.maximum(np.maximum(blue, green), red)
-    low = np.minimum(np.minimum(blue, green), red)
     if data.size == 0:
         return {"bright": 0.0, "colour": 0.0, "warning": 0.0, "dark": 0.0}
+    high = np.maximum(np.maximum(blue, green), red)
+    low = np.minimum(np.minimum(blue, green), red)
     bright = high > thresholds.bright
     colour = (high - low) > thresholds.colourful
-    warning = ((red > WARNING[2]) & (red - green > WARNING[1])
+    warning = ((red > WARNING[2]) & (green < red) & (blue < red)
+               & (red - green > WARNING[1])
                & (red - blue > WARNING[0]))
     dark = high < 65
     total = float(data.shape[0] * data.shape[1])
@@ -363,8 +368,10 @@ class ScreenVision:
                 if y.size == 0 or x.size == 0:
                     line.append(False)
                     continue
-                cell_bright = bright[np.ix_(y, x)]
-                cell_colour = colour[np.ix_(y, x)]
+                # The split ranges are contiguous, so a slice is the same
+                # cell without `ix_`'s fancy-index copy of both masks.
+                cell_bright = bright[y[0]:y[-1] + 1, x[0]:x[-1] + 1]
+                cell_colour = colour[y[0]:y[-1] + 1, x[0]:x[-1] + 1]
                 line.append(bool(cell_bright.mean() >= self.thresholds.tile_bright
                                  and cell_colour.mean()
                                  >= self.thresholds.tile_colour))
