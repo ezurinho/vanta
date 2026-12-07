@@ -2948,7 +2948,6 @@ class PitchDetailTest(unittest.TestCase):
                                        (655, 394, False)):
             root = tk.Tk()
             root.withdraw()
-            self.addCleanup(root.destroy)
             card = ui.LiveCard(root, SimpleNamespace(t=lambda key: text))
             card.pack(fill="both", expand=True)
             # The project's offscreen window: a withdrawn root never lays out.
@@ -2957,20 +2956,26 @@ class PitchDetailTest(unittest.TestCase):
             root.geometry("%dx%d+-16000+-16000" % (width, height))
             root.deiconify()
             root.update()
-            pitch, legend = card.pitch, card.legend
-            where = "at %dx%d" % (width, height)
-            if beside:
-                self.assertGreaterEqual(
-                    legend.winfo_x(), pitch.winfo_x() + pitch.winfo_width(),
-                    "the key is not beside the field " + where)
-                self.assertGreaterEqual(pitch.winfo_width(), 330, where)
-                self.assertGreaterEqual(pitch.winfo_height(), 190, where)
-            else:
-                self.assertGreaterEqual(
-                    legend.winfo_y(), pitch.winfo_y() + pitch.winfo_height(),
-                    "the key is not below the field " + where)
-                self.assertGreaterEqual(pitch.winfo_width(), 600, where)
-                self.assertGreaterEqual(pitch.winfo_height(), 270, where)
+            try:
+                pitch, legend = card.pitch, card.legend
+                where = "at %dx%d" % (width, height)
+                if beside:
+                    self.assertGreaterEqual(
+                        legend.winfo_x(), pitch.winfo_x() + pitch.winfo_width(),
+                        "the key is not beside the field " + where)
+                    self.assertGreaterEqual(pitch.winfo_width(), 330, where)
+                    self.assertGreaterEqual(pitch.winfo_height(), 190, where)
+                else:
+                    self.assertGreaterEqual(
+                        legend.winfo_y(), pitch.winfo_y() + pitch.winfo_height(),
+                        "the key is not below the field " + where)
+                    self.assertGreaterEqual(pitch.winfo_width(), 600, where)
+                    self.assertGreaterEqual(pitch.winfo_height(), 270, where)
+            finally:
+                # A fresh Tk root needs fresh Font objects: the cache is tied
+                # to the interpreter that made the previous root.
+                root.destroy()
+                theme.clear_fonts()
 
     @unittest.skipUnless(TK, "needs a real Tk")
     def test_the_move_tick_stops_before_the_magazine(self):
@@ -3357,6 +3362,14 @@ class DpiOrderTest(unittest.TestCase):
     a scaled display and every edge and letter comes out soft.
     """
 
+    def _realize(self, app):
+        # A withdrawn root reports 1x1 on X11; show it invisibly so geometry
+        # answers with the size the app requested.
+        app.attributes("-alpha", 0.0)
+        app.geometry("+0+0")
+        app.deiconify()
+        app.update_idletasks()
+
     def test_the_window_follows_the_display_dpi(self):
         # 1320x860 is the size at 96 dpi; at 200% it has to be twice as
         # big, or a high-DPI laptop opens the app at half the size its
@@ -3368,6 +3381,7 @@ class DpiOrderTest(unittest.TestCase):
                 mock.patch.object(tk.Tk, "winfo_screenheight", return_value=2160):
             app = ui.App(hidden=True, persist=False)
             try:
+                self._realize(app)
                 self.assertTrue(app.geometry().startswith("2640x1720"),
                                 "the window kept its 96 dpi size at 200%")
                 self.assertEqual(app.minsize(), (2240, 1400),
@@ -3385,6 +3399,7 @@ class DpiOrderTest(unittest.TestCase):
                 mock.patch.object(tk.Tk, "winfo_screenheight", return_value=1080):
             app = ui.App(hidden=True, persist=False)
             try:
+                self._realize(app)
                 self.assertTrue(app.geometry().startswith("1840x960"),
                                 "the window is bigger than the screen")
             finally:
