@@ -77,13 +77,14 @@ holds the clock beside it, the arrows around the mode name switch it, and
 
 Alyp's remaining extras sit outside this sandbox: a live queue built from a
 player tag and an API key, Discord and Telegram, and a portable data folder.
-VANTA never talks to the network and never opens Brawl Stars; its Debug page
-is the sandbox's own report: the runtime, the engine probe, the data folders
-and the last frame, with a copyable report and no credentials.
+VANTA opens no game and no browser; its only network request is the optional
+update check against the public GitHub release. Its Debug page is the
+sandbox's own report: the runtime, the engine probe, the data folders and the
+last frame, with a copyable report and no credentials.
 
 The rail is one menu with one break in it: **Home, Dashboard, Modes, Brawlers,
 Playstyles** are the match, and below the rule **History, Profile, Logs,
-Settings, Debug** are what it left behind. The shell opens in **English**, and Settings
+Settings, Debug, Updates** are what it left behind. The shell opens in **English**, and Settings
 has an EN/ES/PT strip that restarts VANTA in the chosen language (Spanish keeps
 `Inicio` and the Spanish names; English and Portuguese name every page the same
 way). The Debug page's headings and sentences follow the same setting, down
@@ -101,6 +102,7 @@ to the copied report.
 | Logs | What the engine says while it runs |
 | Settings | Recording, auto next, engine status, data folders |
 | Debug | The runtime, the engine probe, the data folders and the last frame, with a copyable report |
+| Updates | Installed and latest version, release date, changelog, update policy and the verified download; the repository is `update_repo` in `settings.json` or `VANTA_UPDATE_REPO` |
 
 `Ctrl K` opens the command palette (pages, start/stop, every mode by name;
 Up/Down or Page Up/Page Down walks the whole list, Ctrl Home/Ctrl End reaches
@@ -232,13 +234,18 @@ the local VvokAI copy are in [`docs/QUALITY.md`](docs/QUALITY.md).
 Everything lives under `%LOCALAPPDATA%\Vanta`:
 
 - `settings.json` — selected mode, playstyle, language, recording, auto next,
-  auto pick, pin and the window's size and place.
+  auto pick, pin, the update repository and mode, and the window's size and place.
 - `learning.json` — per-mode session, goal and win/loss record used by the
   Profile page and the coach's edge.
 - `logs\` — one JSONL file per session, every third frame.
 - `profiles\` — one JSON per serial, written by `vanta setup`: resolution,
   dpi, rotation and the pixel-to-0..1 scale.
 - `playstyles\` — drop your own `.pyla` here and press **Reload**.
+- `updates\` — a verified update waiting for the next start; program files
+  are copied outside this folder, and `settings.json`, `learning.json`,
+  `logs\`, `profiles\` and `playstyles\` are never replaced by an update.
+  A live or shadow session holds a `session.lock`, so the helper leaves the
+  pending update staged instead of replacing files during a match.
 
 ## From source
 
@@ -249,6 +256,8 @@ commands; the split is inside the package.
 ```bash
 python -m vanta.gui       # the dashboard
 python -m vanta --selftest
+python -m vanta --update --check   # public GitHub release check; no download
+# 0 up to date, 10 update available, 2 usage, 3 network, 4 release
 python -m vanta --bench --brawler shelly   # the same bench on any kit
 python -m vanta --practice --mode showdown_trio   # real maps, real kits
 pip install -e ".[dev,test]"   # lint + the full suite (numpy, Pillow)
@@ -261,8 +270,8 @@ python scripts/screenshots.py    # the three README screens
 The full `discover` run also builds real Tk windows and lays them out at
 1120x700: the last full windowed pass was all green (the headless suite, then
 the window checks, every page's fit in both languages included). The current
-tree has 1098 tests, including the page alignment contract and the headless
-slice (882 tests). CI runs both as the gate, and
+tree has 1136 tests, including the page alignment contract and the headless
+slice (920 tests). CI runs both as the gate, and
 `docs/QUALITY.md` names the pages and how they fold. The windows settings test
 now also walks the remembered place (including a negative x and a corrupt
 file) without opening a Tk root.

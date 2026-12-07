@@ -1,4 +1,4 @@
-"""The ten app pages, one module each, and the error sentence."""
+"""The eleven app pages, one module each, and the error sentence."""
 from __future__ import annotations
 
 from .brawlers import BrawlersPage
@@ -12,6 +12,7 @@ from .playstyles import PlaystylesPage
 from .profile import ProfilePage
 from .queue import QueuePage
 from .settings import SettingsPage
+from .updates import UpdatesPage
 
 PAGE_CLASSES = (
     ("home", HomePage),
@@ -24,6 +25,7 @@ PAGE_CLASSES = (
     ("logs", LogsPage),
     ("settings", SettingsPage),
     ("debug", DebugPage),
+    ("updates", UpdatesPage),
 )
 
 __all__ = [page.__name__ for _key, page in PAGE_CLASSES] + [

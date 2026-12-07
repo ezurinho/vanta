@@ -196,7 +196,7 @@ class PageStructureTest(unittest.TestCase):
     def test_every_grid_page_asks_the_header_for_its_body_gap(self):
         """The first line is the header's contract, not each page's copy."""
         for module_name in ("dashboard", "queue", "playstyles", "history",
-                            "logs", "profile", "settings", "debug"):
+                            "logs", "profile", "settings", "debug", "updates"):
             module = importlib.import_module("vanta.ui.pages." + module_name)
             tree = ast.parse(Path(module.__file__).read_text(encoding="utf-8"))
             calls = [node for node in ast.walk(tree)

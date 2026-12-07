@@ -93,8 +93,33 @@ def input_bench(frames: int = 180, delay_ms: float = 12.0) -> int:
     return 0
 
 
+def update_check(repo=None, language="en") -> int:
+    """`vanta --update --check`: no UI, no download, no token."""
+    from . import __version__
+    from .core import updates
+
+    if repo is None:
+        from .core.resources import load_settings
+        repo = (os.environ.get("VANTA_UPDATE_REPO")
+                or load_settings().get("update_repo"))
+    try:
+        result = updates.check_for_update(__version__, repo=repo)
+    except updates.UpdateNetworkError as exc:
+        print("update check failed: %s" % exc, file=sys.stderr)
+        return updates.EXIT_NETWORK
+    except updates.UpdateError as exc:
+        print("update check failed: %s" % exc, file=sys.stderr)
+        return updates.EXIT_RELEASE
+    print(updates.format_check(result, language))
+    return updates.EXIT_UPDATE if result.available else updates.EXIT_UP_TO_DATE
+
+
 def main(argv=None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
+    # The update helper runs without Tk and before every other command.
+    if "--apply-update" in argv:
+        from .gui import main as gui_main
+        return gui_main(argv)
     # `vanta setup` is a small support command, not a GUI flag. Dispatch it
     # before argparse so the installer can call it without importing Tk.
     if argv[:1] == ["setup"]:
@@ -120,6 +145,14 @@ def main(argv=None) -> int:
                         help="practice only: do not write the learning file")
     parser.add_argument("--bench-aim", action="store_true",
                         help="score the lead against aiming at the body")
+    parser.add_argument("--update", action="store_true",
+                        help="check GitHub for a newer VANTA release")
+    parser.add_argument("--check", action="store_true",
+                        help="with --update: only report, never download")
+    parser.add_argument("--repo", default=None,
+                        help="update check: owner/repo instead of the saved one")
+    parser.add_argument("--lang", choices=("en", "es"), default="en",
+                        help="update check: report language")
     parser.add_argument("--matches", type=int, default=5)
     parser.add_argument("--mode", default="all")
     parser.add_argument("--seed", type=int, default=1)
@@ -132,6 +165,12 @@ def main(argv=None) -> int:
                         help="bench only: any kit in vanta/brawlers.py, not just Bull")
     parser.add_argument("--frames", type=int, default=300)
     args = parser.parse_args(argv)
+    if args.update or args.check:
+        if not (args.update and args.check):
+            print("use: vanta --update --check [--repo owner/repo] [--lang en|es]",
+                  file=sys.stderr)
+            return 2
+        return update_check(args.repo, args.lang)
     # A playstyle that cannot be read is a setup error with a next step, not a
     # traceback out of the CLI: the same rule `--arm` follows.
     if args.selftest:

@@ -62,6 +62,7 @@ from .sandbox import load
 from .scene import SceneDetector
 from .scrcpy import scrcpy_argv
 from .screenvision import BarDetector, describe, pick_player
+from .session_lock import SessionLock
 from .stage import StageManager
 from .vision import LIVE_CLASSES
 from .vision_pipeline import VisionPipeline
@@ -2360,13 +2361,31 @@ def main(argv=None) -> int:
     _open_report(args.live is not None, getattr(source, "name", "?"), seconds,
                  args.fps, allow, args.max_actions,
                  keep_playing=args.keep_playing)
+    # A live or shadow run is a match in progress. The lock lets the desktop
+    # updater see that from another process and keep a staged zip staged.
+    lock = None
+    if args.replay is None:
+        lock = SessionLock(kind="live" if args.live is not None else "shadow",
+                           armed=args.live is not None)
+        if not lock.acquire():
+            source.close()
+            print("cannot mark the live session; no update guard would hold")
+            return 4
     try:
         summary = session.run()
     finally:
-        closer = getattr(bot.device, "close", None)
-        if closer is not None:
-            closer()
-        source.close()
+        try:
+            closer = getattr(bot.device, "close", None)
+            if closer is not None:
+                closer()
+        finally:
+            try:
+                source.close()
+            finally:
+                # Keep the update guard until the device and capture are
+                # closed; the match is not over while they are still open.
+                if lock is not None:
+                    lock.release()
     device_part = bot.device.summary() if hasattr(bot.device, "summary") else {}
     print("  frames  %d · %.1f fps · %.1f s · %s"
           % (summary["frames"], summary["fps"], summary["seconds"], summary["reason"]))

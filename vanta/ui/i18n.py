@@ -34,6 +34,8 @@ STRINGS = {
     "nav.logs": {"es": "Registros", "en": "Logs", "pt": "Registros"},
     "nav.settings": {"es": "Ajustes", "en": "Settings", "pt": "Configura\u00e7\u00f5es"},
     "nav.debug": {"es": "Debug", "en": "Debug", "pt": "Debug"},
+    "nav.updates": {"es": "Actualizaciones", "en": "Updates",
+                     "pt": "Atualiza\u00e7\u00f5es"},
 
     # ---- page headers
     "page.home.title": {"es": "Inicio", "en": "Home", "pt": "In\u00edcio"},
@@ -92,6 +94,96 @@ STRINGS = {
               "last frame.",
         "pt": "O que o sandbox faz agora: o motor, os arquivos e o \u00faltimo "
               "quadro."},
+    "page.updates.title": {"es": "Actualizaciones", "en": "Updates",
+                            "pt": "Atualiza\u00e7\u00f5es"},
+    "page.updates.sub": {
+        "es": "Qu\u00e9 versi\u00f3n tienes, qu\u00e9 publica el repositorio y qu\u00e9 "
+              "se aplicar\u00e1 al reiniciar.",
+        "en": "What you have, what the repository publishes and what will "
+              "apply on restart.",
+        "pt": "O que voc\u00ea tem, o que o reposit\u00f3rio publica e o que ser\u00e1 "
+              "aplicado ao reiniciar."},
+
+    # ---- updates: a state line, one row of facts and a policy
+    "updates.current": {"es": "Instalada", "en": "Installed",
+                         "pt": "Instalada"},
+    "updates.latest": {"es": "\u00daltima", "en": "Latest", "pt": "\u00daltima"},
+    "updates.published": {"es": "Publicada", "en": "Published",
+                           "pt": "Publicada"},
+    "updates.repo": {"es": "Repositorio", "en": "Repository",
+                      "pt": "Reposit\u00f3rio"},
+    "updates.status": {"es": "ESTADO", "en": "STATUS", "pt": "ESTADO"},
+    "updates.changes": {"es": "CAMBIOS", "en": "CHANGELOG", "pt": "MUDAN\u00c7AS"},
+    "updates.mode": {"es": "ACTUALIZACIONES", "en": "UPDATES",
+                      "pt": "ATUALIZA\u00c7\u00d5ES"},
+    "updates.mode.notify": {"es": "Solo avisar", "en": "Notify only",
+                             "pt": "Apenas avisar"},
+    "updates.mode.stage": {"es": "Descargar al reiniciar",
+                            "en": "Download for restart",
+                            "pt": "Baixar para reiniciar"},
+    "updates.mode.hint": {
+        "es": "Solo avisar comprueba. Descargar al reiniciar verifica el zip "
+              "y lo guarda hasta el pr\u00f3ximo arranque; nada se aplica con una "
+              "partida en curso o el bot armado.",
+        "en": "Notify only checks. Download for restart verifies the zip and "
+              "keeps it until the next start; nothing is applied during a "
+              "session or while the bot is armed.",
+        "pt": "Apenas avisar verifica. Baixar para reiniciar valida o zip e "
+              "o guarda at\u00e9 a pr\u00f3xima abertura; nada \u00e9 aplicado com uma "
+              "partida em curso ou o bot armado."},
+    "updates.check": {"es": "Comprobar", "en": "Check now",
+                       "pt": "Verificar"},
+    "updates.check_again": {"es": "Comprobar de nuevo", "en": "Check again",
+                             "pt": "Verificar de novo"},
+    "updates.checking": {"es": "Consultando GitHub", "en": "Checking GitHub",
+                          "pt": "Verificando GitHub"},
+    "updates.download": {"es": "Descargar actualizaci\u00f3n",
+                          "en": "Download update",
+                          "pt": "Baixar atualiza\u00e7\u00e3o"},
+    "updates.downloading": {"es": "Descargando", "en": "Downloading",
+                             "pt": "Baixando"},
+    "updates.restart": {"es": "Reiniciar VANTA", "en": "Restart VANTA",
+                         "pt": "Reiniciar VANTA"},
+    "updates.downloading_note": {
+        "es": "Descargando y comprobando el SHA-256. Todav\u00eda no se aplica nada.",
+        "en": "Downloading and checking the SHA-256. Nothing is applied yet.",
+        "pt": "Baixando e conferindo o SHA-256. Nada foi aplicado ainda."},
+    "updates.ready_note": {
+        "es": "Descargada y verificada. Se aplica en el pr\u00f3ximo arranque.",
+        "en": "Downloaded and verified. It is applied the next time VANTA "
+              "starts.",
+        "pt": "Baixada e verificada. Ser\u00e1 aplicada na pr\u00f3xima abertura."},
+    "updates.error": {"es": "Error de actualizaci\u00f3n", "en": "Update error",
+                       "pt": "Erro de atualiza\u00e7\u00e3o"},
+    "updates.no_changelog": {
+        "es": "La release no publica cambios.",
+        "en": "The release does not publish a changelog.",
+        "pt": "A release n\u00e3o publica mudan\u00e7as."},
+    "updates.notice_available": {"es": "Actualizaci\u00f3n {version}",
+                                 "en": "Update {version}",
+                                 "pt": "Atualiza\u00e7\u00e3o {version}"},
+    "updates.notice_downloading": {"es": "Descargando {percent}%",
+                                    "en": "Downloading {percent}%",
+                                    "pt": "Baixando {percent}%"},
+    "updates.notice_ready": {"es": "Reinicia para actualizar",
+                              "en": "Restart to update",
+                              "pt": "Reinicie para atualizar"},
+    "updates.state.idle": {"es": "Sin comprobar", "en": "Not checked yet",
+                            "pt": "Ainda n\u00e3o verificado"},
+    "updates.state.checking": {"es": "Consultando GitHub",
+                                "en": "Checking GitHub",
+                                "pt": "Verificando GitHub"},
+    "updates.state.uptodate": {"es": "Al d\u00eda", "en": "Up to date",
+                                "pt": "Atualizado"},
+    "updates.state.available": {"es": "Hay una versi\u00f3n nueva",
+                                 "en": "A new version is available",
+                                 "pt": "H\u00e1 uma vers\u00e3o nova"},
+    "updates.state.downloading": {"es": "Descargando", "en": "Downloading",
+                                   "pt": "Baixando"},
+    "updates.state.ready": {"es": "Lista para reiniciar",
+                             "en": "Ready to restart",
+                             "pt": "Pronta para reiniciar"},
+    "updates.state.error": {"es": "Error", "en": "Error", "pt": "Erro"},
 
     # ---- start screen
     "home.tagline": {
@@ -587,6 +679,12 @@ STRINGS = {
         "en": "not restarting: the engine is still stuck; close the app to release it",
         "pt": "não reiniciando: o motor continua travado; feche o app para liberá-lo",
     },
+    "log.update_failed": {"es": "no se pudo aplicar la actualización: {error}",
+                         "en": "could not apply the update: {error}",
+                         "pt": "n\u00e3o foi poss\u00edvel aplicar a atualiza\u00e7\u00e3o: {error}"},
+    "log.update_applied": {"es": "actualización {version} aplicada",
+                           "en": "update {version} applied",
+                           "pt": "atualiza\u00e7\u00e3o {version} aplicada"},
     "log.restart_failed": {"es": "no se pudo reiniciar: {error}",
                            "en": "could not restart: {error}",
                            "pt": "n\u00e3o foi poss\u00edvel reiniciar: {error}"},

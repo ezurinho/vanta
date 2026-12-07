@@ -17,7 +17,7 @@ import time
 import tkinter as tk
 import webbrowser
 
-from .. import APP_NAME
+from .. import APP_NAME, __version__
 from ..core import mapdata
 from ..core.brawlers import BY_ID, ROSTER
 from ..core.dpi import aware as dpi_aware
@@ -40,6 +40,7 @@ from ..core.resources import (
     window_geometry,
 )
 from ..core.runner import Runner
+from ..core.update_worker import UpdateController
 from . import portraits
 from . import theme as T
 from .i18n import LANGUAGES, tr
@@ -157,7 +158,8 @@ def dark_title_bar(win):
 
 class App(tk.Tk):
     def __init__(self, mode_id: str | None = None, *, persist: bool = True,
-                 hidden: bool = False, language: str | None = None):
+                 hidden: bool = False, language: str | None = None,
+                 auto_update: bool | None = None):
         # Before Tk exists: when Windows thinks the process cannot see its
         # real DPI, it draws the window at 96 dpi and stretches the bitmap,
         # and every hairline, card edge and letter comes out soft. Tk reads
@@ -198,12 +200,25 @@ class App(tk.Tk):
         dark_title_bar(self)
 
         self._persist = persist
+        # A hidden window is a test, the selftest or a background start. Only
+        # the normal app and the explicit background launch ask GitHub; a
+        # test that builds the shell never reaches the network.
+        self._auto_update = (bool(persist and not hidden)
+                             if auto_update is None else bool(auto_update))
         self._noted_save_error = None
         # Widgets ask this before starting an animation loop. Hidden windows
         # (tests, the selftest) stay completely still and deterministic.
         self.animations = not hidden
         self._portraits = {}
         self.settings = load_settings()
+        # A staged zip is not copied over the running process: it is applied
+        # on the way out (or before a restart), so the next process imports
+        # the new files from its first line. The page shows it as ready until
+        # then, never as already installed.
+        self.updates = UpdateController(
+            current=__version__,
+            repo=str(self.settings.get("update_repo") or ""),
+            mode=str(self.settings.get("update_mode") or "notify"))
         self._restore_geometry()
         # A forced language is for tests and the selftest; the app reads the
         # saved one. It is fixed for the life of the window: changing it saves
@@ -308,6 +323,82 @@ class App(tk.Tk):
         # No session: 20 Hz is plenty for the idle shell. Starting a match
         # accelerates the next tick to the 60 Hz frame loop on its own.
         self._tick_job = self.after(50, self._tick)
+        self._paint_update_state()
+        if self._auto_update and self.updates.state.phase != "ready":
+            self.updates.start_check()
+
+    # ---------- updates ----------
+    def _paint_update_state(self):
+        """The header notice is one chip, and it is only there when useful."""
+        updates = getattr(self, "updates", None)
+        pill = getattr(self, "update_pill", None)
+        if updates is None or pill is None:
+            return
+        state = updates.state
+        text = ""
+        tone = T.ACCENT
+        if state.phase == "available":
+            text = self.t("updates.notice_available", version=state.latest)
+        elif state.phase == "downloading":
+            text = self.t("updates.notice_downloading",
+                          percent=int(round(state.progress * 100)))
+            tone = T.INFO
+        elif state.phase == "ready":
+            text = self.t("updates.notice_ready")
+            tone = T.OK
+        if text:
+            pill.set(text, tone=tone)
+            if not pill.winfo_manager():
+                pill.pack(side="left", padx=(0, 10), before=self.status_pill)
+        elif pill.winfo_manager():
+            pill.pack_forget()
+        if getattr(self, "current_page", None) == "updates":
+            page = getattr(self, "pages", {}).get("updates")
+            if page is not None:
+                page.render()
+
+    def start_update_check(self):
+        """The background launch asks once even though its window is hidden."""
+        if self.updates.state.phase != "ready":
+            self.updates.start_check()
+
+    def _apply_staged_update(self, *, force=False, relaunch=False):
+        """Hand a staged update to the helper that runs after this process.
+
+        The running executable and its imported modules cannot be changed in
+        place. The helper waits for this process to leave, then applies the
+        verified files and, for a restart, starts the new app. A session or
+        an armed bot stops the handoff. User policy stops it too: notify mode
+        leaves the zip ready and never applies it on a plain close.
+        """
+        if self.runner is not None:
+            # The live/shadow route is another process and is covered by the
+            # session lock below; this runner is the sandbox match in here.
+            return False
+        from ..core.session_lock import active_session
+        if active_session() is not None:
+            # A live or shadow match is a different process; the file is the
+            # shared truth that this window cannot see directly.
+            return False
+        from ..core.updates import pending_update
+        if pending_update() is None:
+            return True
+        if not force and self.updates.mode != "stage":
+            return True
+        from ..core.update_handoff import launch_helper
+        if not launch_helper(parent_pid=os.getpid(), relaunch=relaunch):
+            self._log(self.t("log.update_failed", error="helper"), "err")
+            return False
+        return True
+
+    def set_update_mode(self, mode):
+        """Save the policy before changing the controller's state."""
+        if mode not in ("notify", "stage"):
+            return
+        self.settings["update_mode"] = mode
+        self._save()
+        self.updates.set_mode(mode)
+        self._paint_update_state()
 
     # ---------- shell ----------
     def _build_shell(self):
@@ -321,6 +412,7 @@ class App(tk.Tk):
         self.title_rule = shell.title_rule
         self.page_icon = shell.page_icon
         self.status_pill = shell.status_pill
+        self.update_pill = shell.update_pill
         self.content = shell.content
 
     def _build_pages(self):
@@ -836,7 +928,24 @@ class App(tk.Tk):
         self._restart_job = None
         self._remember_geometry()
         self._save()
-        if not getattr(sys, "frozen", False):
+        from ..core.updates import pending_update
+        waiting = pending_update() is not None
+        frozen = bool(getattr(sys, "frozen", False))
+        if waiting:
+            if not self._apply_staged_update(force=True, relaunch=frozen):
+                return
+            if frozen:
+                # The helper applies the files and relaunches; starting a
+                # second exe here would race it.
+                self.destroy()
+                return
+            self._log(self.t("settings.restart_dev"), "dim")
+            # The source helper needs this process to leave before it can
+            # replace the files, exactly like the frozen one. Closing only
+            # the window would leave the parent alive and the helper waiting.
+            self.destroy()
+            return
+        if not frozen:
             self._log(self.t("settings.restart_dev"), "dim")
             return
         try:
@@ -883,6 +992,8 @@ class App(tk.Tk):
         # One bad frame must not stop the animation for the rest of the run.
         try:
             self._ticks += 1
+            if self.updates.poll():
+                self._paint_update_state()
             if self._stalled():
                 self.controller._watchdog()
             visible = self._visible()
@@ -1161,6 +1272,9 @@ class App(tk.Tk):
                 # losing it behind a bare except.
                 self._log(self.t("log.ui_error", error=repr(exc)), "err")
         self._save()
+        # The helper starts before Tk goes; it waits for this PID and then
+        # applies the verified files. In notify mode it leaves them staged.
+        self._apply_staged_update()
         self.destroy()
 
 
@@ -1193,6 +1307,9 @@ def run_ui(mode_id: str | None = None, background: bool = False) -> int:
                 ctypes.windll.user32.SetForegroundWindow(previous)
             except Exception:
                 pass
+        # A background start is still a real launch, so it asks once. The
+        # request stays off Tk's thread and never opens or focuses a window.
+        app.start_update_check()
     app.mainloop()
     return 0
 

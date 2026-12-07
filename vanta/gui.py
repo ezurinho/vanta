@@ -18,7 +18,19 @@ def main(argv=None) -> int:
                         help="override the saved mode for this launch")
     parser.add_argument("--background", "--minimized", "--silent", action="store_true",
                         dest="background", help="start in the taskbar, do not steal focus")
+    # The update helper is the same windowed exe started from a temp copy.
+    # It must dispatch before the UI import: no Tk, no window, no focus.
+    parser.add_argument("--apply-update", action="store_true",
+                        help=argparse.SUPPRESS)
+    parser.add_argument("--parent-pid", type=int, default=0,
+                        help=argparse.SUPPRESS)
+    parser.add_argument("--relaunch", action="store_true",
+                        help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
+
+    if args.apply_update:
+        from .core.update_handoff import apply_after_parent
+        return apply_after_parent(args.parent_pid, relaunch=args.relaunch)
 
     from .ui.app import run_ui, selftest_ui
     if args.selftest:

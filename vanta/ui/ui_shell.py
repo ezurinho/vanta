@@ -600,6 +600,7 @@ class Shell:
     title_rule: TitleRule
     page_icon: tk.Canvas
     status_pill: T.Pill
+    update_pill: T.Pill
     content: tk.Frame
 
 
@@ -732,6 +733,14 @@ def build_shell(app):
     actions.grid(row=0, column=1, sticky="e", padx=GUTTER_X, pady=(16, 0))
     CommandPill(actions, app.toggle_palette,
                 app.t("home.commands")).pack(side="left", padx=(0, 10))
+    # A quiet chip, not a second dialog: it only appears when there is a
+    # release to name, and clicking it opens the page that explains it.
+    update_pill = T.Pill(actions, "", tone=T.ACCENT, dot=False)
+    update_pill.configure(cursor="hand2")
+    update_pill.bind("<Button-1>",
+                     lambda _event: app.show_page("updates"))
+    update_pill.pack(side="left", padx=(0, 10))
+    update_pill.pack_forget()
     # The status chip owns its own dot; a second free-floating dot beside it
     # was saying the same thing twice, one accent apart.
     status_pill = T.Pill(actions, app.t("stage.idle"), tone=T.MUTED)
@@ -757,6 +766,7 @@ def build_shell(app):
         rail_dot=rail_dot,
         rail_state=rail_state,
         status_pill=status_pill,
+        update_pill=update_pill,
         title_lbl=title_lbl,
         title_rule=title_rule,
     )

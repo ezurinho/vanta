@@ -4247,7 +4247,7 @@ class ScaledLayoutTest(unittest.TestCase):
             app = self._window(width, height, scaling, language)
             for name in ("home", "dashboard", "queue", "playstyles",
                          "history", "brawlers", "profile", "settings",
-                         "logs", "debug"):
+                         "logs", "debug", "updates"):
                 app.show_page(name)
                 app.update()
                 app.update()

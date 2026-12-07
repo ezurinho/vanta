@@ -23,6 +23,7 @@ NAV = (
     ("logs", "logs"),
     ("settings", "settings"),
     ("debug", "code"),
+    ("updates", "refresh"),
 )
 
 NAV_SPLIT = 5

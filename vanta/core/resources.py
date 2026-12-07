@@ -25,6 +25,11 @@ SETTINGS_DEFAULTS = {
     "autopick": True,
     "pinned": "",
     "language": "en",
+    # Updates: the GitHub owner/repo and the two honest policies. `notify`
+    # only checks; `stage` downloads a verified zip and applies it on the
+    # next start. The environment variable overrides the repository.
+    "update_repo": "ezurinho/vanta",
+    "update_mode": "notify",
     # Width x height + x + y, saved when the window closes. Empty until the
     # first close, so a fresh install opens at the layout's own size.
     "window": "",
@@ -126,6 +131,10 @@ def load_settings() -> dict:
         data["pinned"] = stored["pinned"]
     if isinstance(stored.get("language"), str) and stored["language"]:
         data["language"] = stored["language"]
+    if isinstance(stored.get("update_repo"), str) and stored["update_repo"]:
+        data["update_repo"] = stored["update_repo"]
+    if stored.get("update_mode") in ("notify", "stage"):
+        data["update_mode"] = stored["update_mode"]
     if window_geometry(stored.get("window")) is not None:
         data["window"] = stored["window"]
     return data
