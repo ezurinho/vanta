@@ -133,7 +133,9 @@ class DoctorReport:
                 row("perfil", self.profile_source or "sin perfil"),
             ]
             if self.missing:
-                rows.append(row("falta", ", ".join(self.missing)))
+                names = {"profile": "perfil"}
+                rows.append(row("falta", ", ".join(
+                    names.get(name, name) for name in self.missing)))
             else:
                 rows.append(row("estado", "LISTO para comprobar la partida"))
             return rows
@@ -170,12 +172,13 @@ def inspect(tools: live.Tools | None = None, playstyle: str | None = None,
             chosen = profiles.load_profile(serial)
         except (OSError, ValueError):
             chosen = None
-        if chosen is not None:
-            # The serial and its adb are one saved choice. Keeping the adb
-            # from the newest profile would query a phone through MuMu's adb
-            # (or fail) even though the saved phone profile names its own.
-            adb = chosen.adb if os.path.isfile(chosen.adb) else tools.adb
-            tools = replace(tools, profile=chosen, adb=adb)
+        # The serial and its adb are one saved choice, and a serial with no
+        # saved profile must not inherit another device's geometry: reporting
+        # a phone with MuMu's 1920x1080 profile would be a false READY.
+        adb = (chosen.adb if chosen is not None and os.path.isfile(chosen.adb)
+               else tools.adb)
+        tools = replace(tools, profile=chosen, adb=adb,
+                        how=(chosen.source if chosen is not None else "missing"))
     profile = tools.profile
     adb = live.Adb(tools.adb, tools.serial) if tools.adb else None
     state = None
@@ -212,6 +215,7 @@ def inspect(tools: live.Tools | None = None, playstyle: str | None = None,
         if matched is not None:
             source = matched.key
 
+    live_size = size
     if size is None and profile is not None:
         size = (profile.width, profile.height)
         dpi = profile.dpi
@@ -245,19 +249,19 @@ def inspect(tools: live.Tools | None = None, playstyle: str | None = None,
             "fix the adb line first",
             detail_es="sin adb no hay dispositivo",
             hint_es="arregla primero la línea de adb"))
-    if size is None:
-        check_list.append(live.Check(
-            "screen", "fail", "wm size did not answer",
-            "run vanta setup and check adb shell wm size",
-            detail_es="wm size no respondió",
-            hint_es="ejecuta vanta setup y revisa adb shell wm size"))
-    else:
-        problem = profiles.resolution_problem(*size)
-        check_list.append(live.Check(
-            "screen", "fail" if problem else "ok", "%dx%d" % size,
-            problem or "",
-            detail_es=("%dx%d" % size) + ((" · " + problem) if problem else ""),
-            hint_es=problem or ""))
+    # One verdict, the same one `vanta.live --check` uses: an unsupported
+    # size and a stale calibration are both failures, and a size read from the
+    # saved profile is never presented as the live one.
+    screen = live.screen_check(tools, live_size)
+    if live_size is None and size is not None:
+        saved = "%dx%d (perfil guardado, sin lectura viva)" % size
+        screen = live.Check(
+            "screen", "warn", "%dx%d (saved profile, not read live)" % size,
+            screen.hint or "start the device and run vanta doctor again",
+            detail_es=saved,
+            hint_es=screen.hint_es or
+            "inicia el dispositivo y ejecuta vanta doctor otra vez")
+    check_list.append(screen)
     if adb is not None and tools.serial and state == "device":
         pid = adb.game_pid()
         check_list.append(live.Check(
@@ -287,10 +291,10 @@ def inspect(tools: live.Tools | None = None, playstyle: str | None = None,
     check_list.append(live.scrcpy_check(tools))
     check_list.append(live.runtime_check())
     check_list.append(model_check)
-    check_list.append(live.profile_check(tools, size))
+    check_list.append(live.profile_check(tools, live_size))
     missing = [check.name for check in check_list if check.state == "fail"]
     if "profile" not in missing and profile is None:
-        missing.append("perfil")
+        missing.append("profile")
     model_present = bool(model_path and os.path.isfile(model_path))
     return DoctorReport(
         emulator=_emulator_label(source, device_model, tools.serial),
@@ -356,10 +360,12 @@ def main(argv=None) -> int:
         if report.ready:
             print("\nLISTO para comprobar la partida" if args.lang == "es"
                   else "\nREADY to check a match")
+        elif args.lang == "es":
+            names = {"profile": "perfil"}
+            print("\nNO LISTO: falta %s" % ", ".join(
+                names.get(name, name) for name in report.missing))
         else:
-            print("\nNO LISTO: falta %s" % ", ".join(report.missing)
-                  if args.lang == "es" else
-                  "\nNOT READY: missing %s" % ", ".join(report.missing))
+            print("\nNOT READY: missing %s" % ", ".join(report.missing))
     return EXIT_READY if report.ready else EXIT_MISSING
 
 

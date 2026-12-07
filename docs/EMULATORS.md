@@ -14,8 +14,8 @@ commands. An armed live session is still the only path that sends a touch.
 | Source | How it is found | ADB | Window / capture |
 |---|---|---|---|
 | MuMu Player 12 | The adb and `MuMuManager` copies under `Program Files\Netease`, then connected serials, then `MuMuManager info`, then the documented ports | `nx_main\adb.exe`, or `VANTA_MUMU_ADB` | `Android Device` or `MuMu`; scrcpy is headless |
-| BlueStacks 5 | `HD-Adb.exe` under `Program Files`, its `bluestacks.conf`, then `adb devices` | `HD-Adb.exe` | `BlueStacks App Player` or `BlueStacks` |
-| LDPlayer 9 | `adb.exe` under the install root, its VM config, then the documented TCP/emulator serials | `LDPlayer9\adb.exe` | `LDPlayer` or `LDPlayer 9` |
+| BlueStacks 5 | `HD-Adb.exe` under `Program Files`, its `bluestacks.conf`, then `adb devices` | `HD-Adb.exe` | `BlueStacks App Player` or `BlueStacks` (window capture needs scrcpy or `--source window`) |
+| LDPlayer 9 | `adb.exe` under the install root, its VM config, then the documented TCP/emulator serials | `LDPlayer9\adb.exe` | `LDPlayer` or `LDPlayer 9` (window capture needs scrcpy or `--source window`) |
 | Android phone | `adb devices` on the system adb or `VANTA_ADB` | platform-tools | USB debugging; scrcpy |
 
 The configured profiles are tried as one inventory, not as a first-wins loop.
@@ -31,14 +31,17 @@ readable `wm size` still decide.
 vanta setup
 ```
 
-It builds one inventory instead of stopping at the first emulator:
+It builds one inventory with a single adb:
 
-1. Runs `adb devices` on every available profile adb and the system adb, so
-   two installations cannot hide each other's phones.
+1. Chooses one adb: `VANTA_ADB`/the system adb first, then the emulator whose
+   declared process is running, then the first installed emulator copy. Two
+   adb builds of different versions restart each other's server on every
+   query, which is slow and can drop a live session, so the others are reached
+   with `adb connect` on their ports instead.
 2. Classifies every online serial: an exact `emulator-*` name beats a shared
-   TCP port, the adb copy that found it breaks a tie, then a model hint, and
-   finally an unrecognized serial gets the generic Android profile. A TCP
-   phone on a custom port is kept as generic too.
+   TCP port, the adb copy that found it breaks a tie, then a running process,
+   then a model hint, and finally an unrecognized serial gets the generic
+   Android profile. A TCP phone on a custom port is kept as generic too.
 3. For a profile with no matching online serial, reads its live port from
    `MuMuManager`, `bluestacks.conf` or the LDPlayer VM config, then probes its
    documented fallbacks with a TCP pre-check and `get-state`.
@@ -101,6 +104,11 @@ reports that saved serial and its geometry, without changing the profiles.
 play"; `vanta setup` and `vanta doctor` never start it. If only an emulator's
 `adb.exe` is found, the label says `(solo adb)`: the installation is present,
 not an online device.
+
+The `screen` line is the same verdict as `vanta live --check`: an unsupported
+size or a calibration more than 15 % away from the live one fails in both. A
+geometry taken from the saved profile because the device did not answer is a
+warning marked `(saved profile, not read live)`, never `ok`.
 
 ## Supported viewports
 

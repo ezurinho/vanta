@@ -514,6 +514,54 @@ class DiscoveryTest(unittest.TestCase):
         self.assertEqual(by_serial["127.0.0.1:16384"].source, "mumu")
 
 
+class SingleAdbTest(unittest.TestCase):
+    def test_discovery_uses_one_adb_instead_of_restarting_every_server(self):
+        with tempfile.TemporaryDirectory() as root:
+            paths = {}
+            for key in ("mumu", "bluestacks", "ldplayer"):
+                adb = os.path.join(root, key, "adb.exe")
+                os.makedirs(os.path.dirname(adb))
+                with open(adb, "wb"):
+                    pass
+                paths[key] = adb
+            specs = [setup.Emulator(key, key.title(), (paths[key],),
+                                    ports=(16416, 5555, 5557)[index])
+                     for index, key in enumerate(("mumu", "bluestacks",
+                                                  "ldplayer"))]
+            used = []
+
+            def run(argv, timeout=8.0, used=used):
+                used.append(argv[0])
+                if "devices" in argv:
+                    return 0, "List of devices attached\n"
+                return 0, ""
+
+            setup.discover(env={}, exists=os.path.isfile,
+                           which=lambda name: None, run=run,
+                           port_open=lambda port: False, specs=specs,
+                           probe_ports=False, running=set())
+        self.assertEqual(set(used), {paths["mumu"]},
+                         "every installed adb would restart the shared server")
+
+    def test_the_running_emulator_chooses_the_adb(self):
+        with tempfile.TemporaryDirectory() as root:
+            mumu = os.path.join(root, "mumu", "adb.exe")
+            ld = os.path.join(root, "ld", "adb.exe")
+            for path in (mumu, ld):
+                os.makedirs(os.path.dirname(path))
+                with open(path, "wb"):
+                    pass
+            specs = [setup.Emulator("mumu", "MuMu", (mumu,),
+                                    processes=("MuMuPlayer.exe",)),
+                     setup.Emulator("ldplayer", "LDPlayer", (ld,),
+                                    processes=("dnplayer.exe",))]
+            chosen, key = setup.choose_adb(
+                env={}, exists=os.path.isfile, which=lambda name: None,
+                specs=specs, running={"dnplayer.exe"})
+        self.assertEqual(chosen, ld)
+        self.assertEqual(key, "ldplayer")
+
+
 class DoctorTest(unittest.TestCase):
     def test_no_device_still_reports_every_environment_fact(self):
         with tempfile.TemporaryDirectory() as root:
@@ -564,6 +612,51 @@ class DoctorTest(unittest.TestCase):
         self.assertEqual(report.dpi, 240)
         self.assertEqual(report.rotation, 1)
         self.assertTrue(report.onnxruntime is not None)
+
+    def test_doctor_and_check_agree_that_a_stale_calibration_is_not_ready(self):
+        profile = profiles.DeviceProfile(
+            "127.0.0.1:16416", "mumu", "C:/MuMu/adb.exe", 1920, 1080, 240, 1)
+
+        class Adb:
+            def state(self):
+                return "device"
+
+            def connect(self):
+                return True
+
+            def size(self):
+                return (1280, 720)
+
+            def density(self):
+                return 240
+
+            def rotation(self):
+                return 1
+
+            def model(self):
+                return "MuMu"
+
+            def game_pid(self):
+                return 1234
+
+        tools = Tools(adb="C:/MuMu/adb.exe", serial="127.0.0.1:16416",
+                      how="mumu", profile=profile)
+        with mock.patch.object(doctor.live, "Adb", lambda *a, **k: Adb()):
+            report = doctor.inspect(tools=tools)
+        self.assertIn("screen", report.missing,
+                      "doctor said READY while --check would refuse")
+        check = live.screen_check(tools, (1280, 720))
+        self.assertEqual(check.state, "fail")
+
+    def test_saved_geometry_is_never_presented_as_live(self):
+        profile = profiles.DeviceProfile(
+            "phone-1", "usb", "C:/adb.exe", 1080, 2400, 420, 0)
+        tools = Tools(adb=None, serial="phone-1", how="profile", profile=profile)
+        report = doctor.inspect(tools=tools)
+        screen = next(check for check in report.checks
+                      if check.name == "screen")
+        self.assertEqual(screen.state, "warn")
+        self.assertIn("saved profile", screen.detail)
 
     def test_a_named_serial_overrides_the_newest_profile(self):
         tools = Tools(adb=None, serial="old", how="missing")

@@ -318,7 +318,9 @@ def find_tools(manager: str | None = None, *, fresh: bool = False) -> Tools:
         # still probes when the inventory has no online device.
         from . import setup as setup_inventory
         try:
-            inventory = setup_inventory.discover(probe_ports=False)
+            inventory = setup_inventory.discover(probe_ports=False,
+                                                 light=True,
+                                                 adb_path=adb)
         except (OSError, ValueError):
             inventory = []
         if inventory:
@@ -834,6 +836,27 @@ def dpi_aware() -> None:
 # say MuMu. Both exist in the wild, so both are accepted, and VANTA_WINDOW
 # overrides the search when a build uses something else.
 WINDOW_TITLES = ("Android Device", "MuMu")
+# The window route needs a known emulator process behind the title, so a page
+# that happens to be called "MuMu" cannot be captured and tapped by mistake.
+# The TOML profile table is the single source: `processes` per emulator.
+WINDOW_PROCESS_FALLBACK = ("mumuplayer", "mumunxmain", "mumunxdevice",
+                           "hd-player", "bluestacks", "dnplayer",
+                           "ldplayer")
+
+
+def window_processes() -> tuple[str, ...]:
+    """Lowercased executable names an emulator window may belong to."""
+    names: list[str] = []
+    try:
+        from . import emulators
+
+        for profile in emulators.load_profiles():
+            names.extend(name.lower() for name in profile.processes if name)
+    except (OSError, ValueError):
+        pass
+    if not names:
+        names = list(WINDOW_PROCESS_FALLBACK)
+    return tuple(names)
 
 
 def _process_image(hwnd) -> str | None:
@@ -896,6 +919,7 @@ def find_window_region(title: str | None = None,
     wanted = [title] if title else [
         os.environ.get("VANTA_WINDOW") or ""] + list(WINDOW_TITLES)
     wanted = [part for part in wanted if part]
+    processes = window_processes()
     found: list[dict] = []
     wintypes = ctypes.wintypes
 
@@ -913,10 +937,11 @@ def find_window_region(title: str | None = None,
             return True
         if any(part.lower() in name.lower() for part in exclude):
             return True
-        image = _process_image(hwnd) or ""
-        # Window capture is MuMu-only: a real phone over scrcpy has no such
-        # process and belongs on --source adb.
-        if "mumu" not in image.lower():
+        image = (_process_image(hwnd) or "").lower()
+        # Only an emulator's own window is capturable: a real phone over
+        # scrcpy has no such process and belongs on --source adb, and a
+        # browser tab titled "MuMu" is not a game.
+        if not any(name in image for name in processes):
             return True
         rect = wintypes.RECT()
         if not user32.GetClientRect(hwnd, ctypes.byref(rect)):
@@ -2005,6 +2030,29 @@ def _layout_es(problems, width: int, height: int) -> str:
     return " · ".join(out)
 
 
+def screen_check(tools: Tools, size=None) -> Check:
+    """The one verdict on the viewport, shared by --check and `vanta doctor`.
+
+    A size outside the supported table, or a calibration more than 15 % away
+    from it, is a failure: the same two conditions used to live in two places
+    and drifted, so the doctor could say READY while `--check` refused.
+    """
+    if size is None:
+        return Check(
+            "screen", "fail", "wm size did not answer",
+            "run vanta setup and check adb shell wm size",
+            detail_es="wm size no respondió",
+            hint_es="ejecuta vanta setup y revisa adb shell wm size")
+    problem = profiles.resolution_problem(*size)
+    drift = profiles.profile_drift(tools.profile, *size)
+    hint = problem or drift or ""
+    detail = "%dx%d" % tuple(size)
+    return Check(
+        "screen", "fail" if hint else "ok", detail, hint,
+        detail_es=detail + ((" · " + hint) if hint else ""),
+        hint_es=hint)
+
+
 def profile_check(tools: Tools, size=None) -> Check:
     """The saved geometry line, and whether it still matches the device."""
     profile = tools.profile
@@ -2110,28 +2158,18 @@ def preflight(tools: Tools | None = None, capture_seconds: float = 0.0,
         checks.extend(environment_checks(tools, source_kind, model, classes))
         return checks
     size = adb.size()
-    detail = "wm size did not answer"
-    if not size and getattr(adb, "last_error", ""):
-        detail += ": " + adb.last_error
-    problem = (profiles.resolution_problem(*size) if size else None)
-    drift = (profiles.profile_drift(tools.profile, *size) if size else None)
-    screen_state = "ok" if size and not problem and not drift else (
-        "warn" if not size else "fail")
-    if size and not problem and not drift:
-        screen_detail = "%dx%d" % size
-        screen_hint = ""
-    elif size:
-        screen_detail = "%dx%d" % size
-        screen_hint = problem or drift or ""
-    else:
-        screen_detail = detail
-        screen_hint = "pass --layout with the viewport this window really draws"
-    checks.append(Check(
-        "screen", screen_state, screen_detail, screen_hint,
-        detail_es=(screen_detail if size else detail),
-        hint_es=("" if not screen_hint else
-                 (problem or drift or
-                  "pasa --layout con el viewport que dibuja esta ventana"))))
+    screen = screen_check(tools, size)
+    if size is None:
+        # A warning, not a failure, is the old --check contract for a device
+        # that answers get-state but not wm size; keep it and add the reason.
+        reason = getattr(adb, "last_error", "")
+        screen = Check(
+            "screen", "warn",
+            screen.detail + (": " + reason if reason else ""),
+            "pass --layout with the viewport this window really draws",
+            detail_es=screen.detail_es + (": " + reason if reason else ""),
+            hint_es="pasa --layout con el viewport que dibuja esta ventana")
+    checks.append(screen)
     pid = adb.game_pid()
     checks.append(Check("game", "ok" if pid else "fail",
                         "pid %d" % pid if pid else "%s is not running" % PACKAGE,
@@ -2535,6 +2573,12 @@ def main(argv=None) -> int:
     parser.add_argument("--lang", choices=("en", "es"), default="en",
                         help="language for --check (default: en; es is clear Spanish)")
     args = parser.parse_args(argv)
+    try:
+        # The same UTF-8 contract as `vanta doctor` and `vanta setup`: a
+        # redirected --check on Windows must not print replacement characters.
+        sys.stdout.reconfigure(encoding="utf-8")
+    except (AttributeError, OSError):
+        pass
     if args.device is None:
         args.device = load_settings().get("device", "auto")
     # An armed live run is the explicit full-auto switch; --full-auto is how

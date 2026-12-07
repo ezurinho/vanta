@@ -453,27 +453,63 @@ def list_devices(adb: Adb, source: str = "generic", accept=None,
     return found
 
 
+def running_processes(names) -> set[str] | None:
+    """Lowercased names from `names` that are running, or None if unknown.
+
+    `psutil` ships with the app environment; when it is absent (a bare source
+    checkout on Linux) this returns None instead of guessing, and discovery
+    keeps working without it. No process is started or focused.
+    """
+    wanted = {str(name).lower() for name in names if name}
+    if not wanted:
+        return None
+    try:
+        import psutil
+    except ImportError:
+        return None
+    found: set[str] = set()
+    try:
+        for process in psutil.process_iter(["name"]):
+            name = str(process.info.get("name") or "").lower()
+            if name in wanted:
+                found.add(name)
+    except Exception:       # a process that vanishes mid-listing is not fatal
+        return None
+    return found
+
+
+def _running(spec: Emulator) -> bool:
+    """True when one of the profile's declared processes is running."""
+    names = running_processes(spec.processes)
+    return bool(names and any(name.lower() in names for name in spec.processes))
+
+
 def _classify_source(serial: str, model: str | None, hint: str | None,
-                     specs) -> str:
+                     specs, running=None) -> str:
     """The most specific profile that can explain a serial.
 
     Exact emulator serials beat shared TCP ports (BlueStacks and LDPlayer both
-    use 5554/5555). The adb copy that found the device breaks a remaining tie,
-    then the model text is a conservative hint, and finally an unrecognized
-    serial is generic. Nothing is invoked: this is a name decision only.
+    use 5554/5555). Among profiles that declare the same port, the adb copy
+    that found the device wins, then the one whose process is actually running.
+    Model text is a conservative hint; anything else is generic. Nothing is
+    invoked here: this is a name decision only.
     """
     for spec in specs:
         if serial in spec.serials:
             return spec.key
     port = parse_port(serial)
     if port is not None:
+        candidates = [spec for spec in specs if port in spec.ports]
         if hint:
-            for spec in specs:
-                if spec.key == hint and port in spec.ports:
+            for spec in candidates:
+                if spec.key == hint:
                     return spec.key
-        for spec in specs:
-            if port in spec.ports:
-                return spec.key
+        if running:
+            for spec in candidates:
+                if any(name.lower() in running for name in spec.processes):
+                    return spec.key
+        if candidates:
+            return candidates[0].key
     try:
         found = emulators.profile_for_model(model, emulators.load_profiles())
     except emulators.EmulatorConfigError:
@@ -490,50 +526,85 @@ def _with_source(info: DeviceInfo, source: str) -> DeviceInfo:
         dpi=info.dpi, rotation=info.rotation, port=info.port)
 
 
+def choose_adb(env=None, exists=os.path.isfile, which=shutil.which,
+               specs=None, running=None) -> tuple[str | None, str]:
+    """One adb binary and the profile key it belongs to.
+
+    Querying every installed adb restarts the adb server whenever two builds
+    differ (MuMu 1.0.41 against BlueStacks 1.0.36, measured), which is slow
+    and can drop a live session's shell. So one binary is chosen:
+
+    1. `VANTA_ADB` or the system adb, the operator's explicit choice;
+    2. the emulator whose declared process is running;
+    3. the first installed emulator adb, then any other installed copy.
+
+    Every other source is still reachable through `adb connect` on its port.
+    """
+    env = env or os.environ
+    specs = list(specs if specs is not None else emulator_specs(env))
+    system = system_adb(env, which=which, exists=exists)
+    if system:
+        return system, "path"
+    installed = []
+    for spec in specs:
+        adb_path = find_adb(spec, exists=exists)
+        if adb_path:
+            installed.append((adb_path, spec))
+    if running is None:
+        running = running_processes(
+            [name for _path, spec in installed for name in spec.processes])
+    if running:
+        for adb_path, spec in installed:
+            if any(name.lower() in running for name in spec.processes):
+                return adb_path, spec.key
+    if installed:
+        return installed[0][0], installed[0][1].key
+    return None, "missing"
+
+
 def discover(env=None, exists=os.path.isfile, which=shutil.which,
              run=run_hidden, reader=read_text, port_open=None,
-             specs=None, probe_ports: bool = True) -> list[DeviceInfo]:
-    """Inventory every currently-online device across the available ADBs.
+             specs=None, probe_ports: bool = True,
+             running=None, adb_path: str | None = None,
+             light: bool = False) -> list[DeviceInfo]:
+    """Inventory every currently-online device with one adb.
 
-    `adb devices` is issued before any port guess. The connected serials are
-    classified by the profile table, read for model/geometry, and kept in one
-    map so two adb copies cannot duplicate a phone. Only profiles with no
-    matching online serial are allowed to probe their known ports afterwards.
+    `adb devices` is issued before any port guess, on the single adb chosen by
+    `choose_adb`. Its connected serials are classified by the profile table,
+    read for model/geometry, and kept in one map. Only profiles with no
+    matching online serial are allowed to probe their known ports afterwards,
+    and every probe goes through the same adb with `adb connect`.
     """
     env = env or os.environ
     port_open = port_open or _open_port
     specs = list(specs if specs is not None else emulator_specs(env))
-    candidates = []
-    for spec in specs:
-        adb_path = find_adb(spec, exists=exists)
-        if adb_path:
-            candidates.append((adb_path, spec.key))
-    system = system_adb(env, which=which, exists=exists)
-    if system and all(system != path for path, _hint in candidates):
-        candidates.append((system, None))
+    if adb_path is None:
+        adb_path, hint = choose_adb(env, exists=exists, which=which, specs=specs,
+                                    running=running)
+    else:
+        hint = next((spec.key for spec in specs
+                     if find_adb(spec, exists=exists) == adb_path), None)
+    if adb_path is None:
+        return []
+    adb = Adb(adb_path, run=run)
     found: dict[str, DeviceInfo] = {}
-    rank = {"mumu": 3, "bluestacks": 3, "ldplayer": 3, "usb": 2, "generic": 1}
-    for adb_path, hint in candidates:
-        adb = Adb(adb_path, run=run)
-        for serial, state in adb.devices():
-            if state != "device":
-                continue
-            info = read_device(adb, serial, "generic", strict=False)
-            source = _classify_source(serial, info.model, hint, specs)
-            info = _with_source(info, source)
-            previous = found.get(serial)
-            if previous is None or rank.get(source, 0) > rank.get(previous.source, 0):
-                found[serial] = info
+    for serial, state in adb.devices():
+        if state != "device":
+            continue
+        # A light inventory (the interactive path) only needs to know which
+        # serial is online and whose it is: model/size/dpi/rotation would cost
+        # four more subprocesses per device and are not used there.
+        info = (DeviceInfo(serial=serial, state=state, source="generic",
+                           adb=adb.path, port=parse_port(serial))
+                if light else
+                read_device(adb, serial, "generic", strict=False))
+        source = _classify_source(serial, info.model, hint, specs, running)
+        found[serial] = _with_source(info, source)
     if not probe_ports:
         return list(found.values())
     for spec in specs:
         if any(info.source == spec.key for info in found.values()):
             continue
-        adb_path = find_adb(spec, exists=exists) or system_adb(
-            env, which=which, exists=exists)
-        if not adb_path:
-            continue
-        adb = Adb(adb_path, run=run)
         ports = emulator_ports(spec, exists=exists, run=run, reader=reader)
         allowed = set(spec.serials)
         allowed.update("127.0.0.1:%d" % port for port in ports)
@@ -545,7 +616,7 @@ def discover(env=None, exists=os.path.isfile, which=shutil.which,
         if serial is None:
             continue
         info = read_device(adb, serial, spec.key, strict=False)
-        source = _classify_source(serial, info.model, spec.key, specs)
+        source = _classify_source(serial, info.model, spec.key, specs, running)
         if source != spec.key:
             # A live manager/config port is not necessarily in `spec.ports`
             # (MuMuManager can report 17000, for example). It is still this
@@ -557,6 +628,7 @@ def discover(env=None, exists=os.path.isfile, which=shutil.which,
             if parse_port(serial) not in ports:
                 continue
         found[serial] = _with_source(info, spec.key)
+
     return list(found.values())
 
 
@@ -614,6 +686,9 @@ def _save_info(info: DeviceInfo, folder: str | None,
             profile.resolution, profile.dpi, profile.rotation))
         print("  escala   x=%.6f y=%.6f" % profile.scale)
         print("  perfil   %s" % path)
+        problem = profiles.resolution_problem(profile.width, profile.height)
+        if problem:
+            print("  AVISO    %s" % problem)
     else:
         print("  model    %s" % (info.model or "no model"))
         print("  port     %s" % (str(info.port) if info.port else "USB"))
@@ -621,6 +696,9 @@ def _save_info(info: DeviceInfo, folder: str | None,
             profile.resolution, profile.dpi, profile.rotation))
         print("  scale    x=%.6f y=%.6f" % profile.scale)
         print("  profile  %s" % path)
+        problem = profiles.resolution_problem(profile.width, profile.height)
+        if problem:
+            print("  WARNING  %s" % problem)
     return profile
 
 
@@ -645,10 +723,11 @@ def detect(env=None, exists=os.path.isfile, which=shutil.which,
            folder: str | None = None, lang: str = "es") -> int:
     """Find every currently-online device and save its profile.
 
-    The order inside a profile is the one the operator can predict:
-    `adb devices` first, then the manager/config port, then the documented
-    fallbacks. A USB phone is the final generic source. Nothing is launched
-    and no click is requested.
+    `adb devices` comes first, on one adb; then the manager/config port and
+    the documented fallbacks, for a profile that has no online serial. Every
+    complete device is saved, and a resolution outside the supported table is
+    reported here instead of being discovered later by `--check`. Nothing is
+    launched and no click is requested.
     """
     env = env or os.environ
     try:
@@ -658,20 +737,21 @@ def detect(env=None, exists=os.path.isfile, which=shutil.which,
               if lang == "es" else
               "Could not load config/emulators.toml: %s" % error)
         return 4
-    found_any_adb = False
+    adb_path, chosen = choose_adb(env, exists=exists, which=which, specs=specs)
     for spec in specs:
-        adb_path = find_adb(spec, exists=exists)
-        if adb_path:
-            found_any_adb = True
-            print("%s: %s" % (spec.label, adb_path))
+        found = find_adb(spec, exists=exists)
+        if found and found == adb_path:
+            print("%s: %s (elegido)" % (spec.label, found) if lang == "es"
+                  else "%s: %s (selected)" % (spec.label, found))
+        elif found:
+            print("%s: %s" % (spec.label, found))
         else:
             print("%s: adb no encontrado" % spec.label
                   if lang == "es" else "%s: adb not found" % spec.label)
-    adb_path = system_adb(env, which=which, exists=exists)
-    if adb_path:
-        found_any_adb = True
-        print("USB/genérico: %s" % adb_path if lang == "es"
-              else "USB/generic: %s" % adb_path)
+    if adb_path and chosen not in [spec.key for spec in specs]:
+        print("USB/genérico: %s (elegido)" % adb_path if lang == "es"
+              else "USB/generic: %s (selected)" % adb_path)
+    found_any_adb = bool(adb_path)
 
     infos = discover(env=env, exists=exists, which=which, run=run,
                      reader=reader, port_open=port_open, specs=specs)
