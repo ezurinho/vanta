@@ -1,0 +1,544 @@
+"""Strict .pyla documents, discovery and canonical writing.
+
+The real Pyla format is a one-line JSON header followed by Python source. We
+keep that shape so existing files load unchanged, and put every VANTA-only
+field behind an explicit ``schema`` marker instead of pretending Pyla owns it::
+
+    {"schema": "vanta.pyla", "schema_version": 1, ...}
+    <python source>
+
+A file without the marker is a legacy Pyla playstyle: its known fields are
+accepted, its body is checked, and its missing VANTA parameters use the same
+defaults as ``assets/projectiles.toml``. A file that declares the marker is
+validated strictly, including unknown fields and the schema version.
+
+Nothing here imports Tk, captures a frame, calls a process or executes the
+body. ``validate_file`` only parses; ``apply_dodge_config`` returns a copy of
+the projectile config for the pipeline.
+"""
+from __future__ import annotations
+
+import ast
+import json
+import math
+import os
+import re
+from dataclasses import asdict, dataclass, field, replace
+from pathlib import Path
+
+from .projectiles import DodgeConfig, ProjectileConfig, load_config
+
+SCHEMA = "vanta.pyla"
+SCHEMA_VERSION = 1
+API_VERSIONS = ("1.0", "1.1")
+DODGE_KEYS = tuple(asdict(DodgeConfig()).keys())
+TOP_LEVEL_KEYS = {
+    "schema", "schema_version", "id", "name", "description", "author",
+    "date", "brawlers", "gamemodes", "options", "parameters", "pyla", "api",
+}
+OPTION_KEYS = {
+    "key", "type", "label", "default", "min", "max", "step", "help", "unit",
+}
+OPTION_TYPES = ("number", "toggle", "text", "select")
+SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
+DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+class PylaError(ValueError):
+    """A playstyle file that cannot be used, with its location and field."""
+
+    def __init__(self, path: str, field: str, expected: str,
+                 got=None, line: int = 1):
+        self.path = str(path)
+        self.field = field
+        self.expected = expected
+        self.got = got
+        self.line = int(line)
+        detail = "%s:%d: field %r: expected %s" % (
+            self.path, self.line, self.field, expected)
+        if got is not None:
+            detail += "; got %r" % (got,)
+        super().__init__(detail)
+
+
+def _default_parameters() -> dict:
+    return {
+        "aggression": 1.0,
+        "dodge": asdict(DodgeConfig()),
+    }
+
+
+def _slug(value, path: str, field_name: str):
+    if not isinstance(value, str):
+        raise PylaError(path, field_name, "a string id", got=value)
+    text = value.strip()
+    if not SLUG_RE.fullmatch(text):
+        raise PylaError(path, field_name,
+                        "a lowercase id (letters, digits, _ or -), "
+                        "starting with a letter or digit", got=value)
+    return text
+
+
+def _number(value, path: str, field_name: str, low=None, high=None):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise PylaError(path, field_name, "a finite number", got=value)
+    number = float(value)
+    if not math.isfinite(number):
+        raise PylaError(path, field_name, "a finite number", got=value)
+    if low is not None and number < low:
+        raise PylaError(path, field_name, "a number >= %s" % low, got=value)
+    if high is not None and number > high:
+        raise PylaError(path, field_name, "a number <= %s" % high, got=value)
+    return number
+
+
+def _string(value, path: str, field_name: str, *, nonempty=False):
+    if not isinstance(value, str):
+        raise PylaError(path, field_name, "a string", got=value)
+    if nonempty and not value.strip():
+        raise PylaError(path, field_name, "a non-empty string", got=value)
+    return value
+
+
+def _string_list(value, path: str, field_name: str):
+    if not isinstance(value, list) or not value:
+        raise PylaError(path, field_name, "a non-empty list of strings",
+                        got=value)
+    out = []
+    for index, item in enumerate(value):
+        out.append(_string(item, path, "%s[%d]" % (field_name, index),
+                           nonempty=True))
+    return out
+
+
+def _validate_options(value, path: str):
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        raise PylaError(path, "options", "a list", got=value)
+    keys = set()
+    out = []
+    for index, option in enumerate(value):
+        label = "options[%d]" % index
+        if not isinstance(option, dict):
+            raise PylaError(path, label, "an object", got=option)
+        unknown = sorted(set(option) - OPTION_KEYS)
+        if unknown:
+            raise PylaError(path, "%s.%s" % (label, unknown[0]),
+                            "a known option field", got=option[unknown[0]])
+        key = _slug(option.get("key"), path, label + ".key")
+        if key in keys:
+            raise PylaError(path, label + ".key", "a unique option key",
+                            got=key)
+        keys.add(key)
+        kind = option.get("type")
+        if kind not in OPTION_TYPES:
+            raise PylaError(path, label + ".type",
+                            "one of %s" % ", ".join(OPTION_TYPES), got=kind)
+        if "label" in option:
+            _string(option["label"], path, label + ".label")
+        if "help" in option:
+            _string(option["help"], path, label + ".help")
+        if "unit" in option:
+            _string(option["unit"], path, label + ".unit")
+        if "default" not in option:
+            raise PylaError(path, label + ".default", "a default value")
+        default = option["default"]
+        if kind == "toggle":
+            if not isinstance(default, bool):
+                raise PylaError(path, label + ".default", "a boolean",
+                                got=default)
+        elif kind == "number":
+            _number(default, path, label + ".default")
+            for name in ("min", "max", "step"):
+                if name in option:
+                    _number(option[name], path, label + "." + name)
+            if "min" in option and "max" in option and option["min"] > option["max"]:
+                raise PylaError(path, label + ".min", "<= max",
+                                got=option["min"])
+            if "step" in option and option["step"] <= 0:
+                raise PylaError(path, label + ".step", "a positive number",
+                                got=option["step"])
+        elif kind == "text":
+            _string(default, path, label + ".default")
+        else:
+            _string(default, path, label + ".default")
+        out.append(dict(option))
+    return out
+
+
+def _validate_parameters(value, path: str):
+    if value is None:
+        return _default_parameters()
+    if not isinstance(value, dict):
+        raise PylaError(path, "parameters", "an object", got=value)
+    unknown = sorted(set(value) - {"aggression", "dodge"})
+    if unknown:
+        raise PylaError(path, "parameters." + unknown[0],
+                        "one of aggression, dodge", got=value[unknown[0]])
+    aggression = _number(value.get("aggression", 1.0), path,
+                         "parameters.aggression", 0.0, 5.0)
+    dodge_value = value.get("dodge", {})
+    if dodge_value is None:
+        dodge_value = {}
+    if not isinstance(dodge_value, dict):
+        raise PylaError(path, "parameters.dodge", "an object", got=dodge_value)
+    unknown = sorted(set(dodge_value) - set(DODGE_KEYS))
+    if unknown:
+        raise PylaError(path, "parameters.dodge." + unknown[0],
+                        "one of %s" % ", ".join(DODGE_KEYS),
+                        got=dodge_value[unknown[0]])
+    for key, raw in dodge_value.items():
+        if key == "samples":
+            if isinstance(raw, bool) or not isinstance(raw, int):
+                raise PylaError(path, "parameters.dodge.samples",
+                                "an integer", got=raw)
+        elif key == "threat_priority":
+            _string(raw, path, "parameters.dodge." + key, nonempty=True)
+        else:
+            _number(raw, path, "parameters.dodge." + key)
+    try:
+        dodge = DodgeConfig.from_table(dodge_value)
+    except (TypeError, ValueError) as error:
+        raise PylaError(path, "parameters.dodge",
+                        "valid dodge settings (%s)" % error,
+                        got=dodge_value) from None
+    return {
+        "aggression": aggression,
+        "dodge": asdict(dodge),
+    }
+
+
+def _body_check(body: str, path: str, start_line: int):
+    try:
+        ast.parse(body or "", filename=path)
+    except (SyntaxError, TypeError, ValueError) as error:
+        line = start_line + (getattr(error, "lineno", 1) or 1) - 1
+        raise PylaError(path, "code", "syntax error: valid Python (%s)" % getattr(error, "msg", error),
+                        line=line) from None
+    # Imported lazily: sandbox.load imports this module to build a Playstyle;
+    # an eager import would make that cycle at import time.
+    from .sandbox import check_source
+    safe, why = check_source(body or "", path)
+    if not safe:
+        raise PylaError(path, "code", "safe Python (%s)" % why,
+                        line=start_line)
+    if not (body or "").strip():
+        raise PylaError(path, "code", "a non-empty Python body", line=start_line)
+
+
+def _header_values(header: dict, path: str, body: str, start_line: int):
+    if not header:
+        return {
+            "id": _slug(Path(path).stem, path, "id"),
+            "name": "unnamed",
+            "description": "",
+            "author": "unknown",
+            "date": "",
+            "brawlers": ["all"],
+            "gamemodes": ["all"],
+            "options": [],
+            "api_version": "1.1",
+            "parameters": _default_parameters(),
+            "body": body,
+        }
+    unknown = sorted(set(header) - TOP_LEVEL_KEYS)
+    if unknown:
+        raise PylaError(path, unknown[0], "a known playstyle field",
+                        got=header[unknown[0]])
+    if "schema" in header:
+        if header["schema"] != SCHEMA:
+            raise PylaError(path, "schema", "the string %r" % SCHEMA,
+                            got=header["schema"])
+    if "schema_version" in header:
+        if "schema" not in header:
+            raise PylaError(path, "schema_version",
+                            "schema to be present before schema_version")
+        version = header["schema_version"]
+        if isinstance(version, bool) or not isinstance(version, int) or version != SCHEMA_VERSION:
+            raise PylaError(path, "schema_version",
+                            "version %d" % SCHEMA_VERSION, got=version)
+    if "name" not in header:
+        raise PylaError(path, "name", "a non-empty string")
+    name = _string(header["name"], path, "name", nonempty=True)
+    description = _string(header.get("description", ""), path, "description")
+    author = _string(header.get("author", "unknown"), path, "author")
+    date = _string(header.get("date", ""), path, "date")
+    if date and not DATE_RE.fullmatch(date):
+        raise PylaError(path, "date", "YYYY-MM-DD", got=date)
+    brawlers = _string_list(header.get("brawlers", ["all"]), path, "brawlers")
+    gamemodes = _string_list(header.get("gamemodes", ["all"]), path,
+                             "gamemodes")
+    options = _validate_options(header.get("options"), path)
+    raw_api = header["pyla"] if "pyla" in header else header.get("api", "1.1")
+    api_version = _string(raw_api, path, "pyla", nonempty=True)
+    if api_version not in API_VERSIONS:
+        raise PylaError(path, "pyla", "one of %s" % ", ".join(API_VERSIONS),
+                        got=api_version)
+    parameters = _validate_parameters(header.get("parameters"), path)
+    if "id" in header:
+        playstyle_id = header["id"]
+        if not isinstance(playstyle_id, str):
+            raise PylaError(path, "id", "a string id", got=playstyle_id)
+    else:
+        playstyle_id = Path(path).stem
+    return {
+        "id": _slug(playstyle_id, path, "id"),
+        "name": name,
+        "description": description,
+        "author": author,
+        "date": date,
+        "brawlers": brawlers,
+        "gamemodes": gamemodes,
+        "options": options,
+        "api_version": api_version,
+        "parameters": parameters,
+        "body": body,
+    }
+
+
+def _parse_text(text: str, path: str = "<playstyle>") -> "PylaDocument":
+    if text.startswith("\ufeff"):
+        text = text[1:]
+    lines = text.splitlines()
+    header = {}
+    if lines and lines[0].lstrip().startswith("{"):
+        first = lines[0]
+        try:
+            header = json.loads(first)
+        except (TypeError, ValueError):
+            raise PylaError(path, "header", "a JSON object", got=first,
+                            line=1) from None
+        if not isinstance(header, dict):
+            raise PylaError(path, "header", "a JSON object", got=header,
+                            line=1)
+        raw_body = "\n".join(lines[1:])
+        leading = len(raw_body) - len(raw_body.lstrip("\n"))
+        body = raw_body[leading:]
+        start_line = 2 + leading
+    else:
+        body = text
+        start_line = 1
+    _body_check(body, path, start_line)
+    values = _header_values(header, path, body, start_line)
+    return PylaDocument(path=path, **values)
+
+
+@dataclass
+class PylaDocument:
+    """A validated header and Python body, ready to write or load."""
+
+    id: str
+    name: str
+    description: str = ""
+    author: str = "unknown"
+    date: str = ""
+    brawlers: list = field(default_factory=lambda: ["all"])
+    gamemodes: list = field(default_factory=lambda: ["all"])
+    options: list = field(default_factory=list)
+    api_version: str = "1.1"
+    parameters: dict = field(default_factory=_default_parameters)
+    body: str = "movement = (0.0, 0.0)\n"
+    path: str = ""
+
+    def header(self) -> dict:
+        return {
+            "schema": SCHEMA,
+            "schema_version": SCHEMA_VERSION,
+            "id": self.id,
+            "name": self.name,
+            "description": self.description,
+            "author": self.author,
+            "date": self.date,
+            "brawlers": self.brawlers,
+            "gamemodes": self.gamemodes,
+            "options": self.options,
+            "pyla": self.api_version,
+            "parameters": self.parameters,
+        }
+
+    def canonical(self) -> str:
+        line = json.dumps(self.header(), ensure_ascii=False, sort_keys=True,
+                          separators=(",", ":"))
+        return line + "\n\n" + self.body.strip("\n") + "\n"
+
+
+def parse_text(text: str, path: str = "<playstyle>") -> PylaDocument:
+    """Parse text without reading a file; useful to tests and the editor."""
+    return _parse_text(text, path)
+
+
+def parse_file(path: str) -> PylaDocument:
+    """Read and validate one file. No code is executed."""
+    try:
+        with open(path, encoding="utf-8") as handle:
+            text = handle.read()
+    except (OSError, UnicodeError) as error:
+        raise PylaError(path, "file", "a readable UTF-8 file",
+                        got=str(error)) from None
+    return _parse_text(text, path)
+
+
+def validate_file(path: str) -> PylaDocument:
+    """Alias with the operator-facing verb: validation has no effects."""
+    return parse_file(path)
+
+
+def save_document(path: str, document: PylaDocument) -> PylaDocument:
+    """Validate once more, then write atomically; return the written doc."""
+    # Serializing and parsing is validation, not execution: the body is only
+    # parsed for syntax and safety.
+    checked = _parse_text(document.canonical(), path)
+    folder = os.path.dirname(os.path.abspath(path))
+    os.makedirs(folder, exist_ok=True)
+    tmp = path + ".tmp"
+    try:
+        with open(tmp, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(checked.canonical())
+        os.replace(tmp, path)
+    except OSError as error:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise PylaError(path, "file", "a writable path",
+                        got=str(error)) from None
+    return checked
+
+
+def discover(folder: str) -> list[PylaDocument]:
+    """Every .pyla in a folder, sorted by id, with duplicate ids rejected."""
+    docs = []
+    seen = {}
+    try:
+        names = sorted(os.listdir(folder))
+    except OSError as error:
+        raise PylaError(folder, "folder", "a readable directory",
+                        got=str(error)) from None
+    for name in names:
+        if not name.endswith(".pyla"):
+            continue
+        path = os.path.join(folder, name)
+        if not os.path.isfile(path):
+            continue
+        document = parse_file(path)
+        if document.id in seen:
+            raise PylaError(path, "id", "a unique playstyle id (already in %s)"
+                            % seen[document.id], got=document.id)
+        seen[document.id] = path
+        docs.append(document)
+    return sorted(docs, key=lambda item: (item.id, item.path))
+
+
+def resolve(name: str, folder: str | None = None) -> PylaDocument:
+    """Resolve an id, a filename or an explicit path to one validated file."""
+    from .resources import playstyle_path
+
+    if not name:
+        name = "universal.pyla"
+    if os.path.isabs(name) and os.path.isfile(name):
+        return parse_file(name)
+    if os.path.isfile(name):
+        return parse_file(name)
+    target_folder = folder or os.environ.get(
+        "VANTA_PLAYSTYLE_DIR") or playstyle_path("")
+    for candidate in (name, name + ".pyla"):
+        path = os.path.join(target_folder, candidate)
+        if os.path.isfile(path):
+            return parse_file(path)
+    docs = discover(target_folder)
+    for document in docs:
+        if document.id == name or Path(document.path).stem == name:
+            return document
+    known = ", ".join(document.id for document in docs) or "none"
+    raise PylaError(target_folder, "playstyle",
+                    "an id or .pyla file; known ids: %s" % known, got=name)
+
+
+def resolve_path(name: str, folder: str | None = None) -> str:
+    """The absolute path for a playstyle id, filename or path."""
+    return os.path.abspath(resolve(name, folder).path)
+
+
+def apply_dodge_config(document: PylaDocument,
+                       config: ProjectileConfig | None = None) -> ProjectileConfig:
+    """The projectile config with this playstyle's validated dodge values."""
+    base = config or load_config()
+    values = document.parameters.get("dodge") or {}
+    return replace(base, dodge=replace(base.dodge, **values))
+
+
+def apply_playstyle_options(document: PylaDocument,
+                            options: dict | None = None) -> dict:
+    """Give the sandbox the aggression the header declares unless configured."""
+    merged = dict(options or {})
+    merged.setdefault("aggression", document.parameters.get("aggression", 1.0))
+    return merged
+
+
+def set_field(document: PylaDocument, path: str, value) -> PylaDocument:
+    """Return a copy with one dotted field changed.
+
+    The editor uses this and then calls ``save_document``; nothing is written
+    until the whole document validates. ``dodge.key`` is accepted as an alias
+    for ``parameters.dodge.key``.
+    """
+    field_name = str(path or "").strip()
+    if not field_name:
+        raise PylaError(document.path or "<document>", "field",
+                        "a dotted field name")
+    if field_name.startswith("dodge."):
+        field_name = "parameters." + field_name
+    elif field_name == "aggression":
+        field_name = "parameters.aggression"
+    if field_name.startswith("parameters."):
+        parts = field_name.split(".")[1:]
+        if parts == ["aggression"]:
+            parameters = dict(document.parameters)
+            parameters["aggression"] = value
+        elif parts == ["dodge"]:
+            if not isinstance(value, dict):
+                raise PylaError(document.path or "<document>",
+                                "parameters.dodge", "an object", got=value)
+            parameters = dict(document.parameters)
+            parameters["dodge"] = value
+        elif len(parts) == 2 and parts[0] == "dodge":
+            if parts[1] not in DODGE_KEYS:
+                raise PylaError(document.path or "<document>",
+                                field_name, "one of %s" % ", ".join(DODGE_KEYS),
+                                got=parts[1])
+            dodge = dict(document.parameters.get("dodge") or {})
+            dodge[parts[1]] = value
+            parameters = dict(document.parameters)
+            parameters["dodge"] = dodge
+        else:
+            raise PylaError(document.path or "<document>", field_name,
+                            "parameters.aggression or a dodge field")
+    else:
+        if field_name not in TOP_LEVEL_KEYS - {
+                "schema", "schema_version", "pyla", "api", "parameters"}:
+            raise PylaError(document.path or "<document>", field_name,
+                            "an editable top-level field")
+        parameters = document.parameters
+    values = document.__dict__.copy()
+    if field_name.startswith("parameters."):
+        values["parameters"] = parameters
+    else:
+        values[field_name] = value
+    # Reuse the parser so every edit gets the same type, range and option
+    # checks as a freshly read file.
+    candidate = PylaDocument(**{key: val for key, val in values.items()
+                                if key in PylaDocument.__dataclass_fields__})
+    checked = _parse_text(candidate.canonical(), document.path or "<document>")
+    return checked
+
+
+def parse_value(text: str):
+    """CLI value parser: JSON when it looks like JSON, otherwise a string."""
+    raw = str(text).strip()
+    if not raw:
+        return ""
+    try:
+        return json.loads(raw)
+    except ValueError:
+        return str(text)

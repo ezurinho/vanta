@@ -30,6 +30,12 @@ included, live under `vanta/ui/`. The names below are basenames.
   imports, no private/dunder attributes, none of the names that reach them) and
   runs it with a whitelisted builtin set, validating `movement` (finite,
   clamped, two numbers).
+- `pyla.py` — the strict playstyle document layer: one-line JSON header,
+  canonical writer, discovery by id, duplicate detection and the `parameters`
+  object that carries `aggression` and the dodge thresholds into `session`.
+  Legacy files without a `schema` marker still load; a marked file rejects an
+  unknown field or version before the bot is built. The console editor in
+  `vanta/pyla.py` uses the same functions, so a GUI only has to paint them.
 - `humanize.py` — reaction delay, tremor, curved swipes.
 - `vision.py` — detection dataclass, class-wise NMS, YOLO decoder, world
   assembly.
@@ -250,7 +256,7 @@ tests on any machine with `ruff` installed (it skips otherwise, and the skip is
 itself tested). `.github/workflows/quality.yml` runs the same `ruff` gate plus
 `scripts/headless_suite.py` and the documentation checks on Windows and
 Ubuntu. It does not build Tk windows and does not need an emulator, a phone or
-a visible window. The full 1228-test suite remains a local/manual check.
+a visible window. The full 1249-test suite remains a local/manual check.
 
 Line coverage of `vanta/` measured with the full suite and `coverage.py` is
 87% (the counts move with any edit, so the percentage is the durable number).

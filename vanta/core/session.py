@@ -8,6 +8,7 @@ from .brawlers import kit_for
 from .defaults import ARENA
 from .hud import HudReader
 from .loop import Bot
+from .pyla import apply_dodge_config, apply_playstyle_options
 from .sandbox import load
 from .sim import SimDetector, SimHud
 from .stage import StageManager
@@ -22,6 +23,8 @@ def build(mode_id: str, playstyle_path: str, device=None,
     passes simulated time, so a seed plays the same on any machine.
     """
     song = load(playstyle_path)
+    options = apply_playstyle_options(song, options)
+    projectile_config = apply_dodge_config(song)
     if detector is None:
         if map_id is None:
             chosen = mapdata.default(mode_id)
@@ -43,5 +46,6 @@ def build(mode_id: str, playstyle_path: str, device=None,
     bot = Bot(song, SimHud(detector), detector, device=device, brawler=brawler,
               brawlers_info={brawler: kit_for(brawler)}, humanize=False, mode=mode_id,
               clock=clock, stage=StageManager(lobby_after=30),
-              hud_reader=HudReader(), arena=arena, options=options)
+              hud_reader=HudReader(), arena=arena, options=options,
+              projectile_config=projectile_config)
     return song, detector, bot

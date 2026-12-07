@@ -89,6 +89,8 @@ class Playstyle:
     name: str = "unnamed"
     description: str = ""
     options: dict = field(default_factory=dict)
+    playstyle_id: str = ""
+    parameters: dict = field(default_factory=dict)
     # The API generation the file was written for: `"pyla": "1.0"` in the
     # optional JSON header. A file without it is 1.1, the current units.
     api_version: str = "1.1"
@@ -148,17 +150,23 @@ def read_meta(path: str) -> tuple[dict, str]:
 
 
 def load(path: str) -> Playstyle:
-    """Read a playstyle file: an optional JSON header line, then the code."""
-    meta, rest = read_meta(path)
-    safe, why = check_source(rest, path)
-    if not safe:
-        raise PlaystyleError("%s: %s" % (path, why))
+    """Read a playstyle file: a validated JSON header and Python body."""
+    from .pyla import PylaError, parse_file
+
+    try:
+        document = parse_file(path)
+    except PylaError as error:
+        # Keep the public exception type the app and `--arm` already handle;
+        # the message carries the path, line, field and expected value.
+        raise PlaystyleError(str(error)) from error
     song = Playstyle(
         path=path,
-        name=str(meta.get("name", "unnamed")),
-        description=str(meta.get("description", "")),
-        options=meta.get("options") or {},
-        api_version=str(meta.get("pyla") or meta.get("api") or "1.1"),
+        name=document.name,
+        description=document.description,
+        options=document.options or {},
+        api_version=document.api_version,
+        playstyle_id=document.id,
+        parameters=document.parameters,
     )
-    song.code = compile(rest, path, "exec")
+    song.code = compile(document.body, path, "exec")
     return song

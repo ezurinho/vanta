@@ -58,6 +58,7 @@ from .livebench import dump_bench, measure_input, parse_duration, run_live_bench
 from .loop import Bot
 from .model import MODEL_DIR, CompositeDetector, load_into, load_model, model_classes, resolve_model
 from .projectiles import load_config
+from .pyla import apply_dodge_config, apply_playstyle_options, resolve_path
 from .resources import asset_path, load_settings
 from .runtime import available_devices
 from .sandbox import load
@@ -1450,6 +1451,8 @@ def build_session(source, layout: Layout, playstyle_path: str, brawler: str = "b
     # objective to look for: a white round prop on a Showdown map is not a
     # ball, and only the mode can say the difference.
     pipeline = build_pipeline(width, height, mode, model, classes, device=device)
+    projectile_config = apply_dodge_config(song, pipeline.projectile_config)
+    playstyle_options = apply_playstyle_options(song)
     detector = pipeline.as_detector()
     # `auto` is resolved by the first frame that has a player bar, not by
     # the frame the command started on: a run started in the lobby would
@@ -1465,7 +1468,8 @@ def build_session(source, layout: Layout, playstyle_path: str, brawler: str = "b
     bot = Bot(song, source, detector, device=adb_device, brawler=brawler,
               brawlers_info={brawler: kit_for(brawler)}, humanize=True,
               mode=mode, clock=_time.monotonic,
-              projectile_config=pipeline.projectile_config,
+              projectile_config=projectile_config,
+              options=playstyle_options,
               # Once the player's bar is gone, three frames are enough to know
               # the body is not there: live input stops in ~0.1 s, not after
               # the two seconds a death is given in the sandbox.
@@ -2294,6 +2298,14 @@ def _frame_report(detector, player, frame, width: int, height: int) -> None:
              player.rect.y1, _pct(hud.hp), _ammo(hud.ammo), held))
 
 
+def _playstyle_arg(value: str | None, folder: str | None) -> str:
+    """Accept a path, a filename or an id from the configured folder."""
+    path = value or DEFAULT_PLAYSTYLE
+    if os.path.isfile(path):
+        return path
+    return resolve_path(path, folder)
+
+
 def main(argv=None) -> int:
     import argparse
 
@@ -2338,6 +2350,8 @@ def main(argv=None) -> int:
                              "or the known port list)")
     parser.add_argument("--layout", default=None, help="JSON with joystick/attack/super fractions")
     parser.add_argument("--playstyle", default=None)
+    parser.add_argument("--playstyle-dir", default=os.environ.get("VANTA_PLAYSTYLE_DIR"),
+                        help="folder used to resolve --playstyle by id or filename")
     parser.add_argument("--brawler", default="bull")
     parser.add_argument("--mode", default=LIVE_MODE,
                         help="the mode being played, or auto: %s" % LIVE_MODE)
@@ -2645,7 +2659,8 @@ def main(argv=None) -> int:
     allow = tuple(part.strip() for part in args.allow.split(",") if part.strip())
     try:
         song, detector, bot, device, (width, height) = build_session(
-            source, layout, args.playstyle or DEFAULT_PLAYSTYLE, brawler=args.brawler,
+            source, layout, _playstyle_arg(args.playstyle, args.playstyle_dir),
+            brawler=args.brawler,
             mode=args.mode, shadow=args.live is None, model=args.model,
             classes=model_classes_arg(args.model_classes), device=args.device)
     except (OSError, RuntimeError, SyntaxError, ValueError) as error:

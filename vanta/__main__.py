@@ -21,6 +21,15 @@ DEFAULT_PLAYSTYLE = os.path.join(HERE, "..", "playstyles", "ball_hawk.pyla")
 BENCH_PLAYSTYLE = os.path.join(HERE, "..", "playstyles", "universal.pyla")
 
 
+def _playstyle_path(value, default):
+    """A path, a filename or an id from the configured playstyle folder."""
+    path = value or default
+    if os.path.isfile(path):
+        return path
+    from .core.pyla import resolve_path
+    return resolve_path(path, os.environ.get("VANTA_PLAYSTYLE_DIR"))
+
+
 def selftest(path: str, frames: int) -> int:
     song = load(path)
     print(banner("selftest"))
@@ -125,11 +134,14 @@ def main(argv=None) -> int:
     if argv[:1] == ["setup"]:
         from .core.setup import main as setup_main
         return setup_main(argv[1:])
+    if argv[:1] == ["pyla"]:
+        from .pyla import main as pyla_main
+        return pyla_main(argv[1:])
     parser = argparse.ArgumentParser(
         prog="vanta",
         epilog="vanta setup: find an emulator or USB phone and save its profile")
-    parser.add_argument("command", nargs="?", choices=("setup",), metavar="setup",
-                        help="setup: find an emulator or USB phone and save its profile")
+    parser.add_argument("command", nargs="?", choices=("setup", "pyla"), metavar="setup|pyla",
+                        help="setup: find an emulator or USB phone; pyla: edit playstyles")
     parser.add_argument("--version", action="version", version=banner())
     parser.add_argument("--selftest", action="store_true", help="run the headless engine check")
     parser.add_argument("--ui", action="store_true", help="open the desktop app")
@@ -175,8 +187,9 @@ def main(argv=None) -> int:
     # traceback out of the CLI: the same rule `--arm` follows.
     if args.selftest:
         try:
-            return selftest(args.playstyle or DEFAULT_PLAYSTYLE, args.frames)
-        except PlaystyleError as error:
+            return selftest(_playstyle_path(args.playstyle, DEFAULT_PLAYSTYLE),
+                            args.frames)
+        except (PlaystyleError, ValueError) as error:
             print("cannot load: %s" % error)
             return 2
     if args.bench:
@@ -184,11 +197,11 @@ def main(argv=None) -> int:
         modes = BENCH_MODES if args.mode == "all" else tuple(
             m.strip() for m in args.mode.split(",") if m.strip())
         try:
-            return run_bench(args.playstyle or BENCH_PLAYSTYLE, modes,
+            return run_bench(_playstyle_path(args.playstyle, BENCH_PLAYSTYLE), modes,
                              args.matches, seed=args.seed,
                              lead=not args.no_lead, ally=not args.solo,
                              brawler=args.brawler)
-        except PlaystyleError as error:
+        except (PlaystyleError, ValueError) as error:
             print("cannot load: %s" % error)
             return 2
     if args.practice:
@@ -196,13 +209,14 @@ def main(argv=None) -> int:
         from .core.training import PRACTICE_MODES, practice
         modes = PRACTICE_MODES if args.mode == "all" else tuple(
             m.strip() for m in args.mode.split(",") if m.strip())
-        path = args.playstyle or playstyle_path_for(modes[0] if modes else "")
         try:
+            path = _playstyle_path(
+                args.playstyle, playstyle_path_for(modes[0] if modes else ""))
             return practice(path or BENCH_PLAYSTYLE, modes,
                             args.matches, seed=args.seed,
                             brawler=args.brawler, map_id=args.map,
                             record=not args.no_record)
-        except PlaystyleError as error:
+        except (PlaystyleError, ValueError) as error:
             print("cannot load: %s" % error)
             return 2
     if args.bench_aim:
