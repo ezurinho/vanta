@@ -7,7 +7,7 @@ is **v0.5.0**.
 
 | Tag | Commit | GitHub release |
 | --- | --- | --- |
-| v0.5.0 | `29bbf3f5b0bd` | VANTA 0.5.0, latest |
+| v0.5.0 | `07e7a1125571` | VANTA 0.5.0, latest |
 | v0.4.1 | `4c3d09735e94` | VANTA 0.4.1 |
 | v0.4.0 | `802660e64576` | none; source-only tag |
 | v0.3.7 | `1af973aaec2a` | VANTA 0.3.7 (unsigned Windows preview), prerelease |
