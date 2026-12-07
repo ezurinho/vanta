@@ -9,6 +9,9 @@ venv/
 .vscode/
 models/*.onnx
 models/*.pt
+models/*.json
+models/*.txt
+models/*.license*
 logs/
 *.log
 .env

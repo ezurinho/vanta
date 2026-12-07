@@ -140,6 +140,15 @@ class FindModelTest(unittest.TestCase):
             json.dump(["wall", "bush", "ball"], handle)
         self.assertEqual(model_classes(None, path), ["wall", "bush", "ball"])
 
+    def test_a_per_model_sidecar_beats_the_shared_classes_json(self):
+        path = self.write("entities.onnx")
+        with open(os.path.join(self.folder, "classes.json"), "w", encoding="utf-8") as handle:
+            json.dump(["wall"], handle)
+        with open(os.path.join(self.folder, "entities.classes.json"), "w",
+                  encoding="utf-8") as handle:
+            json.dump(["player", "enemy"], handle)
+        self.assertEqual(model_classes(None, path), ["player", "enemy"])
+
     def test_the_argument_beats_the_sidecar(self):
         path = self.write()
         with open(os.path.join(self.folder, "classes.json"), "w", encoding="utf-8") as handle:
@@ -170,6 +179,45 @@ class LoadIntoTest(unittest.TestCase):
     def test_an_explicit_missing_model_is_an_error_not_a_silent_skip(self):
         with self.assertRaises(FileNotFoundError):
             load_into(object(), model=os.path.join("nowhere", "entities.onnx"))
+
+    def test_an_unexpected_decoder_error_is_skipped_when_auto(self):
+        class InvalidProtobuf(Exception):
+            pass
+
+        primary = object()
+        folder = tempfile.mkdtemp(prefix="vanta-model-")
+        try:
+            path = os.path.join(folder, "entities.onnx")
+            with open(path, "wb") as handle:
+                handle.write(b"\x00")
+            with mock.patch("vanta.core.model.find_model", return_value=path), \
+                    mock.patch("vanta.core.model.load_model",
+                               side_effect=InvalidProtobuf("bad protobuf")):
+                skipped = []
+                self.assertIs(load_into(primary, on_skip=skipped.append), primary)
+            self.assertIn("bad protobuf", skipped[0])
+        finally:
+            import shutil
+
+            shutil.rmtree(folder, ignore_errors=True)
+
+    def test_an_unexpected_decoder_error_becomes_a_runtime_error_when_explicit(self):
+        class InvalidProtobuf(Exception):
+            pass
+
+        folder = tempfile.mkdtemp(prefix="vanta-model-")
+        try:
+            path = os.path.join(folder, "entities.onnx")
+            with open(path, "wb") as handle:
+                handle.write(b"\x00")
+            with mock.patch("vanta.core.model.load_model",
+                            side_effect=InvalidProtobuf("bad protobuf")):
+                with self.assertRaisesRegex(RuntimeError, "bad protobuf"):
+                    load_into(object(), model=path)
+        finally:
+            import shutil
+
+            shutil.rmtree(folder, ignore_errors=True)
 
     def test_an_auto_discovered_model_that_cannot_load_is_skipped(self):
         # A half download or a missing runtime in models/ must not stop the

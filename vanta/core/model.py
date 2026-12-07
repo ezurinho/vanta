@@ -6,7 +6,9 @@ brawler's sprite from a turret's. A YOLO model does, and the community has
 exported them: PylaAI's models (CC BY-NC 4.0) and the list in
 `AngelFireLA/BrawlStarsBotMaking` answer `enemy`, `teammate`, `player`, and
 some of them `wall`, `bush`, `ball`, `gem`, `safe`, `zone`, `projectile`,
-`super_area` and `pet`.
+`super_area` and `pet`. Their licences do not agree: PylaAI's repository is
+CC BY-NC 4.0 while several of its ONNX exports declare AGPL-3.0, and the
+AngelFire repository has no LICENSE file.
 
 This module is the socket those models plug into. It loads one ONNX file from
 `models/` (or `VANTA_MODEL`), and merges its boxes with the rule-based
@@ -14,10 +16,10 @@ detections: the bars keep their identity, a model box that lands on a bar's
 body is the same body and is dropped, and a model that fails on a frame is
 counted and skipped instead of ending the run.
 
-The weights are never in this repository: VANTA is MIT, the community models
-are CC BY-NC, and shipping them would both break their licence and put a
-third party's binary in an MIT release. The operator points VANTA at a model
-they obtained themselves.
+The weights are never in this repository: VANTA is MIT, shipping a third
+party's binary would put it in an MIT release, and the public models' notices
+conflict or are missing. The operator points VANTA at a model they obtained
+themselves.
 """
 from __future__ import annotations
 
@@ -37,6 +39,27 @@ SAME_BODY = 0.55
 # model (`models/*.onnx`), and it is what the Settings page looks at.
 MODEL_DIR = ("models",)
 
+# Some public exports name an entity by its ground-point class instead of the
+# body class this project uses. The mapping is deliberately small: only names
+# that mean the same live entity are accepted, so a health bar cannot become a
+# brawler by accident.
+MODEL_ALIASES = {
+    "player_position": PLAYER,
+    "enemy_position": ENEMY,
+    "teammate_position": TEAMMATE,
+}
+
+
+def normalize_model_classes(names) -> list[str]:
+    """Map the three `*_position` names onto the live entity names."""
+    return [MODEL_ALIASES.get(str(name).strip().lower(), str(name).strip())
+            for name in names]
+
+
+def classes_sidecar(path: str) -> str:
+    """The per-model class sidecar: `<model>.classes.json`."""
+    return os.path.splitext(path)[0] + ".classes.json"
+
 
 def model_classes(classes=None, path: str | None = None) -> list[str]:
     """The model's class order: argument, classes.json, then env. No default.
@@ -51,8 +74,16 @@ def model_classes(classes=None, path: str | None = None) -> list[str]:
         return [str(name).strip() for name in classes if str(name).strip()]
     folder = (os.path.dirname(os.path.abspath(path)) if path
               else asset_path(*MODEL_DIR))
-    sidecar = os.path.join(folder, "classes.json")
-    if os.path.exists(sidecar):
+    # A per-model sidecar wins, so downloading a second model with a different
+    # class order cannot silently relabel the first one. `classes.json` stays
+    # the fallback for a model trained with `training/README.md`.
+    sidecars = []
+    if path:
+        sidecars.append(classes_sidecar(path))
+    sidecars.append(os.path.join(folder, "classes.json"))
+    for sidecar in sidecars:
+        if not os.path.exists(sidecar):
+            continue
         try:
             with open(sidecar, "r", encoding="utf-8") as handle:
                 names = json.load(handle)
@@ -109,7 +140,7 @@ def load_model(path: str, classes=None, conf: float = 0.35) -> OnnxDetector:
     if not path or not os.path.isfile(path):
         raise FileNotFoundError("no model at %r: put an .onnx in models "
                                 "or set VANTA_MODEL" % (path,))
-    names = model_classes(classes, path)
+    names = normalize_model_classes(model_classes(classes, path))
     if not names:
         raise ValueError(
             "the model's class order is required: pass --model-classes, put a "
@@ -213,9 +244,17 @@ def load_into(primary, model: str | None = None, classes=None, on_skip=None):
             "no model at %r: put an .onnx there or drop --model" % (path,))
     try:
         return CompositeDetector(primary, [load_model(path, classes)])
-    except (OSError, RuntimeError, ValueError) as error:
+    except Exception as error:  # noqa: BLE001 - third-party decoder failures
+        # ONNX Runtime can raise its own InvalidProtobuf/InvalidGraph exception,
+        # which is not an OSError/RuntimeError/ValueError. Both the optional
+        # model and an explicit one must get a readable result instead of a
+        # traceback; only the explicit path may stop the run.
         if explicit:
-            raise
+            if isinstance(error, (OSError, RuntimeError, ValueError)):
+                raise
+            raise RuntimeError(
+                "model %s could not load: %s"
+                % (os.path.basename(path), error)) from error
         # A file the operator did not name and that cannot load (a half
         # download, a missing runtime) must not stop the rule-based route:
         # `--check` reports it as a warning and the run goes on.

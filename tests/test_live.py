@@ -525,8 +525,12 @@ class PreflightFakeTest(unittest.TestCase):
 
     def test_an_offline_device_stops_before_the_game(self):
         checks = self.check(adb=self.FakeAdb(state="offline"))
-        self.assertEqual([check.name for check in checks],
-                         ["adb", "device", "game"])
+        names = [check.name for check in checks]
+        self.assertEqual(names[:3], ["adb", "device", "game"])
+        self.assertIn("scrcpy", names)
+        self.assertIn("onnxruntime", names)
+        self.assertIn("model", names)
+        self.assertNotIn("capture", names)
         device = self.named(checks)["device"]
         self.assertEqual(device.state, "fail")
         self.assertIn("adb connect", device.hint)
@@ -641,11 +645,16 @@ class PreflightFakeTest(unittest.TestCase):
 
 
 class PreflightTest(unittest.TestCase):
-    def test_without_adb_everything_is_a_failure(self):
+    def test_without_adb_reports_the_environment_and_stops_before_capture(self):
         checks = preflight(Tools(adb=None, how="missing"))
-        self.assertTrue(all(not check.ok for check in checks))
-        self.assertEqual([check.name for check in checks],
-                         ["adb", "device", "game"])
+        names = [check.name for check in checks]
+        self.assertEqual(names[:3], ["adb", "device", "game"])
+        self.assertIn("scrcpy", names)
+        self.assertIn("onnxruntime", names)
+        self.assertIn("model", names)
+        self.assertNotIn("capture", names)
+        for name in ("adb", "device", "game"):
+            self.assertEqual(next(c for c in checks if c.name == name).state, "fail")
         ok, why = ready_to_arm(checks)
         self.assertFalse(ok)
         self.assertIn("adb", why)
@@ -1107,8 +1116,11 @@ class HintTest(unittest.TestCase):
         checks = preflight(Tools(adb=None, how="missing"))
         self.assertTrue(checks)
         for check in checks:
-            self.assertTrue(check.hint, "%s has no next step" % check.name)
-            self.assertEqual(check.state, "fail")
+            if check.state != "ok":
+                self.assertTrue(check.hint, "%s has no next step" % check.name)
+        failures = {check.name for check in checks if check.state == "fail"}
+        self.assertTrue({"adb", "device", "game"} <= failures)
+        self.assertNotIn("capture", [check.name for check in checks])
 
     def test_the_json_carries_the_hint(self):
         payload = json.loads(json.dumps(
@@ -1341,9 +1353,31 @@ class ModelCheckTest(unittest.TestCase):
         self.addCleanup(os.unlink, self.path)
 
     def test_no_model_is_a_warning(self):
-        check = live.model_check(None, False)
+        with mock.patch.dict(os.environ, {"VANTA_MODEL": ""}):
+            check = live.model_check(None, False)
         self.assertEqual(check.state, "warn")
         self.assertIn("bars + scene", check.detail)
+        self.assertIn("training/README.md", check.hint)
+
+    def test_a_stale_vanta_model_is_named_not_hidden(self):
+        with mock.patch.dict(os.environ, {"VANTA_MODEL": "C:/gone/entities.onnx"}):
+            check = live.model_check(None, False)
+        self.assertEqual(check.state, "warn")
+        self.assertIn("VANTA_MODEL", check.detail)
+        self.assertIn("C:/gone/entities.onnx", check.detail)
+        self.assertIn("fix VANTA_MODEL", check.hint)
+
+    def test_an_unexpected_loader_error_is_a_check_not_a_traceback(self):
+        class InvalidProtobuf(Exception):
+            pass
+
+        def boom(path, classes):
+            raise InvalidProtobuf("protobuf parsing failed")
+
+        check = live.model_check(self.path, True, loader=boom)
+        self.assertEqual(check.state, "fail")
+        self.assertIn("protobuf parsing failed", check.detail)
+        self.assertIn("readable .onnx", check.hint)
 
     def test_a_named_model_that_is_missing_fails(self):
         check = live.model_check(os.path.join("nope", "model.onnx"), True)
@@ -1391,6 +1425,43 @@ class ModelCheckTest(unittest.TestCase):
         explicit = live.model_check(self.path, True,
                                     loader=lambda path, classes: Partial())
         self.assertEqual(explicit.state, "fail")
+
+
+class EnvironmentCheckTest(unittest.TestCase):
+    """The setup lines `--check` prints even when adb is not installed."""
+
+    def test_missing_scrcpy_warns_for_auto_and_fails_when_selected(self):
+        tools = Tools(adb="C:/platform-tools/adb.exe", scrcpy=None)
+        automatic = live.scrcpy_check(tools, "auto")
+        self.assertEqual(automatic.state, "warn")
+        self.assertIn("winget install --exact Genymobile.scrcpy", automatic.hint)
+        required = live.scrcpy_check(tools, "scrcpy")
+        self.assertEqual(required.state, "fail")
+        self.assertIn("Genymobile.scrcpy", required.hint)
+
+    def test_a_found_scrcpy_is_ok(self):
+        path = os.path.abspath(__file__)
+        check = live.scrcpy_check(Tools(adb="adb.exe", scrcpy=path))
+        self.assertEqual(check.state, "ok")
+        self.assertEqual(check.detail, path)
+
+    def test_a_stale_scrcpy_path_is_not_called_ok(self):
+        tools = Tools(adb="adb.exe", scrcpy="C:/gone/scrcpy.exe")
+        automatic = live.scrcpy_check(tools, "auto")
+        self.assertEqual(automatic.state, "warn")
+        self.assertIn("is not a file", automatic.detail)
+        required = live.scrcpy_check(tools, "scrcpy")
+        self.assertEqual(required.state, "fail")
+        self.assertIn("Genymobile.scrcpy", required.hint)
+
+    def test_missing_onnxruntime_names_the_windows_install_command(self):
+        check = live.runtime_check(False)
+        self.assertEqual(check.state, "warn")
+        self.assertIn('python -m pip install -e ".[live]"', check.hint)
+        self.assertIn("python -m pip install onnxruntime", check.hint)
+
+    def test_an_importable_onnxruntime_is_ok(self):
+        self.assertEqual(live.runtime_check(True).state, "ok")
 
 
 class BrawlerGuardTest(unittest.TestCase):

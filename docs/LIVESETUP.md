@@ -80,8 +80,8 @@ confirm the capture is the viewport the layout was measured on.
 window or focuses an application.
 
 1. **scrcpy, headless.** If `scrcpy` is on `PATH` or `VANTA_SCRCPY` names it,
-   VANTA starts `scrcpy --no-window --no-playback --record <temp>.mkv` and
-   reads the growing file with OpenCV's FFmpeg decoder. This is the stream path
+   VANTA starts `scrcpy --no-window --no-playback --no-control --record
+   <temp>.mkv` and reads the growing file with OpenCV's FFmpeg decoder. This is the stream path
    Pyla-style setups use. It needs `opencv-python`; `mss` is not involved.
    The console is hidden with `CREATE_NO_WINDOW` and `SW_HIDE`. The flags are
    the 2.x/3.x names: a 1.x build that only knows `--no-display` cannot start
@@ -121,7 +121,9 @@ next step, then `READY` or `NOT READY`. It checks, in order:
 - `adb` and the discovered `device`;
 - `wm size`;
 - the Brawl Stars process (`pidof` or `ps -A`);
-- the optional model;
+- `scrcpy` (WARN under `--source auto`, FAIL under `--source scrcpy`);
+- `onnxruntime` (WARN when it cannot be imported);
+- the optional model (WARN when absent; the absolute `models` path is printed);
 - one harmless `adb shell echo` (no touch);
 - a capture burst with its measured fps and frame size;
 - the layout against the captured frame;
@@ -134,12 +136,15 @@ A lobby is a `WARN`; it is not ready to arm. A capture under 5 fps is a
 Typical good lines:
 
 ```
-OK    adb      C:\Program Files\Netease\MuMuPlayer\nx_main\adb.exe
-OK    device   device · 127.0.0.1:16416
-OK    screen   1920x1080
-OK    game     pid 12345
-OK    capture  scrcpy (headless) · 1920x1080 · 30 fps
-OK    hud      ally#1 111x12 100% +3pips · hp 100% · ammo 3/3 · ...
+OK    adb         C:\Program Files\Netease\MuMuPlayer\nx_main\adb.exe
+OK    device      device · 127.0.0.1:16416
+OK    screen      1920x1080
+OK    game        pid 12345
+WARN  scrcpy      not installed (not needed for --source window)
+OK    onnxruntime installed
+WARN  model       none in C:\...\brawl-wraith\models: bars + scene only
+OK    capture     window (mss) · 1920x1080 · 30 fps
+OK    hud         ally#1 111x12 100% +3pips · hp 100% · ammo 3/3 · ...
 READY: device, game, capture and HUD are live
 ```
 
@@ -265,8 +270,19 @@ is not the live contract.
 Missing model is expected:
 
 ```
-WARN  model  none in models: bars + scene only
+WARN  scrcpy       not installed
+     -> install it with: winget install --exact Genymobile.scrcpy; open a new terminal, or set VANTA_SCRCPY to the extracted scrcpy.exe
+OK    onnxruntime  installed
+WARN  model        none in C:\\...\\brawl-wraith\\models: bars + scene only
+     -> put a seven-class .onnx in C:\\...\\brawl-wraith\\models, pass --model PATH, or set VANTA_MODEL; train one with training/README.md
 ```
+
+`scrcpy` is a warning under `--source auto` and a failure under `--source
+scrcpy`. `onnxruntime` and a missing model are warnings because the bars and
+scene still run. The full path is printed so there is no question where the
+weight goes. `training/README.md` has the capture, label, train and export
+flow; `scripts/fetch_model.py` downloads a model you have the right to use
+into the same ignored folder.
 
 ## 8. Input gate
 

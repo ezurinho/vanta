@@ -122,19 +122,24 @@ Pillow is an alternative only for the PNG path, not for scrcpy.
     python -m vanta.live --check --json
 
 Runs `preflight()` in this order: `adb`, `device` (one `adb connect` retry),
-`screen` (`wm size`, override first), `game` (`pidof`, then `ps -A`), `model`
-(a `.onnx` is present, loads and has the seven live classes; `warn` when there
-is none), `input` (one `shell echo` round-trip, no touch is sent), a capture
-burst (0.4 s by default, `FAIL` under 5 fps, with the measured rate and the
-frame budget in the detail), `layout` (the `--layout` in use, or the default,
-checked against the captured frame), an optional `geometry` warning when the
-captured frame and `wm size` disagree by more than 15%, then `hud`
-(`find_bars` + `HudReader`). A player bar only counts as `OK`
-when the magazine shows at least two pips: a green strip without them can be a
-teammate. Early stops are deliberate: no adb returns `adb`/`device`/`game`; a
-device that is not `device` returns before capture. A missing `wm size` only
-skips the geometry line: the capture still runs and the layout is checked
-against the frame it actually returns.
+`screen` (`wm size`, override first), `game` (`pidof`, then `ps -A`), `scrcpy`
+(headless capture is available, or the exact Windows install command is
+printed), `onnxruntime` (importable, or the install command), `model` (a
+`.onnx` is present, loads and has the seven live classes; `warn` when there is
+none, with the absolute `models` path), `input` (one `shell echo` round-trip,
+no touch is sent), a capture burst (0.4 s by default, `FAIL` under 5 fps, with
+the measured rate and the frame budget in the detail), `layout` (the
+`--layout` in use, or the default, checked against the captured frame), an
+optional `geometry` warning when the captured frame and `wm size` disagree by
+more than 15%, then `hud` (`find_bars` + `HudReader`). A player bar only
+counts as `OK` when the magazine shows at least two pips: a green strip
+without them can be a teammate. `scrcpy` is a warning unless `--source scrcpy`
+was requested, where it is a failure; `onnxruntime` and a missing model are
+warnings because the bars and scene still run. Early stops are deliberate: no
+adb returns `adb`/`device`/`game` plus the three setup lines; a device that is
+not `device` returns before capture. A missing `wm size` only skips the
+geometry line: the capture still runs and the layout is checked against the
+frame it actually returns.
 
 The report opens with `VANTA <version> · preflight`, so a pasted transcript
 says which build produced it. Each line is `OK`, `WARN` or `FAIL`; a line that
@@ -513,7 +518,7 @@ Not verified:
 `vanta/core/model.py` is the socket for a trained detector, and the live route
 loads one when it finds one:
 
-    python -m vanta.live --shot frame.png --model models/entities.onnx
+    python -m vanta.live --replay frame.png --model models/entities.onnx
     python -m vanta.live --shadow 20 --model C:\models\entities.onnx
     set VANTA_MODEL=C:\models\entities.onnx   (Windows; the default lookup)
 
@@ -527,10 +532,13 @@ ignored, or when an auto-discovered file cannot load, and `fail` when the
 path the operator named does not exist or cannot load.
 
 The order has no default: `--model-classes enemy,player,teammate` (or a
-`classes.json` beside the model, or `VANTA_MODEL_CLASSES`) is required
-whenever a model loads. PylaEntityDetector's V1 listing and the v0.8
-`play.py` disagree on the order, and an index read with the wrong order
-would call the player its own enemy, so the socket refuses instead of guessing.
+`classes.json` beside the model, a per-model `<name>.classes.json`, or
+`VANTA_MODEL_CLASSES`) is required whenever a model loads. PylaEntityDetector's
+V1 listing and the v0.8 `play.py` disagree on the order, and an index read
+with the wrong order would call the player its own enemy, so the socket
+refuses instead of guessing. The `*_position` names used by some public
+exports are mapped to `player`, `enemy` and `teammate`; no other alias is
+guessed.
 
 The model's boxes are merged with the rule-based ones (`merge`): the bar
 detector's entity keeps its id and its health fill, a model box on the same
@@ -540,13 +548,20 @@ NMS with it. A model that throws on a frame is counted in `errors`, kept in
 `last_error`, and skipped: one optional detector must not end a live run.
 
 **No weights ship with this repository.** VANTA is MIT; the community models
-are not. PylaAI's models (CC BY-NC 4.0, no selling) and the list in
-`AngelFireLA/BrawlStarsBotMaking` are the documented source, and the
-operator downloads the `.onnx` themselves; VANTA reads it and ships none of
-their code or weights. Do not commit a model, do not put one in `assets/`
-in git, and do not redistribute it with a build. A model trained on your own
-captures has no such problem and is the better path once the recorder
-(`docs/DATASET.md`) has a labelled set.
+are not. PylaAI's repository is CC BY-NC 4.0 (no selling), but the ONNX
+exports inspected for this project declare AGPL-3.0 in their own metadata;
+`AngelFireLA/BrawlStarsBotMaking` has no repository licence and VvokAI's
+public source has no licence file. That is a conflict, not a permission, so
+no public model met both a clear licence and the seven-class contract. The
+only export inspected that is shape-compatible is available through
+`scripts/fetch_model.py --preset pyla-specific`; it uses `*_position` names
+that the socket maps, but its licence is unresolved and it stays local. The
+operator may download a model they have the right to use with
+`scripts/fetch_model.py`; VANTA reads it and ships none of their code or
+weights. Do not commit a model, do not put one in `assets/` in git, and do not
+redistribute it with a build. A model trained on your own captures has no such
+problem and is the better path: `training/README.md` covers capture, labels,
+training and export, and `docs/DATASET.md` points at the same flow.
 
 ## Before the first real match
 

@@ -11,7 +11,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from vanta.core.model import load_model
+from vanta.core.model import load_model, normalize_model_classes
 from vanta.core.vision import (
     LIVE_CLASSES,
     MODEL_INPUT,
@@ -89,6 +89,13 @@ class ContractTest(unittest.TestCase):
                           dtype=np.float32)
         detections = decode_yolo(output, ["enemy"], 0.5, 1.0)
         self.assertEqual(detections[0].cls, "1")
+
+    def test_position_classes_map_to_the_live_entity_names(self):
+        self.assertEqual(
+            normalize_model_classes(
+                ["player_position", "enemy_position", "teammate_position",
+                 "wall", "bush", "ball", "gem"]),
+            list(LIVE_CLASSES))
 
     def test_an_empty_class_order_is_refused(self):
         with self.assertRaises(ValueError):

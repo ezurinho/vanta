@@ -53,10 +53,12 @@ from .hud import HudReader
 from .input import AdbDevice, hidden_kwargs
 from .livebench import dump_bench, measure_input, parse_duration, run_live_bench
 from .loop import Bot
-from .model import CompositeDetector, load_into, load_model, resolve_model
+from .model import MODEL_DIR, CompositeDetector, load_into, load_model, resolve_model
 from .projectiles import load_config
+from .resources import asset_path
 from .sandbox import load
 from .scene import SceneDetector
+from .scrcpy import scrcpy_argv
 from .screenvision import BarDetector, describe, pick_player
 from .stage import StageManager
 from .vision import LIVE_CLASSES
@@ -566,10 +568,7 @@ class ScrcpySource:
         self.path = os.path.join(self.folder, "capture.mkv")
         self.log_path = os.path.join(self.folder, "scrcpy.log")
         self._log = open(self.log_path, "w+b")
-        self.argv = [scrcpy, "--no-audio", "--no-window", "--no-playback",
-                     "--record", self.path]
-        if serial:
-            self.argv += ["-s", serial]
+        self.argv = scrcpy_argv(scrcpy, self.path, serial=serial)
         env = dict(os.environ)
         if adb:
             env["ADB"] = adb
@@ -1557,26 +1556,37 @@ def model_check(path: str | None, explicit: bool, classes=None,
     because `load_into` skips exactly that file and the run goes on. Split
     from `preflight` so both halves are testable without a device.
     """
+    folder = asset_path(*MODEL_DIR)
     if not path:
+        stale = os.environ.get("VANTA_MODEL", "").strip()
+        if stale:
+            return Check(
+                "model", "warn", "VANTA_MODEL points at %s, which does not exist"
+                % stale,
+                "fix VANTA_MODEL or drop it; models is %s" % folder)
         return Check(
-            "model", "warn", "none in models: bars + scene only",
-            "drop an .onnx in models, pass --model, or set VANTA_MODEL; "
-            "Pyla's entity model is CC BY-NC and has to be downloaded by you")
+            "model", "warn", "none in %s: bars + scene only" % folder,
+            "put a seven-class .onnx in %s, pass --model PATH, or set "
+            "VANTA_MODEL; train one with training/README.md" % folder)
     if not os.path.isfile(path):
         return Check(
             "model", "fail" if explicit else "warn", "no model at %s" % (path,),
-            "the path --model/VANTA_MODEL names does not exist" if explicit
+            "put the .onnx there, or point --model/VANTA_MODEL at an "
+            "existing file; models is %s" % folder if explicit
             else "a stale VANTA_MODEL is ignored: fix it or drop the variable")
     try:
         probe = loader(path, classes)
-    except (OSError, RuntimeError, ValueError) as error:
+    except Exception as error:  # noqa: BLE001 - ONNX Runtime has its own errors
         # Only a model the operator named can block arming: an
         # auto-discovered file that cannot load is skipped by the run, so
-        # it is a warning here too.
+        # it is a warning here too. InvalidProtobuf and InvalidGraph are not
+        # OSError/RuntimeError/ValueError, and a corrupt download must still
+        # print a line instead of a traceback.
         return Check("model", "fail" if explicit else "warn",
                      "%s: %s" % (os.path.basename(path), error),
-                     "install the [live] extra (onnxruntime), pass "
-                     "--model-classes, and point at a real .onnx")
+                     "put a readable .onnx there, install onnxruntime with "
+                     "python -m pip install -e \".[live]\", pass "
+                     "--model-classes, or delete the broken download")
     found = set(getattr(probe, "classes", []) or [])
     missing = [name for name in LIVE_CLASSES if name not in found]
     if missing:
@@ -1593,6 +1603,48 @@ def model_check(path: str | None, explicit: bool, classes=None,
         "")
 
 
+def scrcpy_check(tools: Tools, source_kind: str = "auto") -> Check:
+    """Whether headless scrcpy is ready, and how to install it on Windows."""
+    configured = tools.scrcpy
+    if configured and (os.path.isfile(configured) or shutil.which(configured)):
+        return Check("scrcpy", "ok", configured, "")
+    required = source_kind == "scrcpy"
+    detail = ("%s is not a file" % configured if configured
+              else "not installed")
+    if source_kind not in ("auto", "scrcpy"):
+        detail += " (not needed for --source %s)" % source_kind
+    return Check(
+        "scrcpy", "fail" if required else "warn", detail,
+        "install it with: winget install --exact Genymobile.scrcpy; open a "
+        "new terminal, or set VANTA_SCRCPY to the extracted scrcpy.exe")
+
+
+def runtime_check(available: bool | None = None) -> Check:
+    """Whether ONNX Runtime is importable; models cannot load without it."""
+    if available is None:
+        try:
+            import onnxruntime  # noqa: F401
+        except (ImportError, OSError):
+            # A broken DLL can surface as OSError, not ImportError. `--check`
+            # must print a WARN either way, not end in a traceback.
+            available = False
+        else:
+            available = True
+    if available:
+        return Check("onnxruntime", "ok", "installed", "")
+    return Check(
+        "onnxruntime", "warn", "not installed: weights cannot be read",
+        "install the live extra from the repository root with: python -m "
+        "pip install -e \".[live]\"; or: python -m pip install onnxruntime")
+
+
+def environment_checks(tools: Tools, source_kind: str = "auto",
+                       model: str | None = None, classes=None) -> list[Check]:
+    """Model setup that does not need a device, shown even when adb fails."""
+    return [scrcpy_check(tools, source_kind), runtime_check(),
+            model_check(*resolve_model(model), classes=classes)]
+
+
 def preflight(tools: Tools | None = None, capture_seconds: float = 0.0,
               window: str | None = None, source_kind: str = "auto",
               layout: Layout | None = None, model: str | None = None,
@@ -1601,7 +1653,8 @@ def preflight(tools: Tools | None = None, capture_seconds: float = 0.0,
 
     It checks the source and the layout the run will actually use, not the
     defaults: a READY from the window while the run captures through adb is a
-    READY for a different geometry.
+    READY for a different geometry. The scrcpy, onnxruntime and model lines
+    do not need a device, so they are reported even when adb is missing.
     """
     layout = layout or Layout()
     tools = tools or find_tools(fresh=True)
@@ -1616,6 +1669,7 @@ def preflight(tools: Tools | None = None, capture_seconds: float = 0.0,
                             "fix the adb line first: nothing below can run"))
         checks.append(Check("game", "fail", "no device",
                             "fix the adb line first: nothing below can run"))
+        checks.extend(environment_checks(tools, source_kind, model, classes))
         return checks
     adb = Adb(tools.adb, tools.serial)
     state = adb.state()
@@ -1634,6 +1688,7 @@ def preflight(tools: Tools | None = None, capture_seconds: float = 0.0,
     if state != "device":
         checks.append(Check("game", "fail", "the device is not online",
                             "the game needs the device: fix the line above"))
+        checks.extend(environment_checks(tools, source_kind, model, classes))
         return checks
     size = adb.size()
     checks.append(Check("screen", "ok" if size else "warn",
@@ -1645,7 +1700,7 @@ def preflight(tools: Tools | None = None, capture_seconds: float = 0.0,
                         "pid %d" % pid if pid else "%s is not running" % PACKAGE,
                         "" if pid else
                         "open Brawl Stars on the emulator (%s)" % PACKAGE))
-    checks.append(model_check(*resolve_model(model), classes=classes))
+    checks.extend(environment_checks(tools, source_kind, model, classes))
     # One harmless echo: a tap costs the same process, so this is how slow a
     # fresh command is on this machine. No touch is ever sent by --check.
     latency = input_latency(adb)

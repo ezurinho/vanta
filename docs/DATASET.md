@@ -3,6 +3,12 @@
 Frames now, models later. The recorder only reads pixels: no ADB, no input,
 nothing written to the game.
 
+For the seven-class YOLO path, `training/README.md` owns the whole flow:
+`scripts/extract_frames.py` cuts frames from a video or headless scrcpy,
+`scripts/label_helper.py` writes the seven-class starter labels, and the guide
+has the RTX 4060 Ti training and ONNX export commands. The recorder below is
+the older manifest/JSONL format and stays useful for raw capture.
+
 ## Record
 
 The emulator window, while you play however you play:
@@ -57,5 +63,7 @@ Boxes are `x1,y1,x2,y2` in pixels, origin at the top-left.
 merges its boxes with the rule-based bars and scene (`vanta/core/model.py`). A set
 recorded and labelled here is exactly what fine-tunes one: label with the
 class names above and pass the export's order with `--model-classes` (or a
-`classes.json` beside the model). No weights are committed: `models/*.onnx`
-is already in `.gitignore`, and the community models are CC BY-NC.
+`classes.json` or a per-model `<name>.classes.json` beside the model). No
+weights are committed: `models/*.onnx` is already in `.gitignore`, and the
+public models have conflicting or missing licences (PylaAI's repository says
+CC BY-NC while its exports say AGPL-3.0; AngelFire has no LICENSE).
