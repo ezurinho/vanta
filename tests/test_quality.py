@@ -41,11 +41,20 @@ class LintGateTest(unittest.TestCase):
 
 
 class VersionTest(unittest.TestCase):
-    def test_pyproject_and_package_agree(self):
-        """One version, declared twice; a release cannot drift them apart."""
+    def test_every_declaration_matches_the_package(self):
+        """The package, the tag helper and the notes cannot drift apart."""
         from vanta import __version__
         with open(os.path.join(ROOT, "pyproject.toml"), encoding="utf-8") as fh:
             text = fh.read()
         declared = re.search(r'^version = "([^"]+)"', text, re.M)
         self.assertIsNotNone(declared)
         self.assertEqual(declared.group(1), __version__)
+
+        with open(os.path.join(ROOT, ".github", "version"), encoding="utf-8") as fh:
+            tag_version = fh.read().strip()
+        self.assertEqual(tag_version, __version__, ".github/version is the tag source")
+
+        with open(os.path.join(ROOT, "docs", "RELEASE_NOTES.md"), encoding="utf-8") as fh:
+            heading = fh.readline().strip()
+        self.assertEqual(heading, "# VANTA " + __version__,
+                         "the release notes must name the version they ship")

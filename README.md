@@ -37,6 +37,17 @@ anyway**. To build the same binary from source, run
 `python scripts/build_exe.py` (PyInstaller); the release workflow does that
 and checks the packaged `--version`.
 
+### Upgrade and rollback
+
+`VANTA.exe` is portable, so an upgrade is replacing the executable. Settings,
+the learning file and recorded sessions live in `%LOCALAPPDATA%\Vanta` and
+survive the replacement; the first run also copies an older `Wraith` or
+`BrawlWraith` folder there and leaves the original in place. Back up that
+folder before a large jump. To roll back, keep the previous `VANTA.exe` or
+download the previous release and run it; the data folder is shared. A file
+written by a newer build may use a newer schema, so restore the backup if the
+older build refuses it.
+
 The window opens on **Home** in English: a greeting for the hour and the
 account, the mode, the one button, a band that says what it will play and,
 under both, the brain's queue: the five modes after the one now, one press

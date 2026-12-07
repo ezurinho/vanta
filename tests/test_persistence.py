@@ -115,6 +115,20 @@ class SettingsSaveTest(unittest.TestCase):
         ui.App._restore_geometry(window)
         self.assertEqual(window.placed, "")
 
+    def test_an_old_wraith_folder_is_copied_and_left_in_place(self):
+        old = os.path.join(self.tmp.name, "Wraith")
+        os.makedirs(os.path.join(old, "logs"))
+        with open(os.path.join(old, "settings.json"), "w", encoding="utf-8") as fh:
+            fh.write('{"mode": "bounty"}')
+        with open(os.path.join(old, "logs", "match.json"), "w", encoding="utf-8") as fh:
+            fh.write("{}")
+
+        target = resources.app_data_dir()
+        self.assertEqual(target, os.path.join(self.tmp.name, "Vanta"))
+        self.assertEqual(resources.load_settings()["mode"], "bounty")
+        self.assertTrue(os.path.exists(os.path.join(target, "logs", "match.json")))
+        self.assertTrue(os.path.exists(os.path.join(old, "settings.json")))
+
 
 class LearningSaveTest(unittest.TestCase):
     def setUp(self):
