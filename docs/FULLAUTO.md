@@ -1,0 +1,156 @@
+# Full auto
+
+Full auto is the cycle around the match brain:
+
+```
+lobby -> brawler select -> match -> result -> lobby -> requeue
+```
+
+It never starts on its own. An armed `--live` run enables it; `--full-auto` is
+the explicit switch for a shadow rehearsal and does not change the old
+one-match `--shadow` behaviour. The first armed run is still a `--shadow` run.
+
+```
+python -m vanta.live --live 1800 --arm
+python -m vanta.live --shadow 20 --full-auto          # records taps, sends nothing
+```
+
+`--live` without `--arm` still exits `6`. A bare `--shadow` still plays one
+match and sends nothing; it does not tap a menu. Full auto uses the existing
+`session.lock`, the `%TEMP%\vanta.stop` file, Ctrl+C and the `--live` time
+limit. A full-auto run can start in the lobby, so the arming check skips the
+HUD verdict that only exists during a match; device, game and capture checks
+still have to pass.
+
+## The state machine
+
+`vanta/core/fullauto.py` has `CycleState`. The cycle starts in `idle`; the
+first lobby, select or match screen moves it to that state. A result before a
+match is not trusted as a shortcut, and a disconnect always goes through
+`stuck`.
+
+| State | Enters when | Normal exit | Deadline | If it does not advance |
+|---|---|---|---|---|
+| `idle` | process start | a known screen | 20 s | recover, then `stuck` |
+| `lobby` | lobby screen | select or match | 15 s | retry Play twice, then recover |
+| `brawler_select` | portrait grid | match | 12 s | retry choose/confirm twice, next candidate, then recover |
+| `in_match` | player bar at the camera anchor | result | 900 s | leave the match, return to the lobby, then requeue |
+| `result` | centre panel after a match | lobby | 12 s | retry Continue twice, then recover |
+| `requeue` | result returned to the lobby | select or match | 15 s | retry Requeue twice, then recover |
+| `stuck` | a deadline, disconnect or failed action | lobby/select/match | 8 s | close the dialog, press Back with bounded retries, then `error` |
+| `error` | recovery budget spent | terminal | none | clean stop with the reason |
+
+Three recoveries are allowed per session. The fourth failure writes
+`full auto: ...; recovery limit reached (3)` and stops. The counter is in the
+session summary and in the log.
+
+## Screen detection
+
+`ScreenVision` reads a frame and the bars the existing `BarDetector` already
+produced. It does not use one pixel and it does not use a timer to decide a
+screen.
+
+- `match`: `pick_player()` found the measured green bar at the camera anchor.
+- `brawler_select`: at least 6 bright, saturated cells and at least 2 separate
+  portrait blocks in the central grid.
+- `result`: a large bright centre panel plus a bottom action button, with no
+  portrait grid.
+- `lobby`: a bottom action button without the centre panel or grid.
+- `disconnect`: dark border strips, a centre panel and a red/orange warning
+  area. It outranks a player bar because the bar can remain visible behind the
+  overlay.
+- `unknown`: none of the above. It is not treated as a menu.
+
+The bounds live in `ScreenThresholds`: brightness 145, colour spread 55,
+centre panel 0.28, bottom button 0.12, dialog border dark 0.50, dialog warning
+share 0.020 to 0.30, 6 tile cells and 2 tile blocks. The regions themselves are fractions in
+`ScreenVision` (`CENTRE`, `BOTTOM`, `GRID`, `BORDER`). These are structural
+rules, not a calibration.
+
+Only the match rule has real captures behind it (`docs/calibration/`). The
+lobby, selection, result and disconnect frames in the tests are drawn, not
+captured. A real viewport can put its panels somewhere else, so check one
+screen per state with `--shot frame.png` before arming; it prints a `screen`
+line from the same reader.
+
+## Actions
+
+`MenuActions` sends normalized taps. For a live run it uses the raw device,
+not `InputPolicy`, because the combat allow-list is not a menu allow-list. It
+counts what it sent and records a failed write. `FullAuto` treats a tap as
+accepted only when that call succeeds; the next screen is the real effect
+check. A brawler tap also gets a frame-change check: if the portrait grid is
+identical after the delay, the tap is retried; after the limited retries,
+Confirm is the stronger check and its failure skips the candidate. That is a
+visual change check, not brawler OCR.
+
+- play: lobby Play/queue button.
+- choose brawler: the configured candidate, in order. A successful choice
+  updates the playstyle's brawler kit and range for that match.
+- confirm: the selection screen's confirm button.
+- continue: the result screen's continue/claim button.
+- requeue: the button that starts the next queue.
+- dismiss/back: the disconnect dialog's close button, then back.
+
+`--brawlers bull,shelly` sets the order; the first is preferred. There is no
+brawler-name OCR: a tile that produces no portrait-grid change is retried,
+then Confirm decides; a tile that cannot be selected is inferred when the
+match does not start after the confirm retries. The next candidate is tried.
+`--menu-layout` moves the points without code changes:
+
+```json
+{
+  "play": [0.50, 0.84],
+  "confirm": [0.82, 0.88],
+  "result_continue": [0.50, 0.84],
+  "requeue": [0.50, 0.84],
+  "dialog_ok": [0.50, 0.64],
+  "back": [0.50, 0.78],
+  "brawler_tiles": [[0.30, 0.40], [0.47, 0.40], [0.64, 0.40]]
+}
+```
+
+The defaults are not measured on a real Brawl Stars lobby. They are starting
+points for the calibration file.
+
+## Recovery and logs
+
+A disconnect dialog or any state deadline goes through `stuck`: close the
+dialog, press Back, return to the known lobby, then requeue. An unknown screen
+is given 12 seconds in a state, which is longer than a Brawl Ball respawn; a
+frozen feed is recovered after that. While a match is active, a frame that
+looks like a portrait grid but has no player bar is treated as a lost match
+screen, not as brawler select; it never sends menu taps. After 12 seconds it
+leaves through the match recovery path.
+
+`--auto-log` defaults to `logs/fullauto.jsonl`. It is local JSONL with a 1 MB
+cap and three backups. It carries state changes, screen evidence, every action
+and its accepted/refused result, recoveries and the final stop reason. Nothing
+is sent anywhere.
+
+## What it does not do
+
+- No armed run has been made. The menu detector and the menu taps are tested
+  with drawn frames and fake actions only.
+- No OCR: it cannot tell which brawler tile is which, read a popup's text or
+  inspect an account's ownership.
+- It does not choose a game mode, buy anything, open a box, accept a friend
+  request or navigate a shop.
+- It does not repair a broken adb channel; the existing live device code does
+  that and the session stops if it stays broken.
+- It does not pretend a real lobby capture exists. The first real run should
+  be `--shadow`, with `--shot` on each screen.
+
+## If it stays stuck
+
+1. Stop it with Ctrl+C or `echo stop > %TEMP%\vanta.stop`.
+2. Read `logs/fullauto.jsonl`: the last `screen` event says what the detector
+   saw, and the last `action` says whether the tap was accepted.
+3. Capture the stuck screen with `python -m vanta.live --shot frame.png` and
+   check the points for that state. If the screen is not one of the five, do
+   not widen the detector blindly; add a capture and a test first.
+4. Run `--shadow --full-auto` on the changed viewport before trying `--live`
+   again.
+
+Automating Brawl Stars breaks Supercell's terms of service and can get the
+account banned. Use an account you are willing to lose.

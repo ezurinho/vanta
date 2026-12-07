@@ -191,8 +191,11 @@ are merged with the rules; none ships with the repository. The public
 weights have conflicting or missing licences (PylaAI says CC BY-NC while its
 exports say AGPL-3.0; AngelFire has no LICENSE), and VANTA is MIT. `--check` names
 the failing stage and the next step, `--shadow` sends nothing, and `--live`
-needs `--arm`. Details and the honest limits are in
-[`docs/LIVE.md`](docs/LIVE.md).
+needs `--arm`. An armed run also enables the explicit lobby -> brawler ->
+match -> result -> requeue cycle; `--full-auto` is the shadow rehearsal flag.
+Its menu calibration, recovery limits and known gaps are in
+[`docs/FULLAUTO.md`](docs/FULLAUTO.md). Details and the honest limits of
+the match route are in [`docs/LIVE.md`](docs/LIVE.md).
 
 ## Coach
 
@@ -286,8 +289,8 @@ python scripts/screenshots.py    # the three README screens
 The full `discover` run also builds real Tk windows and lays them out at
 1120x700: the last full windowed pass was all green (the headless suite, then
 the window checks, every page's fit in both languages included). The current
-tree has 1142 tests, including the page alignment contract and the headless
-slice (926 tests). CI runs both as the gate, and
+tree has 1177 tests, including the page alignment contract and the headless
+slice (961 tests). CI runs both as the gate, and
 `docs/QUALITY.md` names the pages and how they fold. The windows settings test
 now also walks the remembered place (including a negative x and a corrupt
 file) without opening a Tk root.

@@ -51,6 +51,7 @@ from .adbports import MUMU_PROBE_TIMEOUT, mumu_serials
 from .adbports import mumu_ports as _mumu_ports
 from .classical import ClassicalProjectileDetector
 from .dpi import aware as _dpi_aware
+from .fullauto import CycleState, FullAuto, MenuActions, MenuLayout, RotatingEventLog, ScreenVision
 from .hud import HudReader
 from .input import AdbDevice, hidden_kwargs
 from .livebench import dump_bench, measure_input, parse_duration, run_live_bench
@@ -1243,7 +1244,7 @@ class LiveSession:
     def __init__(self, source, detector, bot, seconds: float = 20.0,
                  fps: float = 30.0, player_grace: float = 8.0, stop=None,
                  on_report=None, size: tuple[int, int] | None = None,
-                 keep_playing: bool = False):
+                 keep_playing: bool = False, full_auto=None):
         self.source = source
         self.detector = detector
         self.bot = bot
@@ -1253,7 +1254,11 @@ class LiveSession:
         # A real session can watch the result and the next lobby without
         # sending anything: the player bar coming back starts the next match.
         # Without it, one run is one match, which is the old behaviour.
-        self.keep_playing = bool(keep_playing)
+        # Full auto owns the transitions through menus, so the player bar
+        # disappearing is expected and must not end the run. Its own recovery
+        # budget is the watchdog now.
+        self.full_auto = full_auto
+        self.keep_playing = bool(keep_playing) or full_auto is not None
         self.stop = stop
         self.on_report = on_report
         self.size = size
@@ -1296,6 +1301,22 @@ class LiveSession:
             if self.size and (world.width, world.height) != self.size:
                 self._halt("frame size changed")
                 break
+            if self.full_auto is not None:
+                try:
+                    self.full_auto.observe(
+                        getattr(self.bot, "last_frame", None),
+                        bars=getattr(self.detector, "bars", []) or [],
+                        now=time.perf_counter())
+                except KeyboardInterrupt:
+                    self._halt("ESC pressed")
+                    break
+                except Exception as error:
+                    self._halt("full auto: %s"
+                               % (str(error) or type(error).__name__))
+                    break
+                if self.full_auto.done:
+                    self._halt(self.full_auto.stop_reason or "full auto stopped")
+                    break
             if world.player is None:
                 self.lost_at = self.lost_at or time.perf_counter()
                 if (not self.keep_playing and self.seen_player
@@ -1343,6 +1364,8 @@ class LiveSession:
             "identified": int(getattr(self.detector, "ids", 0) or 0),
             "scene": getattr(self.detector, "scene", None),
             "model_errors": int(getattr(self.detector, "errors", 0) or 0),
+            "full_auto": (self.full_auto.summary()
+                          if self.full_auto is not None else None),
         }
 
 
@@ -2042,21 +2065,32 @@ def _ammo(value):
     return format.ammo(value)
 
 
-def ready_to_arm(checks: list[Check], lang: str = "en") -> tuple[bool, str]:
-    """A live run needs the device, the game, a bar and a readable HUD."""
-    failing = [check for check in checks if check.state == "fail"]
+def ready_to_arm(checks: list[Check], lang: str = "en",
+                 require_match: bool = True) -> tuple[bool, str]:
+    """A live run needs the device, the game and, normally, a match HUD.
+
+    A full-auto run starts in the lobby, where there is no player bar to read.
+    `require_match=False` skips only the HUD verdict; a failed device, game or
+    capture is still a refusal.
+    """
+    failing = [check for check in checks if check.state == "fail"
+               and not (check.name == "hud" and not require_match)]
     if failing:
         return False, "; ".join(
             "%s: %s" % (report.check_name(check, lang),
                          report.check_detail(check, lang))
             for check in failing)
-    hud = next((check for check in checks if check.name == "hud"), None)
-    if hud is None or hud.state != "ok":
-        return False, ("no estás en una partida: no se encontró la barra de vida "
-                       "del jugador" if lang == "es" else
-                       "not in a match: the player's health bar was not found")
-    return True, ("dispositivo, juego, captura y HUD en vivo" if lang == "es"
-                  else "device, game, capture and HUD are live")
+    if require_match:
+        hud = next((check for check in checks if check.name == "hud"), None)
+        if hud is None or hud.state != "ok":
+            return False, ("no estás en una partida: no se encontró la barra de vida "
+                           "del jugador" if lang == "es" else
+                           "not in a match: the player's health bar was not found")
+        return True, ("dispositivo, juego, captura y HUD en vivo" if lang == "es"
+                      else "device, game, capture and HUD are live")
+    return True, ("dispositivo, juego y captura en vivo; full auto busca la cola"
+                  if lang == "es" else
+                  "device, game and capture are live; full auto will queue")
 
 
 # ---------------------------------------------------------------- cli
@@ -2093,6 +2127,11 @@ def save_frame(frame, path: str) -> int:
 def _frame_report(detector, player, frame, width: int, height: int) -> None:
     """`--shot`'s block: what was seen, what has an identity, what was read."""
     print(format.banner("frame %dx%d" % (width, height)))
+    observation = ScreenVision().read(frame, bars=detector.bars,
+                                      width=width, height=height)
+    print("  screen  %s (%.0f%%) · tiles %d"
+          % (observation.screen.value, observation.confidence * 100,
+             observation.signals.get("tile_cells", 0)))
     print("  bars    %s" % label_bars(detector.bars))
     print("  ids     %d handed out · %d held"
           % (detector.ids, len(detector.hold)))
@@ -2156,6 +2195,14 @@ def main(argv=None) -> int:
     parser.add_argument("--fps", type=float, default=30.0)
     parser.add_argument("--keep-playing", action="store_true",
                         help="keep watching after a match ends; the next one starts when the player bar appears")
+    parser.add_argument("--full-auto", action="store_true",
+                        help="rehearse the lobby -> brawler -> match -> result -> requeue cycle; an armed --live run enables it anyway")
+    parser.add_argument("--brawlers", default="bull", metavar="A,B",
+                        help="brawler candidates in order (default: bull)")
+    parser.add_argument("--menu-layout", default=None, metavar="PATH",
+                        help="JSON with normalized menu points and brawler_tiles")
+    parser.add_argument("--auto-log", default="logs/fullauto.jsonl",
+                        metavar="PATH", help="local rotating full-auto event log")
     parser.add_argument("--model", default=None, metavar="PATH",
                         help="an ONNX detector to read beside the bars and the scene "
                              "(default: the first .onnx in models)")
@@ -2166,12 +2213,35 @@ def main(argv=None) -> int:
     parser.add_argument("--lang", choices=("en", "es"), default="en",
                         help="language for --check (default: en; es is clear Spanish)")
     args = parser.parse_args(argv)
+    # An armed live run is the explicit full-auto switch; --full-auto is how
+    # the same cycle is rehearsed in shadow. A bare --shadow keeps the old
+    # one-match behaviour.
+    full_auto_enabled = bool(args.full_auto or (args.live is not None and args.arm))
 
     try:
         layout = Layout.load(args.layout)
     except (OSError, ValueError) as error:
         print("layout: %s" % error)
         return 9
+    try:
+        menu_layout = MenuLayout.load(args.menu_layout)
+    except (OSError, ValueError) as error:
+        print("menu layout: %s" % error)
+        return 9
+
+    from .brawlers import kit_for as brawler_kit
+    from .brawlers import known as brawler_known
+
+    brawler_names = tuple(part.strip().lower()
+                          for part in args.brawlers.split(",")
+                          if part.strip())
+    unknown = [name for name in brawler_names if not brawler_known(name)]
+    if unknown:
+        print("unknown brawler: %s" % ", ".join(unknown))
+        return 4
+    if not brawler_names:
+        print("--brawlers needs at least one name")
+        return 6
 
     # A replay reads a saved frame, so it asks the machine for nothing: no
     # adb, no MuMuManager. Only a route that can capture needs the tools.
@@ -2240,7 +2310,8 @@ def main(argv=None) -> int:
         else:
             print(format.banner("preflight"))
             report.print_checks(checks, lang=args.lang)
-            ok, why = ready_to_arm(checks, lang=args.lang)
+            ok, why = ready_to_arm(checks, lang=args.lang,
+                                   require_match=not full_auto_enabled)
             if args.lang == "es":
                 print("\n%s: %s" % ("LISTO" if ok else "NO LISTO", why))
             else:
@@ -2248,9 +2319,8 @@ def main(argv=None) -> int:
         # A warning is useful advice, but a warning-only preflight that says
         # NOT READY must not return success: install.ps1 and scripts read this
         # code, and a false success is worse than a missing answer.
-        return 0 if ready_to_arm(checks, lang=args.lang)[0] else 5
-
-    from .brawlers import known as brawler_known
+        return 0 if ready_to_arm(checks, lang=args.lang,
+                                 require_match=not full_auto_enabled)[0] else 5
 
     if not brawler_known(args.brawler):
         print("unknown brawler: %s" % args.brawler)
@@ -2292,6 +2362,9 @@ def main(argv=None) -> int:
             closer()
         return result
 
+    if args.replay and args.full_auto:
+        print("--full-auto needs a live or shadow run, not a still replay")
+        return 6
     if args.replay and (args.shadow is None and args.live is None):
         args.shadow = 5.0
     if args.replay and args.live is not None:
@@ -2322,7 +2395,7 @@ def main(argv=None) -> int:
                            classes=model_classes_arg(args.model_classes))
         report.print_checks(checks)
     if args.live is not None:
-        ok, why = ready_to_arm(checks)
+        ok, why = ready_to_arm(checks, require_match=not full_auto_enabled)
         if not ok:
             print("\nrefusing to arm: %s" % why)
             return 7
@@ -2354,18 +2427,52 @@ def main(argv=None) -> int:
         shadow = ShadowDevice(layout, width, height)
         bot.device = shadow
 
+    full_auto = None
+    auto_log = None
+    if full_auto_enabled:
+        try:
+            auto_log = RotatingEventLog(args.auto_log)
+            menu_device = device if args.live is not None else shadow
+            def use_brawler(name):
+                # The playstyle's ranges and projectile speed follow the
+                # brawler that was actually selected, not the flag default.
+                bot.actions["brawler"] = name
+                bot.info.clear()
+                bot.info.update({name: brawler_kit(name)})
+
+            try:
+                full_auto = FullAuto(
+                    MenuActions(menu_device, menu_layout, width, height),
+                    brawlers=brawler_names, log=auto_log,
+                    on_brawler=use_brawler)
+            except (OSError, ValueError):
+                auto_log.close()
+                raise
+        except (OSError, ValueError) as error:
+            source.close()
+            print("full auto: %s" % error)
+            return 4
+
+    def progress(run):
+        auto = getattr(run.full_auto, "state", None)
+        suffix = " · auto %s" % getattr(auto, "value", "-") if auto else ""
+        print("  %.0fs · %d frames · stage %s · hp %s%s"
+              % (time.perf_counter() - run.started, run.frames,
+                 report.stage(getattr(bot.stage, "stage", None)),
+                 _pct(bot.api.world.player_hp), suffix), flush=True)
+
     session = LiveSession(source, detector, bot, seconds=seconds, fps=args.fps,
                           size=(width, height),
                           keep_playing=args.keep_playing,
-                          on_report=lambda s: print(
-                              "  %.0fs · %d frames · stage %s · hp %s"
-                              % (time.perf_counter() - s.started, s.frames,
-                                 report.stage(getattr(bot.stage, "stage", None)),
-                                 _pct(bot.api.world.player_hp)), flush=True))
+                          full_auto=full_auto, on_report=progress)
     # The contract is read before the first frame, not after the run.
     _open_report(args.live is not None, getattr(source, "name", "?"), seconds,
                  args.fps, allow, args.max_actions,
                  keep_playing=args.keep_playing)
+    if full_auto is not None:
+        print("  cycle   %s · recoveries max %d · log %s"
+              % (" -> ".join(name.value for name in CycleState),
+                 full_auto.policy.max_recoveries, args.auto_log))
     # A live or shadow run is a match in progress. The lock lets the desktop
     # updater see that from another process and keep a staged zip staged.
     lock = None
@@ -2373,12 +2480,16 @@ def main(argv=None) -> int:
         lock = SessionLock(kind="live" if args.live is not None else "shadow",
                            armed=args.live is not None)
         if not lock.acquire():
+            if auto_log is not None:
+                auto_log.close()
             source.close()
             print("cannot mark the live session; no update guard would hold")
             return 4
     try:
         summary = session.run()
     finally:
+        if auto_log is not None:
+            auto_log.close()
         try:
             closer = getattr(bot.device, "close", None)
             if closer is not None:
@@ -2402,6 +2513,12 @@ def main(argv=None) -> int:
     scene = summary.get("scene")
     if scene is not None:
         print("  scene   %s" % scene.describe())
+    auto = summary.get("full_auto")
+    if auto is not None:
+        print("  auto    %s · %d recoveries · %d actions"
+              % (auto["state"], auto["recoveries"], auto["actions"]))
+        if auto.get("reason"):
+            print("  stop    %s" % auto["reason"])
     models = getattr(detector, "extra", None)
     if models:
         print("  model   %d loaded · %d errors"

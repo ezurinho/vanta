@@ -296,6 +296,13 @@ auto for the next match; a player bar gone for 8 s is the fallback.
 next lobby, and resumes on the next player bar. It sends nothing outside a
 match: the next one starts when you start it, not by a tap from VANTA.
 
+An armed `--live` run adds the explicit menu-driving cycle built on top of
+that watch: lobby, brawler selection, match, result, lobby and requeue. It
+never starts by itself, uses the same `--arm` gate and `session.lock`, and has
+its own recovery budget and local rotating log. `--full-auto` enables the same
+cycle in shadow. Its uncalibrated menu rules and its limits are in
+[`FULLAUTO.md`](FULLAUTO.md).
+
 Exit codes: `8` if the run produced no frames; `0` otherwise. A run that stops
 for a safety reason after at least one frame exits `0` and prints the reason;
 ESC before the first frame exits `8`.

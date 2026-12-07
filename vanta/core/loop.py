@@ -136,6 +136,11 @@ class Bot:
         self.logger = logger
         self.stage = stage
         self.hud = hud_reader
+        # The live full-auto cycle reads the same frame the brain just used;
+        # a second capture for the menu detector would see a different
+        # moment and could tap at a screen that is already gone.
+        self.last_frame = None
+        self.last_world = None
         # The last HUD result, so the field can say which of its numbers were
         # served from a hold (`Hud.stale`) instead of drawn as fresh.
         self.last_hud = None
@@ -175,9 +180,11 @@ class Bot:
         # records a multi-hour delta and fps reads as zero.
         clock_now = started if now is None else now
         frame = self.source.grab()
+        self.last_frame = frame
         detections = self.detector.detect(frame)
         width, height = frame_size(frame)
         world = build_world(detections, width, height)
+        self.last_world = world
         # The map, the gas, the cubes and the spawnables are not detections:
         # they belong to the field, and rebuilding the world every frame must
         # not lose them. A live frame without them leaves the empty defaults.
