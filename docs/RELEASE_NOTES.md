@@ -28,9 +28,9 @@ check every download against the checksums printed in the release body.
   profile is edited. The console editor edits the same documents.
 - The Windows installer installs per user with a private Python runtime, so a
   double-click does not depend on a system Python.
-- Window tests realise the window before reading geometry and clear the font
-  cache between roots. This is test infrastructure only; the app behaviour is
-  unchanged by it.
+- Window tests read the requested geometry on Windows and realise an invisible
+  X11 root before reading it, then clear the font cache between roots. This is
+  test infrastructure only; the app behaviour is unchanged by it.
 - The full local suite is green: 1323 tests, 15 skipped; the Windows and Ubuntu
   release gate runs the headless suite, lint and the documentation checks.
 
