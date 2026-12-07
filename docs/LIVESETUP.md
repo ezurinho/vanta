@@ -198,7 +198,7 @@ OK    screen      1920x1080
 OK    game        pid 12345
 WARN  scrcpy      not installed (not needed for --source window)
 OK    onnxruntime installed
-WARN  model       none in C:\...\brawl-wraith\models: bars + scene only
+WARN  model       none in <checkout>\models: bars + scene only
 OK    profile     127.0.0.1:16416 · 1920x1080 · 240 dpi · rotation 1 · scale 0.000521, 0.000926
 OK    capture     window (mss) · 1920x1080 · 30 fps
 OK    hud         ally#1 111x12 100% +3pips · hp 100% · ammo 3/3 · ...
@@ -330,8 +330,8 @@ Missing model is expected:
 WARN  scrcpy       not installed
      -> install it with: winget install --exact Genymobile.scrcpy; open a new terminal, or set VANTA_SCRCPY to the extracted scrcpy.exe
 OK    onnxruntime  installed
-WARN  model        none in C:\\...\\brawl-wraith\\models: bars + scene only
-     -> put a seven-class .onnx in C:\\...\\brawl-wraith\\models, pass --model PATH, or set VANTA_MODEL; train one with training/README.md
+WARN  model        none in <checkout>\models: bars + scene only
+     -> put a seven-class .onnx in <checkout>\models, pass --model PATH, or set VANTA_MODEL; train one with training/README.md
 ```
 
 `scrcpy` is a warning under `--source auto` and a failure under `--source

@@ -34,7 +34,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import pyla_api  # noqa: E402
 import pyla_queue  # noqa: E402
 
-DEFAULT_PLAYSTYLE = "trio_wraith_v4.pyla"
+DEFAULT_PLAYSTYLE = "trio_showdown_v4.pyla"
 STUCK_CYCLES = 6  # ~4 minutes at the default interval before a silent run counts as stuck
 STUCK_MARKER = "still opening"  # the log line the brawler-menu trap repeats forever
 # A paused run is a decision, not a fault: pausing is how the UI stops a match

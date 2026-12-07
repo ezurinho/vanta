@@ -795,7 +795,7 @@ STRINGS = {
         "es": "Un cerebro, todos los modos: lee la capa de modo y juega Gem Grab, Heist, Hot Zone, Bounty, Knockout, Showdown, Brawl Ball y lo que el motor describa.",
         "en": "One brain, every mode: reads the mode layer and plays Gem Grab, Heist, Hot Zone, Bounty, Knockout, Showdown, Brawl Ball and anything else the engine describes.",
         "pt": "Um c\u00e9rebro, todos os modos: l\u00ea a camada de modo e joga Gem Grab, Heist, Hot Zone, Bounty, Knockout, Showdown, Brawl Ball e o que o motor descrever."},
-    "pyla.trio_wraith_v4.desc": {
+    "pyla.trio_showdown_v4.desc": {
         "es": "Showdown en tr\u00edo para Pyla 1.1: distancias en casillas, navegaci\u00f3n nativa, escape del gas y reagrupaci\u00f3n con el equipo.",
         "en": "Trio Showdown for Pyla 1.1: tile distances, native pathfinding, gas escape and regrouping with the team.",
         "pt": "Showdown em trio para Pyla 1.1: dist\u00e2ncias em casas, navega\u00e7\u00e3o nativa, fuga do g\u00e1s e reagrupamento com a equipa."},

@@ -22,14 +22,14 @@ class RecommendationTests(unittest.TestCase):
 
     def test_the_name_is_known_before_the_file_is(self):
         self.assertEqual(recommend.playstyle_name("showdown_trio"),
-                         "trio_wraith_v4.pyla")
+                         "trio_showdown_v4.pyla")
         self.assertEqual(recommend.playstyle_name("bounty"), "universal.pyla")
 
 
 class PlaystyleNameTest(unittest.TestCase):
     def test_the_mode_asks_for_its_own_file(self):
         self.assertEqual(playstyle_name("brawl_ball"), "ball_hawk.pyla")
-        self.assertEqual(playstyle_name("showdown_trio"), "trio_wraith_v4.pyla")
+        self.assertEqual(playstyle_name("showdown_trio"), "trio_showdown_v4.pyla")
 
     def test_every_other_mode_runs_the_universal_file(self):
         self.assertEqual(playstyle_name("gem_grab"), DEFAULT_PLAYSTYLE)

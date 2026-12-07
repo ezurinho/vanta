@@ -757,7 +757,7 @@ class PlaystyleAPI:
             "teammate_indicator_point": (w.teammates[0].center
                                           if w.teammates else None),
             "future_position": future_position,
-            # --- Showdown, which trio_wraith reads every frame ---
+            # --- Showdown, which the trio brain reads every frame ---
             "poison_gas_info": poison_gas_info,
             "is_there_poison_gas": is_there_poison_gas,
             "escape_poison_gas": escape_poison_gas,

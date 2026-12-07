@@ -35,7 +35,7 @@ Artillery, long range.
 
 ## Regenerate, never hand-edit
 
-Do not edit a face or `assets/roster.json` by hand. From `brawl-wraith`:
+Do not edit a face or `assets/roster.json` by hand. From the project root:
 
 ```bash
 python scripts/import_brawlers.py

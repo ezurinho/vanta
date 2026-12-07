@@ -227,7 +227,7 @@ class SimDetector:
         self.zone_pct = 0.0
         self.gem_countdown = None
         # Showdown: the boxes around the middle, the cubes they hold and the
-        # gas that closes in. These are the three things trio_wraith reads
+        # gas that closes in. These are the three things the trio brain reads
         # through `find_power_cubes`, `poison_gas_info` and
         # `escape_poison_gas`; without them it fell back to exploring and
         # harvested nothing.

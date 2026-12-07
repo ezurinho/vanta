@@ -16,7 +16,7 @@ STOPPING = {"is_running": False, "state": "stopping", "last_error": "[WinError 5
 
 
 class PlanTests(unittest.TestCase):
-    def plan(self, status, queue_len=31, snapshot=31, playstyle="trio_wraith_v4.pyla", now=1000, last=None,
+    def plan(self, status, queue_len=31, snapshot=31, playstyle="trio_showdown_v4.pyla", now=1000, last=None,
              starts=0, zero_fps_cycles=0, menu_stuck=False):
         return pyla_guard.plan(status, queue_len, snapshot, playstyle, now, last, starts,
                                zero_fps_cycles=zero_fps_cycles, menu_stuck=menu_stuck)

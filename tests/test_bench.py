@@ -9,7 +9,7 @@ from vanta.core.sim import SimDetector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 UNIVERSAL = os.path.join(HERE, "..", "playstyles", "universal.pyla")
-TRIO = os.path.join(HERE, "..", "playstyles", "trio_wraith_v4.pyla")
+TRIO = os.path.join(HERE, "..", "playstyles", "trio_showdown_v4.pyla")
 
 
 class OutcomeTest(unittest.TestCase):

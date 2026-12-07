@@ -1,4 +1,4 @@
-{"name": "Trio Wraith v4 - tiles + native nav", "description": "Community v3.2 base fixed for Pyla 1.1: ground-tile distances, native pathfinding and gas escape, a dive gate for charge brawlers, teammate regrouping, and a cube harvester that will not walk into the poison gas for a power cube.", "brawlers": ["all"], "gamemodes": ["trio showdown"], "author": "ezur (base: Luigi11Pro & Community)", "date": "2026-11-30"}
+{"name": "Trio Showdown v4 - tiles + native nav", "description": "Community v3.2 base fixed for Pyla 1.1: ground-tile distances, native pathfinding and gas escape, a dive gate for charge brawlers, teammate regrouping, and a cube harvester that will not walk into the poison gas for a power cube.", "brawlers": ["all"], "gamemodes": ["trio showdown"], "author": "ezur (base: Luigi11Pro & Community)", "date": "2026-11-30"}
 true = True; false = False; null = None
 
 # ══════════════════════════════════════════════════════════════════════

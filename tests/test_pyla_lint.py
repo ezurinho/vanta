@@ -39,11 +39,11 @@ class PlaystyleLintTest(unittest.TestCase):
                          "%s failed:\n%s%s" % (playstyle, proc.stdout, proc.stderr))
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
 
-    def test_trio_wraith_v4_passes(self):
-        self.assert_clean("playstyles/trio_wraith_v4.pyla", "--brawler", "bull")
+    def test_trio_showdown_v4_passes(self):
+        self.assert_clean("playstyles/trio_showdown_v4.pyla", "--brawler", "bull")
 
-    def test_trio_wraith_v4_passes_on_a_ranged_body(self):
-        self.assert_clean("playstyles/trio_wraith_v4.pyla", "--brawler", "piper")
+    def test_trio_showdown_v4_passes_on_a_ranged_body(self):
+        self.assert_clean("playstyles/trio_showdown_v4.pyla", "--brawler", "piper")
 
     def test_ball_hawk_passes(self):
         self.assert_clean("playstyles/ball_hawk.pyla")

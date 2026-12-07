@@ -18,7 +18,7 @@ script reads the facts instead of guessing them:
 
 Everything lands in `assets/roster.json` (roles, reach, traits, kits, rarity)
 and `assets/brawlers/**` (source PNG + the four Lanczos sizes the Tk UI reads).
-Run from `brawl-wraith`:
+Run from the project root:
 
     python scripts/import_brawlers.py
 

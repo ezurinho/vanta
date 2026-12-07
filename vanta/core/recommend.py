@@ -14,7 +14,7 @@ from .resources import playstyles_dirs
 DEFAULT_PLAYSTYLE = "universal.pyla"
 PLAYSTYLE_BY_MODE = {
     "brawl_ball": "ball_hawk.pyla",
-    "showdown_trio": "trio_wraith_v4.pyla",
+    "showdown_trio": "trio_showdown_v4.pyla",
 }
 
 

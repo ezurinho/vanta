@@ -27,11 +27,27 @@ game yet. The safety model, the calibration and the limits are in
 
 ## Install (Windows)
 
-1. Build **`dist/VANTA.exe`** with `python scripts/build_exe.py` (PyInstaller).
-2. Run it. No installer, no Python, nothing to configure first.
+1. Download **`VANTA.exe`** from the latest GitHub Release, or the zip if you
+   want the checksum and notes together.
+2. Run it. No installer, no Python, nothing to configure first. The binary
+   needs Windows 10 or 11 x64.
 
 Windows SmartScreen warns about unsigned programs: choose **More info → Run
-anyway**. The binary is built from this repository by `scripts/build_exe.py`.
+anyway**. To build the same binary from source, run
+`python scripts/build_exe.py` (PyInstaller); the release workflow does that
+and checks the packaged `--version`.
+
+### Upgrade and rollback
+
+`VANTA.exe` is portable, so an upgrade is replacing the executable. Settings,
+the learning file and recorded sessions live in `%LOCALAPPDATA%\Vanta` and
+survive the replacement; the first run also copies an older app-data folder
+there and leaves the original in place. Back up that folder before a large
+jump. To roll back, keep the previous `VANTA.exe` or
+download the previous release and run it; the data folder is shared. A file
+written by a newer build may use a newer schema, so restore the backup if the
+older build refuses it. The tag history and naming rule are in
+[`docs/RELEASES.md`](docs/RELEASES.md).
 
 ### From a checkout, without knowing Python
 
@@ -150,7 +166,7 @@ session uses a kit for the brawler's reach, so a long-range pick engages from
 further away.
 
 A mode change also loads the playstyle that mode recommends: Brawl Ball uses
-`ball_hawk.pyla`, Trio Showdown uses `trio_wraith_v4.pyla`, and every other mode
+`ball_hawk.pyla`, Trio Showdown uses `trio_showdown_v4.pyla`, and every other mode
 uses `universal.pyla`. A custom file outside the bundled folder is kept.
 
 ## The live route
@@ -270,8 +286,8 @@ python scripts/screenshots.py    # the three README screens
 The full `discover` run also builds real Tk windows and lays them out at
 1120x700: the last full windowed pass was all green (the headless suite, then
 the window checks, every page's fit in both languages included). The current
-tree has 1136 tests, including the page alignment contract and the headless
-slice (920 tests). CI runs both as the gate, and
+tree has 1141 tests, including the page alignment contract and the headless
+slice (925 tests). CI runs both as the gate, and
 `docs/QUALITY.md` names the pages and how they fold. The windows settings test
 now also walks the remembered place (including a negative x and a corrupt
 file) without opening a Tk root.
@@ -325,10 +341,3 @@ them locally or copy them from another checkout when an agent needs them.
 history, the credits and the pull requests carry this one name.
 
 MIT
-
-## Download for Windows
-
-The 0.4.0 tag is source-only; 0.3.7 is the latest Windows binary. GitHub
-Releases carries `VANTA.exe` and `VANTA-*-windows-x64.zip`, plus
-`SHA256SUMS.txt`. It is an unsigned one-file preview: Windows SmartScreen can
-warn because no trusted certificate is configured.

@@ -1,0 +1,13 @@
+{
+  "releases": [
+    {"tag": "v0.4.1", "name": "VANTA 0.4.1 (unsigned Windows preview)"},
+    {"tag": "v0.3.7", "name": "VANTA 0.3.7 (unsigned Windows preview)"},
+    {"tag": "v0.3.6", "name": "VANTA 0.3.6 (unsigned Windows preview)"},
+    {"tag": "v0.3.5", "name": "VANTA 0.3.5 (unsigned Windows preview)"},
+    {"tag": "v0.3.4", "name": "VANTA 0.3.4 (unsigned Windows preview)"},
+    {"tag": "v0.3.3", "name": "VANTA 0.3.3 (unsigned Windows preview)"},
+    {"tag": "v0.3.2", "name": "VANTA 0.3.2 (unsigned Windows preview)"},
+    {"tag": "v0.3.1", "name": "VANTA 0.3.1"},
+    {"tag": "v0.3.0", "name": "VANTA 0.3.0"}
+  ]
+}

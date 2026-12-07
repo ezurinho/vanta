@@ -1,16 +1,16 @@
 # Quality, measured
 
 What VANTA is worth as an engineering product, what this pass changed, and how
-it compares with PylaAI and the local VvokAI copy. Measured on 2026-12-06,
-VANTA 0.4.0, on this Windows machine; the test gate was refreshed on
-2026-12-06.
+it compares with PylaAI and the local VvokAI copy. Measured on 2026-12-07,
+VANTA 0.4.1, on this Windows machine; the test gate was refreshed on
+2026-12-07.
 
 ## The number
 
 **8.2 / 10 overall.** The structure is the useful part: code structure **8.1**,
-testing **9.4** (this pass ran ruff and the 920 headless tests green; the 216
+testing **9.4** (this pass ran ruff and the 925 headless tests green; the 216
 Tk-window checks were not opened because the pass must show no window; the
-tree counts 1136 tests), UX **9.7**, docs **9.4**, CI **9.3** (the whole
+tree counts 1141 tests), UX **9.7**, docs **9.4**, CI **9.3** (the whole
 suite is the gate),
 startup **8.8** (the Tk app builds in about 400 ms with all eleven pages, and
 a map render decodes only on the page that shows it),
@@ -31,7 +31,7 @@ judgment built on them.
 ## What was measured
 
 - Last windowed pass before this change: all green. The tree now counts
-  1136 tests; the headless slice is 920 tests, all green in this pass. The Tk
+  1141 tests; the headless slice is 925 tests, all green in this pass. The Tk
   checks were not run in this pass (zero visible windows). The full count also includes
   the Tk-window checks, including the page alignment contract, the three
   map-face contracts, the two input-recovery tests and the four precision
@@ -111,7 +111,7 @@ judgment built on them.
   0.990, the damaged player 0.7748 and the damaged enemy 0.404, where the
   half-scale scan said 0.964 for a full bar, a width-only cap said 1.0 for
   96%, and the HUD/detector disagreed on the enemy). Four headless tests
-  pin those numbers; the headless slice is now 920.
+  pin those numbers; the headless slice is now 925.
 - The input channel no longer hides a dead shell: a command that never
   echoes kills the shell after 3 s (longer than the 1.2 s hold), and the
   device reopens one within a 2 s budget, and immediately once per budget
@@ -132,8 +132,8 @@ judgment built on them.
   is 380-433 ms, so its 19 rows add about 20 ms), and a map render now
   decodes only on the page that shows it, not inside that build. numpy and
   Pillow are not on the UI import path.
-- CI: Windows + Python 3.12, lint, the headless suite (920 tests in this
-  tree, the fast gate) and the whole suite of 1136 tests (blocking)
+- CI: Windows + Python 3.12, lint, the headless suite (925 tests in this
+  tree, the fast gate) and the whole suite of 1141 tests (blocking)
   with the coverage floor.
 - Persistence: a failed settings or learning write now returns False, records
   the error and shows it on Settings instead of disappearing.
@@ -157,7 +157,7 @@ judgment built on them.
 | The dashboard's rows and the queue's rows now fit the app's own minimum: `Pitch` requests 420x160 and grows into its row, the dashboard's floors are 224 + 84, the queue's rows are 48 px under the header, and `ModeRow`/`ModeMini`/`WeightsStrip` ask for 1 px wide so the grid decides (the queue asked 1002 px in an 882 px slot before) | Every page, the dashboard and the queue included, now requests at most its 1120x700 slot at 100% and 150%, in height and in width; `test_every_page_fits_the_minimum_window` pins both |
 | The brawlers' hero re-fits after its note re-wraps (the canvas stayed 253 px against a 38 px note), the session's pick inset is 54 px (52 cut 3 px of the play file's descenders at 100%), and the data folder's path is cut to its column instead of claiming a 400 px wrap (a path has no spaces to wrap at) | Every mapped label keeps its own text at 1120x700 at 100% and 150%; the page test walks the labels as well as the page's edges |
 | The stat card re-fits its caption and grows its canvas to keep the value under it; the session packs its keycap before its sentence, fits its optional lines to the real body, and the radar draws for the box it is given | At 1120x700/150 % in Spanish the number no longer loses its mark to a wrapped caption, `ESPACIO` keeps its 11 px, the session's three buttons keep their 30 px edge and the clock sentence goes before them, and the radar is no longer drawn 64 px wide in a 51 px column; the page walk measures English and Spanish and a new test pins the three parts |
-| CI runs the whole suite of 1136 tests as the gate; the headless slice stays the fast one | The workflow blocks on every check now, and the ratchet for the old layout reds is gone because there are none |
+| CI runs the whole suite of 1141 tests as the gate; the headless slice stays the fast one | The workflow blocks on every check now, and the ratchet for the old layout reds is gone because there are none |
 | `scripts/headless_suite.py` names the headless slice and `tests/test_headless_suite.py` pins it | The fast gate cannot silently list nothing or run a window module |
 | One header per page: the page's `PageHeader` is its one sentence (from `i18n.py`) and the top bar keeps the icon, the title and a static rule; the `SheenBar`, the `Button`'s ambient halo and the backdrop's dust are gone, and the mode switch steps with `chevron_left`/`chevron` | A Spanish screen is no longer half English (the bar was translated, the page under it was not), a page no longer repeats its own name, the title's rule stops looking like a loading bar, and the shell keeps its motion for what changes |
 | The pick inset sizes from its two fonts (a fixed 54 px box cut the file's line at 150%), the settings' sandbox sentence wraps to its panel, the data path fills its column and re-cuts itself on its own width (using the label's box, not the body's border-inclusive width), and `_fit_playstyle` asks for the file's whole line, not three quarters of it | Every mapped label keeps its own text at 1120x700 at 100% and 150%, now including the ones the type's own height provision had to guess before; the `fit()` cut walks back to a word when the words keep 60% of the room |
@@ -178,10 +178,10 @@ judgment built on them.
 
 ## The comparison
 
-| | VANTA 0.4.0 | PylaAI | VvokAI |
+| | VANTA 0.4.1 | PylaAI | VvokAI |
 |---|---|---|---|
 | Licence | MIT | CC BY-NC 4.0 public; v0.9+ closed paid | no public product |
-| Tests / CI | 1136 tests (headless 920, plus 216 Tk-window checks), 87%, ruff, coverage gate | no public suite; docs thin | n/a |
+| Tests / CI | 1141 tests (headless 925, plus 216 Tk-window checks), 87%, ruff, coverage gate | no public suite; docs thin | n/a |
 | Automation | sandbox; live = health bars only, shadow/arm gate, **no armed run** | full auto-play, four models, lobby/queue/result | local copy with six models (`docs/FORKS.md`) |
 | UX | Tk, eleven pages, one sentence per page in ES/EN/PT, command palette, focus rings | Flask dashboard | local panel |
 | Price | free / local | free v0.8; paid one-off roughly 3–50€ | n/a |
@@ -207,7 +207,7 @@ that copy's URL or build.
 
 ## Verdict
 
-VANTA is the better **engineering** product: MIT, 1136 tests, 87% coverage, a
+VANTA is the better **engineering** product: MIT, 1141 tests, 87% coverage, a
 real CI gate, docs, no account, no telemetry, local-first, and a UI a person can
 use. PylaAI is the more complete **live farmer** (models, lobby, queue) but has
 no public test suite, thin docs, closed paid builds, and self-published numbers

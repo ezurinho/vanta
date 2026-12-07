@@ -8,6 +8,7 @@ import importlib.util
 import io
 import json
 import os
+import subprocess
 import tempfile
 import time
 import unittest
@@ -588,6 +589,13 @@ class PreflightFakeTest(unittest.TestCase):
 
         def __call__(self):
             return self.values.pop(0) if len(self.values) > 1 else self.values[0]
+
+    def test_a_hung_wm_size_returns_none_from_the_real_adapter(self):
+        adb = live.Adb("adb")
+        timeout = subprocess.TimeoutExpired("adb shell wm size", 6.0)
+        with mock.patch.object(live.subprocess, "run", side_effect=timeout):
+            self.assertIsNone(adb.size())
+        self.assertIn("TimeoutExpired", adb.last_error)
 
     def test_a_display_that_does_not_report_its_size_is_a_warning(self):
         checks = self.named(self.check(adb=self.FakeAdb(size=None), player=None))

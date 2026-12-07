@@ -308,6 +308,7 @@ class Adb:
         self.path = path
         self.serial = serial
         self.timeout = timeout
+        self.last_error = ""
 
     def argv(self, *args) -> list[str]:
         cmd = [self.path]
@@ -316,13 +317,15 @@ class Adb:
         return cmd + list(args)
 
     def run(self, *args, timeout: float | None = None) -> tuple[int, str]:
+        self.last_error = ""
         try:
             done = subprocess.run(self.argv(*args), capture_output=True, text=True,
                                   timeout=timeout or self.timeout, errors="replace",
                                   **hidden_kwargs())
             return done.returncode, (done.stdout or "") + (done.stderr or "")
         except (OSError, subprocess.SubprocessError) as error:
-            return 1, "%s: %s" % (type(error).__name__, error)
+            self.last_error = "%s: %s" % (type(error).__name__, error)
+            return 1, self.last_error
 
     def raw(self, *args, timeout: float | None = None) -> tuple[int, bytes]:
         try:
@@ -1792,12 +1795,14 @@ def preflight(tools: Tools | None = None, capture_seconds: float = 0.0,
         checks.extend(environment_checks(tools, source_kind, model, classes))
         return checks
     size = adb.size()
+    detail = "wm size did not answer"
+    if not size and getattr(adb, "last_error", ""):
+        detail += ": " + adb.last_error
     checks.append(Check("screen", "ok" if size else "warn",
-                        "%dx%d" % size if size else "wm size did not answer",
+                        "%dx%d" % size if size else detail,
                         "" if size else
                         "pass --layout with the viewport this window really draws",
-                        detail_es=("%dx%d" % size if size else
-                                   "wm size no respondió"),
+                        detail_es=("%dx%d" % size if size else detail),
                         hint_es="" if size else
                         "pasa --layout con el viewport que dibuja esta ventana"))
     pid = adb.game_pid()
