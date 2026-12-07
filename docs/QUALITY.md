@@ -8,9 +8,9 @@ on 2026-12-07.
 ## The number
 
 **8.2 / 10 overall.** The structure is the useful part: code structure **8.1**,
-testing **9.4** (this pass ran ruff and the 961 headless tests green; the 216
+testing **9.4** (this pass ran ruff and the 961 headless tests green; the 217
 Tk-window checks were not opened because the pass must show no window; the
-tree counts 1177 tests), UX **9.7**, docs **9.4**, CI **9.3** (the headless
+tree counts 1178 tests), UX **9.7**, docs **9.4**, CI **9.3** (the headless
 suite is the gate),
 startup **8.8** (the Tk app builds in about 400 ms with all eleven pages, and
 a map render decodes only on the page that shows it),
@@ -31,7 +31,7 @@ judgment built on them.
 ## What was measured
 
 - Last windowed pass before this change: all green. The tree now counts
-  1177 tests; the headless slice is 961 tests, all green in this pass. The Tk
+  1178 tests; the headless slice is 961 tests, all green in this pass. The Tk
   checks were not run in this pass (zero visible windows). The full count also includes
   the Tk-window checks, including the page alignment contract, the three
   map-face contracts, the two input-recovery tests and the four precision
@@ -133,7 +133,7 @@ judgment built on them.
   decodes only on the page that shows it, not inside that build. numpy and
   Pillow are not on the UI import path.
 - CI: Windows and Ubuntu, Python 3.12, lint, the headless suite (961 tests
-  in this tree) and the documentation checks. The full 1177-test suite,
+  in this tree) and the documentation checks. The full 1178-test suite,
   including the Tk-window checks, remains a local/manual pass.
 - Persistence: a failed settings or learning write now returns False, records
   the error and shows it on Settings instead of disappearing.
@@ -181,7 +181,7 @@ judgment built on them.
 | | VANTA 0.4.1 (historical) | PylaAI | VvokAI |
 |---|---|---|---|
 | Licence | MIT | CC BY-NC 4.0 public; v0.9+ closed paid | no public product |
-| Tests / CI | 1177 tests (headless 961, plus 216 Tk-window checks), 86% full-suite coverage, ruff, headless CI | no public suite; docs thin | n/a |
+| Tests / CI | 1178 tests (headless 961, plus 217 Tk-window checks), 86% full-suite coverage, ruff, headless CI | no public suite; docs thin | n/a |
 | Automation | sandbox; live = health bars only, shadow/arm gate, **no armed run** | full auto-play, four models, lobby/queue/result | local copy with six models (`docs/FORKS.md`) |
 | UX | Tk, eleven pages, one sentence per page in ES/EN/PT, command palette, focus rings | Flask dashboard | local panel |
 | Price | free / local | free v0.8; paid one-off roughly 3–50€ | n/a |
@@ -207,7 +207,7 @@ that copy's URL or build.
 
 ## Verdict
 
-VANTA is the better **engineering** product: MIT, 1177 tests, 86% coverage, a
+VANTA is the better **engineering** product: MIT, 1178 tests, 86% coverage, a
 real CI gate, docs, no account, no telemetry, local-first, and a UI a person can
 use. PylaAI is the more complete **live farmer** (models, lobby, queue) but has
 no public test suite, thin docs, closed paid builds, and self-published numbers
