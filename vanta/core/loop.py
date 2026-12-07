@@ -14,10 +14,10 @@ from .actions import ActionQueue
 from .api import PlaystyleAPI
 from .humanize import ReactionBuffer, Tremor
 from .modes import DEFAULT_MODE
+from .projectiles import ProjectileTracker, load_config
 from .sandbox import Playstyle
 from .stage import Stage
 from .threats import Cadence, Guns
-from .threats import track as track_shots
 from .tracking import pair
 from .vision import ENEMY, build_world
 
@@ -68,7 +68,7 @@ class Bot:
                  options: dict | None = None, joystick_origin=(250, 600),
                  humanize: bool = True, mode: str = DEFAULT_MODE,
                  clock=time.monotonic, logger=None, stage=None, hud_reader=None,
-                 arena: dict | None = None):
+                 arena: dict | None = None, projectile_config=None):
         self.playstyle = playstyle
         self.source = source
         self.detector = detector
@@ -111,7 +111,13 @@ class Bot:
             "gadget_ready": False,
             "super_ready": False,
             "hypercharge_ready": False,
+            # The API and the tracker must read the same TOML. Without this,
+            # a test or runner could inject one config and dodge with another.
+            "projectile_config": projectile_config,
         }
+        if projectile_config is None:
+            projectile_config = load_config()
+        self.actions["projectile_config"] = projectile_config
         # Arena geometry the playstyle needs (goal boxes, spawn points).
         self.actions.update(arena or {})
         if arena:
@@ -142,10 +148,12 @@ class Bot:
         self.actions["ball_history"] = []
         # Shells in the air, their velocities and the enemy's firing rhythm.
         self._shots: list = []
+        self.actions["predicted_shots"] = []
+        self._projectile_tracker = ProjectileTracker(
+            projectile_config.tracker)
         self._cadence = Cadence(prior=(self.options or {}).get("volley_prior"))
         # One reload clock per body: a two-on-one is not one gun.
         self._guns = Guns(prior=(self.options or {}).get("volley_prior"))
-        self._last_step_at: float | None = None
 
     @property
     def volley_interval(self) -> float | None:
@@ -408,9 +416,27 @@ class Bot:
         A detector only says where a shell is. Two frames say where it is
         going, which is the difference between a dodge and a guess.
         """
-        dt = None if self._last_step_at is None else now - self._last_step_at
-        self._last_step_at = now
-        self._shots = track_shots(self._shots, world.shots, dt or 1.0 / 30.0, now)
+        width, height = max(1, world.width), max(1, world.height)
+        points = []
+        for rect in world.shots:
+            cx, cy = rect.center
+            radius = max(rect.width, rect.height) * 0.5 / min(width, height)
+            points.append({"x": cx / width, "y": cy / height,
+                           "radius": radius})
+        walls = [(rect.x1 / width, rect.y1 / height,
+                  rect.x2 / width, rect.y2 / height)
+                 for rect in world.walls]
+        tracks = self._projectile_tracker.update(points, now, walls=walls)
+        # The tracker keeps a shell through a short dropout, but the brain's
+        # current-shell list is still this frame's detections: a missing body
+        # must not keep being treated as a live projectile. Predictions are
+        # where the retained track is useful.
+        self._shots = [track.as_dict(width, height) for track in tracks
+                       if track.last_seen == now]
+        self.actions["predicted_shots"] = [
+            item.as_dict(width, height)
+            for item in self._projectile_tracker.predict(
+                now, walls=walls, fresh=True)]
         self._cadence.observe(now, len(self._shots))
         self._guns.observe(now, self._shots, world.enemies, world.tile_px,
                            world.player_pos, world.teammates)

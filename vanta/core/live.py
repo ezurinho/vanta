@@ -47,17 +47,20 @@ import time
 from dataclasses import dataclass
 
 from . import format, report
+from .classical import ClassicalProjectileDetector
 from .dpi import aware as _dpi_aware
 from .hud import HudReader
 from .input import AdbDevice, hidden_kwargs
 from .livebench import dump_bench, measure_input, parse_duration, run_live_bench
 from .loop import Bot
-from .model import load_into, load_model, resolve_model
+from .model import CompositeDetector, load_into, load_model, resolve_model
+from .projectiles import load_config
 from .sandbox import load
 from .scene import SceneDetector
 from .screenvision import BarDetector, describe, pick_player
 from .stage import StageManager
 from .vision import LIVE_CLASSES
+from .vision_pipeline import VisionPipeline
 
 PACKAGE = "com.supercell.brawlstars"
 DEFAULT_MANAGER = r"C:\Program Files\Netease\MuMuPlayer\nx_main\MuMuManager.exe"
@@ -1366,7 +1369,8 @@ def build_session(source, layout: Layout, playstyle_path: str, brawler: str = "b
     # when the mode has one, the objective. `--mode` is what tells it which
     # objective to look for: a white round prop on a Showdown map is not a
     # ball, and only the mode can say the difference.
-    detector = build_detector(width, height, mode, model, classes)
+    pipeline = build_pipeline(width, height, mode, model, classes)
+    detector = pipeline.as_detector()
     # `auto` is resolved by the first frame that has a player bar, not by
     # the frame the command started on: a run started in the lobby would
     # otherwise lock every Brawl Ball match into the fallback mode.
@@ -1381,6 +1385,7 @@ def build_session(source, layout: Layout, playstyle_path: str, brawler: str = "b
     bot = Bot(song, source, detector, device=device, brawler=brawler,
               brawlers_info={brawler: kit_for(brawler)}, humanize=True,
               mode=mode, clock=_time.monotonic,
+              projectile_config=pipeline.projectile_config,
               # Once the player's bar is gone, three frames are enough to know
               # the body is not there: live input stops in ~0.1 s, not after
               # the two seconds a death is given in the sandbox.
@@ -1462,6 +1467,29 @@ def build_detector(width: int, height: int, mode: str = LIVE_MODE,
     # startup, so a half download is visible in the run's own output.
     return load_into(detector, model=model, classes=classes,
                      on_skip=on_skip)
+
+
+def build_pipeline(width: int, height: int, mode: str = LIVE_MODE,
+                   model: str | None = None, classes=None,
+                   fallback: bool = True, on_skip=print):
+    """The typed frame contract, with the provisional HSV fallback opt-in.
+
+    The base detector still owns bars, walls, bushes and the mode's objective.
+    The fallback only adds projectiles and the ball, and it is explicitly
+    worse than a trained model; see `vanta.core.classical`.
+    """
+    combined = build_detector(width, height, mode, model, classes, on_skip=on_skip)
+    model_detector = None
+    if isinstance(combined, CompositeDetector):
+        base = combined.primary
+        model_detector = combined.extra[0] if combined.extra else None
+    else:
+        base = combined
+    config = load_config()
+    extra = ClassicalProjectileDetector(config.classical) if fallback else None
+    pipeline = VisionPipeline(model_detector, fallback=extra, base=base)
+    pipeline.projectile_config = config
+    return pipeline
 
 
 def model_classes_arg(text: str | None):

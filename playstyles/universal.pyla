@@ -96,6 +96,12 @@ try:
 except:
     DODGE = None
 try:
+    # The engine's normalized shell dodge. It is a direction, not a point;
+    # converting it to a point keeps the existing `_walk` path unchanged.
+    DODGE_VECTOR = dodge_vector
+except:
+    DODGE_VECTOR = None
+try:
     # A charge, not a timer: the engine reports it through the HUD, and a Pyla
     # engine without that name keeps it unready instead of pressing an empty
     # button every frame.
@@ -591,10 +597,22 @@ if ESCAPE is not None:
         _steps = ESCAPE()
     except:
         _steps = None
-if _steps is None and SHOTS and DODGE is not None:
+if _steps is None and SHOTS and (DODGE_VECTOR is not None or DODGE is not None):
     # A shotgun that dodges backwards never gets to shoot. Short-range bodies
     # step diagonally through the shell instead: off its line and closer to a
     # body that is still reloading.
+    if DODGE_VECTOR is not None:
+        try:
+            _vector = DODGE_VECTOR(attack_range_tiles <= 6.0)
+        except:
+            _vector = None
+        if _vector is not None:
+            _dodge_me = _me()
+            # `_walk` takes a target; 100 px along the chosen unit direction
+            # is far enough that the joystick path keeps the heading.
+            _steps = (_dodge_me[0] + _vector[0] * 100,
+                      _dodge_me[1] + _vector[1] * 100)
+if _steps is None and SHOTS and DODGE is not None:
     try:
         _steps = DODGE(attack_range_tiles <= 6.0)
     except:

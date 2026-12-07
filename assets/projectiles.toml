@@ -1,0 +1,33 @@
+# Projectile and dodge parameters for the live route.
+# Coordinates and speeds are fractions of the frame, not pixels.
+# The classical HSV detector is provisional: it is worse than a trained model.
+
+[tracker]
+match_distance = 0.18
+direction_tolerance_deg = 55.0
+movement_threshold = 0.010
+min_speed = 0.020
+reaction_ms = 120.0
+max_track_ms = 900.0
+predict_ms = 180.0
+max_speed = 6.0
+
+[classical]
+min_radius = 0.004
+max_radius = 0.035
+min_speed = 0.020
+min_saturation = 110
+min_value = 120
+circularity = 0.45
+hue_ranges = [[0, 12], [168, 180], [80, 100]]
+ball_min_value = 170
+ball_max_saturation = 40
+ball_dark_min = 0.02
+ball_dark_max = 0.25
+
+[dodge]
+body_radius = 0.024
+step = 0.070
+samples = 16
+horizon_ms = 450.0
+clearance = 0.008

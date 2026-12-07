@@ -21,6 +21,10 @@ worth. "Today" means this commit, not the roadmap.
 | Screen capture | scrcpy / bettercam | `ScrcpySource` / `WindowSource` / `AdbSource` | Headless scrcpy, then the window, then `screencap` as a measured last resort |
 | Touch input | ADB | one persistent shell; newest joystick direction wins, taps queue | Never spawns ADB per frame; latency measured; a silent shell is stopped and reopened with a budget |
 | Detection models | ONNX entity + wall models | `OnnxDetector` + NMS + YOLO decoder | **Model files not included** |
+| **Typed vision boundary** | detector classes leak pixel boxes | `VisionPipeline`: seven live classes, confidence, normalized box and centre, `model_status` when weights are absent | No model means an empty list and a stated reason, never an invented body |
+| **Projectile fallback** | none before weights | provisional HSV projectiles and ball, TOML radius/colour/speed gates | Deliberately worse than the model; cannot name brawlers, walls or bushes |
+| **Projectile tracker** | two-frame velocity only | distance + heading association, duplicate-frame hold, `max_track_ms` expiry, N-ms prediction with wall reflection | Thresholds live in `assets/projectiles.toml`; a prediction is not a physics engine |
+| **Normalized dodge** | pixel helper only | pure `dodge_direction` over predicted shells, body radius and walls | `None` for no threat, `(0, 0)` when every sampled exit is blocked |
 | Lobby automation | yes | partial | `stage.py` gates the playstyle to MATCH; no menu navigation |
 | Match logging | yes | yes | `logger.py` writes JSONL per session, replayable |
 | Web UI | yes | no | Roadmap |
@@ -28,7 +32,7 @@ worth. "Today" means this commit, not the roadmap.
 | **Health in the API** | **no** | **yes** (`player_hp`) | The paid client detects bars but never passes them |
 | **Ammo in the API** | **no** | **yes** (`ammo`) | Same |
 | **Ball velocity** | inferred from frames only | exposed | Interception gets a better input |
-| **Crossfire dodge** | perpendicular to the nearest shell | the worst shell decides; 16 directions x 3 lengths searched | Two crossing lines have no single perpendicular |
+| **Crossfire dodge** | perpendicular to the nearest shell | the worst shell decides; `dodge_vector` samples 16 directions at one body step, checks the whole step against walls, and keeps the legacy pixel helper as a fallback | Two crossing lines have no single perpendicular |
 | **Gadget** | never exposed to a playstyle | spent once below the withdraw threshold, re-armed by a heal | One charge, remembered per life |
 | **Live bar identity** | — | `Bar.id`/`frames`, 3-frame hold, never across colours | A cyan teammate and a red enemy are separate bodies |
 | **HUD hold** | — | 12 frames (~0.4 s) marked `Hud.stale`, then `None` | An effect over a bar is not a reload |
@@ -36,7 +40,7 @@ worth. "Today" means this commit, not the roadmap.
 | **Real match pixels** | — | two live Duo Showdown frames pinned in the tests | Green player, cyan teammate, pink band rejected, wounded bar at 77% |
 | **Coach confidence** | — | edge shrunk by sample, decayed by age, with its evidence on the card | Two lucky wins are not knowledge |
 | **Field detail** | — | green player ring, red enemy numbers, blue super halo, ammo pips under the body | The rings are the HUD's numbers, drawn where the eye already is, in shades derived from the palette; the numbers stay legible and move clear of the bar at the arena's edge, unknown health or super draws no gauge (zero draws an empty one), a held reading is dashed, dimmed and named by the card beside it even at zero, and an enemy never wears the player's green; the mark key takes whichever side (below or beside) leaves the bigger arena for the card's shape |
-| **Offline test suite** | none public | 997 tests: 781 headless checks green in this pass; the 216 Tk-window checks were not opened for the zero-window rule; runs a real playstyle and three real captures | The point of this repo |
+| **Offline test suite** | none public | 1041 tests: 825 headless checks green in this pass; the 216 Tk-window checks were not opened for the zero-window rule; runs a real playstyle and three real captures | The point of this repo |
 | **Lint gate** | — | `ruff` (`E4,E7,E9,F,I,B`) inside the suite | Imports, unused names, exception chaining and bugbear, in `pyproject.toml` |
 | **Simulation harness** | no | yes (`--selftest`, `--bench-aim`) | Develop without the game; shots have real flight time, so the lead can be scored |
 

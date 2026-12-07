@@ -33,6 +33,30 @@ included, live under `vanta/ui/`. The names below are basenames.
 - `humanize.py` — reaction delay, tremor, curved swipes.
 - `vision.py` — detection dataclass, class-wise NMS, YOLO decoder, world
   assembly.
+- `vision_pipeline.py` — the typed boundary: every class from the seven-name
+  live contract in a normalized box, with confidence and centre. A missing
+  model is an empty model list plus `VisionResult.model_status = "missing"`,
+  never a fabricated body. `PipelineDetector` turns the same result back into
+  pixels for the existing world assembler and preserves the bar's measured
+  `fill`.
+- `classical.py` — a provisional, model-free HSV fallback for projectiles and
+  the ball. It is deliberately narrow: a palette in
+  `assets/projectiles.toml`, a radius range, a circularity floor and a speed
+  gate. It cannot name a brawler, a wall or a bush, and it is worse than the
+  model by construction; it only exists so the live route can dodge before
+  weights are available.
+- `projectiles.py` — current-mode projectile tracks and predictions. It
+  associates detections by distance and heading, keeps a duplicate frame from
+  creating a second shell, expires a track after `max_track_ms`, and reflects
+  predictions off normalized walls. Thresholds come from
+  `assets/projectiles.toml`.
+- `dodge.py` — the pure dodge decision. It takes the player point, predicted
+  shells and known walls, samples directions at one body step, rejects a
+  direction on any shell's line, and returns a unit vector. `None` means no
+  threat; `(0.0, 0.0)` means every sampled exit is blocked or the shell is
+  already inside the reaction window. The default `universal.pyla` uses
+  `dodge_vector` first and keeps the old pixel `dodge_point` as its fallback
+  for engines that do not expose the normalized name.
 - `track.py` — the dark track behind a health bar as one rule: the three
   thresholds, `track_like` and `close_to`, shared by the HUD's pixel walk and
   the scan's numpy rows. It used to be two copies that could drift apart.
@@ -208,7 +232,7 @@ the same command inside the suite, so a change that breaks the gate fails the
 tests on any machine with `ruff` installed (it skips otherwise, and the skip is
 itself tested). `.github/workflows/quality.yml` runs on a Windows runner, the
 platform the app targets: `ruff`, then `scripts/headless_suite.py` as the fast
-gate, then the whole suite (997 tests in this tree, all of them the windowed
+gate, then the whole suite (1041 tests in this tree, all of them the windowed
 gate too: it builds real Tk windows, lays them out at 1120x700 at 100 % and
 150 % and checks every page fits it), also blocking, then the coverage floor.
 

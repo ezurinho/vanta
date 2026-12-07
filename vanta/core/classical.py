@@ -1,0 +1,163 @@
+"""Provisional HSV detections for shells and the ball.
+
+There are no trained weights in this repository yet. This detector exists so
+the live route can still dodge *something* on day one: it finds saturated,
+compact contours in HSV and a white, dark-patched ball-like disc. It is a
+fallback, not a peer of the ONNX model:
+
+* it only knows the palette in `assets/projectiles.toml`;
+* a projectile whose colour is not in that palette is invisible;
+* two objects close together can merge into one contour;
+* it cannot name a brawler, a wall or a bush.
+
+The tracker and the dodge use the same normalized contract as the model path,
+so replacing this detector with weights does not change their inputs.
+"""
+from __future__ import annotations
+
+import math
+import time
+from dataclasses import dataclass
+
+from .geometry import Rect
+from .projectiles import ClassicalConfig
+from .vision import BALL, PROJECTILE, Detection
+
+
+@dataclass
+class ClassicalProjectileDetector:
+    name = "hsv fallback"
+    config: ClassicalConfig = ClassicalConfig()
+    frames: int = 0
+    errors: int = 0
+    last_error: str | None = None
+
+    def __post_init__(self):
+        self._previous: dict[str, tuple[float, float, float]] = {}
+
+    def detect(self, frame, now: float | None = None) -> list[Detection]:
+        """Projectile and ball boxes in frame pixels.
+
+        `now` is optional so a test can drive speed without a clock; the live
+        scene calls it once per frame and gets monotonic time.
+        """
+        self.last_error = None
+        try:
+            import cv2
+            import numpy as np
+        except ImportError as error:
+            self.errors += 1
+            self.last_error = "hsv fallback needs opencv-python and numpy: %s" % error
+            return []
+        if frame is None or getattr(frame, "shape", None) is None:
+            self.errors += 1
+            self.last_error = "hsv fallback received no frame"
+            return []
+        height, width = int(frame.shape[0]), int(frame.shape[1])
+        if width < 32 or height < 32:
+            return []
+        moment = time.monotonic() if now is None else float(now)
+        hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
+        out: list[Detection] = []
+        out.extend(self._projectiles(cv2, np, hsv, width, height, moment))
+        out.extend(self._ball(cv2, np, hsv, width, height))
+        self.frames += 1
+        return out
+
+    def _projectiles(self, cv2, np, hsv, width: int, height: int,
+                     now: float) -> list[Detection]:
+        mask = np.zeros(hsv.shape[:2], dtype=np.uint8)
+        for low, high in self.config.hue_ranges:
+            mask = cv2.bitwise_or(
+                mask, cv2.inRange(
+                    hsv, (low, self.config.min_saturation,
+                          self.config.min_value),
+                    (high, 255, 255)))
+        mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE,
+                                np.ones((3, 3), dtype=np.uint8))
+        contours, _hierarchy = cv2.findContours(
+            mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        smallest = self.config.min_radius * min(width, height)
+        largest = self.config.max_radius * min(width, height)
+        found = []
+        for contour in contours:
+            area = float(cv2.contourArea(contour))
+            perimeter = float(cv2.arcLength(contour, True))
+            if area <= 0.0 or perimeter <= 0.0:
+                continue
+            (cx, cy), radius = cv2.minEnclosingCircle(contour)
+            if radius < smallest or radius > largest:
+                continue
+            circularity = 4.0 * math.pi * area / (perimeter * perimeter)
+            if circularity < self.config.circularity:
+                continue
+            if not (0.0 <= cx < width and 0.0 <= cy < height):
+                continue
+            if not self._moving(PROJECTILE, cx, cy, width, height, now):
+                continue
+            score = min(0.99, 0.35 + 0.50 * circularity
+                        + 0.14 * min(1.0, area / (math.pi * radius * radius)))
+            found.append(Detection(
+                PROJECTILE, Rect(cx - radius, cy - radius,
+                                 cx + radius, cy + radius), score))
+        return found
+
+    def _ball(self, cv2, np, hsv, width: int, height: int) -> list[Detection]:
+        white = cv2.inRange(
+            hsv, (0, 0, self.config.ball_min_value),
+            (180, self.config.ball_max_saturation, 255))
+        contours, _hierarchy = cv2.findContours(
+            white, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        smallest = self.config.min_radius * min(width, height)
+        largest = self.config.max_radius * min(width, height)
+        found = []
+        for contour in contours:
+            area = float(cv2.contourArea(contour))
+            perimeter = float(cv2.arcLength(contour, True))
+            if area <= 0.0 or perimeter <= 0.0:
+                continue
+            (cx, cy), radius = cv2.minEnclosingCircle(contour)
+            if radius < smallest or radius > largest:
+                continue
+            circularity = 4.0 * math.pi * area / (perimeter * perimeter)
+            if circularity < self.config.circularity:
+                continue
+            x1 = max(0, int(cx - radius))
+            y1 = max(0, int(cy - radius))
+            x2 = min(width, int(cx + radius) + 1)
+            y2 = min(height, int(cy + radius) + 1)
+            if x2 <= x1 or y2 <= y1:
+                continue
+            # Measure the dark patch inside the disc, not the black scene
+            # around the circle's bounding box: the corners made a white ball
+            # look mostly dark.
+            disk = np.zeros(hsv.shape[:2], dtype=np.uint8)
+            cv2.drawContours(disk, [contour], -1, 255, -1)
+            inside = disk[y1:y2, x1:x2] > 0
+            if not inside.any():
+                continue
+            dark = (hsv[y1:y2, x1:x2, 2] < 80)[inside].mean()
+            if not self.config.ball_dark_min <= dark <= self.config.ball_dark_max:
+                continue
+            # A ball at rest is still the objective. The speed gate is for
+            # shells, where a static saturated blob is usually scenery.
+            score = min(0.99, 0.40 + 0.45 * circularity + 0.10 * (1.0 - dark))
+            found.append(Detection(
+                BALL, Rect(cx - radius, cy - radius, cx + radius, cy + radius),
+                score))
+        return found
+
+    def _moving(self, kind: str, x: float, y: float, width: int,
+                height: int, now: float) -> bool:
+        """Keep the first sighting; afterwards require the configured speed."""
+        previous = self._previous.get(kind)
+        self._previous[kind] = (float(x), float(y), now)
+        if previous is None:
+            return True
+        previous_x, previous_y, previous_at = previous
+        dt = now - previous_at
+        if dt <= 1e-6:
+            return False
+        speed = (math.hypot(x - previous_x, y - previous_y)
+                 / min(width, height) / dt)
+        return speed >= self.config.min_speed

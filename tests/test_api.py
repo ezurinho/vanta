@@ -67,6 +67,19 @@ class SlideTest(unittest.TestCase):
         self.assertAlmostEqual(move[1], -75.0, places=0)
 
 
+class DodgeVectorTest(unittest.TestCase):
+    def test_the_api_exposes_the_normalized_dodge(self):
+        w = World(width=1280, height=720)
+        w.player = Rect(600, 500, 680, 580)
+        api = api_for(w)
+        api.actions["incoming_shots"] = [
+            {"x": 300.0, "y": 540.0, "vx": 1500.0, "vy": 0.0,
+             "radius": 8.0}]
+        direction = api.globals()["dodge_vector"]()
+        self.assertIsNotNone(direction)
+        self.assertGreater(abs(direction[1]), 0.5)
+
+
 class BallApiTest(unittest.TestCase):
     def test_point_at_tiles_is_that_many_tiles_away(self):
         w = World(width=1280, height=720)

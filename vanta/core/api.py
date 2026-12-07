@@ -10,12 +10,14 @@ import math
 import random
 import time
 
+from .dodge import dodge_from_config
 from .geometry import Rect, line_of_sight
 from .maps import CARRY_TILES, hold_point, lane_name, lane_of, playbook, retreat_anchor
 from .modes import DEFAULT_MODE, ObjectiveTracker
 from .modes import get as get_mode
 from .nav import _blocked_grid, astar, path_length_tiles
 from .nav import is_path_blocked as _blocked_nav
+from .projectiles import load_config
 from .threats import dodge, escape_area
 from .tracking import nearest
 from .world import World
@@ -80,6 +82,10 @@ class PlaystyleAPI:
         self.actions = actions or {}
         self.ball_history: list[tuple[float, tuple[float, float]]] = list(balls or [])
         self.options = options or {}
+        # A runner that already loaded the TOML can hand the same object in;
+        # otherwise this API is usable on its own in a sandbox or a test.
+        self.projectile_config = (self.actions.get("projectile_config")
+                                  or load_config())
         self.persistent: dict = {"time_since_holding_attack": None}
         self.last_movement = (0.0, 0.0)
         self.time_left: float | None = None   # filled by the HUD reader
@@ -275,6 +281,48 @@ class PlaystyleAPI:
         for box in getattr(self.world, "power_cubes", None) or []:
             cubes.append(box.center)
         return cubes
+
+    def _dodge_vector(self, world, closing: bool = False):
+        """Normalized dodge direction from the predicted shell tracks.
+
+        This is the resolution-independent decision. `dodge_point` stays the
+        old pixel helper for files that already call it.
+        """
+        if world.player_pos is None or world.width <= 0 or world.height <= 0:
+            return None
+        shots = (self.actions.get("predicted_shots")
+                 or self.actions.get("incoming_shots") or [])
+        normalized = []
+        for shot in shots:
+            try:
+                normalized.append({
+                    "x": float(shot["x"]) / world.width,
+                    "y": float(shot["y"]) / world.height,
+                    "vx": float(shot["vx"]) / world.width,
+                    "vy": float(shot["vy"]) / world.height,
+                    "radius": float(shot.get("radius", 0.0)) / min(world.width, world.height),
+                })
+            except (KeyError, TypeError, ValueError):
+                continue
+        walls = [(rect.x1 / world.width, rect.y1 / world.height,
+                  rect.x2 / world.width, rect.y2 / world.height)
+                 for rect in world.walls]
+        config = self.projectile_config
+        preferred = None
+        if closing and normalized:
+            # A short-range body steps through the shell instead of backing
+            # away from it. The safe search still vetoes any direction on a
+            # line; this only breaks ties in favour of closing distance.
+            origin = (world.player_pos[0] / world.width,
+                      world.player_pos[1] / world.height)
+            nearest = min(normalized, key=lambda item: math.hypot(
+                item["x"] - origin[0], item["y"] - origin[1]))
+            preferred = (nearest["x"] - origin[0], nearest["y"] - origin[1])
+        return dodge_from_config(
+            (world.player_pos[0] / world.width,
+             world.player_pos[1] / world.height),
+            normalized, walls, config=config.dodge,
+            reaction_ms=config.tracker.reaction_ms, preferred=preferred)
 
     # ---------- globals ----------
     def globals(self) -> dict:
@@ -674,6 +722,7 @@ class PlaystyleAPI:
             # match from the shells that appear, so the brain knows when the
             # enemy is reloading without a stream of the game's internals.
             "incoming_shots": list(self.actions.get("incoming_shots") or []),
+            "predicted_shots": list(self.actions.get("predicted_shots") or []),
             "seconds_since_enemy_shot": self.actions.get("seconds_since_enemy_shot"),
             "enemy_shot_interval": self.actions.get("enemy_shot_interval"),
             # Whose gun is still empty, as centres: a global rhythm cannot say
@@ -683,6 +732,7 @@ class PlaystyleAPI:
             "dodge_point": lambda closing=False: dodge(
                 w.player_pos, self.actions.get("incoming_shots") or [],
                 w.body_radius, w.tile_px, w.walls, close_in=bool(closing)),
+            "dodge_vector": lambda closing=False: self._dodge_vector(w, bool(closing)),
             "super_areas": [a.center for a in w.areas],
             "pets": [p.center for p in w.pets],
             "escape_area": lambda: escape_area(w.player_pos, w.areas, w.tile_px),
