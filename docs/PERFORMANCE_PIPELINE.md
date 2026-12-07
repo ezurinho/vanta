@@ -188,41 +188,45 @@ uses a defensive `.get("tile_cells", 0)`.
 
 ### Third pass: the bar layout cache (`bars` only)
 
-The scan now runs once to locate the bars and then reads only those windows,
-re-confirming the exact half-scale candidate that `_confirm` accepted. The
-first frame is a full scan; the next two frames re-run `_confirm` on the
-cached windows (0.9 ms for three bars at 1080p, 0.7 ms for two at 720p) and
-the third frame scans the whole frame again. A cached window that no longer
-confirms (a bar moved, vanished or changed shape) forces a full scan in that
-same frame. A *new* bar is found by the next scheduled full scan, at most
-three frames later (~100 ms at 30 fps). The cache is off below 1280x720, so
-the small synthetic tests and the 960x540 canvas keep the old behaviour, and
-`reset`/a new frame shape clears it.
+The scan now runs once to locate the bars. The next two frames re-run the
+same half-scale masks, groups and `_confirm` on the rows and columns around
+each cached window, so the candidate is derived from the current frame and
+not from the old one; only every third frame scans the whole frame. That
+distinction matters: re-confirming an old window was measured to return
+`fill 0.0` where a fresh scan read `0.931` when the bar moved one pixel, and
+that is a different HUD value, not just a slower frame. The band path is
+checked against `find_bars` after 1-5 px shifts and returns the same bar; a
+bar that left its band, vanished or changed shape (a bar's colour pass comes
+back short) forces a full scan in that same frame. A *new* bar outside every
+band is found by the scheduled full scan, at most three frames later (~100 ms
+at 30 fps); one that appears inside a band is found immediately. The cache is
+off below 1280x720, so the small synthetic tests and the 960x540 canvas keep
+the old behaviour, and `reset`/a new frame shape clears it.
 
-The benchmark repeats one decoded frame, but this cache does not depend on
-the pixels being identical: it re-reads the windows every frame and still
-pays the scheduled full scan, so the distribution below is the moving-frame
-one. `ms_mean` is the honest per-frame average; `p50` alone describes the two
-re-confirm frames in three.
+The benchmark repeats one decoded frame, but the band path still re-reads
+every bar on every frame and still pays the scheduled full scan, so the
+distribution below is the moving-frame one. `ms_mean` is the honest per-frame
+average; `p50` alone describes the two band frames in three.
 
 | Fixture | Canvas | `bars` before p50/p95 | `bars` after p50/p95 (mean) | `total` before p50 | `total` after p50/p95 (mean) |
 |---|---:|---:|---:|---:|---:|
-| match-real | 1920x1080 | 23.15 / 32.88 | **1.73 / 27.45** (9.25) | 58.73 | **38.47 / 66.47** (45.48) |
-| match-real | 1280x720 | 11.58 / 14.20 | **1.22 / 14.60** (4.80) | 35.60 | **27.25 / 40.09** (29.80) |
-| match-drawn | 1920x1080 | 13.58 / 16.32 | **1.77 / 17.33** (6.02) | 45.15 | **36.26 / 50.92** (39.32) |
-| match-drawn | 1280x720 | 6.83 / 8.85 | **1.25 / 7.98** (3.18) | 28.51 | **24.68 / 31.66** (25.99) |
+| match-real | 1920x1080 | 23.15 / 32.88 | **1.98 / 24.39** (8.67) | 58.73 | **36.32 / 58.94** (42.48) |
+| match-real | 1280x720 | 11.58 / 14.20 | **1.75 / 14.55** (5.07) | 35.60 | **27.99 / 41.48** (30.00) |
+| match-drawn | 1920x1080 | 13.58 / 16.32 | **2.15 / 14.09** (5.93) | 45.15 | **33.36 / 47.06** (36.90) |
+| match-drawn | 1280x720 | 6.83 / 8.85 | **2.01 / 9.25** (3.63) | 28.51 | **27.12 / 35.45** (26.92) |
 
 `bars` p50 is under 8 ms at both canvases; the goal is met. The p95 is the
-full-scan frame, and it is the new `bars` cost to watch: 27.5 ms at 1080p and
-14.6 ms at 720p. The p50 `total` at 720p is under 28 ms in the median of three
-runs (26.52 / 27.25 / 31.56, median 27.25), but one of the three crossed 28,
-so the margin is not comfortable. At 1080p the p50 `total` is 38.47 ms: the
-goal of 33 ms was **not** met, and it is reported as measured. 30 fps is not
-stable at either size: the 720p average is 33.6 fps but its p95 is 40.1 ms,
-and the 1080p average is 22.0 fps. The full scan every third frame is the
-price of finding a bar that entered the view; lowering that frequency buys
-p95 at the cost of a longer blind window, and a background thread was
-already measured as unstable and stays out.
+full-scan frame, and it is the new `bars` cost to watch: 24.4 ms at 1080p and
+14.6 ms at 720p. The p50 `total` at 720p is 27.99 ms in this run and also in
+the median of three (27.02 / 31.06 / 27.99), so it is under 28 but one of the
+three crossed it; the margin is not comfortable. At 1080p the p50 `total` is
+37.08 ms in the median of three (41.65 / 37.08 / 36.32): the goal of 33 ms
+was **not** met, and it is reported as measured. 30 fps is not stable at
+either size: the 720p average is 33.3 fps but its p95 is 41.5 ms, and the
+1080p average is 23.5 fps. The full scan every third frame is the price of
+finding a bar that entered the view; lowering that frequency buys p95 at the
+cost of a longer blind window, and a background thread was already measured
+as unstable and stays out.
 
 Every reading is unchanged on all six fixture/size rows: `walls` 52/45 and
 `bushes` 120/98 on the real frame, 1/3 and 1/2 on the synthetic one, `bars`
@@ -232,9 +236,9 @@ and the same for both launcher rows (lobby, no bars).
 **Resolution note for MuMu:** use **1280x720**. It is the largest canvas in
 this bench where the bar/scene rules still read a real match (`960x540` drops
 the player bar and reports a lobby, so it is not a valid lower setting). At
-720p this machine is 27.3 ms p50 / 40.1 ms p95 (median of three runs), 33.6
+720p this machine is 28.0 ms p50 / 41.5 ms p95 (median of three runs), 33.3
 fps average: the p50 fits 30 fps, the full-scan frame does not, so it is
-**not a stable 30 fps** with this model. 1080p is 38.5 ms p50 / 66.5 ms p95
+**not a stable 30 fps** with this model. 1080p is 37.1 ms p50 / 58.9 ms p95
 and is not a 30 fps setting on this hardware.
 
 ## Before / after
@@ -321,14 +325,14 @@ exit code 6. The JSON `budget` object has `measured`, `over`, `over_frames`,
 
 ## What this says about playing
 
-- The synthetic 1280x720 match is under the 30 fps budget at p50 (24.68 ms)
-  and at p95 (31.66 ms).
-- The real Duo window at the same canvas is 27.25 ms p50 and 40.09 ms p95:
+- The synthetic 1280x720 match is under the 30 fps budget at p50 (27.12 ms)
+  and at p95 (35.45 ms).
+- The real Duo window at the same canvas is 27.99 ms p50 and 41.48 ms p95:
   the p50 fits, the scheduled full bar scan does not, so it is not a stable
   30 fps. The extra foliage is in `bars`, not in the model.
 - 1920x1080 still does not fit on this machine with this model and these
-  rules: 38.5 ms p50 / 66.5 ms p95 per whole frame. The bar scan is no longer
-  the p50 bottleneck (1.7 ms), but its full-scan frame is. Do not read the
+  rules: 37.1 ms p50 / 58.9 ms p95 per whole frame. The bar scan is no longer
+  the p50 bottleneck (2.0 ms), but its full-scan frame is. Do not read the
   1080p numbers as 30 fps.
 - The inference stage alone is 11-13 ms on DirectML, so the model is no
   longer the frame budget; the rule-based bar scan and map reader are. That

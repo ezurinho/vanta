@@ -90,6 +90,12 @@ SCAN_MIN_BAR_WIDTH = 0.006
 # from a full-frame cost into a handful of small block reads; a moved bar
 # makes its old candidate fail and triggers a full scan that same frame.
 SCAN_EVERY = 3
+# Rows and columns around a cached bar that the fast path rescans (in
+# half-scale pixels). A bar that moves further than this in one frame fails
+# the fast path and is re-found by a full scan in the same frame, so this is a
+# speed bound, not a read bound.
+BAND_PAD = 10
+BAND_PAD_X = 32
 CACHE_MIN_WIDTH = 1280
 CACHE_MIN_HEIGHT = 720
 
@@ -810,26 +816,92 @@ class BarDetector:
         self.track: list[dict] = []
         self.hold: list[dict] = []
         self.matched = 0        # bars that came back from a held id
-        # Exact candidate windows from the last full scan, with the frame
-        # shape they belong to. On the next frames `_confirm` re-reads those
-        # blocks only; a failed candidate means the layout moved and forces
-        # a full scan in the same frame.
-        self._candidates: list | None = None
+        # Exact candidate windows from the last scan, with the frame shape
+        # they belong to. The next frames re-run the half-scale group scan on
+        # the rows around each window, so the candidate is derived from the
+        # current pixels exactly like a full scan; a bar that left its band
+        # forces a full scan in the same frame.
+        self._candidates: list[tuple[int, int, int, int, str]] | None = None
         self._candidate_shape: tuple[int, int] | None = None
         self._candidate_age = 0
 
-    def _revalidate(self, frame) -> list[Bar] | None:
-        """Re-confirm the cached windows; None means run a full scan now."""
+    def _band_scan(self, frame):
+        """Re-find the cached bars in their row bands, or None for a full scan.
+
+        This is not a re-confirmation of an old window: `_masks`, `_groups`
+        and `_confirm` run on the current frame, restricted to the rows a
+        cached bar can have moved into, and only for that bar's colour. The
+        result is the same candidate a full scan would build for those bars,
+        so the reading is the current frame's, not the cached one. A bar that
+        left its band, vanished or changed shape leaves its kind short and
+        returns None; the caller then scans the whole frame.
+        """
         height = int(frame.shape[0])
+        width = int(frame.shape[1])
+        small = frame[::DETECT_SCALE, ::DETECT_SCALE]
+        sheight, swidth = int(small.shape[0]), int(small.shape[1])
+        scan_min = max(4, int(SCAN_MIN_BAR_WIDTH * sheight))
+        max_width = max(scan_min + 6, int(MAX_BAR_WIDTH * sheight))
         floor = max(8, int(MIN_BAR_WIDTH * height))
         ceiling = max(floor + 6, int(MAX_BAR_WIDTH * height))
-        bars: list[Bar] = []
-        for _old, (fy1, fy2, fx1, fx2, kind) in self._candidates or ():
-            bar = _confirm(frame, fy1, fy2, fx1, fx2, kind, floor, ceiling)
-            if bar is None:
-                return None
-            bars.append(bar)
-        return bars
+        bands: set[tuple[int, int, int, int, str]] = set()
+        wanted: dict[str, int] = {}
+        for fy1, fy2, fx1, fx2, kind in self._candidates or ():
+            bands.add((max(0, fy1 // DETECT_SCALE - BAND_PAD),
+                       min(sheight, fy2 // DETECT_SCALE + BAND_PAD + 1),
+                       max(0, fx1 // DETECT_SCALE - BAND_PAD_X),
+                       min(swidth, fx2 // DETECT_SCALE + BAND_PAD_X + 1),
+                       kind))
+            wanted[kind] = wanted.get(kind, 0) + 1
+        found: dict[str, int] = {}
+        pairs: list = []
+        seen: set = set()
+        bars_seen: set = set()
+        for sy1, sy2, sx1, sx2, kind in sorted(bands):
+            image = small[sy1:sy2, sx1:sx2].astype("int16")
+            blue, green, red = image[:, :, 0], image[:, :, 1], image[:, :, 2]
+            # The enemy scan is the loose one at half scale, exactly as in
+            # `_masks`; using the strict test here would drop real bars.
+            mask = _bar_lit(kind, blue, green, red, strict=(kind != "enemy"))
+            for y1, y2, x1, x2 in _groups(mask, scan_min, max_width):
+                # A group that touches the crop is cut by it, and a cut bar is
+                # not the bar a full scan would read. The cached bar sits
+                # `BAND_PAD`/`BAND_PAD_X` away from every edge, so this only
+                # drops a stranger; it is re-found by the scheduled scan.
+                if ((sy1 > 0 and y1 <= 0)
+                        or (sy2 < sheight and y2 >= sy2 - sy1 - 1)
+                        or (sx1 > 0 and x1 <= 0)
+                        or (sx2 < swidth and x2 >= sx2 - sx1 - 1)):
+                    continue
+                gy1, gy2 = y1 + sy1, y2 + sy1
+                gx1, gx2 = x1 + sx1, x2 + sx1
+                if kind == "ally" and gx1 > swidth * 0.78 and gy1 > sheight * 0.82:
+                    continue
+                if kind == "mate" and gx1 > swidth * 0.70 and gy2 < sheight * 0.22:
+                    continue
+                candidate = (gy1 * DETECT_SCALE,
+                             min(height, (gy2 + 1) * DETECT_SCALE),
+                             gx1 * DETECT_SCALE,
+                             min(width, (gx2 + 1) * DETECT_SCALE), kind)
+                if candidate in seen:
+                    continue
+                seen.add(candidate)
+                bar = _confirm(frame, *candidate, floor, ceiling)
+                if bar is None:
+                    continue
+                key = (bar.kind, bar.rect, bar.fill, bar.pips)
+                if key in bars_seen:
+                    continue
+                bars_seen.add(key)
+                found[kind] = found.get(kind, 0) + 1
+                pairs.append((bar, candidate))
+        if any(found.get(kind, 0) < count for kind, count in wanted.items()):
+            return None
+        # Same order a full scan produces: colour pass, then row, then left.
+        order = {"ally": 0, "mate": 1, "enemy": 2}
+        pairs.sort(key=lambda pair: (order[pair[1][4]],
+                                     pair[0].rect.y1, pair[0].rect.x1))
+        return pairs
 
     def detect(self, frame) -> list[Detection]:
         height = int(getattr(frame, "shape", (self.height,))[0] or self.height)
@@ -842,14 +914,17 @@ class BarDetector:
         # An empty cache is a menu with no bars, and a changed frame there is
         # a transition: it scans immediately so the first match frame after
         # the launcher is not delayed. With bars cached, two frames in three
-        # only re-read the confirmed windows.
+        # re-find them in their bands and only every third frame runs the
+        # full scan that can discover a bar outside every band.
         if cache_ready and self._candidate_age < SCAN_EVERY - 1:
-            bars = self._revalidate(frame)
-            if bars is not None:
+            pairs = self._band_scan(frame)
+            if pairs is not None:
+                self._candidates = [candidate for _bar, candidate in pairs]
                 self._candidate_age += 1
+                bars = [bar for bar, _candidate in pairs]
         if bars is None:
             pairs = _scan_bars(frame)
-            self._candidates = pairs
+            self._candidates = [candidate for _bar, candidate in pairs]
             self._candidate_shape = shape
             self._candidate_age = 0
             bars = [bar for bar, _candidate in pairs]

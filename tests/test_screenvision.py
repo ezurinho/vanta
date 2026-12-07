@@ -419,8 +419,27 @@ class BarCacheTest(unittest.TestCase):
         extra[240:252, 160:248] = (40, 40, 210)
         for _ in range(SCAN_EVERY):
             detector.detect(extra)
-        self.assertIn("enemy", [bar.kind for bar in detector.bars],
-                      describe(detector.bars))
+        self.assertEqual([(bar.kind, bar.rect, bar.fill, bar.pips)
+                          for bar in detector.bars],
+                         [(bar.kind, bar.rect, bar.fill, bar.pips)
+                          for bar in find_bars(extra)],
+                         "the added bar is found, not just the cached enemy")
+
+    def test_a_one_pixel_move_reads_exactly_like_a_full_scan(self):
+        # Re-confirming an old window returned 0.0 where a fresh scan read
+        # 0.931 when the bar moved one pixel. The band path re-derives the
+        # candidate from the current frame, so the whole reading must match.
+        import numpy as np
+
+        detector = BarDetector(1920, 1080)
+        frame = drawn_frame(1920, 1080)
+        detector.detect(frame)
+        moved = np.roll(frame, 1, axis=1)
+        detector.detect(moved)
+        self.assertEqual([(bar.kind, bar.rect, bar.fill, bar.pips)
+                          for bar in detector.bars],
+                         [(bar.kind, bar.rect, bar.fill, bar.pips)
+                          for bar in find_bars(moved)])
 
 
 class PlayerChoiceTest(unittest.TestCase):
