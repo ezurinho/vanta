@@ -655,15 +655,18 @@ class DiscoveryTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             paths = {}
             specs = []
-            for key, process, port in (("mumu", "MuMuPlayer.exe", 16384),
-                                       ("bluestacks", "HD-Player.exe", 5555)):
+            # The shipped table's shape: 16384 is MuMu's alone, 5555 is shared.
+            for key, process, ports in (
+                    ("mumu", "MuMuPlayer.exe", (16384,)),
+                    ("bluestacks", "HD-Player.exe", (5555,)),
+                    ("ldplayer", "dnplayer.exe", (5555,))):
                 adb = os.path.join(root, key, "adb.exe")
                 os.makedirs(os.path.dirname(adb))
                 with open(adb, "wb"):
                     pass
                 paths[key] = adb
                 specs.append(setup.Emulator(key, key.title(), (adb,),
-                                            ports=(port,),
+                                            ports=ports,
                                             processes=(process,)))
 
             def run(argv, timeout=8.0):
@@ -704,6 +707,40 @@ class DiscoveryTest(unittest.TestCase):
             # would be a guess about another emulator's device.
             self.assertEqual((item.serial, item.source),
                              ("127.0.0.1:5555", "generic"))
+
+    def test_the_usb_spelling_wins_over_a_tcp_copy_of_the_same_phone(self):
+        with tempfile.TemporaryDirectory() as root:
+            adb = os.path.join(root, "adb.exe")
+            with open(adb, "wb"):
+                pass
+            spec = setup.Emulator("mumu", "MuMu", (adb,), ports=(16384,))
+
+            def run(argv, timeout=8.0):
+                if "devices" in argv:
+                    return 0, ("List of devices attached\n"
+                               "R58M12345\tdevice\n"
+                               "192.168.1.50:5555\tdevice\n")
+                if "connect" in argv:
+                    return 0, "connected\n"
+                if "get-state" in argv:
+                    return 0, "device\n"
+                if any("boot_id" in arg for arg in argv):
+                    return 0, "same-phone\n"
+                if "size" in argv:
+                    return 0, "Physical size: 1080x2400\n"
+                if "density" in argv:
+                    return 0, "Physical density: 420\n"
+                if "dumpsys" in argv:
+                    return 0, "SurfaceOrientation: 0\n"
+                return 0, ""
+
+            found = setup.discover(
+                env={}, exists=os.path.isfile, which=lambda name: None,
+                run=run, port_open=lambda port: False, specs=[spec],
+                running=set())
+        self.assertEqual([(item.serial, item.source) for item in found],
+                         [("R58M12345", "usb")],
+                         "one boot has one stable spelling: its USB serial")
 
 
 class SingleAdbTest(unittest.TestCase):

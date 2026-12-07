@@ -91,7 +91,17 @@ class InventoryToolsTest(unittest.TestCase):
                 serial="phone-1", state="device", source="usb", adb=adb,
                 model="Pixel", width=1080, height=2400, dpi=420,
                 rotation=0, port=None)
-            with mock.patch.object(setup, "discover", return_value=[info]):
+            # A real MuMu on the machine would answer the manager/probe first;
+            # this test is about the inventory path alone.
+            with mock.patch.object(setup, "discover", return_value=[info]), \
+                    mock.patch.object(live, "_manager_serial",
+                                      return_value=None), \
+                    mock.patch.object(live, "_probe_serial",
+                                      return_value=None), \
+                    mock.patch.object(live, "_connected_serial",
+                                      return_value=None), \
+                    mock.patch.object(live.profiles, "latest_profile",
+                                      return_value=None):
                 tools = live.find_tools(fresh=True)
         self.assertEqual(tools.serial, "phone-1")
         self.assertEqual(tools.adb, adb)

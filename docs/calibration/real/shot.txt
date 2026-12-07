@@ -1,7 +1,7 @@
 VANTA 0.5.1 · frame 1920x1080
-  screen  result (36%) · tiles 10
+  screen  brawler_select (100%) · tiles 12
   bars    no health bars
   ids     0 handed out · 0 held
-  scene   walls 94 · bushes 16 · objective none
+  scene   walls 117 · bushes 15 · objective none
   player  not found (not in a match, or the layout is not 16:9)
-saved %TEMP%/shot.png (1793640 bytes)
+saved %TEMP%/shot-real.png (1916014 bytes)

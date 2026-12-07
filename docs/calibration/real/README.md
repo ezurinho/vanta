@@ -16,7 +16,8 @@ synthetic image.
 
 ## Doctor and setup with the emulator on
 
-`vanta setup` saved one profile for the instance:
+`vanta setup` saved one profile for the instance in the normal store
+(`%LOCALAPPDATA%\Vanta\profiles`, no `VANTA_PROFILE_DIR`):
 
 - emulator: MuMu Player 12, adb `nx_main\adb.exe` (selected)
 - serial `127.0.0.1:16384` (manager port)
@@ -47,7 +48,7 @@ paths in them are replaced with `%LOCALAPPDATA%`, `%TEMP%` or `<repo>`.
 .\.venv\Scripts\python.exe -m vanta setup
 .\.venv\Scripts\python.exe -m vanta doctor
 .\.venv\Scripts\python.exe -m vanta.live --shot <path> --source adb --serial 127.0.0.1:16384
-.\.venv\Scripts\python.exe -m vanta.live --replay docs/calibration/real/mumu-home-1920x1080.webp --shadow 5
+.\.venv\Scripts\python.exe -m vanta.live --replay docs/calibration/real/mumu-home-1920x1080.webp --shadow 4
 ```
 
 `--shot` and `--replay` never send input. `setup` and `doctor` only read the
@@ -58,18 +59,22 @@ device.
 - `--shot`: `frame 1920x1080`; screen reader `result (36%) · tiles 10` (a
   launcher is not a match screen, so this is a false positive, not a crash);
   no health bars; no ids; scene `walls 94 · bushes 16 · objective none`;
-  player not found. The HUD readers did not crash but they guessed on this
-  UI: `read_super` returned `0.0` and `read_ammo` `0.67` on launcher icons,
-  and `read_clock` returned `None`. Those numbers are meaningless outside a
-  match; the frame proves the code path survives real pixels, not that the
-  HUD zones are calibrated.
+  player not found. **None of those numbers is meaningful here.** The HUD
+  readers did not crash but they guessed on this UI: `read_super` returned
+  `0.0` and `read_ammo` `0.67` on launcher icons, and `read_clock` returned
+  `None`; the scene reader found wall/bush shapes in the launcher wallpaper.
+  The frame proves the code path survives real pixels, not that the HUD or
+  scene zones are calibrated.
 - Geometry: the profile says `1080x1920` with rotation 1, and the captured
   frame is exactly `1920x1080`; the default normalized touch targets and HUD
   zones all map inside that frame. With an ADB capture there is no window
   title bar or on-screen key overlay, unlike the older window capture in
   `docs/calibration/mumu-default.webp`.
-- `--replay` on the saved WebP ran to completion: 61 frames, 12 fps, stage
-  `LOBBY`, `device 0 moves · 0 actions · 0 commands`, no threats.
+- `--replay` on the saved WebP ran to completion: 49 frames, 12.2 fps over
+  4.0 s, stage `LOBBY`, `device 0 moves · 0 actions · 0 commands`, no
+  threats. A 3-frame directory of live 1920x1080 PNGs replayed the same way
+  (49 frames, stage LOBBY) and is not committed because it is three copies of
+  the same launcher frame.
 
 ## What is still not verified
 

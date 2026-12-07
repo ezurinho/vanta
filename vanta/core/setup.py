@@ -459,12 +459,6 @@ def running_processes(names) -> set[str] | None:
     return found
 
 
-# Ports more than one emulator answers on. 5555 is the Android emulator
-# default and MuMu 15 keeps it open beside its manager port, so one profile
-# declaring it is not proof that the device is that profile.
-SHARED_ADB_PORTS = frozenset({5554, 5555})
-
-
 def _classify_source(serial: str, model: str | None, hint: str | None,
                      specs, running=None) -> str:
     """The most specific profile that can explain a serial.
@@ -489,8 +483,10 @@ def _classify_source(serial: str, model: str | None, hint: str | None,
             port = None
     if port is not None:
         candidates = [spec for spec in specs if port in spec.ports]
-        if len(candidates) == 1 and port not in SHARED_ADB_PORTS:
-            # 16384 belongs to MuMu alone: no hint or process needed.
+        if len(candidates) == 1:
+            # A port only one profile declares is that profile's, no hint or
+            # process needed. Two profiles on one port (5555) is the shared
+            # case, and the table decides it, not a second list of numbers.
             return candidates[0].key
         if hint:
             for spec in candidates:
@@ -628,7 +624,8 @@ def discover(env=None, exists=os.path.isfile, which=shutil.which,
         # connect` from an earlier run), and the interactive path must not
         # pick the wrong one. Only pay for the identity read when it matters.
         return _one_per_device(adb, found, specs, running, hint=hint,
-                               exists=exists, run=run, reader=reader)
+                               exists=exists, run=run, reader=reader,
+                               light=True)
     for spec in specs:
         if any(info.source == spec.key for info in found.values()):
             continue
@@ -668,7 +665,8 @@ def discover(env=None, exists=os.path.isfile, which=shutil.which,
 def _one_per_device(adb: Adb, found: dict[str, DeviceInfo], specs,
                     running=None, hint: str | None = None,
                     exists=os.path.isfile, run=run_hidden,
-                    reader=read_text) -> list[DeviceInfo]:
+                    reader=read_text,
+                    light: bool = False) -> list[DeviceInfo]:
     """Collapse several serials that are the same Android boot.
 
     MuMu 15 listens on both its manager port and 5555. If both were already
@@ -677,10 +675,18 @@ def _one_per_device(adb: Adb, found: dict[str, DeviceInfo], specs,
     serial represents it is decided without relying on `adb devices` order or
     on `psutil` being installed: the chosen emulator's own manager/config
     port wins, then a running process, then the USB spelling over a TCP one.
+
+    The light inventory (the Settings page) gets the same ranking without the
+    per-serial shell call: the best serial is first, so its caller picks it.
     """
     if len(found) < 2:
         return list(found.values())
     declared: dict[str, set[int]] = {}
+    if light:
+        return sorted(
+            found.values(), reverse=True,
+            key=lambda info: _serial_rank(info, specs, running, hint, declared,
+                                          exists, run, reader))
     kept: dict[str, DeviceInfo] = {}
     for info in found.values():
         identity = adb.shell(info.serial, "cat",
