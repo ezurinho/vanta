@@ -2484,7 +2484,11 @@ def _frame_report(detector, player, frame, width: int, height: int) -> None:
     stage = Stage.MATCH if in_match else Stage.UNKNOWN
     print("  stage   %s" % ("match · player bar" if in_match else
                             "no_match · no player bar"))
-    if in_match:
+    if in_match and observation.screen.value == "match":
+        # The player bar is the evidence; there is no measured percentage to
+        # print, and a constant 95% would look like one.
+        print("  screen  match · player bar")
+    elif in_match:
         print("  screen  %s (%.0f%%) · %s · tiles %d"
               % (observation.screen.value, observation.confidence * 100,
                  observation.reason,

@@ -1032,16 +1032,24 @@ class HudReader:
     def read(self, data, player_box: Rect | None = None,
              width: int = 1280, height: int = 720,
              enemies: list | None = None, stage=None,
-             clock_only: bool = False) -> Hud:
-        # `stage=None` means the caller has no stage machine (a bench, a
-        # calibration shot) and asserts the frame is a match. Every live and
-        # capture path passes the real stage, and anything but MATCH returns
-        # no values at all.
+             clock_only: bool = False, assume_match: bool = False) -> Hud:
+        # Closed by default: `stage=None` is not a match. A bench or a
+        # calibration shot, which has no stage machine, has to say
+        # `assume_match=True`; every live and capture path passes the real
+        # stage and anything but MATCH returns no values at all.
+        if stage is None and assume_match:
+            stage = "match"
         frame = as_frame(data, width, height)
         if clock_only:
             # The stage machine's own probe: a respawn keeps the clock
             # running, a result freezes it. Only the clock is read; no
             # health, ammo, super or enemy bar is touched outside a match.
+            if not is_match(stage):
+                return Hud(
+                    reason=NO_MATCH,
+                    confidence={name: 0.0 for name in HUD_FIELDS},
+                    reasons={name: NO_MATCH for name in HUD_FIELDS},
+                )
             if self._clock_wait <= 0:
                 self._clock_wait = self.clock_every
                 self._clock = read_clock(frame, self.layout.clock)
@@ -1052,7 +1060,7 @@ class HudReader:
                 confidence={"time_left": 1.0 if self._clock is not None else 0.0},
                 reasons={"time_left": OK if self._clock is not None else UNREADABLE},
             )
-        if stage is not None and not is_match(stage):
+        if not is_match(stage):
             # No match, no combat read: reset the holds so a number from the
             # last match cannot survive into the next menu.
             self.reset()
@@ -1115,7 +1123,10 @@ class HudReader:
                 confidence[name], reasons[name] = super_read.confidence, OK
             else:
                 confidence[name], reasons[name] = 1.0, OK
-        reason = (OK if any(value is not None for value in values.values())
+        # An empty enemy list is not a reading: a frame with no health, no
+        # ammo, no ring and no clock is `unreadable`, not `ok`.
+        reason = (OK if any(values[name] is not None for name in
+                            ("hp", "ammo", "super_charge", "time_left"))
                   else UNREADABLE)
         return Hud(
             hp=hp,

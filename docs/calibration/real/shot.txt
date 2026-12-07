@@ -1,4 +1,4 @@
-VANTA 0.5.2 · frame 1920x1080
+VANTA 0.5.3 · frame 1920x1080
   stage   no_match · no player bar
   screen  no_match · unknown 0% · below_threshold
   bars    no_match · no health bars
@@ -6,4 +6,4 @@ VANTA 0.5.2 · frame 1920x1080
   scene   no_match · map not read
   hud     no_match · hp, ammo, super, clock and enemies off
   player  no_match · not found (not in a match, or not 16:9)
-saved C:/Users/Administrator/AppData/Local/Temp/shot-real.png (1466846 bytes)
+saved %TEMP%/shot-real.png (1466846 bytes)

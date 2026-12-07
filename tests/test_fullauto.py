@@ -299,6 +299,24 @@ class CycleTest(unittest.TestCase):
             "choose:bull",
         ])
 
+    def test_one_connected_card_is_not_a_selection_grid(self):
+        """A wide card is a panel, not a select screen, however many cells.
+
+        The launcher frame that first reported `brawler_select` at 100% had
+        12 bright cells in one connected block. The saved fixture has 10. The
+        rule is structural, so it does not depend on the count: one block is
+        a card, and a selection needs at least two separated portrait blocks.
+        """
+        frame = blank(640, 360)
+        if frame is None:
+            self.skipTest("needs numpy")
+        rect(frame, 0.10, 0.18, 0.90, 0.80, (30, 120, 230))
+        observation = ScreenVision().read(frame)
+        self.assertGreaterEqual(observation.signals["tile_cells"], 12)
+        self.assertEqual(observation.signals["tiles"], 1)
+        self.assertNotEqual(observation.screen, Screen.BRAWLER_SELECT)
+        self.assertEqual(observation.screen, Screen.UNKNOWN)
+
     def test_a_launcher_frame_is_not_a_menu_to_tap(self):
         """The real launcher capture must not produce a single menu tap.
 

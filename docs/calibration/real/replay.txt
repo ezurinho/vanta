@@ -1,12 +1,12 @@
 
 replaying docs/calibration/real/mumu-home-1920x1080.webp · no device is touched
 
-VANTA 0.5.2 · SHADOW (no input) · image replay · 4.0 s at up to 30 fps
+VANTA 0.5.3 · SHADOW (no input) · image replay · 4.0 s at up to 30 fps
   1s · 15 frames · stage LOBBY · hp n/a
   2s · 30 frames · stage LOBBY · hp n/a
   3s · 45 frames · stage LOBBY · hp n/a
   4s · 60 frames · stage LOBBY · hp n/a
-  frames  65 · 16.1 fps · 4.0 s · time
+  frames  63 · 15.6 fps · 4.0 s · time
 dodge   no threats observed
   match   not seen · stage LOBBY
   bars    0 in the last frame · 0 held · 0 ids handed out

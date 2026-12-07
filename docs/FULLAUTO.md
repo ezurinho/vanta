@@ -67,10 +67,11 @@ screen.
   a menu, so the cycle sends no tap.
 
 The bottom button is one wide control, not a row of icons: the widest lit run
-in the bottom band must reach 12% of the frame width. On the real launcher the
-dock measured 0% (no column stays lit for most of the band's height), against
-13-46% for the drawn lobby,
-result and calibration buttons. The `result` centre panel also needs local
+in the bottom band must reach 12% of the band's own width (the band is 0.44 of
+the frame, so about 5% of the frame). On the real launcher the dock measured
+0.0% (no column stays lit for most of the band's height), against 45% for the
+drawn lobby/result button and 4-20% on the real match frames, where the player
+bar has already named the screen. The `result` centre panel also needs local
 texture (laplacian mean / luminance std 0.16 or more), which rejects a flat
 fill; the launcher's card measures 0.25.
 

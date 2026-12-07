@@ -32,7 +32,7 @@ track or by pips.
 
 ## What it reads
 
-    python -m vanta.hudprobe docs/calibration/mumu-default.webp --box 623,389,693,459
+    python -m vanta.core.hudprobe docs/calibration/mumu-default.webp --box 623,389,693,459
 
     frame 1297x780
     hp    100%
@@ -69,8 +69,9 @@ frame explain each one.
   which is how a wallpaper got 100%. It is a margin over the minimum, capped
   at 0.95.
 - **The result and lobby.** They needed one wide bottom control. The dock is
-  four icons: its widest lit run is 0.0% of the width, against 13-46% for the
-  drawn menu buttons and 4-20% on real match frames. The result panel also
+  four icons: its widest lit run is 0.0% of the bottom band's width, against
+  45% for the drawn menu button and 4-20% on real match frames. The result
+  panel also
   needs local texture (laplacian mean / luminance std 0.16); the launcher's
   card measures 0.25, so what rejects it is the missing button, not the
   texture.
@@ -81,10 +82,12 @@ frame explain each one.
   `read_ammo` counted lit pips in a zone full of coloured wallpaper. A ring
   is now recognised by the contrast between its radius and the button's
   inside (`no_ring` when absent), and the whole HUD read is gated by stage
-  before it touches a zone.
+  before it touches a zone. The reader is closed by default: a caller with no
+  stage machine (a bench, `hudprobe` with a manual player box) has to pass
+  `assume_match=True`; a live path passes the real stage.
 
 The global grid texture does not separate the launcher (0.391) from real
-match frames (0.727-0.866), so it is reported as a signal but it is not the
+match frames (0.727-0.872), so it is reported as a signal but it is not the
 gate: the separation of the blocks and the shape of the bottom control are.
 This is measured on one launcher capture and drawn menu frames; a real
 Brawl Stars lobby, selection and result frame is still owed.

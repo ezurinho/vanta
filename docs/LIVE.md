@@ -349,10 +349,13 @@ strings and holds no process. `--live` is the only path that constructs an
 the lobby fails the second condition: `HudReader` needs the player's bar, which
 only exists in a match.
 
-**The combat readers only read in a match.** A stage of `LOBBY` or `UNKNOWN`
-is not a match with a lower confidence: `HudReader.read(..., stage=...)`
-returns `None` for health, ammo, super and clock, no enemies and
-`reason = no_match` for each field, before it touches a zone. The scene
+**The combat readers only read in a match.** The gate is closed by default: a
+reader that is not told the stage (or is told anything but `MATCH`) is not a
+match with a lower confidence. `HudReader.read(...)` then returns `None` for
+health, ammo, super and clock, no enemies and `reason = no_match` for each
+field, before it touches a zone. Only a bench or a calibration tool, which
+has no stage machine, passes `assume_match=True`; `hudprobe` does it only when
+the operator gives a player box, and prints each field with its reason. The scene
 detector also refuses to read a map without a player bar, so the launcher does
 not invent walls. Every reading carries what it is worth: below a gate the
 report prints the value *and* its `reason` (`no_ring`, `held`, `no_match`,

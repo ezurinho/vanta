@@ -263,7 +263,7 @@ class HudTest(unittest.TestCase):
             self.charge = charge
 
         def read(self, frame, player, width, height, enemies=None, stage=None,
-                 clock_only=False):
+                 clock_only=False, **kwargs):
             return Hud(hp=0.9, ammo=2.0, super_charge=self.charge, time_left=90.0)
 
     def test_a_charged_ring_arms_the_super(self):
@@ -382,6 +382,46 @@ class EnemyTrackTest(unittest.TestCase):
         self.assertEqual(len(bot.actions["enemy_memory"]), 1)
         vx, vy = bot.api.globals()["compute_enemy_movement"]((320, 320), (680, 680))
         self.assertEqual((vx, vy), (0.0, 0.0))
+
+
+class MatchEndTest(unittest.TestCase):
+    """A finished match may not seed the next one."""
+
+    class Reader:
+        def __init__(self):
+            self.resets = 0
+
+        def read(self, *args, **kwargs):
+            return Hud(hp=0.9, ammo=2.0, super_charge=1.0, time_left=90.0)
+
+        def reset(self):
+            self.resets += 1
+
+    class OnePlayer:
+        """A player on the first frame, then a menu: the match ends."""
+
+        def __init__(self):
+            self.calls = 0
+
+        def detect(self, frame):
+            self.calls += 1
+            if self.calls == 1:
+                return [Detection(PLAYER, Rect(600, 600, 680, 680), 0.99)]
+            return []
+
+    def test_the_end_of_a_match_clears_the_hud_holds(self):
+        from vanta.core.stage import Stage, StageManager
+
+        bot = Bot(playstyle(MEMORY), Source(), self.OnePlayer(), Device(),
+                  humanize=False, clock=Clock(), hud_reader=self.Reader())
+        bot.stage = StageManager(lobby_after=1, leave_after=1)
+        bot.step(now=0.0)
+        self.assertEqual(bot.stage.stage, Stage.MATCH)
+        bot.step(now=0.1)
+        self.assertNotEqual(bot.stage.stage, Stage.MATCH)
+        self.assertEqual(bot.hud.resets, 1)
+        self.assertIsNone(bot.last_hud)
+        self.assertFalse(bot.actions["super_ready"])
 
 
 class StageGateTest(unittest.TestCase):

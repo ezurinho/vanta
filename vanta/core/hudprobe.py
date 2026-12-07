@@ -3,7 +3,7 @@
 A development tool: it lives outside `hud.py` so the packaged app never pulls
 OpenCV in just to read four numbers.
 
-    python -m vanta.hudprobe shot.png --box 600,577,680,623
+    python -m vanta.core.hudprobe shot.png --box 600,577,680,623
 """
 from __future__ import annotations
 
@@ -38,17 +38,23 @@ def _load(path: str):
 def probe(path: str, box=None) -> dict:
     """Read a screenshot the way the loop would.
 
-    `box` is the player's detection box: without it there is no health, since
-    the bar sits above the sprite.
+    `box` is the player's detection box. It is also the match evidence: with
+    no bar there is no health (the bar sits above the sprite) and no match,
+    so the reader is closed and every combat field comes back `None` with
+    `no_match` as its reason. Passing a box is the calibration tool saying
+    "this frame is a match, here is the player"; it never guesses one.
     """
     image = _load(path)
     if image is None:
         raise SystemExit("cannot read image: %s" % path)
     height, width = image.shape[:2]
     rect = Rect(*box) if box else None
-    hud = HudReader().read(image, rect, width, height)
+    hud = HudReader().read(image, rect, width, height,
+                           assume_match=rect is not None)
     return {"width": width, "height": height, "hp": hud.hp, "ammo": hud.ammo,
-            "super": hud.super_charge, "clock": hud.time_left}
+            "super": hud.super_charge, "clock": hud.time_left,
+            "reason": hud.reason, "reasons": hud.reasons,
+            "confidence": hud.confidence}
 
 
 def ammo_text(value) -> str:
@@ -92,10 +98,21 @@ def main(argv=None) -> int:
 
     values = probe(args.image, box)
     print("frame %dx%d" % (values["width"], values["height"]))
-    print("hp    %s" % _fmt(values["hp"], "pct"))
-    print("ammo  %s" % ammo_text(values["ammo"]))
-    print("super %s" % _fmt(values["super"], "pct"))
-    print("clock %s" % _fmt(values["clock"], "clock"))
+    print("stage %s" % ("match" if box else "no_match (no player box)"))
+    rows = (("hp", "hp", "pct"), ("ammo", "ammo", None),
+            ("super", "super_charge", "pct"),
+            ("clock", "time_left", "clock"))
+    for label, field, kind in rows:
+        value = values[label]
+        if value is None:
+            print("%-5s n/a (%s)"
+                  % (label, values["reasons"].get(field, "no_evidence")))
+            continue
+        text = ammo_text(value) if kind == "ammo" else _fmt(value, kind)
+        confidence = values["confidence"].get(field)
+        if confidence is not None and confidence < 1.0:
+            text = "%s (%.2f)" % (text, confidence)
+        print("%-5s %s" % (label, text))
     print("zones: ammo %s | super %s | clock %s"
           % (DEFAULT_LAYOUT.ammo, DEFAULT_LAYOUT.super, DEFAULT_LAYOUT.clock))
     return 0

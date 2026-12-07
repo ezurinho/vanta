@@ -114,7 +114,7 @@ class RealCaptureTest(unittest.TestCase):
         bars = find_bars(self.frame)
         player = pick_player(bars, self.frame.shape[1], self.frame.shape[0])
         hud = HudReader().read(self.frame, player.body, self.frame.shape[1],
-                               self.frame.shape[0])
+                               self.frame.shape[0], assume_match=True)
         self.assertIsNotNone(hud.hp)
         self.assertGreater(hud.hp, 0.9)
         self.assertIsNotNone(hud.ammo)
@@ -175,7 +175,7 @@ class RealDuoCaptureTest(unittest.TestCase):
         bars = find_bars(self.frame)
         player = pick_player(bars, self.frame.shape[1], self.frame.shape[0])
         hud = HudReader().read(self.frame, player.body, self.frame.shape[1],
-                               self.frame.shape[0])
+                               self.frame.shape[0], assume_match=True)
         self.assertIsNotNone(hud.hp)
         self.assertGreater(hud.hp, 0.95)
         self.assertIsNotNone(hud.ammo)
@@ -471,7 +471,8 @@ class RealDamagedCaptureTest(unittest.TestCase):
         detections = BarDetector(1920, 1080).detect(self.frame)
         enemies = [d for d in detections if d.cls == ENEMY]
         self.assertTrue(enemies, "the frame has an enemy bar")
-        hud = HudReader().read(self.frame, None, 1920, 1080, enemies=enemies)
+        hud = HudReader().read(self.frame, None, 1920, 1080, enemies=enemies,
+                               assume_match=True)
         self.assertIsNotNone(enemies[0].fill)
         self.assertAlmostEqual(hud.enemy_hp[0], enemies[0].fill, places=6)
         # And the number itself: a second reading of the same pixels drifted
@@ -490,14 +491,14 @@ class RealDamagedCaptureTest(unittest.TestCase):
         enemy = [d for d in detections if d.cls == ENEMY][0]
         enemy = Detection(ENEMY, enemy.box, 0.90, fill=0.42)
         hud = HudReader().read(self.frame, None, 1920, 1080,
-                               enemies=[enemy])
+                               enemies=[enemy], assume_match=True)
         self.assertAlmostEqual(hud.enemy_hp[0], 0.42, places=6)
 
     def test_the_counter_over_the_bar_is_not_read_as_health(self):
         bars = find_bars(self.frame)
         player = pick_player(bars, self.frame.shape[1], self.frame.shape[0])
         hud = HudReader().read(self.frame, player.body, self.frame.shape[1],
-                               self.frame.shape[0])
+                               self.frame.shape[0], assume_match=True)
         self.assertIsNotNone(hud.hp)
         self.assertGreater(hud.hp, 0.75)
         self.assertLess(hud.hp, 0.80)
@@ -517,7 +518,7 @@ class RealDamagedCaptureTest(unittest.TestCase):
             self.assertIsNotNone(player, "lost at %.0f%%: %s" % (
                 fill * 100, describe(bars)))
             hud = HudReader().read(frame, player.body, frame.shape[1],
-                                   frame.shape[0])
+                                   frame.shape[0], assume_match=True)
             self.assertIsNotNone(hud.hp)
             self.assertAlmostEqual(hud.hp, fill, delta=0.04,
                                    msg="%.2f read as %.2f" % (fill, hud.hp))
@@ -526,7 +527,7 @@ class RealDamagedCaptureTest(unittest.TestCase):
         bars = find_bars(self.frame)
         player = pick_player(bars, self.frame.shape[1], self.frame.shape[0])
         hud = HudReader().read(self.frame, player.body, self.frame.shape[1],
-                               self.frame.shape[0])
+                               self.frame.shape[0], assume_match=True)
         self.assertIsNotNone(hud.ammo)
         self.assertGreater(hud.ammo, 0.99)
 
@@ -585,7 +586,8 @@ class WoundedBarSweepTest(unittest.TestCase):
                 player, "lost at %.2f: %s" % (fill, describe(bars)))
             self.assertAlmostEqual(player.fill, fill, delta=0.04,
                                    msg="fill %.2f detected as %.2f" % (fill, player.fill))
-            hud = HudReader().read(frame, player.body, 1280, 720)
+            hud = HudReader().read(frame, player.body, 1280, 720,
+                                   assume_match=True)
             self.assertIsNotNone(hud.hp, "fill %.2f read as unknown" % fill)
             self.assertAlmostEqual(hud.hp, fill, delta=0.04,
                                    msg="fill %.2f read as %.2f" % (fill, hud.hp))
@@ -597,7 +599,8 @@ class WoundedBarSweepTest(unittest.TestCase):
         frame[286:300, 800:900] = (53, 227, 72)
         player = pick_player(find_bars(frame), 1280, 720)
         self.assertIsNotNone(player)
-        hud = HudReader().read(frame, player.body, 1280, 720)
+        hud = HudReader().read(frame, player.body, 1280, 720,
+                               assume_match=True)
         self.assertAlmostEqual(hud.hp, 0.5, delta=0.05)
 
 

@@ -122,12 +122,12 @@ class AmmoTest(unittest.TestCase):
         img = frame(100, 100)
         rect(img, 10, 10, 20, 20, WHITE)
         rect(img, 30, 10, 40, 20, WHITE)
-        self.assertAlmostEqual(self.reader.read(img, None, 100, 100).ammo, 2 / 3)
+        self.assertAlmostEqual(self.reader.read(img, None, 100, 100, assume_match=True).ammo, 2 / 3)
 
     def test_an_empty_corner_hud_is_unknown(self):
         # Zero and "not there" look the same; a false zero stops the bot from
         # firing, so the reader says it does not know.
-        self.assertIsNone(self.reader.read(frame(100, 100), None, 100, 100).ammo)
+        self.assertIsNone(self.reader.read(frame(100, 100), None, 100, 100, assume_match=True).ammo)
 
 
 class SuperTest(unittest.TestCase):
@@ -176,7 +176,8 @@ class LayoutTest(unittest.TestCase):
         self.assertLess(DEFAULT_LAYOUT.clock.y + DEFAULT_LAYOUT.clock.h, 0.2)
 
     def test_unknown_layout_reads_nothing(self):
-        hud = HudReader(HudLayout()).read(frame(100, 100), None, 100, 100)
+        hud = HudReader(HudLayout()).read(frame(100, 100), None, 100, 100,
+                                          assume_match=True)
         self.assertIsNone(hud.ammo)
         self.assertIsNone(hud.super_charge)
         self.assertIsNone(hud.time_left)
@@ -268,7 +269,8 @@ class ClockCacheTest(unittest.TestCase):
             reader = HudReader(HudLayout(), clock_every=clock_every)
             img = as_frame(frame(32, 32), 32, 32)
             for index in range(frames):
-                read.append(reader.read(img, None, 32, 32).time_left)
+                read.append(reader.read(img, None, 32, 32,
+                                        assume_match=True).time_left)
                 if reset_after is not None and index + 1 == reset_after:
                     reader.reset()
         finally:
@@ -398,7 +400,7 @@ class OverheadTest(unittest.TestCase):
         buf = hud.grab()
         cx, cy = det.player
         read = HudReader().read(buf, Rect(cx - 23, cy - 23, cx + 23, cy + 23),
-                                hud.width, hud.height)
+                                hud.width, hud.height, assume_match=True)
         self.assertEqual(read.ammo, 0.0)
         self.assertAlmostEqual(read.hp, 1.0, delta=0.05)
 
@@ -413,9 +415,10 @@ class OverheadTest(unittest.TestCase):
         buf = hud.grab()
         boxes = [Rect(e[0] - 22, e[1] - 22, e[0] + 22, e[1] + 22) for e in det.enemies]
         reader = HudReader()
-        reader.read(buf, None, hud.width, hud.height, enemies=boxes)
+        reader.read(buf, None, hud.width, hud.height, enemies=boxes,
+                    assume_match=True)
         swapped = reader.read(buf, None, hud.width, hud.height,
-                              enemies=[boxes[1], boxes[0]])
+                              enemies=[boxes[1], boxes[0]], assume_match=True)
         self.assertAlmostEqual(swapped.enemy_hp[0], 1.0, delta=0.08)
         self.assertAlmostEqual(swapped.enemy_hp[1], 0.5, delta=0.08)
 
@@ -430,15 +433,18 @@ class OverheadTest(unittest.TestCase):
         buf = hud.grab()
         boxes = [Rect(e[0] - 22, e[1] - 22, e[0] + 22, e[1] + 22) for e in det.enemies]
         reader = HudReader()
-        first = reader.read(buf, None, hud.width, hud.height, enemies=boxes)
+        first = reader.read(buf, None, hud.width, hud.height, enemies=boxes,
+                    assume_match=True)
         self.assertAlmostEqual(first.enemy_hp[0], 0.5, delta=0.08)
 
-        empty = reader.read(buf, None, hud.width, hud.height, enemies=[])
+        empty = reader.read(buf, None, hud.width, hud.height, enemies=[],
+                            assume_match=True)
         self.assertEqual(empty.enemy_hp, [])
 
         det.enemy_hp = [1.0, 1.0]
         buf = hud.grab()
-        again = reader.read(buf, None, hud.width, hud.height, enemies=[boxes[0]])
+        again = reader.read(buf, None, hud.width, hud.height,
+                            enemies=[boxes[0]], assume_match=True)
         self.assertAlmostEqual(again.enemy_hp[0], 1.0, delta=0.08)
 
     def test_enemy_bars_are_read_in_order(self):
@@ -449,7 +455,8 @@ class OverheadTest(unittest.TestCase):
         hud = SimHud(det)
         buf = hud.grab()
         boxes = [Rect(e[0] - 22, e[1] - 22, e[0] + 22, e[1] + 22) for e in det.enemies]
-        read = HudReader().read(buf, None, hud.width, hud.height, enemies=boxes)
+        read = HudReader().read(buf, None, hud.width, hud.height, enemies=boxes,
+                                assume_match=True)
         self.assertEqual(len(read.enemy_hp), 2)
         self.assertAlmostEqual(read.enemy_hp[0], 0.5, delta=0.08)
         self.assertAlmostEqual(read.enemy_hp[1], 1.0, delta=0.05)
@@ -516,7 +523,8 @@ class OverheadTest(unittest.TestCase):
         buf = hud.grab()
         cx, cy = det.player
         box = Rect(cx - 23, cy - 23, cx + 23, cy + 23)
-        read = HudReader().read(buf, box, hud.width, hud.height)
+        read = HudReader().read(buf, box, hud.width, hud.height,
+                                assume_match=True)
         self.assertAlmostEqual(read.hp, 0.5, delta=0.08)
         self.assertAlmostEqual(read.ammo, 2 / 3, delta=0.05)
 
@@ -578,10 +586,12 @@ class HoldTest(unittest.TestCase):
 
     def test_one_unreadable_frame_keeps_the_value_and_says_it_is_stale(self):
         reader = HudReader()
-        first = reader.read(self.buf, self.box, self.hud.width, self.hud.height)
+        first = reader.read(self.buf, self.box, self.hud.width, self.hud.height,
+                    assume_match=True)
         self.assertAlmostEqual(first.hp, 1.0, delta=0.05)
         self.assertEqual(first.stale, (), "a readable frame is fresh")
-        held = reader.read(self.erased(), self.box, self.hud.width, self.hud.height)
+        held = reader.read(self.erased(), self.box, self.hud.width, self.hud.height,
+                    assume_match=True)
         self.assertAlmostEqual(held.hp, first.hp, delta=0.02)
         self.assertIn("hp", held.stale)
         self.assertIsNotNone(held.ammo, "an unreadable bar is not an empty magazine")
@@ -589,20 +599,26 @@ class HoldTest(unittest.TestCase):
 
     def test_the_hold_ends_and_the_field_is_unknown_again(self):
         reader = HudReader(hold=2)
-        reader.read(self.buf, self.box, self.hud.width, self.hud.height)
+        reader.read(self.buf, self.box, self.hud.width, self.hud.height,
+                    assume_match=True)
         erased = self.erased()
         for _ in range(2):
-            held = reader.read(erased, self.box, self.hud.width, self.hud.height)
+            held = reader.read(erased, self.box, self.hud.width, self.hud.height,
+                               assume_match=True)
             self.assertIn("hp", held.stale)
-        after = reader.read(erased, self.box, self.hud.width, self.hud.height)
+        after = reader.read(erased, self.box, self.hud.width, self.hud.height,
+                            assume_match=True)
         self.assertIsNone(after.hp, "the hold must not outlive itself")
         self.assertNotIn("hp", after.stale)
 
     def test_a_readable_frame_clears_the_stale_flag(self):
         reader = HudReader()
-        reader.read(self.buf, self.box, self.hud.width, self.hud.height)
-        reader.read(self.erased(), self.box, self.hud.width, self.hud.height)
-        fresh = reader.read(self.buf, self.box, self.hud.width, self.hud.height)
+        reader.read(self.buf, self.box, self.hud.width, self.hud.height,
+                    assume_match=True)
+        reader.read(self.erased(), self.box, self.hud.width, self.hud.height,
+                    assume_match=True)
+        fresh = reader.read(self.buf, self.box, self.hud.width, self.hud.height,
+                    assume_match=True)
         self.assertEqual(fresh.stale, ())
         self.assertAlmostEqual(fresh.hp, 1.0, delta=0.05)
 
@@ -610,16 +626,21 @@ class HoldTest(unittest.TestCase):
         # The stage manager decides a match is over from the player box, so a
         # held hp for a body that is not on screen would outlive it.
         reader = HudReader()
-        reader.read(self.buf, self.box, self.hud.width, self.hud.height)
-        reader.read(self.erased(), self.box, self.hud.width, self.hud.height)
-        gone = reader.read(self.buf, None, self.hud.width, self.hud.height)
+        reader.read(self.buf, self.box, self.hud.width, self.hud.height,
+                    assume_match=True)
+        reader.read(self.erased(), self.box, self.hud.width, self.hud.height,
+                    assume_match=True)
+        gone = reader.read(self.buf, None, self.hud.width, self.hud.height,
+                           assume_match=True)
         self.assertIsNone(gone.hp)
         self.assertNotIn("hp", gone.stale)
 
     def test_reset_forgets_a_hold(self):
         reader = HudReader()
-        reader.read(self.buf, self.box, self.hud.width, self.hud.height)
-        reader.read(self.erased(), self.box, self.hud.width, self.hud.height)
+        reader.read(self.buf, self.box, self.hud.width, self.hud.height,
+                    assume_match=True)
+        reader.read(self.erased(), self.box, self.hud.width, self.hud.height,
+                    assume_match=True)
         reader.reset()
         self.assertEqual(reader.stale, ())
         self.assertEqual(reader.held_frames, 0)

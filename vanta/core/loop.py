@@ -244,13 +244,19 @@ class Bot:
         # to arm a new match. The clock is still drawn during a respawn.
         player_present = world.player is not None
         quiet = None
-        if not player_present and self.hud is not None:
+        stage_now = getattr(self.stage, "stage", None)
+        # The clock probe is the stage machine's own evidence for telling a
+        # respawn from a result, so it only runs where that question exists:
+        # mid-match (a respawn) or on a bench with no stage machine. A menu
+        # is not probed at all.
+        if (not player_present and self.hud is not None
+                and (self.stage is None or stage_now == Stage.MATCH)):
             try:
-                # Only the clock: it is the stage machine's own evidence for
-                # telling a respawn from a result. Ammo, super and enemy bars
-                # are combat reads and must not happen outside a match.
+                # Only the clock: ammo, super and enemy bars are combat reads
+                # and must not happen outside a match.
                 quiet = self.hud.read(frame, None, width, height,
-                                      clock_only=True)
+                                      stage=stage_now, clock_only=True,
+                                      assume_match=self.stage is None)
             except Exception:
                 quiet = None
         self._remember_absence(
@@ -259,7 +265,17 @@ class Bot:
 
         # Outside a match the playstyle must not run: no player, no decision.
         if self.stage is not None:
+            before = stage_now
             self.stage.observe(world.player is not None)
+            if before == Stage.MATCH and self.stage.stage != Stage.MATCH:
+                # The match is over. Its held numbers must not seed the next
+                # one: without this, a super ring read at 100% just before
+                # the result is still "held" on the first frame of the next
+                # match, and nothing between the two ever ages it.
+                if self.hud is not None:
+                    self.hud.reset()
+                self.last_hud = None
+                self.actions["super_ready"] = False
             if self.stage.stage != Stage.MATCH:
                 self.stats.record(time.perf_counter() - started)
                 return (0.0, 0.0)
@@ -290,8 +306,9 @@ class Bot:
                 enemies = [d for d in detections if d.cls == ENEMY]
                 hud = self.hud.read(
                     frame, world.player, width, height,
-                    enemies=enemies or world.enemies,
-                    stage=(self.stage.stage if self.stage is not None else None))
+                    enemies=enemies or world.enemies, stage=stage_now,
+                    # A bench has no stage machine: it says so explicitly.
+                    assume_match=self.stage is None)
             except Exception as error:
                 self.stats.hud_errors += 1
                 self.stats.last_hud_error = str(error) or type(error).__name__

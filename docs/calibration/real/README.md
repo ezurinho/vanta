@@ -71,9 +71,14 @@ device.
   zones all map inside that frame. With an ADB capture there is no window
   title bar or on-screen key overlay, unlike the older window capture in
   `docs/calibration/mumu-default.webp`.
-- `--replay` on the saved WebP ran to completion: 65 frames, 16.1 fps over
-  4.0 s, stage `LOBBY`, `scene no_match · map not read`,
+- `--replay` on the saved WebP ran to completion: 63-66 frames at ~16 fps
+  over 4.0 s (the count moves with the clock), stage
+  `LOBBY`, `scene no_match · map not read`,
   `device 0 moves · 0 actions · 0 commands`, no threats.
+- `python -m vanta.core.hudprobe <frame>` without `--box` prints
+  `stage no_match` and `n/a (no_match)` for hp, ammo, super and clock: the
+  probe has no stage machine, so it is closed unless the operator names the
+  player's box (`--box`), which is the same evidence `--arm` needs.
 
 ## What is still not verified
 

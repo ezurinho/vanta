@@ -13,7 +13,16 @@ import unittest
 from unittest import mock
 
 from vanta.core.fullauto import Screen, ScreenVision
-from vanta.core.gate import BELOW_THRESHOLD, HELD, NO_MATCH, NO_RING, OK, Reading, is_match
+from vanta.core.gate import (
+    BELOW_THRESHOLD,
+    HELD,
+    NO_MATCH,
+    NO_RING,
+    OK,
+    UNREADABLE,
+    Reading,
+    is_match,
+)
 from vanta.core.hud import Frame, HudLayout, HudReader, Zone, read_super, super_reading
 from vanta.core.live import ImageSource, _frame_report
 from vanta.core.scene import SceneDetector
@@ -181,12 +190,84 @@ class LauncherFixtureTest(unittest.TestCase):
         self.assertNotIn("ammo", text.replace("ammo, super", ""))
 
 
+class HudProbeTest(unittest.TestCase):
+    """The calibration probe is a reader too: no box, no match, no numbers."""
+
+    def test_a_probe_without_a_player_box_is_silent(self):
+        if not os.path.exists(LAUNCHER):
+            self.skipTest("missing the real launcher capture")
+        from vanta.core.hudprobe import _load, probe
+
+        if _load(LAUNCHER) is None:
+            self.skipTest("no image decoder for the capture")
+        values = probe(LAUNCHER)
+        self.assertEqual(values["reason"], NO_MATCH)
+        self.assertIsNone(values["hp"])
+        self.assertIsNone(values["ammo"])
+        self.assertIsNone(values["super"])
+        self.assertIsNone(values["clock"])
+
+
+class ClosedByDefaultTest(unittest.TestCase):
+    """A reader that is not told it is a match reads nothing."""
+
+    def test_no_stage_means_no_numbers(self):
+        np = _numpy()
+        if np is None:
+            self.skipTest("needs numpy")
+        frame = np.full((200, 200, 3), 40, dtype=np.uint8)
+        hud = HudReader().read(frame, None, 200, 200)
+        self.assertEqual(hud.reason, NO_MATCH)
+        self.assertIsNone(hud.hp)
+        self.assertIsNone(hud.ammo)
+        self.assertIsNone(hud.super_charge)
+        self.assertIsNone(hud.time_left)
+        self.assertEqual(hud.enemy_hp, [])
+
+    def test_the_clock_probe_is_refused_outside_a_match(self):
+        np = _numpy()
+        if np is None:
+            self.skipTest("needs numpy")
+        frame = np.full((200, 200, 3), 40, dtype=np.uint8)
+        reader = HudReader()
+        with mock.patch("vanta.core.hud.read_clock") as clock:
+            hud = reader.read(frame, None, 200, 200, clock_only=True)
+        clock.assert_not_called()
+        self.assertIsNone(hud.time_left)
+        self.assertEqual(hud.reason, NO_MATCH)
+
+    def test_a_frame_with_nothing_readable_says_unreadable(self):
+        np = _numpy()
+        if np is None:
+            self.skipTest("needs numpy")
+        frame = np.full((200, 200, 3), 40, dtype=np.uint8)
+        hud = HudReader().read(frame, None, 200, 200, assume_match=True)
+        self.assertEqual(hud.reason, UNREADABLE)
+        self.assertEqual(hud.reasons["hp"], UNREADABLE)
+
+
 class MatchFixtureTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.frame = load(MATCH)
         if cls.frame is None:
             raise unittest.SkipTest("missing the wounded duo capture")
+
+    def test_a_hold_does_not_cross_two_matches(self):
+        height, width = self.frame.shape[:2]
+        detector = BarDetector()
+        detector.detect(self.frame)
+        player = pick_player(detector.bars, width, height)
+        reader = HudReader()
+        inside = reader.read(self.frame, player.body, width, height,
+                             stage=Stage.MATCH)
+        self.assertIsNotNone(inside.super_charge)
+        # The menu between two matches resets the holds (the gate path does
+        # it on the first non-match read, and the loop on the stage change).
+        reader.read(self.frame, player.body, width, height, stage=Stage.RESULT)
+        again = reader.read(self.frame, player.body, width, height,
+                            stage=Stage.MATCH)
+        self.assertNotIn("super", again.stale)
 
     def test_the_same_frame_reads_inside_a_match_and_is_silent_outside(self):
         height, width = self.frame.shape[:2]
