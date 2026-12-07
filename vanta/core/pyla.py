@@ -23,6 +23,7 @@ import math
 import os
 import re
 from dataclasses import asdict, dataclass, field, replace
+from datetime import date as calendar_date
 from pathlib import Path
 
 from .projectiles import DodgeConfig, ProjectileConfig, load_config
@@ -59,13 +60,6 @@ class PylaError(ValueError):
         if got is not None:
             detail += "; got %r" % (got,)
         super().__init__(detail)
-
-
-def _default_parameters() -> dict:
-    return {
-        "aggression": 1.0,
-        "dodge": asdict(DodgeConfig()),
-    }
 
 
 def _slug(value, path: str, field_name: str):
@@ -112,8 +106,6 @@ def _string_list(value, path: str, field_name: str):
 
 
 def _validate_options(value, path: str):
-    if value is None:
-        return []
     if not isinstance(value, list):
         raise PylaError(path, "options", "a list", got=value)
     keys = set()
@@ -182,8 +174,6 @@ def _validate_options(value, path: str):
 
 
 def _validate_parameters(value, path: str):
-    if value is None:
-        return {}
     if not isinstance(value, dict):
         raise PylaError(path, "parameters", "an object", got=value)
     unknown = sorted(set(value) - {"aggression", "dodge"})
@@ -196,9 +186,7 @@ def _validate_parameters(value, path: str):
             value["aggression"], path, "parameters.aggression", 0.0, 5.0)
     if "dodge" not in value:
         return declared
-    dodge_value = value.get("dodge")
-    if dodge_value is None:
-        dodge_value = {}
+    dodge_value = value["dodge"]
     if not isinstance(dodge_value, dict):
         raise PylaError(path, "parameters.dodge", "an object", got=dodge_value)
     unknown = sorted(set(dodge_value) - set(DODGE_KEYS))
@@ -295,16 +283,24 @@ def _header_values(header: dict, path: str, body: str, start_line: int):
     date = _string(header.get("date", ""), path, "date")
     if date and not DATE_RE.fullmatch(date):
         raise PylaError(path, "date", "YYYY-MM-DD", got=date)
+    if date:
+        try:
+            calendar_date.fromisoformat(date)
+        except ValueError:
+            raise PylaError(path, "date", "a real YYYY-MM-DD date",
+                            got=date) from None
     brawlers = _string_list(header.get("brawlers", ["all"]), path, "brawlers")
     gamemodes = _string_list(header.get("gamemodes", ["all"]), path,
                              "gamemodes")
-    options = _validate_options(header.get("options"), path)
+    options = (_validate_options(header["options"], path)
+               if "options" in header else [])
     raw_api = header["pyla"] if "pyla" in header else header.get("api", "1.1")
     api_version = _string(raw_api, path, "pyla", nonempty=True)
     if api_version not in API_VERSIONS:
         raise PylaError(path, "pyla", "one of %s" % ", ".join(API_VERSIONS),
                         got=api_version)
-    parameters = _validate_parameters(header.get("parameters"), path)
+    parameters = (_validate_parameters(header["parameters"], path)
+                  if "parameters" in header else {})
     if "id" in header:
         playstyle_id = header["id"]
         if not isinstance(playstyle_id, str):
@@ -326,7 +322,7 @@ def _header_values(header: dict, path: str, body: str, start_line: int):
     }
 
 
-def _parse_text(text: str, path: str = "<playstyle>") -> "PylaDocument":
+def _parse_text(text: str, path: str = "playstyle.pyla") -> "PylaDocument":
     if text.startswith("\ufeff"):
         text = text[1:]
     lines = text.splitlines()
@@ -372,16 +368,6 @@ class PylaDocument:
     body: str = "movement = (0.0, 0.0)\n"
     path: str = ""
 
-    def effective_parameters(self) -> dict:
-        """Declared values over the engine-compatible defaults, for display."""
-        values = _default_parameters()
-        if "aggression" in self.parameters:
-            values["aggression"] = self.parameters["aggression"]
-        if "dodge" in self.parameters:
-            values["dodge"] = dict(values["dodge"])
-            values["dodge"].update(self.parameters["dodge"])
-        return values
-
     def header(self) -> dict:
         return {
             "schema": SCHEMA,
@@ -404,7 +390,7 @@ class PylaDocument:
         return line + "\n\n" + self.body.strip("\n") + "\n"
 
 
-def parse_text(text: str, path: str = "<playstyle>") -> PylaDocument:
+def parse_text(text: str, path: str = "playstyle.pyla") -> PylaDocument:
     """Parse text without reading a file; useful to tests and the editor."""
     return _parse_text(text, path)
 

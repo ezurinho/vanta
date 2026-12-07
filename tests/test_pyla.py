@@ -124,6 +124,26 @@ class PylaFormatTest(unittest.TestCase):
                 parse_file(path)
         self.assertEqual(caught.exception.field, "schema_version")
 
+    def test_explicit_nulls_are_not_mistaken_for_missing_fields(self):
+        cases = [
+            ({"parameters": None}, "parameters"),
+            ({"parameters": {"dodge": None}}, "parameters.dodge"),
+            ({"options": None}, "options"),
+        ]
+        for changes, field in cases:
+            with self.subTest(field=field), tempfile.TemporaryDirectory() as folder:
+                path = self.write(folder, "null.pyla", text(**changes))
+                with self.assertRaises(PylaError) as caught:
+                    parse_file(path)
+                self.assertEqual(caught.exception.field, field)
+
+    def test_an_impossible_calendar_date_is_rejected(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = self.write(folder, "date.pyla", text(date="2026-99-99"))
+            with self.assertRaises(PylaError) as caught:
+                parse_file(path)
+        self.assertEqual(caught.exception.field, "date")
+
     def test_an_unknown_api_version_is_rejected(self):
         with tempfile.TemporaryDirectory() as folder:
             path = self.write(folder, "api.pyla", text(pyla="9.9"))
@@ -201,6 +221,11 @@ class PylaFormatTest(unittest.TestCase):
             song = load(path)
         self.assertEqual(song.name, "unnamed")
         self.assertEqual(song.playstyle_id, "plain")
+
+    def test_parse_text_accepts_a_headerless_body_without_a_filename(self):
+        document = parse_text("movement = (1.0, 0.0)\n")
+        self.assertEqual(document.id, "playstyle")
+        self.assertEqual(document.name, "unnamed")
 
     def test_an_unsafe_body_is_a_playstyle_error_with_a_field(self):
         with tempfile.TemporaryDirectory() as folder:
