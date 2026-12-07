@@ -26,8 +26,12 @@ class RecommendationTests(unittest.TestCase):
         self.assertEqual(recommend.playstyle_name("bounty"), "universal.pyla")
 
     def test_an_old_saved_name_resolves_to_the_renamed_file(self):
-        for old, new in resources.PLAYSTYLE_ALIASES.items():
-            self.assertEqual(os.path.basename(resources.resolve_playstyle(old)), new)
+        old = "trio_wraith_v4.pyla"
+        new = "trio_showdown_v4.pyla"
+        self.assertEqual(resources.PLAYSTYLE_ALIASES.get(old), new)
+        self.assertEqual(os.path.basename(resources.resolve_playstyle(old)), new)
+        absolute = os.path.join(os.path.dirname(os.path.abspath(__file__)), old)
+        self.assertEqual(os.path.basename(resources.resolve_playstyle(absolute)), new)
 
 
 class PlaystyleNameTest(unittest.TestCase):

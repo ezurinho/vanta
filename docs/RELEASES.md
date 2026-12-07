@@ -7,7 +7,7 @@ is **v0.4.1**, built from `4c3d09735e94`.
 
 | Tag | Commit | GitHub release |
 | --- | --- | --- |
-| v0.4.1 | `4c3d09735e94` | VANTA 0.4.1 (unsigned Windows preview), latest |
+| v0.4.1 | `4c3d09735e94` | VANTA 0.4.1, latest |
 | v0.4.0 | `802660e64576` | none; source-only tag |
 | v0.3.7 | `1af973aaec2a` | VANTA 0.3.7 (unsigned Windows preview), prerelease |
 | v0.3.6 | `3d5ea69d4ee4` | VANTA 0.3.6 (unsigned Windows preview), prerelease |
