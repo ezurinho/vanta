@@ -204,8 +204,10 @@ def inspect(tools: live.Tools | None = None, playstyle: str | None = None,
             matched = None
         if matched is not None:
             source = matched.key
-        elif setup._is_usb(tools.serial):
-            source = "usb"
+        else:
+            # An online serial with no emulator profile is still a device:
+            # say Android over ADB (or USB), never "sin detectar".
+            source = "usb" if setup._is_usb(tools.serial) else "generic"
     if source is None and device_model:
         try:
             matched = emulators.profile_for_model(device_model,
@@ -255,11 +257,17 @@ def inspect(tools: live.Tools | None = None, playstyle: str | None = None,
     screen = live.screen_check(tools, live_size)
     saved_geometry = live_size is None and size is not None
     if saved_geometry:
+        problem = profiles.resolution_problem(size[0], size[1])
         screen = live.Check(
-            "screen", "warn", "%dx%d (saved profile, not read live)" % size,
-            "start the device and run vanta doctor again",
-            detail_es="%dx%d (perfil guardado, sin lectura viva)" % size,
-            hint_es="inicia el dispositivo y ejecuta vanta doctor otra vez")
+            "screen", "fail" if problem else "warn",
+            "%dx%d (saved profile, not read live)%s" % (
+                size[0], size[1], "; " + problem if problem else ""),
+            ("fix the saved profile: %s" % problem if problem else
+             "start the device and run vanta doctor again"),
+            detail_es="%dx%d (perfil guardado, sin lectura viva)%s" % (
+                size[0], size[1], "; " + problem if problem else ""),
+            hint_es=("corrige el perfil guardado: %s" % problem if problem
+                     else "inicia el dispositivo y ejecuta vanta doctor otra vez"))
     check_list.append(screen)
     if adb is not None and tools.serial and state == "device":
         pid = adb.game_pid()

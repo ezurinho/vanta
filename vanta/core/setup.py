@@ -610,6 +610,11 @@ def discover(env=None, exists=os.path.isfile, which=shutil.which,
             port_open=port_open)
         if serial is None:
             continue
+        # A serial `adb devices` already returned has an owner from the first
+        # classification. A fallback probing a shared port (5555 is both
+        # BlueStacks and LDPlayer) must never relabel it.
+        if serial in found:
+            continue
         info = read_device(adb, serial, spec.key, strict=False)
         source = _classify_source(serial, info.model, spec.key, specs, running)
         if source != spec.key:
@@ -664,6 +669,11 @@ def _belongs_to(spec: Emulator, serial: str) -> bool:
     """A serial the profile already names, or a port it declares."""
     if serial in spec.serials:
         return True
+    if ":" in serial:
+        host = serial.rsplit(":", 1)[0].strip("[]")
+        if host not in emulators.LOOPBACK_HOSTS:
+            # A phone at 192.168.1.50:5555 shares the number, not the owner.
+            return False
     port = parse_port(serial)
     return port is not None and port in spec.ports
 

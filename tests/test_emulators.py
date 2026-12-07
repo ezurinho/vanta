@@ -558,6 +558,83 @@ class DiscoveryTest(unittest.TestCase):
         self.assertEqual(by_serial["R58M12345"].source, "usb")
         self.assertEqual(by_serial["127.0.0.1:16384"].source, "mumu")
 
+    def test_a_blue_stacks_device_is_not_relabelled_by_an_ldplayer_probe(self):
+        """Both profiles declare 5555; a probe must not steal the owner."""
+        with tempfile.TemporaryDirectory() as root:
+            adb = os.path.join(root, "adb.exe")
+            with open(adb, "wb"):
+                pass
+            specs = [
+                setup.Emulator("bluestacks", "BlueStacks", (adb,),
+                               ports=(5555,), processes=("HD-Player.exe",)),
+                setup.Emulator("ldplayer", "LDPlayer", (adb,),
+                               ports=(5555,), processes=("dnplayer.exe",)),
+            ]
+
+            def run(argv, timeout=8.0):
+                if "devices" in argv:
+                    return 0, ("List of devices attached\n"
+                               "127.0.0.1:5555\tdevice\n")
+                if "size" in argv:
+                    return 0, "Physical size: 1920x1080\n"
+                if "density" in argv:
+                    return 0, "Physical density: 240\n"
+                if "dumpsys" in argv:
+                    return 0, "SurfaceOrientation: 1\n"
+                if "getprop" in argv:
+                    return 0, "BlueStacks 5\n"
+                return 0, ""
+
+            found = setup.discover(
+                env={"VANTA_ADB": adb}, exists=os.path.isfile,
+                which=lambda name: None, run=run,
+                port_open=lambda port: False, specs=specs,
+                running={"HD-Player.exe"})
+        self.assertEqual([(item.serial, item.source) for item in found],
+                         [("127.0.0.1:5555", "bluestacks")])
+
+    def test_a_wifi_phone_stays_generic_end_to_end(self):
+        with tempfile.TemporaryDirectory() as root:
+            specs = []
+            for key in ("bluestacks", "ldplayer"):
+                adb = os.path.join(root, key, "adb.exe")
+                os.makedirs(os.path.dirname(adb))
+                with open(adb, "wb"):
+                    pass
+                specs.append(setup.Emulator(key, key.title(), (adb,),
+                                            ports=(5555,)))
+
+            def run(argv, timeout=8.0):
+                if "devices" in argv:
+                    return 0, ("List of devices attached\n"
+                               "192.168.1.50:5555\tdevice\n")
+                if "get-state" in argv:
+                    return 0, "absent\n"
+                if "size" in argv:
+                    return 0, "Physical size: 1080x2400\n"
+                if "density" in argv:
+                    return 0, "Physical density: 420\n"
+                if "dumpsys" in argv:
+                    return 0, "SurfaceOrientation: 0\n"
+                if "getprop" in argv:
+                    return 0, "Pixel 7\n"
+                return 0, ""
+
+            folder = os.path.join(root, "profiles")
+            out = io.StringIO()
+            with mock.patch.object(setup, "emulator_specs",
+                                   return_value=specs), \
+                    contextlib.redirect_stdout(out):
+                code = setup.detect(
+                    env={}, exists=os.path.isfile, which=lambda name: None,
+                    run=run, port_open=lambda port: False, folder=folder,
+                    lang="en")
+            saved = profiles.latest_profile(folder)
+        self.assertEqual(code, 0, out.getvalue())
+        self.assertIsNotNone(saved, out.getvalue())
+        self.assertEqual(saved.serial, "192.168.1.50:5555")
+        self.assertEqual(saved.source, "generic")
+
 
 class SingleAdbTest(unittest.TestCase):
     def test_an_explicit_empty_env_is_not_replaced_by_the_real_one(self):
@@ -718,6 +795,48 @@ class DoctorTest(unittest.TestCase):
         self.assertIn("(perfil)", report.resolution)
         self.assertIsNone(report.dpi)
         self.assertIsNone(report.rotation)
+
+    def test_a_saved_unsupported_size_still_fails(self):
+        profile = profiles.DeviceProfile(
+            "phone-1", "usb", "C:/adb.exe", 800, 600, 240, 0)
+        tools = Tools(adb=None, serial="phone-1", how="profile",
+                      profile=profile)
+        report = doctor.inspect(tools=tools)
+        screen = next(check for check in report.checks
+                      if check.name == "screen")
+        self.assertEqual(screen.state, "fail")
+        self.assertIn("not a supported viewport", screen.detail)
+        self.assertIn("screen", report.missing)
+        self.assertIn("(perfil)", report.resolution)
+
+    def test_an_online_phone_without_a_profile_is_named_generic(self):
+        class Adb:
+            def state(self):
+                return "device"
+
+            def connect(self):
+                return True
+
+            def size(self):
+                return (1080, 2400)
+
+            def density(self):
+                return 420
+
+            def rotation(self):
+                return 0
+
+            def model(self):
+                return "Pixel 7"
+
+            def game_pid(self):
+                return None
+
+        tools = Tools(adb="C:/adb.exe", serial="192.168.1.50:5555",
+                      how="path")
+        with mock.patch.object(doctor.live, "Adb", lambda *a, **k: Adb()):
+            report = doctor.inspect(tools=tools)
+        self.assertEqual(report.emulator, "Android (ADB)")
 
     def test_a_named_serial_overrides_the_newest_profile(self):
         tools = Tools(adb=None, serial="old", how="missing")
