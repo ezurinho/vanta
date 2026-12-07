@@ -562,6 +562,10 @@ the scanner's bands, and `leave` paints one non-player bar out after 45
 frames. `run_case` records `bar_misses` and `bar_extras` against the bars the
 generator moved; a miss is not counted as a wrong value.
 
+`leave` needs a non-player bar with an 8 px margin. A fixture that contains
+only the player's bar skips that scenario with a warning; it is not reported
+as a clean `leave` run.
+
 One full run (150 measured frames per case, 12 cases):
 
 | Fixture | Canvas | Scenario | `total` p50 / p95 / max | `map` p50 / p95 | `model` p50 / p95 |

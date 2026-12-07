@@ -797,11 +797,22 @@ def run_moving_bench(fixtures: list[Fixture] | None = None,
             for scenario in scenarios:
                 log("measuring %s at %dx%d · %s ..."
                     % (fixture.name, width, height, scenario))
-                case = run_case(frame, (width, height), fixture,
-                                seconds=seconds, warmup=warmup,
-                                budget_ms=budget_ms, model=model, device=device,
-                                playstyle=playstyle, brawler=brawler, mode=mode,
-                                moving=scenario)
+                try:
+                    case = run_case(frame, (width, height), fixture,
+                                    seconds=seconds, warmup=warmup,
+                                    budget_ms=budget_ms, model=model,
+                                    device=device, playstyle=playstyle,
+                                    brawler=brawler, mode=mode, moving=scenario)
+                except ValueError as error:
+                    # `leave` needs a non-player bar; one fixture may have
+                    # only the player. Skip that scenario, keep shift/band.
+                    if scenario == "leave" and "leave needs" in str(error):
+                        warning = ("skip %s at %dx%d · leave: %s"
+                                   % (fixture.name, width, height, error))
+                        warnings.append(warning)
+                        log(warning)
+                        continue
+                    raise
                 cases.append(case)
                 for warning in case["warnings"]:
                     if warning not in warnings:

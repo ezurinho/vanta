@@ -255,6 +255,31 @@ class MovingReplayTest(unittest.TestCase):
             offsets.append(abs(source.last_dy))
         self.assertGreater(max(offsets), 2 * BAND_PAD * DETECT_SCALE)
 
+    def test_band_is_reacquired_after_it_leaves_the_cached_band(self):
+        try:
+            from tests.test_screenvision import drawn_frame
+        except ImportError:
+            self.skipTest("needs the drawn fixture")
+        from vanta.core.pipeline_bench import MovingSource
+        from vanta.core.screenvision import BarDetector, find_bars
+
+        frame = drawn_frame(1280, 720)
+        if frame is None:
+            self.skipTest("needs numpy")
+        detector = BarDetector(1280, 720)
+        bars = find_bars(frame)
+        self.assertGreaterEqual(len(bars), 2)
+        detector.detect(frame)
+        source = MovingSource(frame, bars, "band", 1280, 720)
+        for _ in range(15):
+            moved = source.grab()
+            detector.detect(moved)
+        self.assertGreater(abs(source.last_dy), 40.0)
+        self.assertEqual(
+            sorted((bar.kind, round(bar.rect.y1)) for bar in detector.bars),
+            sorted((bar.kind, round(bar.rect.y1)) for bar in find_bars(moved)),
+            "the stripe cycle finds both bars at their new rows")
+
     def test_leave_hides_the_picked_bar_after_the_phase(self):
         source = self.source("leave")
         for _ in range(46):
