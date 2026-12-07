@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from vanta.core import recommend
+from vanta.core import recommend, resources
 from vanta.core.recommend import DEFAULT_PLAYSTYLE, playstyle_name, playstyle_path_for
 
 
@@ -24,6 +24,10 @@ class RecommendationTests(unittest.TestCase):
         self.assertEqual(recommend.playstyle_name("showdown_trio"),
                          "trio_showdown_v4.pyla")
         self.assertEqual(recommend.playstyle_name("bounty"), "universal.pyla")
+
+    def test_an_old_saved_name_resolves_to_the_renamed_file(self):
+        for old, new in resources.PLAYSTYLE_ALIASES.items():
+            self.assertEqual(os.path.basename(resources.resolve_playstyle(old)), new)
 
 
 class PlaystyleNameTest(unittest.TestCase):

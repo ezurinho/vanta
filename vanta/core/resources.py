@@ -167,6 +167,11 @@ def save_settings(data: dict) -> bool:
     return True
 
 
+# Saved settings can still name the bundled file this project renamed.
+# Keep the old name here so an existing selection resolves to the new file.
+PLAYSTYLE_ALIASES = {"trio_wraith_v4.pyla": "trio_showdown_v4.pyla"}
+
+
 def playstyles_dirs() -> list:
     """Bundled first, then the folder a user can drop their own into."""
     user = os.path.join(app_data_dir(), "playstyles")
@@ -183,10 +188,16 @@ def resolve_playstyle(value: str) -> str:
         value = "universal.pyla"
     if os.path.isabs(value) and os.path.isfile(value):
         return value
+    name = os.path.basename(value)
+    names = [name]
+    alias = PLAYSTYLE_ALIASES.get(name)
+    if alias and alias != name:
+        names.append(alias)
     for folder in playstyles_dirs():
-        candidate = os.path.join(folder, os.path.basename(value))
-        if os.path.isfile(candidate):
-            return candidate
+        for wanted in names:
+            candidate = os.path.join(folder, wanted)
+            if os.path.isfile(candidate):
+                return candidate
     fallback = playstyle_path("universal.pyla")
     if os.path.isfile(fallback):
         return fallback

@@ -363,22 +363,6 @@ class AdbDevice:
             cmd += ["-s", self.serial]
         return cmd + list(args)
 
-    def shell(self, *args, timeout: float = 5.0) -> str:
-        # Rare, one-shot reads (screen size): a separate call is fine here.
-        out = subprocess.run(self._args("shell", *args), capture_output=True,
-                             text=True, timeout=timeout, **hidden_kwargs())
-        return out.stdout.strip()
-
-    def size(self) -> tuple[int, int]:
-        out = self.shell("wm", "size")
-        # "Physical size: 1280x720"
-        try:
-            value = out.split(":")[-1].strip()
-            w, h = value.split("x")
-            return int(w), int(h)
-        except (ValueError, IndexError):
-            return (1280, 720)
-
     # ---------- commands ----------
     def swipe(self, x1, y1, x2, y2, ms: int = 60, replace: bool = True):
         command = "input swipe %d %d %d %d %d" % (int(x1), int(y1), int(x2), int(y2), int(ms))

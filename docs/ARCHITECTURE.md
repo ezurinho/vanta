@@ -239,7 +239,7 @@ the same command inside the suite, so a change that breaks the gate fails the
 tests on any machine with `ruff` installed (it skips otherwise, and the skip is
 itself tested). `.github/workflows/quality.yml` runs on a Windows runner, the
 platform the app targets: `ruff`, then `scripts/headless_suite.py` as the fast
-gate, then the whole suite (1141 tests in this tree, all of them the windowed
+gate, then the whole suite (1142 tests in this tree, all of them the windowed
 gate too: it builds real Tk windows, lays them out at 1120x700 at 100 % and
 150 % and checks every page fits it), also blocking, then the coverage floor.
 

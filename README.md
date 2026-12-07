@@ -286,8 +286,8 @@ python scripts/screenshots.py    # the three README screens
 The full `discover` run also builds real Tk windows and lays them out at
 1120x700: the last full windowed pass was all green (the headless suite, then
 the window checks, every page's fit in both languages included). The current
-tree has 1141 tests, including the page alignment contract and the headless
-slice (925 tests). CI runs both as the gate, and
+tree has 1142 tests, including the page alignment contract and the headless
+slice (926 tests). CI runs both as the gate, and
 `docs/QUALITY.md` names the pages and how they fold. The windows settings test
 now also walks the remembered place (including a negative x and a corrupt
 file) without opening a Tk root.
