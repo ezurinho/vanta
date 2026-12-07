@@ -1,12 +1,13 @@
 # Releases
 
 GitHub release titles use `VANTA X.Y.Z`; tags use `vX.Y.Z`. The current release
-is **v0.5.2**.
+is **v0.5.3**.
 
 ## Tags
 
 | Tag | Commit | GitHub release |
 | --- | --- | --- |
+| v0.5.3 | `71af4628d2bc` | VANTA 0.5.3 |
 | v0.5.2 | `96a1ff7c60dd` | VANTA 0.5.2 |
 | v0.5.1 | `30790846635a` | VANTA 0.5.1 |
 | v0.5.0 | `07e7a1125571` | VANTA 0.5.0 |
