@@ -10,6 +10,7 @@ from vanta.core.geometry_gate import GeometryGate
 from vanta.core.live import Layout, LiveSession, ShadowDevice, Tools, WindowSource, open_capture
 from vanta.core.loop import Bot, GeometryError
 from vanta.core.sandbox import Playstyle
+from vanta.core.scene import SceneDetector
 
 
 class Clock:
@@ -231,6 +232,14 @@ class FakeSct:
 
     def close(self):
         self.closed = True
+
+
+class SceneRescaleTest(unittest.TestCase):
+    def test_the_scene_detector_moves_its_bar_viewport(self):
+        detector = SceneDetector(1280, 720)
+        detector.rescale(720, 1280)
+        self.assertEqual((detector.detector.width, detector.detector.height),
+                         (720, 1280))
 
 
 class WindowSourceTest(unittest.TestCase):

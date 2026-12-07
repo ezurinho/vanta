@@ -75,7 +75,8 @@ class Bot:
     def __init__(self, playstyle: Playstyle, source, detector, device=None,
                  brawler: str = "bull", brawlers_info: dict | None = None,
                  options: dict | None = None, joystick_origin=(250, 600),
-                 humanize: bool = True, mode: str = DEFAULT_MODE,
+                 humanize: bool = True, humanize_seed: int | None = None,
+                 mode: str = DEFAULT_MODE,
                  clock=time.monotonic, logger=None, stage=None, hud_reader=None,
                  arena: dict | None = None, projectile_config=None,
                  layout=None, enforce_viewport: bool = False):
@@ -126,8 +127,8 @@ class Bot:
             "gadget": (self.origin[0] + 1000, self.origin[1] + 150),
             "hypercharge": (self.origin[0] + 1100, self.origin[1] + 150),
         }
-        self.reaction = ReactionBuffer() if humanize else None
-        self.tremor = Tremor() if humanize else None
+        self.reaction = ReactionBuffer(seed=humanize_seed) if humanize else None
+        self.tremor = Tremor(seed=humanize_seed) if humanize else None
         self.queue = ActionQueue(clock=clock)
         self.actions = {
             "brawler": brawler,

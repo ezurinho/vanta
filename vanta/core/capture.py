@@ -9,10 +9,10 @@ the run would have read and which command it would have sent, and nothing is
 sent.
 
 The manifest is rewritten after every frame, so a recording stopped with
-Ctrl+C (or by a grab that starts failing) is still replayable. A frame that
-changes size is kept as it came: `Bot`'s geometry gate reports
-`geometry_mismatch`, adopts the new size only when the project supports it,
-and the replay rebuilds the detector for the new viewport before the next
+Ctrl+C (or by a grab that starts failing) stays replayable once it has a
+frame. A frame that changes size is kept as it came: `Bot`'s geometry gate
+reports `geometry_mismatch`, adopts the new size only when the project
+supports it, and moves the layout and the detector's viewport before the next
 frame. No reader touches the mismatching frame.
 
     vanta capture --record --out sesion/ --seconds 15 --fps 4
@@ -24,22 +24,28 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import sys
 import time
 from datetime import datetime, timezone
 
 from . import format, recorder
-from .brawlers import kit_for
 from .fullauto import Screen, ScreenObservation, ScreenVision
 from .gate import GEOMETRY_MISMATCH
 from .geometry_gate import GeometryGate
-from .hud import HudReader
-from .live import Layout, ShadowDevice, decode_png, find_tools, objective_for, open_capture
-from .loop import Bot, frame_size
-from .pyla import apply_dodge_config, apply_playstyle_options, resolve_path
+from .live import (
+    Layout,
+    ShadowDevice,
+    build_bot,
+    decode_png,
+    find_tools,
+    objective_for,
+    open_capture,
+)
+from .loop import frame_size
+from .pyla import resolve_path
 from .sandbox import load
-from .stage import StageManager
 
 VERSION = 1
 MANIFEST = "session.json"
@@ -77,6 +83,12 @@ def record_session(source, folder: str, *, seconds: float = DEFAULT_SECONDS,
     """
     if fps <= 0:
         raise ValueError("fps must be greater than zero")
+    if seconds < 0:
+        raise ValueError("seconds cannot be negative")
+    if max_frames is not None and max_frames < 0:
+        raise ValueError("max_frames cannot be negative")
+    if not seconds and not max_frames:
+        raise ValueError("a recording needs seconds or max_frames")
     os.makedirs(folder, exist_ok=True)
     path = os.path.join(folder, MANIFEST)
     started = clock()
@@ -147,54 +159,63 @@ def read_manifest(folder: str) -> dict:
         raise OSError("%s is not a version %d session" % (path, VERSION))
     frames = data.get("frames")
     if not isinstance(frames, list) or not frames:
-        raise OSError("%s has no frames" % path)
+        errors = data.get("errors") or []
+        detail = "; ".join(str(item) for item in errors[:3])
+        raise OSError("%s has no frames%s" % (
+            path, (": " + detail) if detail else ""))
     for index, entry in enumerate(frames):
-        if not isinstance(entry, dict) or not entry.get("file"):
+        name = entry.get("file") if isinstance(entry, dict) else None
+        if not isinstance(name, str) or not name:
             raise OSError("%s frame %d has no file" % (path, index))
         try:
-            float(entry.get("t"))
+            stamp = float(entry.get("t"))
         except (TypeError, ValueError) as error:
             raise OSError(
                 "%s frame %d has no timestamp" % (path, index)) from error
+        if not math.isfinite(stamp):
+            raise OSError("%s frame %d has a non-finite timestamp"
+                          % (path, index))
     return data
 
 
+def read_frame(folder: str, entry: dict):
+    """One recorded frame, decoded on demand."""
+    path = os.path.join(folder, entry["file"])
+    try:
+        with open(path, "rb") as handle:
+            blob = handle.read()
+        frame = decode_png(blob)
+    except Exception as error:
+        raise OSError("cannot read %s: %s" % (path, error)) from error
+    if not hasattr(frame, "shape") or len(frame.shape) < 2:
+        raise OSError("%s decoded to no pixel array" % path)
+    return frame
+
+
 def frames_from(folder: str, manifest: dict | None = None) -> list:
-    """Decode every frame, with the file name in the error when one is bad."""
+    """Decode every frame; for tests and small sessions, not for replay."""
     manifest = manifest or read_manifest(folder)
-    frames = []
-    for entry in manifest["frames"]:
-        path = os.path.join(folder, entry["file"])
-        try:
-            with open(path, "rb") as handle:
-                blob = handle.read()
-            frame = decode_png(blob)
-        except Exception as error:
-            raise OSError("cannot read %s: %s" % (path, error)) from error
-        if not hasattr(frame, "shape") or len(frame.shape) < 2:
-            raise OSError("%s decoded to no pixel array" % path)
-        frames.append(frame)
-    return frames
+    return [read_frame(folder, entry) for entry in manifest["frames"]]
 
 
 class SequenceSource:
-    """The replay's frame source: one recorded frame per `grab()`."""
+    """The replay's frame source: one recorded frame per `grab()`.
 
-    name = "recorded session"
+    Decoding on demand keeps a long 1080p session from being loaded whole:
+    the replay holds only the frame the brain is looking at.
+    """
 
-    def __init__(self, frames: list):
-        self.frames = frames
+    def __init__(self, folder: str, entries: list):
+        self.folder = folder
+        self.entries = entries
         self.index = 0
 
     def grab(self):
-        if self.index >= len(self.frames):
+        if self.index >= len(self.entries):
             raise OSError("replay asked for more frames than were recorded")
-        frame = self.frames[self.index]
+        entry = self.entries[self.index]
         self.index += 1
-        return frame
-
-    def close(self) -> None:
-        pass
+        return read_frame(self.folder, entry)
 
 
 class ReplayClock:
@@ -228,12 +249,12 @@ def _clock(value) -> str:
     return "%d:%02d" % (value // 60, value % 60)
 
 
-def _field(hud, name: str, reason: str = "") -> str:
+def _field(hud, name: str) -> str:
     """One HUD number with its own reason, never a bare n/a."""
     value = getattr(hud, name, None) if hud is not None else None
     why = (getattr(hud, "reasons", {}) or {}).get(name) if hud is not None else None
     if value is None:
-        return "n/a (%s)" % (why or reason or "no_evidence")
+        return "n/a (%s)" % (why or "no_evidence")
     if name == "ammo":
         text = format.ammo(value)
     elif name == "time_left":
@@ -265,23 +286,17 @@ def replay_session(folder: str, *, playstyle: str | None = None,
     """Run the recorded frames through the real brain; print one line each."""
     out = out or sys.stdout
     manifest = read_manifest(folder)
-    frames = frames_from(folder, manifest)
-    first = frames[0]
+    first = read_frame(folder, manifest["frames"][0])
     width, height = frame_size(first)
     document = load(resolve_path(playstyle or DEFAULT_PLAYSTYLE))
     layout = Layout.load(layout_path)
     detector = _detector(width, height, mode, model)
     device = ShadowDevice(layout, width, height)
     clock = ReplayClock()
-    bot = Bot(document, SequenceSource(frames), detector, device=device,
-              brawler=brawler, brawlers_info={brawler: kit_for(brawler)},
-              humanize=False, mode=mode, clock=clock,
-              projectile_config=apply_dodge_config(document),
-              options=apply_playstyle_options(document),
-              stage=StageManager(lobby_after=12, leave_after=3),
-              hud_reader=HudReader(), joystick_origin=layout.origin(width, height),
-              arena={"buttons": layout.buttons(width, height)}, layout=layout,
-              enforce_viewport=False)
+    bot = build_bot(document, SequenceSource(folder, manifest["frames"]),
+                    detector, layout, width, height, brawler=brawler,
+                    mode=mode, device=device, humanize=True, humanize_seed=0,
+                    clock=clock, enforce_viewport=False)
     bot.geometry = GeometryGate(width, height)
     vision = ScreenVision()
     stage_before = getattr(bot.stage, "stage", None)
@@ -289,14 +304,14 @@ def replay_session(folder: str, *, playstyle: str | None = None,
     geometry_changes = []
     commands = 0
     print("VANTA capture replay · %d frames · %s · %s"
-          % (len(frames), manifest.get("source", "source"),
+          % (len(manifest["frames"]), manifest.get("source", "source"),
              os.path.abspath(folder)), file=out)
-    for index, (entry, frame) in enumerate(zip(manifest["frames"], frames,
-                                               strict=True)):
-        frame_width, frame_height = frame_size(frame)
+    for index, entry in enumerate(manifest["frames"]):
         device.last_command = None
         clock.t = float(entry["t"])
         bot.step(now=clock.t)
+        frame = bot.last_frame
+        frame_width, frame_height = frame_size(frame)
         mismatch = bot.last_geometry_reason == GEOMETRY_MISMATCH
         reading = bot.last_geometry
         stage = getattr(bot.stage, "stage", None)
@@ -336,8 +351,8 @@ def replay_session(folder: str, *, playstyle: str | None = None,
                  super_, clock_text, walls, command), file=out)
     print("summary: %d frames · %d stage changes · %d geometry changes · "
           "%d commands · shadow (no input)" %
-          (len(frames), len(transitions), len(geometry_changes), commands),
-          file=out)
+          (len(manifest["frames"]), len(transitions), len(geometry_changes),
+           commands), file=out)
     for index, before, after in transitions:
         print("  #%03d %s -> %s" % (index,
                                     before.value if before else "none",
@@ -345,7 +360,7 @@ def replay_session(folder: str, *, playstyle: str | None = None,
               file=out)
     for index, detail in geometry_changes:
         print("  #%03d geometry_mismatch: %s" % (index, detail), file=out)
-    return {"frames": len(frames), "transitions": transitions,
+    return {"frames": len(manifest["frames"]), "transitions": transitions,
             "geometry": geometry_changes,
             "commands": commands, "would_send": device.total,
             "source": manifest.get("source")}
@@ -367,6 +382,9 @@ def _record(args) -> int:
         manifest = record_session(source, args.out, seconds=args.seconds,
                                   fps=args.fps, max_frames=args.max_frames,
                                   notes=notes)
+    except ValueError as error:
+        print("capture: %s" % error, file=sys.stderr)
+        return 6
     except OSError as error:
         print("capture: %s" % error, file=sys.stderr)
         return 4
@@ -434,6 +452,19 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.record and not args.out:
         parser.error("--record needs --out DIR")
+    if args.record:
+        if args.fps <= 0:
+            print("capture: --fps must be greater than zero", file=sys.stderr)
+            return 6
+        if args.seconds < 0:
+            print("capture: --seconds cannot be negative", file=sys.stderr)
+            return 6
+        if args.max_frames < 0:
+            print("capture: --max-frames cannot be negative", file=sys.stderr)
+            return 6
+        if args.seconds == 0 and args.max_frames == 0:
+            print("capture: --seconds 0 needs --max-frames", file=sys.stderr)
+            return 6
     if args.replay and not os.path.isdir(args.replay):
         print("capture: %s is not a folder" % args.replay, file=sys.stderr)
         return 4

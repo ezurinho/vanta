@@ -1642,14 +1642,50 @@ class LiveSession:
         }
 
 
+def build_bot(song, source, detector, layout: Layout, width: int, height: int,
+              *, brawler: str = "bull", mode: str = LIVE_MODE, device=None,
+              humanize: bool = True, humanize_seed: int | None = None,
+              clock=None, projectile_config=None, options=None,
+              enforce_viewport: bool = False):
+    """The one Bot wiring for live, shadow and replay.
+
+    Every caller places the joystick, the buttons, the stage machine and the
+    HUD the same way. A replay that rebuilt this by hand would drift from the
+    live run it is supposed to predict.
+    """
+    from .brawlers import kit_for
+
+    buttons = layout.buttons(width, height)
+    bot = Bot(song, source, detector, device=device, brawler=brawler,
+              brawlers_info={brawler: kit_for(brawler)}, humanize=humanize,
+              humanize_seed=humanize_seed, mode=mode,
+              clock=clock or time.monotonic,
+              projectile_config=(projectile_config
+                                 if projectile_config is not None
+                                 else apply_dodge_config(song)),
+              options=(options if options is not None
+                       else apply_playstyle_options(song)),
+              # Once the player's bar is gone, three frames are enough to know
+              # the body is not there: live input stops in ~0.1 s, not after
+              # the two seconds a death is given in the sandbox.
+              stage=StageManager(lobby_after=12, leave_after=3),
+              hud_reader=HudReader(),
+              joystick_origin=layout.origin(width, height),
+              arena={"buttons": buttons}, layout=layout,
+              enforce_viewport=enforce_viewport)
+    # A button this layout does not define is not somewhere to tap: point it
+    # off-screen so InputPolicy classifies it as unknown and refuses it.
+    for name in ("gadget", "hypercharge"):
+        bot.buttons[name] = buttons.get(name, (-1.0, -1.0))
+    return bot
+
+
 def build_session(source, layout: Layout, playstyle_path: str, brawler: str = "bull",
                   mode: str = LIVE_MODE, shadow: bool = True,
                   model: str | None = None, classes=None,
                   device: str = "auto"):
     """Wire a real frame source to the real brain. No simulator anywhere."""
     import time as _time
-
-    from .brawlers import kit_for
 
     try:
         frame = source.grab()
@@ -1677,24 +1713,12 @@ def build_session(source, layout: Layout, playstyle_path: str, brawler: str = "b
             raise RuntimeError("no adb binary: install MuMu or set VANTA_ADB")
         # AdbDevice's first parameter is the serial, not the binary.
         adb_device = AdbDevice(serial=tools.serial, adb=tools.adb)
-    buttons = layout.buttons(width, height)
-    bot = Bot(song, source, detector, device=adb_device, brawler=brawler,
-              brawlers_info={brawler: kit_for(brawler)}, humanize=True,
-              mode=mode, clock=_time.monotonic,
-              projectile_config=projectile_config,
-              options=playstyle_options,
-              # Once the player's bar is gone, three frames are enough to know
-              # the body is not there: live input stops in ~0.1 s, not after
-              # the two seconds a death is given in the sandbox.
-              stage=StageManager(lobby_after=12, leave_after=3),
-              hud_reader=HudReader(),
-              joystick_origin=layout.origin(width, height),
-              arena={"buttons": buttons}, layout=layout,
-              enforce_viewport=not shadow)
-    # A button this layout does not define is not somewhere to tap: point it
-    # off-screen so InputPolicy classifies it as unknown and refuses it.
-    for name in ("gadget", "hypercharge"):
-        bot.buttons[name] = buttons.get(name, (-1.0, -1.0))
+    bot = build_bot(song, source, detector, layout, width, height,
+                    brawler=brawler, mode=mode, device=adb_device,
+                    humanize=True, clock=_time.monotonic,
+                    projectile_config=projectile_config,
+                    options=playstyle_options,
+                    enforce_viewport=not shadow)
     return song, detector, bot, adb_device, (width, height)
 
 

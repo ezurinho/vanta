@@ -29,7 +29,6 @@ class GeometryReading:
     width: int
     height: int
     reason: str = OK
-    active: tuple[int, int] | None = None
     detail: str = ""
 
     @property
@@ -44,8 +43,6 @@ class GeometryGate:
         self.width = int(width) if width else None
         self.height = int(height) if height else None
         self.pending: tuple[int, int] | None = None
-        self.reason = OK
-        self.detail = ""
 
     @property
     def active(self) -> tuple[int, int] | None:
@@ -57,26 +54,20 @@ class GeometryGate:
         """Make `width x height` the geometry every reader uses."""
         self.width, self.height = int(width), int(height)
         self.pending = None
-        self.reason = OK
-        self.detail = ""
 
     def check(self, width: int, height: int) -> GeometryReading:
         """The reading for a frame of this size, without changing the gate."""
         width, height = int(width), int(height)
         if self.width is None or self.height is None:
             self.adopt(width, height)
-            return GeometryReading(width, height, OK, self.active)
+            return GeometryReading(width, height, OK)
         if (width, height) == (self.width, self.height):
             self.pending = None
-            self.reason = OK
-            self.detail = ""
-            return GeometryReading(width, height, OK, self.active)
+            return GeometryReading(width, height, OK)
         self.pending = (width, height)
-        self.reason = GEOMETRY_MISMATCH
-        self.detail = "%dx%d while %dx%d is active" % (
+        detail = "%dx%d while %dx%d is active" % (
             width, height, self.width, self.height)
-        return GeometryReading(width, height, GEOMETRY_MISMATCH,
-                               self.active, self.detail)
+        return GeometryReading(width, height, GEOMETRY_MISMATCH, detail)
 
     def resolve(self) -> bool:
         """Adopt the pending size, if any. Returns whether it changed."""

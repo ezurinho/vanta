@@ -30,11 +30,13 @@ vanta capture --record --out sesion/ --seconds 15 --fps 4 --source window
 | `--max-frames` | `120` | hard stop so a stuck source cannot fill the disk |
 
 The manifest is rewritten after every frame, so a recording interrupted by
-Ctrl+C or by a grab that starts failing is still replayable; the failure is
-kept in `notes`. Each entry has the PNG file, `t` in seconds from the start of
-the recording, and the frame's `width`/`height`. Timestamps are measured when
-the frame was grabbed, so a slow source writes fewer frames instead of
-pretending it kept the pace.
+Ctrl+C or by a grab that starts failing is still replayable while at least
+one frame was written; grab and decode failures go to `errors` (fallback
+reasons stay in `notes`). A take that fails before its first frame keeps
+`session.json` for the reason but has nothing to replay. Each entry has the
+PNG file, `t` in seconds from the start of the recording, and the frame's
+`width`/`height`. Timestamps are measured when the frame was grabbed, so a
+slow source writes fewer frames instead of pretending it kept the pace.
 
 A session folder is ordinary files:
 
@@ -54,9 +56,14 @@ vanta capture --replay sesion/ --playstyle defensive --brawler shelly --mode gem
 ```
 
 The replay builds the real `SceneDetector`, `StageManager`, `HudReader` and
-`Bot`, and feeds the recorded frames in order. `--model` opts into the ONNX
-detector; the default is the rule detector so a replay is deterministic and
-does not need the live extras. `--layout` takes the same JSON as a live run.
+`Bot`, and feeds the recorded frames in order. It uses the same shadow wiring
+as a live shadow run (humanization with a fixed seed and a `ShadowDevice`),
+so `cmd` is the command after that humanization, not the raw pre-humanization
+vector; `InputPolicy` is not duplicated because no device is attached.
+`--model` opts into the ONNX detector; the default is the rule detector so a
+replay is deterministic and does not need the live extras. `--layout` takes
+the same JSON as a live run. Frames are decoded on demand, so a long session
+is not loaded whole.
 
 One line per frame:
 
@@ -89,8 +96,8 @@ Every later frame is checked *before* the detector runs:
   The detector, HUD and playstyle do not see the frame, no command is built,
   and the line prints the old and new sizes;
 - if the new size is a supported viewport, the layout (joystick, buttons) is
-  rescaled and the size is adopted for the next frame. A replay also rebuilds
-  its detector for the new viewport. If it is not supported, the gate never
+  rescaled, the detector's viewport is rescaled, and the size is adopted for
+  the next frame. If it is not supported, the gate never
   adopts it and every such frame stays `geometry_mismatch`. A live run
   (`enforce_viewport=True`) stops with the reason instead of tapping at a
   viewport it cannot place.
@@ -112,14 +119,16 @@ source":
 ```
 capture: window -> C:\...\sesion
   fallback: scrcpy: scrcpy not found: set VANTA_SCRCPY or put it on PATH
-  fallback: window: no emulator window found: start MuMu or use --source adb
 ```
 
 A window failure says which kind: `mss` not installed, no window found, the
-window covered or not in front, or the grab itself failing. The real window
-path cannot be exercised on a machine with no visible emulator window; the
-tests use an injected mss grab for the frame contract and mark the real grab
-as an explicit skip. They do not report a green window run.
+window covered or not in front, or the grab itself failing. The choice is
+made when the source opens: a window that dies mid-take ends the recording
+with exit `5` and the frames up to the failure, rather than silently
+switching to ADB in the middle of a session. The real window path cannot be
+exercised on a machine with no visible emulator window; the tests use an
+injected mss grab for the frame contract and mark the real grab as an
+explicit skip. They do not report a green window run.
 
 ## The cycle on recorded frames
 

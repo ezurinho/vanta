@@ -61,13 +61,13 @@ class FrameSource:
 class FailingSource:
     name = "failing source"
 
-    def __init__(self, first):
+    def __init__(self, first=None):
         self.first = first
         self.n = 0
 
     def grab(self):
         self.n += 1
-        if self.n > 1:
+        if self.first is None or self.n > 1:
             raise OSError("adb: device offline")
         return self.first
 
@@ -127,6 +127,32 @@ class RecordTest(unittest.TestCase):
         self.assertIn("device offline", manifest["errors"][-1])
         self.assertEqual(len(capture.read_manifest(self.folder)["frames"]), 1,
                          "the manifest was saved before the failure")
+
+    def test_a_take_that_fails_before_its_first_frame_says_why(self):
+        source = FailingSource()
+        manifest = capture.record_session(source, self.folder, seconds=0,
+                                          max_frames=2, fps=1000,
+                                          clock=TickingClock(),
+                                          sleep=lambda _: None)
+        self.assertEqual(manifest["frames"], [])
+        self.assertIn("device offline", manifest["errors"][0])
+        with self.assertRaises(OSError) as caught:
+            capture.read_manifest(self.folder)
+        self.assertIn("has no frames", str(caught.exception))
+        self.assertIn("device offline", str(caught.exception))
+
+    def test_invalid_rates_are_an_exit_code_not_a_traceback(self):
+        for flag, value in (("--fps", "0"), ("--seconds", "-1"),
+                            ("--max-frames", "-1")):
+            error = io.StringIO()
+            with mock.patch.object(capture, "find_tools") as finder, \
+                    contextlib.redirect_stdout(io.StringIO()), \
+                    contextlib.redirect_stderr(error):
+                code = capture.main(["--record", "--out", self.folder,
+                                     flag, value])
+            self.assertEqual(code, 6)
+            self.assertIn("capture:", error.getvalue())
+            finder.assert_not_called()
 
     def test_the_timestamp_is_the_grab_not_the_png_write(self):
         source = FrameSource([drawn_frame(320, 240)])
@@ -217,9 +243,10 @@ class ReplayTest(unittest.TestCase):
     def test_a_menu_frame_then_a_match_frame_prints_every_field(self):
         result, lines = self.replay(
             [np.zeros((720, 1280, 3), dtype=np.uint8),
-             drawn_frame(1280, 720)], [0.0, 1.0])
-        self.assertEqual(result["frames"], 2)
-        first, second = lines[1], lines[2]
+             drawn_frame(1280, 720), drawn_frame(1280, 720)],
+            [0.0, 1.0, 2.0])
+        self.assertEqual(result["frames"], 3)
+        first, second, third = lines[1], lines[2], lines[3]
         self.assertIn("#000", first)
         self.assertIn("stage unknown", first)
         self.assertIn("screen no_match", first)
@@ -233,7 +260,10 @@ class ReplayTest(unittest.TestCase):
         self.assertIn("super ", second)
         self.assertIn("clock ", second)
         self.assertIn("walls ", second)
-        self.assertNotIn("cmd none", second, "the match frame sends a command")
+        # A live shadow run humanizes: the first match decision is held for
+        # 120-220 ms, so the command lands on the next frame, not this one.
+        self.assertIn("cmd none", second)
+        self.assertNotIn("cmd none", third, "the held command is sent here")
         summary = next(line for line in lines if line.startswith("summary:"))
         self.assertIn("no input", summary)
         self.assertIn("1 commands", summary)
@@ -262,6 +292,18 @@ class ReplayTest(unittest.TestCase):
         self.assertIn("screen lobby ", lines[1])
         self.assertIn("screen result ", lines[2])
         self.assertEqual(result["frames"], 2)
+
+    def test_a_corrupt_manifest_is_an_exit_code_not_a_traceback(self):
+        for frames in ([{"file": 3, "t": 0.0}],
+                       [{"file": "frame-00000.png", "t": float("nan")}]):
+            with open(os.path.join(self.folder, capture.MANIFEST), "w",
+                      encoding="utf-8") as handle:
+                json.dump({"version": 1, "frames": frames}, handle)
+            with self.assertRaises(OSError):
+                capture.read_manifest(self.folder)
+            with contextlib.redirect_stdout(io.StringIO()), \
+                    contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(capture.main(["--replay", self.folder]), 4)
 
     def test_a_missing_session_is_an_exit_code_not_a_traceback(self):
         error = io.StringIO()
