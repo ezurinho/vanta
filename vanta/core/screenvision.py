@@ -20,8 +20,9 @@ is a green brawler), so the grouping runs on almost every row. Runs are found
 for the whole frame at once, the open groups are bucketed by their left edge
 so a run only compares against groups it could continue, and `_solid` reads
 its candidate's rows as one block. An interleaved A/B against the previous
-code measured it 7-28% cheaper depending on the frame and the run; it still
-does not fit a 16.7 ms frame at 1080p. The live route captures at ~1.5 fps
+code measured it 7-28% cheaper depending on the frame and the run. The full
+scan still does not fit a 16.7 ms frame at 1080p; the band path is what makes
+the common frame fit. The live route captures at ~1.5 fps
 over adb, so the scan is
 not what makes a live frame late there; the window path at 30 fps is the one
 that would want more.
@@ -697,7 +698,7 @@ def _confirm(frame, fy1: int, fy2: int, fx1: int, fx2: int, kind: str,
 def _scan_bars(frame) -> list[tuple[Bar, tuple[int, int, int, int, str]]]:
     """A full scan, keeping the exact candidate that confirmed each bar.
 
-    `BarDetector` re-confirms these windows on the next frames instead of
+    `BarDetector` uses these windows to bound the next fast scan instead of
     scanning the whole frame again. The candidate, not the final bar rect,
     is the cached unit: `_confirm` grows the track from the candidate and
     re-running it with the final rect changed the fill by 1.3 pp at 720p.
@@ -844,6 +845,8 @@ class BarDetector:
         max_width = max(scan_min + 6, int(MAX_BAR_WIDTH * sheight))
         floor = max(8, int(MIN_BAR_WIDTH * height))
         ceiling = max(floor + 6, int(MAX_BAR_WIDTH * height))
+        import numpy as np
+
         bands: set[tuple[int, int, int, int, str]] = set()
         wanted: dict[str, int] = {}
         for fy1, fy2, fx1, fx2, kind in self._candidates or ():
@@ -858,7 +861,7 @@ class BarDetector:
         seen: set = set()
         bars_seen: set = set()
         for sy1, sy2, sx1, sx2, kind in sorted(bands):
-            image = small[sy1:sy2, sx1:sx2].astype("int16")
+            image = small[sy1:sy2, sx1:sx2].astype(np.int16)
             blue, green, red = image[:, :, 0], image[:, :, 1], image[:, :, 2]
             # The enemy scan is the loose one at half scale, exactly as in
             # `_masks`; using the strict test here would drop real bars.

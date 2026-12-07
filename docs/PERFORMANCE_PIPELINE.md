@@ -210,6 +210,16 @@ so the numbers below are this bench's, not a promise for every live frame;
 the 720p margin is small. `ms_mean` is the per-frame average and `p50` alone
 describes the two band frames in three.
 
+A moving stress replay (ten shifted variants of the real frame, 1-5 px
+horizontal/vertical/diagonal, cycled 15 times through `BarDetector.detect`)
+measures `bars` 1.59/22.88 ms p50/p95 at 1080p with 60 of 150 frames falling
+back to a full scan, and **9.90/11.06 ms at 720p with 90 of 150** falling
+back. The fallback is what keeps the readings current when a shifted bar no
+longer matches its band. So the 720p `bars` p50 below 8 ms and the 720p
+`total` below are the bench's band mix; on that stress replay the 720p bar
+scan alone is already ~10 ms p50 and the total is not a moving-match total.
+At 1080p the same replay still meets the `bars` p50 goal.
+
 | Fixture | Canvas | `bars` before p50/p95 | `bars` after p50/p95 (mean) | `total` before p50 | `total` after p50/p95 (mean) |
 |---|---:|---:|---:|---:|---:|
 | match-real | 1920x1080 | 23.15 / 32.88 | **2.09 / 23.22** (8.63) | 58.73 | **36.66 / 59.09** (42.79) |
@@ -239,7 +249,8 @@ and the same for both launcher rows (lobby, no bars).
 this bench where the bar/scene rules still read a real match (`960x540` drops
 the player bar and reports a lobby, so it is not a valid lower setting). At
 720p this machine is 27.0 ms p50 / 39.4 ms p95 (median of three runs), 33.5
-fps average: the p50 fits 30 fps, the full-scan frame does not, so it is
+fps average on the bench's band mix: the p50 fits 30 fps, the full-scan frame
+and the moving stress replay do not, so it is
 **not a stable 30 fps** with this model. 1080p is 36.9 ms p50 / 59.1 ms p95
 and is not a 30 fps setting on this hardware.
 
