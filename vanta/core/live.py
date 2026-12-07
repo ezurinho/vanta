@@ -1,15 +1,15 @@
 """The live route: a real frame in, real touches out, and guards around both.
 
-Three pieces, each replaceable on its own:
+Capture is replaceable on its own:
 
-* `AdbSource` captures the device's own framebuffer (`screencap`), which is
-  exact: no window chrome, no screen recording overlay, no scaling.
-* `WindowSource` captures the MuMu window's client area with `mss`, which is
-  skips the device's PNG encoder, and that decode is what measured 33 ms
-of a 1080p frame; the transfer itself is unmeasured.
-* `SceneReader` reads the map from the same frame (floor, walls, bushes and
-  the objective the mode names), so a playstyle can use cover and walk around
-  a wall instead of into it.
+* `ScrcpySource` starts headless scrcpy and reads its growing recording.
+* `WindowSource` captures the MuMu window's client area with `mss`.
+* `AdbSource` captures the device framebuffer (`screencap`), which is exact
+  but too slow to be the live default; it is the measured last resort.
+
+`SceneReader` reads the map from the same frame (floor, walls, bushes and
+the objective the mode names), so a playstyle can use cover and walk around
+a wall instead of into it.
 * `AdbDevice` (already in `input.py`) keeps one `adb shell` open and streams
   swipes and taps down it.
 
@@ -36,8 +36,10 @@ from __future__ import annotations
 
 import ctypes
 import json
+import math
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -47,17 +49,27 @@ from dataclasses import dataclass
 from . import format, report
 from .dpi import aware as _dpi_aware
 from .hud import HudReader
-from .input import AdbDevice
+from .input import AdbDevice, hidden_kwargs
+from .livebench import dump_bench, measure_input, parse_duration, run_live_bench
 from .loop import Bot
 from .model import load_into, load_model, resolve_model
 from .sandbox import load
 from .scene import SceneDetector
 from .screenvision import BarDetector, describe, pick_player
 from .stage import StageManager
+from .vision import LIVE_CLASSES
 
 PACKAGE = "com.supercell.brawlstars"
-DEFAULT_SERIAL = "127.0.0.1:16384"
 DEFAULT_MANAGER = r"C:\Program Files\Netease\MuMuPlayer\nx_main\MuMuManager.exe"
+# MuMu's documented ports. The first instance usually answers 16384 and each
+# further instance adds 32, but a taken port moves by one. The code never
+# assumes a single port: it reads the manager first, then probes this list.
+MUMU_ADB_BASE_PORT = 16384
+MUMU_ADB_PORT_STEP = 32
+MUMU_ADB_INSTANCES = 12
+MUMU_ADB_LEGACY_PORTS = (7555,)
+MUMU_ADB_PORT_OFFSETS = (0, 1)
+MUMU_PROBE_TIMEOUT = 0.04
 # Auto by default: Brawl Ball and Gem Grab are the two modes the scene
 # reader actually sees, and anything else falls back to a fight-first mode.
 # A safe or a zone is still invisible, so Heist and Hot Zone are never
@@ -76,7 +88,8 @@ def _tools_key(manager: str | None) -> tuple:
     """What a cached `find_tools` answer belongs to: the manager and the env."""
     return (manager or "", os.environ.get("VANTA_ADB", ""),
             os.environ.get("VANTA_ADB_SERIAL", ""),
-            os.environ.get("VANTA_MUMU_MANAGER", ""))
+            os.environ.get("VANTA_MUMU_MANAGER", ""),
+            os.environ.get("VANTA_SCRCPY", ""))
 
 
 def tools_cached(manager: str | None = None) -> Tools | None:
@@ -98,6 +111,8 @@ class Tools:
     adb: str | None = None
     serial: str | None = None
     how: str = "missing"
+    scrcpy: str | None = None
+    port_how: str = "unknown"
 
     @property
     def ready(self) -> bool:
@@ -108,11 +123,132 @@ def _manager_info(manager: str, index: int = 0, timeout: float = 8.0) -> dict:
     try:
         done = subprocess.run([manager, "info", "-v", str(index)],
                               capture_output=True, text=True, timeout=timeout,
-                              errors="replace")
+                              errors="replace", **hidden_kwargs())
         data = json.loads(done.stdout or "{}")
         return data if isinstance(data, dict) else {}
     except (OSError, ValueError, subprocess.SubprocessError):
         return {}
+
+
+def _manager_instances(manager: str, timeout: float = 8.0) -> list[dict]:
+    """Every instance the manager knows, including one that is not index 0.
+
+    `info -v all` is the documented multi-instance query. A manager that only
+    answers for one index still gives the single dict the old code read.
+    """
+    try:
+        done = subprocess.run([manager, "info", "-v", "all"],
+                              capture_output=True, text=True, timeout=timeout,
+                              errors="replace", **hidden_kwargs())
+        data = json.loads(done.stdout or "{}")
+    except (OSError, ValueError, subprocess.SubprocessError):
+        data = None
+    if isinstance(data, list):
+        return [item for item in data if isinstance(item, dict)]
+    if isinstance(data, dict):
+        if any(key in data for key in ("adb_port", "index", "is_android_started")):
+            return [data]
+        nested = [item for item in data.values() if isinstance(item, dict)]
+        if nested:
+            return nested
+    single = _manager_info(manager, 0, timeout)
+    return [single] if single else []
+
+
+def _manager_serial(manager: str) -> str | None:
+    """The running instance's adb serial, from the manager, or None."""
+    instances = _manager_instances(manager)
+    # A stopped instance can still publish its old adb_port. Selecting it
+    # would make --check race a socket that no Android is listening on.
+    candidates = [item for item in instances
+                  if str(item.get("is_android_started", "")).lower() != "false"]
+    candidates.sort(
+        key=lambda item: str(item.get("is_android_started", "")).lower() != "true")
+    for info in candidates:
+        port = info.get("adb_port")
+        if isinstance(port, str) and port.isdigit():
+            port = int(port)
+        if isinstance(port, int) and 1 <= port <= 65535:
+            host = str(info.get("adb_host_ip") or "127.0.0.1")
+            if host in ("0.0.0.0", "::"):
+                host = "127.0.0.1"
+            return "%s:%d" % (host, port)
+    return None
+
+
+def mumu_ports() -> list[int]:
+    """The documented MuMu port list, in the order worth probing.
+
+    Instance 0 is 16384, instance N adds 32, and a port already in use moves
+    by one. 7555 is the old build's port. This is a search list, not a
+    default: every entry is tried and the device state decides.
+    """
+    ports: list[int] = []
+    for index in range(MUMU_ADB_INSTANCES):
+        base = MUMU_ADB_BASE_PORT + index * MUMU_ADB_PORT_STEP
+        for offset in MUMU_ADB_PORT_OFFSETS:
+            port = base + offset
+            if port not in ports:
+                ports.append(port)
+    for port in MUMU_ADB_LEGACY_PORTS:
+        if port not in ports:
+            ports.append(port)
+    return ports
+
+
+def mumu_serials(host: str = "127.0.0.1") -> list[str]:
+    return ["%s:%d" % (host, port) for port in mumu_ports()]
+
+
+def _run_hidden(argv, timeout: float = 8.0) -> tuple[int, str]:
+    try:
+        done = subprocess.run(argv, capture_output=True, text=True,
+                              timeout=timeout, errors="replace",
+                              **hidden_kwargs())
+        return done.returncode, (done.stdout or "") + (done.stderr or "")
+    except (OSError, subprocess.SubprocessError) as error:
+        return 1, "%s: %s" % (type(error).__name__, error)
+
+
+def _loopback_open(port: int, timeout: float = MUMU_PROBE_TIMEOUT) -> bool:
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
+def _adb_state(adb: str, serial: str, timeout: float = 3.0) -> str:
+    _code, out = _run_hidden([adb, "-s", serial, "get-state"], timeout=timeout)
+    lines = [line.strip() for line in out.splitlines() if line.strip()]
+    state = lines[-1] if lines else ""
+    return state if state in ("device", "offline", "unauthorized", "bootloader") else "absent"
+
+
+def _connected_serial(adb: str) -> str | None:
+    """An already connected loopback device, so a custom port still works."""
+    _code, out = _run_hidden([adb, "devices"], timeout=5.0)
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) >= 2 and parts[1] == "device" and ":" in parts[0]:
+            return parts[0]
+    return None
+
+
+def _probe_serial(adb: str) -> str | None:
+    """Probe MuMu's known ports and keep the first one that is a device.
+
+    A TCP connect filters the list before adb is started for each candidate;
+    adb connect plus get-state then rejects a listener that is not Android.
+    """
+    for serial in mumu_serials():
+        port = int(serial.rsplit(":", 1)[1])
+        if not _loopback_open(port):
+            continue
+        _run_hidden([adb, "connect", serial], timeout=4.0)
+        if _adb_state(adb, serial) == "device":
+            return serial
+    return None
 
 
 def find_tools(manager: str | None = None, *, fresh: bool = False) -> Tools:
@@ -145,14 +281,22 @@ def find_tools(manager: str | None = None, *, fresh: bool = False) -> Tools:
         adb = shutil.which("adb")
         how = "path" if adb else "missing"
     serial = os.environ.get("VANTA_ADB_SERIAL") or None
+    port_how = "env" if serial else "unknown"
     if not serial and manager:
-        info = _manager_info(manager)
-        port = info.get("adb_port")
-        host = info.get("adb_host_ip") or "127.0.0.1"
-        if port:
-            serial = "%s:%s" % (host, port)
-    tools = Tools(manager=manager, adb=adb, serial=serial or DEFAULT_SERIAL,
-                  how=how)
+        serial = _manager_serial(manager)
+        if serial:
+            port_how = "manager"
+    if not serial and adb:
+        serial = _probe_serial(adb)
+        if serial:
+            port_how = "probe"
+    if not serial and adb:
+        serial = _connected_serial(adb)
+        if serial:
+            port_how = "connected"
+    scrcpy = os.environ.get("VANTA_SCRCPY") or shutil.which("scrcpy")
+    tools = Tools(manager=manager, adb=adb, serial=serial, how=how,
+                  scrcpy=scrcpy, port_how=port_how)
     _TOOLS_CACHE[key] = (now, tools)
     return tools
 
@@ -174,7 +318,8 @@ class Adb:
     def run(self, *args, timeout: float | None = None) -> tuple[int, str]:
         try:
             done = subprocess.run(self.argv(*args), capture_output=True, text=True,
-                                  timeout=timeout or self.timeout, errors="replace")
+                                  timeout=timeout or self.timeout, errors="replace",
+                                  **hidden_kwargs())
             return done.returncode, (done.stdout or "") + (done.stderr or "")
         except (OSError, subprocess.SubprocessError) as error:
             return 1, "%s: %s" % (type(error).__name__, error)
@@ -182,7 +327,8 @@ class Adb:
     def raw(self, *args, timeout: float | None = None) -> tuple[int, bytes]:
         try:
             done = subprocess.run(self.argv(*args), capture_output=True,
-                                  timeout=timeout or self.timeout)
+                                  timeout=timeout or self.timeout,
+                                  **hidden_kwargs())
             return done.returncode, done.stdout or b""
         except (OSError, subprocess.SubprocessError):
             return 1, b""
@@ -190,8 +336,15 @@ class Adb:
     def connect(self) -> bool:
         if not self.serial:
             return False
-        code, _out = self.run("connect", self.serial, timeout=10)
-        return code == 0
+        # `connect` is a host command, not a device command: a leading
+        # `-s` makes adb select a transport that does not exist yet.
+        try:
+            done = subprocess.run([self.path, "connect", self.serial],
+                                  capture_output=True, text=True, timeout=10,
+                                  errors="replace", **hidden_kwargs())
+            return done.returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            return False
 
     def state(self) -> str:
         code, out = self.run("get-state", timeout=6)
@@ -379,6 +532,184 @@ class AdbSource:
         return frame
 
 
+class ScrcpySource:
+    """Headless scrcpy frames, decoded from its recording.
+
+    scrcpy has no supported stdout video stream. The supported headless path
+    is `--no-window --no-playback --record=...`; OpenCV reads the growing
+    Matroska file and hands back BGR frames. The process has no display, and
+    the console is hidden with `hidden_kwargs`. If scrcpy or its FFmpeg
+    backend is absent, `open_source` falls through to the window.
+
+    scrcpy is not installed on this machine, so this source is covered by
+    command construction and a fake process, not by a real capture.
+    """
+
+    name = "scrcpy (headless)"
+    START_TIMEOUT = 8.0
+
+    def __init__(self, scrcpy: str, serial: str | None = None,
+                 adb: str | None = None):
+        try:
+            import cv2
+        except ImportError as error:
+            raise OSError(
+                "scrcpy capture needs opencv-python for its video decoder") from error
+        self.cv2 = cv2
+        self.frames = 0
+        self.errors = 0
+        self.last_error: str | None = None
+        self.folder = tempfile.mkdtemp(prefix="vanta-scrcpy-")
+        self.path = os.path.join(self.folder, "capture.mkv")
+        self.log_path = os.path.join(self.folder, "scrcpy.log")
+        self._log = open(self.log_path, "w+b")
+        self.argv = [scrcpy, "--no-audio", "--no-window", "--no-playback",
+                     "--record", self.path]
+        if serial:
+            self.argv += ["-s", serial]
+        env = dict(os.environ)
+        if adb:
+            env["ADB"] = adb
+        try:
+            self._proc = subprocess.Popen(
+                self.argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                stderr=self._log, env=env, **hidden_kwargs())
+        except OSError as error:
+            self._cleanup_folder()
+            raise OSError("scrcpy could not start: %s" % error) from error
+        self._cap = None
+        self._pending = None
+        try:
+            self._wait_for_video()
+            self._first_frame()
+        except OSError:
+            self.close()
+            raise
+
+    def _tail(self) -> str:
+        try:
+            self._log.flush()
+            with open(self.log_path, "rb") as handle:
+                data = handle.read()[-600:]
+            return data.decode("utf-8", "replace").strip()
+        except OSError:
+            return ""
+
+    def _wait_for_video(self) -> None:
+        deadline = time.monotonic() + self.START_TIMEOUT
+        while time.monotonic() < deadline:
+            if self._proc.poll() is not None:
+                detail = self._tail()
+                raise OSError("scrcpy exited before recording: %s"
+                              % (detail or "exit %s" % self._proc.returncode))
+            try:
+                if os.path.getsize(self.path) > 0:
+                    return
+            except OSError:
+                pass
+            time.sleep(0.05)
+        raise OSError("scrcpy produced no video in %.1f s" % self.START_TIMEOUT)
+
+    def _open_capture(self):
+        cap = self.cv2.VideoCapture(self.path)
+        if not cap.isOpened():
+            cap.release()
+            return None
+        try:
+            cap.set(getattr(self.cv2, "CAP_PROP_BUFFERSIZE", 38), 1)
+        except Exception:
+            pass
+        return cap
+
+    def _first_frame(self) -> None:
+        """Do not report a source that cannot decode its own recording.
+
+        A file exists before FFmpeg can read a frame from it. Waiting here
+        keeps `auto` honest: a broken scrcpy falls through to the window
+        instead of failing the first `--check` capture.
+        """
+        deadline = time.monotonic() + self.START_TIMEOUT
+        last = "no frame"
+        while time.monotonic() < deadline:
+            if self._proc.poll() is not None:
+                raise OSError("scrcpy exited before its first frame: %s"
+                              % (self._tail() or "exit %s" % self._proc.returncode))
+            try:
+                self._pending = self.grab()
+                return
+            except OSError as error:
+                last = str(error)
+                time.sleep(0.05)
+        raise OSError("scrcpy recording did not decode: %s" % last)
+
+    def grab(self):
+        if self._pending is not None:
+            frame, self._pending = self._pending, None
+            return frame
+        if self._cap is None:
+            self._cap = self._open_capture()
+            if self._cap is None:
+                self.errors += 1
+                self.last_error = "scrcpy recording is not readable (no FFmpeg backend)"
+                raise OSError(self.last_error)
+        # Read the newest decodable frame, not a backlog: a growing
+        # Matroska file exposes no reliable live position, so a seek to its
+        # last frame is the closest thing to a live capture. If the
+        # container reports no count, read sequentially.
+        total = self._cap.get(getattr(self.cv2, "CAP_PROP_FRAME_COUNT", 7))
+        if total and total > 2:
+            self._cap.set(getattr(self.cv2, "CAP_PROP_POS_FRAMES", 1),
+                          total - 1)
+        ok, frame = self._cap.read()
+        if not ok:
+            # Matroska keeps growing. Reopen at the end instead of reading
+            # the whole recording again when the reader catches EOF.
+            self._cap.release()
+            self._cap = self._open_capture()
+            if self._cap is not None:
+                total = self._cap.get(getattr(self.cv2, "CAP_PROP_FRAME_COUNT", 7))
+                if total and total > 1:
+                    self._cap.set(getattr(self.cv2, "CAP_PROP_POS_FRAMES", 1),
+                                  total - 1)
+                ok, frame = self._cap.read()
+        if not ok or frame is None:
+            self.errors += 1
+            detail = self._tail()
+            self.last_error = "scrcpy frame not readable%s" % (
+                ": " + detail if detail else "")
+            raise OSError(self.last_error)
+        self.frames += 1
+        return frame
+
+    def _cleanup_folder(self) -> None:
+        log = getattr(self, "_log", None)
+        if log is not None:
+            try:
+                log.close()
+            except OSError:
+                pass
+        shutil.rmtree(getattr(self, "folder", ""), ignore_errors=True)
+
+    def close(self) -> None:
+        proc = getattr(self, "_proc", None)
+        if proc is not None:
+            try:
+                proc.terminate()
+                proc.wait(timeout=2.0)
+            except (OSError, subprocess.TimeoutExpired):
+                try:
+                    proc.kill()
+                except OSError:
+                    pass
+        cap = getattr(self, "_cap", None)
+        if cap is not None:
+            try:
+                cap.release()
+            except Exception:
+                pass
+        self._cleanup_folder()
+
+
 def _windows():
     try:
         import ctypes.wintypes  # noqa: F401
@@ -517,7 +848,11 @@ class WindowSource:
     name = "window (mss)"
 
     def __init__(self, region: dict | None = None, title: str | None = None):
-        import mss
+        try:
+            import mss
+        except ImportError as error:
+            raise OSError(
+                "window capture needs mss: pip install -e .[live]") from error
         dpi_aware()
         self.region = region or find_window_region(title)
         if not self.region:
@@ -598,6 +933,16 @@ class ImageSource:
 def open_source(tools: Tools, kind: str = "auto", window: str | None = None):
     """Pick a capture path and say which one, instead of failing mysteriously."""
     notes = []
+    if kind in ("auto", "scrcpy"):
+        if tools.scrcpy and tools.adb:
+            try:
+                return ScrcpySource(tools.scrcpy, tools.serial, tools.adb), "scrcpy"
+            except OSError as error:
+                notes.append(str(error))
+        elif kind == "scrcpy":
+            notes.append("scrcpy not found: set VANTA_SCRCPY or put it on PATH"
+                         if not tools.scrcpy else
+                         "scrcpy needs adb: set VANTA_ADB or install MuMu")
     if kind in ("auto", "window"):
         try:
             return WindowSource(title=window), "window"
@@ -709,6 +1054,8 @@ class InputPolicy:
                  allow=("attack",), max_actions: int = 400):
         self.device = device
         self.buttons = layout.buttons(width, height)
+        self.width = int(width)
+        self.height = int(height)
         self.allow = set(allow)
         self.max_actions = max(0, int(max_actions))
         self.moves = 0
@@ -719,6 +1066,18 @@ class InputPolicy:
     def _note(self, text: str) -> None:
         if len(self.sent) < self.KEEP:
             self.sent.append(text)
+
+    def _normalized(self, pair):
+        """A 0..1 point as pixels, or None. Outside the frame is refused."""
+        try:
+            x, y = (float(pair[0]), float(pair[1]))
+        except (TypeError, ValueError, IndexError):
+            return None
+        if not (math.isfinite(x) and math.isfinite(y)):
+            return None
+        if not (0.0 <= x <= 1.0 and 0.0 <= y <= 1.0):
+            return None
+        return (x * self.width, y * self.height)
 
     def _kind_at(self, center) -> str:
         best, gap = "unknown", KIND_RADIUS
@@ -759,6 +1118,18 @@ class InputPolicy:
         self._note("tap %s %.0f,%.0f" % (kind, x, y))
         self.device.tap(x, y)
 
+    def tap_normalized(self, x, y):
+        """A tap addressed as fractions of the captured frame.
+
+        The same gate as `tap`: an out-of-frame point is refused and counted,
+        never clamped onto a button.
+        """
+        point = self._normalized((x, y))
+        if point is None:
+            self.blocked += 1
+            return
+        self.tap(*point)
+
     def ability(self, center, angle=None, rng=None, reach: float = 120.0):
         kind = self._kind_at(center)
         if kind not in self.allow or self.actions >= self.max_actions:
@@ -767,6 +1138,15 @@ class InputPolicy:
         self.actions += 1
         self._note("%s %s" % (kind, "aim" if angle is not None else "tap"))
         self.device.ability(center, angle=angle, rng=rng, reach=reach)
+
+    def ability_normalized(self, center, angle=None, rng=None,
+                           reach: float = 120.0):
+        """The ability gate with a 0..1 button centre."""
+        point = self._normalized(center)
+        if point is None:
+            self.blocked += 1
+            return
+        self.ability(point, angle=angle, rng=rng, reach=reach)
 
     def close(self) -> None:
         closer = getattr(self.device, "close", None)
@@ -992,7 +1372,7 @@ def build_session(source, layout: Layout, playstyle_path: str, brawler: str = "b
     # otherwise lock every Brawl Ball match into the fallback mode.
     device = None
     if not shadow:
-        tools = find_tools()
+        tools = find_tools(fresh=True)
         if not tools.adb:
             raise RuntimeError("no adb binary: install MuMu or set VANTA_ADB")
         # AdbDevice's first parameter is the serial, not the binary.
@@ -1069,7 +1449,7 @@ def auto_mode(scene) -> str:
 
 
 def build_detector(width: int, height: int, mode: str = LIVE_MODE,
-                   model: str | None = None, classes=None):
+                   model: str | None = None, classes=None, on_skip=print):
     """Bars and scene, plus a trained model when the operator has one.
 
     `model` is a path from `--model`; without it `find_model()` looks for the
@@ -1080,7 +1460,8 @@ def build_detector(width: int, height: int, mode: str = LIVE_MODE,
     # A model the operator did not name that cannot load is skipped, and a
     # silent skip looks like a route with no model at all: say it once, at
     # startup, so a half download is visible in the run's own output.
-    return load_into(detector, model=model, classes=classes, on_skip=print)
+    return load_into(detector, model=model, classes=classes,
+                     on_skip=on_skip)
 
 
 def model_classes_arg(text: str | None):
@@ -1168,6 +1549,14 @@ def model_check(path: str | None, explicit: bool, classes=None,
                      "%s: %s" % (os.path.basename(path), error),
                      "install the [live] extra (onnxruntime), pass "
                      "--model-classes, and point at a real .onnx")
+    found = set(getattr(probe, "classes", []) or [])
+    missing = [name for name in LIVE_CLASSES if name not in found]
+    if missing:
+        return Check(
+            "model", "fail" if explicit else "warn",
+            "%s · missing %s" % (os.path.basename(path), ", ".join(missing)),
+            "the live contract needs " + ", ".join(LIVE_CLASSES) +
+            ": export with those names or pass --model-classes")
     return Check(
         "model", "ok", "%s · %d classes · %s"
         % (os.path.basename(path), len(probe.classes),
@@ -1187,7 +1576,7 @@ def preflight(tools: Tools | None = None, capture_seconds: float = 0.0,
     READY for a different geometry.
     """
     layout = layout or Layout()
-    tools = tools or find_tools()
+    tools = tools or find_tools(fresh=True)
     checks: list[Check] = []
     checks.append(Check(
         "adb", "ok" if tools.adb else "fail",
@@ -1205,11 +1594,15 @@ def preflight(tools: Tools | None = None, capture_seconds: float = 0.0,
     if state != "device":
         adb.connect()
         state = adb.state()
+    detail = "%s · %s" % (state, tools.serial or "auto")
+    if tools.serial and tools.port_how:
+        detail += " (%s)" % tools.port_how
     checks.append(Check("device", "ok" if state == "device" else "fail",
-                        "%s · %s" % (state, tools.serial or "default"),
+                        detail,
                         "" if state == "device" else
-                        "start MuMu instance 0, then adb connect %s"
-                        % (tools.serial or DEFAULT_SERIAL)))
+                        "start MuMu, read its ADB port from Problem "
+                        "Diagnostics (or the multi-instance ADB icon), then "
+                        "adb connect 127.0.0.1:<that port> and retry --check"))
     if state != "device":
         checks.append(Check("game", "fail", "the device is not online",
                             "the game needs the device: fix the line above"))
@@ -1245,8 +1638,9 @@ def preflight(tools: Tools | None = None, capture_seconds: float = 0.0,
         source, _kind = open_source(tools, source_kind, window)
     except OSError as error:
         checks.append(Check("capture", "fail", str(error),
-                            "start the emulator window (--source window), or "
-                            "connect the device and use --source adb"))
+                            "install scrcpy headless, start the emulator "
+                            "window (--source window), or connect the device "
+                            "and use --source adb"))
         return checks
     started = time.perf_counter()
     frames = 0
@@ -1277,9 +1671,10 @@ def preflight(tools: Tools | None = None, capture_seconds: float = 0.0,
         "capture", capture_state,
         "%s · %dx%d · %.0f fps%s" % (source.name, fw, fh, fps,
                                      "" if fps >= 30 else
-                                     " · under 30: use --source window"),
+                                     " · under 30: prefer scrcpy or window"),
         "" if capture_state == "ok" else
-        "the capture cannot keep up: use --source window (mss), not adb screencap"))
+        "the capture cannot keep up: use headless scrcpy or --source window "
+        "(mss), not adb screencap"))
     # The layout is validated against the frame the run will actually tap
     # on, not against `wm size`: `build_session` divides the captured
     # width and height, and on this machine the two disagree (a landscape
@@ -1471,6 +1866,12 @@ def main(argv=None) -> int:
     parser.add_argument("--version", action="version", version=format.banner())
     parser.add_argument("--check", action="store_true",
                         help="preflight the device, game, capture and HUD")
+    parser.add_argument("--bench", nargs="?", const="10s", default=None,
+                        metavar="DURATION",
+                        help="measure capture fps, inference ms and input ms, "
+                             "as JSON (default 10s; no brain, no touch)")
+    parser.add_argument("--bench-out", default=None, metavar="PATH",
+                        help="also write the --bench JSON to PATH")
     parser.add_argument("--shot", default=None, metavar="PATH",
                         help="save one real frame and report what was detected")
     parser.add_argument("--replay", default=None, metavar="PATH",
@@ -1486,11 +1887,13 @@ def main(argv=None) -> int:
     parser.add_argument("--allow", default="attack",
                         help="comma list of attack, super, gadget (default: attack)")
     parser.add_argument("--max-actions", type=int, default=200)
-    parser.add_argument("--source", choices=("auto", "window", "adb"), default="auto")
+    parser.add_argument("--source", choices=("auto", "scrcpy", "window", "adb"),
+                        default="auto")
     parser.add_argument("--window", default=None,
                         help="window title to capture (default: Android Device / MuMu)")
     parser.add_argument("--serial", default=None,
-                        help="adb serial (default: MuMu instance 0's port)")
+                        help="adb serial (default: discovered from MuMuManager "
+                             "or the known port list)")
     parser.add_argument("--layout", default=None, help="JSON with joystick/attack/super fractions")
     parser.add_argument("--playstyle", default=None)
     parser.add_argument("--brawler", default="bull")
@@ -1503,8 +1906,8 @@ def main(argv=None) -> int:
                         help="an ONNX detector to read beside the bars and the scene "
                              "(default: the first .onnx in models)")
     parser.add_argument("--model-classes", default=None, metavar="A,B,C",
-                        help="the model's export order (default: enemy,teammate,player, "
-                             "or classes.json beside the model)")
+                        help="the model's export order (or classes.json beside "
+                             "the model); no default is guessed")
     parser.add_argument("--json", action="store_true", help="machine-readable --check")
     args = parser.parse_args(argv)
 
@@ -1517,10 +1920,60 @@ def main(argv=None) -> int:
     # A replay reads a saved frame, so it asks the machine for nothing: no
     # adb, no MuMuManager. Only a route that can capture needs the tools.
     tools = None
-    if not args.replay or args.check or args.shot:
-        tools = find_tools()
+    if not args.replay or args.check or args.shot or args.bench is not None:
+        # A command is a one-shot check: do not answer from the Settings
+        # page's two-second cache after the operator has just started MuMu.
+        tools = find_tools(fresh=True)
         if args.serial:
             tools.serial = args.serial
+
+    if args.bench is not None:
+        if (args.check or args.shot or args.replay or args.shadow is not None
+                or args.live is not None):
+            print("--bench runs alone: it measures, it does not play")
+            return 6
+        try:
+            seconds = parse_duration(args.bench)
+        except ValueError as error:
+            print("bench: %s" % error)
+            return 9
+        source = None
+        try:
+            source, _kind = open_source(tools, args.source, args.window)
+            frame = source.grab()
+            height, width = int(frame.shape[0]), int(frame.shape[1])
+            detector = build_detector(width, height, args.mode, args.model,
+                                      model_classes_arg(args.model_classes),
+                                      on_skip=lambda text: print(text, file=sys.stderr))
+            result = run_live_bench(seconds, source, detector,
+                                    adb_path=tools.adb, serial=tools.serial)
+        except (OSError, RuntimeError, ValueError) as error:
+            result = {
+                "schema": 1,
+                "seconds": seconds,
+                "frames": 0,
+                "pipeline_fps": None,
+                "capture": {"source": getattr(source, "name", "unavailable"),
+                            "fps": None, "frame_size": None, "samples": 0,
+                            "ms_p50": None, "ms_p95": None,
+                            "error": str(error) or type(error).__name__},
+                "inference": {"detector": None, "samples": 0,
+                              "ms_p50": None, "ms_p95": None, "fps": None},
+                "input": measure_input(tools.adb, tools.serial),
+                "error": str(error) or type(error).__name__,
+            }
+        finally:
+            if source is not None:
+                source.close()
+        try:
+            text = dump_bench(result, args.bench_out)
+        except OSError as error:
+            print("bench: cannot write %s: %s" % (args.bench_out, error))
+            return 9
+        print(text)
+        failed = (not result["frames"] or result.get("error")
+                  or (result.get("input") or {}).get("error"))
+        return 4 if failed else 0
 
     if args.check:
         checks = preflight(tools, window=args.window, source_kind=args.source,
@@ -1549,6 +2002,9 @@ def main(argv=None) -> int:
         try:
             frame = source.grab()
         except OSError as error:
+            closer = getattr(source, "close", None)
+            if closer is not None:
+                closer()
             print("capture: %s" % error)
             return 4
         height, width = int(frame.shape[0]), int(frame.shape[1])
@@ -1560,12 +2016,19 @@ def main(argv=None) -> int:
                                       model_classes_arg(args.model_classes))
         except (OSError, RuntimeError, ValueError) as error:
             # A bad --model is a setup error, not a traceback in the report.
+            closer = getattr(source, "close", None)
+            if closer is not None:
+                closer()
             print("cannot start: %s" % error)
             return 4
         detector.detect(frame)
         player = pick_player(detector.bars, width, height)
         _frame_report(detector, player, frame, width, height)
-        return save_frame(frame, args.shot)
+        result = save_frame(frame, args.shot)
+        closer = getattr(source, "close", None)
+        if closer is not None:
+            closer()
+        return result
 
     if args.replay and (args.shadow is None and args.live is None):
         args.shadow = 5.0

@@ -120,8 +120,9 @@ uses `universal.pyla`. A custom file outside the bundled folder is kept.
 ## The live route
 
 `python -m vanta.live` is the separate command that plays the real game:
-raw `screencap` or `mss` capture, health-bar detection, the scene reader, the
-same playstyle, and ADB touches behind a shadow/arm gate. It sees the three bar
+headless `scrcpy`, `mss` window capture or raw `screencap` as the last resort,
+health-bar detection, the scene reader, the same playstyle, and ADB touches
+behind a shadow/arm gate. It sees the three bar
 colours (green player, cyan teammate, red enemy), keeps each bar's id across
 frames, and holds a HUD field for 0.4 s through a flash instead of reading it
 as zero. The scene reader turns the frame's dominant colour into the floor, the
@@ -221,11 +222,10 @@ python scripts/screenshots.py    # the three README screens
 ```
 
 The full `discover` run also builds real Tk windows and lays them out at
-1120x700: the last full windowed pass was 972 tests, all green (the headless
-suite, then the window checks, every page's fit in both languages included).
-The current tree has 972 tests, including the page
-alignment contract
-and the headless slice (756 tests). CI runs both as the gate, and
+1120x700: the last full windowed pass was all green (the headless suite, then
+the window checks, every page's fit in both languages included). The current
+tree has 997 tests, including the page alignment contract and the headless
+slice (781 tests). CI runs both as the gate, and
 `docs/QUALITY.md` names the pages and how they fold. The windows settings test
 now also walks the remembered place (including a negative x and a corrupt
 file) without opening a Tk root.

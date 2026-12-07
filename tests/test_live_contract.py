@@ -1,0 +1,283 @@
+"""Tests for the live route's new edges: ports, headless capture and bench.
+
+No emulator, no adb daemon and no visible process. The one subprocess is a
+fake object; the frames are numpy arrays.
+"""
+import contextlib
+import io
+import json
+import os
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+import numpy as np
+
+from vanta.core import live
+from vanta.core.input import hidden_kwargs
+from vanta.core.live import InputPolicy, Layout, Tools, mumu_ports, mumu_serials
+from vanta.core.livebench import dump_bench, parse_duration, run_live_bench
+
+
+class FakeDevice:
+    def __init__(self):
+        self.taps = 0
+        self.abilities = 0
+
+    def tap(self, x, y):
+        self.taps += 1
+
+    def ability(self, center, angle=None, rng=None, reach=120.0):
+        self.abilities += 1
+
+
+class PortTest(unittest.TestCase):
+    def test_the_search_list_is_not_one_port(self):
+        ports = mumu_ports()
+        self.assertIn(16384, ports)
+        self.assertIn(16416, ports)
+        self.assertIn(16385, ports)
+        self.assertIn(7555, ports)
+        self.assertEqual(len(ports), len(set(ports)))
+        self.assertIn("127.0.0.1:16448", mumu_serials())
+
+    def test_a_manager_answer_wins_over_a_probe(self):
+        with mock.patch.object(live, "_manager_instances", return_value=[
+                {"index": "0", "is_android_started": False, "adb_port": 16416},
+                {"index": "1", "is_android_started": True, "adb_port": 16448,
+                 "adb_host_ip": "127.0.0.1"}]):
+            self.assertEqual(live._manager_serial("manager"), "127.0.0.1:16448")
+
+    def test_a_manager_string_port_is_accepted(self):
+        with mock.patch.object(live, "_manager_instances", return_value=[
+                {"is_android_started": True, "adb_port": "16448",
+                 "adb_host_ip": "0.0.0.0"}]):
+            self.assertEqual(live._manager_serial("manager"), "127.0.0.1:16448")
+
+    def test_a_probe_keeps_the_first_device_that_answers(self):
+        def hidden(argv, timeout=8.0):
+            return 0, "connected"
+
+        with mock.patch.object(live, "_loopback_open", side_effect=lambda p: p == 16416), \
+                mock.patch.object(live, "_run_hidden", side_effect=hidden), \
+                mock.patch.object(live, "_adb_state", return_value="device"):
+            self.assertEqual(live._probe_serial("adb"), "127.0.0.1:16416")
+
+    def test_a_probe_rejects_a_listener_that_is_not_android(self):
+        with mock.patch.object(live, "_loopback_open", return_value=True), \
+                mock.patch.object(live, "_run_hidden", return_value=(0, "")), \
+                mock.patch.object(live, "_adb_state", return_value="absent"):
+            self.assertIsNone(live._probe_serial("adb"))
+
+    def test_an_explicit_serial_skips_manager_and_probe(self):
+        with mock.patch.dict(os.environ, {"VANTA_ADB_SERIAL": "127.0.0.1:16512"}), \
+                mock.patch.object(live, "_manager_serial") as manager, \
+                mock.patch.object(live, "_probe_serial") as probe:
+            tools = live.find_tools(fresh=True)
+        manager.assert_not_called()
+        probe.assert_not_called()
+        self.assertEqual(tools.serial, "127.0.0.1:16512")
+        self.assertEqual(tools.port_how, "env")
+
+
+class HiddenProcessTest(unittest.TestCase):
+    def test_windows_helpers_have_no_console_window(self):
+        if os.name != "nt":
+            self.skipTest("Windows-only flags")
+        options = hidden_kwargs()
+        self.assertIn("creationflags", options)
+        self.assertIn("startupinfo", options)
+        self.assertTrue(options["startupinfo"].dwFlags & 1)
+
+
+class NormalizedTapTest(unittest.TestCase):
+    def setUp(self):
+        self.device = FakeDevice()
+        self.policy = InputPolicy(self.device, Layout(), 1000, 500,
+                                  allow=("attack", "super"))
+
+    def test_a_fraction_maps_to_the_same_pixels(self):
+        self.policy.tap_normalized(0.889, 0.747)
+        self.assertEqual(self.device.taps, 1)
+
+    def test_a_point_outside_the_frame_is_refused(self):
+        self.policy.tap_normalized(1.1, 0.5)
+        self.assertEqual(self.device.taps, 0)
+        self.assertEqual(self.policy.blocked, 1)
+
+    def test_a_nan_point_is_refused(self):
+        self.policy.tap_normalized(float("nan"), 0.5)
+        self.assertEqual(self.device.taps, 0)
+        self.assertEqual(self.policy.blocked, 1)
+
+    def test_normalized_abilities_keep_the_allow_list(self):
+        self.policy.ability_normalized((0.848, 0.894))
+        self.assertEqual(self.device.abilities, 1)
+        only_attack = InputPolicy(self.device, Layout(), 1000, 500,
+                                  allow=("attack",))
+        only_attack.ability_normalized((0.848, 0.894))
+        self.assertEqual(self.device.abilities, 1)
+        self.assertEqual(only_attack.blocked, 1)
+
+
+class DurationTest(unittest.TestCase):
+    def test_seconds(self):
+        self.assertEqual(parse_duration("10s"), 10.0)
+
+    def test_milliseconds_and_minutes(self):
+        self.assertEqual(parse_duration("500ms"), 0.5)
+        self.assertEqual(parse_duration("2m"), 120.0)
+
+    def test_a_bad_duration_is_refused(self):
+        for text in ("", "0", "nope", "-1s"):
+            with self.assertRaises(ValueError):
+                parse_duration(text)
+
+
+class FakeSource:
+    name = "fake capture"
+
+    def grab(self):
+        return np.zeros((48, 64, 3), dtype=np.uint8)
+
+    def close(self):
+        pass
+
+
+class FakeDetector:
+    def detect(self, frame):
+        return []
+
+
+class BenchTest(unittest.TestCase):
+    def test_the_bench_measures_the_three_stages_without_a_touch(self):
+        result = run_live_bench(0.06, FakeSource(), FakeDetector(),
+                                adb_path=None, serial=None)
+        self.assertGreaterEqual(result["frames"], 1)
+        self.assertEqual(result["capture"]["frame_size"], [64, 48])
+        self.assertEqual(result["capture"]["samples"], result["frames"])
+        self.assertIsNotNone(result["capture"]["fps"])
+        self.assertIsNotNone(result["inference"]["ms_p50"])
+        self.assertIsNone(result["input"]["ms_p50"])
+        self.assertIn("no touch", result["input"]["method"])
+
+    def test_the_json_is_the_report(self):
+        result = {"schema": 1, "frames": 1}
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "bench.json")
+            text = dump_bench(result, path)
+            with open(path, encoding="utf-8") as handle:
+                self.assertEqual(json.load(handle), result)
+        self.assertEqual(json.loads(text), result)
+
+    def test_the_bench_cli_prints_json_and_returns_zero(self):
+        result = {"schema": 1, "frames": 3, "capture": {}, "inference": {},
+                  "input": {}, "pipeline_fps": 12.0}
+        output = io.StringIO()
+        with mock.patch.object(live, "find_tools", return_value=Tools(adb=None)), \
+                mock.patch.object(live, "open_source",
+                                  return_value=(FakeSource(), "window")), \
+                mock.patch.object(live, "build_detector", return_value=FakeDetector()), \
+                mock.patch.object(live, "run_live_bench", return_value=result), \
+                contextlib.redirect_stdout(output):
+            code = live.main(["--bench", "1s"])
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(output.getvalue()), result)
+
+        failed = dict(result, input={"error": "no adb binary"})
+        with mock.patch.object(live, "find_tools", return_value=Tools(adb=None)), \
+                mock.patch.object(live, "open_source",
+                                  return_value=(FakeSource(), "window")), \
+                mock.patch.object(live, "build_detector", return_value=FakeDetector()), \
+                mock.patch.object(live, "run_live_bench", return_value=failed), \
+                contextlib.redirect_stdout(io.StringIO()):
+            code = live.main(["--bench", "1s"])
+        self.assertEqual(code, 4, "an unmeasured input is not a success")
+
+
+class ScrcpyConstructionTest(unittest.TestCase):
+    def test_scrcpy_is_started_headless_and_records(self):
+        class Proc:
+            returncode = None
+
+            def poll(self):
+                return None
+
+            def terminate(self):
+                pass
+
+            def wait(self, timeout=None):
+                return 0
+
+        with mock.patch.object(live.subprocess, "Popen", return_value=Proc()) as popen, \
+                mock.patch.object(live.ScrcpySource, "_wait_for_video",
+                                  return_value=None), \
+                mock.patch.object(live.ScrcpySource, "_first_frame",
+                                  return_value=None):
+            source = live.ScrcpySource("scrcpy.exe", "127.0.0.1:16416", "adb.exe")
+            try:
+                argv = popen.call_args.args[0]
+                self.assertIn("--no-window", argv)
+                self.assertIn("--no-playback", argv)
+                self.assertIn("--record", argv)
+                self.assertIn("-s", argv)
+                self.assertIn("127.0.0.1:16416", argv)
+                self.assertIn("creationflags", popen.call_args.kwargs)
+            finally:
+                source.close()
+
+
+class ScrcpyBehaviorTest(unittest.TestCase):
+    def test_frames_advance_and_a_failed_start_falls_back_to_the_window(self):
+        class Cap:
+            def __init__(self):
+                self.count = 2
+                self.pos = 0
+
+            def get(self, prop):
+                self.count += 1
+                return self.count
+
+            def set(self, prop, value):
+                self.pos = value
+
+            def read(self):
+                self.pos += 1
+                return True, np.full((2, 2, 3), self.pos, dtype=np.uint8)
+
+            def release(self):
+                pass
+
+        class Cv2:
+            CAP_PROP_FRAME_COUNT = 7
+            CAP_PROP_POS_FRAMES = 1
+            CAP_PROP_BUFFERSIZE = 38
+
+        source = live.ScrcpySource.__new__(live.ScrcpySource)
+        source.cv2 = Cv2
+        source._cap = Cap()
+        source._pending = None
+        source.frames = 0
+        source.errors = 0
+        source.last_error = None
+        source._tail = lambda: ""
+        first = source.grab()
+        second = source.grab()
+        self.assertNotEqual(int(first[0, 0, 0]), int(second[0, 0, 0]))
+        self.assertEqual(source.frames, 2)
+
+        with mock.patch.object(live, "ScrcpySource", side_effect=OSError("no video")), \
+                mock.patch.object(live, "WindowSource", return_value=object()):
+            _source, kind = live.open_source(
+                Tools(adb="adb.exe", scrcpy="scrcpy.exe", how="env"), "auto")
+        self.assertEqual(kind, "window")
+
+        with mock.patch.dict(sys.modules, {"mss": None}):
+            with self.assertRaises(OSError):
+                live.WindowSource(region={"left": 0, "top": 0,
+                                          "width": 640, "height": 480})
+
+
+if __name__ == "__main__":
+    unittest.main()

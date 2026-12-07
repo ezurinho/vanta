@@ -12,6 +12,7 @@ Every path goes through `humanize` so no two frames are identical.
 from __future__ import annotations
 
 import math
+import os
 import random
 import subprocess
 import threading
@@ -19,6 +20,22 @@ import time
 from collections import deque
 
 from .humanize import curved_swipe
+
+
+def hidden_kwargs() -> dict:
+    """Keep every helper process off the desktop.
+
+    A console flash is a visible window even when the command is harmless.
+    The live route starts adb, MuMuManager and scrcpy from the same policy so
+    one missing flag cannot put a black box on the user's screen.
+    """
+    if os.name != "nt":
+        return {}
+    startupinfo = subprocess.STARTUPINFO()
+    startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+    startupinfo.wShowWindow = subprocess.SW_HIDE
+    return {"startupinfo": startupinfo,
+            "creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)}
 
 
 class LatencyStats:
@@ -124,6 +141,7 @@ class AdbChannel:
             stderr=subprocess.DEVNULL,
             text=True,
             bufsize=1,
+            **hidden_kwargs(),
         )
         self._thread = threading.Thread(target=self._pump, args=(self._proc,),
                                         name="input-channel", daemon=True)
@@ -348,7 +366,7 @@ class AdbDevice:
     def shell(self, *args, timeout: float = 5.0) -> str:
         # Rare, one-shot reads (screen size): a separate call is fine here.
         out = subprocess.run(self._args("shell", *args), capture_output=True,
-                             text=True, timeout=timeout)
+                             text=True, timeout=timeout, **hidden_kwargs())
         return out.stdout.strip()
 
     def size(self) -> tuple[int, int]:

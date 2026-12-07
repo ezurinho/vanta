@@ -39,8 +39,10 @@ class PreprocessTest(unittest.TestCase):
         detector = OnnxDetector.__new__(OnnxDetector)
         detector.size = (64, 64)
         frame = np.zeros((100, 200, 3), dtype=np.uint8)
-        frame[:, :100, 0] = 255        # left half
-        frame[:, 100:, 0] = 0          # right half
+        # A neutral grey avoids depending on the BGR-to-RGB channel flip;
+        # this test is about resizing the whole frame, not colour order.
+        frame[:, :100, :] = 255        # left half
+        frame[:, 100:, :] = 0          # right half
         image, scale = detector.preprocess(frame)
         self.assertEqual(image.shape, (64, 64, 3))
         self.assertAlmostEqual(scale, 0.32)

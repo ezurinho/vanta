@@ -429,14 +429,37 @@ class Bot:
         elif action.kind == "gadget":
             # A gadget is instant: the point a playstyle passes is only
             # compatibility with the paid client's signature.
-            self.device.ability(self.buttons["gadget"])
+            self._device_ability(self.buttons["gadget"])
         elif action.kind == "super":
             # Supers are aimed too. Dropping the point here fired every one
             # of them in the walk direction, however the brain had aimed it.
-            self.device.ability(self.buttons["super"],
-                                angle=self._aim_angle(action))
+            self._device_ability(self.buttons["super"],
+                                 angle=self._aim_angle(action))
         elif action.kind == "hypercharge":
-            self.device.tap(*self.buttons["hypercharge"])
+            self._device_tap(self.buttons["hypercharge"])
+
+    def _device_tap(self, point) -> None:
+        """Send a tap as frame fractions when the device speaks that contract.
+
+        The live `InputPolicy` does, and it converts back to the captured
+        pixels before classifying the button. A shadow device and the test
+        fakes keep the pixel API.
+        """
+        world = self.api.world
+        normalized = getattr(self.device, "tap_normalized", None)
+        if normalized is not None and world.width and world.height:
+            normalized(point[0] / world.width, point[1] / world.height)
+            return
+        self.device.tap(*point)
+
+    def _device_ability(self, center, angle=None) -> None:
+        world = self.api.world
+        normalized = getattr(self.device, "ability_normalized", None)
+        if normalized is not None and world.width and world.height:
+            normalized((center[0] / world.width, center[1] / world.height),
+                       angle=angle)
+            return
+        self.device.ability(center, angle=angle)
 
     def _attack_point(self, action) -> tuple[float, float] | None:
         """Where an attack action points, in world pixels."""
@@ -476,9 +499,9 @@ class Bot:
         """
         angle = self._aim_angle(action)
         if angle is None:
-            self.device.tap(*button)
+            self._device_tap(button)
             return
-        self.device.ability(button, angle=angle)
+        self._device_ability(button, angle=angle)
 
     def run(self, frames: int | None = None, fps: float = 60.0) -> LoopStats:
         period = 1.0 / fps

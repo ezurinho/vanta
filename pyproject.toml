@@ -16,7 +16,8 @@ dependencies = []
 [project.optional-dependencies]
 # Only needed to play for real. The engine needs nothing; the full test
 # suite uses `test` for the real-frame and HUD checks.
-live = ["numpy>=1.26", "onnxruntime>=1.17", "mss>=9.0"]
+live = ["numpy>=1.26", "onnxruntime>=1.17", "mss>=9.0",
+        "opencv-python>=4.9"]
 # The real-frame tests decode captures and read pixels: numpy + Pillow.
 test = ["numpy>=1.26", "pillow>=10.0"]
 train = ["ultralytics>=8.2"]

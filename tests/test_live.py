@@ -838,14 +838,30 @@ class AttackRouteTest(unittest.TestCase):
             _song, _det, bot, _device, (width, height) = live.build_session(
                 source, Layout(), playstyle, shadow=True)
         device = FakeDevice()
-        bot.device = InputPolicy(device, Layout(), width, height,
-                                 allow=("attack",))
+        policy = InputPolicy(device, Layout(), width, height,
+                             allow=("attack",))
+        normalized = []
+        original_tap = policy.tap_normalized
+        original_ability = policy.ability_normalized
+
+        def record_tap(x, y):
+            normalized.append(("tap", x, y))
+            return original_tap(x, y)
+
+        def record_ability(center, angle=None, rng=None, reach=120.0):
+            normalized.append(("ability", center, angle))
+            return original_ability(center, angle=angle, rng=rng, reach=reach)
+
+        policy.tap_normalized = record_tap
+        policy.ability_normalized = record_ability
+        bot.device = policy
         for _ in range(40):
             bot.step()
         # A plain attack taps; an aimed one drags from the attack button. Both
         # are attacks, and both must be the attack button.
         total = device.taps + len(device.centres)
         self.assertGreater(total, 0, "the brain was in range and did not fire")
+        self.assertTrue(normalized, "the live path did not use normalized taps")
         for center in device.centres:
             self.assertLess(abs(center[0] - 0.889 * width), 2)
             self.assertLess(abs(center[1] - 0.747 * height), 2)
@@ -966,7 +982,7 @@ class ReportTest(unittest.TestCase):
             out = io.StringIO()
             hud = Check("hud", "ok", "ally 72x8 · hp 100%", "")
             with mock.patch.object(live, "find_tools",
-                                   lambda: Tools(adb=None, how="missing")), \
+                                   lambda **_: Tools(adb=None, how="missing")), \
                     mock.patch.object(live, "preflight", lambda *a, **k: [hud]), \
                     mock.patch.object(live, "open_source",
                                       lambda *a, **k: (ImageSource(path), "image")), \
@@ -1019,7 +1035,7 @@ class ReportTest(unittest.TestCase):
             shot = os.path.join(folder, "shot.png")
             out = io.StringIO()
             with mock.patch.object(live, "find_tools",
-                                   lambda: Tools(adb=None, how="missing")), \
+                                   lambda **_: Tools(adb=None, how="missing")), \
                     mock.patch.object(
                         live, "open_source",
                         lambda *a, **k: (ImageSource(source), "image")), \
@@ -1358,12 +1374,23 @@ class ModelCheckTest(unittest.TestCase):
 
     def test_a_model_that_loads_names_its_classes(self):
         class Probe:
-            classes = ["player", "enemy", "teammate", "gem", "ball"]
+            classes = ["player", "enemy", "teammate", "wall", "bush",
+                       "ball", "gem"]
 
         check = live.model_check(self.path, False, loader=lambda path, classes: Probe())
         self.assertEqual(check.state, "ok")
-        self.assertIn("5 classes", check.detail)
-        self.assertIn("player,enemy,teammate,gem...", check.detail)
+        self.assertIn("7 classes", check.detail)
+
+        class Partial:
+            classes = ["player", "enemy", "teammate"]
+
+        partial = live.model_check(self.path, False,
+                                   loader=lambda path, classes: Partial())
+        self.assertEqual(partial.state, "warn")
+        self.assertIn("wall", partial.detail)
+        explicit = live.model_check(self.path, True,
+                                    loader=lambda path, classes: Partial())
+        self.assertEqual(explicit.state, "fail")
 
 
 class BrawlerGuardTest(unittest.TestCase):

@@ -18,7 +18,7 @@ worth. "Today" means this commit, not the roadmap.
 | Playstyle sandbox | exec with `__builtins__ = {}` | same, audited whitelist | `bool` is missing there too; we match it on purpose |
 | Brawl Ball API | `find_ball`, `ball_kick_point`, `is_in_brawlball_goal` | implemented | Kick point only exists while you actually hold the ball |
 | Pathfinding | `move_towards`, `find_path` | A* over walls, body-radius inflation | No corner cutting |
-| Screen capture | scrcpy / bettercam | `WindowSource` / `AdbSource` | Window or exact device frames in `live.py` |
+| Screen capture | scrcpy / bettercam | `ScrcpySource` / `WindowSource` / `AdbSource` | Headless scrcpy, then the window, then `screencap` as a measured last resort |
 | Touch input | ADB | one persistent shell; newest joystick direction wins, taps queue | Never spawns ADB per frame; latency measured; a silent shell is stopped and reopened with a budget |
 | Detection models | ONNX entity + wall models | `OnnxDetector` + NMS + YOLO decoder | **Model files not included** |
 | Lobby automation | yes | partial | `stage.py` gates the playstyle to MATCH; no menu navigation |
@@ -36,7 +36,7 @@ worth. "Today" means this commit, not the roadmap.
 | **Real match pixels** | — | two live Duo Showdown frames pinned in the tests | Green player, cyan teammate, pink band rejected, wounded bar at 77% |
 | **Coach confidence** | — | edge shrunk by sample, decayed by age, with its evidence on the card | Two lucky wins are not knowledge |
 | **Field detail** | — | green player ring, red enemy numbers, blue super halo, ammo pips under the body | The rings are the HUD's numbers, drawn where the eye already is, in shades derived from the palette; the numbers stay legible and move clear of the bar at the arena's edge, unknown health or super draws no gauge (zero draws an empty one), a held reading is dashed, dimmed and named by the card beside it even at zero, and an enemy never wears the player's green; the mark key takes whichever side (below or beside) leaves the bigger arena for the card's shape |
-| **Offline test suite** | none public | 972 tests: 756 headless and 216 Tk-window checks, all green; runs a real playstyle and three real captures | The point of this repo |
+| **Offline test suite** | none public | 997 tests: 781 headless checks green in this pass; the 216 Tk-window checks were not opened for the zero-window rule; runs a real playstyle and three real captures | The point of this repo |
 | **Lint gate** | — | `ruff` (`E4,E7,E9,F,I,B`) inside the suite | Imports, unused names, exception chaining and bugbear, in `pyproject.toml` |
 | **Simulation harness** | no | yes (`--selftest`, `--bench-aim`) | Develop without the game; shots have real flight time, so the lead can be scored |
 

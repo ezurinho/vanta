@@ -215,7 +215,8 @@ class LoadIntoTest(unittest.TestCase):
             with open(path, "wb") as handle:
                 handle.write(b"\x00")
             with self.assertRaisesRegex(RuntimeError, "onnxruntime"):
-                load_model(path, ["enemy"])
+                load_model(path, ["player", "enemy", "teammate", "wall",
+                                  "bush", "ball", "gem"])
         finally:
             import shutil
 

@@ -41,6 +41,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime
 
 from . import resources
+from .input import hidden_kwargs
 
 try:                                        # psutil ships with the app env
     import psutil
@@ -51,7 +52,9 @@ MUMU_MANAGER = os.environ.get(
     "VANTA_MUMU_MANAGER", r"C:\Program Files\Netease\MuMuPlayer\nx_main\MuMuManager.exe")
 ADB = os.environ.get(
     "VANTA_ADB", r"C:\Program Files\Netease\MuMuPlayer\nx_main\adb.exe")
-SERIAL = os.environ.get("VANTA_ADB_SERIAL", "127.0.0.1:16384")
+# No fixed port: the manager reports the running instance's port, and an
+# explicit VANTA_ADB_SERIAL is the only override.
+SERIAL = os.environ.get("VANTA_ADB_SERIAL") or None
 PACKAGE = "com.supercell.brawlstars"
 ACTIVITY = "com.supercell.brawlstars/.GameApp"
 # Fallback liveness when MuMuManager cannot answer; the manager is authoritative.
@@ -80,7 +83,8 @@ STATE_TTL = 900.0
 def _run(command, timeout: float = 20.0) -> tuple[int, str]:
     try:
         done = subprocess.run(command, capture_output=True, text=True,
-                              timeout=timeout, errors="replace")
+                              timeout=timeout, errors="replace",
+                              **hidden_kwargs())
         return done.returncode, (done.stdout or "") + (done.stderr or "")
     except Exception as error:              # a missing binary is an answer too
         return 1, "%s: %s" % (type(error).__name__, error)
@@ -97,7 +101,7 @@ class System:
     """The machine, behind an interface the tests can replace."""
 
     def __init__(self, manager: str = MUMU_MANAGER, adb: str = ADB,
-                 serial: str = SERIAL, package: str = PACKAGE,
+                 serial: str | None = SERIAL, package: str = PACKAGE,
                  activity: str = ACTIVITY, index: int = 0,
                  dump_dirs: list[str] | None = None):
         self.manager = manager
@@ -208,8 +212,15 @@ class System:
     def connect(self) -> bool:
         if self.device_state() == "device":
             return True
-        if self.index == 0:                  # the serial is only known for 0
-            _run([self.adb, "connect", self.serial], timeout=15)
+        serial = self.serial
+        if not serial and self.index == 0:
+            state = self.mumu_state() or {}
+            port = state.get("adb_port")
+            if port:
+                host = state.get("adb_host_ip") or "127.0.0.1"
+                serial = "%s:%s" % (host, port)
+        if self.index == 0 and serial:
+            _run([self.adb, "connect", serial], timeout=15)
         return self.device_state() == "device"
 
     def game_pid(self) -> int | None:

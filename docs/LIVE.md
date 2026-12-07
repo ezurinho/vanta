@@ -12,8 +12,9 @@ capture -> BarDetector + SceneReader -> build_world -> HudReader -> Bot/playstyl
 
 | Stage | Module | What it does |
 |---|---|---|
+| Capture | `vanta/core/live.py` `ScrcpySource` | headless `scrcpy --no-window --no-playback --record`, decoded by OpenCV; no window |
 | Capture | `vanta/core/live.py` `WindowSource` | `mss` grab of the emulator window's client area, DPI-aware, no title bar |
-| Capture | `vanta/core/live.py` `AdbSource` | raw `adb exec-out screencap` decoded to BGR; `screencap -p` is the fallback |
+| Capture | `vanta/core/live.py` `AdbSource` | raw `adb exec-out screencap` decoded to BGR; last resort, measured |
 | Replay | `vanta/core/live.py` `ImageSource` | repeats one saved frame, for rehearsals and calibration |
 | Detection | `vanta/core/screenvision.py` `BarDetector` | finds green, cyan and red health bars, answers `player`, `enemy` and `teammate` detections, and keeps each bar's identity across frames |
 | Detection | `vanta/core/scene.py` `SceneReader` | the floor (the frame's dominant colour), the walls, the bushes, and the ball or the gems when the mode names one or `auto` reads both, all in the same `Detection` list |
@@ -26,10 +27,13 @@ capture -> BarDetector + SceneReader -> build_world -> HudReader -> Bot/playstyl
 
 `vanta/core/live.py` also resolves the tools: `VANTA_MUMU_MANAGER` (default
 `C:\Program Files\Netease\MuMuPlayer\nx_main\MuMuManager.exe`), `VANTA_ADB`,
-`VANTA_ADB_SERIAL` (default `127.0.0.1:16384`). Without an explicit serial it
-asks `MuMuManager info -v 0` for `adb_host_ip` and `adb_port`. `VANTA_WINDOW`
+`VANTA_SCRCPY` and `VANTA_ADB_SERIAL`. There is no default serial. Without an
+explicit one it reads `MuMuManager info` for the running instance's
+`adb_host_ip` and `adb_port`, then probes the documented MuMu list
+(`16384 + 32*N`, each `+1`, and `7555`), then checks an already connected
+loopback device. A candidate must answer `get-state` with `device`. `VANTA_WINDOW`
 adds a title to accept, for a build that calls the window something other than
-`Android Device` or `MuMu`.
+`Android Device` or `MuMu`. `docs/LIVESETUP.md` has the operator steps.
 
 ## What the scene reader sees
 
@@ -107,10 +111,10 @@ is more than 120 above both other channels.
 
 ## Commands
 
-Run from the repository root. The live extras are `numpy`, `mss` and a PNG
-decoder. `pip install -e .[live]` installs numpy, mss and onnxruntime; add
-`opencv-python` or `Pillow` explicitly for `AdbSource` and `--shot` to decode
-and encode PNG.
+Run from the repository root. The live extras are `numpy`, `mss`, OpenCV and
+`onnxruntime`. `pip install -e .[live]` installs all of them; OpenCV decodes
+the headless scrcpy recording and handles PNG for `AdbSource` and `--shot`.
+Pillow is an alternative only for the PNG path, not for scrcpy.
 
 ### `--check`
 
@@ -119,22 +123,24 @@ and encode PNG.
 
 Runs `preflight()` in this order: `adb`, `device` (one `adb connect` retry),
 `screen` (`wm size`, override first), `game` (`pidof`, then `ps -A`), `model`
-(a `.onnx` is present and loads; `warn` when there is none), `input`
-(one `shell echo` round-trip, no touch is sent), `layout` (the `--layout` in
-use, or the default), a capture burst (0.4 s by default, `FAIL` under 5 fps,
-with the measured rate and the frame budget in the detail), an optional
-`geometry` warning when the captured frame and `wm size` disagree by more than
-15%, then `hud` (`find_bars` + `HudReader`). A player bar only counts as `OK`
+(a `.onnx` is present, loads and has the seven live classes; `warn` when there
+is none), `input` (one `shell echo` round-trip, no touch is sent), a capture
+burst (0.4 s by default, `FAIL` under 5 fps, with the measured rate and the
+frame budget in the detail), `layout` (the `--layout` in use, or the default,
+checked against the captured frame), an optional `geometry` warning when the
+captured frame and `wm size` disagree by more than 15%, then `hud`
+(`find_bars` + `HudReader`). A player bar only counts as `OK`
 when the magazine shows at least two pips: a green strip without them can be a
 teammate. Early stops are deliberate: no adb returns `adb`/`device`/`game`; a
-device that is not `device` returns before capture; no screen size returns
-before capture.
+device that is not `device` returns before capture. A missing `wm size` only
+skips the geometry line: the capture still runs and the layout is checked
+against the frame it actually returns.
 
 The report opens with `VANTA <version> · preflight`, so a pasted transcript
 says which build produced it. Each line is `OK`, `WARN` or `FAIL`; a line that
 is not `OK` also prints a `-> hint`, the next step (set `VANTA_ADB`, start MuMu, open the game, play a
-match, use `--source window`). A tally closes the list (`6 checks · 5 ok ·
-0 warn · 1 fail`), then the last line is `READY` or `NOT READY` from
+match, use `--source window`). A tally closes the list (for example
+`9 checks · 7 ok · 1 warn · 1 fail`), then the last line is `READY` or `NOT READY` from
 `ready_to_arm()`. `--json` prints the same list as
 `[{"name", "state", "detail", "hint"}]`.
 
@@ -224,14 +230,28 @@ sends it through `InputPolicy`. `docs/calibration/drawn-720p.png` is drawn by
 distinct list kept below it (consecutive duplicates collapsed, at most 40),
 of which the block prints 12.
 
+### `--bench`
+
+    python -m vanta.live --bench 10s
+    python -m vanta.live --bench 10s --bench-out bench-live.json
+
+Runs the chosen capture and detector for the duration with no brain and no
+touch, then prints one JSON object: `capture.fps` (grab only),
+`pipeline_fps`, `capture.ms_p50`, `inference.ms_p50`, and `input.ms_p50` from
+one persistent `adb shell` echo.
+A missing device produces `null` with an `error`, never a zero. It exits `0`
+only with measured frames and no error. Full schema and the MuMu setup are in
+`docs/LIVESETUP.md`.
+
 ### `--shadow`
 
     python -m vanta.live --shadow 20
 
-Captures from the live source (`--source auto` prefers the window), runs the
-brain, sends nothing. Prints preflight, then a progress line every 15 frames
-(`elapsed · frames · stage · hp`), then the summary and up to 12 would-be
-commands. Use it before `--live` on any new window, layout or brawler.
+Captures from the live source (`--source auto` prefers headless scrcpy, then
+the window), runs the brain, sends nothing. Prints preflight, then a progress
+line every 15 frames (`elapsed · frames · stage · hp`), then the summary and
+up to 12 would-be commands. Use it before `--live` on any new window, layout or
+brawler.
 
 ### `--live`
 
@@ -269,12 +289,14 @@ ESC before the first frame exits `8`.
 
 | Flag | Effect |
 |---|---|
-| `--source window\|adb\|auto` | force a capture path; `auto` tries the window first |
+| `--source scrcpy\|window\|adb\|auto` | force a capture path; `auto` tries headless scrcpy, then the window, then adb screencap |
 | `--window TITLE` | title substring for window capture (default `Android Device`, then `MuMu`) |
 | `--serial SERIAL` | adb serial, overriding the one read from MuMu instance 0 |
 | `--layout FILE` | JSON touch layout, see Calibration |
 | `--model PATH` | an ONNX detector to read beside the bars and the scene (default: the first `.onnx` in `models`) |
 | `--model-classes A,B,C` | the model's export order. Required, from the flag, `classes.json` beside the `.onnx` or `VANTA_MODEL_CLASSES`: V1 and the v0.8 `play.py` disagree, so there is no default to guess |
+| `--bench DURATION` | measure capture fps, inference ms and input echo ms; prints JSON, no brain and no touch |
+| `--bench-out PATH` | also write the `--bench` JSON to a file |
 | `--json` | machine-readable `--check` only |
 | `--version` | print `VANTA <version>` and exit `0` |
 
@@ -454,6 +476,10 @@ Not verified:
   answers adb and the detector reads a live match, but the input path still
   has only unit coverage (`tests/test_input.py`). The first armed run should be
   a shadow first, then `--live --allow attack` for a few seconds.
+- **The scrcpy source has not carried a live match here.** scrcpy is not
+  installed on this machine. Its headless arguments and process cleanup have
+  unit coverage, but the growing Matroska read and its real frame rate have
+  not been measured. `docs/LIVESETUP.md` says how to install and use it.
 - **The window source has not carried a live match here.** `--check` failed
   `capture` with "the emulator window is covered or not in front" while the
   device itself answered: `mss` reads the composited desktop, so the MuMu
@@ -526,12 +552,13 @@ captures has no such problem and is the better path once the recorder
 
 1. `python -m vanta.live --check` until it prints `READY`; every FAIL prints
    the next step it wants.
-2. `python -m vanta.live --shadow 20 --source window` in a match (the window
-   has to be visible: `mss` reads the desktop): confirm `match seen: yes`,
-   a stable id count, sensible movement and no `player lost` in the first
-   seconds. `--source adb` works too, but it is the slow route here: the
-   raw `screencap` skips the PNG decode (0.0 ms against 33 ms on a 1080p
-   frame), and the 8.3 MB transfer is unmeasured on a device.
+2. `python -m vanta.live --shadow 20 --source scrcpy` in a match (or
+   `--source window`, which has to be visible: `mss` reads the desktop):
+   confirm `match seen: yes`, a stable id count, sensible movement and no
+   `player lost` in the first seconds. `--source adb` works too, but it is
+   the slow route here: the raw `screencap` skips the PNG decode (0.0 ms
+   against 33 ms on a 1080p frame), and the 8.3 MB transfer is unmeasured on
+   a device.
 3. `python -m vanta.live --live 15 --arm --allow attack`, then stop with ESC
    and look at the summary. Add `super` only after that.
 4. Keep one hand on ESC. The session also stops after `--seconds`.

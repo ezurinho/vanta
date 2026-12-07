@@ -42,14 +42,18 @@ included, live under `vanta/ui/`. The names below are basenames.
   frame at once and the open groups are bucketed by their left edge: an
   interleaved A/B measured the scan 7-28% cheaper than the code before it,
   and it now measures 19.7 ms (~50 fps) for a 1080p frame on this machine.
-  The live route's slow number is the capture, not the scan: `screencap -p`
-  encodes PNG on the device and measured ~1.5 fps, the raw `screencap` and
-  `decode_raw` skip that encoder (the decode measured 0.0 ms against the
-  PNG's 33 ms on a 1080p frame, and the transfer is unmeasured), and the
-  window source's `mss` frame rate has not been measured here.
-- `live.py` — the real route: screencap/window/image capture, preflight with a
-  hint per failure, the touch layout, the input allow-list and the session
-  watchdog. Shadow is the default; `--live` needs `--arm`.
+  The live route prefers a headless scrcpy recording and falls back to the
+  window: `screencap -p` encodes PNG on the device and measured ~1.5 fps, the
+  raw `screencap` and `decode_raw` skip that encoder (the decode measured
+  0.0 ms against the PNG's 33 ms on a 1080p frame, and the transfer is
+  unmeasured), and the window source's `mss` frame rate has not been measured
+  here.
+- `live.py` — the real route: headless scrcpy, window, adb image capture,
+  MuMu port discovery, preflight with a hint per failure, the touch layout,
+  the input allow-list and the session watchdog. Shadow is the default;
+  `--live` needs `--arm`.
+- `livebench.py` — offscreen `--bench`: capture fps, inference ms and one
+  harmless adb echo round trip, as one JSON object. No brain and no touch.
 - `report.py` — the words every command prints: one banner (`VANTA <version> ·
   section`), one stage spelling (`MATCH` from `Stage.MATCH`), and a device
   summary rendered as a line instead of a dictionary. Both entry points and
@@ -204,7 +208,7 @@ the same command inside the suite, so a change that breaks the gate fails the
 tests on any machine with `ruff` installed (it skips otherwise, and the skip is
 itself tested). `.github/workflows/quality.yml` runs on a Windows runner, the
 platform the app targets: `ruff`, then `scripts/headless_suite.py` as the fast
-gate, then the whole suite (972 tests in this tree, all of them the windowed
+gate, then the whole suite (997 tests in this tree, all of them the windowed
 gate too: it builds real Tk windows, lays them out at 1120x700 at 100 % and
 150 % and checks every page fits it), also blocking, then the coverage floor.
 

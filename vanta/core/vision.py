@@ -31,6 +31,16 @@ PROJECTILE = "projectile"
 SUPER_AREA = "super_area"
 PET = "pet"
 
+# The seven classes the live model contract is allowed to promise. The
+# detector can read more when a model has more, but these are the names the
+# brain and the scene assembler depend on.
+LIVE_CLASSES = (PLAYER, ENEMY, TEAMMATE, WALL, BUSH, BALL, GEM)
+# YOLOv8's export shape and colour order. The capture is BGR; preprocess flips
+# it to RGB before the blob is built, because a model trained on RGB sees the
+# red and blue channels swapped otherwise.
+MODEL_INPUT = "[1, 3, H, W] float32 RGB in 0..1, letterboxed to 640x640"
+MODEL_OUTPUT = "[1, 4+classes, N] cx,cy,w,h in input pixels + class scores"
+
 
 @dataclass
 class Detection:
@@ -82,17 +92,84 @@ class Detector:
 
 
 class OnnxDetector(Detector):
-    """YOLO on ONNX Runtime. Imports are lazy so the core never needs them."""
+    """YOLO on ONNX Runtime. Imports are lazy so the core never needs them.
+
+    `session` is injectable so the pre/post-processing contract can be tested
+    with a fake model. It must answer `get_inputs()` and `run()` like an
+    onnxruntime `InferenceSession`.
+    """
 
     def __init__(self, model_path: str, classes: list[str], conf: float = 0.35,
-                 size: tuple[int, int] = (640, 640)):
-        import onnxruntime as ort  # noqa: F401  (optional dependency)
+                 size: tuple[int, int] = (640, 640), session=None):
+        if not classes:
+            raise ValueError("the model's class order is required")
+        if session is None:
+            import onnxruntime as ort  # noqa: F401  (optional dependency)
+            session = ort.InferenceSession(
+                model_path, providers=["CPUExecutionProvider"])
 
         self.path = model_path
-        self.classes = classes
+        self.classes = list(classes)
         self.conf = conf
         self.size = size
-        self.session = ort.InferenceSession(model_path, providers=["CPUExecutionProvider"])
+        self.session = session
+        self._check_session_shapes()
+
+    def _check_session_shapes(self) -> None:
+        """Reject a model whose metadata cannot satisfy this contract.
+
+        A fake session may expose only `get_inputs`/`run`; metadata is
+        checked when it is there. Dynamic ONNX dimensions are left alone,
+        but a fixed 320x320 input or an output without 4+nc channels is a
+        setup error now, not a decoder failure after the first frame.
+        """
+        inputs = getattr(self.session, "get_inputs", None)
+        if callable(inputs):
+            try:
+                first = inputs()[0]
+            except (AttributeError, IndexError, TypeError):
+                first = None
+            shape = getattr(first, "shape", None) if first is not None else None
+            if shape:
+                dims = list(shape)
+                if len(dims) != 4:
+                    raise ValueError(
+                        "model input must be [1, 3, H, W], got %r" % (dims,))
+                if dims[1] not in (3, -1, None):
+                    raise ValueError(
+                        "model input needs three RGB channels, got %r" % (dims,))
+                target_h, target_w = self.size[1], self.size[0]
+                for value, target in ((dims[2], target_h), (dims[3], target_w)):
+                    if isinstance(value, int) and value > 0 and value != target:
+                        raise ValueError(
+                            "model input is %r, but this detector resizes to "
+                            "%dx%d" % (dims, target_w, target_h))
+        outputs = getattr(self.session, "get_outputs", None)
+        if not callable(outputs):
+            return
+        try:
+            nodes = outputs()
+        except (AttributeError, TypeError):
+            return
+        expected = 4 + len(self.classes)
+        for node in nodes:
+            shape = getattr(node, "shape", None)
+            if not shape:
+                continue
+            dims = list(shape)
+            if len(dims) == 3:
+                fixed = [value for value in dims[1:] if isinstance(value, int)
+                         and value > 0]
+                if len(fixed) == 2 and expected not in fixed:
+                    raise ValueError(
+                        "model output must have 4+classes=%d channels, got %r"
+                        % (expected, dims))
+            elif len(dims) == 2:
+                last = dims[-1]
+                if isinstance(last, int) and last > 0 and last != expected:
+                    raise ValueError(
+                        "model output must have 4+classes=%d values, got %r"
+                        % (expected, dims))
 
     def preprocess(self, frame):  # pragma: no cover - needs numpy
         import numpy as np
@@ -107,10 +184,12 @@ class OnnxDetector(Detector):
         new_h = max(1, int(round(h * scale)))
         # Resize the whole frame, then pad it into a square. Slicing the
         # source (the old code) kept only its top-left corner, so every
-        # detection was decoded from an image the model never saw.
+        # detection was decoded from an image the model never saw. The
+        # capture is BGR and YOLO is trained on RGB: flip before resizing.
+        rgb = frame[:, :, ::-1]
         rows = np.minimum((np.arange(new_h) / scale).astype(np.intp), h - 1)
         cols = np.minimum((np.arange(new_w) / scale).astype(np.intp), w - 1)
-        resized[:new_h, :new_w] = frame[rows][:, cols]
+        resized[:new_h, :new_w] = rgb[rows][:, cols]
         return resized, scale
 
     def detect(self, frame) -> list[Detection]:  # pragma: no cover - needs a model
@@ -128,9 +207,20 @@ def decode_yolo(output, classes, conf, scale, iou_threshold=0.45) -> list[Detect
     import numpy as np
 
     preds = np.squeeze(output)
+    single = preds.ndim == 1
+    if single:
+        # A one-box output loses both singleton axes under squeeze. It is
+        # already one row, not a channel-by-detection matrix to transpose.
+        preds = preds.reshape(1, -1)
     if preds.ndim != 2:
         return []
-    if preds.shape[0] < preds.shape[1]:
+    expected = 4 + len(classes)
+    # YOLOv8 exports 4+nc rows and N columns, but a one-column test output
+    # and the transposed [N, 4+nc] form both appear in the wild. The channel
+    # count is the reliable discriminator; the old `rows < columns` heuristic
+    # dropped every one-box output.
+    if not single and (preds.shape[1] == 1 or preds.shape[0] == expected
+                       or preds.shape[0] < preds.shape[1]):
         preds = preds.T
     boxes = []
     for row in preds:

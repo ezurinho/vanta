@@ -26,7 +26,7 @@ import math
 import os
 
 from .resources import asset_path
-from .vision import ENEMY, PLAYER, TEAMMATE, Detection, Detector, OnnxDetector, nms
+from .vision import ENEMY, LIVE_CLASSES, PLAYER, TEAMMATE, Detection, Detector, OnnxDetector, nms
 
 # A model box and a bar's body are the same brawler; their centres are within
 # this share of the body's width. NMS alone would not merge them, because a
@@ -114,6 +114,11 @@ def load_model(path: str, classes=None, conf: float = 0.35) -> OnnxDetector:
         raise ValueError(
             "the model's class order is required: pass --model-classes, put a "
             "classes.json beside the .onnx, or set VANTA_MODEL_CLASSES")
+    missing = [name for name in LIVE_CLASSES if name not in names]
+    if missing:
+        raise ValueError(
+            "the model is missing live classes: %s; it needs %s"
+            % (", ".join(missing), ", ".join(LIVE_CLASSES)))
     try:
         import onnxruntime  # noqa: F401
     except ImportError as error:
