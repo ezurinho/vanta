@@ -147,7 +147,7 @@ def load_profiles(path: str | None = None, env=None) -> list[EmulatorProfile]:
     different set of paths: discovering the wrong adb is worse than saying
     where the real profile file went.
     """
-    env = env or os.environ
+    env = os.environ if env is None else env
     target = path or env.get("VANTA_EMULATORS") or config_path()
     if tomllib is None:  # pragma: no cover - only Python 3.10 without tomli
         raise EmulatorConfigError(

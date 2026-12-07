@@ -62,7 +62,7 @@ def emulator_specs(env=None) -> list[Emulator]:
     to the small dataclass the probe code and the older callers use.  A custom
     `VANTA_MUMU_ADB` still wins over the bundled path list.
     """
-    env = env or os.environ
+    env = os.environ if env is None else env
     found = emulators.load_profiles(env=env)
     specs = []
     for profile in found:
@@ -88,7 +88,7 @@ def find_adb(spec: Emulator, exists=os.path.isfile) -> str | None:
 
 def system_adb(env=None, which=shutil.which, exists=os.path.isfile) -> str | None:
     """An adb the user already has: VANTA_ADB, PATH, or the Android SDK."""
-    env = env or os.environ
+    env = os.environ if env is None else env
     configured = env.get("VANTA_ADB", "").strip()
     if configured and exists(configured):
         return configured
@@ -540,7 +540,7 @@ def choose_adb(env=None, exists=os.path.isfile, which=shutil.which,
 
     Every other source is still reachable through `adb connect` on its port.
     """
-    env = env or os.environ
+    env = os.environ if env is None else env
     specs = list(specs if specs is not None else emulator_specs(env))
     system = system_adb(env, which=which, exists=exists)
     if system:
@@ -575,7 +575,7 @@ def discover(env=None, exists=os.path.isfile, which=shutil.which,
     matching online serial are allowed to probe their known ports afterwards,
     and every probe goes through the same adb with `adb connect`.
     """
-    env = env or os.environ
+    env = os.environ if env is None else env
     port_open = port_open or _open_port
     specs = list(specs if specs is not None else emulator_specs(env))
     if adb_path is None:
@@ -729,7 +729,7 @@ def detect(env=None, exists=os.path.isfile, which=shutil.which,
     reported here instead of being discovered later by `--check`. Nothing is
     launched and no click is requested.
     """
-    env = env or os.environ
+    env = os.environ if env is None else env
     try:
         specs = emulator_specs(env)
     except emulators.EmulatorConfigError as error:

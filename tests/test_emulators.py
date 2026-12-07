@@ -515,6 +515,18 @@ class DiscoveryTest(unittest.TestCase):
 
 
 class SingleAdbTest(unittest.TestCase):
+    def test_an_explicit_empty_env_is_not_replaced_by_the_real_one(self):
+        # A CI runner has a real system adb on PATH. `env={}` must mean "no
+        # environment", not "fall back to os.environ", or these tests would
+        # pick up the runner's adb and query it.
+        with mock.patch.dict(os.environ, {"VANTA_ADB": "",
+                                         "ANDROID_HOME": "",
+                                         "ANDROID_SDK_ROOT": ""}), \
+                mock.patch("shutil.which", return_value=None):
+            chosen, key = setup.choose_adb(env={}, exists=lambda path: False,
+                                           which=lambda name: None, specs=[])
+        self.assertIsNone(chosen)
+        self.assertEqual(key, "missing")
     def test_discovery_uses_one_adb_instead_of_restarting_every_server(self):
         with tempfile.TemporaryDirectory() as root:
             paths = {}
