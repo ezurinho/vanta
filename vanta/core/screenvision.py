@@ -84,6 +84,14 @@ HOLD_FRAMES = 3
 # The scan may propose a short fill (a wounded bar), because the track decides
 # the bar's width. Measured: a 22 px fill on a 110 px track is a body at 20%.
 SCAN_MIN_BAR_WIDTH = 0.006
+# A live viewport repeats its bar layout from frame to frame. After one full
+# scan, the next frames re-confirm the exact candidate windows and only every
+# third frame runs the full frame scan again. This is what turns the bar scan
+# from a full-frame cost into a handful of small block reads; a moved bar
+# makes its old candidate fail and triggers a full scan that same frame.
+SCAN_EVERY = 3
+CACHE_MIN_WIDTH = 1280
+CACHE_MIN_HEIGHT = 720
 
 
 @dataclass
@@ -680,8 +688,14 @@ def _confirm(frame, fy1: int, fy2: int, fx1: int, fx2: int, kind: str,
                fill=max(0.0, min(1.0, fill)))
 
 
-def find_bars(frame) -> list[Bar]:
-    """Every health bar in a frame, player first is not implied."""
+def _scan_bars(frame) -> list[tuple[Bar, tuple[int, int, int, int, str]]]:
+    """A full scan, keeping the exact candidate that confirmed each bar.
+
+    `BarDetector` re-confirms these windows on the next frames instead of
+    scanning the whole frame again. The candidate, not the final bar rect,
+    is the cached unit: `_confirm` grows the track from the candidate and
+    re-running it with the final rect changed the fill by 1.3 pp at 720p.
+    """
     if frame is None or getattr(frame, "shape", (0, 0))[0] < 40:
         return []
     try:
@@ -700,7 +714,7 @@ def find_bars(frame) -> list[Bar]:
     max_width = max(scan_min + 6, int(MAX_BAR_WIDTH * sheight))
     floor = max(8, int(MIN_BAR_WIDTH * height))
     ceiling = max(floor + 6, int(MAX_BAR_WIDTH * height))
-    bars: list[Bar] = []
+    bars: list[tuple[Bar, tuple[int, int, int, int, str]]] = []
     for mask, kind in ((ally_mask, "ally"), (mate_mask, "mate"),
                        (enemy_mask, "enemy")):
         for y1, y2, x1, x2 in _groups(mask, scan_min, max_width):
@@ -724,8 +738,13 @@ def find_bars(frame) -> list[Bar]:
             fy1, fy2 = y1 * DETECT_SCALE, min(height, (y2 + 1) * DETECT_SCALE)
             bar = _confirm(frame, fy1, fy2, fx1, fx2, kind, floor, ceiling)
             if bar is not None:
-                bars.append(bar)
+                bars.append((bar, (fy1, fy2, fx1, fx2, kind)))
     return bars
+
+
+def find_bars(frame) -> list[Bar]:
+    """Every health bar in a frame, player first is not implied."""
+    return [bar for bar, _candidate in _scan_bars(frame)]
 
 
 def pick_player(bars: list[Bar], width: int, height: int) -> Bar | None:
@@ -791,11 +810,49 @@ class BarDetector:
         self.track: list[dict] = []
         self.hold: list[dict] = []
         self.matched = 0        # bars that came back from a held id
+        # Exact candidate windows from the last full scan, with the frame
+        # shape they belong to. On the next frames `_confirm` re-reads those
+        # blocks only; a failed candidate means the layout moved and forces
+        # a full scan in the same frame.
+        self._candidates: list | None = None
+        self._candidate_shape: tuple[int, int] | None = None
+        self._candidate_age = 0
+
+    def _revalidate(self, frame) -> list[Bar] | None:
+        """Re-confirm the cached windows; None means run a full scan now."""
+        height = int(frame.shape[0])
+        floor = max(8, int(MIN_BAR_WIDTH * height))
+        ceiling = max(floor + 6, int(MAX_BAR_WIDTH * height))
+        bars: list[Bar] = []
+        for _old, (fy1, fy2, fx1, fx2, kind) in self._candidates or ():
+            bar = _confirm(frame, fy1, fy2, fx1, fx2, kind, floor, ceiling)
+            if bar is None:
+                return None
+            bars.append(bar)
+        return bars
 
     def detect(self, frame) -> list[Detection]:
         height = int(getattr(frame, "shape", (self.height,))[0] or self.height)
         width = int(getattr(frame, "shape", (0, self.width))[1] or self.width)
-        bars = find_bars(frame)
+        shape = (height, width)
+        can_cache = width >= CACHE_MIN_WIDTH and height >= CACHE_MIN_HEIGHT
+        cache_ready = (can_cache and self._candidates
+                       and self._candidate_shape == shape)
+        bars = None
+        # An empty cache is a menu with no bars, and a changed frame there is
+        # a transition: it scans immediately so the first match frame after
+        # the launcher is not delayed. With bars cached, two frames in three
+        # only re-read the confirmed windows.
+        if cache_ready and self._candidate_age < SCAN_EVERY - 1:
+            bars = self._revalidate(frame)
+            if bars is not None:
+                self._candidate_age += 1
+        if bars is None:
+            pairs = _scan_bars(frame)
+            self._candidates = pairs
+            self._candidate_shape = shape
+            self._candidate_age = 0
+            bars = [bar for bar, _candidate in pairs]
         self._identify(bars)
         self.bars = bars
         self.frames += 1
@@ -889,6 +946,9 @@ class BarDetector:
         self.track = []
         self.hold = []
         self.matched = 0
+        self._candidates = None
+        self._candidate_shape = None
+        self._candidate_age = 0
 
 
 def describe(bars: list[Bar]) -> str:

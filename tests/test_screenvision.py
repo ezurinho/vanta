@@ -4,7 +4,7 @@ import unittest
 
 from vanta.core.geometry import Rect
 from vanta.core.hud import HudReader
-from vanta.core.screenvision import Bar, BarDetector, describe, find_bars, pick_player
+from vanta.core.screenvision import SCAN_EVERY, Bar, BarDetector, describe, find_bars, pick_player
 from vanta.core.vision import ENEMY, PLAYER, TEAMMATE, build_world
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -373,6 +373,54 @@ class BarIdentityTest(unittest.TestCase):
         detector.detect(self.frame)
         self.assertEqual(sorted(bar.id for bar in detector.bars), [1, 2])
         self.assertEqual(sorted(bar.frames for bar in detector.bars), [1, 1])
+
+
+class BarCacheTest(unittest.TestCase):
+    """The repeated-frame bar cache, on a viewport where it is enabled."""
+
+    def setUp(self):
+        self.frame = drawn_frame(1280, 720)
+        if self.frame is None:
+            self.skipTest("needs numpy")
+
+    def shape(self, detector):
+        return [(bar.kind, bar.rect, bar.fill, bar.pips, bar.id)
+                for bar in detector.bars]
+
+    def test_two_frames_in_three_reuse_the_confirmed_windows(self):
+        detector = BarDetector(1280, 720)
+        detector.detect(self.frame)
+        first = self.shape(detector)
+        for _ in range(2):
+            detector.detect(self.frame)
+            self.assertEqual(self.shape(detector), first)
+        self.assertEqual(sorted(bar.frames for bar in detector.bars), [3, 3])
+
+    def test_a_moved_bar_forces_a_full_scan_on_the_same_frame(self):
+        detector = BarDetector(1280, 720)
+        detector.detect(self.frame)
+        enemy = [bar for bar in detector.bars if not bar.ally][0]
+        moved = self.frame.copy()
+        rect = enemy.rect
+        moved[int(rect.y1) - 4:int(rect.y2) + 4,
+              int(rect.x1) - 4:int(rect.x2) + 4] = (30, 24, 40)
+        moved[240:252, 160:248] = (40, 40, 210)
+        detector.detect(moved)
+        self.assertEqual([(bar.kind, bar.rect, bar.fill, bar.pips)
+                          for bar in detector.bars],
+                         [(bar.kind, bar.rect, bar.fill, bar.pips)
+                          for bar in find_bars(moved)],
+                         "the cached window failed and the same frame rescanned")
+
+    def test_a_new_bar_is_found_by_the_scheduled_full_scan(self):
+        detector = BarDetector(1280, 720)
+        detector.detect(self.frame)
+        extra = self.frame.copy()
+        extra[240:252, 160:248] = (40, 40, 210)
+        for _ in range(SCAN_EVERY):
+            detector.detect(extra)
+        self.assertIn("enemy", [bar.kind for bar in detector.bars],
+                      describe(detector.bars))
 
 
 class PlayerChoiceTest(unittest.TestCase):
