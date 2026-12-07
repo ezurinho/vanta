@@ -220,6 +220,10 @@ class CompositeDetector(Detector):
         return getattr(self.primary, "scene", None)
 
     @property
+    def scene_reason(self):
+        return getattr(self.primary, "scene_reason", "ok")
+
+    @property
     def provider(self):
         for detector in self.extra:
             value = getattr(detector, "provider", None)
@@ -258,6 +262,11 @@ class CompositeDetector(Detector):
 
     def detect(self, frame) -> list[Detection]:
         base = list(self.primary.detect(frame))
+        # No player bar means no match. The primary already refused to read a
+        # map; the optional model and the HSV fallback may not put a wall, a
+        # bush, a ball or a projectile on a launcher either.
+        if getattr(self.primary, "scene_reason", "ok") != "ok":
+            return base
         extra: list[Detection] = []
         for detector in self.extra:
             try:

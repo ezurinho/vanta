@@ -409,6 +409,49 @@ class MatchEndTest(unittest.TestCase):
                 return [Detection(PLAYER, Rect(600, 600, 680, 680), 0.99)]
             return []
 
+    class ClockReader:
+        """A match clock that keeps running while the player is dead."""
+
+        def __init__(self):
+            self.clock = 200.0
+
+        def read(self, *args, **kwargs):
+            if kwargs.get("clock_only"):
+                self.clock -= 1.0
+            return Hud(hp=0.9, ammo=2.0, super_charge=0.0,
+                       time_left=self.clock)
+
+        def reset(self):
+            pass
+
+    class Respawn:
+        """A player, then a seven-frame absence, then the player again."""
+
+        def __init__(self):
+            self.calls = 0
+
+        def detect(self, frame):
+            self.calls += 1
+            if 2 <= self.calls <= 8:
+                return []
+            return [Detection(PLAYER, Rect(600, 600, 680, 680), 0.99)]
+
+    def test_a_respawn_keeps_its_clock_so_auto_is_not_rearmed(self):
+        # leave_after=3 drops the stage out of MATCH while the bar is hidden;
+        # the clock probe has to survive that, or every death looks like a
+        # result and the next match re-resolves its mode.
+        from vanta.core.stage import StageManager
+
+        bot = Bot(playstyle(MEMORY), Source(), self.Respawn(), Device(),
+                  humanize=False, clock=Clock(), hud_reader=self.ClockReader())
+        bot.stage = StageManager(lobby_after=12, leave_after=3)
+        bot._auto_mode = True
+        bot.mode = "auto"
+        for index in range(9):
+            bot.step(now=index * 0.1)
+        self.assertFalse(bot._awaiting_match,
+                         "a respawn is not a result")
+
     def test_the_end_of_a_match_clears_the_hud_holds(self):
         from vanta.core.stage import Stage, StageManager
 

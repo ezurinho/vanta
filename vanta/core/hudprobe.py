@@ -99,7 +99,7 @@ def main(argv=None) -> int:
     values = probe(args.image, box)
     print("frame %dx%d" % (values["width"], values["height"]))
     print("stage %s" % ("match" if box else "no_match (no player box)"))
-    rows = (("hp", "hp", "pct"), ("ammo", "ammo", None),
+    rows = (("hp", "hp", "pct"), ("ammo", "ammo", "ammo"),
             ("super", "super_charge", "pct"),
             ("clock", "time_left", "clock"))
     for label, field, kind in rows:

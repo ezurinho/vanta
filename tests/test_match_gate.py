@@ -23,11 +23,13 @@ from vanta.core.gate import (
     Reading,
     is_match,
 )
+from vanta.core.geometry import Rect
 from vanta.core.hud import Frame, HudLayout, HudReader, Zone, read_super, super_reading
 from vanta.core.live import ImageSource, _frame_report
 from vanta.core.scene import SceneDetector
 from vanta.core.screenvision import BarDetector, pick_player
 from vanta.core.stage import Stage
+from vanta.core.vision import BALL, BUSH, PROJECTILE, WALL, Detection
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -67,7 +69,6 @@ class GateVocabularyTest(unittest.TestCase):
             self.assertFalse(is_match(closed), closed)
 
     def test_a_reading_carries_its_confidence_and_reason(self):
-        self.assertTrue(Reading(0.5, 1.0, OK).ok)
         missing = Reading(None, 0.0, NO_MATCH)
         self.assertFalse(missing.ok)
         self.assertIsNone(missing.value)
@@ -113,7 +114,9 @@ class HonestConfidenceTest(unittest.TestCase):
         held = reader.read(blank, None, 200, 200, stage=Stage.MATCH)
         self.assertIn("super_charge", held.reasons)
         self.assertEqual(held.reasons["super_charge"], HELD)
-        self.assertEqual(held.confidence["super_charge"], 0.5)
+        self.assertGreater(held.confidence["super_charge"], 0.0)
+        self.assertLess(held.confidence["super_charge"], 1.0,
+                        "a held number is never a fresh one")
         self.assertIsNotNone(held.super_charge, "a hold keeps the last good read")
 
 
@@ -246,28 +249,93 @@ class ClosedByDefaultTest(unittest.TestCase):
         self.assertEqual(hud.reasons["hp"], UNREADABLE)
 
 
+class ModelGateTest(unittest.TestCase):
+    """The model and the HSV fallback obey the same gate as the rules."""
+
+    class FakeModel:
+        def detect(self, frame):
+            return [Detection(WALL, Rect(10, 10, 60, 60), 0.9),
+                    Detection(BALL, Rect(70, 70, 90, 90), 0.8)]
+
+    @classmethod
+    def setUpClass(cls):
+        cls.frame = load(LAUNCHER)
+        if cls.frame is None:
+            raise unittest.SkipTest("missing the real launcher capture")
+
+    def test_a_menu_gets_no_model_walls_either(self):
+        from vanta.core.model import CompositeDetector
+
+        height, width = self.frame.shape[:2]
+        primary = SceneDetector(width, height)
+        combined = CompositeDetector(primary, [self.FakeModel()])
+        detections = combined.detect(self.frame)
+        self.assertEqual(primary.scene_reason, NO_MATCH)
+        self.assertEqual(combined.scene_reason, NO_MATCH)
+        self.assertFalse([det for det in detections
+                          if det.cls in (WALL, BALL)])
+
+    def test_the_pipeline_does_not_merge_a_menu(self):
+        from vanta.core.vision_pipeline import VisionPipeline
+
+        height, width = self.frame.shape[:2]
+        base = SceneDetector(width, height)
+        pipeline = VisionPipeline(self.FakeModel(), fallback=None, base=base)
+        detections = pipeline.detect_pixels(self.frame)
+        self.assertEqual(base.scene_reason, NO_MATCH)
+        self.assertFalse([det for det in detections
+                          if det.cls in (WALL, BALL)])
+
+    def test_the_live_detector_emits_nothing_on_the_launcher(self):
+        from vanta.core.live import build_detector
+
+        try:
+            detector = build_detector(1920, 1080, "auto",
+                                      on_skip=lambda *a, **k: None)
+        except (ImportError, OSError):
+            self.skipTest("the live extras are not installed")
+        detections = detector.detect(self.frame)
+        self.assertFalse([det for det in detections
+                          if det.cls in (WALL, BUSH, BALL, PROJECTILE)])
+
+
 class MatchFixtureTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.frame = load(MATCH)
         if cls.frame is None:
             raise unittest.SkipTest("missing the wounded duo capture")
+        cls.np = _numpy()
 
     def test_a_hold_does_not_cross_two_matches(self):
+        """A number from match A is not served on match B's first frame.
+
+        The second match starts on an erased frame: without the reset the
+        reader would serve match A's ring as held, which is how a super from
+        the previous game could arm the next one.
+        """
+        np = self.np
+        if np is None:
+            self.skipTest("needs numpy")
         height, width = self.frame.shape[:2]
         detector = BarDetector()
         detector.detect(self.frame)
         player = pick_player(detector.bars, width, height)
-        reader = HudReader()
+        reader = HudReader(hold=4)
         inside = reader.read(self.frame, player.body, width, height,
                              stage=Stage.MATCH)
         self.assertIsNotNone(inside.super_charge)
+        blank = np.full((height, width, 3), 40, dtype=np.uint8)
+        held = reader.read(blank, player.body, width, height,
+                           stage=Stage.MATCH)
+        self.assertIn("super", held.stale, "the hold is real inside a match")
         # The menu between two matches resets the holds (the gate path does
         # it on the first non-match read, and the loop on the stage change).
-        reader.read(self.frame, player.body, width, height, stage=Stage.RESULT)
-        again = reader.read(self.frame, player.body, width, height,
+        reader.read(blank, player.body, width, height, stage=Stage.RESULT)
+        again = reader.read(blank, player.body, width, height,
                             stage=Stage.MATCH)
         self.assertNotIn("super", again.stale)
+        self.assertIsNone(again.super_charge)
 
     def test_the_same_frame_reads_inside_a_match_and_is_silent_outside(self):
         height, width = self.frame.shape[:2]

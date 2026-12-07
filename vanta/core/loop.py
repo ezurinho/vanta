@@ -250,7 +250,8 @@ class Bot:
         # mid-match (a respawn) or on a bench with no stage machine. A menu
         # is not probed at all.
         if (not player_present and self.hud is not None
-                and (self.stage is None or stage_now == Stage.MATCH)):
+                and (self.stage is None or stage_now == Stage.MATCH
+                     or getattr(self.stage, "was_in_match", False))):
             try:
                 # Only the clock: ammo, super and enemy bars are combat reads
                 # and must not happen outside a match.

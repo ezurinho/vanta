@@ -143,6 +143,11 @@ class VisionPipeline:
         # itself keeps those separate so no caller can mistake them for a
         # model output.
         everything = _merge_sources(result.base_detections, result.detections)
+        if getattr(self.base, "scene_reason", "ok") != "ok":
+            # No player bar, no match: the rule route stopped reading the map,
+            # and a model or the HSV fallback may not add a wall, a ball or a
+            # body to a menu frame.
+            everything = result.base_detections
         return [item.to_detection(width, height) for item in everything]
 
     def as_detector(self):

@@ -83,7 +83,7 @@ class Hud:
     # every field was missed, or `stage_probe` for the clock-only probe.
     reason: str = OK
     # Per field: how much of the number is known. 1.0 read from this frame,
-    # 0.5 held from the last good read, 0.0 no value.
+    # decays with the age of a hold, 0.0 no value.
     confidence: dict = field(default_factory=dict)
     # Per field: why it has no value (`no_match`, `unreadable`, `no_ring`,
     # `held`) or `ok`.
@@ -1114,7 +1114,9 @@ class HudReader:
         for name, value in values.items():
             key = "super" if name == "super_charge" else name
             if key in stale:
-                confidence[name], reasons[name] = 0.5, HELD
+                age = self._held.get(key, [None, 1])[1]
+                confidence[name] = max(0.1, 1.0 - age / (self.hold + 1.0))
+                reasons[name] = HELD
             elif value is None:
                 confidence[name] = 0.0
                 reasons[name] = (super_read.reason

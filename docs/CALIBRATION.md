@@ -35,10 +35,14 @@ track or by pips.
     python -m vanta.core.hudprobe docs/calibration/mumu-default.webp --box 623,389,693,459
 
     frame 1297x780
+    stage match
     hp    100%
     ammo  3/3
     super 25%
-    clock n/a
+    clock n/a (unreadable)
+
+Without `--box` the probe has no player and therefore no match evidence: it
+prints `stage no_match (no player box)` and `n/a (no_match)` for every field.
 
 - **hp and ammo: correct.** The screenshot shows a full bar and three pips.
 - **super: not calibrated.** The ring on this capture is not a bright arc, so

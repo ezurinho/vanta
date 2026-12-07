@@ -169,20 +169,28 @@ The exit code and the last line always agree.
 Captures one frame from the selected source, saves the PNG, and prints the
 same block a person reads after any single frame:
 
-    VANTA 0.3.1 · frame 1920x1080
+    VANTA 0.5.3 · frame 1920x1080
+      stage   match · player bar
+      screen  match · player bar
       bars    ally#1 111x12 77% +3pips, enemy#2 94x6 40%
       ids     2 handed out · 0 held
-      scene   walls 64 · bushes 83 · objective none
+      scene   walls 73 · bushes 137 · objective none
       mode    bounty (auto)
       player  111x12 at 908,428 · hp 77% · ammo 3/3 · fresh
+      hud     super 42% · clock n/a (unreadable) · enemies 0 · ok
 
-`bars` is `label_bars`: kind, detector id, size, fill and pips where there are
-any. `ids` says how many identities the detector handed out and how many were
-served from the previous frame's hold. `scene` is `Scene.describe()`: how many
-wall and bush boxes that frame produced, and the ball or the gems when the
-mode names one. `player` gives the bar under the
-player, its hp and magazine (`fresh`, or `held: hp` when the HUD served a
-field from its hold), or the reason no player was found.
+`stage` is the gate: `match · player bar` or `no_match · no player bar`. On a
+frame that is not a match every combat line says `no_match` and no number is
+printed at all; `screen` then shows the label it refused (`unknown 0% ·
+below_threshold`) instead of a menu. `bars` is `label_bars`: kind, detector
+id, size, fill and pips where there are any. `ids` says how many identities
+the detector handed out and how many were served from the previous frame's
+hold. `scene` is `Scene.describe()`: how many wall and bush boxes that frame
+produced, and the ball or the gems when the mode names one. `player` gives the
+bar under the player, its hp and magazine (`fresh`, or `held: hp` when the HUD
+served a field from its hold), or the reason no player was found. `hud` adds
+the fields `player` does not carry, each with its confidence when it is not a
+fresh read, and the read's own verdict (`ok`, `unreadable`).
 
 Exit codes: `4` if the source cannot open or grab; `1` if the frame cannot be
 encoded; `0` otherwise. `--shot` never sends input.
