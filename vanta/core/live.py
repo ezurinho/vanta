@@ -971,7 +971,7 @@ class WindowSource:
     name = "window (mss)"
 
     def __init__(self, region: dict | None = None, title: str | None = None,
-                 sct=None, on_top=None):
+                 sct=None, on_top=None, region_finder=None):
         if sct is None:
             try:
                 import mss
@@ -979,7 +979,13 @@ class WindowSource:
                 raise OSError(
                     "window capture needs mss: pip install -e .[live]") from error
             dpi_aware()
-        self.region = region or find_window_region(title)
+        self._find_region = region_finder or find_window_region
+        self._title = title
+        # A caller that passed an explicit region owns it (tests, a pinned
+        # crop). The real source follows the live window: an emulator that is
+        # moved or resized must not keep being read through the old rect.
+        self._follow = region is None
+        self.region = region or self._find_region(title)
         if not self.region:
             raise OSError("no emulator window found: start MuMu or use --source adb")
         if sct is None:
@@ -1001,6 +1007,18 @@ class WindowSource:
             pass
 
     def grab(self):
+        # A moved or resized emulator window keeps the same process; the old
+        # client rect would silently capture whatever is now under it. Follow
+        # the window every frame. A rotation changes the size, which the
+        # geometry gate sees; a move only changes the rect.
+        if self._follow:
+            fresh = self._find_region(self._title)
+            if not fresh:
+                self.errors += 1
+                self.last_error = "no emulator window found (closed or moved)"
+                raise OSError(self.last_error)
+            self.region = fresh
+            self._hwnd = fresh.get("hwnd")
         # Cheap enough per frame, and the only thing that notices the user
         # pulling another window over the game mid-run.
         if self._hwnd and not self._on_top(self._hwnd):
@@ -1132,7 +1150,7 @@ def open_capture(tools: Tools, kind: str = "auto", window: str | None = None):
                         "scrcpy", notes)
             except OSError as error:
                 notes.append("scrcpy: %s" % error)
-        elif kind == "scrcpy":
+        elif kind in ("auto", "scrcpy"):
             notes.append("scrcpy: %s" % (
                 "not found: set VANTA_SCRCPY or put it on PATH"
                 if not tools.scrcpy else

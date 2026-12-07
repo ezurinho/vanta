@@ -58,6 +58,13 @@ class FrameSource:
         self.closed = True
 
 
+class InterruptingSource(FrameSource):
+    def grab(self):
+        if self.index >= 1:
+            raise KeyboardInterrupt
+        return super().grab()
+
+
 class FailingSource:
     name = "failing source"
 
@@ -153,6 +160,26 @@ class RecordTest(unittest.TestCase):
             self.assertEqual(code, 6)
             self.assertIn("capture:", error.getvalue())
             finder.assert_not_called()
+
+    def test_an_interrupted_recording_keeps_its_frames_and_says_so(self):
+        source = InterruptingSource([drawn_frame(320, 240)])
+        manifest = capture.record_session(source, self.folder, seconds=0,
+                                          max_frames=3, fps=1000,
+                                          clock=TickingClock(),
+                                          sleep=lambda _: None)
+        self.assertEqual(len(manifest["frames"]), 1)
+        self.assertIn("interrupted", manifest["errors"][0])
+
+    def test_a_disk_error_ends_the_take_with_a_partial_session(self):
+        source = FrameSource([drawn_frame(320, 240)] * 2)
+        with mock.patch.object(recorder, "write_png",
+                               side_effect=[None, OSError("disk full")]):
+            manifest = capture.record_session(source, self.folder, seconds=0,
+                                              max_frames=2, fps=1000,
+                                              clock=TickingClock(),
+                                              sleep=lambda _: None)
+        self.assertEqual(len(manifest["frames"]), 1)
+        self.assertIn("disk full", manifest["errors"][0])
 
     def test_the_timestamp_is_the_grab_not_the_png_write(self):
         source = FrameSource([drawn_frame(320, 240)])

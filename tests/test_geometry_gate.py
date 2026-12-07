@@ -222,16 +222,31 @@ class FakeSct:
         self.shot = shot
         self.error = error
         self.grabs = 0
+        self.regions = []
         self.closed = False
 
     def grab(self, region):
         self.grabs += 1
+        self.regions.append(region)
         if self.error:
             raise self.error
         return self.shot
 
     def close(self):
         self.closed = True
+
+
+class FakeFinder:
+    """A window rect that can move, disappear or stay still."""
+
+    def __init__(self, regions):
+        self.regions = list(regions)
+        self.calls = 0
+
+    def __call__(self, _title):
+        region = self.regions[min(self.calls, len(self.regions) - 1)]
+        self.calls += 1
+        return region
 
 
 class SceneRescaleTest(unittest.TestCase):
@@ -273,6 +288,27 @@ class WindowSourceTest(unittest.TestCase):
         self.assertIn("covered", str(caught.exception))
         self.assertEqual(sct.grabs, 0)
 
+    def test_a_moved_window_is_followed_on_the_next_grab(self):
+        first = {"left": 0, "top": 0, "width": 4, "height": 3, "hwnd": None}
+        second = {"left": 100, "top": 50, "width": 4, "height": 3,
+                  "hwnd": None}
+        finder = FakeFinder([first, second])
+        sct = FakeSct(FakeShot(np.zeros((3, 4, 4), dtype=np.uint8)))
+        source = WindowSource(sct=sct, region_finder=finder)
+        source.grab()
+        self.assertEqual(source.region, second)
+        self.assertEqual(sct.regions[-1], second)
+
+    def test_a_window_that_disappears_names_the_reason(self):
+        first = {"left": 0, "top": 0, "width": 4, "height": 3, "hwnd": None}
+        source = WindowSource(
+            sct=FakeSct(FakeShot(np.zeros((3, 4, 4), dtype=np.uint8))),
+            region_finder=FakeFinder([first, None]))
+        with self.assertRaises(OSError) as caught:
+            source.grab()
+        self.assertIn("closed or moved", str(caught.exception))
+        self.assertIn("closed or moved", source.last_error)
+
     @unittest.skip("a real window capture needs a visible emulator window; "
                    "the contract is tested with an injected mss grab")
     def test_a_real_window_capture(self):        # pragma: no cover
@@ -293,6 +329,15 @@ class CaptureFallbackTest(unittest.TestCase):
                             for note in notes))
         self.assertTrue(any("adb" in note for note in notes),
                         "an adb that is not a device says so")
+
+    def test_auto_names_a_missing_scrcpy(self):
+        with mock.patch.object(live, "WindowSource",
+                               side_effect=OSError("no emulator window")):
+            source, _kind, notes = open_capture(
+                Tools(adb=None, scrcpy=None), "auto")
+        self.assertIsNone(source)
+        self.assertTrue(any(note.startswith("scrcpy: not found")
+                            for note in notes))
 
     def test_a_window_failure_says_which_window_reason(self):
         with mock.patch.object(live, "WindowSource",

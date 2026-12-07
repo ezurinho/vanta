@@ -31,9 +31,10 @@ vanta capture --record --out sesion/ --seconds 15 --fps 4 --source window
 
 The manifest is rewritten after every frame, so a recording interrupted by
 Ctrl+C or by a grab that starts failing is still replayable while at least
-one frame was written; grab and decode failures go to `errors` (fallback
-reasons stay in `notes`). A take that fails before its first frame keeps
-`session.json` for the reason but has nothing to replay. Each entry has the
+one frame was written; grab, decode and write failures, and Ctrl+C, go to
+`errors` (fallback reasons stay in `notes`). A take that fails before its
+first frame keeps `session.json` for the reason but has nothing to replay.
+Each entry has the
 PNG file, `t` in seconds from the start of the recording, and the frame's
 `width`/`height`. Timestamps are measured when the frame was grabbed, so a
 slow source writes fewer frames instead of pretending it kept the pace.
@@ -122,10 +123,12 @@ capture: window -> C:\...\sesion
 ```
 
 A window failure says which kind: `mss` not installed, no window found, the
-window covered or not in front, or the grab itself failing. The choice is
-made when the source opens: a window that dies mid-take ends the recording
-with exit `5` and the frames up to the failure, rather than silently
-switching to ADB in the middle of a session. The real window path cannot be
+window covered or not in front, or the grab itself failing. The client rect
+is re-read on every grab, so a window that is moved or resized is followed
+(the new size then reaches the geometry gate). The choice of source is made
+when it opens: a window that dies mid-take ends the recording with exit `5`
+and the frames up to the failure, rather than silently switching to ADB in
+the middle of a session. The real window path cannot be
 exercised on a machine with no visible emulator window; the tests use an
 injected mss grab for the frame contract and mark the real grab as an
 explicit skip. They do not report a green window run.

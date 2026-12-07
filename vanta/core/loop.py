@@ -113,7 +113,6 @@ class Bot:
         # a shadow run and the bench may use an arbitrary saved image, so they
         # keep the layout recalculation but not the live-only resolution gate.
         self.enforce_viewport = bool(enforce_viewport)
-        self._last_frame_size = None
         # The viewport this run resolved. A frame that does not match it is
         # not read at all until the new size is adopted and the layout moved.
         self.geometry: GeometryGate | None = None
@@ -245,7 +244,6 @@ class Bot:
         resizer = getattr(self.detector, "rescale", None)
         if resizer is not None:
             resizer(width, height)
-        self._last_frame_size = (width, height)
 
     # ---------- one frame ----------
     def step(self, now: float | None = None) -> tuple[float, float]:

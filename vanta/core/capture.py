@@ -33,7 +33,6 @@ from datetime import datetime, timezone
 from . import format, recorder
 from .fullauto import Screen, ScreenObservation, ScreenVision
 from .gate import GEOMETRY_MISMATCH
-from .geometry_gate import GeometryGate
 from .live import (
     Layout,
     ShadowDevice,
@@ -114,6 +113,10 @@ def record_session(source, folder: str, *, seconds: float = DEFAULT_SECONDS,
             break
         try:
             frame = source.grab()
+        except KeyboardInterrupt:
+            manifest["errors"].append(
+                "recording interrupted at frame %d" % index)
+            break
         except Exception as error:          # a grab that fails ends the tape
             manifest["errors"].append(
                 "capture stopped at frame %d: %s" % (index, error))
@@ -128,7 +131,16 @@ def record_session(source, folder: str, *, seconds: float = DEFAULT_SECONDS,
                 "frame %d is not a pixel array: %s" % (index, error))
             break
         name = "frame-%05d.png" % index
-        recorder.write_png(os.path.join(folder, name), rows, width, height)
+        try:
+            recorder.write_png(os.path.join(folder, name), rows, width, height)
+        except KeyboardInterrupt:
+            manifest["errors"].append(
+                "recording interrupted while writing frame %d" % index)
+            break
+        except Exception as error:
+            manifest["errors"].append(
+                "cannot write frame %d: %s" % (index, error))
+            break
         manifest["frames"].append({
             "file": name,
             "t": round(grabbed_at, 3),
@@ -297,7 +309,6 @@ def replay_session(folder: str, *, playstyle: str | None = None,
                     detector, layout, width, height, brawler=brawler,
                     mode=mode, device=device, humanize=True, humanize_seed=0,
                     clock=clock, enforce_viewport=False)
-    bot.geometry = GeometryGate(width, height)
     vision = ScreenVision()
     stage_before = getattr(bot.stage, "stage", None)
     transitions = []
@@ -397,8 +408,6 @@ def _record(args) -> int:
                 pass
     print("wrote %d frames to %s/%s"
           % (len(manifest["frames"]), os.path.abspath(args.out), MANIFEST))
-    for note in manifest.get("notes", []):
-        print("  note: %s" % note)
     for error in manifest.get("errors", []):
         print("  error: %s" % error, file=sys.stderr)
     # A partial session is kept and replayable, but a script must be able to
