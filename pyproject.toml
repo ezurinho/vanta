@@ -12,8 +12,10 @@ license = { text = "MIT" }
 authors = [{ name = "ezurinho" }]
 keywords = ["brawl-stars", "bot", "computer-vision", "onnx"]
 # `psutil` tells a running emulator from an installed one; discovery and the
-# supervisor both read process names with it, and without it a shared ADB
-# port (5555 is MuMu 15 and BlueStacks) cannot be attributed.
+# supervisor both read process names with it. Without it, a port several
+# profiles declare (5555 is MuMu 15, BlueStacks and LDPlayer) has no running
+# process to point at it, and attribution falls back to `setup`'s single-owner
+# rule and the serial's own port.
 dependencies = ["tomli>=2.0; python_version < '3.11'", "psutil>=5.9"]
 
 [project.optional-dependencies]

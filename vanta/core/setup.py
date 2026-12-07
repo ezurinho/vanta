@@ -696,7 +696,11 @@ def _one_per_device(adb: Adb, found: dict[str, DeviceInfo], specs,
         if other is None or _better_serial(info, other, specs, running, hint,
                                            declared, exists, run, reader):
             kept[key] = info
-    return list(kept.values())
+    # Sorted, not insertion order: when `boot_id` cannot be read, one serial
+    # per device is still not enough to know which spelling is the right one.
+    return sorted(kept.values(), reverse=True,
+                  key=lambda info: _serial_rank(info, specs, running, hint,
+                                                declared, exists, run, reader))
 
 
 def _better_serial(info: DeviceInfo, other: DeviceInfo, specs, running,

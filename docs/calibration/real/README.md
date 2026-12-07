@@ -56,15 +56,16 @@ device.
 
 ## What the real frame showed
 
-- `--shot`: `frame 1920x1080`; screen reader `result (36%) · tiles 10` (a
-  launcher is not a match screen, so this is a false positive, not a crash);
-  no health bars; no ids; scene `walls 94 · bushes 16 · objective none`;
-  player not found. **None of those numbers is meaningful here.** The HUD
-  readers did not crash but they guessed on this UI: `read_super` returned
-  `0.0` and `read_ammo` `0.67` on launcher icons, and `read_clock` returned
-  `None`; the scene reader found wall/bush shapes in the launcher wallpaper.
-  The frame proves the code path survives real pixels, not that the HUD or
-  scene zones are calibrated.
+- `--shot` (saved verbatim in [`shot.txt`](shot.txt)): `frame 1920x1080`;
+  screen reader `brawler_select (100%) · tiles 12`; no health bars; 0 ids;
+  scene `walls 117 · bushes 15 · objective none`; player not found. **None of
+  those numbers is meaningful here.** Repeated live shots on the same launcher
+  read `brawler_select` 100%, then `result` 36% and `result` 34%, with 87-117
+  walls, so the screen label, its confidence and the wall count are all noise
+  on this UI. The HUD readers did not crash but they guessed too:
+  `read_super` returned `0.0` and `read_ammo` `0.67` on launcher icons, and
+  `read_clock` returned `None`. The frame proves the code path survives real
+  pixels, not that the HUD or scene zones are calibrated.
 - Geometry: the profile says `1080x1920` with rotation 1, and the captured
   frame is exactly `1920x1080`; the default normalized touch targets and HUD
   zones all map inside that frame. With an ADB capture there is no window
@@ -72,17 +73,19 @@ device.
   `docs/calibration/mumu-default.webp`.
 - `--replay` on the saved WebP ran to completion: 49 frames, 12.2 fps over
   4.0 s, stage `LOBBY`, `device 0 moves · 0 actions · 0 commands`, no
-  threats. A 3-frame directory of live 1920x1080 PNGs replayed the same way
-  (49 frames, stage LOBBY) and is not committed because it is three copies of
-  the same launcher frame.
+  threats.
 
 ## What is still not verified
 
-- A real match frame: player/health bars, overhead ammo, super ring and clock
-  were not calibrated here because Brawl Stars was not open and starting it
-  is out of scope for this capture.
-- Real mid-session rotation and window capture.
-- Real Brawl Stars rendering, match detection and any armed input.
+- Player/health bars, overhead ammo, the super ring and the clock are not
+  calibrated *by this launcher capture*; Brawl Stars was not open and starting
+  it is out of scope here. `docs/CALIBRATION.md` measures those on a real
+  Showdown/duo capture, where health and ammo are calibrated and the super and
+  clock are still open.
+- Mid-session rotation and window capture, which this ADB path does not use.
+- Match detection and armed input against this emulator: the committed duo
+  captures exercise the reader and the tests rehearse them, but no input was
+  sent here.
 
 ## Note: one device, two ADB ports
 

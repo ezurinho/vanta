@@ -8,4 +8,4 @@ LDPlayer 9: adb no encontrado
   puerto   16384
   pantalla 1080x1920 · 240 dpi · rotación 1
   escala   x=0.000926 y=0.000521
-  perfil   %LOCALAPPDATA%/Vanta/profiles\127.0.0.1_16384.json
+  perfil   %LOCALAPPDATA%\Vanta\profiles\127.0.0.1_16384.json

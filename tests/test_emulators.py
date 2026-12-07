@@ -743,6 +743,47 @@ class DiscoveryTest(unittest.TestCase):
                          "one boot has one stable spelling: its USB serial")
 
 
+class LightInventoryTest(unittest.TestCase):
+    def test_the_light_inventory_ranks_without_reading_a_boot_id(self):
+        with tempfile.TemporaryDirectory() as root:
+            paths = {}
+            specs = []
+            for key, process, ports in (
+                    ("mumu", "MuMuPlayer.exe", (16384,)),
+                    ("bluestacks", "HD-Player.exe", (5555,)),
+                    ("ldplayer", "dnplayer.exe", (5555,))):
+                adb = os.path.join(root, key, "adb.exe")
+                os.makedirs(os.path.dirname(adb))
+                with open(adb, "wb"):
+                    pass
+                paths[key] = adb
+                specs.append(setup.Emulator(key, key.title(), (adb,),
+                                            ports=ports,
+                                            processes=(process,)))
+            boot_reads = []
+
+            def run(argv, timeout=8.0):
+                if any("boot_id" in arg for arg in argv):
+                    boot_reads.append(argv)
+                    return 0, "same-boot\n"
+                if "devices" in argv:
+                    return 0, ("List of devices attached\n"
+                               "127.0.0.1:5555\tdevice\n"
+                               "127.0.0.1:16384\tdevice\n")
+                return 0, ""
+
+            found = setup.discover(
+                env={}, exists=os.path.isfile, which=lambda name: None,
+                run=run, port_open=lambda port: False, specs=specs,
+                probe_ports=False, light=True,
+                running={"MuMuPlayer.exe"})
+        self.assertEqual(found[0].serial, "127.0.0.1:16384",
+                         "the manager port ranks first, whatever adb's order")
+        self.assertEqual(found[0].source, "mumu")
+        self.assertEqual(boot_reads, [],
+                         "the Settings page must not shell out per device")
+
+
 class SingleAdbTest(unittest.TestCase):
     def test_an_explicit_empty_env_is_not_replaced_by_the_real_one(self):
         # A CI runner has a real system adb on PATH. `env={}` must mean "no
