@@ -93,6 +93,8 @@ class CompositeTest(unittest.TestCase):
         primary = FakePrimary([Detection(PLAYER, Rect(0, 0, 40, 40), 0.99)])
         model = FakeDetector(error=RuntimeError("bad tensor"))
         composite = CompositeDetector(primary, [model])
+        model.fallback_reason = "a provider failed"
+        self.assertEqual(composite.fallback_reason, "a provider failed")
         detections = composite.detect(None)
         self.assertEqual([det.cls for det in detections], [PLAYER])
         self.assertEqual(composite.errors, 1)

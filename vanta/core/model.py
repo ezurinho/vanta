@@ -248,6 +248,14 @@ class CompositeDetector(Detector):
         return any(bool(getattr(detector, "fallback", False))
                    for detector in self.extra)
 
+    @property
+    def fallback_reason(self):
+        for detector in self.extra:
+            value = getattr(detector, "fallback_reason", None)
+            if value:
+                return value
+        return None
+
     def detect(self, frame) -> list[Detection]:
         base = list(self.primary.detect(frame))
         extra: list[Detection] = []
