@@ -17,7 +17,7 @@ import numpy as np
 from vanta.core import live
 from vanta.core.input import hidden_kwargs
 from vanta.core.live import InputPolicy, Layout, Tools, mumu_ports, mumu_serials
-from vanta.core.livebench import dump_bench, parse_duration, run_live_bench
+from vanta.core.livebench import dump_bench, load_bench, parse_duration, run_live_bench
 
 
 class FakeDevice:
@@ -211,8 +211,7 @@ class BenchTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             path = os.path.join(folder, "bench-three.json")
             dump_bench({"schema": 1, "providers": rows}, path)
-            with open(path, encoding="utf-8") as handle:
-                parsed = json.load(handle)
+            parsed = load_bench(path)
         self.assertEqual([row["device"] for row in parsed["providers"]],
                          ["cuda", "dml", "cpu"])
         for row in parsed["providers"]:
@@ -293,6 +292,7 @@ class BenchTest(unittest.TestCase):
                 0.1, FakeSource(), "model.onnx", [], "auto", [64, 48],
                 None, None)
         self.assertEqual(calls, ["dml", "cpu"])
+        self.assertEqual(result["requested_device"], "auto")
         self.assertEqual(len(result["providers"]), 2)
         self.assertEqual(result["providers"][0]["requested_device"], "dml")
         self.assertEqual(result["providers"][1]["requested_device"], "cpu")

@@ -1542,13 +1542,14 @@ def _empty_capture(source, frame_size) -> dict:
 
 
 def _missing_model_bench(seconds, source, model_path, frame_size,
-                         adb_path, serial, detail) -> dict:
+                         adb_path, serial, detail, requested_device="auto") -> dict:
     """A bench that says the weights are absent instead of failing."""
     return {
         "schema": 1,
         "seconds": round(float(seconds), 3),
         "frames": 0,
         "pipeline_fps": None,
+        "requested_device": requested_device,
         "model": {"path": model_path, "status": "missing", "error": detail},
         "providers": [],
         "capture": _empty_capture(source, frame_size),
@@ -1594,11 +1595,12 @@ def _run_model_bench(seconds, source, model_path, classes, requested,
     if first is None:
         result = _missing_model_bench(
             seconds, source, model_path, frame_size, adb_path, serial,
-            "no provider could run the model")
+            "no provider could run the model", requested_device=requested)
         result["model"]["status"] = "error"
         result["provider_errors"] = failures
         return result
     result = first
+    result["requested_device"] = requested
     result["model"] = {"path": model_path, "status": "ok",
                        "classes": len(classes or ())}
     result["providers"] = runs
@@ -2353,7 +2355,8 @@ def main(argv=None) -> int:
                 "--preset pyla-specific --accept-license --classes"
                 % (model_for_bench or asset_path(*MODEL_DIR)))
             result = _missing_model_bench(
-                bench_seconds, None, model_for_bench, None, None, None, detail)
+                bench_seconds, None, model_for_bench, None, None, None, detail,
+                requested_device=args.device)
             try:
                 text = dump_bench(result, args.bench_out)
             except OSError as error:
@@ -2401,7 +2404,8 @@ def main(argv=None) -> int:
                     "--preset pyla-specific --accept-license --classes"
                     % (path or asset_path(*MODEL_DIR)))
                 result = _missing_model_bench(
-                    seconds, source, path, frame_size, adb_path, serial, detail)
+                    seconds, source, path, frame_size, adb_path, serial, detail,
+                    requested_device=args.device)
             else:
                 classes = (model_classes_arg(args.model_classes)
                            or model_classes(None, path))
@@ -2414,6 +2418,7 @@ def main(argv=None) -> int:
                 "seconds": seconds,
                 "frames": 0,
                 "pipeline_fps": None,
+                "requested_device": args.device,
                 "capture": {"source": getattr(source, "name", "unavailable"),
                             "fps": None, "frame_size": None, "samples": 0,
                             "ms_mean": None, "ms_p50": None, "ms_p95": None,

@@ -172,3 +172,32 @@ def dump_bench(result: dict, path: str | None = None) -> str:
         with open(path, "w", encoding="utf-8") as handle:
             handle.write(text + "\n")
     return text
+
+
+BENCH_PROVIDER_KEYS = ("device", "provider", "samples", "ms_mean",
+                       "ms_p50", "ms_p95", "fps")
+
+
+def load_bench(path: str) -> dict:
+    """Read a `--bench-out` file and validate the provider rows' shape."""
+    try:
+        with open(path, encoding="utf-8") as handle:
+            payload = json.load(handle)
+    except (OSError, ValueError) as error:
+        raise ValueError("bench-out %s is not readable JSON: %s"
+                         % (path, error)) from error
+    if not isinstance(payload, dict) or payload.get("schema") != 1:
+        raise ValueError("bench-out %s needs schema 1" % path)
+    providers = payload.get("providers")
+    if not isinstance(providers, list):
+        raise ValueError("bench-out %s needs a providers list" % path)
+    for index, row in enumerate(providers):
+        if not isinstance(row, dict):
+            raise ValueError("bench-out %s provider row %d is not an object"
+                             % (path, index))
+        missing = [key for key in BENCH_PROVIDER_KEYS if key not in row]
+        if missing:
+            raise ValueError(
+                "bench-out %s provider row %d is missing %s"
+                % (path, index, ", ".join(missing)))
+    return payload

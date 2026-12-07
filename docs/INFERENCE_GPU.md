@@ -83,6 +83,7 @@ driver affect the result; run on the target machine, not in a VM.
 The JSON has one `providers` entry per measured provider. The values below are
 only a shape example; a real run writes the measured numbers (or `null`):
 
+    "requested_device": "auto",
     "providers": [
       {
         "device": "dml",
@@ -98,7 +99,9 @@ only a shape example; a real run writes the measured numbers (or `null`):
       }
     ]
 
-`ms_*` are inference-only milliseconds; capture and input are separate.
+`ms_*` are inference-only milliseconds; capture and input are separate. The
+top-level `requested_device` keeps the original `auto`/`dml`/`cpu` request,
+while each provider row says which provider was selected.
 
 ## Measured on this machine
 
@@ -107,15 +110,15 @@ same saved frame. Each run lasted 10 seconds; the frame size is 1297x780.
 
 | `--device` | Reported provider | Frames | Mean ms | p50 ms | p95 ms | fps |
 |---|---|---:|---:|---:|---:|---:|
-| `auto`, DML row | `DmlExecutionProvider` | 308 | 32.54 | 32.03 | 42.73 | 31.2 |
-| `auto`, CPU row | `CPUExecutionProvider` | 154 | 65.18 | 64.83 | 69.73 | 15.4 |
-| `dml` | `DmlExecutionProvider` | 343 | 29.23 | 28.90 | 35.06 | 34.6 |
-| `cpu` | `CPUExecutionProvider` | 157 | 63.80 | 63.86 | 72.48 | 15.7 |
+| `auto`, DML row | `DmlExecutionProvider` | 341 | 29.37 | 28.74 | 34.79 | 34.8 |
+| `auto`, CPU row | `CPUExecutionProvider` | 155 | 64.71 | 64.05 | 68.02 | 15.6 |
+| `dml` | `DmlExecutionProvider` | 339 | 29.55 | 29.01 | 35.77 | 34.5 |
+| `cpu` | `CPUExecutionProvider` | 156 | 64.12 | 63.34 | 71.42 | 15.8 |
 
-The direct DML run is below 40 ms at both p50 and p95. Its median is 28.90 ms,
-so the target is met for this model and frame; the p95 in the first `auto` run
-was 42.73 ms, so the tail is not a guarantee. The CPU run is above 40 ms. The
-`auto` and `dml` rows both report `fallback: false`, and the CPU row reports
+The DML rows are below 40 ms at both p50 and p95: the direct median is 29.01 ms
+and the direct p95 is 35.77 ms, so the target is met for this model and frame.
+The CPU run is above 40 ms. The `auto` and `dml` rows both report
+`fallback: false`, and the CPU row reports
 `provider: "CPUExecutionProvider"`; no CPU result is labelled as GPU.
 
 The three JSON files were written under `models/` (ignored by git) with these
