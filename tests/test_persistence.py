@@ -115,8 +115,8 @@ class SettingsSaveTest(unittest.TestCase):
         ui.App._restore_geometry(window)
         self.assertEqual(window.placed, "")
 
-    def test_an_old_wraith_folder_is_copied_and_left_in_place(self):
-        old = os.path.join(self.tmp.name, "Wraith")
+    def test_an_old_app_folder_is_copied_and_left_in_place(self):
+        old = os.path.join(self.tmp.name, resources.LEGACY_APP_DIRS[0])
         os.makedirs(os.path.join(old, "logs"))
         with open(os.path.join(old, "settings.json"), "w", encoding="utf-8") as fh:
             fh.write('{"mode": "bounty"}')
