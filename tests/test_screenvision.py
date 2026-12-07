@@ -425,6 +425,52 @@ class BarCacheTest(unittest.TestCase):
                           for bar in find_bars(extra)],
                          "the added bar is found, not just the cached enemy")
 
+    def test_a_vanished_cached_bar_forces_a_full_scan(self):
+        detector = BarDetector(1280, 720)
+        detector.detect(self.frame)
+        enemy = [bar for bar in detector.bars if not bar.ally][0]
+        blank = self.frame.copy()
+        rect = enemy.rect
+        blank[int(rect.y1) - 4:int(rect.y2) + 4,
+              int(rect.x1) - 4:int(rect.x2) + 4] = (30, 24, 40)
+        detector.detect(blank)
+        self.assertEqual([(bar.kind, bar.rect, bar.fill, bar.pips)
+                          for bar in detector.bars],
+                         [(bar.kind, bar.rect, bar.fill, bar.pips)
+                          for bar in find_bars(blank)])
+
+    def test_a_menu_without_bars_scans_the_first_match_frame(self):
+        import numpy as np
+
+        detector = BarDetector(1280, 720)
+        detector.detect(np.zeros((720, 1280, 3), dtype=np.uint8))
+        detector.detect(self.frame)
+        self.assertEqual([(bar.kind, bar.rect, bar.fill, bar.pips)
+                          for bar in detector.bars],
+                         [(bar.kind, bar.rect, bar.fill, bar.pips)
+                          for bar in find_bars(self.frame)])
+
+    def test_two_allies_in_overlapping_bands_are_not_duplicated(self):
+        frame = self.frame.copy()
+        frame[260:272, 596:684] = (80, 210, 90)     # a second green bar
+        detector = BarDetector(1280, 720)
+        detector.detect(frame)
+        detector.detect(frame)
+        self.assertEqual([(bar.kind, bar.rect, bar.fill, bar.pips)
+                          for bar in detector.bars],
+                         [(bar.kind, bar.rect, bar.fill, bar.pips)
+                          for bar in find_bars(frame)])
+
+    def test_a_new_viewport_drops_the_cached_layout(self):
+        detector = BarDetector(1280, 720)
+        detector.detect(self.frame)
+        small = drawn_frame(640, 360)
+        detector.detect(small)
+        self.assertEqual([(bar.kind, bar.rect, bar.fill, bar.pips)
+                          for bar in detector.bars],
+                         [(bar.kind, bar.rect, bar.fill, bar.pips)
+                          for bar in find_bars(small)])
+
     def test_a_one_pixel_move_reads_exactly_like_a_full_scan(self):
         # Re-confirming an old window returned 0.0 where a fresh scan read
         # 0.931 when the bar moved one pixel. The band path re-derives the

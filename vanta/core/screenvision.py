@@ -897,11 +897,42 @@ class BarDetector:
                 pairs.append((bar, candidate))
         if any(found.get(kind, 0) < count for kind, count in wanted.items()):
             return None
+        # A count is not enough: one same-kind bar could replace another and
+        # keep the total. Every cached bar must be present at its own place.
+        if not self._covers(self._candidates or (), pairs):
+            return None
         # Same order a full scan produces: colour pass, then row, then left.
         order = {"ally": 0, "mate": 1, "enemy": 2}
         pairs.sort(key=lambda pair: (order[pair[1][4]],
                                      pair[0].rect.y1, pair[0].rect.x1))
         return pairs
+
+    @staticmethod
+    def _covers(cached, pairs) -> bool:
+        """True when every cached bar has a found bar at its own position.
+
+        Matching is one-to-one, by colour and centre, with a radius of a bar
+        and a half. A same-kind stranger that took a vanished bar's place is
+        outside that radius and sends the frame to a full scan instead of
+        being reported as the missing body.
+        """
+        used: set[int] = set()
+        for fy1, fy2, fx1, fx2, kind in cached:
+            cx = (fx1 + fx2) / 2.0
+            cy = (fy1 + fy2) / 2.0
+            limit = max(80.0, (fx2 - fx1) * 1.5)
+            best = None
+            for index, (_bar, found) in enumerate(pairs):
+                if index in used or found[4] != kind:
+                    continue
+                distance = (abs((found[2] + found[3]) / 2.0 - cx)
+                            + abs((found[0] + found[1]) / 2.0 - cy))
+                if distance <= limit and (best is None or distance < best[0]):
+                    best = (distance, index)
+            if best is None:
+                return False
+            used.add(best[1])
+        return True
 
     def detect(self, frame) -> list[Detection]:
         height = int(getattr(frame, "shape", (self.height,))[0] or self.height)
