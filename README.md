@@ -60,6 +60,18 @@ The installer creates a project-local `.venv`, installs the live extras and
 writes `install.log`. It never installs Python, starts an emulator or opens the
 app.
 
+## Upgrade and rollback
+
+For the packaged app, download the new `VANTA.exe` and replace the old file.
+Settings, playstyles and recorded sessions live in `%LOCALAPPDATA%\Vanta`, so
+the swap keeps them. The app can also check for or stage a verified update from
+Settings. To roll back, download `VANTA.exe` from the release you want and
+replace the file again; published tags are never moved.
+
+For a source checkout, run `git pull` and then `install.ps1` again. To roll
+back, check out the previous release tag in a separate folder, run the installer
+there, and keep the newer folder until you have checked the older one.
+
 ## First run
 
 `VANTA.exe` opens on Home. Start plays a sandbox match; it does not open Brawl
