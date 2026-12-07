@@ -350,8 +350,9 @@ class DeviceLoadTest(unittest.TestCase):
         from vanta.core.vision import OnnxDetector
 
         class Session:
-            def __init__(self, fail=False):
+            def __init__(self, fail=False, provider=CPU):
                 self.fail = fail
+                self.provider = provider
 
             def get_inputs(self):
                 return [SimpleNamespace(name="images", shape=[1, 3, 640, 640])]
@@ -360,7 +361,7 @@ class DeviceLoadTest(unittest.TestCase):
                 return []
 
             def get_providers(self):
-                return [CPU]
+                return [self.provider]
 
             def run(self, names, feed):
                 if self.fail:
@@ -371,7 +372,7 @@ class DeviceLoadTest(unittest.TestCase):
 
         def factory(path, providers):
             calls.append(tuple(providers))
-            return Session(fail=len(calls) == 1)
+            return Session(fail=len(calls) == 1, provider=providers[0])
 
         with mock.patch("vanta.core.vision.choose_device", side_effect=[
                 RuntimeChoice("dml", "dml", "DmlExecutionProvider",
@@ -387,6 +388,33 @@ class DeviceLoadTest(unittest.TestCase):
         self.assertEqual(detector.device, "cpu")
         self.assertTrue(detector.fallback)
         self.assertIn("GPU lost", detector.fallback_reason)
+
+    def test_the_provider_the_session_reports_wins_over_the_request(self):
+        from types import SimpleNamespace
+
+        from vanta.core.runtime import CPU, RuntimeChoice
+        from vanta.core.vision import OnnxDetector
+
+        class Session:
+            def get_inputs(self):
+                return [SimpleNamespace(name="images", shape=[1, 3, 640, 640])]
+
+            def get_outputs(self):
+                return []
+
+            def get_providers(self):
+                return [CPU]
+
+        with mock.patch("vanta.core.vision.choose_device", return_value=
+                        RuntimeChoice("dml", "dml", "DmlExecutionProvider",
+                                      ("DmlExecutionProvider", CPU))):
+            detector = OnnxDetector(
+                self.path, list(LIVE_CLASSES), device="dml",
+                session_factory=lambda path, providers: Session())
+        self.assertEqual(detector.device, "cpu")
+        self.assertEqual(detector.provider, CPU)
+        self.assertTrue(detector.fallback)
+        self.assertIn("CPUExecutionProvider", detector.fallback_reason)
 
 
 class BuildDetectorTest(unittest.TestCase):

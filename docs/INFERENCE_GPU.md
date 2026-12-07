@@ -22,10 +22,13 @@ For the RTX 4060 Ti on Windows, DirectML is the simplest path:
     python -m pip install -e ".[gpu]"
 
 DirectML needs Windows 10 1903 or newer, a DirectX 12-capable GPU and a current
-NVIDIA driver. CUDA needs the NVIDIA driver plus the CUDA and cuDNN libraries
-that the installed `onnxruntime-gpu` wheel supports. A provider that is listed
-but cannot create a session falls back to CPU; a wheel that cannot even be
-imported is reported as a setup error instead of a traceback.
+NVIDIA driver. The RTX 4060 Ti target reports driver 621.47; this checkout did
+not get a GPU session because the model and the DirectML wheel were absent, so
+treat that version as the target machine, not as a measured baseline. CUDA
+needs the NVIDIA driver plus the CUDA and cuDNN libraries that the installed
+`onnxruntime-gpu` wheel supports. A provider that is listed but cannot create
+a session falls back to CPU; a wheel that cannot even be imported is reported
+as a setup error instead of a traceback.
 
 Do not install `.[live]` beside `.[gpu]` or `.[gpu-cuda]`; install the extra
 that matches the runtime you want. A CPU-only wheel has no DirectML or CUDA

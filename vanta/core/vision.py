@@ -136,6 +136,8 @@ class OnnxDetector(Detector):
                 self.fallback_reason = choice.reason
 
         self.session = session
+        if session is not None and self.choice is not None:
+            self._reconcile_session_provider()
         self._check_session_shapes()
 
     @property
@@ -173,6 +175,27 @@ class OnnxDetector(Detector):
             return self._session_factory(model_path, list(providers))
         import onnxruntime as ort
         return ort.InferenceSession(model_path, providers=list(providers))
+
+    def _reconcile_session_provider(self) -> None:
+        """Trust the session over the request when a runtime ignores the EP."""
+        if self.choice is None:
+            return
+        try:
+            names = tuple(str(name) for name in self.session.get_providers())
+        except (AttributeError, TypeError):
+            return
+        if not names:
+            return
+        actual = names[0]
+        actual_device = device_for_provider(actual)
+        if actual_device == self.choice.device:
+            return
+        reason = ("%s was requested but the session reports %s; using %s"
+                  % (self.choice.requested, actual, actual_device))
+        self.choice = RuntimeChoice(
+            self.choice.requested, actual_device, actual, names, True, reason)
+        self._fell_back = True
+        self.fallback_reason = reason
 
     def _fallback_to_cpu(self, error) -> bool:
         """Reload the model on CPU after a provider fails on a real frame."""

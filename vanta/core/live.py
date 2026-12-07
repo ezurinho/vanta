@@ -2570,6 +2570,9 @@ def main(argv=None) -> int:
         source.close()
         print("cannot start: %s" % error)
         return 4
+    if getattr(detector, "fallback", False):
+        reason = getattr(detector, "fallback_reason", None) or "provider unavailable"
+        print("inference: CPU fallback (%s)" % reason)
     if args.live is not None:
         policy = InputPolicy(device, layout, width, height,
                              allow=allow, max_actions=args.max_actions)
