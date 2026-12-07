@@ -330,7 +330,7 @@ function Copy-AppFiles([string]$Source, [string]$Target) {
     if ($SourceFull -eq $TargetFull) { return }
     New-Item -ItemType Directory -Force -Path $TargetFull | Out-Null
     Write-Host "Copiando la app desde $SourceFull a $TargetFull ..."
-    foreach ($Name in @("vanta", "assets", "playstyles")) {
+    foreach ($Name in @("vanta", "assets", "playstyles", "config")) {
         $From = Join-Path $SourceFull $Name
         if (Test-Path -LiteralPath $From) {
             $To = Join-Path $TargetFull $Name

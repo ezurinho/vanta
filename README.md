@@ -35,7 +35,9 @@ command: `python -m vanta.live`. Shadow mode is the default; real input needs
 - Windows 10 or 11 x64 or ARM64. The source installer works without Python:
   it downloads a private Python 3.12 runtime into the checkout. Git is optional
   (download the repository ZIP instead).
-- MuMu Player or an Android phone with USB debugging and a working `adb`.
+- MuMu Player, BlueStacks, LDPlayer or an Android phone with USB debugging
+  and a working `adb`. `vanta setup` resolves the profile and the live
+  resolution, DPI, rotation and ADB port from the device itself.
 - scrcpy for the headless capture route. Window capture needs the emulator
   window visible and in front; raw ADB screencap is the slow fallback.
 - An ONNX detector is optional. If used, it needs the seven live classes and
@@ -56,7 +58,8 @@ Choose step 1 for the sandbox app, or steps 2 and 3 for the live route.
    `.vanta`, verifies every archive and leaves `vanta.cmd` in the folder.
    The full walkthrough, flags and uninstall steps are in
    [`docs/INSTALL.md`](docs/INSTALL.md).
-3. For live, run `vanta.cmd setup` to find MuMu or the phone, then
+3. For live, run `vanta.cmd setup` to find MuMu, BlueStacks, LDPlayer or the
+   phone, then `vanta.cmd doctor` for the complete environment report and
    `vanta.cmd --check` until it says `READY`. Rehearse with `--shadow` before
    trying `--live --arm`.
 
@@ -113,6 +116,7 @@ missing, the game is not detected or the bot stops moving, use
 
 - [Install on Windows](docs/INSTALL.md): private runtime, checks, SmartScreen and clean uninstall.
 - [Live route](docs/LIVE.md): capture, detection, input, safety and limits.
+- [Emulator and phone profiles](docs/EMULATORS.md): adb discovery, TOML profiles, doctor, supported viewports and rotation.
 - [Playstyles](docs/PLAYSTYLE_FORMAT.md): `.pyla` schema, validation, discovery, console editor and dodge parameters.
 - [Measured dodging](docs/DODGE_REPORT.md): event schema, failure reasons, success rate, offline trace replay.
 - [Full auto](docs/FULLAUTO.md): states, timeouts, recovery and calibration.

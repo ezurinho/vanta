@@ -134,14 +134,19 @@ def main(argv=None) -> int:
     if argv[:1] == ["setup"]:
         from .core.setup import main as setup_main
         return setup_main(argv[1:])
+    if argv[:1] == ["doctor"]:
+        from .core.doctor import main as doctor_main
+        return doctor_main(argv[1:])
     if argv[:1] == ["pyla"]:
         from .pyla import main as pyla_main
         return pyla_main(argv[1:])
     parser = argparse.ArgumentParser(
         prog="vanta",
-        epilog="vanta setup: find an emulator or USB phone and save its profile")
-    parser.add_argument("command", nargs="?", choices=("setup", "pyla"), metavar="setup|pyla",
-                        help="setup: find an emulator or USB phone; pyla: edit playstyles")
+        epilog="vanta setup: find an emulator or USB phone and save its profile; "
+               "vanta doctor: report what is missing to play")
+    parser.add_argument("command", nargs="?", choices=("setup", "doctor", "pyla"),
+                        metavar="setup|doctor|pyla",
+                        help="setup: find a device; doctor: report setup; pyla: edit playstyles")
     parser.add_argument("--version", action="version", version=banner())
     parser.add_argument("--selftest", action="store_true", help="run the headless engine check")
     parser.add_argument("--ui", action="store_true", help="open the desktop app")

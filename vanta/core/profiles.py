@@ -15,11 +15,127 @@ import json
 import math
 import os
 import re
+from dataclasses import dataclass
 
 from .resources import app_data_dir
 
 SCHEMA = 1
 _SAFE = re.compile(r"[^A-Za-z0-9._-]+")
+
+# The frames VANTA has a measured layout for.  Both orientations are listed:
+# a phone can report 1080x2400 while the captured game frame is 2400x1080.
+# An emulator window may be 1297x752 (the measured MuMu client area), which is
+# why this is a set and not just the familiar 16:9 sizes.
+SUPPORTED_RESOLUTIONS = frozenset({
+    (1280, 720), (720, 1280),
+    (1297, 752), (752, 1297),
+    (1366, 768), (768, 1366),
+    (1600, 900), (900, 1600),
+    (1920, 1080), (1080, 1920),
+    (2560, 1440), (1440, 2560),
+    (3840, 2160), (2160, 3840),
+    (1024, 768), (768, 1024),
+    (1280, 800), (800, 1280),
+    (1920, 1200), (1200, 1920),
+    (1080, 2340), (2340, 1080),
+    (1080, 2400), (2400, 1080),
+    (1080, 2520), (2520, 1080),
+    (1080, 2160), (2160, 1080),
+    (1170, 2532), (2532, 1170),
+    (1284, 2778), (2778, 1284),
+    (1440, 3040), (3040, 1440),
+    (1440, 3200), (3200, 1440),
+    (720, 1600), (1600, 720),
+})
+CALIBRATION_TOLERANCE = 0.15
+
+
+def resolution_problem(width: int, height: int) -> str | None:
+    """Why a detected frame is not one VANTA supports, or None.
+
+    A 720p floor avoids accepting a tiny screencap as a playable frame; the
+    curated set covers the emulator client areas and phone orientations the
+    layout has been checked against.  This is a refusal, not a warning: a
+    wrong viewport makes every normalized tap land somewhere else.
+    """
+    try:
+        width, height = int(width), int(height)
+    except (TypeError, ValueError):
+        return "resolution must be two whole numbers"
+    if width <= 0 or height <= 0:
+        return "resolution must be positive, got %dx%d" % (width, height)
+    if (width, height) in SUPPORTED_RESOLUTIONS:
+        return None
+    supported = ", ".join("%dx%d" % pair for pair in sorted(
+        SUPPORTED_RESOLUTIONS, key=lambda pair: (pair[0] * pair[1], pair)))
+    return ("%dx%d is not a supported viewport; supported: %s"
+            % (width, height, supported))
+
+
+def profile_drift(profile: "DeviceProfile | None", width: int, height: int,
+                  tolerance: float = CALIBRATION_TOLERANCE) -> str | None:
+    """Why a live size is too far from the saved calibration, or None.
+
+    A rotation swaps the pair and is not drift.  The comparison is relative
+    to each saved dimension so a 4K phone and a 720p emulator use the same
+    threshold instead of one absolute pixel budget.
+    """
+    if profile is None:
+        return None
+    pair = (profile.width, profile.height)
+    live = (int(width), int(height))
+    if live == pair or live == (pair[1], pair[0]):
+        return None
+    dw = abs(live[0] - pair[0]) / float(pair[0])
+    dh = abs(live[1] - pair[1]) / float(pair[1])
+    if dw <= tolerance and dh <= tolerance:
+        return None
+    return ("live %dx%d differs from calibration %dx%d by more than %.0f%%; "
+            "rerun vanta setup" % (live[0], live[1], pair[0], pair[1],
+                                   tolerance * 100))
+
+
+@dataclass(frozen=True)
+class ScreenGeometry:
+    """One live viewport: pixels, density and Android rotation.
+
+    Normalized coordinates are fractions of the *captured frame*, so the
+    conversion is width/height after any rotation has already been applied by
+    Android.  DPI is carried for the report and the sanity checks; it does not
+    change a fraction, which is what makes the same playstyle work on a 240
+    dpi emulator and a 420 dpi phone.
+    """
+
+    width: int
+    height: int
+    dpi: int = 0
+    rotation: int = 0
+
+    def __post_init__(self):
+        if self.width <= 0 or self.height <= 0:
+            raise ValueError("viewport must be positive")
+        if self.dpi < 0:
+            raise ValueError("dpi cannot be negative")
+        if self.rotation not in (0, 1, 2, 3):
+            raise ValueError("rotation must be 0, 1, 2 or 3")
+
+    @property
+    def resolution(self) -> str:
+        return "%dx%d" % (self.width, self.height)
+
+    def point(self, nx: float, ny: float) -> tuple[float, float]:
+        """A 0..1 point as this frame's pixels, without clamping."""
+        return (float(nx) * self.width, float(ny) * self.height)
+
+    def normalized(self, x: float, y: float) -> tuple[float, float]:
+        """A pixel point back to 0..1; outside the frame stays outside."""
+        return (float(x) / self.width, float(y) / self.height)
+
+    def rotated(self) -> "ScreenGeometry":
+        """The same display after a quarter turn, with the pair swapped."""
+        return ScreenGeometry(self.height, self.width, self.dpi,
+                              (self.rotation + 1) % 4)
+
 
 
 class ProfileError(ValueError):
@@ -125,6 +241,17 @@ class DeviceProfile:
     @property
     def resolution(self) -> str:
         return "%dx%d" % (self.width, self.height)
+
+    @property
+    def geometry(self) -> ScreenGeometry:
+        """The saved display as a typed viewport; live reads replace it."""
+        return ScreenGeometry(self.width, self.height, self.dpi, self.rotation)
+
+    def viewport(self, width: int | None = None,
+                 height: int | None = None) -> ScreenGeometry:
+        """The saved geometry, or the live capture size with the saved DPI."""
+        return ScreenGeometry(width or self.width, height or self.height,
+                              self.dpi, self.rotation)
 
     def as_dict(self) -> dict:
         return {

@@ -44,6 +44,11 @@ The result is one JSON profile per serial:
 }
 ```
 
+The source table is [`config/emulators.toml`](../config/emulators.toml); it owns the
+Windows paths, process/window names, ADB port candidates and the generic USB
+fallback. `setup` always tries `adb devices` before a port guess, and the
+profile is selected by the serial/port that is actually online.
+
 Profiles live in `%LOCALAPPDATA%\Vanta\profiles`, or in `VANTA_PROFILE_DIR`
 when it is set. The scale is exactly `1 / width` and `1 / height`; it maps a
 captured pixel to the 0..1 coordinates the live route uses. `--check` reads
@@ -54,6 +59,18 @@ one `profile` line. If no adb exists in the emulators or on the system,
 ```bat
 winget install --id Google.PlatformTools -e
 ```
+
+For the compact report instead of a capture, run:
+
+```bat
+vanta doctor
+```
+
+It prints the detected emulator, serial, live resolution, DPI, rotation,
+adb, scrcpy, onnxruntime, model, playstyle and every missing prerequisite.
+It does not open a window, start the emulator or start the game. The full
+profile-reference and troubleshooting tables are in
+[`EMULATORS.md`](EMULATORS.md).
 
 ## 1. MuMu Player
 
@@ -95,9 +112,12 @@ python -m vanta.live --check
 
 ## 2. Resolution and layout
 
-Use one landscape resolution for the whole test, for example 1920x1080 or
-1280x720. Do not resize the MuMu window after measuring the layout: every touch
-is a fraction of the captured frame, so a resize moves every target.
+Use a supported landscape resolution, for example 1920x1080 or 1280x720.
+The default layout is normalized, so a resize or a rotation is safe: on the
+next frame VANTA recomputes the joystick, attack/super/gadget targets and the
+input classifier from the new width and height. An unsupported new size stops
+the run before any old pixel is reused. If you want a fixed calibration for a
+test, keep the window at one size.
 
 The default layout is measured on a 1297x752 MuMu viewport:
 
@@ -119,7 +139,10 @@ If the controls are elsewhere, write a JSON file and pass `--layout`:
 ```
 
 `--shot` prints the detected player bar and its top-left corner. Use that to
-confirm the capture is the viewport the layout was measured on.
+confirm the capture is the viewport the layout was measured on. A viewport
+outside the supported table is refused by `--check` and by an armed run; a
+rotation or an emulator resize during a session recalculates the pixel zones
+instead of reusing the old ones.
 
 ## 3. Capture order
 

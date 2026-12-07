@@ -1,0 +1,367 @@
+"""`vanta doctor`: one headless answer to "what is missing to play?".
+
+The doctor deliberately does not open a capture, a window, an emulator or a
+game.  It asks the existing adb for the facts a device can answer
+(`getprop`, `wm size`, `wm density`, rotation and `pidof`), reads the saved
+profile and the playstyle, checks scrcpy, ONNX Runtime and the optional model,
+and prints one line per fact.  Everything that is missing names the next
+action; the exit code is 5 when an essential piece is absent.
+
+It is a report, not a launcher.  `--json` is the same report for a script.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+from dataclasses import dataclass, field, replace
+
+from . import emulators, format, live, profiles, setup
+from .pyla import resolve_path
+from .sandbox import load
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+DEFAULT_PLAYSTYLE = os.path.join(HERE, "..", "..", "playstyles", "universal.pyla")
+EXIT_READY = 0
+EXIT_MISSING = 5
+
+
+def _playstyle(path: str | None, folder: str | None = None) -> tuple[str, str | None, str | None]:
+    """Return (path, name, error) without importing Tk or opening a window."""
+    target = path or DEFAULT_PLAYSTYLE
+    if not os.path.isfile(target):
+        try:
+            target = resolve_path(target, folder)
+        except (OSError, ValueError) as error:
+            return str(target), None, str(error)
+    try:
+        song = load(target)
+    except (OSError, ValueError, SyntaxError) as error:
+        return str(target), None, str(error)
+    return str(target), str(getattr(song, "name", None) or
+                            os.path.basename(str(target))), None
+
+
+def _emulator_label(source: str | None, model: str | None,
+                    serial: str | None = None) -> str:
+    if not source:
+        return "sin detectar"
+    labels = {
+        "mumu": "MuMu Player 12",
+        "bluestacks": "BlueStacks 5",
+        "ldplayer": "LDPlayer 9",
+        "usb": "Android (USB)",
+        "generic": "Android (ADB)",
+        "profile": "perfil guardado",
+    }
+    if source in labels:
+        label = labels[source]
+        # Finding an emulator's adb.exe does not prove its device is online.
+        # Say so instead of presenting an installation as a detected device.
+        if not serial:
+            return label + " (solo adb)"
+        return label
+    try:
+        for profile in emulators.load_profiles():
+            if profile.key == source:
+                return profile.label
+    except emulators.EmulatorConfigError:
+        pass
+    return source
+
+
+@dataclass
+class DoctorReport:
+    """A snapshot of the setup, suitable for a terminal or a JSON client."""
+
+    emulator: str = "sin detectar"
+    serial: str | None = None
+    resolution: str | None = None
+    dpi: int | None = None
+    rotation: int | None = None
+    adb: str | None = None
+    scrcpy: str | None = None
+    onnxruntime: bool | None = None
+    model: str | None = None
+    playstyle: str | None = None
+    playstyle_name: str | None = None
+    profile_source: str | None = None
+    checks: list[live.Check] = field(default_factory=list)
+    missing: list[str] = field(default_factory=list)
+
+    @property
+    def ready(self) -> bool:
+        return not self.missing
+
+    def as_dict(self) -> dict:
+        return {
+            "schema": 1,
+            "emulator": self.emulator,
+            "serial": self.serial,
+            "resolution": self.resolution,
+            "dpi": self.dpi,
+            "rotation": self.rotation,
+            "adb": self.adb,
+            "scrcpy": self.scrcpy,
+            "onnxruntime": self.onnxruntime,
+            "model": self.model,
+            "playstyle": self.playstyle,
+            "playstyle_name": self.playstyle_name,
+            "ready": self.ready,
+            "missing": list(self.missing),
+            "checks": [check.__dict__ for check in self.checks],
+        }
+
+    def lines(self, lang: str = "es") -> list[str]:
+        def row(label: str, value) -> str:
+            return "%-12s %s" % (label, value if value not in (None, "") else "—")
+
+        if lang == "es":
+            rows = [
+                row("emulador", self.emulator),
+                row("serial", self.serial),
+                row("resolución", self.resolution),
+                row("dpi", self.dpi),
+                row("rotación", self.rotation),
+                row("adb", self.adb),
+                row("scrcpy", self.scrcpy),
+                row("onnxruntime", "instalado" if self.onnxruntime
+                    else "no instalado"),
+                row("modelo", self.model or "no encontrado"),
+                row("playstyle", self.playstyle_name or self.playstyle),
+                row("perfil", self.profile_source or "sin perfil"),
+            ]
+            if self.missing:
+                rows.append(row("falta", ", ".join(self.missing)))
+            else:
+                rows.append(row("estado", "LISTO para comprobar la partida"))
+            return rows
+        rows = [
+            row("emulator", self.emulator),
+            row("serial", self.serial),
+            row("resolution", self.resolution),
+            row("dpi", self.dpi),
+            row("rotation", self.rotation),
+            row("adb", self.adb),
+            row("scrcpy", self.scrcpy),
+            row("onnxruntime", "installed" if self.onnxruntime
+                else "not installed"),
+            row("model", self.model or "not found"),
+            row("playstyle", self.playstyle_name or self.playstyle),
+            row("profile", self.profile_source or "no profile"),
+        ]
+        if self.missing:
+            rows.append(row("missing", ", ".join(self.missing)))
+        else:
+            rows.append(row("state", "READY to check a match"))
+        return rows
+
+
+def inspect(tools: live.Tools | None = None, playstyle: str | None = None,
+            model: str | None = None, classes=None,
+            playstyle_dir: str | None = None,
+            serial: str | None = None) -> DoctorReport:
+    """Build the report without opening any window or capture source."""
+    tools = tools or live.find_tools(fresh=True)
+    if serial:
+        tools = replace(tools, serial=serial)
+        try:
+            chosen = profiles.load_profile(serial)
+        except (OSError, ValueError):
+            chosen = None
+        if chosen is not None:
+            # The serial and its adb are one saved choice. Keeping the adb
+            # from the newest profile would query a phone through MuMu's adb
+            # (or fail) even though the saved phone profile names its own.
+            adb = chosen.adb if os.path.isfile(chosen.adb) else tools.adb
+            tools = replace(tools, profile=chosen, adb=adb)
+    profile = tools.profile
+    adb = live.Adb(tools.adb, tools.serial) if tools.adb else None
+    state = None
+    size = dpi = rotation = device_model = None
+    if adb is not None and tools.serial:
+        state = adb.state()
+        if state != "device":
+            adb.connect()
+            state = adb.state()
+        if state == "device":
+            size = adb.size()
+            dpi = adb.density()
+            rotation = adb.rotation()
+            device_model = adb.model()
+    source = profile.source if profile is not None else None
+    if profile is None and tools.how in ("mumu", "bluestacks", "ldplayer"):
+        source = tools.how
+    if source is None and tools.serial:
+        try:
+            matched = emulators.profile_for_serial(tools.serial,
+                                                   emulators.load_profiles())
+        except emulators.EmulatorConfigError:
+            matched = None
+        if matched is not None:
+            source = matched.key
+        elif setup._is_usb(tools.serial):
+            source = "usb"
+    if source is None and device_model:
+        try:
+            matched = emulators.profile_for_model(device_model,
+                                                   emulators.load_profiles())
+        except emulators.EmulatorConfigError:
+            matched = None
+        if matched is not None:
+            source = matched.key
+
+    if size is None and profile is not None:
+        size = (profile.width, profile.height)
+        dpi = profile.dpi
+        rotation = profile.rotation
+    playstyle_path, playstyle_name, playstyle_error = _playstyle(
+        playstyle, playstyle_dir)
+    model_path, explicit = live.resolve_model(model)
+    model_check = live.model_check(model_path, explicit, classes=classes)
+    check_list: list[live.Check] = []
+    check_list.append(live.Check(
+        "adb", "ok" if tools.adb else "fail",
+        tools.adb or "not found (set VANTA_ADB or install MuMu)",
+        "" if tools.adb else
+        "install Android platform-tools with: winget install --id Google.PlatformTools -e",
+        detail_es=tools.adb or "no encontrado (define VANTA_ADB o instala MuMu)",
+        hint_es="" if tools.adb else
+        "instala Android platform-tools con: winget install --id Google.PlatformTools -e"))
+    if tools.adb:
+        check_list.append(live.Check(
+            "device", "ok" if state == "device" else "fail",
+            ("%s · %s" % (state or "unknown", tools.serial or "auto")),
+            "" if state == "device" else
+            "start the emulator or connect the phone, then run vanta setup",
+            detail_es="%s · %s" % (state or "desconocido",
+                                   tools.serial or "automático"),
+            hint_es="" if state == "device" else
+            "inicia el emulador o conecta el teléfono y ejecuta vanta setup"))
+    else:
+        check_list.append(live.Check(
+            "device", "fail", "no adb, so no device",
+            "fix the adb line first",
+            detail_es="sin adb no hay dispositivo",
+            hint_es="arregla primero la línea de adb"))
+    if size is None:
+        check_list.append(live.Check(
+            "screen", "fail", "wm size did not answer",
+            "run vanta setup and check adb shell wm size",
+            detail_es="wm size no respondió",
+            hint_es="ejecuta vanta setup y revisa adb shell wm size"))
+    else:
+        problem = profiles.resolution_problem(*size)
+        check_list.append(live.Check(
+            "screen", "fail" if problem else "ok", "%dx%d" % size,
+            problem or "",
+            detail_es=("%dx%d" % size) + ((" · " + problem) if problem else ""),
+            hint_es=problem or ""))
+    if adb is not None and tools.serial and state == "device":
+        pid = adb.game_pid()
+        check_list.append(live.Check(
+            "game", "ok" if pid else "fail",
+            "pid %d" % pid if pid else "%s is not running" % live.PACKAGE,
+            "" if pid else "open Brawl Stars on the emulator (%s)" % live.PACKAGE,
+            detail_es=("pid %d" % pid if pid else
+                       "%s no está en ejecución" % live.PACKAGE),
+            hint_es="" if pid else
+            "abre Brawl Stars en el emulador (%s)" % live.PACKAGE))
+    else:
+        check_list.append(live.Check(
+            "game", "fail", "no online device",
+            "fix the device line first",
+            detail_es="sin dispositivo en línea",
+            hint_es="arregla primero la línea del dispositivo"))
+    if playstyle_error:
+        check_list.append(live.Check(
+            "playstyle", "fail", playstyle_error,
+            "pass --playstyle PATH or set VANTA_PLAYSTYLE_DIR",
+            detail_es=playstyle_error,
+            hint_es="pasa --playstyle PATH o define VANTA_PLAYSTYLE_DIR"))
+    else:
+        check_list.append(live.Check(
+            "playstyle", "ok", playstyle_name or playstyle_path, "",
+            detail_es=playstyle_name or playstyle_path))
+    check_list.append(live.scrcpy_check(tools))
+    check_list.append(live.runtime_check())
+    check_list.append(model_check)
+    check_list.append(live.profile_check(tools, size))
+    missing = [check.name for check in check_list if check.state == "fail"]
+    if "profile" not in missing and profile is None:
+        missing.append("perfil")
+    model_present = bool(model_path and os.path.isfile(model_path))
+    return DoctorReport(
+        emulator=_emulator_label(source, device_model, tools.serial),
+        serial=tools.serial,
+        resolution=("%dx%d" % size) if size else None,
+        dpi=dpi,
+        rotation=rotation,
+        adb=tools.adb,
+        scrcpy=tools.scrcpy,
+        onnxruntime=(next((check.state == "ok" for check in check_list
+                           if check.name == "onnxruntime"), False)),
+        model=model_path if model_present else None,
+        playstyle=playstyle_path,
+        playstyle_name=playstyle_name,
+        profile_source=(profile.source if profile is not None else None),
+        checks=check_list,
+        missing=missing,
+    )
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="vanta doctor",
+        description="Report the emulator, geometry and live prerequisites. "
+                    "Opens no window and starts no emulator.")
+    parser.add_argument("--playstyle", default=None,
+                        help="playstyle path, filename or id")
+    parser.add_argument("--playstyle-dir", default=os.environ.get("VANTA_PLAYSTYLE_DIR"))
+    parser.add_argument("--model", default=None)
+    parser.add_argument("--model-classes", default=None)
+    parser.add_argument("--serial", default=None,
+                        help="report this saved serial instead of the newest profile")
+    parser.add_argument("--json", action="store_true")
+    parser.add_argument("--lang", choices=("es", "en"), default="es")
+    args = parser.parse_args(argv)
+    try:
+        # A redirected report is still UTF-8: Windows' cp1252 turns every
+        # middle dot and accent into a replacement character.
+        sys.stdout.reconfigure(encoding="utf-8")
+    except (AttributeError, OSError):
+        pass
+    classes = ([part.strip() for part in args.model_classes.split(",")
+                if part.strip()] if args.model_classes else None)
+    report = inspect(playstyle=args.playstyle, model=args.model,
+                     classes=classes, playstyle_dir=args.playstyle_dir,
+                     serial=args.serial)
+    if args.json:
+        print(json.dumps(report.as_dict(), indent=2))
+    else:
+        print(format.banner("doctor"))
+        for line in report.lines(args.lang):
+            print(line)
+        for check in report.checks:
+            if check.state != "ok":
+                value = live.report.check_detail(check, args.lang)
+                hint = (check.hint_es if args.lang == "es" and check.hint_es
+                        else check.hint)
+                print("\n%s %s: %s" % (
+                    "FALTA" if check.state == "fail" else "AVISO",
+                    live.report.check_name(check, args.lang), value))
+                if hint:
+                    print("  -> " + hint)
+        if report.ready:
+            print("\nLISTO para comprobar la partida" if args.lang == "es"
+                  else "\nREADY to check a match")
+        else:
+            print("\nNO LISTO: falta %s" % ", ".join(report.missing)
+                  if args.lang == "es" else
+                  "\nNOT READY: missing %s" % ", ".join(report.missing))
+    return EXIT_READY if report.ready else EXIT_MISSING
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,81 @@
+# Supported Android sources for `vanta setup` and `vanta doctor`.
+#
+# This file is data, not code. Paths use ${ProgramFiles}, ${ProgramFiles(x86)},
+# ${ProgramData}, ${SystemDrive} and ${LOCALAPPDATA}; setup expands them with
+# the current user's environment. A profile never launches an emulator: it only
+# says where its adb may live, which ports to try when adb devices finds none,
+# which process/window names identify it, and that its touches are normalized
+# against the captured frame.
+#
+# Order matters: setup tries the emulator profiles in this order and falls back
+# to the generic USB profile only after them. Add a new [profiles.<key>] block
+# instead of editing setup.py; tests load this same file.
+
+schema = 1
+
+[profiles.mumu]
+label = "MuMu Player 12"
+processes = ["MuMuPlayer.exe", "MuMuNxMain.exe", "MuMuNxDevice.exe"]
+windows = ["Android Device", "MuMu"]
+adb_paths = [
+  "${ProgramFiles}/Netease/MuMuPlayer/nx_main/adb.exe",
+  "${ProgramFiles}/Netease/MuMuPlayer-12.0/shell/adb.exe",
+  "${ProgramFiles}/Netease/MuMuPlayer-12.0/nx_main/adb.exe",
+  "${ProgramFiles(x86)}/Netease/MuMuPlayer/nx_main/adb.exe",
+]
+manager_paths = [
+  "${ProgramFiles}/Netease/MuMuPlayer/nx_main/MuMuManager.exe",
+  "${ProgramFiles}/Netease/MuMuPlayer-12.0/nx_main/MuMuManager.exe",
+]
+# MuMu is documented as 16384 for instance 0, then +32 per instance. A busy
+# port moves by one, and old builds used 7555. These are search candidates;
+# adb get-state still decides which one is a real device.
+port_base = 16384
+port_step = 32
+port_instances = 12
+port_offsets = [0, 1]
+legacy_ports = [7555]
+
+[profiles.bluestacks]
+label = "BlueStacks 5"
+processes = ["HD-Player.exe", "BlueStacks.exe"]
+windows = ["BlueStacks App Player", "BlueStacks"]
+adb_paths = [
+  "${ProgramFiles}/BlueStacks_nxt/HD-Adb.exe",
+  "${ProgramFiles}/BlueStacks/HD-Adb.exe",
+  "${ProgramFiles}/BlueStacks_msi5/HD-Adb.exe",
+]
+config_paths = [
+  "${ProgramData}/BlueStacks_nxt/bluestacks.conf",
+  "${ProgramData}/BlueStacks_msi5/bluestacks.conf",
+  "${ProgramFiles}/BlueStacks_nxt/bluestacks.conf",
+]
+# Only fallbacks; the live port is read from bluestacks.conf first.
+ports = [5555, 5556, 5565, 5575, 5585, 5595, 5554]
+
+[profiles.ldplayer]
+label = "LDPlayer 9"
+processes = ["dnplayer.exe", "LDPlayer.exe"]
+windows = ["LDPlayer", "LDPlayer 9"]
+adb_paths = [
+  "${SystemDrive}/LDPlayer/LDPlayer9/adb.exe",
+  "${SystemDrive}/LDPlayer/LDPlayer4.0/adb.exe",
+  "${ProgramFiles}/LDPlayer/LDPlayer9/adb.exe",
+]
+config_paths = [
+  "${SystemDrive}/LDPlayer/LDPlayer9/vms/config/leidian0.config",
+  "${SystemDrive}/LDPlayer/LDPlayer4.0/vms/config/leidian0.config",
+]
+# LDPlayer accepts both TCP and emulator-* spellings; both are probed.
+ports = [5555, 5557, 5559, 5561]
+serials = ["emulator-5554", "emulator-5556", "emulator-5558", "emulator-5560"]
+
+[profiles.generic]
+label = "Android (ADB)"
+# A real phone over USB, or any emulator VANTA does not recognize. It uses
+# whatever `adb devices` reports; it has no installation path or port guess.
+usb = true
+processes = []
+windows = []
+adb_paths = []
+ports = []

@@ -109,6 +109,7 @@ def main(argv=None) -> int:
         "--name", NAME,
         "--add-data", os.path.join(ROOT, "playstyles") + os.pathsep + "playstyles",
         "--add-data", os.path.join(ROOT, "assets") + os.pathsep + "assets",
+        "--add-data", os.path.join(ROOT, "config") + os.pathsep + "config",
         # Pillow is only used by scripts/make_icon.py to build the .ico.
         "--exclude-module", "PIL",
         "--version-file", write_version_file(),

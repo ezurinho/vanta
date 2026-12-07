@@ -69,7 +69,8 @@ class Bot:
                  options: dict | None = None, joystick_origin=(250, 600),
                  humanize: bool = True, mode: str = DEFAULT_MODE,
                  clock=time.monotonic, logger=None, stage=None, hud_reader=None,
-                 arena: dict | None = None, projectile_config=None):
+                 arena: dict | None = None, projectile_config=None,
+                 layout=None, enforce_viewport: bool = False):
         self.playstyle = playstyle
         self.source = source
         self.detector = detector
@@ -91,6 +92,15 @@ class Bot:
         self.info = brawlers_info or {}
         self.options = options or {}
         self.origin = joystick_origin
+        # The normalized layout, when the caller has one, is what makes a
+        # rotation or a resized window safe: the loop can move its pixel
+        # origin and buttons to the new frame before the next decision.
+        self.layout = layout
+        # A live run must refuse a viewport it cannot scale safely. A replay,
+        # a shadow run and the bench may use an arbitrary saved image, so they
+        # keep the layout recalculation but not the live-only resolution gate.
+        self.enforce_viewport = bool(enforce_viewport)
+        self._last_frame_size = None
         # Touch targets, relative to the joystick. A real layout differs per
         # device and resolution, so the arena can override them.
         self.buttons = {
@@ -168,6 +178,20 @@ class Bot:
         """The enemy rhythm this session measured, for the coach to keep."""
         return self._cadence.interval
 
+    def rescale(self, layout, width: int, height: int) -> None:
+        """Move the joystick and buttons to a new captured viewport.
+
+        The playstyle already speaks fractions, but the loop's joystick
+        origin and `InputPolicy`'s classifier are pixels.  A rotation or a
+        resized emulator window changes both; keeping the old pair would send
+        every swipe to the previous frame's coordinates.
+        """
+        self.origin = layout.origin(int(width), int(height))
+        buttons = layout.buttons(int(width), int(height))
+        self.buttons.update(buttons)
+        for name in ("gadget", "hypercharge"):
+            self.buttons[name] = buttons.get(name, (-1.0, -1.0))
+
     # ---------- one frame ----------
     def step(self, now: float | None = None) -> tuple[float, float]:
         # FPS is a wall-clock measurement. perf_counter has a much finer
@@ -187,6 +211,24 @@ class Bot:
         self.last_frame = frame
         detections = self.detector.detect(frame)
         width, height = frame_size(frame)
+        # A rotated phone or a resized emulator window is a new viewport.
+        # Move the loop's pixel targets and the input gate's classifier before
+        # the brain asks for a swipe, not one frame after it. The first frame
+        # only records the size; build_session already placed the initial
+        # targets from the same layout.
+        if self.layout is not None:
+            if self.enforce_viewport:
+                from . import profiles
+
+                problem = profiles.resolution_problem(width, height)
+                if problem:
+                    raise RuntimeError(problem)
+            if self._last_frame_size not in (None, (width, height)):
+                self.rescale(self.layout, width, height)
+                resizer = getattr(self.device, "resize", None)
+                if resizer is not None:
+                    resizer(width, height, self.layout)
+            self._last_frame_size = (width, height)
         world = build_world(detections, width, height)
         self.last_world = world
         # The map, the gas, the cubes and the spawnables are not detections:

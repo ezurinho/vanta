@@ -14,7 +14,7 @@ from unittest import mock
 
 import numpy as np
 
-from vanta.core import live
+from vanta.core import live, setup
 from vanta.core.input import hidden_kwargs
 from vanta.core.live import InputPolicy, Layout, Tools, mumu_ports, mumu_serials
 from vanta.core.livebench import dump_bench, load_bench, parse_duration, run_live_bench
@@ -79,6 +79,24 @@ class PortTest(unittest.TestCase):
         probe.assert_not_called()
         self.assertEqual(tools.serial, "127.0.0.1:16512")
         self.assertEqual(tools.port_how, "env")
+
+
+class InventoryToolsTest(unittest.TestCase):
+    def test_find_tools_uses_the_inventory_for_an_online_phone(self):
+        with tempfile.TemporaryDirectory() as root:
+            adb = os.path.join(root, "adb.exe")
+            with open(adb, "wb"):
+                pass
+            info = setup.DeviceInfo(
+                serial="phone-1", state="device", source="usb", adb=adb,
+                model="Pixel", width=1080, height=2400, dpi=420,
+                rotation=0, port=None)
+            with mock.patch.object(setup, "discover", return_value=[info]):
+                tools = live.find_tools(fresh=True)
+        self.assertEqual(tools.serial, "phone-1")
+        self.assertEqual(tools.adb, adb)
+        self.assertEqual(tools.port_how, "inventory")
+        self.assertEqual(tools.how, "path")
 
 
 class HiddenProcessTest(unittest.TestCase):

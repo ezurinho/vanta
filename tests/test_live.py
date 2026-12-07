@@ -846,6 +846,29 @@ class CaptureTest(unittest.TestCase):
         self.assertEqual(second.shape, first.shape)
 
 
+class ShadowReplayTest(unittest.TestCase):
+    def test_a_small_saved_frame_is_not_rejected_as_a_live_viewport(self):
+        frame = drawn_frame(640, 360)
+        if frame is None:
+            self.skipTest("needs numpy")
+        data = png_bytes(frame)
+        if not data:
+            self.skipTest("no PNG encoder available")
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "replay.png")
+            with open(path, "wb") as handle:
+                handle.write(data)
+            source = ImageSource(path)
+            playstyle = os.path.join(ROOT, "playstyles", "universal.pyla")
+            _song, _det, bot, _device, (width, height) = live.build_session(
+                source, Layout(), playstyle, shadow=True)
+            self.assertEqual((width, height), (640, 360))
+            # A saved frame is not a live viewport. The live gate still runs
+            # through preflight and the armed session; this shadow path keeps
+            # the offline replay contract.
+            bot.step()
+
+
 class AttackRouteTest(unittest.TestCase):
     """A real decision must reach the device gate, and only there."""
 

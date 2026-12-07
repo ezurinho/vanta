@@ -1,11 +1,12 @@
 """`vanta setup`: find an emulator or phone and save its geometry.
 
-The order is fixed and visible: MuMu, BlueStacks, LDPlayer, then an Android
-over USB. Each emulator is tried with the copy of adb it ships, its live ADB
-port is read from the manager or config when that file exists, and the
-documented port list is probed only as a fallback. The first serial that
-answers `get-state` wins. No emulator is started, no window is opened and no
-click is requested.
+Discovery is one inventory: every profile adb and the system adb run
+`adb devices`, all online serials are classified (exact emulator serial first,
+then a live/declared port, then a model hint, then generic), and a profile
+only probes its manager/config port or documented fallbacks when no online
+serial matched it. Every complete device is saved; one emulator cannot hide a
+phone, and a custom TCP phone is kept as generic. No emulator is started, no
+window is opened and no click is requested.
 
 The result is one JSON profile per serial in the local Vanta data folder, or
 in `VANTA_PROFILE_DIR` when that is set. `--check` reads the profile through
@@ -23,14 +24,8 @@ import subprocess
 import sys
 from dataclasses import dataclass
 
-from . import format, profiles
-from .adbports import (
-    BLUESTACKS_PORTS,
-    LDPLAYER_EMULATOR_SERIALS,
-    LDPLAYER_TCP_PORTS,
-    MUMU_PROBE_TIMEOUT,
-    mumu_ports,
-)
+from . import emulators, format, profiles
+from .adbports import MUMU_PROBE_TIMEOUT, mumu_ports
 from .input import hidden_kwargs
 
 ADB_INSTALL = "winget install --id Google.PlatformTools -e"
@@ -56,73 +51,31 @@ class Emulator:
     config_paths: tuple[str, ...] = ()
     ports: tuple[int, ...] = ()
     serials: tuple[str, ...] = ()
-
-
-def _env_paths(env=None) -> dict:
-    env = env or os.environ
-    program_files = (env.get("ProgramFiles") or env.get("PROGRAMFILES")
-                     or r"C:\Program Files")
-    program_files_x86 = (env.get("ProgramFiles(x86)")
-                         or env.get("PROGRAMFILES(X86)")
-                         or r"C:\Program Files (x86)")
-    program_data = (env.get("ProgramData") or env.get("PROGRAMDATA")
-                    or r"C:\ProgramData")
-    system_drive = env.get("SystemDrive") or "C:"
-    return {
-        "pf": program_files,
-        "pf86": program_files_x86,
-        "data": program_data,
-        "drive": system_drive,
-    }
+    processes: tuple[str, ...] = ()
+    windows: tuple[str, ...] = ()
 
 
 def emulator_specs(env=None) -> list[Emulator]:
-    """The supported emulators, in the order `setup` tries them."""
+    """The supported emulators, in the order `setup` tries them.
+
+    The table lives in `config/emulators.toml`; this function only adapts it
+    to the small dataclass the probe code and the older callers use.  A custom
+    `VANTA_MUMU_ADB` still wins over the bundled path list.
+    """
     env = env or os.environ
-    paths = _env_paths(env)
-    mumu_adb = (env.get("VANTA_MUMU_ADB"),)
-    mumu = (
-        os.path.join(paths["pf"], "Netease", "MuMuPlayer", "nx_main", "adb.exe"),
-        os.path.join(paths["pf"], "Netease", "MuMuPlayer-12.0", "shell", "adb.exe"),
-        os.path.join(paths["pf"], "Netease", "MuMuPlayer-12.0", "nx_main", "adb.exe"),
-        os.path.join(paths["pf86"], "Netease", "MuMuPlayer", "nx_main", "adb.exe"),
-    )
-    manager = (
-        os.path.join(paths["pf"], "Netease", "MuMuPlayer", "nx_main",
-                     "MuMuManager.exe"),
-        os.path.join(paths["pf"], "Netease", "MuMuPlayer-12.0", "nx_main",
-                     "MuMuManager.exe"),
-    )
-    blue_adb = (
-        os.path.join(paths["pf"], "BlueStacks_nxt", "HD-Adb.exe"),
-        os.path.join(paths["pf"], "BlueStacks", "HD-Adb.exe"),
-        os.path.join(paths["pf"], "BlueStacks_msi5", "HD-Adb.exe"),
-    )
-    blue_conf = (
-        os.path.join(paths["data"], "BlueStacks_nxt", "bluestacks.conf"),
-        os.path.join(paths["data"], "BlueStacks_msi5", "bluestacks.conf"),
-        os.path.join(paths["pf"], "BlueStacks_nxt", "bluestacks.conf"),
-    )
-    ld_adb = (
-        os.path.join(paths["drive"] + os.sep, "LDPlayer", "LDPlayer9", "adb.exe"),
-        os.path.join(paths["drive"] + os.sep, "LDPlayer", "LDPlayer4.0", "adb.exe"),
-        os.path.join(paths["pf"], "LDPlayer", "LDPlayer9", "adb.exe"),
-    )
-    ld_conf = (
-        os.path.join(paths["drive"] + os.sep, "LDPlayer", "LDPlayer9", "vms",
-                     "config", "leidian0.config"),
-        os.path.join(paths["drive"] + os.sep, "LDPlayer", "LDPlayer4.0", "vms",
-                     "config", "leidian0.config"),
-    )
-    return [
-        Emulator("mumu", "MuMu",
-                 tuple(path for path in mumu_adb + mumu if path),
-                 manager, (), mumu_ports()),
-        Emulator("bluestacks", "BlueStacks", blue_adb, (), blue_conf,
-                 BLUESTACKS_PORTS),
-        Emulator("ldplayer", "LDPlayer", ld_adb, (), ld_conf,
-                 LDPLAYER_TCP_PORTS, LDPLAYER_EMULATOR_SERIALS),
-    ]
+    found = emulators.load_profiles(env=env)
+    specs = []
+    for profile in found:
+        if profile.usb:
+            continue
+        adb_paths = list(profile.adb_paths)
+        if profile.key == "mumu" and env.get("VANTA_MUMU_ADB"):
+            adb_paths.insert(0, env["VANTA_MUMU_ADB"])
+        specs.append(Emulator(
+            profile.key, profile.label, tuple(path for path in adb_paths if path),
+            profile.manager_paths, profile.config_paths, profile.ports,
+            profile.serials, profile.processes, profile.windows))
+    return specs
 
 
 def find_adb(spec: Emulator, exists=os.path.isfile) -> str | None:
@@ -166,6 +119,15 @@ def parse_devices(text: str) -> list[tuple[str, str]]:
                 "device", "offline", "unauthorized", "bootloader"):
             rows.append((parts[0], parts[1]))
     return rows
+
+
+def parse_port(serial: str) -> int | None:
+    """The TCP port in `127.0.0.1:16416`, or None for a USB serial."""
+    text = str(serial or "").strip()
+    if ":" not in text:
+        return None
+    tail = text.rsplit(":", 1)[1]
+    return int(tail) if tail.isdigit() and 1 <= int(tail) <= 65535 else None
 
 
 def parse_size(text: str) -> tuple[int, int] | None:
@@ -309,7 +271,7 @@ def emulator_ports(spec: Emulator, exists=os.path.isfile,
                 ports.extend(parse_mumu_ports(text))
             break
         if not ports:
-            ports.extend(mumu_ports())
+            ports.extend(spec.ports or mumu_ports())
     elif spec.key == "bluestacks":
         for path in spec.config_paths:
             text = reader(path)
@@ -317,7 +279,7 @@ def emulator_ports(spec: Emulator, exists=os.path.isfile,
                 ports.extend(parse_bluestacks_ports(text))
                 if ports:
                     break
-        ports.extend(BLUESTACKS_PORTS)
+        ports.extend(spec.ports)
     elif spec.key == "ldplayer":
         for path in spec.config_paths:
             text = reader(path)
@@ -325,7 +287,7 @@ def emulator_ports(spec: Emulator, exists=os.path.isfile,
                 ports.extend(parse_ldplayer_ports(text))
                 if ports:
                     break
-        ports.extend(LDPLAYER_TCP_PORTS)
+        ports.extend(spec.ports)
     unique = []
     for port in ports:
         if port not in unique:
@@ -365,6 +327,239 @@ class Adb:
         return text if code == 0 else ""
 
 
+@dataclass(frozen=True)
+class DeviceInfo:
+    """Everything one adb serial can say about itself without a game.
+
+    The optional fields let `vanta doctor` report a half-answered device
+    instead of turning a missing `wm density` into a traceback. `setup` uses
+    `read_device(strict=True)`, so a profile is never saved with a guess.
+    """
+
+    serial: str
+    state: str
+    source: str
+    adb: str
+    model: str | None = None
+    width: int | None = None
+    height: int | None = None
+    dpi: int | None = None
+    rotation: int | None = None
+    port: int | None = None
+
+    @property
+    def resolution(self) -> tuple[int, int] | None:
+        if self.width is None or self.height is None:
+            return None
+        return (self.width, self.height)
+
+    @property
+    def resolution_text(self) -> str:
+        pair = self.resolution
+        return "%dx%d" % pair if pair else "unknown"
+
+    def as_dict(self) -> dict:
+        return {
+            "serial": self.serial,
+            "state": self.state,
+            "source": self.source,
+            "adb": self.adb,
+            "model": self.model,
+            "resolution": ({"width": self.width, "height": self.height}
+                           if self.resolution else None),
+            "dpi": self.dpi,
+            "rotation": self.rotation,
+            "port": self.port,
+        }
+
+    def as_profile(self, lang: str = "es") -> profiles.DeviceProfile:
+        missing = []
+        if self.resolution is None:
+            missing.append("resolución no respondida" if lang == "es"
+                           else "resolution did not answer")
+        if self.dpi is None:
+            missing.append("dpi no respondido" if lang == "es"
+                           else "dpi did not answer")
+        if self.rotation is None:
+            missing.append("rotación no respondida" if lang == "es"
+                           else "rotation did not answer")
+        if missing:
+            raise RuntimeError("; ".join(missing))
+        return profiles.DeviceProfile(
+            serial=self.serial, source=self.source, adb=self.adb,
+            width=self.width, height=self.height, dpi=self.dpi,
+            rotation=self.rotation)
+
+
+def _rotation(adb: Adb, serial: str) -> int | None:
+    rotation = parse_rotation(adb.shell(serial, "dumpsys", "input"))
+    if rotation is None:
+        rotation = parse_rotation(
+            adb.shell(serial, "settings", "get", "system", "user_rotation"))
+    return rotation
+
+
+def read_device(adb: Adb, serial: str, source: str = "generic",
+                lang: str = "es", strict: bool = True) -> DeviceInfo:
+    """Read model, live geometry and rotation from one serial.
+
+    This is deliberately one adb shell command at a time, all hidden by the
+    caller's `run_hidden`; it never connects, focuses or starts anything.
+    """
+    model = adb.shell(serial, "getprop", "ro.product.model").strip()
+    if not model:
+        model = adb.shell(serial, "getprop", "ro.product.manufacturer").strip()
+    size = parse_size(adb.shell(serial, "wm", "size"))
+    density = parse_density(adb.shell(serial, "wm", "density"))
+    rotation = _rotation(adb, serial)
+    if strict:
+        if size is None:
+            raise RuntimeError("wm size no respondió; el dispositivo no dio resolución"
+                               if lang == "es" else
+                               "wm size did not answer; the device gave no resolution")
+        if density is None:
+            raise RuntimeError("wm density no respondió; el dispositivo no dio dpi"
+                               if lang == "es" else
+                               "wm density did not answer; the device gave no dpi")
+        if rotation is None:
+            raise RuntimeError("rotación no respondida; el dispositivo no dio una orientación real"
+                               if lang == "es" else
+                               "rotation did not answer; the device gave no orientation")
+    return DeviceInfo(
+        serial=serial, state="device", source=source, adb=adb.path,
+        model=model or None,
+        width=size[0] if size else None, height=size[1] if size else None,
+        dpi=density, rotation=rotation, port=parse_port(serial))
+
+
+def list_devices(adb: Adb, source: str = "generic", accept=None,
+                 lang: str = "es") -> list[DeviceInfo]:
+    """Every online device adb already lists, with its live geometry.
+
+    `adb devices` is always the first command; no port is guessed here. A
+    half-answered device remains in the list with its missing field None, so
+    the doctor can say which command failed.
+    """
+    found = []
+    for serial, state in adb.devices():
+        if state != "device" or (accept is not None and not accept(serial)):
+            continue
+        try:
+            found.append(read_device(adb, serial, source, lang=lang,
+                                     strict=False))
+        except (OSError, RuntimeError, ValueError):
+            found.append(DeviceInfo(serial=serial, state=state, source=source,
+                                    adb=adb.path, port=parse_port(serial)))
+    return found
+
+
+def _classify_source(serial: str, model: str | None, hint: str | None,
+                     specs) -> str:
+    """The most specific profile that can explain a serial.
+
+    Exact emulator serials beat shared TCP ports (BlueStacks and LDPlayer both
+    use 5554/5555). The adb copy that found the device breaks a remaining tie,
+    then the model text is a conservative hint, and finally an unrecognized
+    serial is generic. Nothing is invoked: this is a name decision only.
+    """
+    for spec in specs:
+        if serial in spec.serials:
+            return spec.key
+    port = parse_port(serial)
+    if port is not None:
+        if hint:
+            for spec in specs:
+                if spec.key == hint and port in spec.ports:
+                    return spec.key
+        for spec in specs:
+            if port in spec.ports:
+                return spec.key
+    try:
+        found = emulators.profile_for_model(model, emulators.load_profiles())
+    except emulators.EmulatorConfigError:
+        found = None
+    if found is not None:
+        return found.key
+    return "usb" if _is_usb(serial) else "generic"
+
+
+def _with_source(info: DeviceInfo, source: str) -> DeviceInfo:
+    return DeviceInfo(
+        serial=info.serial, state=info.state, source=source, adb=info.adb,
+        model=info.model, width=info.width, height=info.height,
+        dpi=info.dpi, rotation=info.rotation, port=info.port)
+
+
+def discover(env=None, exists=os.path.isfile, which=shutil.which,
+             run=run_hidden, reader=read_text, port_open=None,
+             specs=None, probe_ports: bool = True) -> list[DeviceInfo]:
+    """Inventory every currently-online device across the available ADBs.
+
+    `adb devices` is issued before any port guess. The connected serials are
+    classified by the profile table, read for model/geometry, and kept in one
+    map so two adb copies cannot duplicate a phone. Only profiles with no
+    matching online serial are allowed to probe their known ports afterwards.
+    """
+    env = env or os.environ
+    port_open = port_open or _open_port
+    specs = list(specs if specs is not None else emulator_specs(env))
+    candidates = []
+    for spec in specs:
+        adb_path = find_adb(spec, exists=exists)
+        if adb_path:
+            candidates.append((adb_path, spec.key))
+    system = system_adb(env, which=which, exists=exists)
+    if system and all(system != path for path, _hint in candidates):
+        candidates.append((system, None))
+    found: dict[str, DeviceInfo] = {}
+    rank = {"mumu": 3, "bluestacks": 3, "ldplayer": 3, "usb": 2, "generic": 1}
+    for adb_path, hint in candidates:
+        adb = Adb(adb_path, run=run)
+        for serial, state in adb.devices():
+            if state != "device":
+                continue
+            info = read_device(adb, serial, "generic", strict=False)
+            source = _classify_source(serial, info.model, hint, specs)
+            info = _with_source(info, source)
+            previous = found.get(serial)
+            if previous is None or rank.get(source, 0) > rank.get(previous.source, 0):
+                found[serial] = info
+    if not probe_ports:
+        return list(found.values())
+    for spec in specs:
+        if any(info.source == spec.key for info in found.values()):
+            continue
+        adb_path = find_adb(spec, exists=exists) or system_adb(
+            env, which=which, exists=exists)
+        if not adb_path:
+            continue
+        adb = Adb(adb_path, run=run)
+        ports = emulator_ports(spec, exists=exists, run=run, reader=reader)
+        allowed = set(spec.serials)
+        allowed.update("127.0.0.1:%d" % port for port in ports)
+        serial = first_serial(
+            adb, ports=ports, serials=spec.serials,
+            accept=lambda value, spec=spec, allowed=allowed: (
+                value in allowed or _belongs_to(spec, value)),
+            port_open=port_open)
+        if serial is None:
+            continue
+        info = read_device(adb, serial, spec.key, strict=False)
+        source = _classify_source(serial, info.model, spec.key, specs)
+        if source != spec.key:
+            # A live manager/config port is not necessarily in `spec.ports`
+            # (MuMuManager can report 17000, for example). It is still this
+            # profile's port if it came from this fallback. Never relabel an
+            # exact serial another profile owns (LDPlayer's emulator-5554).
+            if any(serial in other.serials for other in specs
+                   if other.key != spec.key):
+                continue
+            if parse_port(serial) not in ports:
+                continue
+        found[serial] = _with_source(info, spec.key)
+    return list(found.values())
+
+
 def first_serial(adb: Adb, ports=(), serials=(), accept=None,
                  port_open=None) -> str | None:
     """The first serial that answers, without assuming one port."""
@@ -398,38 +593,30 @@ def _is_usb(serial: str) -> bool:
     return ":" not in serial and not serial.startswith("emulator-")
 
 
-def _save(adb: Adb, source: str, serial: str,
-          folder: str | None, lang: str = "es") -> profiles.DeviceProfile:
-    size = parse_size(adb.shell(serial, "wm", "size"))
-    if size is None:
-        raise RuntimeError("wm size no respondió; el dispositivo no dio resolución"
-                           if lang == "es" else
-                           "wm size did not answer; the device gave no resolution")
-    density = parse_density(adb.shell(serial, "wm", "density"))
-    if density is None:
-        raise RuntimeError("wm density no respondió; el dispositivo no dio dpi"
-                           if lang == "es" else
-                           "wm density did not answer; the device gave no dpi")
-    rotation = parse_rotation(adb.shell(serial, "dumpsys", "input"))
-    if rotation is None:
-        user = adb.shell(serial, "settings", "get", "system", "user_rotation")
-        rotation = parse_rotation(user)
-    if rotation is None:
-        raise RuntimeError("rotación no respondida; el dispositivo no dio una orientación real"
-                           if lang == "es" else
-                           "rotation did not answer; the device gave no orientation")
-    profile = profiles.DeviceProfile(
-        serial=serial, source=source, adb=adb.path,
-        width=size[0], height=size[1], dpi=density, rotation=rotation)
+def _belongs_to(spec: Emulator, serial: str) -> bool:
+    """A serial the profile already names, or a port it declares."""
+    if serial in spec.serials:
+        return True
+    port = parse_port(serial)
+    return port is not None and port in spec.ports
+
+
+def _save_info(info: DeviceInfo, folder: str | None,
+               lang: str = "es") -> profiles.DeviceProfile:
+    profile = info.as_profile(lang)
     path = profiles.save_profile(profile, folder)
-    print("  adb      %s" % adb.path)
-    print("  serial   %s" % serial)
+    print("  adb      %s" % info.adb)
+    print("  serial   %s" % profile.serial)
     if lang == "es":
+        print("  modelo   %s" % (info.model or "sin modelo"))
+        print("  puerto   %s" % (str(info.port) if info.port else "USB"))
         print("  pantalla %s · %d dpi · rotación %d" % (
             profile.resolution, profile.dpi, profile.rotation))
         print("  escala   x=%.6f y=%.6f" % profile.scale)
         print("  perfil   %s" % path)
     else:
+        print("  model    %s" % (info.model or "no model"))
+        print("  port     %s" % (str(info.port) if info.port else "USB"))
         print("  screen   %s · %d dpi · rotation %d" % (
             profile.resolution, profile.dpi, profile.rotation))
         print("  scale    x=%.6f y=%.6f" % profile.scale)
@@ -437,71 +624,73 @@ def _save(adb: Adb, source: str, serial: str,
     return profile
 
 
+def _save(adb: Adb, source: str, serial: str,
+          folder: str | None, lang: str = "es") -> profiles.DeviceProfile:
+    info = read_device(adb, serial, source, lang=lang, strict=True)
+    return _save_info(info, folder, lang)
+
+
+def _profile_hint(error) -> tuple[str, str]:
+    return (
+        ("no se pudo escribir el perfil: revisa permisos o VANTA_PROFILE_DIR"
+         if isinstance(error, OSError) else
+         "revisa la resolución, el dpi y la rotación con adb shell"),
+        ("the profile could not be written: check permissions or VANTA_PROFILE_DIR"
+         if isinstance(error, OSError) else
+         "check resolution, dpi and rotation with adb shell"))
+
+
 def detect(env=None, exists=os.path.isfile, which=shutil.which,
            run=run_hidden, reader=read_text, port_open=_open_port,
            folder: str | None = None, lang: str = "es") -> int:
-    """Try every supported source once and save the first device found."""
+    """Find every currently-online device and save its profile.
+
+    The order inside a profile is the one the operator can predict:
+    `adb devices` first, then the manager/config port, then the documented
+    fallbacks. A USB phone is the final generic source. Nothing is launched
+    and no click is requested.
+    """
     env = env or os.environ
-    specs = emulator_specs(env)
+    try:
+        specs = emulator_specs(env)
+    except emulators.EmulatorConfigError as error:
+        print("No se pudo cargar config/emulators.toml: %s" % error
+              if lang == "es" else
+              "Could not load config/emulators.toml: %s" % error)
+        return 4
     found_any_adb = False
-    profile_error = ""
-    profile_hint = ("", "")
     for spec in specs:
         adb_path = find_adb(spec, exists=exists)
-        if not adb_path:
+        if adb_path:
+            found_any_adb = True
+            print("%s: %s" % (spec.label, adb_path))
+        else:
             print("%s: adb no encontrado" % spec.label
                   if lang == "es" else "%s: adb not found" % spec.label)
-            continue
-        found_any_adb = True
-        ports = emulator_ports(spec, exists=exists, run=run, reader=reader)
-        print("%s: %s" % (spec.label, adb_path))
-        serial = first_serial(Adb(adb_path, run=run), ports=ports,
-                              serials=spec.serials, port_open=port_open)
-        if serial is None:
-            print("  sin dispositivo; probados %d puertos y %d seriales"
-                  % (len(ports), len(spec.serials)) if lang == "es" else
-                  "  no device; tried %d ports and %d serials"
-                  % (len(ports), len(spec.serials)))
-            continue
-        try:
-            _save(Adb(adb_path, run=run), spec.key, serial, folder, lang=lang)
-        except (OSError, RuntimeError, ValueError) as error:
-            profile_error = str(error)
-            profile_hint = (
-                ("no se pudo escribir el perfil: revisa permisos o "
-                 "VANTA_PROFILE_DIR" if isinstance(error, OSError) else
-                 "revisa la resolución, el dpi y la rotación con adb shell"),
-                ("the profile could not be written: check permissions or "
-                 "VANTA_PROFILE_DIR" if isinstance(error, OSError) else
-                 "check resolution, dpi and rotation with adb shell"))
-            print("  no se pudo leer el perfil: %s" % error
-                  if lang == "es" else "  could not read the profile: %s" % error)
-            continue
-        return 0
-
     adb_path = system_adb(env, which=which, exists=exists)
     if adb_path:
         found_any_adb = True
-        print("USB: %s" % adb_path)
-        serial = first_serial(Adb(adb_path, run=run), port_open=port_open,
-                              accept=_is_usb)
-        if serial is not None:
-            try:
-                _save(Adb(adb_path, run=run), "usb", serial, folder,
-                      lang=lang)
-                return 0
-            except (OSError, RuntimeError, ValueError) as error:
-                profile_error = str(error)
-                profile_hint = (
-                    ("no se pudo escribir el perfil: revisa permisos o "
-                     "VANTA_PROFILE_DIR" if isinstance(error, OSError) else
-                     "revisa la resolución, el dpi y la rotación con adb shell"),
-                    ("the profile could not be written: check permissions or "
-                     "VANTA_PROFILE_DIR" if isinstance(error, OSError) else
-                     "check resolution, dpi and rotation with adb shell"))
-                print("  no se pudo leer el perfil: %s" % error
-                      if lang == "es" else
-                      "  could not read the profile: %s" % error)
+        print("USB/genérico: %s" % adb_path if lang == "es"
+              else "USB/generic: %s" % adb_path)
+
+    infos = discover(env=env, exists=exists, which=which, run=run,
+                     reader=reader, port_open=port_open, specs=specs)
+    profile_error = ""
+    profile_hint = ("", "")
+    saved = 0
+    for info in infos:
+        try:
+            _save_info(info, folder, lang)
+            saved += 1
+        except (OSError, RuntimeError, ValueError) as error:
+            profile_error = str(error)
+            profile_hint = _profile_hint(error)
+            print("  no se pudo guardar el perfil: %s" % error
+                  if lang == "es" else
+                  "  could not save the profile: %s" % error)
+    if saved:
+        return 0
+
     if profile_error:
         print("El dispositivo respondió, pero no se pudo guardar el perfil: %s"
               % profile_error if lang == "es" else
@@ -530,6 +719,12 @@ def main(argv=None) -> int:
     parser.add_argument("--profile-dir", default=None,
                         help="write profiles here instead of the local Vanta folder")
     args = parser.parse_args(argv)
+    try:
+        # Keep the same UTF-8 contract as `vanta doctor` when output is
+        # redirected on Windows.
+        sys.stdout.reconfigure(encoding="utf-8")
+    except (AttributeError, OSError):
+        pass
     print(format.banner("setup"))
     if args.profile_dir:
         os.environ["VANTA_PROFILE_DIR"] = args.profile_dir

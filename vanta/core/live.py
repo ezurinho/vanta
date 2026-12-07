@@ -120,6 +120,7 @@ class Tools:
     scrcpy: str | None = None
     port_how: str = "unknown"
     profile: profiles.DeviceProfile | None = None
+    window: str | None = None
 
     @property
     def ready(self) -> bool:
@@ -191,6 +192,25 @@ def _run_hidden(argv, timeout: float = 8.0) -> tuple[int, str]:
         return done.returncode, (done.stdout or "") + (done.stderr or "")
     except (OSError, subprocess.SubprocessError) as error:
         return 1, "%s: %s" % (type(error).__name__, error)
+
+
+def _profile_window(source: str | None) -> str | None:
+    """The preferred window title for a profile, when it declares one.
+
+    `open_source` still accepts an explicit `--window`; this only fills the
+    default from the same TOML that supplied the adb path and ports.
+    """
+    if not source:
+        return None
+    try:
+        from . import emulators
+
+        for profile in emulators.load_profiles():
+            if profile.key == source:
+                return profile.window_title
+    except (OSError, ValueError):
+        return None
+    return None
 
 
 def _loopback_open(port: int, timeout: float = MUMU_PROBE_TIMEOUT) -> bool:
@@ -267,7 +287,14 @@ def find_tools(manager: str | None = None, *, fresh: bool = False) -> Tools:
         # The supported emulators ship their own adb. Reuse the same path
         # table `vanta setup` uses instead of requiring a PATH entry.
         from .setup import emulator_specs, find_adb
-        for spec in emulator_specs():
+        try:
+            specs = emulator_specs()
+        except (OSError, ValueError):
+            # A missing profile file must not take the whole live command
+            # down: PATH and VANTA_ADB still work. `vanta doctor` reports
+            # the missing table separately.
+            specs = ()
+        for spec in specs:
             candidate = find_adb(spec)
             if candidate:
                 adb, how = candidate, spec.key
@@ -277,6 +304,35 @@ def find_tools(manager: str | None = None, *, fresh: bool = False) -> Tools:
         how = "path" if adb else "missing"
     serial = os.environ.get("VANTA_ADB_SERIAL") or None
     port_how = "env" if serial else "unknown"
+    # A saved profile is the operator's explicit choice for this machine.
+    # Ask it before the manager or a port probe can select another instance;
+    # if that serial is no longer online, the live discovery below still gets
+    # a chance to find the replacement.
+    if not serial and adb and profile:
+        if _adb_state(adb, profile.serial) == "device":
+            serial, port_how = profile.serial, "profile"
+    if not serial:
+        # Reuse the same read-only inventory as `vanta setup`: every profile
+        # adb plus the system adb, with `adb devices` first. Port probing is
+        # deliberately off here so the UI path stays quick; the fallback below
+        # still probes when the inventory has no online device.
+        from . import setup as setup_inventory
+        try:
+            inventory = setup_inventory.discover(probe_ports=False)
+        except (OSError, ValueError):
+            inventory = []
+        if inventory:
+            chosen = inventory[0]
+            serial = chosen.serial
+            port_how = "inventory"
+            if chosen.adb and os.path.exists(chosen.adb):
+                adb = chosen.adb
+            how = (chosen.source if chosen.source in
+                   ("mumu", "bluestacks", "ldplayer", "profile", "path")
+                   else "path")
+            matched = profiles.active_profile(serial)
+            if matched is not None:
+                profile = matched
     if not serial and manager:
         serial = _manager_serial(manager)
         if serial:
@@ -298,8 +354,10 @@ def find_tools(manager: str | None = None, *, fresh: bool = False) -> Tools:
         elif profile is not None and profile.serial != serial:
             profile = None
     scrcpy = os.environ.get("VANTA_SCRCPY") or shutil.which("scrcpy")
+    window = _profile_window(profile.source if profile is not None else how)
     tools = Tools(manager=manager, adb=adb, serial=serial, how=how,
-                  scrcpy=scrcpy, port_how=port_how, profile=profile)
+                  scrcpy=scrcpy, port_how=port_how, profile=profile,
+                  window=window)
     _TOOLS_CACHE[key] = (now, tools)
     return tools
 
@@ -379,6 +437,44 @@ class Adb:
             elif label.startswith("physical"):
                 physical = pair
         return override or physical
+
+    def density(self) -> int | None:
+        """The live display density, preferring the override."""
+        from .setup import parse_density
+
+        _code, out = self.run("shell", "wm", "density", timeout=6)
+        return parse_density(out)
+
+    def rotation(self) -> int | None:
+        """The live Android rotation, with the settings fallback setup uses."""
+        from .setup import parse_rotation
+
+        _code, out = self.run("shell", "dumpsys", "input", timeout=6)
+        rotation = parse_rotation(out)
+        if rotation is None:
+            _code, out = self.run(
+                "shell", "settings", "get", "system", "user_rotation",
+                timeout=6)
+            rotation = parse_rotation(out)
+        return rotation
+
+    def model(self) -> str | None:
+        """The device model, or its manufacturer when model is empty."""
+        _code, out = self.run("shell", "getprop", "ro.product.model", timeout=6)
+        text = (out or "").strip()
+        if not text:
+            _code, out = self.run(
+                "shell", "getprop", "ro.product.manufacturer", timeout=6)
+            text = (out or "").strip()
+        return text or None
+
+    def geometry(self):
+        """The live viewport as `profiles.ScreenGeometry`, or None."""
+        size = self.size()
+        if size is None:
+            return None
+        return profiles.ScreenGeometry(
+            size[0], size[1], self.density() or 0, self.rotation() or 0)
 
     def game_pid(self) -> int | None:
         code, out = self.run("shell", "pidof", PACKAGE, timeout=6)
@@ -993,6 +1089,7 @@ class ImageSource:
 
 def open_source(tools: Tools, kind: str = "auto", window: str | None = None):
     """Pick a capture path and say which one, instead of failing mysteriously."""
+    window = window or getattr(tools, "window", None)
     notes = []
     if kind in ("auto", "scrcpy"):
         if tools.scrcpy and tools.adb:
@@ -1117,6 +1214,12 @@ class InputPolicy:
         self.buttons = layout.buttons(width, height)
         self.width = int(width)
         self.height = int(height)
+        # The geometry object is the single place that turns a normalized
+        # point into a pixel; `width`/`height` stay as the public fields the
+        # existing protocol and tests already use.
+        from .profiles import ScreenGeometry
+
+        self.geometry = ScreenGeometry(self.width, self.height)
         self.allow = set(allow)
         self.max_actions = max(0, int(max_actions))
         self.moves = 0
@@ -1138,7 +1241,7 @@ class InputPolicy:
             return None
         if not (0.0 <= x <= 1.0 and 0.0 <= y <= 1.0):
             return None
-        return (x * self.width, y * self.height)
+        return self.geometry.point(x, y)
 
     def _kind_at(self, center) -> str:
         best, gap = "unknown", KIND_RADIUS
@@ -1209,6 +1312,21 @@ class InputPolicy:
             return
         self.ability(point, angle=angle, rng=rng, reach=reach)
 
+    def resize(self, width: int, height: int,
+               layout: Layout | None = None) -> None:
+        """Recompute the pixel buttons after the captured frame changed.
+
+        Normalized playstyle output has no stale pixels to keep; the gate's
+        classifier and the allow-list do.  A rotation swaps width/height and
+        this is the one place that has to notice before the next tap.
+        """
+        from .profiles import ScreenGeometry
+
+        self.width, self.height = int(width), int(height)
+        self.geometry = ScreenGeometry(self.width, self.height)
+        if layout is not None:
+            self.buttons = layout.buttons(self.width, self.height)
+
     def close(self) -> None:
         closer = getattr(self.device, "close", None)
         if closer is not None:
@@ -1234,6 +1352,11 @@ class ShadowDevice:
         self.actions = 0
         self.total = 0
         self.commands: list[str] = []
+
+    def resize(self, width: int, height: int,
+               layout: Layout | None = None) -> None:
+        if layout is not None:
+            self.buttons = layout.buttons(int(width), int(height))
 
     def _record(self, command: str) -> None:
         self.total += 1
@@ -1304,7 +1427,8 @@ class LiveSession:
     def __init__(self, source, detector, bot, seconds: float = 20.0,
                  fps: float = 30.0, player_grace: float = 8.0, stop=None,
                  on_report=None, size: tuple[int, int] | None = None,
-                 keep_playing: bool = False, full_auto=None):
+                 keep_playing: bool = False, full_auto=None,
+                 layout: Layout | None = None):
         self.source = source
         self.detector = detector
         self.bot = bot
@@ -1322,6 +1446,8 @@ class LiveSession:
         self.stop = stop
         self.on_report = on_report
         self.size = size
+        self.layout = layout
+        self.resizes = 0
         self.seen_player = False
         self.started = 0.0
         self.frames = 0
@@ -1355,12 +1481,28 @@ class LiveSession:
                 break
             self.frames += 1
             world = self.bot.api.world
-            # The buttons were measured on the first frame. A resize moves
-            # every touch target, so the run stops instead of tapping where
-            # the attack button used to be.
+            # A resize or a rotation is a new viewport, not a reason to keep
+            # tapping the old pixels. With a layout the loop and the input
+            # gate recalculate their zones in place; without one (the legacy
+            # caller) there is no safe target to move to, so the old refusal
+            # stays. An unsupported new size is refused even with a layout.
             if self.size and (world.width, world.height) != self.size:
-                self._halt("frame size changed")
-                break
+                width, height = int(world.width), int(world.height)
+                problem = profiles.resolution_problem(width, height)
+                rescale = getattr(self.bot, "rescale", None)
+                if self.layout is None or rescale is None:
+                    self._halt("frame size changed")
+                    break
+                if problem:
+                    self._halt(problem)
+                    break
+                rescale(self.layout, width, height)
+                resizer = getattr(getattr(self.bot, "device", None),
+                                  "resize", None)
+                if resizer is not None:
+                    resizer(width, height, self.layout)
+                self.size = (width, height)
+                self.resizes += 1
             if self.full_auto is not None:
                 try:
                     self.full_auto.observe(
@@ -1424,6 +1566,7 @@ class LiveSession:
             "identified": int(getattr(self.detector, "ids", 0) or 0),
             "scene": getattr(self.detector, "scene", None),
             "model_errors": int(getattr(self.detector, "errors", 0) or 0),
+            "resizes": self.resizes,
             "full_auto": (self.full_auto.summary()
                           if self.full_auto is not None else None),
         }
@@ -1476,7 +1619,8 @@ def build_session(source, layout: Layout, playstyle_path: str, brawler: str = "b
               stage=StageManager(lobby_after=12, leave_after=3),
               hud_reader=HudReader(),
               joystick_origin=layout.origin(width, height),
-              arena={"buttons": buttons})
+              arena={"buttons": buttons}, layout=layout,
+              enforce_viewport=not shadow)
     # A button this layout does not define is not somewhere to tap: point it
     # off-screen so InputPolicy classifies it as unknown and refuses it.
     for name in ("gadget", "hypercharge"):
@@ -1969,13 +2113,25 @@ def preflight(tools: Tools | None = None, capture_seconds: float = 0.0,
     detail = "wm size did not answer"
     if not size and getattr(adb, "last_error", ""):
         detail += ": " + adb.last_error
-    checks.append(Check("screen", "ok" if size else "warn",
-                        "%dx%d" % size if size else detail,
-                        "" if size else
-                        "pass --layout with the viewport this window really draws",
-                        detail_es=("%dx%d" % size if size else detail),
-                        hint_es="" if size else
-                        "pasa --layout con el viewport que dibuja esta ventana"))
+    problem = (profiles.resolution_problem(*size) if size else None)
+    drift = (profiles.profile_drift(tools.profile, *size) if size else None)
+    screen_state = "ok" if size and not problem and not drift else (
+        "warn" if not size else "fail")
+    if size and not problem and not drift:
+        screen_detail = "%dx%d" % size
+        screen_hint = ""
+    elif size:
+        screen_detail = "%dx%d" % size
+        screen_hint = problem or drift or ""
+    else:
+        screen_detail = detail
+        screen_hint = "pass --layout with the viewport this window really draws"
+    checks.append(Check(
+        "screen", screen_state, screen_detail, screen_hint,
+        detail_es=(screen_detail if size else detail),
+        hint_es=("" if not screen_hint else
+                 (problem or drift or
+                  "pasa --layout con el viewport que dibuja esta ventana"))))
     pid = adb.game_pid()
     checks.append(Check("game", "ok" if pid else "fail",
                         "pid %d" % pid if pid else "%s is not running" % PACKAGE,
@@ -2715,7 +2871,8 @@ def main(argv=None) -> int:
     session = LiveSession(source, detector, bot, seconds=seconds, fps=args.fps,
                           size=(width, height),
                           keep_playing=args.keep_playing,
-                          full_auto=full_auto, on_report=progress)
+                          full_auto=full_auto, on_report=progress,
+                          layout=layout)
     # The contract is read before the first frame, not after the run.
     _open_report(args.live is not None, getattr(source, "name", "?"), seconds,
                  args.fps, allow, args.max_actions,

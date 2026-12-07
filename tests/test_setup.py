@@ -248,6 +248,10 @@ class DetectTest(unittest.TestCase):
         if argv[0].endswith("MuMuManager.exe"):
             return 1, ""
         if "get-state" in argv:
+            # The fake USB phone is the only online serial here; a declared
+            # emulator serial must still answer absent, as real adb would.
+            if any(str(arg).startswith("emulator-") for arg in argv):
+                return 1, "absent\n"
             return 0, "device\n"
         if "connect" in argv:
             return 0, "connected\n"
