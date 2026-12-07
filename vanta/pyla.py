@@ -18,6 +18,7 @@ import os
 import sys
 from dataclasses import asdict, replace
 from datetime import date
+from pathlib import Path
 
 from .core.projectiles import load_config
 from .core.pyla import (
@@ -63,7 +64,7 @@ def _create(args) -> int:
         template = PylaDocument(
             id=args.id,
             name=args.name,
-            author=args.author,
+            author=args.author or "unknown",
             date=date.today().isoformat(),
             body="movement = (0.0, 0.0)\n",
         )
@@ -126,13 +127,14 @@ def _export(args) -> int:
             body="movement = (0.0, 0.0)\n",
         )
     config = load_config()
+    output_id = args.id or (Path(args.out).stem if args.out else template.id)
     parameters = {
         "aggression": template.parameters.get("aggression", 1.0),
         "dodge": asdict(config.dodge),
     }
     document = replace(
         template,
-        id=args.id or template.id,
+        id=output_id,
         name=args.name or template.name,
         parameters=parameters,
         path=args.out or template.path,

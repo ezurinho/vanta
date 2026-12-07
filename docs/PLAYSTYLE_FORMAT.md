@@ -24,16 +24,17 @@ These fields are **VANTA extensions**, not claims about PylaAI:
 
 | Field | Meaning |
 |---|---|
-| `schema` | `"vanta.pyla"`; its presence turns on strict validation. |
+| `schema` | `"vanta.pyla"`; its presence adds the versioned VANTA schema. Known-field and type checks apply to every header. |
 | `schema_version` | `1`; a different version is rejected with its field and line. |
 | `id` | Stable lowercase id used by discovery and `--playstyle`; if omitted, the filename stem is the id. |
 | `parameters` | VANTA's validated gameplay parameters (`aggression` and `dodge`). |
 
 A file without `schema` is a legacy Pyla file. It gets the same body safety
-check, the same known-field and type checks, and the same default parameters;
-the marker is what adds the VANTA schema version and makes the strict intent
-explicit. An unknown header field is rejected in both cases, so a typo cannot
-silently change meaning.
+check and the same known-field and type checks; omitted parameters stay
+omitted, so the engine's loaded `assets/projectiles.toml` keeps its values.
+The marker adds the VANTA schema version and makes the strict intent explicit.
+An unknown header field is rejected in both cases, so a typo cannot silently
+change meaning.
 
 ## Header fields
 
@@ -50,19 +51,20 @@ silently change meaning.
 | `gamemodes` | list of strings | no | Defaults to `["all"]`; must be a non-empty list. |
 | `options` | list of objects | no | Validated UI options (below). |
 | `pyla` or `api` | string | no | `"1.0"` or `"1.1"`; defaults to `"1.1"`. |
-| `parameters` | object | no | `aggression` and `dodge` (below); missing values use the engine defaults. |
+| `parameters` | object | no | `aggression` and `dodge` (below); omitted values leave the engine config untouched. |
 
 An option has `key` (a unique lowercase id), `type` (`number`, `toggle`,
 `text` or `select`), `default`, and optional `label`, `help`, `unit`, `min`,
-`max` and `step`. A number option's default, bounds and step are checked; a
-toggle's default must be a boolean.
+`max` and `step`. A `select` option also needs a non-empty `choices` list and
+its default must be one of them. A number option's default, bounds and step
+are checked; a toggle's default must be a boolean.
 
 ## Parameters and dodging
 
 `parameters` is where the pipeline gets the playstyle's own values. The
 `dodge` object uses the same names as `assets/projectiles.toml`:
 
-| Parameter | Default | What it changes |
+| Parameter | Engine default | What it changes |
 |---|---|---|
 | `aggression` | `1.0` | Passed to the playstyle's `options` as `aggression` unless the caller supplied its own value. Range `0.0`..`5.0`. |
 | `dodge.body_radius` | `0.024` | Body radius in normalized frame units. |
@@ -75,10 +77,13 @@ toggle's default must be a boolean.
 | `dodge.threat_priority` | `"worst"` | `"worst"`, `"closest"` or `"soonest"`; which shell decides. |
 | `dodge.cooldown_ms` | `0.0` | Minimum gap between dodge attempts. |
 
-The engine copies the loaded dodge values onto the session's
-`ProjectileConfig` before the `Bot` is built. A playstyle that fails validation
-never reaches the session: `load` raises before the first frame, so a broken
-file cannot half-start a run.
+The engine overlays only the dodge keys the file declares onto the session's
+loaded `ProjectileConfig` before the `Bot` is built. Omitted keys keep the
+TOML values; a legacy file with no `parameters` therefore changes nothing.
+A playstyle that fails validation never reaches the session: `load` raises
+before the first frame, so a broken file cannot half-start a run. Canonical
+`export` writes every current value explicitly, which is why importing an
+exported file is a complete snapshot rather than a partial override.
 
 A minimal strict document:
 

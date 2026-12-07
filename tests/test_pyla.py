@@ -5,7 +5,9 @@ import os
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
+from dataclasses import replace
 
+from vanta.__main__ import _playstyle_path
 from vanta.core.projectiles import DodgeConfig, ProjectileConfig
 from vanta.core.pyla import (
     PylaError,
@@ -71,6 +73,19 @@ class PylaFormatTest(unittest.TestCase):
         self.assertEqual(configured.dodge.distance_margin, 0.012)
         self.assertEqual(configured.dodge.threat_priority, "soonest")
         self.assertEqual(configured.dodge.cooldown_ms, 250.0)
+
+    def test_a_legacy_file_preserves_the_loaded_engine_config(self):
+        base = replace(
+            ProjectileConfig(),
+            dodge=replace(DodgeConfig(), threat_priority="closest",
+                          cooldown_ms=999.0, clearance=0.02),
+        )
+        document = parse_file(os.path.join("playstyles", "universal.pyla"))
+        configured = apply_dodge_config(document, base)
+        self.assertEqual(configured.dodge.threat_priority, "closest")
+        self.assertEqual(configured.dodge.cooldown_ms, 999.0)
+        self.assertEqual(configured.dodge.clearance, 0.02)
+        self.assertEqual(configured.tracker, base.tracker)
 
     def test_a_missing_name_names_the_field_and_line(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -196,6 +211,34 @@ class PylaFormatTest(unittest.TestCase):
         self.assertIn("code", str(caught.exception))
         self.assertIn("imports are not allowed", str(caught.exception))
 
+    def test_an_unsafe_statement_reports_its_own_line(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = self.write(
+                folder, "unsafe.pyla",
+                text(body="movement = (0.0, 0.0)\nimport os\n"))
+            with self.assertRaises(PylaError) as caught:
+                parse_file(path)
+        self.assertEqual(caught.exception.line, 4)
+
+    def test_negative_dodge_values_are_rejected_with_their_field(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = self.write(folder, "negative.pyla", text(parameters={
+                "dodge": {"cooldown_ms": -1.0},
+            }))
+            with self.assertRaises(PylaError) as caught:
+                parse_file(path)
+        self.assertEqual(caught.exception.field, "parameters.dodge.cooldown_ms")
+
+    def test_an_invalid_priority_names_the_priority_field(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = self.write(folder, "priority.pyla", text(parameters={
+                "dodge": {"threat_priority": "nope"},
+            }))
+            with self.assertRaises(PylaError) as caught:
+                parse_file(path)
+        self.assertEqual(caught.exception.field,
+                         "parameters.dodge.threat_priority")
+
     def test_a_syntax_error_reports_the_body_line(self):
         with tempfile.TemporaryDirectory() as folder:
             path = self.write(folder, "syntax.pyla",
@@ -253,7 +296,7 @@ class PylaCliTest(unittest.TestCase):
             target = os.path.join(folder, "exported.pyla")
             code, out, err = self.call([
                 "export", "--dir", folder, "--out", target,
-                "--template", template,
+                "--template", template, "--id", "exported",
             ])
             self.assertEqual(code, 0, err)
             exported = parse_file(target)
@@ -270,19 +313,60 @@ class PylaCliTest(unittest.TestCase):
             self.assertEqual([n for n in os.listdir(folder) if n.endswith(".pyla")],
                              [])
 
+    def test_create_rejects_a_duplicate_id_from_another_filename(self):
+        with tempfile.TemporaryDirectory() as folder:
+            sibling = os.path.join(folder, "different_name.pyla")
+            with open(sibling, "w", encoding="utf-8") as handle:
+                handle.write(text("same", name="Sibling"))
+            code, _out, err = self.call([
+                "create", "--dir", folder, "--id", "same", "--name", "New",
+            ])
+            self.assertEqual(code, 2)
+            self.assertIn("unique", err)
+            self.assertFalse(os.path.exists(os.path.join(folder, "same.pyla")))
+
     def test_export_import_export_is_byte_identical(self):
         with tempfile.TemporaryDirectory() as folder:
-            first = os.path.join(folder, "first.pyla")
-            second = os.path.join(folder, "second.pyla")
-            code, _out, err = self.call(["export", "--dir", folder,
+            first_dir = os.path.join(folder, "first")
+            second_dir = os.path.join(folder, "second")
+            os.makedirs(first_dir)
+            os.makedirs(second_dir)
+            first = os.path.join(first_dir, "first.pyla")
+            second = os.path.join(second_dir, "first.pyla")
+            code, _out, err = self.call(["export", "--dir", first_dir,
                                          "--out", first, "--id", "first"])
             self.assertEqual(code, 0, err)
-            code, _out, err = self.call(["export", "--dir", folder,
+            code, _out, err = self.call(["export", "--dir", second_dir,
                                          "--out", second, "--template", first,
                                          "--id", "first"])
             self.assertEqual(code, 0, err)
             with open(first, "rb") as left, open(second, "rb") as right:
                 self.assertEqual(left.read(), right.read())
+
+    def test_validate_cli_does_not_execute_the_body(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "runtime.pyla")
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write(text(body="movement = (1 / 0, 0.0)\n"))
+            code, out, err = self.call(["validate", path])
+        self.assertEqual(code, 0, err)
+        self.assertIn("ok mine", out)
+
+    def test_the_main_cli_resolves_a_playstyle_id_from_the_folder(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "mine.pyla")
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write(text())
+            previous = os.environ.get("VANTA_PLAYSTYLE_DIR")
+            os.environ["VANTA_PLAYSTYLE_DIR"] = folder
+            try:
+                resolved = _playstyle_path("mine", None)
+            finally:
+                if previous is None:
+                    os.environ.pop("VANTA_PLAYSTYLE_DIR", None)
+                else:
+                    os.environ["VANTA_PLAYSTYLE_DIR"] = previous
+        self.assertEqual(os.path.abspath(path), resolved)
 
 
 class PylaPipelineTest(unittest.TestCase):

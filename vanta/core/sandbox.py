@@ -63,24 +63,31 @@ def check_source(source: str, path: str = "<playstyle>") -> tuple[bool, str]:
     attributes, no `format`/`format_map`, no unbounded `while`, and none of
     the names that reach them (`getattr` and friends).
     """
+    safe, why, _line = check_source_detail(source, path)
+    return safe, why
+
+
+def check_source_detail(source: str, path: str = "<playstyle>"):
+    """(safe, why, source_line) for the first unsafe node or syntax error."""
     try:
         tree = ast.parse(source, filename=path)
     except SyntaxError as error:
-        return False, "syntax error: %s" % (error,)
+        return False, "syntax error: %s" % (error,), error.lineno or 1
     for node in ast.walk(tree):
+        line = getattr(node, "lineno", 1)
         if isinstance(node, ast.Attribute):
             if node.attr.startswith("_"):
-                return False, "attribute %r is private" % (node.attr,)
+                return False, "attribute %r is private" % (node.attr,), line
             if node.attr in UNSAFE_ATTRS:
-                return False, "attribute %r reaches classes" % (node.attr,)
+                return False, "attribute %r reaches classes" % (node.attr,), line
         elif isinstance(node, ast.While) and _always_true(node.test):
             if not any(isinstance(inner, ast.Break) for inner in ast.walk(node)):
-                return False, "a while with no break has no frame budget"
+                return False, "a while with no break has no frame budget", line
         elif isinstance(node, (ast.Import, ast.ImportFrom)):
-            return False, "imports are not allowed"
+            return False, "imports are not allowed", line
         elif isinstance(node, ast.Name) and node.id in UNSAFE_NAMES:
-            return False, "%r is not allowed" % (node.id,)
-    return True, ""
+            return False, "%r is not allowed" % (node.id,), line
+    return True, "", 0
 
 
 @dataclass

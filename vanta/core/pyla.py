@@ -8,9 +8,9 @@ field behind an explicit ``schema`` marker instead of pretending Pyla owns it::
     <python source>
 
 A file without the marker is a legacy Pyla playstyle: its known fields are
-accepted, its body is checked, and its missing VANTA parameters use the same
-defaults as ``assets/projectiles.toml``. A file that declares the marker is
-validated strictly, including unknown fields and the schema version.
+accepted, its body is checked, and its absent VANTA parameters leave the
+engine's loaded ``assets/projectiles.toml`` untouched. A file that declares the
+marker is validated strictly, including unknown fields and the schema version.
 
 Nothing here imports Tk, captures a frame, calls a process or executes the
 body. ``validate_file`` only parses; ``apply_dodge_config`` returns a copy of
@@ -18,7 +18,6 @@ the projectile config for the pipeline.
 """
 from __future__ import annotations
 
-import ast
 import json
 import math
 import os
@@ -37,7 +36,8 @@ TOP_LEVEL_KEYS = {
     "date", "brawlers", "gamemodes", "options", "parameters", "pyla", "api",
 }
 OPTION_KEYS = {
-    "key", "type", "label", "default", "min", "max", "step", "help", "unit",
+    "key", "type", "label", "default", "choices", "min", "max", "step",
+    "help", "unit",
 }
 OPTION_TYPES = ("number", "toggle", "text", "select")
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
@@ -159,26 +159,44 @@ def _validate_options(value, path: str):
             if "step" in option and option["step"] <= 0:
                 raise PylaError(path, label + ".step", "a positive number",
                                 got=option["step"])
+        elif kind == "select":
+            choices = option.get("choices")
+            if not isinstance(choices, list) or not choices:
+                raise PylaError(path, label + ".choices",
+                                "a non-empty list of strings")
+            for index, choice in enumerate(choices):
+                _string(choice, path, "%s.choices[%d]" % (label, index),
+                        nonempty=True)
+            if default not in choices:
+                raise PylaError(path, label + ".default",
+                                "one of the select choices", got=default)
         elif kind == "text":
             _string(default, path, label + ".default")
         else:
             _string(default, path, label + ".default")
+        if kind != "select" and "choices" in option:
+            raise PylaError(path, label + ".choices",
+                            "only allowed on a select option")
         out.append(dict(option))
     return out
 
 
 def _validate_parameters(value, path: str):
     if value is None:
-        return _default_parameters()
+        return {}
     if not isinstance(value, dict):
         raise PylaError(path, "parameters", "an object", got=value)
     unknown = sorted(set(value) - {"aggression", "dodge"})
     if unknown:
         raise PylaError(path, "parameters." + unknown[0],
                         "one of aggression, dodge", got=value[unknown[0]])
-    aggression = _number(value.get("aggression", 1.0), path,
-                         "parameters.aggression", 0.0, 5.0)
-    dodge_value = value.get("dodge", {})
+    declared = {}
+    if "aggression" in value:
+        declared["aggression"] = _number(
+            value["aggression"], path, "parameters.aggression", 0.0, 5.0)
+    if "dodge" not in value:
+        return declared
+    dodge_value = value.get("dodge")
     if dodge_value is None:
         dodge_value = {}
     if not isinstance(dodge_value, dict):
@@ -193,36 +211,47 @@ def _validate_parameters(value, path: str):
             if isinstance(raw, bool) or not isinstance(raw, int):
                 raise PylaError(path, "parameters.dodge.samples",
                                 "an integer", got=raw)
+            if not 4 <= raw <= 128:
+                raise PylaError(path, "parameters.dodge.samples",
+                                "an integer 4..128", got=raw)
         elif key == "threat_priority":
-            _string(raw, path, "parameters.dodge." + key, nonempty=True)
+            priority = _string(raw, path, "parameters.dodge." + key,
+                               nonempty=True).strip().lower()
+            if priority not in DodgeConfig.PRIORITIES:
+                raise PylaError(path, "parameters.dodge." + key,
+                                "one of %s" % ", ".join(DodgeConfig.PRIORITIES),
+                                got=raw)
         else:
-            _number(raw, path, "parameters.dodge." + key)
+            number = _number(raw, path, "parameters.dodge." + key)
+            if key in ("body_radius", "step", "horizon_ms"):
+                if number <= 0.0:
+                    raise PylaError(path, "parameters.dodge." + key,
+                                    "a positive number", got=raw)
+            elif number < 0.0:
+                raise PylaError(path, "parameters.dodge." + key,
+                                "a non-negative number", got=raw)
     try:
         dodge = DodgeConfig.from_table(dodge_value)
     except (TypeError, ValueError) as error:
         raise PylaError(path, "parameters.dodge",
                         "valid dodge settings (%s)" % error,
                         got=dodge_value) from None
-    return {
-        "aggression": aggression,
-        "dodge": asdict(dodge),
-    }
+    normalized = asdict(dodge)
+    # Keep provenance: only keys the file declared may override the engine's
+    # loaded ProjectileConfig. Synthesizing all defaults here erased a custom
+    # assets/projectiles.toml whenever a legacy playstyle was loaded.
+    declared["dodge"] = {key: normalized[key] for key in dodge_value}
+    return declared
 
 
 def _body_check(body: str, path: str, start_line: int):
-    try:
-        ast.parse(body or "", filename=path)
-    except (SyntaxError, TypeError, ValueError) as error:
-        line = start_line + (getattr(error, "lineno", 1) or 1) - 1
-        raise PylaError(path, "code", "syntax error: valid Python (%s)" % getattr(error, "msg", error),
-                        line=line) from None
     # Imported lazily: sandbox.load imports this module to build a Playstyle;
     # an eager import would make that cycle at import time.
-    from .sandbox import check_source
-    safe, why = check_source(body or "", path)
+    from .sandbox import check_source_detail
+    safe, why, relative_line = check_source_detail(body or "", path)
     if not safe:
         raise PylaError(path, "code", "safe Python (%s)" % why,
-                        line=start_line)
+                        line=start_line + max(relative_line, 1) - 1)
     if not (body or "").strip():
         raise PylaError(path, "code", "a non-empty Python body", line=start_line)
 
@@ -239,7 +268,7 @@ def _header_values(header: dict, path: str, body: str, start_line: int):
             "gamemodes": ["all"],
             "options": [],
             "api_version": "1.1",
-            "parameters": _default_parameters(),
+            "parameters": {},
             "body": body,
         }
     unknown = sorted(set(header) - TOP_LEVEL_KEYS)
@@ -337,9 +366,21 @@ class PylaDocument:
     gamemodes: list = field(default_factory=lambda: ["all"])
     options: list = field(default_factory=list)
     api_version: str = "1.1"
-    parameters: dict = field(default_factory=_default_parameters)
+    # Only fields the document declares. Applying a full default set here
+    # would overwrite the engine's own TOML with code constants.
+    parameters: dict = field(default_factory=dict)
     body: str = "movement = (0.0, 0.0)\n"
     path: str = ""
+
+    def effective_parameters(self) -> dict:
+        """Declared values over the engine-compatible defaults, for display."""
+        values = _default_parameters()
+        if "aggression" in self.parameters:
+            values["aggression"] = self.parameters["aggression"]
+        if "dodge" in self.parameters:
+            values["dodge"] = dict(values["dodge"])
+            values["dodge"].update(self.parameters["dodge"])
+        return values
 
     def header(self) -> dict:
         return {
@@ -384,6 +425,31 @@ def validate_file(path: str) -> PylaDocument:
     return parse_file(path)
 
 
+def _assert_unique_id(path: str, document: PylaDocument) -> None:
+    """A write must not create the duplicate that discovery would reject."""
+    folder = os.path.dirname(os.path.abspath(path))
+    target = os.path.abspath(path)
+    try:
+        names = sorted(os.listdir(folder))
+    except OSError:
+        return
+    for name in names:
+        if not name.endswith(".pyla"):
+            continue
+        other = os.path.abspath(os.path.join(folder, name))
+        if other == target or not os.path.isfile(other):
+            continue
+        try:
+            sibling = parse_file(other)
+        except PylaError:
+            # A broken unrelated file is not this write's business; loading
+            # the folder will still report it with its own field and line.
+            continue
+        if sibling.id == document.id:
+            raise PylaError(path, "id", "a unique playstyle id (already in %s)"
+                            % other, got=document.id)
+
+
 def save_document(path: str, document: PylaDocument) -> PylaDocument:
     """Validate once more, then write atomically; return the written doc."""
     # Serializing and parsing is validation, not execution: the body is only
@@ -391,6 +457,7 @@ def save_document(path: str, document: PylaDocument) -> PylaDocument:
     checked = _parse_text(document.canonical(), path)
     folder = os.path.dirname(os.path.abspath(path))
     os.makedirs(folder, exist_ok=True)
+    _assert_unique_id(path, checked)
     tmp = path + ".tmp"
     try:
         with open(tmp, "w", encoding="utf-8", newline="\n") as handle:
@@ -472,7 +539,8 @@ def apply_playstyle_options(document: PylaDocument,
                             options: dict | None = None) -> dict:
     """Give the sandbox the aggression the header declares unless configured."""
     merged = dict(options or {})
-    merged.setdefault("aggression", document.parameters.get("aggression", 1.0))
+    if "aggression" in document.parameters:
+        merged.setdefault("aggression", document.parameters["aggression"])
     return merged
 
 
