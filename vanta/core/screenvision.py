@@ -995,7 +995,9 @@ class BarDetector:
     def detect(self, frame) -> list[Detection]:
         if frame is None or not hasattr(frame, "shape"):
             # A dropped capture is a frame with no detections, not a crash:
-            # the next good frame keeps its cached layout.
+            # clear the published bars so a caller cannot read last frame's
+            # bodies, but keep the cached layout for the next good frame.
+            self.bars = []
             return []
         height = int(getattr(frame, "shape", (self.height,))[0] or self.height)
         width = int(getattr(frame, "shape", (0, self.width))[1] or self.width)

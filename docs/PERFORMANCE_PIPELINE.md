@@ -282,12 +282,18 @@ run-to-run noise. At 1080p the `total` p50 is **39.98 ms (real) and 36.50 ms
 `model` 11-13 ms, with `bars` at 7-8 ms. Bars are no longer the first
 bottleneck at 1080p; the map reader is.
 
-Every reading is unchanged on all six fixture/size rows: `walls` 52/45 and
-`bushes` 120/98 on the real frame, 1/3 and 1/2 on the synthetic one, `bars`
-3/2/3/3, `hp` 1.0, `ammo` 1.0, `super` 0.2916666666666667, stage `MATCH`,
-and the same for both launcher rows (lobby, no bars). The `super` ring and
-the match clock still read `no_ring`/`unreadable`: this pass did not change
-those readers, and the identical-readings rule covers `super`.
+Every reading is unchanged on all six fixture/size rows. On the two real
+rows: `walls` 52/45, `bushes` 120/98, `bars` 3/2, `hp` 1.0, `ammo` 1.0,
+`super` 0.2916666666666667 and stage `MATCH`. On the two synthetic rows:
+`walls` 1/1, `bushes` 3/2, `bars` 3/3, `hp` 1.0 and stage `MATCH`; they have
+no ammo or super read (`None`), which is the pre-existing behaviour, not a
+value this change touched. The wall/bush counts are the local OpenCV build's:
+the Windows/Linux runners decode the same fixture differently (52/120 became
+44 on Windows, and the drawn frame's single wall became 0), so those counts
+are not claimed as cross-platform. Both launcher rows stay lobby with no
+bars. The `super` ring and the match clock still read `no_ring`/`unreadable`:
+this pass did not change those readers, and the identical-readings rule
+covers `super`.
 
 **Resolution note for MuMu:** use **1280x720**. It is the largest canvas in
 this bench where the bar/scene rules still read a real match (`960x540` drops

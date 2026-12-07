@@ -504,6 +504,7 @@ class BarCacheTest(unittest.TestCase):
         detector = BarDetector(1280, 720)
         detector.detect(self.frame)
         self.assertEqual(detector.detect(None), [])
+        self.assertEqual(detector.bars, [], "no stale bodies after a lost frame")
 
     def test_a_new_viewport_drops_the_cached_layout(self):
         detector = BarDetector(1280, 720)
