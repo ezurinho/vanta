@@ -44,6 +44,13 @@ jobs:
         run: python -c "import tkinter; print(tkinter.TkVersion)"
       - name: Lint
         run: python -m ruff check .
+      - name: Installer dry-run and check (Windows, offline)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: python -m unittest tests.test_installer
+        env:
+          HTTP_PROXY: http://127.0.0.1:9
+          HTTPS_PROXY: http://127.0.0.1:9
       - name: Headless suite
         run: python scripts/headless_suite.py
         env:

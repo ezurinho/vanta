@@ -24,6 +24,11 @@ ui-selftest.txt
 .tmp-*
 tk-window.txt
 
+# The private Python runtime, verified downloads and generated launcher.
+.vanta/
+vanta.cmd
+vanta_boot.py
+
 # One-off gate logs and their exit stamps
 .qc-*
 *.status

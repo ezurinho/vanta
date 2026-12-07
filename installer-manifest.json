@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "python": {
+    "version": "3.12.10",
+    "note": "3.12.10 is the last Python 3.12 release with Windows binaries. The embeddable ZIP has no Tk, so the full ZIP is used only to copy the matching Tk runtime for the desktop app.",
+    "builds": {
+      "amd64": {
+        "embeddable": {
+          "url": "https://www.python.org/ftp/python/3.12.10/python-3.12.10-embeddable-amd64.zip",
+          "sha256": "156c7eea90d58cd7e91a23f28a0056616b13e9f4cf4901b7b99b837b7848c6da",
+          "bytes": 11128720
+        },
+        "full": {
+          "url": "https://www.python.org/ftp/python/3.12.10/python-3.12.10-amd64.zip",
+          "sha256": "8649692de846c56a7189d6dae5c322ab20deb1b5908b6f39426b62a36f39415d",
+          "bytes": 32399361
+        }
+      },
+      "arm64": {
+        "embeddable": {
+          "url": "https://www.python.org/ftp/python/3.12.10/python-3.12.10-embeddable-arm64.zip",
+          "sha256": "be74794984f650e6d2251fb9315d92295f7545cf23529169544457a4076102f6",
+          "bytes": 10408465
+        },
+        "full": {
+          "url": "https://www.python.org/ftp/python/3.12.10/python-3.12.10-arm64.zip",
+          "sha256": "20a5b1a707d899ffdfc5e3086d7372f7cc95eeea344d48ae256047cb7075cf63",
+          "bytes": 31407067
+        }
+      }
+    }
+  },
+  "pip": {
+    "version": "26.2",
+    "url": "https://files.pythonhosted.org/packages/62/36/a3aed958d60531cb442b7ab4596cda7b3621cfb916f8ae1d6769795c7dc1/pip-26.2-py3-none-any.whl",
+    "sha256": "931c303696af6fa3417112103b1cad26890e5a07eccb5b99783700e33f2b8aad"
+  },
+  "dependencies": [
+    "numpy>=1.26",
+    "onnxruntime>=1.17",
+    "mss>=9.0",
+    "opencv-python>=4.9"
+  ],
+  "tk_entries": [
+    "DLLs/_tkinter.pyd",
+    "DLLs/tcl86t.dll",
+    "DLLs/tk86t.dll",
+    "DLLs/zlib1.dll",
+    "Lib/tkinter/",
+    "tcl/"
+  ],
+  "links": {
+    "adb_command": "winget install --id Google.PlatformTools -e",
+    "adb_download": "https://developer.android.com/tools/releases/platform-tools",
+    "scrcpy_command": "winget install --id Genymobile.scrcpy -e",
+    "scrcpy_download": "https://github.com/Genymobile/scrcpy/releases",
+    "onnxruntime_download": "https://onnxruntime.ai/",
+    "python_download": "https://www.python.org/downloads/windows/"
+  }
+}
