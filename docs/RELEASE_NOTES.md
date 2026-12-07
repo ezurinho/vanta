@@ -1,45 +1,44 @@
-# VANTA 0.5.2
+# VANTA 0.5.3
 
-This release collects the work since 0.5.1: a per-user Windows installer, strict
-playstyle documents, an honest GPU/provider bench, live ADB inventory for
-emulator and phone profiles, and a real MuMu capture that exercises the capture
-path. It also repairs the two window tests that reported X11 geometry from an
-unrealised root, so the full suite is a useful gate again instead of a set of
-environment-dependent failures.
+VANTA 0.5.3 ships the work that landed after 0.5.2: combat readings now wait for
+a real match, the scene detector no longer calls a store panel a brawler-select
+screen, and emulator inventory resolves devices deterministically even when a
+boot id cannot be read.
 
 ## Download
 
-GitHub Releases carries `VANTA.exe`, `VANTA-0.5.2-win64.zip` and
+GitHub Releases carries `VANTA.exe`, `VANTA-0.5.3-win64.zip` and
 `SHA256SUMS.txt`. The executable is a one-file PyInstaller build for Windows
 10/11 x64 and needs no Python. It is unsigned, so Windows SmartScreen may warn;
 check every download against the checksums printed in the release body.
 
 ## What changed
 
-- Setup and doctor resolve emulator and phone profiles from live ADB inventory.
-  A shared port is named only when a running emulator owns it; a bare `5555` no
-  longer becomes an idle BlueStacks profile. Wi-Fi phones stay generic.
-- `docs/calibration/real/` stores a real 1920x1080 MuMu capture and the setup,
-  doctor, shot and replay output from that run. It is the launcher, not a match.
-- The detector bench reports the provider actually in use, keeps a fallback
-  reason instead of hiding it, and can measure the Pyla model on DirectML.
-- Playstyle documents are strict: duplicate ids, explicit nulls and impossible
-  calendar dates are rejected, and an engine dodge setting is preserved when a
-  profile is edited. The console editor edits the same documents.
-- The Windows installer installs per user with a private Python runtime, so a
-  double-click does not depend on a system Python.
-- Window tests read the requested geometry on Windows and realise an invisible
-  X11 root before reading it, then clear the font cache between roots. This is
-  test infrastructure only; the app behaviour is unchanged by it.
-- The full Windows gate is green, and the Windows and Ubuntu release gates run
-  the headless suite, lint and the documentation checks.
+- Every combat read is gated on the match stage. Health, ammo, super and clock
+  return no reading outside a match, with the reason attached, instead of a
+  plausible-looking number read from a menu. The scene detector also refuses to
+  read a map without a player bar, so the launcher cannot invent walls.
+- The screen classifier now distinguishes an unknown screen with evidence from
+  an unknown screen with none. A real MuMu store panel is no longer classified
+  as brawler select, the result panel must have texture, and a bottom action
+  must be one wide button rather than a row of icons. An unknown screen gets no
+  tap.
+- Emulator inventory is sorted after the one-device-per-port pass, so a failed
+  boot-id read cannot fall back to `adb`'s arbitrary order. The light inventory
+  order and its zero boot-id reads are covered by tests.
+- The real-frame calibration notes now quote the committed capture log and its
+  measured spread instead of a different shot, including the launcher false
+  positive the gate is meant to reject.
+- Window tests read requested geometry on Windows and realise an invisible X11
+  root on X11, then clear the font cache between roots. This is test
+  infrastructure only; app behaviour is unchanged.
 
 ## Upgrade and rollback
 
 Replace the old `VANTA.exe` with the new one. Settings, playstyles and recorded
 sessions live in `%LOCALAPPDATA%\Vanta`, not beside the executable, so they
 survive the swap. To roll back, download `VANTA.exe` from the previous release
-(`v0.5.1`) and replace the file again; do not move a published tag.
+(`v0.5.2`) and replace the file again; do not move a published tag.
 
 ## What is not proven yet
 
