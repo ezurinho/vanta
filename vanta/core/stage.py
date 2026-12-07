@@ -31,16 +31,6 @@ class StageManager:
         self._no_player = 0
         self._was_in_match = False
 
-    @property
-    def was_in_match(self) -> bool:
-        """A match ran and its result has not been concluded yet.
-
-        The clock probe needs this after the stage leaves `MATCH`: during a
-        respawn the bar is gone for a few frames, and the clock still running
-        is what tells a respawn from a result.
-        """
-        return self._was_in_match
-
     def observe(self, has_player: bool, result_seen: bool = False) -> Stage:
         if has_player:
             self._no_player = 0

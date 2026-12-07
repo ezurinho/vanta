@@ -67,7 +67,7 @@ frame explain each one.
 
 - **The select screen.** The launcher's store card has 10 saturated cells (the
   threshold is 6), and the old rule counted *cells*, not separated portrait
-  blocks. The card is one connected block, so `grid = 1`; a real selection
+  blocks. The card is one connected block, so `tiles = 1`; a real selection
   grid is at least two separate blocks. The gate now requires both, and the
   confidence no longer saturates: `cells / 6` was exactly 1.0 at six cells,
   which is how a wallpaper got 100%. It is a margin over the minimum, capped

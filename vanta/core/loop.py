@@ -87,6 +87,10 @@ class Bot:
         # or a lobby, not a death: the next match has to read its mode again.
         self._absent_since: float | None = None
         self._awaiting_match = False
+        # A match is open from the first player frame until the clock (or the
+        # absence) says it ended. This, not the stage machine, is what keeps
+        # the clock probe alive through a respawn.
+        self._match_open = False
         self._last_clock: float | None = None
         self._clock_seen_at: float | None = None
         self.info = brawlers_info or {}
@@ -245,18 +249,18 @@ class Bot:
         player_present = world.player is not None
         quiet = None
         stage_now = getattr(self.stage, "stage", None)
-        # The clock probe is the stage machine's own evidence for telling a
-        # respawn from a result, so it only runs where that question exists:
-        # mid-match (a respawn) or on a bench with no stage machine. A menu
-        # is not probed at all.
+        # `_match_open` is the respawn window: it is set on a player frame and
+        # only `_remember_absence` closes it (a missing clock, a frozen one for
+        # two seconds, or eight seconds without the player). The stage machine
+        # leaves MATCH after three frames, so it cannot answer this question:
+        # a 7 s respawn would look like a result and re-resolve auto.
         if (not player_present and self.hud is not None
-                and (self.stage is None or stage_now == Stage.MATCH
-                     or getattr(self.stage, "was_in_match", False))):
+                and (self.stage is None or self._match_open)):
             try:
                 # Only the clock: ammo, super and enemy bars are combat reads
                 # and must not happen outside a match.
                 quiet = self.hud.read(frame, None, width, height,
-                                      stage=stage_now, clock_only=True,
+                                      stage=Stage.MATCH, clock_only=True,
                                       assume_match=self.stage is None)
             except Exception:
                 quiet = None
@@ -268,6 +272,11 @@ class Bot:
         if self.stage is not None:
             before = stage_now
             self.stage.observe(world.player is not None)
+            # The HUD read below must use the stage this frame produced, not
+            # the one the previous frame ended with: otherwise the first
+            # match frame (and the first one after a respawn) is read as a
+            # menu and loses its health, ammo and super.
+            stage_now = self.stage.stage
             if before == Stage.MATCH and self.stage.stage != Stage.MATCH:
                 # The match is over. Its held numbers must not seed the next
                 # one: without this, a super ring read at 100% just before
@@ -412,6 +421,11 @@ class Bot:
         The first match frame then rearms auto; rearming at three frames
         treated every death as a new match and lost Brawl Ball and Gem Grab.
         """
+        if player_present:
+            self._match_open = True
+        elif time_left is None:
+            # A menu with no clock ends the window; a respawn keeps it open.
+            self._match_open = False
         if not self._auto_mode:
             return
         if player_present:
@@ -439,8 +453,10 @@ class Bot:
         if (self._clock_seen_at is not None
                 and now - self._clock_seen_at >= 2.0):
             self._awaiting_match = True
+            self._match_open = False
         elif now - self._absent_since >= 8.0:
             self._awaiting_match = True
+            self._match_open = False
 
     def _resolve_auto(self, scene, player_present: bool, now: float) -> None:
         """Fix auto from a match frame, after a short grace otherwise.

@@ -449,8 +449,12 @@ class MatchEndTest(unittest.TestCase):
         bot.mode = "auto"
         for index in range(9):
             bot.step(now=index * 0.1)
-        self.assertFalse(bot._awaiting_match,
-                         "a respawn is not a result")
+            if 2 <= bot.detector.calls <= 8:
+                self.assertFalse(bot._awaiting_match,
+                                 "a respawn is not a result")
+        self.assertFalse(bot._awaiting_match)
+        self.assertEqual(bot.mode, "auto",
+                         "the mode is fixed for this match, not re-resolved")
 
     def test_the_end_of_a_match_clears_the_hud_holds(self):
         from vanta.core.stage import Stage, StageManager

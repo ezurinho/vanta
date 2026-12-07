@@ -286,6 +286,19 @@ class ModelGateTest(unittest.TestCase):
         self.assertFalse([det for det in detections
                           if det.cls in (WALL, BALL)])
 
+    def test_the_typed_result_is_gated_too(self):
+        from vanta.core.vision_pipeline import VisionPipeline
+
+        height, width = self.frame.shape[:2]
+        base = SceneDetector(width, height)
+        pipeline = VisionPipeline(self.FakeModel(), fallback=None, base=base)
+        result = pipeline.detect(self.frame)
+        self.assertEqual(base.scene_reason, NO_MATCH)
+        self.assertEqual(result.detections, [],
+                         "the typed contract is a combat read too")
+        self.assertFalse([det for det in result.base_detections
+                          if det.cls in (WALL, BALL)])
+
     def test_the_live_detector_emits_nothing_on_the_launcher(self):
         from vanta.core.live import build_detector
 

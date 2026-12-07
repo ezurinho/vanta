@@ -224,6 +224,10 @@ class CompositeDetector(Detector):
         return getattr(self.primary, "scene_reason", "ok")
 
     @property
+    def objective(self):
+        return getattr(self.primary, "objective", None)
+
+    @property
     def provider(self):
         for detector in self.extra:
             value = getattr(detector, "provider", None)

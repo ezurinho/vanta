@@ -66,6 +66,11 @@ screen.
   that missed a gate, `no_evidence` when there was none. It is not treated as
   a menu, so the cycle sends no tap.
 
+The same gate covers the optional model and the HSV fallback: with no player
+bar the rule route stops, and `CompositeDetector`/`VisionPipeline` drop what
+the model saw too, so a launcher cannot come back with a wall, a ball or a
+body through another detector.
+
 The bottom button is one wide control, not a row of icons: the widest lit run
 in the bottom band must reach 12% of the band's own width (the band is 0.44 of
 the frame, so about 5% of the frame). On the real launcher the dock measured

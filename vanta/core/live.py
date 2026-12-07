@@ -2510,7 +2510,7 @@ def _frame_report(detector, player, frame, width: int, height: int) -> None:
         print("  scene   %s" % scene.describe())
     else:
         print("  scene   no_match · map not read")
-    if getattr(detector, "objective", None) == "auto":
+    if in_match and getattr(detector, "objective", None) == "auto":
         print("  mode    %s (auto)" % auto_mode(scene))
     if not in_match:
         print("  hud     no_match · hp, ammo, super, clock and enemies off")
