@@ -100,6 +100,10 @@ class LaunchTest(unittest.TestCase):
                 calls.append(("iconify",))
             def deiconify(self):
                 calls.append(("deiconify",))
+            def start_update_check(self):
+                # The background launch asks for the update feed after the
+                # window exists; the double has to answer the same call.
+                calls.append(("update_check",))
             def mainloop(self):
                 calls.append(("mainloop",))
 
@@ -117,7 +121,8 @@ class LaunchTest(unittest.TestCase):
 
         user32 = FakeUser32()
         with mock.patch.object(ui, "App", FakeApp), \
-                mock.patch.object(ui.ctypes, "windll", mock.Mock(user32=user32)):
+                mock.patch.object(ui.ctypes, "windll", mock.Mock(user32=user32),
+                                  create=True):
             self.assertEqual(ui.run_ui("heist", background=True), 0)
         self.assertIn(("init", "heist", True), calls)
         self.assertIn(("show", 777, 7), user32.calls)
@@ -3335,7 +3340,9 @@ class DpiOrderTest(unittest.TestCase):
         # 1320x860 is the size at 96 dpi; at 200% it has to be twice as
         # big, or a high-DPI laptop opens the app at half the size its
         # type is drawn for.
-        with mock.patch.object(tk.Tk, "winfo_fpixels", return_value=192.0), \
+        with tempfile.TemporaryDirectory() as appdata, \
+                mock.patch.dict(os.environ, {"LOCALAPPDATA": appdata}), \
+                mock.patch.object(tk.Tk, "winfo_fpixels", return_value=192.0), \
                 mock.patch.object(tk.Tk, "winfo_screenwidth", return_value=3840), \
                 mock.patch.object(tk.Tk, "winfo_screenheight", return_value=2160):
             app = ui.App(hidden=True, persist=False)
@@ -3350,7 +3357,9 @@ class DpiOrderTest(unittest.TestCase):
     def test_the_window_never_opens_bigger_than_the_screen(self):
         # At 200% on a 1080p screen, twice 1320x860 would not fit; the
         # window takes the room the screen has, not the room it wants.
-        with mock.patch.object(tk.Tk, "winfo_fpixels", return_value=192.0), \
+        with tempfile.TemporaryDirectory() as appdata, \
+                mock.patch.dict(os.environ, {"LOCALAPPDATA": appdata}), \
+                mock.patch.object(tk.Tk, "winfo_fpixels", return_value=192.0), \
                 mock.patch.object(tk.Tk, "winfo_screenwidth", return_value=1920), \
                 mock.patch.object(tk.Tk, "winfo_screenheight", return_value=1080):
             app = ui.App(hidden=True, persist=False)

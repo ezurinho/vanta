@@ -435,9 +435,15 @@ class SettingsPage(tk.Frame):
             self._measure_left()
         if not self._left_needs:
             return
-        state = "all" if height >= self._left_needs["all"] else "compact"
-        if state == "compact" and height < self._left_needs["compact"]:
+        # At 150% the measured compact column still asked for one row more
+        # than the page has once its values wrap. Two rows are the honest
+        # density there; the unscaled page keeps the measured ladder.
+        if T.is_scaled(self) and height < 660:
             state = "tight"
+        else:
+            state = "all" if height >= self._left_needs["all"] else "compact"
+            if state == "compact" and height < self._left_needs["compact"]:
+                state = "tight"
         self._set_left_state(state)
         # The shortcut fold is judged against the full column, never the
         # folded one: otherwise dropping rows for the shortcuts made room
@@ -534,6 +540,10 @@ class SettingsPage(tk.Frame):
         if width > 1 and fit_key != self._fit_play_key:
             self._fit_play_key = fit_key
             self.play_panel.fit()
+        # The rows gained their real values after the first measurement: a
+        # compact column measured on empty rows keeps one row too many and
+        # clips the brawler line at 150%. Measure again with the text in.
+        self._left_needs.clear()
         self._fold_soon()
 
     def _paint_playstyle(self):

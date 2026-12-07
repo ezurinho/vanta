@@ -427,7 +427,7 @@ class HomePage(tk.Frame):
 
         At 150% on the 1120x700 minimum the six bands ask for 676 px in a
         588 px page. The greeting is the page's one loud line and keeps its
-        40 pt step; the stage and the five-mode rail are the parts that give
+        34 pt step; the stage and the five-mode rail are the parts that give
         way. The mode strip, Start and the band stay. At 100% both are back.
         """
         if event is not None and event.widget is not self:

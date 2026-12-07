@@ -80,7 +80,10 @@ class WordmarkTest(unittest.TestCase):
 class LadderTest(unittest.TestCase):
     def test_the_ladder_has_six_steps(self):
         """Eight sizes were eight pages choosing their own near-misses."""
-        self.assertEqual(T.TYPE_STEPS, (12, 14, 16, 20, 28, 40))
+        # The 12/14/16/20/28/40 ladder was 50% larger than the old one and
+        # no page fit the 1120x700 minimum at 150%; the six steps stay, the
+        # sizes return to the ladder the layout contracts were measured on.
+        self.assertEqual(T.TYPE_STEPS, (8, 9, 10, 12, 18, 34))
         ladder = [T.EYEBROW, T.SMALL, T.BODY, T.LABEL, T.TITLE, T.DISPLAY,
                   T.METRIC, T.HERO, T.GREETING]
         self.assertEqual(ladder, sorted(ladder))

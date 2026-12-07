@@ -45,7 +45,7 @@ EDGE = "#4C4E57"
 CONTROL = "#73757F"
 TEXT = "#FAF7EF"
 MUTED = "#C6C0B6"
-DIM = "#BCB7AD"        # the 12 pt captions: 8.8:1 on a card, 7.2:1 on a raised surface
+DIM = "#BCB7AD"        # the 8 pt captions: 8.8:1 on a card, 7.2:1 on a raised surface
 ACCENT = "#FF966C"      # copper, the VvokAI warmth
 ACCENT_HI = "#FFC0A0"
 ACCENT_INK = "#1B0A05"
@@ -100,12 +100,12 @@ BUTTON_H_TINY = 24
 # the fifth, and Home's greeting the sixth. The names below are roles; the
 # tuple is the ladder itself, so a new role has to reuse a step instead of
 # inventing a seventh.
-TYPE_STEPS = (12, 14, 16, 20, 28, 40)
+TYPE_STEPS = (8, 9, 10, 12, 18, 34)
 EYEBROW = TYPE_STEPS[0]  # the small label above a block
-SMALL = TYPE_STEPS[0]    # a caption, a timestamp, a quiet note
-BODY = TYPE_STEPS[1]     # reading copy and a control's ordinary word
-LABEL = TYPE_STEPS[2]    # a control's own strong word
-TITLE = TYPE_STEPS[3]    # a mode's or a card's title
+SMALL = TYPE_STEPS[1]    # a caption, a timestamp, a quiet note
+BODY = TYPE_STEPS[2]     # reading copy and a control's ordinary word
+LABEL = TYPE_STEPS[3]    # a control's own strong word
+TITLE = TYPE_STEPS[4]    # a mode's or a card's title
 DISPLAY = TYPE_STEPS[4]  # the page's own title in the top bar
 METRIC = TYPE_STEPS[4]   # the one big number a card shows
 HERO = TYPE_STEPS[4]     # a page's hero figure
@@ -1770,6 +1770,7 @@ class StatCard(Panel):
         # instead of shrinking to one column of pixels.
         labels.bind("<Configure>", self._fit_caption_soon, add="+")
         self._caption_job = None
+        self._caption_width = -1
         self.bind("<Destroy>", self._stop_caption_fit, add="+")
         # A summary row shares one figure size (fit_stat_row, below): a row
         # whose numbers differ in size reads as a mistake, not as hierarchy.
@@ -1836,9 +1837,12 @@ class StatCard(Panel):
                 self.mark.pack(side="left", padx=(0, 4), before=self.caption)
             else:
                 self.mark.pack_forget()
-        mark = (self.mark.winfo_reqwidth()
+        mark = (self.mark.winfo_reqwidth() + 4
                 if self.mark is not None and self._mark_on else 0)
-        wrap = max(60, width - mark)
+        # The caption's own border and the two-pixel slack are part of the
+        # room: a wrap measured to the frame still asked three pixels too
+        # many for the last Spanish profile caption.
+        wrap = max(60, width - mark - 4)
         set_if_changed(self.caption, wraplength=wrap)
         # Only a caption that needs a second line takes the sparkline's
         # room: short labels keep their spark at 100 %.
@@ -1862,6 +1866,19 @@ class StatCard(Panel):
         set_if_changed(self._canvas, height=height)
 
     def _fit_caption_soon(self, _event=None):
+        """Fit once per width change, not once per Configure event.
+
+        A hidden card is one pixel wide, and its fitting pass writes its own
+        height: scheduling unconditionally made Configure feed itself and
+        `update()` never drained.
+        """
+        try:
+            width = self.labels.winfo_width()
+        except tk.TclError:
+            return
+        if width == self._caption_width:
+            return
+        self._caption_width = width
         if self._caption_job is None:
             self._caption_job = self.after_idle(self._fit_caption)
 

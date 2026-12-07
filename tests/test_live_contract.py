@@ -197,6 +197,7 @@ class BenchTest(unittest.TestCase):
 
 
 class ScrcpyConstructionTest(unittest.TestCase):
+    @unittest.skipUnless(os.name == "nt", "creationflags is Windows-only")
     def test_scrcpy_is_started_headless_and_records(self):
         class Proc:
             returncode = None

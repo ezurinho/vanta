@@ -92,8 +92,13 @@ class ProfilePage(tk.Frame):
             T.rounded(dot, 1, 1, 7, 7, 2, fill=color, outline="")
             tk.Label(legend, text=text, bg=T.SURFACE, fg=T.DIM,
                      font=T.font(T.EYEBROW)).pack(side="left", padx=(4, 8))
-        tk.Label(legend, text=app.t("profile.last") % 25, bg=T.SURFACE,
-                 fg=T.DIM, font=T.font(T.EYEBROW)).pack(side="right")
+        self.legend = legend
+        self.legend_last = tk.Label(
+            legend, text=app.t("profile.last") % 25, bg=T.SURFACE,
+            fg=T.DIM, font=T.font(T.EYEBROW))
+        self.legend_last.pack(side="right")
+        self._legend_last_shown = True
+        legend.bind("<Configure>", self._fit_legend, add="+")
 
         best = T.Panel(left_col, pad=T.PAD_TIGHT)
         best.pack(fill="x", pady=(8, 0))
@@ -215,6 +220,22 @@ class ProfilePage(tk.Frame):
                                  pady=(T.GAP_SECTION, GUTTER))
         else:
             self._note_line.grid_remove()
+
+    def _fit_legend(self, event):
+        """The window count is the legend's last line: hide it before a cut."""
+        if event.width <= 1:
+            return
+        need = (sum(child.winfo_reqwidth()
+                    for child in self.legend.winfo_children())
+                + 3 * 12 + 4)
+        want = event.width >= need
+        if want == self._legend_last_shown:
+            return
+        self._legend_last_shown = want
+        if want:
+            self.legend_last.pack(side="right")
+        else:
+            self.legend_last.pack_forget()
 
     def _fit_edge(self, event):
         """The edge keeps its numbers: the paragraph goes first, then the panel."""
