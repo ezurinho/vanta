@@ -33,5 +33,14 @@ vanta_boot.py
 .qc-*
 *.status
 
+# Local environment files and generated databases never belong in the tree.
+.env.*
+!.env.example
+config/*.env
+*.db
+*.sqlite
+*.sqlite3
+data/
+
 # Local agent skills: development-time only, not app code.
 .codex/
