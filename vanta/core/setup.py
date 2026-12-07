@@ -507,6 +507,14 @@ def _with_source(info: DeviceInfo, source: str) -> DeviceInfo:
         dpi=info.dpi, rotation=info.rotation, port=info.port)
 
 
+def _same_path(left: str | None, right: str | None) -> bool:
+    """Two spellings of one file (`C:\\x` and `/c/x`) are the same binary."""
+    if not left or not right:
+        return False
+    return os.path.normcase(os.path.abspath(left)) == os.path.normcase(
+        os.path.abspath(right))
+
+
 def choose_adb(env=None, exists=os.path.isfile, which=shutil.which,
                specs=None, running=None) -> tuple[str | None, str]:
     """One adb binary and the profile key it belongs to.
@@ -721,7 +729,7 @@ def detect(env=None, exists=os.path.isfile, which=shutil.which,
     adb_path, chosen = choose_adb(env, exists=exists, which=which, specs=specs)
     for spec in specs:
         found = find_adb(spec, exists=exists)
-        if found and found == adb_path:
+        if found and _same_path(found, adb_path):
             print("%s: %s (elegido)" % (spec.label, found) if lang == "es"
                   else "%s: %s (selected)" % (spec.label, found))
         elif found:
@@ -732,7 +740,8 @@ def detect(env=None, exists=os.path.isfile, which=shutil.which,
     if adb_path and chosen not in [spec.key for spec in specs]:
         # When VANTA_ADB points at one profile's own adb, that profile's line
         # already says "elegido"; do not claim a second, generic owner.
-        owned = any(find_adb(spec, exists=exists) == adb_path for spec in specs)
+        owned = any(_same_path(find_adb(spec, exists=exists), adb_path)
+                    for spec in specs)
         if not owned:
             print("USB/genérico: %s (elegido)" % adb_path if lang == "es"
                   else "USB/generic: %s (selected)" % adb_path)
