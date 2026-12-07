@@ -25,6 +25,7 @@ and not a ball.
 from __future__ import annotations
 
 import math
+import time
 from collections import deque
 from contextlib import nullcontext
 from dataclasses import dataclass, field
@@ -118,6 +119,15 @@ class Scene:
         return " · ".join(parts)
 
 
+def _lap(profile, name: str, started: float) -> float:
+    """Add one map phase to `profile`, or do nothing in a live run."""
+    now = time.perf_counter()
+    if profile is not None:
+        spent = (now - started) * 1000.0
+        profile[name] = profile.get(name, 0.0) + spent
+    return now
+
+
 def _dominant(frame) -> tuple[int, int, int]:
     """The map's floor colour: the most common quantised colour, then its median.
 
@@ -145,10 +155,15 @@ def _dominant(frame) -> tuple[int, int, int]:
     return int(median[0]), int(median[1]), int(median[2])
 
 
-def _shares(mask, rows: int, cols: int, cell: int):
-    """Mean of a pixel mask over every cell, as a rows x cols array."""
+def _counts(mask, rows: int, cols: int, cell: int):
+    """Count of a pixel mask over every cell, as a rows x cols integer array.
+
+    Integer counts, not a float mean: `count >= share * cell * cell` is the
+    exact form of the old `mean >= share` comparison and skips a division per
+    cell. Callers multiply both sides by 100 (or 10) to keep it integral.
+    """
     return mask[:rows * cell, :cols * cell].reshape(
-        rows, cell, cols, cell).mean(axis=(1, 3))
+        rows, cell, cols, cell).sum(axis=(1, 3), dtype="int32")
 
 
 def _components(flags, minimum: int):
@@ -194,19 +209,24 @@ def _rects(kinds, kind: int, cell: int, step: int) -> list[Rect]:
     """
     rects: list[Rect] = []
     open_runs: dict[tuple[int, int], int] = {}
-    for row in range(kinds.shape[0]):
+    # A Python list of ints indexes faster than a NumPy row of uint8; the
+    # grid is only a few thousand cells and this walk dominates the phase.
+    grid = kinds.tolist()
+    width = len(grid[0]) if grid else 0
+    for row, values in enumerate(grid):
         spans = []
         col = 0
-        while col < kinds.shape[1]:
-            if kinds[row][col] == kind:
+        while col < width:
+            if values[col] == kind:
                 start = col
-                while col < kinds.shape[1] and kinds[row][col] == kind:
+                while col < width and values[col] == kind:
                     col += 1
                 spans.append((start, col - 1))
             else:
                 col += 1
+        spans_set = set(spans)
         for span in list(open_runs):
-            if span not in spans:
+            if span not in spans_set:
                 top = open_runs.pop(span)
                 rects.append(Rect(span[0] * cell * step, top * cell * step,
                                   (span[1] + 1) * cell * step, row * cell * step))
@@ -215,14 +235,14 @@ def _rects(kinds, kind: int, cell: int, step: int) -> list[Rect]:
     for span, top in open_runs.items():
         rects.append(Rect(span[0] * cell * step, top * cell * step,
                           (span[1] + 1) * cell * step,
-                          kinds.shape[0] * cell * step))
+                          len(grid) * cell * step))
     return rects
 
 
 def _blobs(mask, cell: int, minimum: int = 1):
     """Connected blobs of a pixel mask on a coarse grid: [(x1, y1, x2, y2)]."""
     rows, cols = mask.shape[0] // cell, mask.shape[1] // cell
-    flags = _shares(mask, rows, cols, cell) >= 0.40
+    flags = _counts(mask, rows, cols, cell) * 10 >= 4 * cell * cell
     out = []
     for group in _components(flags.tolist(), minimum):
         ys = [y for y, _x in group]
@@ -268,6 +288,48 @@ def _touches_wall(kinds, box: Rect, cell: int, step: int) -> bool:
     return bool((kinds[y1:y2, x1:x2] == 2).any())
 
 
+class _Geometry:
+    """Per-canvas masks and scratch buffers, reused for every map frame.
+
+    The HUD mask and the array shapes depend on the canvas, not on the pixels:
+    a rotation or a resize invalidates them, a new frame does not. The buffers
+    are written in place so a frame does not allocate half a dozen 960x540
+    arrays just to throw them away.
+    """
+
+    __slots__ = ("hud", "not_hud", "lum", "maxrb", "diff", "foliage",
+                 "teal", "tmp", "bright", "not_foliage", "green_share")
+
+    def __init__(self, np, h: int, w: int):
+        self.hud = np.zeros((h, w), dtype=bool)
+        for x1, y1, x2, y2 in HUD_ZONES:
+            self.hud[int(y1 * h):int(y2 * h), int(x1 * w):int(x2 * w)] = True
+        self.not_hud = ~self.hud
+        self.lum = np.empty((h, w), dtype=np.float64)
+        self.maxrb = np.empty((h, w), dtype=np.int16)
+        self.diff = np.empty((h, w), dtype=np.int16)
+        self.foliage = np.empty((h, w), dtype=bool)
+        self.teal = np.empty((h, w), dtype=bool)
+        self.tmp = np.empty((h, w), dtype=bool)
+        self.bright = np.empty((h, w), dtype=bool)
+        self.not_foliage = np.empty((h, w), dtype=bool)
+        self.green_share = np.empty((h, w), dtype=np.float64)
+
+    @classmethod
+    def get(cls, reader, np, h: int, w: int):
+        cache = getattr(reader, "_geometries", None)
+        if cache is None:
+            cache = reader._geometries = {}
+        key = (h, w)
+        geometry = cache.get(key)
+        if geometry is None:
+            if len(cache) >= 4:
+                cache.clear()
+            geometry = cls(np, h, w)
+            cache[key] = geometry
+        return geometry
+
+
 class SceneReader:
     """Detects the map and the mode's objective from one frame.
 
@@ -277,9 +339,25 @@ class SceneReader:
     a still frame and wrong for a run.
     """
 
-    def read(self, frame, bars=(), objective: str | None = None) -> Scene:
+    def forget_floor(self) -> None:
+        """Drop the cached floor colour; the next frame re-reads the map.
+
+        `SceneDetector` calls this when the player bar disappears (a menu or
+        a result) so the next match cannot inherit the previous map's floor.
+        """
+        self._floor = None
+        self._floor_key = None
+
+    def reset(self) -> None:
+        """Forget the floor and every per-canvas buffer (rotation/resize)."""
+        self.forget_floor()
+        self._geometries = {}
+
+    def read(self, frame, bars=(), objective: str | None = None,
+             profile: dict | None = None) -> Scene:
         import numpy as np
 
+        started = time.perf_counter()
         width = int(frame.shape[1])
         # ceil, not round: `round(1280/960)` is 1, so a 1280 or 1297 capture
         # ran at full resolution while the docstring promised <= 960 px.
@@ -287,31 +365,65 @@ class SceneReader:
         small = frame[::step, ::step]
         h, w = int(small.shape[0]), int(small.shape[1])
         cell = max(8, int(round(w / float(CELLS))))
-
-        floor = _dominant(small)
+        geometry = _Geometry.get(self, np, h, w)
+        key = (h, w)
+        if getattr(self, "_floor_key", None) != key:
+            self.forget_floor()
+            self._floor_key = key
+        floor = self._floor
+        if floor is None:
+            floor = self._floor = _dominant(small)
+        started = _lap(profile, "map_floor", started)
         image = small.astype(np.int16)
         blue, green, red = image[:, :, 0], image[:, :, 1], image[:, :, 2]
         floor_lum = 0.299 * floor[2] + 0.587 * floor[1] + 0.114 * floor[0]
         # float64, not a float32 approximation: the LIFT comparison decides
-        # wall cells, and a one-ULP change is still a different reading.
-        lum = 0.299 * red + 0.587 * green + 0.114 * blue
-        foliage = ((green - np.maximum(red, blue) > GREEN_MARGIN) & (green > FOLIAGE_FLOOR)
-                   | ((blue > TEAL_FLOOR) & (green > TEAL_FLOOR)
-                      & (red < RED_SHARE * green)
-                      & (blue - red > RED_MARGIN) & (green - red > RED_MARGIN)))
+        # wall cells, and a one-ULP change is still a different reading. The
+        # multiply/add sequence is the same as before; only the destination
+        # is reused, which leaves every bit of `lum` unchanged.
+        lum = geometry.lum
+        np.multiply(red, 0.299, out=lum)
+        np.multiply(green, 0.587, out=geometry.green_share)
+        np.add(lum, geometry.green_share, out=lum)
+        np.multiply(blue, 0.114, out=geometry.green_share)
+        np.add(lum, geometry.green_share, out=lum)
+        started = _lap(profile, "map_lum", started)
+        # Same masks as the one-expression rule, written into reusable bool
+        # buffers. `red < RED_SHARE * green` keeps its float64 multiplication
+        # and comparison: only the allocation is avoided.
+        foliage, tmp, teal = (geometry.foliage, geometry.tmp, geometry.teal)
+        np.maximum(red, blue, out=geometry.maxrb)
+        np.subtract(green, geometry.maxrb, out=geometry.diff)
+        np.greater(geometry.diff, GREEN_MARGIN, out=foliage)
+        np.greater(green, FOLIAGE_FLOOR, out=tmp)
+        foliage &= tmp
+        np.greater(blue, TEAL_FLOOR, out=teal)
+        np.greater(green, TEAL_FLOOR, out=tmp)
+        teal &= tmp
+        np.multiply(green, RED_SHARE, out=geometry.green_share)
+        np.less(red, geometry.green_share, out=tmp)
+        teal &= tmp
+        np.subtract(blue, red, out=geometry.diff)
+        np.greater(geometry.diff, RED_MARGIN, out=tmp)
+        teal &= tmp
+        np.subtract(green, red, out=geometry.diff)
+        np.greater(geometry.diff, RED_MARGIN, out=tmp)
+        teal &= tmp
+        foliage |= teal
         # The floor's own colour, not a pixel: a green pitch would make every
         # cell foliage.
         if floor[1] - max(floor[0], floor[2]) > PITCH_GREEN:
             # The floor is green: everything above would be foliage.
             foliage[:] = False
-        bright = (lum > floor_lum + LIFT) & (~foliage)
+        bright = geometry.bright
+        np.greater(lum, floor_lum + LIFT, out=bright)
+        np.logical_not(foliage, out=geometry.not_foliage)
+        bright &= geometry.not_foliage
+        started = _lap(profile, "map_thresholds", started)
 
         # The fixed controls are over the map, and so is each brawler.
-        hud = np.zeros((h, w), dtype=bool)
-        for x1, y1, x2, y2 in HUD_ZONES:
-            hud[int(y1 * h):int(y2 * h), int(x1 * w):int(x2 * w)] = True
-        foliage &= ~hud
-        bright &= ~hud
+        foliage &= geometry.not_hud
+        bright &= geometry.not_hud
         for bar in bars:
             # The bar itself is HUD, not cover: the cyan teammate bar is
             # exactly the colour the teal rule looks for.
@@ -350,9 +462,13 @@ class SceneReader:
                 foliage[y1:y2, x1:x2] = False
                 bright[y1:y2, x1:x2] = False
 
+        started = _lap(profile, "map_hud", started)
         rows, cols = h // cell, w // cell
-        bush = _shares(foliage, rows, cols, cell) >= BUSH_SHARE
-        wall = (_shares(bright, rows, cols, cell) >= WALL_SHARE) & (~bush)
+        cell_pixels = cell * cell
+        bush = (_counts(foliage, rows, cols, cell) * 100
+                >= int(round(BUSH_SHARE * 100)) * cell_pixels)
+        wall = ((_counts(bright, rows, cols, cell) * 100
+                 >= int(round(WALL_SHARE * 100)) * cell_pixels) & (~bush))
         kinds = np.zeros((rows, cols), dtype=np.uint8)
         kinds[wall] = 2
         kinds[bush] = 1
@@ -364,6 +480,7 @@ class SceneReader:
                 for y, x in group:
                     keep[y, x] = True
             kinds[(kinds == kind) & (~keep)] = 0
+        started = _lap(profile, "map_cells", started)
 
         scene = Scene(floor=floor)
         if objective == "ball":
@@ -379,8 +496,10 @@ class SceneReader:
                           if not _touches_wall(kinds, box, cell, step)]
             for box in scene.gems:
                 _clear(kinds, box, cell, step)
+        started = _lap(profile, "map_objective", started)
         scene.bushes = _rects(kinds, 1, cell, step)
         scene.walls = _rects(kinds, 2, cell, step)
+        _lap(profile, "map_rects", started)
         return scene
 
     # ------------------------------------------------------------ objectives
@@ -515,6 +634,7 @@ class SceneDetector:
         """
         self.detector.width = int(width)
         self.detector.height = int(height)
+        self.reader.reset()
 
     @property
     def hold(self) -> list:
@@ -534,10 +654,18 @@ class SceneDetector:
                        self.detector.height) is None:
             self.scene = None
             self.scene_reason = NO_MATCH
+            # A menu/result frame ends the map; the next match must not
+            # inherit this floor colour (a new map usually arrives without a
+            # size change). Geometry buffers stay, they only depend on size.
+            self.reader.forget_floor()
             return out
+        # `SceneReader` can itemise a map read when the pipeline bench is
+        # attached; a live run passes None and pays one branch per phase.
+        profile = getattr(self.profile, "_current", None)
         with self._profile("map"):
             scene = self.reader.read(frame, bars=self.detector.bars,
-                                     objective=self.objective)
+                                     objective=self.objective,
+                                     profile=profile)
         self.scene = scene
         self.scene_reason = OK
         for rect in scene.walls:

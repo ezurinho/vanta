@@ -90,6 +90,18 @@ class ContractTest(unittest.TestCase):
         detections = decode_yolo(output, ["enemy"], 0.5, 1.0)
         self.assertEqual(detections[0].cls, "1")
 
+    def test_wanted_classes_are_the_only_ones_decoded(self):
+        output = np.array([[
+            [10.0, 100.0], [10.0, 100.0], [4.0, 4.0], [4.0, 4.0],
+            [0.9, 0.1], [0.1, 0.95],
+        ]], dtype=np.float32)
+        all_boxes = decode_yolo(output, ["enemy", "other"], 0.5, 1.0)
+        live_boxes = decode_yolo(output, ["enemy", "other"], 0.5, 1.0,
+                                 wanted=[0])
+        self.assertEqual(sorted(box.cls for box in all_boxes),
+                         ["enemy", "other"])
+        self.assertEqual([box.cls for box in live_boxes], ["enemy"])
+
     def test_position_classes_map_to_the_live_entity_names(self):
         self.assertEqual(
             normalize_model_classes(

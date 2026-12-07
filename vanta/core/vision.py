@@ -5,6 +5,7 @@ answers boxes works; the post-processing and the world assembly are here.
 """
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass
 
 from .geometry import Rect
@@ -148,6 +149,14 @@ class OnnxDetector(Detector):
             raise ValueError("the model's class order is required")
         self.path = model_path
         self.classes = list(classes)
+        # Only these indices reach decode/NMS. Community exports carry dozens
+        # of brawler-name channels the brain never reads; filtering them here
+        # is the same downstream world and a much smaller argmax.
+        self._wanted = tuple(index for index, name in enumerate(self.classes)
+                             if name in LIVE_CLASSES) or None
+        self._input_name = None
+        # Optional pipeline timer; None on a live run.
+        self.profile = None
         self.conf = conf
         self.size = size
         self.requested_device = normalize_device(device)
@@ -256,6 +265,7 @@ class OnnxDetector(Detector):
         except Exception:
             return False
         self.session = session
+        self._input_name = None
         self.choice = choose_device("cpu")
         self._fell_back = True
         self.fallback_reason = (
@@ -349,6 +359,21 @@ class OnnxDetector(Detector):
         # source (the old code) kept only its top-left corner, so every
         # detection was decoded from an image the model never saw. The
         # capture is BGR and YOLO is trained on RGB: flip before resizing.
+        # When the scale lands exactly on the source grid (1080p -> 640,
+        # 720p -> 640 are both exact), OpenCV's nearest resize visits the
+        # same pixels as the index arrays and is an order of magnitude
+        # cheaper. The fallback keeps arbitrary sizes bit-identical.
+        exact = (abs(w * scale - new_w) < 1e-9
+                 and abs(h * scale - new_h) < 1e-9)
+        if exact:
+            try:
+                import cv2
+            except ImportError:  # pragma: no cover - live extras are optional
+                cv2 = None
+            if cv2 is not None:
+                resized[:new_h, :new_w] = cv2.resize(
+                    frame, (new_w, new_h), interpolation=cv2.INTER_NEAREST)[:, :, ::-1]
+                return resized, scale
         rgb = frame[:, :, ::-1]
         # One advanced-index pass, not `rgb[rows][:, cols]`: the old form
         # allocated the whole row-selected image and then a column-selected
@@ -356,10 +381,20 @@ class OnnxDetector(Detector):
         resized[:new_h, :new_w] = rgb[rows[:, None], cols]
         return resized, scale
 
+    def _lap(self, name: str, started: float) -> float:
+        """Itemise the model pass when the pipeline bench is attached."""
+        now = time.perf_counter()
+        current = getattr(getattr(self, "profile", None), "_current", None)
+        if current is not None:
+            current[name] = current.get(name, 0.0) + (now - started) * 1000.0
+        return now
+
     def detect(self, frame) -> list[Detection]:  # pragma: no cover - needs a model
         import numpy as np
 
+        started = time.perf_counter()
         img, scale = self.preprocess(frame)
+        started = self._lap("model_preprocess", started)
         shape = (1, 3, int(img.shape[0]), int(img.shape[1]))
         blob = getattr(self, "_blob", None)
         if blob is None or blob.shape != shape:
@@ -370,21 +405,39 @@ class OnnxDetector(Detector):
         # and `a * (1/255)` differ by one ULP for many values, and the model
         # must see exactly the tensor it saw before the buffer was reused.
         blob /= 255.0
-        name = self.session.get_inputs()[0].name
+        started = self._lap("model_blob", started)
+        name = getattr(self, "_input_name", None)
+        if name is None:
+            name = self.session.get_inputs()[0].name
+            self._input_name = name
         try:
             out = self.session.run(None, {name: blob})[0]
         except Exception as error:
             if not self._fallback_to_cpu(error):
                 raise
             name = self.session.get_inputs()[0].name
+            self._input_name = name
             out = self.session.run(None, {name: blob})[0]
-        return decode_yolo(out, self.classes, self.conf, scale)
+        started = self._lap("model_session", started)
+        detections = decode_yolo(out, self.classes, self.conf, scale,
+                                 wanted=getattr(self, "_wanted", None))
+        self._lap("model_decode", started)
+        return detections
 
 
-def decode_yolo(output, classes, conf, scale, iou_threshold=0.45) -> list[Detection]:
-    """Decode a [1, 4+nc, N] YOLOv8 output into detections."""
+def decode_yolo(output, classes, conf, scale, iou_threshold=0.45,
+                wanted=None) -> list[Detection]:
+    """Decode a [1, 4+nc, N] YOLOv8 output into detections.
+
+    `wanted` is an optional list of class indices to consider. The live
+    model has 99 channels and the brain reads seven; restricting the argmax
+    and NMS to those seven removes boxes nothing consumes and is what makes
+    the decode phase cheap. Without it every class is decoded, as before.
+    """
     import numpy as np
 
+    if wanted is not None:
+        wanted = np.asarray(wanted, dtype=np.intp)
     preds = np.squeeze(output)
     single = preds.ndim == 1
     if single:
@@ -398,21 +451,48 @@ def decode_yolo(output, classes, conf, scale, iou_threshold=0.45) -> list[Detect
     # and the transposed [N, 4+nc] form both appear in the wild. The channel
     # count is the reliable discriminator; the old `rows < columns` heuristic
     # dropped every one-box output.
-    if not single and (preds.shape[1] == 1 or preds.shape[0] == expected
-                       or preds.shape[0] < preds.shape[1]):
+    channel_first = (not single and preds.shape[0] == expected
+                     and preds.shape[1] > preds.shape[0])
+    if (not single and not channel_first
+            and (preds.shape[1] == 1 or preds.shape[0] == expected
+                 or preds.shape[0] < preds.shape[1])):
         preds = preds.T
     if preds.shape[0] == 0:
         return []
     # The per-anchor Python loop spent 26 ms on a 640x640 frame just to
     # argmax 8.4k score rows. Select the winners with one vectorised pass,
     # then walk only the boxes that already cleared `conf`.
-    scores = preds[:, 4:]
-    classes_at = np.argmax(scores, axis=1)
-    best = scores[np.arange(scores.shape[0]), classes_at]
-    keep = best >= conf
+    if channel_first:
+        matrix = preds
+        scores = matrix[4:]
+        if wanted is not None:
+            scores = scores[wanted]
+        if scores.shape[0] == 0:
+            return []
+        classes_at = np.argmax(scores, axis=0)
+        best = scores[classes_at, np.arange(scores.shape[1])]
+        columns = np.flatnonzero(best >= conf)
+        if not len(columns):
+            return []
+        rows = matrix[:4, columns].T
+        classes_at = classes_at[columns]
+        best = best[columns]
+        if wanted is not None:
+            classes_at = wanted[classes_at]
+    else:
+        scores = preds[:, 4:]
+        if wanted is not None:
+            scores = scores[:, wanted]
+        if scores.shape[1] == 0:
+            return []
+        classes_at = np.argmax(scores, axis=1)
+        best = scores[np.arange(scores.shape[0]), classes_at]
+        keep = best >= conf
+        rows, classes_at, best = preds[keep], classes_at[keep], best[keep]
+        if wanted is not None:
+            classes_at = wanted[classes_at]
     boxes = []
-    for row, cls, score in zip(preds[keep], classes_at[keep], best[keep],
-                               strict=True):
+    for row, cls, score in zip(rows, classes_at, best, strict=True):
         cls = int(cls)
         score = float(score)
         cx, cy, bw, bh = row[:4]

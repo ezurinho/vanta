@@ -78,6 +78,9 @@ as fast as it can so the result is throughput, not a schedule.
 
 ## Final result
 
+These are the fourth-pass numbers. The fifth pass below (map and model)
+supersedes them; this table stays as history.
+
 December 2026 run, 150 measured frames per row after 10 warm-up frames.
 `step` is capture to command; `total` adds the screen read.
 
@@ -409,3 +412,174 @@ exit code 6. The JSON `budget` object has `measured`, `over`, `over_frames`,
 The durable numbers are in `models/bench-pipeline.json` (ignored by git); the
 `cases` array keeps every size and fixture, and `providers` keeps the actual
 DML/CPU choice so a CPU fallback is visible rather than averaged away.
+
+## Fifth pass: map and model
+
+This pass attacks the two leaves that were left after the bar work: `map`
+(16-18 ms p95 at 1080p) and `model` (11-13 ms p50). It also adds the moving
+replay generator to the repository, so the stress table can be regenerated
+with one command instead of a local script.
+
+### Map inside
+
+Measured on `match-real` with a profile dictionary around the real reader,
+80 frames after 10 warm-up frames. `p50/p95` in milliseconds; the objective
+is not included because `LIVE_MODE=auto` does not ask for it.
+
+| Map piece | 1080p before | 1080p after | 720p before | 720p after |
+|---|---:|---:|---:|---:|
+| `_dominant` floor | 0.45 / 0.50 | **0.01 / 0.01** | 0.32 / 0.38 | **0.01 / 0.02** |
+| luminance (channels, float64) | 5.80 / 6.17 | **3.16 / 3.47** | 2.52 / 3.19 | **1.40 / 1.60** |
+| green/teal/bright masks | 4.52 / 5.11 | **2.43 / 2.77** | 1.55 / 1.92 | **1.06 / 1.20** |
+| HUD/play-area mask + bar clears | 0.17 / 0.31 | **0.08 / 0.10** | 0.07 / 0.10 | **0.04 / 0.05** |
+| wall/bush cells + components | 2.11 / 2.38 | **1.88 / 2.04** | 1.50 / 2.21 | **1.37 / 1.50** |
+| wall/bush rectangles | 1.54 / 1.66 | **0.50 / 0.58** | 1.42 / 2.40 | **0.42 / 0.46** |
+| **sum of the pieces** | **14.59 / 16.13** | **8.06 / 8.97** | **7.38 / 10.20** | **4.30 / 4.83** |
+
+The bench's own `map` stage, which includes the reader's wrapper, measures
+**8.11-8.19 ms p50 / 8.82-9.44 p95** for the real 1080p frame and
+**4.29-4.41 / 4.54-5.18** for the real 720p frame over the three final runs.
+The floor is read once on the first match frame (0.3-0.5 ms) and reused until
+a menu/result frame or a resize; it is not in the per-frame table.
+
+What changed, without moving a single wall, bush or ball:
+
+- **Per-canvas `_Geometry` cache.** The HUD/play-area mask and the scratch
+  bool/int16/float64 buffers depend on the canvas, not on the pixels. Rotation
+  or resize clears them; a new frame writes into them. This removes the HUD
+  allocation and several 960x540 temporaries per frame.
+- **The floor is cached per match.** `SceneReader` computes `_dominant` once,
+  and `SceneDetector` calls `forget_floor()` whenever the player bar says this
+  is not a match, plus `reset()` on a rescale. A new map cannot inherit the
+  old floor just because the resolution did not change.
+- **The luminance multiply/add sequence is unchanged; only its destination is
+  reused.** It is still float64 and the `LIFT` comparison is bit-identical.
+  The one-ULP float32 experiment from the previous pass remains rejected.
+- **The foliage expression writes into reusable bool buffers.** The two
+  integer differences use int16 scratch, and `red < 0.7 * green` keeps the
+  same float64 multiplication and comparison as before. Nothing was rewritten
+  as a different fixed-point rule.
+- **`_counts` replaces `_shares`.** Cell decisions are now integer count
+  comparisons (`count * 100 >= 35 * cell_pixels`), the exact form of the old
+  `mean >= 0.35`; no division and no float64 mean per cell.
+- **`_rects` reads the grid once as Python ints and uses a set for matching
+  spans.** It builds the same rectangles in the same order; only the per-cell
+  NumPy scalar indexing and list membership are gone.
+- **A 1/3 downsample was tested and rejected.** It keeps the wall/bush counts
+  but changes their rectangles, so it violates the identical-readings rule.
+  `SAMPLE_WIDTH` stays at 960.
+
+The objective (`ball`/`gems`) is a separate phase and still costs **6.03 ms
+p50** at 1080p and **2.69 ms** at 720p when the mode names one. It is not in
+the `auto` bench totals above, and this pass did not change its algorithm.
+
+### Model inside
+
+The same 640x640 export, DirectML, 23 boxes on the real frame. `p50` of 30
+frames after warm-up, 1080p:
+
+| Model piece | Before | After |
+|---|---:|---:|
+| letterbox/preprocess | 2.56 | **0.99** |
+| blob copy + scale | 0.80 | 0.63 |
+| `session.run` | 4.65 | 4.23 |
+| decode + NMS | 2.19 | **0.90** |
+| **sum** | **10.23** | **6.76** |
+
+The bench's `model` stage is **6.48-6.67 ms p50 / 7.16-9.38 p95** on the real
+1080p frame and **6.03-6.18 / 6.39-7.45** on the synthetic one. The session is
+the floor of this export; the pipeline saved what was around it.
+
+- **The letterbox has an exact fast path.** When the scale lands on the source
+  grid (1920x1080 and 1280x720 both do: 640x360 or 640x640 source pixels), a
+  nearest OpenCV resize visits exactly the same pixels as the cached index
+  arrays, verified with `np.array_equal` on the preprocessed tensor. The old
+  advanced-index path remains for arbitrary sizes, so 1366x768 stays
+  bit-identical too. This is 2.56 -> 0.99 ms; it is not a lower-resolution
+  input.
+- **Decode only considers the seven live classes.** The export has 99
+  channels; 23 boxes contained 14 live ones. The argmax and NMS now run over
+  the seven indices the brain consumes, and the nine brawler-name boxes are
+  dropped. The 14 live boxes are exactly the old decode's live boxes; the
+  non-live ones had no consumer. This is 2.19 -> 0.90 ms.
+- **512 was tested and is refused by the export.** The ONNX input is declared
+  `[1, 3, 640, 640]`; feeding a 512 tensor fails with `INVALID_ARGUMENT: Got:
+  512 Expected: 640`. It is not a runtime knob: a 512 test needs a model
+  re-exported/retrained at 512, and none exists in this checkout. No quality
+  claim is made for 512.
+- The final NMS still runs on the live classes only, class-wise and in the
+  same greedy order. `merge` remains the rule boxes plus the model's.
+
+### Final three runs
+
+Command: `vanta bench --pipeline --seconds 5 --warmup 10 --sizes
+1280x720,1920x1080`; 150 measured frames per row. These are three separate
+runs, not three selected rows from one run.
+
+| Fixture | Canvas | `total` p50 r1 / r2 / r3 | `total` p95 r1 / r2 / r3 | `total` max r1 / r2 / r3 |
+|---|---:|---:|---:|---:|
+| match-real | 1920x1080 | **26.35 / 26.61 / 26.52** | **28.95 / 29.80 / 29.49** | 35.52 / 35.79 / 32.94 |
+| match-drawn | 1920x1080 | **23.62 / 23.72 / 23.67** | **24.90 / 26.44 / 25.69** | 26.59 / 28.08 / 29.16 |
+| match-real | 1280x720 | **17.96 / 18.44 / 17.98** | **18.74 / 21.98 / 19.18** | 21.99 / 25.54 / 22.33 |
+| match-drawn | 1280x720 | **15.88 / 16.05 / 15.95** | **16.92 / 17.88 / 16.93** | 56.01 / 63.36 / 55.17 |
+
+The honest verdict:
+
+- **1080p p50 < 33 ms: yes, repeatably.** Worst of the three runs is 26.61 ms
+  (real) and 23.72 ms (synthetic).
+- **720p p95 < 33 ms: yes, repeatably.** Worst is 21.98 ms (real) and 17.88 ms
+  (synthetic).
+- The 1080p p95 also stayed under 33 ms in these three runs (worst 29.80 ms),
+  but that is not the claim: the per-frame max still reaches 35.8 ms on the
+  real frame and 63.4 ms on the synthetic 720p frame from scheduler outliers.
+  Do not turn the p95 into "33 ms every frame".
+- The bar stage is still in the total (5.7 ms p50 at 1080p); this pass did not
+  touch its algorithm. The map and model work is what moved the total.
+
+### Reproducible moving replays
+
+The generator is now part of the bench, not a local script:
+
+```bat
+.venv\Scripts\python.exe -m vanta bench --pipeline --moving ^
+  --seconds 5 --warmup 10 ^
+  --sizes 1280x720,1920x1080 ^
+  --out models\bench-moving.json
+```
+
+`--moving` uses `MovingSource` in `vanta/core/pipeline_bench.py` and writes
+`kind: "moving"` JSON. `--scenarios shift,leave,band` selects a subset;
+`--fixture` and `--sizes` work as in the static bench. The source is
+deterministic and in memory: no game, window, device or input. `shift` moves
+the frame by a sub-pixel horizontal sine, `band` moves it vertically across
+the scanner's bands, and `leave` paints one non-player bar out after 45
+frames. `run_case` records `bar_misses` and `bar_extras` against the bars the
+generator moved; a miss is not counted as a wrong value.
+
+One full run (150 measured frames per case, 12 cases):
+
+| Fixture | Canvas | Scenario | `total` p50 / p95 / max | `map` p50 / p95 | `model` p50 / p95 |
+|---|---:|---|---:|---:|---:|
+| match-real | 1920x1080 | shift | 28.89 / 32.35 / 50.56 | 9.05 / 9.99 | 6.69 / 7.26 |
+| match-real | 1920x1080 | leave | 27.81 / 30.06 / 34.91 | 8.80 / 9.91 | 6.68 / 7.42 |
+| match-real | 1920x1080 | band | 28.52 / 31.28 / 38.47 | 8.40 / 9.52 | 6.66 / 7.47 |
+| match-drawn | 1920x1080 | shift | 26.05 / 29.06 / 33.84 | 7.44 / 8.79 | 6.29 / 7.20 |
+| match-drawn | 1920x1080 | leave | 25.07 / 28.15 / 31.51 | 7.53 / 8.27 | 6.23 / 7.22 |
+| match-drawn | 1920x1080 | band | 25.36 / 28.02 / 32.16 | 7.38 / 8.72 | 6.21 / 7.08 |
+| match-real | 1280x720 | shift | 19.15 / 21.20 / 23.46 | 4.79 / 5.33 | 6.62 / 7.32 |
+| match-real | 1280x720 | leave | 18.04 / 19.69 / 21.22 | 4.44 / 4.79 | 6.56 / 7.52 |
+| match-real | 1280x720 | band | 18.93 / 20.50 / 58.46 | 4.65 / 5.08 | 6.57 / 7.22 |
+| match-drawn | 1280x720 | shift | 17.91 / 20.26 / 22.56 | 4.06 / 4.70 | 6.24 / 7.06 |
+| match-drawn | 1280x720 | leave | 17.07 / 20.99 / 56.30 | 4.13 / 5.14 | 6.25 / 7.55 |
+| match-drawn | 1280x720 | band | 17.89 / 20.59 / 26.54 | 4.01 / 5.18 | 6.36 / 7.51 |
+
+The generator found a detector limitation, not a stale-value bug: on the real
+720p fixture the thin top bar is missed on 107/150 `shift` frames and 96/150
+`band` frames after interpolation changes its fractional phase; on 1080p
+`shift` there are 7 edge partials (`extras`) and on `band` 6 misses / 3
+extras. The synthetic rows have zero mismatches, and `leave` has **0 misses
+and 0 extras** at both sizes, so no bar survived after being painted out.
+The harness prints the counts and does not turn a miss into a pass.
+
+The whole loop is measured with `ShadowDevice`; no input is sent and no
+Brawl Stars, login or window is opened by these commands.

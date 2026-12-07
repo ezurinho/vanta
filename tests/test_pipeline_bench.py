@@ -11,6 +11,7 @@ from unittest.mock import patch
 from vanta.core.pipeline_bench import (
     Fixture,
     ImageError,
+    MovingSource,
     PipelineProfiler,
     _aggregate,
     _provider_row,
@@ -18,9 +19,12 @@ from vanta.core.pipeline_bench import (
     attach_profiler,
     budget_report,
     format_case,
+    format_moving_case,
+    parse_scenarios,
     parse_sizes,
     run_pipeline_bench,
 )
+from vanta.core.screenvision import Bar
 from vanta.core.vision import Detection, Rect, _nms_python, nms
 
 
@@ -198,6 +202,70 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(result["providers"][0]["provider"],
                          "DmlExecutionProvider")
         self.assertNotIn("_frames", result["cases"][0])
+
+
+class MovingReplayTest(unittest.TestCase):
+    def source(self, scenario):
+        import numpy as np
+
+        frame = np.zeros((120, 160, 3), dtype=np.uint8)
+        frame[:] = (40, 80, 120)
+        frame[:, ::2] = (200, 30, 10)
+        frame[::3, :] = (10, 160, 60)
+        bar = Bar(Rect(50, 20, 100, 28), False)
+        return MovingSource(frame, [bar], scenario, 160, 120)
+
+    def test_shift_is_deterministic_and_moves_by_subpixels(self):
+        try:
+            import cv2  # noqa: F401
+        except ImportError:
+            self.skipTest("needs opencv")
+        first, second = self.source("shift"), self.source("shift")
+        a = [first.grab() for _ in range(4)]
+        b = [second.grab() for _ in range(4)]
+        for left, right in zip(a, b, strict=True):
+            self.assertTrue((left == right).all())
+        self.assertFalse((a[1] == a[0]).all())
+        self.assertEqual(first.last_expected, 1)
+
+    def test_band_moves_vertically(self):
+        try:
+            import cv2  # noqa: F401
+        except ImportError:
+            self.skipTest("needs opencv")
+        source = self.source("band")
+        source.grab()
+        source.grab()
+        self.assertFalse((source.frame == source.base).all())
+
+    def test_leave_hides_the_picked_bar_after_the_phase(self):
+        source = self.source("leave")
+        for _ in range(46):
+            source.grab()
+        self.assertEqual(source.last_expected, 0)
+        self.assertFalse((source.frame == source.base).all())
+
+    def test_scenarios_are_checked(self):
+        self.assertEqual(parse_scenarios("shift,leave,band"),
+                         ["shift", "leave", "band"])
+        with self.assertRaises(ValueError):
+            parse_scenarios("shift,nope")
+
+    def test_the_moving_table_names_the_scenario_and_both_mismatch_kinds(self):
+        case = {
+            "fixture": "x", "moving": "leave", "size": [1280, 720],
+            "frames": 30, "bar_misses": 0, "bar_extras": 2,
+            "stages": {"total": {"samples": 30, "ms_p50": 20.0,
+                                "ms_p95": 21.0, "ms_max": 22.0}},
+            "budget": {"ms": 33.3, "over": False, "over_frames": 0,
+                       "frames": 30, "worst_stage": "map",
+                       "worst_ms_p95": 10.0},
+            "warnings": [],
+        }
+        lines = format_moving_case(case)
+        self.assertIn("leave", lines[0])
+        self.assertIn("0 bar misses", lines[0])
+        self.assertIn("2 extras", lines[0])
 
 
 class FormatTest(unittest.TestCase):
