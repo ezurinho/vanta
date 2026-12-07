@@ -54,9 +54,10 @@ def percentile(values, share: float):
 
 def _metric(values, digits: int = 2) -> dict:
     if not values:
-        return {"samples": 0, "ms_p50": None, "ms_p95": None}
+        return {"samples": 0, "ms_mean": None, "ms_p50": None, "ms_p95": None}
     return {
         "samples": len(values),
+        "ms_mean": round(sum(values) / len(values), digits),
         "ms_p50": round(percentile(values, 0.50), digits),
         "ms_p95": round(percentile(values, 0.95), digits),
     }
@@ -146,6 +147,11 @@ def run_live_bench(seconds: float, source, detector, adb_path: str | None = None
         },
         "inference": {
             "detector": type(detector).__name__,
+            "device": getattr(detector, "device", None),
+            "provider": getattr(detector, "provider", None),
+            "requested_device": getattr(
+                detector, "requested_device", None),
+            "fallback": bool(getattr(detector, "fallback", False)),
             **inference,
         },
         "input": measure_input(adb_path, serial, input_rounds),

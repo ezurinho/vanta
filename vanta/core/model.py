@@ -130,7 +130,8 @@ def resolve_model(model: str | None = None) -> tuple[str | None, bool]:
     return find_model(), False
 
 
-def load_model(path: str, classes=None, conf: float = 0.35) -> OnnxDetector:
+def load_model(path: str, classes=None, conf: float = 0.35,
+               device: str = "auto") -> OnnxDetector:
     """An `OnnxDetector` for one file, with a readable error when it cannot.
 
     Every failure here is a setup failure, and each one names the fix:
@@ -155,7 +156,7 @@ def load_model(path: str, classes=None, conf: float = 0.35) -> OnnxDetector:
     except ImportError as error:
         raise RuntimeError(
             "onnxruntime is not installed: pip install -e .[live]") from error
-    return OnnxDetector(path, names, conf=conf)
+    return OnnxDetector(path, names, conf=conf, device=device)
 
 
 def same_body(a: Detection, b: Detection) -> bool:
@@ -218,6 +219,35 @@ class CompositeDetector(Detector):
     def scene(self):
         return getattr(self.primary, "scene", None)
 
+    @property
+    def provider(self):
+        for detector in self.extra:
+            value = getattr(detector, "provider", None)
+            if value:
+                return value
+        return None
+
+    @property
+    def device(self):
+        for detector in self.extra:
+            value = getattr(detector, "device", None)
+            if value:
+                return value
+        return None
+
+    @property
+    def requested_device(self):
+        for detector in self.extra:
+            value = getattr(detector, "requested_device", None)
+            if value:
+                return value
+        return None
+
+    @property
+    def fallback(self):
+        return any(bool(getattr(detector, "fallback", False))
+                   for detector in self.extra)
+
     def detect(self, frame) -> list[Detection]:
         base = list(self.primary.detect(frame))
         extra: list[Detection] = []
@@ -229,7 +259,8 @@ class CompositeDetector(Detector):
                 self.last_error = str(error) or type(error).__name__
         return merge(base, extra)
 
-def load_into(primary, model: str | None = None, classes=None, on_skip=None):
+def load_into(primary, model: str | None = None, classes=None, on_skip=None,
+              device: str = "auto"):
     """`primary`, wrapped around a model when one is available.
 
     Used by `live.build_session`: with no model on disk the return value is
@@ -243,7 +274,8 @@ def load_into(primary, model: str | None = None, classes=None, on_skip=None):
         raise FileNotFoundError(
             "no model at %r: put an .onnx there or drop --model" % (path,))
     try:
-        return CompositeDetector(primary, [load_model(path, classes)])
+        return CompositeDetector(primary, [load_model(path, classes,
+                                                       device=device)])
     except Exception as error:  # noqa: BLE001 - third-party decoder failures
         # ONNX Runtime can raise its own InvalidProtobuf/InvalidGraph exception,
         # which is not an OSError/RuntimeError/ValueError. Both the optional

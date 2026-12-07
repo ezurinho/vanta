@@ -253,10 +253,11 @@ of which the block prints 12.
 Runs the chosen capture and detector for the duration with no brain and no
 touch, then prints one JSON object: `capture.fps` (grab only),
 `pipeline_fps`, `capture.ms_p50`, `inference.ms_p50`, and `input.ms_p50` from
-one persistent `adb shell` echo.
-A missing device produces `null` with an `error`, never a zero. It exits `0`
-only with measured frames and no error. Full schema and the MuMu setup are in
-`docs/LIVESETUP.md`.
+one persistent `adb shell` echo. With `--model` and `--replay` it measures the
+model per available ONNX Runtime provider and writes a `providers` array with
+mean, p50, p95 and fps; see [`INFERENCE_GPU.md`](INFERENCE_GPU.md). A missing
+model, device or provider is reported instead of crashing. Full schema and the
+MuMu setup are in `docs/LIVESETUP.md`.
 
 ### `--shadow`
 

@@ -150,6 +150,13 @@ class FakeDetector:
         return []
 
 
+class ProviderDetector(FakeDetector):
+    device = "dml"
+    provider = "DmlExecutionProvider"
+    requested_device = "dml"
+    fallback = False
+
+
 class BenchTest(unittest.TestCase):
     def test_the_bench_measures_the_three_stages_without_a_touch(self):
         result = run_live_bench(0.06, FakeSource(), FakeDetector(),
@@ -161,6 +168,17 @@ class BenchTest(unittest.TestCase):
         self.assertIsNotNone(result["inference"]["ms_p50"])
         self.assertIsNone(result["input"]["ms_p50"])
         self.assertIn("no touch", result["input"]["method"])
+
+    def test_the_inference_block_names_the_provider_and_mean(self):
+        result = run_live_bench(0.03, FakeSource(), ProviderDetector(),
+                                adb_path=None, serial=None)
+        inference = result["inference"]
+        self.assertEqual(inference["device"], "dml")
+        self.assertEqual(inference["provider"], "DmlExecutionProvider")
+        self.assertIsNotNone(inference["ms_mean"])
+        self.assertIsNotNone(inference["ms_p50"])
+        self.assertIsNotNone(inference["ms_p95"])
+        self.assertIsNotNone(inference["fps"])
 
     def test_the_json_is_the_report(self):
         result = {"schema": 1, "frames": 1}
@@ -178,8 +196,10 @@ class BenchTest(unittest.TestCase):
         with mock.patch.object(live, "find_tools", return_value=Tools(adb=None)), \
                 mock.patch.object(live, "open_source",
                                   return_value=(FakeSource(), "window")), \
-                mock.patch.object(live, "build_detector", return_value=FakeDetector()), \
-                mock.patch.object(live, "run_live_bench", return_value=result), \
+                mock.patch.object(live, "resolve_model",
+                                  return_value=("C:/fake/model.onnx", False)), \
+                mock.patch.object(live.os.path, "isfile", return_value=True), \
+                mock.patch.object(live, "_run_model_bench", return_value=result), \
                 contextlib.redirect_stdout(output):
             code = live.main(["--bench", "1s"])
         self.assertEqual(code, 0)
@@ -189,11 +209,78 @@ class BenchTest(unittest.TestCase):
         with mock.patch.object(live, "find_tools", return_value=Tools(adb=None)), \
                 mock.patch.object(live, "open_source",
                                   return_value=(FakeSource(), "window")), \
-                mock.patch.object(live, "build_detector", return_value=FakeDetector()), \
-                mock.patch.object(live, "run_live_bench", return_value=failed), \
+                mock.patch.object(live, "resolve_model",
+                                  return_value=("C:/fake/model.onnx", False)), \
+                mock.patch.object(live.os.path, "isfile", return_value=True), \
+                mock.patch.object(live, "_run_model_bench", return_value=failed), \
                 contextlib.redirect_stdout(io.StringIO()):
             code = live.main(["--bench", "1s"])
         self.assertEqual(code, 4, "an unmeasured input is not a success")
+
+    def test_a_missing_model_is_a_clean_zero(self):
+        output = io.StringIO()
+        with mock.patch.object(live, "resolve_model", return_value=(None, False)), \
+                mock.patch.object(live, "find_tools") as tools, \
+                contextlib.redirect_stdout(output):
+            code = live.main(["--bench", "1s", "--device", "cpu"])
+        self.assertEqual(code, 0)
+        tools.assert_not_called()
+        payload = json.loads(output.getvalue())
+        self.assertEqual(payload["model"]["status"], "missing")
+        self.assertEqual(payload["providers"], [])
+        self.assertEqual(payload["frames"], 0)
+
+    def test_auto_measures_every_available_provider(self):
+        calls = []
+
+        def loader(path, classes, device):
+            calls.append(device)
+            return ProviderDetector()
+
+        def measured(seconds, source, detector, adb_path=None, serial=None):
+            return {
+                "schema": 1, "seconds": seconds, "frames": 2,
+                "pipeline_fps": 20.0, "capture": {}, "input": {},
+                "inference": {
+                    "detector": "OnnxDetector", "device": "dml",
+                    "provider": "DmlExecutionProvider",
+                    "requested_device": "dml", "fallback": False,
+                    "samples": 2, "ms_mean": 2.0,
+                    "ms_p50": 2.0, "ms_p95": 2.0, "fps": 500.0,
+                },
+            }
+
+        with mock.patch.object(live, "available_devices",
+                               return_value=("dml", "cpu")), \
+                mock.patch.object(live, "load_model", side_effect=loader), \
+                mock.patch.object(live, "run_live_bench",
+                                  side_effect=measured):
+            result = live._run_model_bench(
+                0.1, FakeSource(), "model.onnx", [], "auto", [64, 48],
+                None, None)
+        self.assertEqual(calls, ["dml", "cpu"])
+        self.assertEqual(len(result["providers"]), 2)
+        self.assertEqual(result["providers"][0]["requested_device"], "dml")
+        self.assertEqual(result["providers"][1]["requested_device"], "cpu")
+
+    def test_a_settings_device_reaches_the_bench(self):
+        result = {"schema": 1, "frames": 1, "providers": [{}],
+                  "inference": {}, "capture": {}, "input": {}}
+        with mock.patch.object(live, "load_settings",
+                               return_value={"device": "cpu"}), \
+                mock.patch.object(live, "find_tools",
+                                  return_value=Tools(adb=None)), \
+                mock.patch.object(live, "open_source",
+                                  return_value=(FakeSource(), "window")), \
+                mock.patch.object(live, "resolve_model",
+                                  return_value=("C:/fake/model.onnx", False)), \
+                mock.patch.object(live.os.path, "isfile", return_value=True), \
+                mock.patch.object(live, "_run_model_bench",
+                                  return_value=result) as bench:
+            with contextlib.redirect_stdout(io.StringIO()):
+                code = live.main(["--bench", "1s"])
+        self.assertEqual(code, 0)
+        self.assertEqual(bench.call_args.args[4], "cpu")
 
 
 class ScrcpyConstructionTest(unittest.TestCase):

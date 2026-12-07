@@ -8,6 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from .geometry import Rect
+from .runtime import CPU, RuntimeChoice, choose_device, device_for_provider, normalize_device
 from .world import World
 
 # Class names the models are expected to answer. Extend as models grow.
@@ -100,20 +101,94 @@ class OnnxDetector(Detector):
     """
 
     def __init__(self, model_path: str, classes: list[str], conf: float = 0.35,
-                 size: tuple[int, int] = (640, 640), session=None):
+                 size: tuple[int, int] = (640, 640), session=None,
+                 device: str = "auto", session_factory=None):
         if not classes:
             raise ValueError("the model's class order is required")
-        if session is None:
-            import onnxruntime as ort  # noqa: F401  (optional dependency)
-            session = ort.InferenceSession(
-                model_path, providers=["CPUExecutionProvider"])
-
         self.path = model_path
         self.classes = list(classes)
         self.conf = conf
         self.size = size
+        self.requested_device = normalize_device(device)
+        self.choice: RuntimeChoice | None = None
+        self.fallback_reason = ""
+        self._fell_back = False
+        self._session_factory = session_factory
+        if session is None:
+            choice = choose_device(device)
+            try:
+                session = self._make_session(model_path, choice.providers)
+            except Exception as error:
+                if choice.device == "cpu":
+                    raise
+                self.fallback_reason = (
+                    "%s could not start: %s; using CPU"
+                    % (choice.provider, error))
+                cpu = choose_device("cpu")
+                try:
+                    session = self._make_session(model_path, cpu.providers)
+                except Exception as cpu_error:
+                    raise error from cpu_error
+                choice = cpu
+                self._fell_back = True
+            self.choice = choice
+            if choice.fallback and choice.reason:
+                self.fallback_reason = choice.reason
+
         self.session = session
         self._check_session_shapes()
+
+    @property
+    def provider(self) -> str:
+        """The provider the current session actually uses."""
+        if self.choice is not None:
+            return self.choice.provider
+        try:
+            names = tuple(self.session.get_providers())
+        except (AttributeError, TypeError):
+            return "custom"
+        return str(names[0]) if names else "custom"
+
+    @property
+    def device(self) -> str:
+        """The short device name (`cpu`, `dml`, `cuda`) for reports."""
+        return device_for_provider(self.provider)
+
+    @property
+    def providers(self) -> tuple[str, ...]:
+        if self.choice is not None:
+            return self.choice.providers
+        try:
+            return tuple(str(name) for name in self.session.get_providers())
+        except (AttributeError, TypeError):
+            return ()
+
+    @property
+    def fallback(self) -> bool:
+        return bool(self._fell_back or (self.choice and self.choice.fallback))
+
+    def _make_session(self, model_path: str, providers):
+        """Build the runtime session, or the seam a test can replace."""
+        if self._session_factory is not None:
+            return self._session_factory(model_path, list(providers))
+        import onnxruntime as ort
+        return ort.InferenceSession(model_path, providers=list(providers))
+
+    def _fallback_to_cpu(self, error) -> bool:
+        """Reload the model on CPU after a provider fails on a real frame."""
+        if self.choice is None or self.choice.device == "cpu":
+            return False
+        failed_provider = self.provider
+        try:
+            session = self._make_session(self.path, (CPU,))
+        except Exception:
+            return False
+        self.session = session
+        self.choice = choose_device("cpu")
+        self._fell_back = True
+        self.fallback_reason = (
+            "%s failed on a frame: %s; using CPU" % (failed_provider, error))
+        return True
 
     def _check_session_shapes(self) -> None:
         """Reject a model whose metadata cannot satisfy this contract.
@@ -198,7 +273,13 @@ class OnnxDetector(Detector):
         img, scale = self.preprocess(frame)
         blob = img.transpose(2, 0, 1)[None].astype(np.float32) / 255.0
         name = self.session.get_inputs()[0].name
-        out = self.session.run(None, {name: blob})[0]
+        try:
+            out = self.session.run(None, {name: blob})[0]
+        except Exception as error:
+            if not self._fallback_to_cpu(error):
+                raise
+            name = self.session.get_inputs()[0].name
+            out = self.session.run(None, {name: blob})[0]
         return decode_yolo(out, self.classes, self.conf, scale)
 
 

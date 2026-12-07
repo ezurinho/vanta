@@ -25,6 +25,8 @@ SETTINGS_DEFAULTS = {
     "autopick": True,
     "pinned": "",
     "language": "en",
+    # ONNX Runtime device: auto picks CUDA, then DirectML, then CPU.
+    "device": "auto",
     # Updates: the GitHub owner/repo and the two honest policies. `notify`
     # only checks; `stage` downloads a verified zip and applies it on the
     # next start. The environment variable overrides the repository.
@@ -131,6 +133,8 @@ def load_settings() -> dict:
         data["pinned"] = stored["pinned"]
     if isinstance(stored.get("language"), str) and stored["language"]:
         data["language"] = stored["language"]
+    if stored.get("device") in ("auto", "cpu", "dml", "cuda"):
+        data["device"] = stored["device"]
     if isinstance(stored.get("update_repo"), str) and stored["update_repo"]:
         data["update_repo"] = stored["update_repo"]
     if stored.get("update_mode") in ("notify", "stage"):

@@ -56,9 +56,10 @@ from .hud import HudReader
 from .input import AdbDevice, hidden_kwargs
 from .livebench import dump_bench, measure_input, parse_duration, run_live_bench
 from .loop import Bot
-from .model import MODEL_DIR, CompositeDetector, load_into, load_model, resolve_model
+from .model import MODEL_DIR, CompositeDetector, load_into, load_model, model_classes, resolve_model
 from .projectiles import load_config
-from .resources import asset_path
+from .resources import asset_path, load_settings
+from .runtime import available_devices
 from .sandbox import load
 from .scene import SceneDetector
 from .scrcpy import scrcpy_argv
@@ -1371,7 +1372,8 @@ class LiveSession:
 
 def build_session(source, layout: Layout, playstyle_path: str, brawler: str = "bull",
                   mode: str = LIVE_MODE, shadow: bool = True,
-                  model: str | None = None, classes=None):
+                  model: str | None = None, classes=None,
+                  device: str = "auto"):
     """Wire a real frame source to the real brain. No simulator anywhere."""
     import time as _time
 
@@ -1389,20 +1391,20 @@ def build_session(source, layout: Layout, playstyle_path: str, brawler: str = "b
     # when the mode has one, the objective. `--mode` is what tells it which
     # objective to look for: a white round prop on a Showdown map is not a
     # ball, and only the mode can say the difference.
-    pipeline = build_pipeline(width, height, mode, model, classes)
+    pipeline = build_pipeline(width, height, mode, model, classes, device=device)
     detector = pipeline.as_detector()
     # `auto` is resolved by the first frame that has a player bar, not by
     # the frame the command started on: a run started in the lobby would
     # otherwise lock every Brawl Ball match into the fallback mode.
-    device = None
+    adb_device = None
     if not shadow:
         tools = find_tools(fresh=True)
         if not tools.adb:
             raise RuntimeError("no adb binary: install MuMu or set VANTA_ADB")
         # AdbDevice's first parameter is the serial, not the binary.
-        device = AdbDevice(serial=tools.serial, adb=tools.adb)
+        adb_device = AdbDevice(serial=tools.serial, adb=tools.adb)
     buttons = layout.buttons(width, height)
-    bot = Bot(song, source, detector, device=device, brawler=brawler,
+    bot = Bot(song, source, detector, device=adb_device, brawler=brawler,
               brawlers_info={brawler: kit_for(brawler)}, humanize=True,
               mode=mode, clock=_time.monotonic,
               projectile_config=pipeline.projectile_config,
@@ -1417,7 +1419,7 @@ def build_session(source, layout: Layout, playstyle_path: str, brawler: str = "b
     # off-screen so InputPolicy classifies it as unknown and refuses it.
     for name in ("gadget", "hypercharge"):
         bot.buttons[name] = buttons.get(name, (-1.0, -1.0))
-    return song, detector, bot, device, (width, height)
+    return song, detector, bot, adb_device, (width, height)
 
 
 # ---------------------------------------------------------------- checks
@@ -1478,7 +1480,8 @@ def auto_mode(scene) -> str:
 
 
 def build_detector(width: int, height: int, mode: str = LIVE_MODE,
-                   model: str | None = None, classes=None, on_skip=print):
+                   model: str | None = None, classes=None, on_skip=print,
+                   device: str = "auto"):
     """Bars and scene, plus a trained model when the operator has one.
 
     `model` is a path from `--model`; without it `find_model()` looks for the
@@ -1490,19 +1493,21 @@ def build_detector(width: int, height: int, mode: str = LIVE_MODE,
     # silent skip looks like a route with no model at all: say it once, at
     # startup, so a half download is visible in the run's own output.
     return load_into(detector, model=model, classes=classes,
-                     on_skip=on_skip)
+                     on_skip=on_skip, device=device)
 
 
 def build_pipeline(width: int, height: int, mode: str = LIVE_MODE,
                    model: str | None = None, classes=None,
-                   fallback: bool = True, on_skip=print):
+                   fallback: bool = True, on_skip=print,
+                   device: str = "auto"):
     """The typed frame contract, with the provisional HSV fallback opt-in.
 
     The base detector still owns bars, walls, bushes and the mode's objective.
     The fallback only adds projectiles and the ball, and it is explicitly
     worse than a trained model; see `vanta.core.classical`.
     """
-    combined = build_detector(width, height, mode, model, classes, on_skip=on_skip)
+    combined = build_detector(width, height, mode, model, classes,
+                              on_skip=on_skip, device=device)
     model_detector = None
     if isinstance(combined, CompositeDetector):
         base = combined.primary
@@ -1521,6 +1526,84 @@ def model_classes_arg(text: str | None):
     if not text:
         return None
     return [name.strip() for name in text.split(",") if name.strip()]
+
+
+def _empty_capture(source, frame_size) -> dict:
+    return {
+        "source": (getattr(source, "name", type(source).__name__)
+                   if source is not None else "unavailable"),
+        "frame_size": frame_size,
+        "samples": 0,
+        "ms_mean": None,
+        "ms_p50": None,
+        "ms_p95": None,
+        "fps": None,
+    }
+
+
+def _missing_model_bench(seconds, source, model_path, frame_size,
+                         adb_path, serial, detail) -> dict:
+    """A bench that says the weights are absent instead of failing."""
+    return {
+        "schema": 1,
+        "seconds": round(float(seconds), 3),
+        "frames": 0,
+        "pipeline_fps": None,
+        "model": {"path": model_path, "status": "missing", "error": detail},
+        "providers": [],
+        "capture": _empty_capture(source, frame_size),
+        "inference": {
+            "detector": None, "device": None, "provider": None,
+            "requested_device": None, "fallback": False,
+            "samples": 0, "ms_mean": None, "ms_p50": None,
+            "ms_p95": None, "fps": None,
+        },
+        "input": measure_input(adb_path, serial),
+        "error": detail,
+    }
+
+
+def _run_model_bench(seconds, source, model_path, classes, requested,
+                     frame_size, adb_path, serial) -> dict:
+    """Measure the same model once per available provider.
+
+    The source is deliberately the same object for every run. A saved frame
+    repeats identically; a live capture keeps advancing, which is the honest
+    comparison an operator can make without copying hundreds of frames into
+    memory. `auto` means all providers this wheel exposes, not one guess.
+    """
+    devices = (available_devices() if requested == "auto" else (requested,))
+    runs = []
+    first = None
+    failures = []
+    for candidate in devices:
+        try:
+            detector = load_model(model_path, classes, device=candidate)
+            measured = run_live_bench(
+                seconds, source, detector, adb_path=adb_path, serial=serial)
+        except Exception as error:  # noqa: BLE001 - a provider is one option
+            failures.append({"device": candidate,
+                             "error": str(error) or type(error).__name__})
+            continue
+        inference = dict(measured["inference"])
+        inference["requested_device"] = candidate
+        runs.append(inference)
+        if first is None:
+            first = measured
+    if first is None:
+        result = _missing_model_bench(
+            seconds, source, model_path, frame_size, adb_path, serial,
+            "no provider could run the model")
+        result["model"]["status"] = "error"
+        result["provider_errors"] = failures
+        return result
+    result = first
+    result["model"] = {"path": model_path, "status": "ok",
+                       "classes": len(classes or ())}
+    result["providers"] = runs
+    if failures:
+        result["provider_errors"] = failures
+    return result
 
 
 def label_bars(bars) -> str:
@@ -2209,10 +2292,15 @@ def main(argv=None) -> int:
     parser.add_argument("--model-classes", default=None, metavar="A,B,C",
                         help="the model's export order (or classes.json beside "
                              "the model); no default is guessed")
+    parser.add_argument("--device", choices=("auto", "cpu", "dml", "cuda"),
+                        default=None,
+                        help="ONNX Runtime device (default: settings, or auto)")
     parser.add_argument("--json", action="store_true", help="machine-readable --check")
     parser.add_argument("--lang", choices=("en", "es"), default="en",
                         help="language for --check (default: en; es is clear Spanish)")
     args = parser.parse_args(argv)
+    if args.device is None:
+        args.device = load_settings().get("device", "auto")
     # An armed live run is the explicit full-auto switch; --full-auto is how
     # the same cycle is rehearsed in shadow. A bare --shadow keeps the old
     # one-match behaviour.
@@ -2243,10 +2331,40 @@ def main(argv=None) -> int:
         print("--brawlers needs at least one name")
         return 6
 
+    # A model bench is about inference, not capture. Say the weights are
+    # missing before asking MuMu or adb for a frame: the clean answer does not
+    # need a device, and an absent model is not a bench failure.
+    if args.bench is not None:
+        if (args.check or args.shot or args.shadow is not None
+                or args.live is not None):
+            print("--bench runs alone: it measures, it does not play")
+            return 6
+        try:
+            bench_seconds = parse_duration(args.bench)
+        except ValueError as error:
+            print("bench: %s" % error)
+            return 9
+        model_for_bench, _explicit = resolve_model(args.model)
+        if not model_for_bench or not os.path.isfile(model_for_bench):
+            detail = (
+                "no model at %s: put PylaSpecificBrawlerDetectorV1.onnx "
+                "in models, pass --model, or run scripts/fetch_model.py "
+                "--preset pyla-specific --accept-license --classes"
+                % (model_for_bench or asset_path(*MODEL_DIR)))
+            result = _missing_model_bench(
+                bench_seconds, None, model_for_bench, None, None, None, detail)
+            try:
+                text = dump_bench(result, args.bench_out)
+            except OSError as error:
+                print("bench: cannot write %s: %s" % (args.bench_out, error))
+                return 9
+            print(text)
+            return 0
+
     # A replay reads a saved frame, so it asks the machine for nothing: no
     # adb, no MuMuManager. Only a route that can capture needs the tools.
     tools = None
-    if not args.replay or args.check or args.shot or args.bench is not None:
+    if not args.replay and (args.check or args.shot or args.bench is not None):
         # A command is a one-shot check: do not answer from the Settings
         # page's two-second cache after the operator has just started MuMu.
         tools = find_tools(fresh=True)
@@ -2254,7 +2372,7 @@ def main(argv=None) -> int:
             tools.serial = args.serial
 
     if args.bench is not None:
-        if (args.check or args.shot or args.replay or args.shadow is not None
+        if (args.check or args.shot or args.shadow is not None
                 or args.live is not None):
             print("--bench runs alone: it measures, it does not play")
             return 6
@@ -2265,14 +2383,30 @@ def main(argv=None) -> int:
             return 9
         source = None
         try:
-            source, _kind = open_source(tools, args.source, args.window)
+            if args.replay:
+                source = ImageSource(args.replay, crop_top=args.crop)
+            else:
+                source, _kind = open_source(tools, args.source, args.window)
             frame = source.grab()
             height, width = int(frame.shape[0]), int(frame.shape[1])
-            detector = build_detector(width, height, args.mode, args.model,
-                                      model_classes_arg(args.model_classes),
-                                      on_skip=lambda text: print(text, file=sys.stderr))
-            result = run_live_bench(seconds, source, detector,
-                                    adb_path=tools.adb, serial=tools.serial)
+            frame_size = [width, height]
+            adb_path = getattr(tools, "adb", None)
+            serial = getattr(tools, "serial", None)
+            path, _explicit = resolve_model(args.model)
+            if not path or not os.path.isfile(path):
+                detail = (
+                    "no model at %s: put PylaSpecificBrawlerDetectorV1.onnx "
+                    "in models, pass --model, or run scripts/fetch_model.py "
+                    "--preset pyla-specific --accept-license --classes"
+                    % (path or asset_path(*MODEL_DIR)))
+                result = _missing_model_bench(
+                    seconds, source, path, frame_size, adb_path, serial, detail)
+            else:
+                classes = (model_classes_arg(args.model_classes)
+                           or model_classes(None, path))
+                result = _run_model_bench(
+                    seconds, source, path, classes, args.device, frame_size,
+                    adb_path, serial)
         except (OSError, RuntimeError, ValueError) as error:
             result = {
                 "schema": 1,
@@ -2283,9 +2417,14 @@ def main(argv=None) -> int:
                             "fps": None, "frame_size": None, "samples": 0,
                             "ms_p50": None, "ms_p95": None,
                             "error": str(error) or type(error).__name__},
+                "model": {"path": args.model, "status": "error",
+                          "error": str(error) or type(error).__name__},
+                "providers": [],
                 "inference": {"detector": None, "samples": 0,
-                              "ms_p50": None, "ms_p95": None, "fps": None},
-                "input": measure_input(tools.adb, tools.serial),
+                              "ms_mean": None, "ms_p50": None,
+                              "ms_p95": None, "fps": None},
+                "input": measure_input(getattr(tools, "adb", None),
+                                       getattr(tools, "serial", None)),
                 "error": str(error) or type(error).__name__,
             }
         finally:
@@ -2297,8 +2436,15 @@ def main(argv=None) -> int:
             print("bench: cannot write %s: %s" % (args.bench_out, error))
             return 9
         print(text)
-        failed = (not result["frames"] or result.get("error")
-                  or (result.get("input") or {}).get("error"))
+        if (result.get("model") or {}).get("status") == "missing":
+            return 0
+        if result.get("providers"):
+            # The GPU bench is about inference; an absent adb echo is not a
+            # failure of the model measurement.
+            failed = not result["frames"] or bool(result.get("error"))
+        else:
+            failed = (not result["frames"] or result.get("error")
+                      or (result.get("input") or {}).get("error"))
         return 4 if failed else 0
 
     if args.check:
@@ -2344,8 +2490,9 @@ def main(argv=None) -> int:
         # no history, and the ids are what says whether the same bodies were
         # followed from one capture to the next.
         try:
-            detector = build_detector(width, height, args.mode, args.model,
-                                      model_classes_arg(args.model_classes))
+            detector = build_detector(
+                width, height, args.mode, args.model,
+                model_classes_arg(args.model_classes), device=args.device)
         except (OSError, RuntimeError, ValueError) as error:
             # A bad --model is a setup error, not a traceback in the report.
             closer = getattr(source, "close", None)
@@ -2414,7 +2561,7 @@ def main(argv=None) -> int:
         song, detector, bot, device, (width, height) = build_session(
             source, layout, args.playstyle or DEFAULT_PLAYSTYLE, brawler=args.brawler,
             mode=args.mode, shadow=args.live is None, model=args.model,
-            classes=model_classes_arg(args.model_classes))
+            classes=model_classes_arg(args.model_classes), device=args.device)
     except (OSError, RuntimeError, SyntaxError, ValueError) as error:
         source.close()
         print("cannot start: %s" % error)

@@ -16,7 +16,7 @@ from vanta.core.model import (
     resolve_model,
     same_body,
 )
-from vanta.core.vision import BUSH, ENEMY, PLAYER, WALL, Detection
+from vanta.core.vision import BUSH, ENEMY, LIVE_CLASSES, PLAYER, WALL, Detection
 
 
 class FakeDetector:
@@ -269,6 +269,118 @@ class LoadIntoTest(unittest.TestCase):
             import shutil
 
             shutil.rmtree(folder, ignore_errors=True)
+
+
+class DeviceLoadTest(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.mkdtemp(prefix="vanta-device-")
+        self.path = os.path.join(self.folder, "entities.onnx")
+        with open(self.path, "wb") as handle:
+            handle.write(b"not really a model")
+
+    def tearDown(self):
+        import shutil
+
+        shutil.rmtree(self.folder, ignore_errors=True)
+
+    def test_load_model_forwards_the_requested_device(self):
+        with mock.patch("vanta.core.model.OnnxDetector") as detector:
+            result = load_model(self.path, list(LIVE_CLASSES), device="dml")
+        self.assertIs(result, detector.return_value)
+        detector.assert_called_once_with(
+            self.path, list(LIVE_CLASSES), conf=0.35, device="dml")
+
+    def test_load_into_forwards_the_requested_device(self):
+        primary = object()
+        with mock.patch("vanta.core.model.find_model", return_value=self.path), \
+                mock.patch("vanta.core.model.load_model",
+                           return_value=object()) as loader:
+            load_into(primary, classes=list(LIVE_CLASSES), device="cuda")
+        loader.assert_called_once_with(self.path, list(LIVE_CLASSES),
+                                       device="cuda")
+
+    def test_a_provider_that_cannot_start_falls_back_to_cpu(self):
+        from types import SimpleNamespace
+
+        from vanta.core.runtime import CPU, RuntimeChoice
+        from vanta.core.vision import OnnxDetector
+
+        class Session:
+            def get_inputs(self):
+                return [SimpleNamespace(name="images", shape=[1, 3, 640, 640])]
+
+            def get_outputs(self):
+                return []
+
+            def get_providers(self):
+                return [CPU]
+
+        calls = []
+
+        def factory(path, providers):
+            calls.append(tuple(providers))
+            if len(calls) == 1:
+                raise RuntimeError("DML library missing")
+            return Session()
+
+        with mock.patch("vanta.core.vision.choose_device", side_effect=[
+                RuntimeChoice("dml", "dml", "DmlExecutionProvider",
+                              ("DmlExecutionProvider", CPU)),
+                RuntimeChoice("cpu", "cpu", CPU, (CPU,))]):
+            detector = OnnxDetector(
+                self.path, list(LIVE_CLASSES), device="dml",
+                session_factory=factory)
+        self.assertEqual(calls, [("DmlExecutionProvider", CPU), (CPU,)])
+        self.assertEqual(detector.device, "cpu")
+        self.assertTrue(detector.fallback)
+        self.assertIn("DML library missing", detector.fallback_reason)
+
+    def test_a_provider_that_fails_on_a_frame_reloads_on_cpu(self):
+        from types import SimpleNamespace
+
+        import numpy as np
+
+        from vanta.core.runtime import CPU, RuntimeChoice
+        from vanta.core.vision import OnnxDetector
+
+        class Session:
+            def __init__(self, fail=False):
+                self.fail = fail
+
+            def get_inputs(self):
+                return [SimpleNamespace(name="images", shape=[1, 3, 640, 640])]
+
+            def get_outputs(self):
+                return []
+
+            def get_providers(self):
+                return [CPU]
+
+            def run(self, names, feed):
+                if self.fail:
+                    raise RuntimeError("GPU lost")
+                return [np.zeros((1, 4 + len(LIVE_CLASSES), 2), dtype=np.float32)]
+
+        calls = []
+
+        def factory(path, providers):
+            calls.append(tuple(providers))
+            return Session(fail=len(calls) == 1)
+
+        with mock.patch("vanta.core.vision.choose_device", side_effect=[
+                RuntimeChoice("dml", "dml", "DmlExecutionProvider",
+                              ("DmlExecutionProvider", CPU)),
+                RuntimeChoice("cpu", "cpu", CPU, (CPU,)),
+                RuntimeChoice("cpu", "cpu", CPU, (CPU,))]):
+            detector = OnnxDetector(
+                self.path, list(LIVE_CLASSES), device="dml",
+                session_factory=factory)
+            detector.detect(np.zeros((64, 64, 3), dtype=np.uint8))
+        self.assertEqual(calls[0], ("DmlExecutionProvider", CPU))
+        self.assertEqual(calls[-1], (CPU,))
+        self.assertEqual(detector.device, "cpu")
+        self.assertTrue(detector.fallback)
+        self.assertIn("GPU lost", detector.fallback_reason)
 
 
 class BuildDetectorTest(unittest.TestCase):

@@ -18,6 +18,14 @@ dependencies = ["tomli>=2.0; python_version < '3.11'"]
 # suite uses `test` for the real-frame and HUD checks.
 live = ["numpy>=1.26", "onnxruntime>=1.17", "mss>=9.0",
         "opencv-python>=4.9"]
+# The GPU runtimes install the same `onnxruntime` module from a different
+# wheel; install one of these instead of `live`, never beside it. `gpu` is
+# DirectML on Windows and CUDA elsewhere; `gpu-cuda` forces CUDA on Windows.
+gpu = ["numpy>=1.26", "mss>=9.0", "opencv-python>=4.9",
+       "onnxruntime-directml>=1.20; platform_system == 'Windows'",
+       "onnxruntime-gpu>=1.17; platform_system != 'Windows'"]
+gpu-cuda = ["numpy>=1.26", "mss>=9.0", "opencv-python>=4.9",
+            "onnxruntime-gpu>=1.17"]
 # The real-frame tests decode captures and read pixels: numpy + Pillow.
 test = ["numpy>=1.26", "pillow>=10.0", "opencv-python>=4.9"]
 train = ["ultralytics>=8.2"]
