@@ -349,6 +349,18 @@ strings and holds no process. `--live` is the only path that constructs an
 the lobby fails the second condition: `HudReader` needs the player's bar, which
 only exists in a match.
 
+**The combat readers only read in a match.** A stage of `LOBBY` or `UNKNOWN`
+is not a match with a lower confidence: `HudReader.read(..., stage=...)`
+returns `None` for health, ammo, super and clock, no enemies and
+`reason = no_match` for each field, before it touches a zone. The scene
+detector also refuses to read a map without a player bar, so the launcher does
+not invent walls. Every reading carries what it is worth: below a gate the
+report prints the value *and* its `reason` (`no_ring`, `held`, `no_match`,
+`below_threshold`) plus confidence, instead of a bare number. The screen
+reader is the first gate: a frame without a player bar, a portrait grid, a
+button-like bottom band or a dialog is `unknown`, and `FullAuto` sends no tap
+for an unknown screen.
+
 **The brain only acts in a match.** `Bot.step()` calls
 `StageManager.observe(world.player is not None)` and returns
 `(0.0, 0.0)` before the device when the stage is not `MATCH`. The live build

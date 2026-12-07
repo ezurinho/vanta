@@ -52,6 +52,7 @@ from .adbports import mumu_ports as _mumu_ports
 from .classical import ClassicalProjectileDetector
 from .dpi import aware as _dpi_aware
 from .fullauto import CycleState, FullAuto, MenuActions, MenuLayout, RotatingEventLog, ScreenVision
+from .gate import OK, is_match
 from .hud import HudReader
 from .input import AdbDevice, hidden_kwargs
 from .livebench import dump_bench, measure_input, parse_duration, run_live_bench
@@ -66,7 +67,7 @@ from .scene import SceneDetector
 from .scrcpy import scrcpy_argv
 from .screenvision import BarDetector, describe, pick_player
 from .session_lock import SessionLock
-from .stage import StageManager
+from .stage import Stage, StageManager
 from .vision import LIVE_CLASSES
 from .vision_pipeline import VisionPipeline
 
@@ -2313,11 +2314,13 @@ def preflight(tools: Tools | None = None, capture_seconds: float = 0.0,
             hint_es="el lobby y el respawn ocultan la barra: empieza una "
             "partida o espera a que el jugador vuelva"))
     else:
-        hud = HudReader().read(frame, player.body, fw, fh)
+        # A player bar is the match evidence this check already trusts, so
+        # the HUD read is allowed here; everywhere else it is not.
+        hud = HudReader().read(frame, player.body, fw, fh, stage=Stage.MATCH)
         # Arming needs the magazine too: a green strip with no pips can be a
         # teammate's bar or a UI line, and a wrong player is worse than a
         # refused arm.
-        armed = hud.hp is not None and player.pips >= 2
+        armed = hud.reason == OK and hud.hp is not None and player.pips >= 2
         if armed:
             hint = ""
         elif hud.hp is None:
@@ -2399,6 +2402,10 @@ def _ammo(value):
     return format.ammo(value)
 
 
+def _seconds(value):
+    return "%ds" % round(value)
+
+
 def ready_to_arm(checks: list[Check], lang: str = "en",
                  require_match: bool = True) -> tuple[bool, str]:
     """A live run needs the device, the game and, normally, a match HUD.
@@ -2458,30 +2465,68 @@ def save_frame(frame, path: str) -> int:
     return 0
 
 
+def _reading(value, confidence, reason, fmt=_pct) -> str:
+    """A number with its confidence, or the reason there is no number."""
+    if value is None:
+        return "n/a (%s)" % reason
+    text = fmt(value)
+    if confidence is not None and confidence < 1.0:
+        return "%s (%.2f)" % (text, confidence)
+    return text
+
+
 def _frame_report(detector, player, frame, width: int, height: int) -> None:
     """`--shot`'s block: what was seen, what has an identity, what was read."""
     print(format.banner("frame %dx%d" % (width, height)))
     observation = ScreenVision().read(frame, bars=detector.bars,
                                       width=width, height=height)
-    print("  screen  %s (%.0f%%) · tiles %d"
-          % (observation.screen.value, observation.confidence * 100,
-             observation.signals.get("tile_cells", 0)))
-    print("  bars    %s" % label_bars(detector.bars))
-    print("  ids     %d handed out · %d held"
-          % (detector.ids, len(detector.hold)))
+    in_match = player is not None
+    stage = Stage.MATCH if in_match else Stage.UNKNOWN
+    print("  stage   %s" % ("match · player bar" if in_match else
+                            "no_match · no player bar"))
+    if in_match:
+        print("  screen  %s (%.0f%%) · %s · tiles %d"
+              % (observation.screen.value, observation.confidence * 100,
+                 observation.reason,
+                 observation.signals.get("tile_cells", 0)))
+    else:
+        # Outside a match the screen label is evidence for the stage, not a
+        # reading: it is shown with its confidence and the reason it did not
+        # earn a combat read.
+        print("  screen  no_match · %s %.0f%% · %s"
+              % (observation.screen.value, observation.confidence * 100,
+                 observation.reason))
+    print("  bars    %s" % (label_bars(detector.bars) if in_match else
+                            "no_match · no health bars"))
+    print("  ids     %s" % (("%d handed out · %d held"
+                             % (detector.ids, len(detector.hold)))
+                            if in_match else "no_match · no identity"))
     scene = getattr(detector, "scene", None)
-    if scene is not None:
+    if in_match and scene is not None:
         print("  scene   %s" % scene.describe())
+    else:
+        print("  scene   no_match · map not read")
     if getattr(detector, "objective", None) == "auto":
         print("  mode    %s (auto)" % auto_mode(scene))
-    if player is None:
-        print("  player  not found (not in a match, or the layout is not 16:9)")
+    if not in_match:
+        print("  hud     no_match · hp, ammo, super, clock and enemies off")
+        print("  player  no_match · not found (not in a match, or not 16:9)")
         return
-    hud = HudReader().read(frame, player.body, width, height)
+    hud = HudReader().read(frame, player.body, width, height, stage=stage)
     held = ("held: %s" % ", ".join(hud.stale)) if hud.stale else "fresh"
     print("  player  %dx%d at %d,%d · hp %s · ammo %s · %s"
           % (player.rect.width, player.rect.height, player.rect.x1,
-             player.rect.y1, _pct(hud.hp), _ammo(hud.ammo), held))
+             player.rect.y1,
+             _reading(hud.hp, hud.confidence.get("hp"),
+                      hud.reasons.get("hp", "")),
+             _reading(hud.ammo, hud.confidence.get("ammo"),
+                      hud.reasons.get("ammo", ""), _ammo), held))
+    print("  hud     super %s · clock %s · enemies %d · %s"
+          % (_reading(hud.super_charge, hud.confidence.get("super_charge"),
+                      hud.reasons.get("super_charge", "")),
+             _reading(hud.time_left, hud.confidence.get("time_left"),
+                      hud.reasons.get("time_left", ""), _seconds),
+             len(hud.enemy_hp), hud.reason))
 
 
 def _playstyle_arg(value: str | None, folder: str | None) -> str:
@@ -2765,7 +2810,11 @@ def main(argv=None) -> int:
         return 4
     if args.shot:
         try:
-            source, _kind = open_source(tools, args.source, args.window)
+            # A replay reads a saved frame: asking the machine for a capture
+            # would crash on a host with no adb (tools is None).
+            source = (ImageSource(args.replay, crop_top=args.crop)
+                      if args.replay else
+                      open_source(tools, args.source, args.window)[0])
         except OSError as error:
             print("capture: %s" % error)
             return 4
@@ -2970,6 +3019,11 @@ def main(argv=None) -> int:
     scene = summary.get("scene")
     if scene is not None:
         print("  scene   %s" % scene.describe())
+    elif not is_match(summary.get("stage")):
+        # Outside a match the map reader does not run: saying nothing here
+        # looked like a bug, and printing the launcher's shapes looked like a
+        # map. Say which one it is.
+        print("  scene   no_match · map not read")
     auto = summary.get("full_auto")
     if auto is not None:
         print("  auto    %s · %d recoveries · %d actions"

@@ -246,7 +246,11 @@ class Bot:
         quiet = None
         if not player_present and self.hud is not None:
             try:
-                quiet = self.hud.read(frame, None, width, height)
+                # Only the clock: it is the stage machine's own evidence for
+                # telling a respawn from a result. Ammo, super and enemy bars
+                # are combat reads and must not happen outside a match.
+                quiet = self.hud.read(frame, None, width, height,
+                                      clock_only=True)
             except Exception:
                 quiet = None
         self._remember_absence(
@@ -284,8 +288,10 @@ class Bot:
                 # each bar's fill, and the HUD uses that number instead of
                 # reading the same pixels again and disagreeing with it.
                 enemies = [d for d in detections if d.cls == ENEMY]
-                hud = self.hud.read(frame, world.player, width, height,
-                                    enemies=enemies or world.enemies)
+                hud = self.hud.read(
+                    frame, world.player, width, height,
+                    enemies=enemies or world.enemies,
+                    stage=(self.stage.stage if self.stage is not None else None))
             except Exception as error:
                 self.stats.hud_errors += 1
                 self.stats.last_hud_error = str(error) or type(error).__name__

@@ -28,8 +28,9 @@ import math
 from collections import deque
 from dataclasses import dataclass, field
 
+from .gate import NO_MATCH, OK
 from .geometry import Rect
-from .screenvision import BarDetector
+from .screenvision import BarDetector, pick_player
 from .vision import BALL, BUSH, GEM, WALL, Detection
 
 # A cell is 1/72 of the frame's width: 27 px at 1080p, the size of the map's
@@ -472,6 +473,11 @@ class SceneDetector:
         self.detector = BarDetector(width, height)
         self.reader = SceneReader()
         self.scene: Scene | None = None
+        # Why the last frame has (or has no) map: `ok` or `no_match`. A
+        # launcher wallpaper has bright shapes everywhere and used to come
+        # back as ~100 walls; the map is only read when the player's own bar
+        # says this is a match.
+        self.scene_reason: str = OK
 
     @property
     def bars(self) -> list:
@@ -491,9 +497,18 @@ class SceneDetector:
 
     def detect(self, frame) -> list[Detection]:
         out = self.detector.detect(frame)
+        # The player's bar is the match evidence the rest of the pipeline
+        # already trusts (`StageManager`, `--check`, `--arm`). No bar, no
+        # match, no map: the floor/wall reader on a menu is pure noise.
+        if pick_player(self.detector.bars, self.detector.width,
+                       self.detector.height) is None:
+            self.scene = None
+            self.scene_reason = NO_MATCH
+            return out
         scene = self.reader.read(frame, bars=self.detector.bars,
                                  objective=self.objective)
         self.scene = scene
+        self.scene_reason = OK
         for rect in scene.walls:
             out.append(Detection(WALL, rect, 0.85))
         for rect in scene.bushes:

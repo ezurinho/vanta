@@ -1,0 +1,212 @@
+"""The match gate: outside a match, the combat readers say no_match.
+
+The fixture is the real MuMu launcher frame saved by the calibration pass
+(`docs/calibration/real/mumu-home-1920x1080.webp`). On that frame the old
+readers reported a `brawler_select` screen, ~100 walls and an ammo fraction
+from wallpaper pixels. The gate is what keeps every one of those numbers out
+of a report and out of a decision.
+"""
+import contextlib
+import io
+import os
+import unittest
+from unittest import mock
+
+from vanta.core.fullauto import Screen, ScreenVision
+from vanta.core.gate import BELOW_THRESHOLD, HELD, NO_MATCH, NO_RING, OK, Reading, is_match
+from vanta.core.hud import Frame, HudLayout, HudReader, Zone, read_super, super_reading
+from vanta.core.live import ImageSource, _frame_report
+from vanta.core.scene import SceneDetector
+from vanta.core.screenvision import BarDetector, pick_player
+from vanta.core.stage import Stage
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+LAUNCHER = os.path.join(ROOT, "docs", "calibration", "real",
+                        "mumu-home-1920x1080.webp")
+MATCH = os.path.join(ROOT, "docs", "calibration",
+                     "showdown-duo-damaged-1080p.webp")
+
+
+def _numpy():
+    try:
+        import numpy as np
+    except ImportError:
+        return None
+    return np
+
+
+def load(path):
+    if not os.path.exists(path):
+        return None
+    try:
+        source = ImageSource(path)
+    except OSError:
+        return None
+    try:
+        return source.grab()
+    finally:
+        source.close()
+
+
+class GateVocabularyTest(unittest.TestCase):
+    def test_only_the_match_stage_opens_the_gate(self):
+        self.assertTrue(is_match(Stage.MATCH))
+        self.assertTrue(is_match("match"))
+        self.assertTrue(is_match(True))
+        for closed in (Stage.UNKNOWN, Stage.LOBBY, Stage.RESULT, None, False):
+            self.assertFalse(is_match(closed), closed)
+
+    def test_a_reading_carries_its_confidence_and_reason(self):
+        self.assertTrue(Reading(0.5, 1.0, OK).ok)
+        missing = Reading(None, 0.0, NO_MATCH)
+        self.assertFalse(missing.ok)
+        self.assertIsNone(missing.value)
+        self.assertEqual(missing.reason, NO_MATCH)
+
+
+class HonestConfidenceTest(unittest.TestCase):
+    """A number nobody can read comes back as a reason, not a number."""
+
+    def test_a_button_without_a_ring_says_no_ring_instead_of_zero(self):
+        np = _numpy()
+        if np is None:
+            self.skipTest("needs numpy")
+        frame = np.full((200, 200, 3), 40, dtype=np.uint8)
+        reading = super_reading(Frame(frame, 200, 200),
+                                Zone(0.25, 0.25, 0.5, 0.5))
+        self.assertIsNone(reading.value)
+        self.assertEqual(reading.reason, NO_RING)
+        self.assertEqual(reading.confidence, 0.0)
+        self.assertIsNone(read_super(Frame(frame, 200, 200),
+                                     Zone(0.25, 0.25, 0.5, 0.5)))
+
+    def test_a_held_number_is_reported_as_held_not_fresh(self):
+        np = _numpy()
+        if np is None:
+            self.skipTest("needs numpy")
+        import math
+
+        from tests.test_hud import GOLD, frame, rect
+
+        image = frame(200, 200)
+        for i in range(18):
+            angle = -math.pi / 2 + 2 * math.pi * (i + 0.5) / 24
+            x = int(100 + math.cos(angle) * 42)
+            y = int(100 + math.sin(angle) * 42)
+            rect(image, x - 1, y - 1, x + 2, y + 2, GOLD)
+        zone = Zone(0.25, 0.25, 0.5, 0.5)
+        reader = HudReader(HudLayout(super=zone), hold=2)
+        first = reader.read(image, None, 200, 200, stage=Stage.MATCH)
+        self.assertEqual(first.reasons["super_charge"], OK)
+        self.assertEqual(first.confidence["super_charge"], 1.0)
+        blank = np.full((200, 200, 3), 40, dtype=np.uint8)
+        held = reader.read(blank, None, 200, 200, stage=Stage.MATCH)
+        self.assertIn("super_charge", held.reasons)
+        self.assertEqual(held.reasons["super_charge"], HELD)
+        self.assertEqual(held.confidence["super_charge"], 0.5)
+        self.assertIsNotNone(held.super_charge, "a hold keeps the last good read")
+
+
+class LauncherFixtureTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.frame = load(LAUNCHER)
+        if cls.frame is None:
+            raise unittest.SkipTest("missing the real launcher capture")
+
+    def test_the_launcher_is_not_a_menu_screen(self):
+        observation = ScreenVision().read(self.frame)
+        self.assertNotEqual(observation.screen, Screen.BRAWLER_SELECT)
+        self.assertNotEqual(observation.screen, Screen.RESULT)
+        self.assertEqual(observation.screen, Screen.UNKNOWN,
+                         observation.signals)
+        self.assertEqual(observation.reason, BELOW_THRESHOLD)
+        self.assertEqual(observation.confidence, 0.0,
+                         "a frame without evidence cannot be 100% anything")
+        self.assertLess(observation.signals["bottom_run"], 0.05,
+                        "the dock is icons, not one button")
+
+    def test_the_launcher_has_no_player_bar(self):
+        detector = BarDetector()
+        detector.detect(self.frame)
+        self.assertIsNone(pick_player(detector.bars, self.frame.shape[1],
+                                      self.frame.shape[0]))
+
+    def test_the_launcher_has_no_map(self):
+        height, width = self.frame.shape[:2]
+        detector = SceneDetector(width, height)
+        detections = detector.detect(self.frame)
+        self.assertIsNone(detector.scene, "a menu is not a map")
+        self.assertEqual(detector.scene_reason, NO_MATCH)
+        self.assertFalse([det for det in detections if det.cls in ("wall", "bush")])
+
+    def test_the_launcher_hud_reads_nothing_at_all(self):
+        height, width = self.frame.shape[:2]
+        reader = HudReader()
+        with mock.patch("vanta.core.hud.read_ammo") as ammo, \
+                mock.patch("vanta.core.hud.read_super") as super_, \
+                mock.patch("vanta.core.hud.read_clock") as clock, \
+                mock.patch("vanta.core.hud.read_overhead") as overhead:
+            hud = reader.read(self.frame, None, width, height,
+                              stage=Stage.LOBBY)
+        ammo.assert_not_called()
+        super_.assert_not_called()
+        clock.assert_not_called()
+        overhead.assert_not_called()
+        self.assertIsNone(hud.hp)
+        self.assertIsNone(hud.ammo)
+        self.assertIsNone(hud.super_charge)
+        self.assertIsNone(hud.time_left)
+        self.assertEqual(hud.enemy_hp, [])
+        self.assertEqual(hud.reason, NO_MATCH)
+        for field in ("hp", "ammo", "super_charge", "time_left", "enemy_hp"):
+            self.assertEqual(hud.reasons[field], NO_MATCH)
+            self.assertEqual(hud.confidence[field], 0.0)
+
+    def test_the_launcher_shot_report_says_no_match(self):
+        height, width = self.frame.shape[:2]
+        detector = SceneDetector(width, height)
+        detector.detect(self.frame)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            _frame_report(detector, None, self.frame, width, height)
+        text = out.getvalue()
+        self.assertIn("stage   no_match", text)
+        self.assertIn("screen  no_match", text)
+        self.assertIn("scene   no_match", text)
+        self.assertIn("hud     no_match", text)
+        self.assertNotIn("brawler_select", text)
+        self.assertNotIn("walls", text)
+        self.assertNotIn("ammo", text.replace("ammo, super", ""))
+
+
+class MatchFixtureTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.frame = load(MATCH)
+        if cls.frame is None:
+            raise unittest.SkipTest("missing the wounded duo capture")
+
+    def test_the_same_frame_reads_inside_a_match_and_is_silent_outside(self):
+        height, width = self.frame.shape[:2]
+        detector = BarDetector()
+        detector.detect(self.frame)
+        player = pick_player(detector.bars, width, height)
+        self.assertIsNotNone(player)
+        reader = HudReader()
+        inside = reader.read(self.frame, player.body, width, height,
+                             stage=Stage.MATCH)
+        self.assertIsNotNone(inside.hp)
+        self.assertIsNotNone(inside.ammo)
+        self.assertEqual(inside.reason, OK)
+        outside = reader.read(self.frame, player.body, width, height,
+                              stage=Stage.RESULT)
+        self.assertIsNone(outside.hp)
+        self.assertIsNone(outside.ammo)
+        self.assertEqual(outside.reason, NO_MATCH)
+        self.assertEqual(outside.enemy_hp, [])
+
+
+if __name__ == "__main__":
+    unittest.main()

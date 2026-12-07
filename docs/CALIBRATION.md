@@ -54,6 +54,41 @@ live MuMu instance, its geometry and what `--shot`/`--replay` reported on it.
 It is the launcher, not a match: Brawl Stars was not open. Use it to check the
 capture path; the HUD numbers still need a real match frame.
 
+## Why the launcher read like a select screen
+
+On that frame the old readers reported `brawler_select` at 100%, `result` at
+36% and 34%, 87-117 walls, `super 0.0` and `ammo 0.67`. None of it was a
+calibration problem: it was a gate problem. The measured signals on the saved
+frame explain each one.
+
+- **The select screen.** The launcher's store card has 10 saturated cells (the
+  threshold is 6), and the old rule counted *cells*, not separated portrait
+  blocks. The card is one connected block, so `grid = 1`; a real selection
+  grid is at least two separate blocks. The gate now requires both, and the
+  confidence no longer saturates: `cells / 6` was exactly 1.0 at six cells,
+  which is how a wallpaper got 100%. It is a margin over the minimum, capped
+  at 0.95.
+- **The result and lobby.** They needed one wide bottom control. The dock is
+  four icons: its widest lit run is 0.0% of the width, against 13-46% for the
+  drawn menu buttons and 4-20% on real match frames. The result panel also
+  needs local texture (laplacian mean / luminance std 0.16); the launcher's
+  card measures 0.25, so what rejects it is the missing button, not the
+  texture.
+- **The map.** The scene reader ran on any frame. Without a player bar there
+  is no match evidence, so the map is no longer read at all; the gate returns
+  `no_match` and no wall or bush detection is emitted.
+- **The HUD.** `super_reading` returned 0.0 when it found no ring, and
+  `read_ammo` counted lit pips in a zone full of coloured wallpaper. A ring
+  is now recognised by the contrast between its radius and the button's
+  inside (`no_ring` when absent), and the whole HUD read is gated by stage
+  before it touches a zone.
+
+The global grid texture does not separate the launcher (0.391) from real
+match frames (0.727-0.866), so it is reported as a signal but it is not the
+gate: the separation of the blocks and the shape of the bottom control are.
+This is measured on one launcher capture and drawn menu frames; a real
+Brawl Stars lobby, selection and result frame is still owed.
+
 ## Before trusting any of this
 
 `docs/calibration/mumu-default.webp` is a MuMu window, not the game viewport:

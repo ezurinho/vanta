@@ -530,7 +530,7 @@ class PreflightFakeTest(unittest.TestCase):
         if hud is not None:
             patches.append(mock.patch.object(
                 live, "HudReader",
-                lambda: type("H", (), {"read": lambda s, *a: hud})()))
+                lambda: type("H", (), {"read": lambda s, *a, **k: hud})()))
         for patch in patches:
             patch.start()
             self.addCleanup(patch.stop)
@@ -594,7 +594,7 @@ class PreflightFakeTest(unittest.TestCase):
 
         checks = self.named(self.check(
             player=SimpleNamespace(pips=1, body=None),
-            hud=SimpleNamespace(hp=0.9, ammo=1.0, stale=())))
+            hud=SimpleNamespace(hp=0.9, ammo=1.0, stale=(), reason="ok")))
         self.assertEqual(checks["hud"].state, "warn")
         self.assertIn("reload", checks["hud"].hint)
 
@@ -655,7 +655,7 @@ class PreflightFakeTest(unittest.TestCase):
 
         checks = self.named(self.check(
             player=SimpleNamespace(pips=3, body=None),
-            hud=SimpleNamespace(hp=None, ammo=None, stale=())))
+            hud=SimpleNamespace(hp=None, ammo=None, stale=(), reason="unreadable")))
         self.assertEqual(checks["hud"].state, "warn")
         self.assertIn("cannot be read", checks["hud"].hint)
 
@@ -664,9 +664,20 @@ class PreflightFakeTest(unittest.TestCase):
 
         checks = self.check(
             player=SimpleNamespace(pips=3, body=None),
-            hud=SimpleNamespace(hp=0.9, ammo=1.0, stale=()))
+            hud=SimpleNamespace(hp=0.9, ammo=1.0, stale=(), reason="ok"))
         ok, why = ready_to_arm(checks)
         self.assertTrue(ok, why)
+
+    def test_a_gated_hud_cannot_arm_even_with_numbers_in_it(self):
+        # The stage gate returns no numbers; a reader that somehow carried
+        # both a reason and a value must still not authorize real input.
+        from types import SimpleNamespace
+
+        checks = self.check(
+            player=SimpleNamespace(pips=3, body=None),
+            hud=SimpleNamespace(hp=0.9, ammo=1.0, stale=(), reason="no_match"))
+        ok, why = ready_to_arm(checks)
+        self.assertFalse(ok, why)
 
 
 class PreflightTest(unittest.TestCase):

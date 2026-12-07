@@ -335,7 +335,8 @@ class BotDodgeHookTest(unittest.TestCase):
         def __init__(self):
             self.frame = 0
 
-        def read(self, frame, player, width, height, enemies=None):
+        def read(self, frame, player, width, height, enemies=None, stage=None,
+                 clock_only=False):
             hp = 1.0 if self.frame == 0 else 0.9
             self.frame += 1
             return Hud(hp=hp, ammo=2.0, super_charge=0.0, time_left=60.0)

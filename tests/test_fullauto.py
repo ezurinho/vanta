@@ -71,7 +71,16 @@ def result_frame(width=640, height=360):
     frame = blank(width, height)
     if frame is None:
         return None
-    rect(frame, 0.28, 0.24, 0.72, 0.66, (210, 210, 210))
+    # A result panel is a painted card with text and characters, not a flat
+    # rectangle: the screen reader's texture gate is calibrated against the
+    # real launcher, which a flat fill would not represent either.
+    np = _numpy()
+    height, width = frame.shape[:2]
+    y1, y2 = int(0.24 * height), int(0.66 * height)
+    x1, x2 = int(0.28 * width), int(0.72 * width)
+    noise = np.random.default_rng(7).integers(-25, 26, (y2 - y1, x2 - x1, 3))
+    frame[y1:y2, x1:x2] = np.clip(
+        210 + noise, 0, 255).astype(np.uint8)
     rect(frame, 0.40, 0.80, 0.60, 0.90, (20, 200, 230))
     return frame
 
@@ -289,6 +298,28 @@ class CycleTest(unittest.TestCase):
             "play", "choose:bull", "confirm", "continue_result", "requeue",
             "choose:bull",
         ])
+
+    def test_a_launcher_frame_is_not_a_menu_to_tap(self):
+        """The real launcher capture must not produce a single menu tap.
+
+        It used to read `brawler_select` at 100% and send a `choose` tap into
+        the emulator's home screen. The reader now says `below_threshold`,
+        and the cycle holds still because it has no screen it trusts.
+        """
+        path = os.path.join(os.path.dirname(os.path.dirname(
+            os.path.abspath(__file__))), "docs", "calibration", "real",
+            "mumu-home-1920x1080.webp")
+        if not os.path.exists(path):
+            self.skipTest("missing the real launcher capture")
+        import cv2
+
+        frame = cv2.imread(path, cv2.IMREAD_COLOR)
+        if frame is None:
+            self.skipTest("opencv cannot read the launcher capture")
+        auto, actions = self.make()
+        auto.observe(frame, now=0.0)
+        self.assertEqual(auto.last_screen, Screen.UNKNOWN)
+        self.assertEqual(actions.calls, [], "no tap may be built on no_match")
 
     def test_a_tile_tap_that_changes_nothing_is_retried(self):
         policy = CyclePolicy(confirm_delay=1, max_action_retries=1)

@@ -30,6 +30,7 @@ import time
 from dataclasses import dataclass, field
 from enum import Enum
 
+from .gate import BELOW_THRESHOLD, NO_EVIDENCE, OK, UNREADABLE
 from .screenvision import pick_player
 
 
@@ -69,6 +70,9 @@ class ScreenObservation:
     # previous frame; None when this reader has no previous select frame.
     # The cycle uses it only as a cheap "did the tile tap do anything" check.
     selection_changed: bool | None = None
+    # Why this label was chosen: `ok` for a named screen, `below_threshold`
+    # for evidence that did not earn a label, `no_evidence` for an empty one.
+    reason: str = OK
 
 
 @dataclass(frozen=True)
@@ -94,10 +98,23 @@ class ScreenThresholds:
     tile_bright: float = 0.20
     tile_colour: float = 0.38
     tile_min_cells: int = 2
+    # A select screen is *separated* portrait tiles. Measured on the real
+    # MuMu launcher, its "Games for you" card fills 10 cells as one connected
+    # block, so a group count of one is a panel, not a grid of brawlers.
     tile_count: int = 2
     tile_total: int = 6
     tile_cols: int = 8
     tile_rows: int = 5
+    # A menu panel is painted (portraits, text, characters), not a flat fill.
+    # Measured laplacian mean / luminance std on the centre band: 0.30 for a
+    # result panel, 0.25 for the launcher's card and 0.07 for a flat drawn
+    # rectangle, which is what this gate rejects.
+    menu_texture: float = 0.16
+    # A bottom action button is one wide control. On the launcher the dock is
+    # four small icons: no column is lit for most of the band, so its widest
+    # run is 0.0% of the width, against 13-46% for a real menu button
+    # (lobby, result, calibration captures).
+    bottom_run: float = 0.12
 
 
 # Regions as fractions of the frame. They are broad on purpose: a menu moves
@@ -119,6 +136,51 @@ def _slice(frame, box, step: int = 2):
     x1, y1, x2, y2 = box
     return frame[int(y1 * height):int(y2 * height):step,
                  int(x1 * width):int(x2 * width):step]
+
+
+def _texture(image) -> float:
+    """Laplacian energy over luminance spread: photographic vs wallpaper.
+
+    A starfield is mostly flat with a few crisp glyphs, so its mean absolute
+    Laplacian is low even though its pixels span black to white. A game menu
+    is textured everywhere (portraits, painted panels, foliage). Dividing by
+    the luminance std keeps the number independent of brightness and size.
+    """
+    import numpy as np
+
+    plane = image.astype(np.float32).mean(axis=2)
+    if plane.shape[0] < 3 or plane.shape[1] < 3:
+        return 0.0
+    lap = (4 * plane[1:-1, 1:-1] - plane[:-2, 1:-1] - plane[2:, 1:-1]
+           - plane[1:-1, :-2] - plane[1:-1, 2:])
+    spread = float(plane.std())
+    if spread < 1e-6:
+        return 0.0
+    return float(np.abs(lap).mean()) / spread
+
+
+def _control_run(image, thresholds: ScreenThresholds) -> float:
+    """Widest contiguous run of lit columns in a band, as a width share.
+
+    A real button fills most of the columns it spans; a dock is a handful of
+    separated icons, so its longest run is tiny even when the band as a whole
+    is bright and colourful.
+    """
+    import numpy as np
+
+    data = image.astype(np.int16)
+    if data.size == 0:
+        return 0.0
+    blue, green, red = data[:, :, 0], data[:, :, 1], data[:, :, 2]
+    high = np.maximum(np.maximum(blue, green), red)
+    low = np.minimum(np.minimum(blue, green), red)
+    lit = (high > thresholds.bright) & ((high - low) > thresholds.colourful)
+    columns = lit.mean(axis=0) >= 0.45
+    best = run = 0
+    for flag in columns:
+        run = run + 1 if flag else 0
+        best = max(best, run)
+    return best / float(len(columns)) if len(columns) else 0.0
 
 
 def _shares(image, thresholds: ScreenThresholds) -> dict:
@@ -161,27 +223,32 @@ class ScreenVision:
     def read(self, frame, bars=None, width: int | None = None,
              height: int | None = None) -> ScreenObservation:
         if frame is None or not hasattr(frame, "shape") or len(frame.shape) < 2:
-            return ScreenObservation(Screen.UNKNOWN)
+            return ScreenObservation(Screen.UNKNOWN, reason=UNREADABLE)
         try:
             import numpy as np  # noqa: F401
         except ImportError:
-            return ScreenObservation(Screen.UNKNOWN)
+            return ScreenObservation(Screen.UNKNOWN, reason=UNREADABLE)
         height = int(height or frame.shape[0])
         width = int(width or frame.shape[1])
         if width < 320 or height < 240:
             self._last_select_digest = None
-            return ScreenObservation(Screen.UNKNOWN)
+            return ScreenObservation(Screen.UNKNOWN, reason=UNREADABLE)
         if bars is None:
             from .screenvision import find_bars
 
             bars = find_bars(frame)
         player = pick_player(list(bars or []), width, height) is not None
 
-        centre = _shares(_slice(frame, CENTRE), self.thresholds)
-        bottom = _shares(_slice(frame, BOTTOM), self.thresholds)
+        centre_image = _slice(frame, CENTRE, step=2)
+        bottom_image = _slice(frame, BOTTOM, step=2)
+        centre = _shares(centre_image, self.thresholds)
+        bottom = _shares(bottom_image, self.thresholds)
         border = [_shares(_slice(frame, box), self.thresholds) for box in BORDER]
         grid_image = _slice(frame, GRID, step=4)
         grid, tile_cells = self._tiles(grid_image)
+        centre_texture = _texture(centre_image)
+        grid_texture = _texture(grid_image)
+        control = _control_run(bottom_image, self.thresholds)
 
         # A disconnect dialog is a dimmed field with a panel and a red
         # warning. It outranks a match because the player bar can still be
@@ -200,12 +267,17 @@ class ScreenVision:
             "border_dark": round(border_dark, 3),
             "tiles": grid,
             "tile_cells": tile_cells,
+            "centre_texture": round(centre_texture, 3),
+            "grid_texture": round(grid_texture, 3),
+            "bottom_run": round(control, 3),
         }
         # A portrait grid is many saturated cells; a disconnect dialog is one
         # panel with a warning strip. A match dominates the grid: a real map
         # is full of saturated ground and props and produced 22 tile cells on
         # the calibration capture. A disconnect overlay still wins over the
         # player bar because the bar is visible behind it.
+        # Separated tiles, not one bright card: the launcher's store panel
+        # reads 10 cells as a single connected block.
         portrait_grid = (tile_cells >= self.thresholds.tile_total
                          and grid >= self.thresholds.tile_count)
         selection_changed = None
@@ -231,18 +303,37 @@ class ScreenVision:
             # bare green UI strip elsewhere is not enough for `pick_player`.
             return ScreenObservation(Screen.MATCH, 0.95, True, signals)
         if portrait_grid:
-            confidence = min(1.0, tile_cells / float(self.thresholds.tile_total))
+            # Confidence is evidence beyond the minimum, not "at least six
+            # cells": the old `cells / tile_total` saturated at 1.0 on six
+            # cells, which is how a launcher card reported 100%. A structural
+            # menu label never claims certainty from one frame.
+            groups_share = min(1.0, grid / float(2 * self.thresholds.tile_count))
+            cells_share = min(1.0, tile_cells / float(2 * self.thresholds.tile_total))
+            confidence = 0.95 * (0.5 * groups_share + 0.5 * cells_share)
             return ScreenObservation(Screen.BRAWLER_SELECT, confidence,
                                      False, signals, selection_changed)
+        # A button is one wide control, not a row of dock icons. The launcher's
+        # widest lit run measured 1.3% of the frame width against 13-46% for a
+        # real menu button.
         button = (bottom["bright"] >= self.thresholds.bottom_button
-                  and bottom["colour"] >= self.thresholds.bottom_colour)
-        if centre["bright"] >= self.thresholds.centre_panel and button:
-            return ScreenObservation(Screen.RESULT, min(1.0, centre["bright"]),
+                  and bottom["colour"] >= self.thresholds.bottom_colour
+                  and control >= self.thresholds.bottom_run)
+        panel = (centre["bright"] >= self.thresholds.centre_panel
+                 and centre_texture >= self.thresholds.menu_texture)
+        if panel and button:
+            return ScreenObservation(Screen.RESULT,
+                                     min(0.95, centre["bright"]),
                                      False, signals)
         if button:
-            return ScreenObservation(Screen.LOBBY, min(1.0, bottom["bright"]),
+            return ScreenObservation(Screen.LOBBY, min(0.95, bottom["bright"]),
                                      False, signals)
-        return ScreenObservation(Screen.UNKNOWN, 0.0, False, signals)
+        # There was menu-shaped evidence (a grid or a lit bottom band) but it
+        # did not earn a name: say so instead of pretending it was empty.
+        weak = (tile_cells >= self.thresholds.tile_total
+                or (bottom["bright"] >= self.thresholds.bottom_button
+                    and bottom["colour"] >= self.thresholds.bottom_colour))
+        return ScreenObservation(Screen.UNKNOWN, 0.0, False, signals,
+                                 reason=BELOW_THRESHOLD if weak else NO_EVIDENCE)
 
     def _tiles(self, image) -> tuple[int, int]:
         """Count portrait-sized colourful blocks in the central grid.
@@ -584,6 +675,7 @@ class FullAuto:
             self._emit("screen", previous=self.last_screen.value,
                        screen=screen.value,
                        confidence=round(float(observation.confidence), 3),
+                       reason=observation.reason,
                        signals=observation.signals)
             self.last_screen = screen
         if screen == Screen.UNKNOWN:

@@ -24,6 +24,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 
+from .gate import HELD, NO_MATCH, NO_RING, OK, STAGE_PROBE, UNREADABLE, Reading, is_match
 from .geometry import Rect
 from .track import close_to, track_like
 from .tracking import pair
@@ -78,6 +79,18 @@ class Hud:
     # sorted: `("hp", "ammo")` is a held value from at most `HOLD` frames
     # ago. Empty is a normal, fresh frame, which is the usual case.
     stale: tuple = ()
+    # Whole-read verdict: `ok`, `no_match` outside a match, `unreadable` when
+    # every field was missed, or `stage_probe` for the clock-only probe.
+    reason: str = OK
+    # Per field: how much of the number is known. 1.0 read from this frame,
+    # 0.5 held from the last good read, 0.0 no value.
+    confidence: dict = field(default_factory=dict)
+    # Per field: why it has no value (`no_match`, `unreadable`, `no_ring`,
+    # `held`) or `ok`.
+    reasons: dict = field(default_factory=dict)
+
+
+HUD_FIELDS = ("hp", "ammo", "super_charge", "time_left", "enemy_hp")
 
 
 class Frame:
@@ -738,33 +751,50 @@ def read_ammo(frame: Frame, zones) -> float | None:
 
 
 # ---------------------------------------------------------------- super
-def read_super(frame: Frame, zone: Zone | None) -> float | None:
-    """Fraction of the charge ring that is lit.
+def super_reading(frame: Frame, zone: Zone | None) -> Reading:
+    """Fraction of the charge ring that is lit, with the ring's own evidence.
 
     The ring fills clockwise from the top, so sampling the circle in 24
-    sectors and counting the lit ones gives the charge directly.
+    sectors and counting the lit ones gives the charge directly. A launcher
+    corner has no ring at all: without a sharp edge between the ring radius
+    and the button's inside, the reader returns `no_ring` instead of 0.0,
+    because "empty" and "not there" are different facts.
     """
     if zone is None:
-        return None
+        return Reading(None, 0.0, UNREADABLE)
     x1, y1, x2, y2 = zone.pixels(frame.width, frame.height)
     cx = (x1 + x2) / 2.0
     cy = (y1 + y2) / 2.0
     radius = min(x2 - x1, y2 - y1) * 0.42
     if radius < 5:
-        return None
+        return Reading(None, 0.0, UNREADABLE)
     sectors = 24
     lit = 0
+    contrast = 0
     for i in range(sectors):
         a = -math.pi / 2 + 2 * math.pi * (i + 0.5) / sectors
+        outer = None
         found = False
         for rr in (radius * 0.88, radius, radius * 1.12):
             b, g, r = frame.at(int(cx + math.cos(a) * rr), int(cy + math.sin(a) * rr))
+            outer = (b, g, r)
             if r > 140 and g > 100 and b < 140:
                 found = True
                 break
         if found:
             lit += 1
-    return lit / sectors
+        inner = frame.at(int(cx + math.cos(a) * radius * 0.5),
+                         int(cy + math.sin(a) * radius * 0.5))
+        if outer is not None and max(abs(o - i) for o, i in zip(outer, inner, strict=True)) >= 25:
+            contrast += 1
+    if contrast < 2:
+        return Reading(None, 0.0, NO_RING)
+    return Reading(lit / sectors, min(1.0, contrast / 8.0), OK)
+
+
+def read_super(frame: Frame, zone: Zone | None) -> float | None:
+    """The charge fraction, or None when the ring is absent/unreadable."""
+    return super_reading(frame, zone).value
 
 
 # ---------------------------------------------------------------- clock
@@ -1001,8 +1031,36 @@ class HudReader:
 
     def read(self, data, player_box: Rect | None = None,
              width: int = 1280, height: int = 720,
-             enemies: list | None = None) -> Hud:
+             enemies: list | None = None, stage=None,
+             clock_only: bool = False) -> Hud:
+        # `stage=None` means the caller has no stage machine (a bench, a
+        # calibration shot) and asserts the frame is a match. Every live and
+        # capture path passes the real stage, and anything but MATCH returns
+        # no values at all.
         frame = as_frame(data, width, height)
+        if clock_only:
+            # The stage machine's own probe: a respawn keeps the clock
+            # running, a result freezes it. Only the clock is read; no
+            # health, ammo, super or enemy bar is touched outside a match.
+            if self._clock_wait <= 0:
+                self._clock_wait = self.clock_every
+                self._clock = read_clock(frame, self.layout.clock)
+            self._clock_wait -= 1
+            return Hud(
+                time_left=self._clock,
+                reason=STAGE_PROBE,
+                confidence={"time_left": 1.0 if self._clock is not None else 0.0},
+                reasons={"time_left": OK if self._clock is not None else UNREADABLE},
+            )
+        if stage is not None and not is_match(stage):
+            # No match, no combat read: reset the holds so a number from the
+            # last match cannot survive into the next menu.
+            self.reset()
+            return Hud(
+                reason=NO_MATCH,
+                confidence={name: 0.0 for name in HUD_FIELDS},
+                reasons={name: NO_MATCH for name in HUD_FIELDS},
+            )
         self._frames += 1
         # An unreadable clock stays unreadable: `_clock is None` used to
         # retry it every frame, 1.8 ms a frame on the 1080p capture (no match
@@ -1033,13 +1091,32 @@ class HudReader:
         # The clock already has its own cache (`clock_every` frames) and a
         # value that changes once a second, so it is not settled here: two
         # holds for one number would be two ways to be wrong.
-        charged = self._settle("super", read_super(frame, self.layout.super))
+        super_read = super_reading(frame, self.layout.super)
+        charged = self._settle("super", super_read.value)
         # Enemy bars are the same shape as the player's, so the same reader
         # works. Three is the cap: at ~1 ms each this must not own the frame.
         # They are never held: their own `enemy_every` refresh already keeps
         # a hit's bar for a few frames, and a hold here would show a dead
         # enemy's health for the rest of the fight.
         enemy_hp = self._enemy_health(frame, enemies)
+        values = {"hp": hp, "ammo": ammo, "super_charge": charged,
+                  "time_left": self._clock, "enemy_hp": enemy_hp}
+        stale = set(self.stale)
+        confidence, reasons = {}, {}
+        for name, value in values.items():
+            key = "super" if name == "super_charge" else name
+            if key in stale:
+                confidence[name], reasons[name] = 0.5, HELD
+            elif value is None:
+                confidence[name] = 0.0
+                reasons[name] = (super_read.reason
+                                 if name == "super_charge" else UNREADABLE)
+            elif name == "super_charge":
+                confidence[name], reasons[name] = super_read.confidence, OK
+            else:
+                confidence[name], reasons[name] = 1.0, OK
+        reason = (OK if any(value is not None for value in values.values())
+                  else UNREADABLE)
         return Hud(
             hp=hp,
             ammo=ammo,
@@ -1047,4 +1124,7 @@ class HudReader:
             time_left=self._clock,
             enemy_hp=enemy_hp,
             stale=self.stale,
+            reason=reason,
+            confidence=confidence,
+            reasons=reasons,
         )

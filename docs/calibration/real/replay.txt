@@ -1,14 +1,15 @@
 
 replaying docs/calibration/real/mumu-home-1920x1080.webp · no device is touched
 
-VANTA 0.5.1 · SHADOW (no input) · image replay · 4.0 s at up to 30 fps
+VANTA 0.5.2 · SHADOW (no input) · image replay · 4.0 s at up to 30 fps
   1s · 15 frames · stage LOBBY · hp n/a
   2s · 30 frames · stage LOBBY · hp n/a
-  4s · 45 frames · stage LOBBY · hp n/a
-  frames  49 · 12.2 fps · 4.0 s · time
+  3s · 45 frames · stage LOBBY · hp n/a
+  4s · 60 frames · stage LOBBY · hp n/a
+  frames  65 · 16.1 fps · 4.0 s · time
 dodge   no threats observed
   match   not seen · stage LOBBY
   bars    0 in the last frame · 0 held · 0 ids handed out
-  scene   walls 87 · bushes 15 · objective none
+  scene   no_match · map not read
   device  0 moves · 0 actions · 0 commands
   send    none: the brain asked for nothing (or no match was seen)

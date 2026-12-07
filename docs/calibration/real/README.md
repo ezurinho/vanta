@@ -56,24 +56,24 @@ device.
 
 ## What the real frame showed
 
-- `--shot` (saved verbatim in [`shot.txt`](shot.txt)): `frame 1920x1080`;
-  screen reader `brawler_select (100%) · tiles 12`; no health bars; 0 ids;
-  scene `walls 117 · bushes 15 · objective none`; player not found. **None of
-  those numbers is meaningful here.** Repeated live shots on the same launcher
-  read `brawler_select` 100%, then `result` 36% and `result` 34%, with 87-117
-  walls, so the screen label, its confidence and the wall count are all noise
-  on this UI. The HUD readers did not crash but they guessed too:
-  `read_super` returned `0.0` and `read_ammo` `0.67` on launcher icons, and
-  `read_clock` returned `None`. The frame proves the code path survives real
-  pixels, not that the HUD or scene zones are calibrated.
+- `--shot` (saved verbatim in [`shot.txt`](shot.txt)): `stage no_match`,
+  and every combat line says so. Before the match gate this same frame read
+  `brawler_select (100%)`, ~100 walls, `super 0.0` and `ammo 0.67`; repeated
+  shots read `result` at 36% and 34% with 87-117 walls, so the label, its
+  confidence and the wall count were all noise. The gate now returns
+  `no_match` for the screen, the bars, the map, health, ammo, super, clock and
+  enemies, and the detector no longer names a screen on this UI: the store
+  card is one connected block, not separated tiles, and the dock is icons
+  (widest lit run 0% of the width) rather than one button. The frame proves
+  the gate holds on real pixels; the in-match numbers still need a match.
 - Geometry: the profile says `1080x1920` with rotation 1, and the captured
   frame is exactly `1920x1080`; the default normalized touch targets and HUD
   zones all map inside that frame. With an ADB capture there is no window
   title bar or on-screen key overlay, unlike the older window capture in
   `docs/calibration/mumu-default.webp`.
-- `--replay` on the saved WebP ran to completion: 49 frames, 12.2 fps over
-  4.0 s, stage `LOBBY`, `device 0 moves · 0 actions · 0 commands`, no
-  threats.
+- `--replay` on the saved WebP ran to completion: 65 frames, 16.1 fps over
+  4.0 s, stage `LOBBY`, `scene no_match · map not read`,
+  `device 0 moves · 0 actions · 0 commands`, no threats.
 
 ## What is still not verified
 

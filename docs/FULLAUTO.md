@@ -52,14 +52,27 @@ screen.
 
 - `match`: `pick_player()` found the measured green bar at the camera anchor.
 - `brawler_select`: at least 6 bright, saturated cells and at least 2 separate
-  portrait blocks in the central grid.
-- `result`: a large bright centre panel plus a bottom action button, with no
-  portrait grid.
-- `lobby`: a bottom action button without the centre panel or grid.
+  portrait blocks in the central grid. One connected block is a card, not a
+  grid: the real MuMu launcher's store panel reads 10 cells as one block and
+  used to be called a select screen.
+- `result`: a large bright centre panel (textured, not a flat fill) plus one
+  wide bottom action button, with no portrait grid.
+- `lobby`: one wide bottom action button without the centre panel or grid.
 - `disconnect`: dark border strips, a centre panel and a red/orange warning
   area. It outranks a player bar because the bar can remain visible behind the
   overlay.
-- `unknown`: none of the above. It is not treated as a menu.
+- `unknown`: none of the above. It comes with a `reason`: `below_threshold`
+  when there was menu-shaped evidence (a tile block or a lit bottom band)
+  that missed a gate, `no_evidence` when there was none. It is not treated as
+  a menu, so the cycle sends no tap.
+
+The bottom button is one wide control, not a row of icons: the widest lit run
+in the bottom band must reach 12% of the frame width. On the real launcher the
+dock measured 0% (no column stays lit for most of the band's height), against
+13-46% for the drawn lobby,
+result and calibration buttons. The `result` centre panel also needs local
+texture (laplacian mean / luminance std 0.16 or more), which rejects a flat
+fill; the launcher's card measures 0.25.
 
 The bounds live in `ScreenThresholds`: brightness 145, colour spread 55,
 centre panel 0.28, bottom button 0.12, dialog border dark 0.50, dialog warning
