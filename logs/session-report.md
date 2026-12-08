@@ -1,0 +1,52 @@
+# Informe de sesión · VANTA
+
+Generado: **2026-12-08 15:55** · Fuente: JSONL de partidas
+
+## Resumen
+
+| Métrica | Valor |
+| --- | ---: |
+| Partidas | 4 |
+| Decididas | 4 |
+| Victorias | 3 |
+| Derrotas | 1 |
+| Winrate | 75% |
+| Kills | 15 |
+| Deaths | 4 |
+| K/D | 3.75 |
+| Daño | 98 584 |
+| Taps | 165 |
+| Taps aceptados | 165 |
+| Copas netas (4 filas) | 20 |
+| Rachas | 0 actual · 3 mejor |
+
+## Partidas
+
+| Hora | Modo | Brawler | Resultado | K / D | Daño | Taps | Acept. | Copas | Panel |
+| --- | --- | --- | --- | ---: | ---: | ---: | ---: | --- | --- |
+| 2026-12-08 15:26 | Brawl Ball | Bull | LOSS | 1 / 4 | 11 126 | 35 | 35 | 15 637 → 15 631 | sí |
+| 2026-12-08 15:29 | Brawl Ball | Brock | WIN | 7 / 0 | 54 030 | 73 | 73 | 15 631 → 15 641 | sí |
+| 2026-12-08 15:32 | Brawl Ball | Brock | WIN | 4 / 0 | 15 636 | 37 | 37 | 15 641 → 15 651 | sí |
+| 2026-12-08 15:34 | Brawl Ball | Brock | WIN | 3 / 0 | 17 792 | 20 | 20 | 15 651 → 15 657 | sí |
+- Perfil al cerrar: **15 657** copas. La diferencia con 15.643 (+14) incluye la derrota Knockout previa (-6), que queda fuera de estas 4 filas; la tanda Brawl Ball suma +20.
+
+## Ciclos reales fuera del 3/4
+
+- `live-01-20261208T150843_brawl_ball.jsonl`: resultado n/d, 48 taps, 82.34 s, sin kills/daño (sin panel legible). Se archiva, no se borra; no entra en el 3/4.
+- `live-01-20261208T152045_brawl_ball.jsonl`: resultado n/d, 16 taps, 50.37 s, sin kills/daño (sin panel legible). Se archiva, no se borra; no entra en el 3/4.
+- `live-02-20261208T151020_brawl_ball.jsonl`: resultado loss, 17 taps, 85.76 s, sin kills/daño (sin panel legible). Se archiva, no se borra; no entra en el 3/4.
+- `live-03-20261208T151310_brawl_ball.jsonl`: resultado n/d, 151 taps, 216.48 s, sin kills/daño (sin panel legible). Se archiva, no se borra; no entra en el 3/4.
+
+## Muertes registradas
+
+- Esta tanda no tiene eventos de muerte en el JSONL: el HUD no leyó la barra propia en las bajas que el panel sí cuenta, así que no se inventa una causa por baja.
+
+## Límites conocidos
+
+- Solo entran partidas con registro final (`end`); una partida abierta o interrumpida no se cuenta como victoria ni derrota.
+- La celda `—` significa que el campo no está en el log, nunca un cero inventado.
+- Las copas se muestran solo cuando el log trae el total de antes y el de después; si el OCR falla, el frame queda guardado y el campo sigue vacío.
+- K/D y daño salen del panel de resultado; cuando el OCR no pudo firmarlos, la fila conserva `stats_source` para que se vea que fue transcripción del panel y no una lectura automática.
+- K/D y daño no se derivan de otra métrica.
+- Paneles guardados: 4 de 4 partidas. Una partida sin PNG no muestra una captura inventada en el detalle.
+- Campos incompletos en esta jornada: ninguno.

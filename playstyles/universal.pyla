@@ -391,6 +391,16 @@ except:
 nearest_pos, nearest_gap = _nearest_enemy()
 enemy_pos, enemy_gap = nearest_pos, nearest_gap
 me = _me()
+# A Brawl Ball body must not push the ball while an enemy is 600 px away:
+# close a reachable gap first, and keep the ball as the objective once it is
+# within kick distance.
+_ball_now = None
+try:
+    _ball_now = find_ball()
+except:
+    _ball_now = None
+_ball_near = (_ball_now is not None
+              and _dist(me, _ball_now) <= 2.0 * TILE_SIZE)
 _solo = str(MODE) == "showdown_solo" or str(MODE) == "solo_showdown"
 attack_range_tiles = get_brawler_range(brawler)[1]
 engage_px = attack_range_tiles * TILE_SIZE * 0.85 * AGGRESSION
@@ -451,10 +461,17 @@ if nearest_pos is not None and (_outnumbered or
 # 2. Objective: the thing that actually wins this mode.
 if not retreating:
     can_fight = enemy_pos is not None and enemy_gap is not None and enemy_gap <= engage_px
+    _ball_chase = (OBJECTIVE == "ball" and not _ball_near
+                   and nearest_pos is not None and nearest_gap is not None
+                   and nearest_gap <= attack_range_tiles * TILE_SIZE * 2.2
+                   and nearest_gap > engage_px
+                   and (HP is None or HP > LOW_HP))
     wants_objective = OBJ_PT is not None and (
         not can_fight or WEIGHTS.get("objective", 1.0) >= WEIGHTS.get("fight", 0.6) * 0.9
     )
-    if wants_objective and not can_fight:
+    if _ball_chase and not can_fight:
+        movement = _walk(nearest_pos)
+    elif wants_objective and not can_fight:
         movement = _walk(OBJ_PT)
     elif can_fight:
         if _reloading() and nearest_gap <= engage_px * 0.8:
@@ -516,7 +533,7 @@ if OBJECTIVE == "safe" and not retreating and _has_ammo() and OBJ_PT is not None
 #      A ball you push is not ground to hold: the engine returns no hold for
 #      the ball and score modes (the hold walked the carrier into its own ball
 #      and the side wall); a zone is the ground, so it wants the push instead.
-if (not retreating and HOLD is not None and OBJECTIVE != "zone"
+if (not retreating and HOLD is not None and OBJECTIVE not in ("zone", "ball")
         and not can_fight and OBJ_PT is not None and movement != (0.0, 0.0)):
     movement = _walk(HOLD)
 
