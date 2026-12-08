@@ -11,6 +11,7 @@ import threading
 import time
 
 from ..core.modes import get
+from ..core.polling import poll_delay
 from ..core.runner import Runner
 from . import theme as T
 from .ui_tokens import (
@@ -287,7 +288,7 @@ class SessionController:
                     self.app._log(self.app.t("log.ui_error", error=repr(exc)), "err")
         except queue.Empty:
             pass
-        self.app._poll_job = self.app.after(50, self._poll)
+        self.app._poll_job = self.app.after(poll_delay(self.app.runner), self._poll)
 
     def _handle(self, msg):
         kind = msg.get("type")
