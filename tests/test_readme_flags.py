@@ -1,0 +1,63 @@
+"""The README's flags, checked against the parsers and the launcher shim.
+
+``README.md`` drives the operator through ``vanta.cmd setup``, ``--shadow``,
+``--shot``, ``--live --arm --allow`` and ``--check --lang``. Those last flags
+live in ``vanta/core/live.py``, which the generated ``vanta.cmd`` reaches only
+because ``installer.boot_text()`` sends an unknown first argument to
+``vanta.live``. This module fails if the README names a flag no parser accepts,
+or if the shim stops routing to the live entry point.
+"""
+
+import re
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+README = ROOT / "README.md"
+SOURCES = (
+    "vanta/__main__.py",
+    "vanta/core/live.py",
+    "vanta/core/setup.py",
+    "vanta/core/doctor.py",
+    "vanta/core/capture.py",
+    "vanta/pyla.py",
+    "vanta/gui.py",
+)
+ARGUMENT = re.compile(r'"(--[a-z][a-z0-9-]*)"')
+FLAG = re.compile(r"(?<![\w-])(--[a-z][a-z0-9-]*)")
+
+
+def readme_flags():
+    return set(FLAG.findall(README.read_text(encoding="utf-8")))
+
+
+def accepted_flags():
+    flags = {"--help"}
+    for relative in SOURCES:
+        flags.update(ARGUMENT.findall((ROOT / relative).read_text(encoding="utf-8")))
+    return flags
+
+
+class ReadmeFlags(unittest.TestCase):
+    def test_every_readme_flag_is_accepted_by_a_parser(self):
+        missing = sorted(readme_flags() - accepted_flags())
+        self.assertEqual(
+            [], missing, "README names flags no parser accepts: %s" % ", ".join(missing))
+
+    def test_the_launcher_routes_the_live_flags_to_vanta_live(self):
+        import installer
+
+        boot = installer.boot_text()
+        top = boot.split("_TOP = ", 1)[1].split("}", 1)[0]
+        for flag in ("--shadow", "--shot", "--live", "--arm", "--allow", "--check"):
+            self.assertNotIn(
+                flag, top, "%s would reach vanta.__main__, which rejects it" % flag)
+        self.assertIn("from vanta.live import main", boot)
+
+
+if __name__ == "__main__":
+    unittest.main()
