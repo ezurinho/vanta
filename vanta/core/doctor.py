@@ -59,7 +59,7 @@ def _running_source() -> str | None:
 def _emulator_label(source: str | None, model: str | None,
                     serial: str | None = None) -> str:
     if not source:
-        return "sin detectar"
+        return "not detected"
     labels = {
         "mumu": "MuMu Player 12",
         "bluestacks": "BlueStacks 5",
@@ -88,7 +88,7 @@ def _emulator_label(source: str | None, model: str | None,
 class DoctorReport:
     """A snapshot of the setup, suitable for a terminal or a JSON client."""
 
-    emulator: str = "sin detectar"
+    emulator: str = "not detected"
     serial: str | None = None
     resolution: str | None = None
     dpi: int | None = None
@@ -147,7 +147,7 @@ class DoctorReport:
             ]
             if self.missing:
                 names = {"profile": "perfil"}
-                rows.append(row("falta", ", ".join(
+                rows.append(row("missing", ", ".join(
                     names.get(name, name) for name in self.missing)))
             else:
                 rows.append(row("estado", "LISTO para comprobar la partida"))

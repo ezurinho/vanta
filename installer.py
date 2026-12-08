@@ -431,8 +431,8 @@ def missing_hint(kind: str, manifest: dict) -> str:
 
 
 def _line_for_check(check: Check) -> str:
-    label = {"ok": "OK", "warn": "AVISO", "missing": "FALTA",
-             "unverified": "SIN VERIF."}.get(check.state, check.state)
+    label = {"ok": "OK", "warn": "WARN", "missing": "MISSING",
+             "unverified": "UNVERIFIED"}.get(check.state, check.state)
     line = "%-9s %-13s %s" % (label, check.name, check.detail)
     if check.hint:
         line += "\n     -> " + check.hint
@@ -446,11 +446,11 @@ def print_report(report: CheckReport) -> None:
     unverified = [check.name for check in report.checks
                   if check.state == "unverified"]
     if report.ready:
-        note = (" (sin verificar: %s; usa vanta.cmd --check)" % ", ".join(unverified)
+        note = (" (unverified: %s; use vanta.cmd --check)" % ", ".join(unverified)
                 if unverified else "")
-        print("LISTO" + note)
+        print("READY" + note)
     else:
-        print("NO LISTO: resuelve las líneas FALTA y AVISO de arriba.")
+        print("NOT READY: resolve the MISSING and WARN lines above.")
 
 
 def _find_onnxruntime(paths: Paths, embedded_python: Path,
@@ -713,16 +713,16 @@ def _venv_python(candidate: Candidate, paths: Paths) -> None:
         raise InstallerError(
             "el .venv usa Python %d.%d, no 3.11/3.12; renómbralo o bórralo." % version)
     if version:
-        print("Reutilizando %s (Python %d.%d)." % (paths.venv, *version))
+        print("Reusing %s (Python %d.%d)." % (paths.venv, *version))
         return
-    print("Creando entorno local %s..." % paths.venv)
+    print("Creating local environment %s..." % paths.venv)
     code, text = _run_logged([*candidate.argv, "-m", "venv", str(paths.venv)], paths)
     if code != 0 or not paths.venv_python.exists():
         raise InstallerError("no se pudo crear el entorno virtual: %s" % _tail(text))
 
 
 def _pip_install(python: Path, args: list[str], paths: Paths) -> None:
-    print("Instalando dependencias; esto puede tardar unos minutos...")
+    print("Installing dependencies; this can take a few minutes...")
     command = [str(python), "-m", "pip", "install", "--disable-pip-version-check",
                "--no-input", "--no-warn-script-location", *args]
     code, text = _run_logged(command, paths, cwd=paths.root)
@@ -759,7 +759,7 @@ def boot_text() -> str:
         "from pathlib import Path\n"
         "sys.dont_write_bytecode = True\n"
         "sys.path.insert(0, str(Path(__file__).resolve().parent))\n"
-        "_TOP = {\"setup\", \"pyla\", \"--ui\", \"--version\", \"--selftest\", "
+        "_TOP = {\"setup\", \"doctor\", \"capture\", \"bench\", \"pyla\", \"--ui\", \"--version\", \"--selftest\", "
         "\"--bench\", \"--bench-aim\", \"--practice\", \"--input-bench\", "
         "\"--update\"}\n"
         "if len(sys.argv) > 1 and sys.argv[1] not in _TOP:\n"
@@ -779,7 +779,7 @@ def _write_launcher(paths: Paths, python: Path) -> None:
     except OSError as error:
         raise InstallerError(
             "no se pudo escribir el launcher en %s: %s" % (paths.root, error)) from error
-    print("Acceso creado: %s (doble clic abre VANTA)." % paths.launcher)
+    print("Shortcut created: %s (double-click opens VANTA)." % paths.launcher)
 
 
 def launcher_text(root: str | os.PathLike, python: str | os.PathLike,
@@ -793,14 +793,14 @@ def launcher_text(root: str | os.PathLike, python: str | os.PathLike,
         "setlocal DisableDelayedExpansion\r\n"
         'cd /d "%~dp0"\r\n'
         f'if not exist "{python}" (\r\n'
-        "  echo No se encontro el Python privado de VANTA.\r\n"
-        "  echo Ejecuta install.cmd otra vez.\r\n"
+        "  echo VANTA's private Python was not found.\r\n"
+        "  echo Run install.cmd again.\r\n"
         '  if "%~1"=="" pause\r\n'
         "  exit /b 3\r\n"
         ")\r\n"
         f'if not exist "{boot}" (\r\n'
-        "  echo No se encontro vanta_boot.py.\r\n"
-        "  echo Ejecuta install.cmd otra vez.\r\n"
+        "  echo vanta_boot.py was not found.\r\n"
+        "  echo Run install.cmd again.\r\n"
         '  if "%~1"=="" pause\r\n'
         "  exit /b 3\r\n"
         ")\r\n"
@@ -842,7 +842,7 @@ def install_embedded(paths: Paths, manifest: dict) -> int:
 
 def install_system(candidate: Candidate, paths: Paths, manifest: dict) -> int:
     _venv_python(candidate, paths)
-    print("Instalando VANTA y el extra live en el entorno local...")
+    print("Installing VANTA and the live extra into the local environment...")
     _pip_install(paths.venv_python, ["-e", ".[live]"], paths)
     _verify_runtime(paths.venv_python, paths)
     _write_launcher(paths, paths.venv_python)
@@ -903,7 +903,7 @@ def main(argv=None) -> int:
                 "no hay Python 3.11/3.12; ejecuta install.cmd, que descarga el "
                 "runtime privado, o instala Python desde python.org.")
         print("")
-        print("Instalación terminada. Abre VANTA con doble clic en %s." % paths.launcher)
+        print("Installation finished. Open VANTA by double-clicking %s." % paths.launcher)
         print_check(paths, manifest, candidate,
                     embedded_python=paths.embedded_python if args.embedded_python else None,
                     probe_devices=True, probe_runtime=True, read_only=False)
