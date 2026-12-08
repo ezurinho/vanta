@@ -48,7 +48,7 @@ inside it.
    extras. It writes `vanta.cmd` and the small generated `vanta_boot.py` entry
    point (the embeddable interpreter ignores the current directory, so the
    boot file adds the checkout to `sys.path` wherever it is extracted). It
-   prints `OK`, `WARN` and `MISS` for the environment and finishes with a line
+   prints `OK`, `WARN` and `MISSING` for the environment and finishes with a line
    naming `vanta.cmd`.
 6. Double-click `vanta.cmd` in the same folder. It opens the VANTA desktop app
    with the private runtime. The console window closes after the app starts.
@@ -72,7 +72,7 @@ installer checks that it is 3.11 or 3.12.
 | Flag | What it does |
 |---|---|
 | `-DryRun` | Prints the architecture, every download with its SHA-256, every target path, the source copy when `-InstallRoot` differs, the log/state files and every command, then prints the environment report. It downloads nothing and writes nothing. |
-| `-Check` | Prints the environment report only. Device and phone are `UNVER` because this mode does not start ADB. It does not install, download, create folders or change the system. |
+| `-Check` | Prints the environment report only. Device and phone are `UNVERIFIED` because this mode does not start ADB. It does not install, download, create folders or change the system. |
 | `-Python <path>` | Uses that Python 3.11/3.12 instead of searching `py`, `python3.12`, `python3.11` and `python`. |
 | `-InstallRoot <path>` | Puts the private runtime, download cache, launcher, log and a copy of the app source/assets under another folder. Useful for tests and for a second checkout that does not depend on this one. Paths with spaces are supported. |
 
@@ -92,7 +92,7 @@ above from an allowed session.
 `-DryRun` and `-Check` return 0 and are strictly read-only: they do not run
 `adb devices`, import a runtime, download or create folders. That is deliberate:
 starting the ADB server can write under the user profile, which would violate
-"check only". Device and phone are shown as `UNVER` and the final line can
+"check only". Device and phone are shown as `UNVERIFIED` and the final line can
 be `READY (unverified: device, phone; use vanta.cmd --check)`: that
 is an honest partial result, not a claim that the device is reachable. The
 install report (after a real install) does query adb, and the live preflight
@@ -109,10 +109,10 @@ generic "setup failed".
 
 | Line | Meaning | Next step |
 |---|---|---|
-| `python` | The private runtime or a supported system Python | If it is `MISS`, install again; the bootstrap downloads the pinned runtime. |
+| `python` | The private runtime or a supported system Python | If it is `MISSING`, install again; the bootstrap downloads the pinned runtime. |
 | `emulators` | MuMu, BlueStacks and LDPlayer were found by their usual folders | Open the emulator you use; VANTA never starts one. |
 | `adb` | An ADB executable was found in `VANTA_ADB`, `PATH`, the emulator folders or the Android SDK | `winget install --id Google.PlatformTools -e`, or download Android platform-tools from the official page and unzip it. |
-| `device` | The installer's read-only modes do not execute adb; this line says `UNVER` and the final line names the limitation. The install report and `vanta.cmd --check` do query adb. | Connect the emulator/phone and run `vanta.cmd setup`; `offline` and `unauthorized` are named when they are queried. |
+| `device` | The installer's read-only modes do not execute adb; this line says `UNVERIFIED` and the final line names the limitation. The install report and `vanta.cmd --check` do query adb. | Connect the emulator/phone and run `vanta.cmd setup`; `offline` and `unauthorized` are named when they are queried. |
 | `phone` | A USB phone is visible when adb is queried; a loopback emulator is not a phone | Connect USB debugging and accept the RSA prompt on the phone, then run `vanta.cmd setup`. |
 | `scrcpy` | The headless capture helper | `winget install --id Genymobile.scrcpy -e`, or the official release page. Window capture works without it. |
 | `onnxruntime` | The model runtime can be imported | Re-run the installer, or `python -m pip install onnxruntime` inside the private runtime. |

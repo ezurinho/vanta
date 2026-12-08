@@ -245,43 +245,43 @@ function Write-LocalEnvironment([object]$Manifest, [bool]$InstalledPython) {
     $OnnxPresent = Test-Path -LiteralPath (Join-Path $PythonDir "Lib\site-packages\onnxruntime")
 
     if ($InstalledPython) {
-        Write-Host ("OK    {0,-13} {1}" -f "python", $Embedded)
+        Write-Host ("OK         {0,-13} {1}" -f "python", $Embedded)
     } else {
-        Write-Host ("MISS  {0,-13} no Python 3.11/3.12; install.cmd can install the private runtime" -f "python")
+        Write-Host ("MISSING    {0,-13} no Python 3.11/3.12; install.cmd can install the private runtime" -f "python")
     }
     if ($Emulators.Count -gt 0) {
-        Write-Host ("OK    {0,-13} {1}" -f "emulators", ($Emulators -join ", "))
+        Write-Host ("OK         {0,-13} {1}" -f "emulators", ($Emulators -join ", "))
     } else {
-        Write-Host ("WARN  {0,-13} MuMu, BlueStacks and LDPlayer not found" -f "emulators")
+        Write-Host ("WARN       {0,-13} MuMu, BlueStacks and LDPlayer not found" -f "emulators")
         Write-Host "     -> install one and open it; VANTA does not start emulators."
     }
     if ($Adb) {
-        Write-Host ("OK    {0,-13} {1}" -f "adb", $Adb)
-        Write-Host ("UNVER {0,-13} not checked: this mode does not run adb; use vanta.cmd setup" -f "device")
-        Write-Host ("UNVER {0,-13} not checked: use vanta.cmd setup or vanta.cmd --check" -f "phone")
+        Write-Host ("OK         {0,-13} {1}" -f "adb", $Adb)
+        Write-Host ("UNVERIFIED {0,-13} not checked: this mode does not run adb; use vanta.cmd setup" -f "device")
+        Write-Host ("UNVERIFIED {0,-13} not checked: use vanta.cmd setup or vanta.cmd --check" -f "phone")
     } else {
-        Write-Host ("MISS  {0,-13} not found" -f "adb")
+        Write-Host ("MISSING    {0,-13} not found" -f "adb")
         Write-Host ("     -> install Android platform-tools with: {0}" -f $Manifest.links.adb_command)
         Write-Host ("     -> or download: {0}" -f $Manifest.links.adb_download)
-        Write-Host ("MISS  {0,-13} not detected without adb" -f "phone")
+        Write-Host ("MISSING    {0,-13} not detected without adb" -f "phone")
     }
     if ($Scrcpy) {
-        Write-Host ("OK    {0,-13} {1}" -f "scrcpy", $Scrcpy)
+        Write-Host ("OK         {0,-13} {1}" -f "scrcpy", $Scrcpy)
     } else {
-        Write-Host ("WARN  {0,-13} not installed (window capture does not need it)" -f "scrcpy")
+        Write-Host ("WARN       {0,-13} not installed (window capture does not need it)" -f "scrcpy")
         Write-Host ("     -> {0}" -f $Manifest.links.scrcpy_command)
         Write-Host ("     -> {0}" -f $Manifest.links.scrcpy_download)
     }
     if ($OnnxPresent) {
-        Write-Host ("OK    {0,-13} installed in the private runtime" -f "onnxruntime")
+        Write-Host ("OK         {0,-13} installed in the private runtime" -f "onnxruntime")
     } else {
-        Write-Host ("MISS  {0,-13} not installed: model weights cannot be read" -f "onnxruntime")
+        Write-Host ("MISSING    {0,-13} not installed: model weights cannot be read" -f "onnxruntime")
         Write-Host ("     -> python -m pip install onnxruntime · {0}" -f $Manifest.links.onnxruntime_download)
     }
     if ($ModelPresent) {
-        Write-Host ("OK    {0,-13} {1}" -f "model", $ModelDetail)
+        Write-Host ("OK         {0,-13} {1}" -f "model", $ModelDetail)
     } else {
-        Write-Host ("WARN  {0,-13} {1}" -f "model", $ModelDetail)
+        Write-Host ("WARN       {0,-13} {1}" -f "model", $ModelDetail)
         Write-Host "     -> put an .onnx in models or set VANTA_MODEL; see docs/LIVESETUP.md."
     }
 }
