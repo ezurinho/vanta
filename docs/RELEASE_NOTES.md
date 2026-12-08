@@ -1,19 +1,18 @@
-# VANTA 0.5.5
+# VANTA 0.5.6
 
-VANTA 0.5.5 ships the English-only copy gate and the whole-number display pass
-from the ten-repository consistency sweep. The installer, its error hints and
-the dry-run plan now speak English like the app.
+VANTA 0.5.6 unifies the installer status words with the rest of the suite and
+checks the Python installer for Spanish copy as well as the PowerShell path.
+The app itself is unchanged.
 
 ## Download
 
-GitHub Releases carries `VANTA.exe`, `VANTA-0.5.5-win64.zip` and
+GitHub Releases carries `VANTA.exe`, `VANTA-0.5.6-win64.zip` and
 `SHA256SUMS.txt`. The executable is a one-file PyInstaller build for Windows
 10/11 x64 and needs no Python. It is unsigned, so Windows SmartScreen may warn;
 check every download against the checksums printed in the release body.
 
 ## What changed
 
-- The installer report, checks, hints and dry-run plan are English.
-- Primary user-facing copy is checked for English in CI.
-- Displayed statistics use whole integers.
+- Installer labels are `OK`, `MISSING`, `WARN` and `UNVERIFIED`, aligned.
+- The English gate now covers `installer.py` and more Spanish words.
 - No strategy, detection threshold or input path changed.
