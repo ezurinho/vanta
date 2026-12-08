@@ -825,7 +825,7 @@ class ShellTest(unittest.TestCase):
             app._log(app.t("log.starting", mode="Brawl Ball"), "dim")
             text = app.pages["logs"].text.get("1.0", "end")
             self.assertIn("sesión en pausa", text)
-            self.assertIn("arrancando el simulador", text)
+            self.assertIn("arrancando la sesión", text)
             self.assertNotIn("session paused", text)
         finally:
             app.destroy()

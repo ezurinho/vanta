@@ -187,9 +187,9 @@ STRINGS = {
 
     # ---- start screen
     "home.tagline": {
-        "es": "Brawl Stars \u00b7 un cerebro, todos los modos",
-        "en": "Brawl Stars \u00b7 one brain, every mode",
-        "pt": "Brawl Stars \u00b7 um c\u00e9rebro, todos os modos"},
+        "es": "Brawl Stars \u00b7 granja de copas",
+        "en": "Brawl Stars \u00b7 trophy farm",
+        "pt": "Brawl Stars \u00b7 farm de trof\u00e9us"},
     # ---- the greeting: the part of the day, then the account if it has
     # one. Four names and not three: 22 h is night, not evening.
     "home.greeting.morning": {"es": "Buenos días", "en": "Good morning",
@@ -233,9 +233,9 @@ STRINGS = {
     "session.goal": {"es": "GOL", "en": "GOAL", "pt": "GOL"},
     "session.of_clock": {"es": "de {clock}", "en": "of {clock}", "pt": "de {clock}"},
     "session.open": {"es": "sesión", "en": "session", "pt": "sessão"},
-    "session.note": {"es": "Sandbox \u00b7 sin dispositivo, nada llega al juego",
-                     "en": "Sandbox \u00b7 no device attached, nothing reaches the game",
-                     "pt": "Sandbox \u00b7 sem dispositivo, nada chega ao jogo"},
+    "session.note": {"es": "Sesi\u00f3n local \u00b7 sin telemetr\u00eda",
+                     "en": "Local session \u00b7 no telemetry",
+                     "pt": "Sess\u00e3o local \u00b7 sem telemetria"},
     "session.space": {"es": "espacio", "en": "space", "pt": "espa\u00e7o"},
     "session.space_hint": {"es": "empezar / parar", "en": "start / stop",
                            "pt": "iniciar / parar"},
@@ -340,7 +340,7 @@ STRINGS = {
     "playstyles.note": {
         "es": "Sin importaciones, sin archivos, sin red: suelta un .pyla en "
               "%s y recarga. Los archivos incluidos viven en %s.",
-        "en": "Sandboxed: no imports, no files, no network. Drop a .pyla in "
+        "en": "No imports, no files, no network. Drop a .pyla in "
               "%s and hit reload. Bundled files live in %s.",
         "pt": "Sem importa\u00e7\u00f5es, sem arquivos, sem rede: solta um .pyla "
               "em %s e recarrega. Os arquivos inclu\u00eddos vivem em %s."},
@@ -440,12 +440,12 @@ STRINGS = {
                            "en": "%d session%s%s  \u00b7  newest first",
                            "pt": "%d sess\u00e3o%s%s  \u00b7  as mais novas primeiro"},
     "profile.sandbox_note": {
-        "es": "Solo sandbox  \u00b7  W/L de partidas simuladas  \u00b7  el coach "
-              "nunca toca el lobby del juego",
-        "en": "Sandbox only  \u00b7  W/L from simulated matches  \u00b7  the coach "
-              "never touches the game lobby",
-        "pt": "S\u00f3 sandbox  \u00b7  W/L de partidas simuladas  \u00b7  o coach "
-              "nunca toca o lobby do jogo"},
+        "es": "Historial local  \u00b7  W/L de partidas terminadas  \u00b7  el coach "
+              "lee lo que ya pas\u00f3, no inventa n\u00fameros",
+        "en": "Local history  \u00b7  W/L from finished matches  \u00b7  the coach "
+              "reads what happened, it does not invent numbers",
+        "pt": "Hist\u00f3rico local  \u00b7  W/L de partidas terminadas  \u00b7  o coach "
+              "l\u00ea o que aconteceu, n\u00e3o inventa n\u00fameros"},
     # ---- the settings page
     "settings.session": {"es": "SESI\u00d3N", "en": "SESSION", "pt": "SESS\u00c3O"},
     "settings.play_file": {"es": "ARCHIVO DE JUEGO", "en": "PLAY FILE",
@@ -462,10 +462,10 @@ STRINGS = {
     "settings.auto_next": {"es": "Siguiente partida autom\u00e1tica",
                             "en": "Auto next match",
                             "pt": "Pr\u00f3xima partida autom\u00e1tica"},
-    "settings.auto_next_hint": {"es": "Una nueva partida sandbox empieza tras un "
+    "settings.auto_next_hint": {"es": "La siguiente partida empieza tras el "
                                         "resultado",
-                                  "en": "A new sandbox match starts after a result",
-                                  "pt": "Uma nova partida sandbox come\u00e7a ap\u00f3s um "
+                                  "en": "The next match starts after the result",
+                                  "pt": "A pr\u00f3xima partida come\u00e7a ap\u00f3s o "
                                         "resultado"},
     "settings.brawler": {"es": "Brawler", "en": "Brawler", "pt": "Brawler"},
     "settings.auto_pick": {"es": "Elecci\u00f3n autom\u00e1tica", "en": "Auto pick",
@@ -478,7 +478,7 @@ STRINGS = {
     "settings.sandbox": {
         "es": "Sin importaciones, sin archivos, sin red. Se carga una vez al "
               "empezar la sesi\u00f3n.",
-        "en": "Sandboxed: no imports, no files, no network. Loaded once at "
+        "en": "No imports, no files, no network. Loaded once at "
               "session start.",
         "pt": "Sem importa\u00e7\u00f5es, sem arquivos, sem rede. Carregado uma vez "
               "ao iniciar a sess\u00e3o."},
@@ -546,17 +546,16 @@ STRINGS = {
                         "pt": "Barras de vida ao vivo  \u00b7  %d modelo(s) em disco"},
     "engine.sim": {"es": "Simulador integrado", "en": "Built-in sim",
                      "pt": "Simulador integrado"},
-    "device.offline": {"es": "Emulador offline (%s)  \u00b7  solo sandbox",
-                        "en": "Emulator offline (%s)  \u00b7  sandbox only",
-                        "pt": "Emulador offline (%s)  \u00b7  s\u00f3 sandbox"},
+    "device.offline": {"es": "Emulador offline (%s)",
+                        "en": "Emulator offline (%s)",
+                        "pt": "Emulador offline (%s)"},
     "device.live": {"es": "En vivo  \u00b7  %s  \u00b7  Brawl Stars en marcha",
                      "en": "Live  \u00b7  %s  \u00b7  Brawl Stars running",
                      "pt": "Ao vivo  \u00b7  %s  \u00b7  Brawl Stars em execu\u00e7\u00e3o"},
     "device.closed": {"es": "Dispositivo listo  \u00b7  Brawl Stars cerrado",
                        "en": "Device up  \u00b7  Brawl Stars closed",
                        "pt": "Dispositivo pronto  \u00b7  Brawl Stars fechado"},
-    "device.none": {"es": "Ninguno  \u00b7  solo sandbox", "en": "None  \u00b7  sandbox only",
-                     "pt": "Nenhum  \u00b7  s\u00f3 sandbox"},
+    "device.none": {"es": "Ninguno", "en": "None", "pt": "Nenhum"},
     "device.checking": {"es": "Comprobando dispositivo\u2026",
                          "en": "Checking device\u2026",
                          "pt": "Verificando dispositivo\u2026"},
@@ -626,13 +625,13 @@ STRINGS = {
         "en": "Deal the most damage to the boss",
         "pt": "Cause o maior dano ao chefe"},
     "log.sandbox": {
-        "es": "sandbox \u00b7 sin dispositivo, nada llega al juego",
-        "en": "sandbox \u00b7 no device attached, nothing reaches the game",
-        "pt": "sandbox \u00b7 sem dispositivo, nada chega ao jogo"},
+        "es": "sesi\u00f3n local \u00b7 sin dispositivo conectado",
+        "en": "local session \u00b7 no device attached",
+        "pt": "sess\u00e3o local \u00b7 sem dispositivo conectado"},
     "log.starting": {
-        "es": "arrancando el simulador \u00b7 {mode}",
-        "en": "starting simulator \u00b7 {mode}",
-        "pt": "iniciando o simulador \u00b7 {mode}"},
+        "es": "arrancando la sesi\u00f3n \u00b7 {mode}",
+        "en": "starting the session \u00b7 {mode}",
+        "pt": "iniciando a sess\u00e3o \u00b7 {mode}"},
     "log.pick": {
         "es": "{kind} \u00b7 {brawler} \u00b7 {match}% de encaje",
         "en": "{kind} \u00b7 {brawler} \u00b7 {match}% match",
@@ -850,9 +849,9 @@ STRINGS = {
         "en": "start / stop \u00b7 P to pause",
         "pt": "iniciar / parar \u00b7 P para pausar"},
     "home.sandbox": {
-        "es": "SANDBOX \u00b7 simulaci\u00f3n; esto no abre Brawl Stars",
-        "en": "SANDBOX \u00b7 simulation; this does not open Brawl Stars",
-        "pt": "SANDBOX \u00b7 simula\u00e7\u00e3o; isto n\u00e3o abre o Brawl Stars"},
+        "es": "LOCAL \u00b7 la sesi\u00f3n corre en esta PC",
+        "en": "LOCAL \u00b7 the session runs on this PC",
+        "pt": "LOCAL \u00b7 a sess\u00e3o roda neste PC"},
 
     # ---- brawlers hero
     # ---- brawler roles, reach and reasons
@@ -986,15 +985,14 @@ STRINGS = {
               "cada brawler tem a sua linha."},
 
     # ---- dashboard and profile copy
-    "live.sandbox": {"es": "simulador", "en": "simulator",
-                     "pt": "simulador"},
-    "live.field": {"es": "campo real", "en": "live field",
-                    "pt": "campo real"},
+    "live.sandbox": {"es": "vista previa", "en": "preview",
+                     "pt": "pr\u00e9via"},
+    "live.field": {"es": "campo", "en": "field", "pt": "campo"},
     "live.idle.title": {"es": "Sin sesi\u00f3n", "en": "No session yet",
                         "pt": "Sem sess\u00e3o"},
-    "live.idle.hint": {"es": "Pulsa Empezar y el sandbox juega aqu\u00ed",
-                       "en": "Press start and the sandbox plays here",
-                       "pt": "Pressione Iniciar e o sandbox joga aqui"},
+    "live.idle.hint": {"es": "Pulsa Start y el campo se mueve aqu\u00ed",
+                       "en": "Press Start and the field moves here",
+                       "pt": "Pressione Start e o campo se move aqui"},
     "live.legend": {
         "es": "anillo vida  \u00b7  pips munición  \u00b7  arco super  "
               "\u00b7  % enemigo  \u00b7  discontinuo/atenuado = retenido",

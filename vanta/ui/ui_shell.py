@@ -63,12 +63,22 @@ class PageHeader(tk.Frame):
         self._sub_job = None
         self.bind("<Configure>", self._fit_sub, add="+")
         self.right.bind("<Configure>", self._fit_sub, add="+")
+        self.bind("<Destroy>", self._cancel_sub, add="+")
 
     def _fit_sub(self, _event=None):
         """Give the sentence the room the controls leave, never more."""
         if self._sub_job is not None:
             return
         self._sub_job = self.after_idle(self._settle_sub)
+
+    def _cancel_sub(self, _event=None):
+        """Drop the idle callback before Tk tears the widget down."""
+        if self._sub_job is not None:
+            try:
+                self.after_cancel(self._sub_job)
+            except tk.TclError:
+                pass
+            self._sub_job = None
 
     def _settle_sub(self):
         self._sub_job = None
@@ -262,7 +272,7 @@ class CommandPill(tk.Canvas):
         T.draw_ring(self, width, height, 9)
 
 
-RAIL_W = 238   # the rail: the brand, the tagline and the cells budget it
+RAIL_W = 224   # the rail: the brand, the tagline and the cells budget it
 
 
 class CommandPalette(tk.Frame):
@@ -634,7 +644,7 @@ def build_shell(app):
              font=T.font(T.TITLE, "bold"), anchor="w").pack(anchor="w")
     # The rail is a fixed 238 px, so at 150% the tagline is shortened
     # instead of clipped mid-word by the rail's edge.
-    tk.Label(names, text=fit("Brawl Stars \u00b7 sandbox", RAIL_W - 86,
+    tk.Label(names, text=fit("Brawl Stars \u00b7 farm", RAIL_W - 86,
                             T.SMALL), bg=T.RAIL, fg=T.DIM,
              font=T.font(T.SMALL), anchor="w").pack(anchor="w")
 

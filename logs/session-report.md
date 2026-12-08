@@ -2,7 +2,9 @@
 
 Generado: **2026-12-08 15:55** · Fuente: JSONL de partidas
 
-## Resumen
+## Tanda anterior (3/4)
+
+La tabla siguiente es la evidencia de la tanda anterior. La tanda de este pedido está al final y cerró **0 partidas**. No se mezclan.
 
 | Métrica | Valor |
 | --- | ---: |
@@ -50,3 +52,24 @@ Generado: **2026-12-08 15:55** · Fuente: JSONL de partidas
 - K/D y daño no se derivan de otra métrica.
 - Paneles guardados: 4 de 4 partidas. Una partida sin PNG no muestra una captura inventada en el detalle.
 - Campos incompletos en esta jornada: ninguno.
+
+## Intento real de esta tanda (2026-12-08 17:00)
+
+- **Partidas cerradas: 0/4.** No se cuentan como victorias ni derrotas.
+- El lobby real se detectó y el bot tocó **PLAY**. En la primera corrida el juego pasó por la pantalla de carga y entró en una partida de Brawl Ball; en las corridas siguientes el modal de Idle Disconnect ya estaba abierto y los taps de RELOAD no lo cerraron.
+- La partida no se pudo jugar: el bot no movió al personaje y el juego mostró **Idle Disconnect**. El intento de recuperación no cerró el modal con los taps configurados ni con Android Back.
+- Causa principal: el modal real de MuMu no recibió los taps de recuperación; falta confirmar el canal de input del emulador (la captura sí llega a 60–90 fps). El layout de controles de 1920x1080 tampoco está confirmado.
+- **No hay kills, daño, copas ni taps de combate que reportar de esta tanda.** No se inventan números.
+
+## Capturas nuevas (2026-12-08)
+
+- UI renderizada con `scripts/screenshots.py` en un escritorio privado, sin ventana visible: `docs/home.webp`, `docs/dashboard.webp`, `docs/queue.webp`, `docs/brawlers.webp`, `docs/playstyles.webp`, `docs/profile.webp`, `docs/settings.webp`, `docs/updates.webp`.
+- Partida: `captures/audit/now2.png` es el ultimo frame real de MuMu. Muestra el **Idle Disconnect**, no una partida jugada. No hay una captura de combate de esta tanda que pueda presentar como victoria.
+- El instalador por usuario nuevo está en `installer/install-vanta.ps1`; crea accesos en escritorio e inicio y conserva los datos. No se generó un release nuevo: esa parte queda pendiente.
+
+## UI nueva
+
+- Ocho pantallas renderizadas sin ventana visible (ver docs/*.webp).
+- Tarjetas de modo sin la barra técnica "Objective 0.7"; queda nombre, formato y frase de victoria.
+- Sidebar de 224 px; sin las palabras sandbox/simulation en la cara principal.
+- Captura de combate: no disponible; el frame real terminó en Idle Disconnect.

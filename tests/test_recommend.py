@@ -22,7 +22,7 @@ class RecommendationTests(unittest.TestCase):
 
     def test_the_name_is_known_before_the_file_is(self):
         self.assertEqual(recommend.playstyle_name("showdown_trio"),
-                         "trio_showdown_v4.pyla")
+                         "universal.pyla")
         self.assertEqual(recommend.playstyle_name("bounty"), "universal.pyla")
 
     def test_an_old_saved_name_resolves_to_the_renamed_file(self):
@@ -35,9 +35,9 @@ class RecommendationTests(unittest.TestCase):
 
 
 class PlaystyleNameTest(unittest.TestCase):
-    def test_the_mode_asks_for_its_own_file(self):
-        self.assertEqual(playstyle_name("brawl_ball"), "ball_hawk.pyla")
-        self.assertEqual(playstyle_name("showdown_trio"), "trio_showdown_v4.pyla")
+    def test_every_mode_asks_for_universal(self):
+        self.assertEqual(playstyle_name("brawl_ball"), "universal.pyla")
+        self.assertEqual(playstyle_name("showdown_trio"), "universal.pyla")
 
     def test_every_other_mode_runs_the_universal_file(self):
         self.assertEqual(playstyle_name("gem_grab"), DEFAULT_PLAYSTYLE)
@@ -56,10 +56,10 @@ class PlaystylePathTest(unittest.TestCase):
         self.addCleanup(patcher.stop)
         return folder
 
-    def test_the_modes_file_wins_when_it_is_there(self):
+    def test_the_universal_file_wins_even_when_a_mode_file_is_there(self):
         folder = self.folders("ball_hawk.pyla", DEFAULT_PLAYSTYLE)
         self.assertEqual(playstyle_path_for("brawl_ball"),
-                         os.path.join(folder, "ball_hawk.pyla"))
+                         os.path.join(folder, DEFAULT_PLAYSTYLE))
 
     def test_the_universal_file_plays_when_the_modes_file_is_missing(self):
         folder = self.folders(DEFAULT_PLAYSTYLE, "other.pyla")

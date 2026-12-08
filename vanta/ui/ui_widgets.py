@@ -1333,20 +1333,13 @@ class ModeMini(tk.Canvas, T.HoverMotion):
                          fill=T.TEXT if self.active
                          else T.mix(T.MUTED, T.TEXT, 0.20 * lift),
                          font=T.font(T.BODY, "bold" if self.active else "normal"))
+        # The mode card used to end in a technical "Objective 0.7" bar. A
+        # player needs the team shape and the win line, not the brain's
+        # internal weight. Keep one short sentence and no meter.
+        win = self.app.t("mode.%s.win" % self.mode.id)
         self.create_text(44, self._top + self.name_line + self.sub_line / 2,
-                         text="%s \u00b7 %s" % (
-                             self.mode.team.upper(),
-                             self.app.t("objective.%s" % self.mode.objective)),
+                         text=fit(win, max(80, w - 64), T.EYEBROW),
                          anchor="w", fill=T.DIM, font=T.font(T.EYEBROW))
-        weight = float(self.mode.weights.get("objective", 1.0))
-        bar_w = 42
-        T.rounded(self, w - bar_w - 10, self.H - 16, w - 10, self.H - 12, 2,
-                  fill=T.SURFACE3, outline="")
-        T.rounded(self, w - bar_w - 10, self.H - 16,
-                  w - 10 - bar_w * (1.0 - weight), self.H - 12, 2,
-                  fill=T.ACCENT if self.active else T.MUTED, outline="")
-        self.create_text(w - 10, name_y, text="%.1f" % weight, anchor="e",
-                         fill=T.MUTED, font=T.font(T.EYEBROW, face=T.MONO))
         T.draw_ring(self, w, self.H, 7)
 
 
@@ -1587,61 +1580,35 @@ class ModeRow(tk.Canvas, T.HoverMotion):
                       fill=fill, outline=outline)
 
     def _draw_compact(self, w, h, radius):
-        """The rail's card: the name over the objective's own bar.
-
-        The list's win sentence and its team need the list's width, and a
-        card a fifth of it wide only promises the name and the weight.
-        """
+        """The rail's card: the name over the format, never a weight meter."""
         room = max(40, w - 46 - 10)
         self.create_text(46, 17,
                          text=fit(self.mode.name, room, T.SMALL, "bold"),
                          anchor="w", fill=T.TEXT,
                          font=T.font(T.SMALL, "bold"))
-        # The bar is the objective's own weight, the same number the
-        # queue's list prints: a mode that barely scores the objective
-        # gets a stub, not a bar that always looks full.
-        weight = max(0.0, min(1.0, float(
-            self.mode.weights.get("objective", 1.0))))
-        left, right = 46, max(60, w - 10)
-        T.rounded(self, left, 33, right, 37, 2, fill=T.SURFACE3, outline="")
-        filled = left + (right - left) * weight
-        if filled - left >= 3:
-            T.rounded(self, left, 33, filled, 37, 2,
-                      # A compact card never marks the mode in play (the
-                      # strip above already names it), so its bar is always
-                      # the quiet weight, never the copper accent.
-                      fill=T.MUTED, outline="")
+        self.create_text(46, 35, text=self.mode.team, anchor="w",
+                         fill=T.DIM, font=T.font(T.EYEBROW))
         T.draw_ring(self, w, h, radius)
 
     def _draw_row(self, w, h):
-        """The queue's row: the win sentence, the team and the weight."""
-        weight = float(self.mode.weights.get("objective", 1.0))
-        weight_text = "%s %.1f" % (self.app.t("weights.objective"), weight)
-        weight_item = self.create_text(w - 14, h - 4,
-                                       text=weight_text, anchor="se",
-                                       fill=T.DIM,
-                                       font=T.font(T.EYEBROW, face=T.MONO))
-        weight_box = self.bbox(weight_item)
-        room = max(80, weight_box[0] - 64) if weight_box else max(80, w - 98)
-        self.create_text(62, 2, text=fit(self.mode.name, room, T.LABEL, "bold"),
+        """The queue's row: the name, the win sentence and the team.
+
+        The internal objective weight stayed out of the player-facing list.
+        A player reads what the mode asks for, not the brain's 0.7.
+        """
+        self.create_text(62, 2, text=fit(self.mode.name, max(80, w - 150),
+                                          T.LABEL, "bold"),
                          anchor="nw", fill=T.TEXT,
                          font=T.font(T.LABEL, "bold"))
         if not self._scaled:
             # Two lines are the 100% reading. At 150% the second line would
             # overlap the first in a row ten times taller than the page.
-            self.create_text(62, 27, text=fit(self.app.t(self.mode.win), room,
-                                              T.EYEBROW), anchor="nw",
-                             fill=T.MUTED, font=T.font(T.EYEBROW))
+            self.create_text(62, 27, text=fit(self.app.t(self.mode.win),
+                                              max(80, w - 150), T.EYEBROW),
+                             anchor="nw", fill=T.MUTED,
+                             font=T.font(T.EYEBROW))
             self.create_text(w - 14, 2, text=self.mode.team, anchor="ne",
                              fill=T.MUTED, font=T.font(T.SMALL, face=T.MONO))
-        bar_w = 54
-        bar_y = h - 4
-        T.rounded(self, w - bar_w - 14, bar_y, w - 14, bar_y + 4, 2,
-                  fill=T.SURFACE3,
-                  outline="")
-        T.rounded(self, w - bar_w - 14, bar_y,
-                  w - 14 - bar_w * (1.0 - weight), bar_y + 4, 2,
-                  fill=T.ACCENT if self.active else T.MUTED, outline="")
         T.draw_ring(self, w, h, 9)
 
 

@@ -12,10 +12,10 @@ import os
 from .resources import playstyles_dirs
 
 DEFAULT_PLAYSTYLE = "universal.pyla"
-PLAYSTYLE_BY_MODE = {
-    "brawl_ball": "ball_hawk.pyla",
-    "showdown_trio": "trio_showdown_v4.pyla",
-}
+# VANTA UNIVERSAL is the one default in every mode. The older per-mode
+# table silently replaced it when the mode changed; keep the table empty
+# so a mode switch cannot override the owner's choice.
+PLAYSTYLE_BY_MODE = {}
 
 
 def playstyle_name(mode_id: str) -> str:

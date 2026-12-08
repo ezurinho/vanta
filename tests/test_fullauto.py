@@ -370,9 +370,10 @@ class CycleTest(unittest.TestCase):
     def test_a_lobby_that_never_changes_gets_stuck_then_stops(self):
         auto, actions = self.make()
         auto.step(observation(Screen.LOBBY), 0)
-        auto.step(observation(Screen.LOBBY), 3)      # play retry 1
-        auto.step(observation(Screen.LOBBY), 6)      # play retry 2
-        auto.step(observation(Screen.LOBBY), 9)      # no effect: recovery
+        # A real queue needs a loading transition. The second PLAY only
+        # happens after the grace, never two seconds later.
+        auto.step(observation(Screen.LOBBY), 12)     # play retry 1
+        auto.step(observation(Screen.LOBBY), 16)     # no effect: recovery
         self.assertEqual(auto.state, CycleState.STUCK)
         self.assertEqual(auto.recoveries, 1)
         now = 10
@@ -390,9 +391,13 @@ class CycleTest(unittest.TestCase):
         self.assertEqual(auto.state, CycleState.STUCK)
         auto.step(observation(Screen.DISCONNECT), 2)
         self.assertIn("dismiss_dialog", actions.calls)
+        # The real RELOAD label gets three tries; the old code sent Back after
+        # one tap and closed nothing. Back is still the bounded fallback.
         auto.step(observation(Screen.DISCONNECT), 4)
+        auto.step(observation(Screen.DISCONNECT), 6)
+        auto.step(observation(Screen.DISCONNECT), 8)
         self.assertIn("back_to_lobby", actions.calls)
-        auto.step(observation(Screen.LOBBY), 5)
+        auto.step(observation(Screen.LOBBY), 9)
         self.assertEqual(auto.state, CycleState.REQUEUE)
         self.assertIn("requeue", actions.calls)
 
@@ -431,7 +436,7 @@ class CycleTest(unittest.TestCase):
         auto.step(observation(Screen.RESULT), 1)
         auto.step(observation(Screen.LOBBY), 2)
         self.assertEqual(auto.state, CycleState.REQUEUE)
-        for now in (5, 8, 11):
+        for now in (12, 17):
             auto.step(observation(Screen.LOBBY), now)
         self.assertEqual(auto.state, CycleState.STUCK)
         self.assertGreaterEqual(actions.calls.count("requeue"), 1)

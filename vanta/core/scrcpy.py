@@ -15,8 +15,11 @@ def scrcpy_argv(executable: str, record: str, seconds: float | None = None,
     records until it is closed. No process here can focus a window or send
     input.
     """
-    argv = [executable, "--no-audio", "--no-control", "--no-window",
-            "--no-playback", "--record", record]
+    # `--display-id=0` is the physical landscape display. Without it,
+    # scrcpy 5 can record a private virtual display; adb input then reaches
+    # the main display and the game reports NO_INPUT_CHANNEL.
+    argv = [executable, "--display-id=0", "--no-audio", "--no-control",
+            "--no-window", "--no-playback", "--record", record]
     if seconds is not None:
         argv.append("--time-limit=%.3f" % float(seconds))
     if serial:

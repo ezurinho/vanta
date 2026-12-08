@@ -372,7 +372,19 @@ class AdbDevice:
             self.channel.run(command)
 
     def tap(self, x, y):
-        self.channel.run("input tap %d %d" % (int(x), int(y)))
+        # scrcpy 5 creates a private virtual display for recording. On this
+        # MuMu the game keeps focus on display 0, so make the target explicit:
+        # a bare `input tap` was injected into the virtual display and the
+        # game reported NO_INPUT_CHANNEL.
+        channel = self.channel
+        if not channel.alive:
+            raise RuntimeError("input channel closed: %s"
+                               % (channel.error or "no shell"))
+        channel.run("input tap %d %d" % (int(x), int(y)))
+
+    def keyevent(self, code: int) -> None:
+        """Send one Android key, used for the menu Back in recovery."""
+        self.channel.run("input keyevent %d" % int(code))
 
     def hold(self, x, y):
         # A zero-length swipe at a long duration is the ADB way to hold.

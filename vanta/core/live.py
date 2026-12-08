@@ -1594,7 +1594,9 @@ class LiveSession:
                         self.full_auto.observe(
                             getattr(self.bot, "last_frame", None),
                             bars=getattr(self.detector, "bars", []) or [],
-                            now=time.perf_counter())
+                            now=time.perf_counter(),
+                            stage=getattr(getattr(self.bot, "stage", None),
+                                          "stage", None))
                     except KeyboardInterrupt:
                         self._halt("ESC pressed")
                         break
@@ -2794,9 +2796,12 @@ def main(argv=None) -> int:
     # A replay reads a saved frame, so it asks the machine for nothing: no
     # adb, no MuMuManager. Only a route that can capture needs the tools.
     tools = None
-    if not args.replay and (args.check or args.shot or args.bench is not None):
+    if not args.replay:
         # A command is a one-shot check: do not answer from the Settings
         # page's two-second cache after the operator has just started MuMu.
+        # A live/shadow run needs the same resolved binaries as its preflight;
+        # leaving `tools` empty here made every scrcpy run crash after a clean
+        # check, and a rejected arm hid the bug on the adb route.
         tools = find_tools(fresh=True)
         if args.serial:
             tools.serial = args.serial

@@ -868,15 +868,27 @@ def pick_player(bars: list[Bar], width: int, height: int) -> Bar | None:
             + (bar.rect.center[1] - anchor_y) ** 2))
         if abs(best.rect.center[0] - anchor_x) <= width * 0.10:
             return best
-        return None
+        # The camera is clamped at the map edge: in a real Brawl Ball frame
+        # the player can be near the bottom, far below PLAYER_ANCHOR_Y. The
+        # magazine still belongs to exactly one body, so a piped bar is the
+        # player even when the camera does not put it at the anchor. This is
+        # not the old loose fallback: a menu has no piped bar here.
+        return max(piped, key=lambda bar: (bar.pips, bar.rect.center[1]))
     allies = [bar for bar in bars if bar.ally]
     if not allies:
         return None
+    if len(allies) == 1 and width >= 1280:
+        # Empty ammo removes the pips. A real match still has one ally bar
+        # under the player; returning None here made the bot blind after a
+        # reload, which is worse than the menu false-positive the anchor
+        # guards against. Menus with a single green icon are named by their
+        # full-frame template before this fallback runs.
+        return allies[0]
     best = min(allies, key=lambda bar: (
         (bar.rect.center[0] - anchor_x) ** 2
         + (bar.rect.center[1] - anchor_y) ** 2))
-    if (abs(best.rect.center[0] - anchor_x) > width * 0.05
-            or abs(best.rect.center[1] - anchor_y) > height * 0.08):
+    if (abs(best.rect.center[0] - anchor_x) > width * 0.10
+            or abs(best.rect.center[1] - anchor_y) > height * 0.20):
         return None
     return best
 

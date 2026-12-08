@@ -183,7 +183,7 @@ class SpyAuto:
         self.done = False
         self.stop_reason = None
 
-    def observe(self, frame, bars=None, now=None):
+    def observe(self, frame, bars=None, now=None, stage=None):
         self.reasons.append(self.bot.last_geometry_reason)
         self.shapes.append(frame.shape)
 
@@ -319,7 +319,10 @@ class CaptureFallbackTest(unittest.TestCase):
     def test_every_rejected_path_leaves_a_reason(self):
         with mock.patch.object(live, "ScrcpySource", side_effect=OSError("no video")), \
                 mock.patch.object(live, "WindowSource",
-                                  side_effect=OSError("no emulator window found")):
+                                  side_effect=OSError("no emulator window found")), \
+                mock.patch.object(live, "Adb") as adb_class:
+            adb_class.return_value.state.return_value = "offline"
+            adb_class.return_value.connect.return_value = False
             source, kind, notes = open_capture(
                 Tools(adb="adb.exe", scrcpy="scrcpy.exe"), "auto")
         self.assertIsNone(source)

@@ -24,7 +24,8 @@ if ROOT not in sys.path:
 from vanta.core import resources  # noqa: E402
 
 WIDTH, HEIGHT = 1320, 860
-PAGES = ("home", "dashboard", "brawlers")
+PAGES = ("home", "dashboard", "queue", "brawlers", "playstyles",
+         "profile", "settings", "updates")
 GA_ROOT = 2
 GENERIC_ALL = 0x10000000
 STARTF_USESHOWWINDOW = 0x00000001
