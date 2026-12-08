@@ -30,7 +30,7 @@ $env:PYTHONDONTWRITEBYTECODE = "1"
 $OfficialPython = "https://www.python.org/downloads/windows/"
 
 if ($DryRun -and $Check) {
-    Write-Host "Usa -DryRun o -Check, no los dos a la vez."
+    Write-Host "Use -DryRun or -Check, not both at once."
     exit 2
 }
 
@@ -53,7 +53,7 @@ function Write-Step([string]$Text) {
 
 function Get-Manifest {
     if (-not (Test-Path -LiteralPath $ManifestPath -PathType Leaf)) {
-        throw "Falta $ManifestPath. Descarga el repositorio completo."
+        throw "Missing $ManifestPath. Download the full repository."
     }
     return (Get-Content -LiteralPath $ManifestPath -Raw -Encoding UTF8 | ConvertFrom-Json)
 }
@@ -69,7 +69,7 @@ function Get-Architecture {
         "ARM64" { return "arm64" }
         "AARCH64" { return "arm64" }
         default {
-            throw "Arquitectura no soportada ($Machine). VANTA necesita Windows x64 o ARM64; descarga el paquete oficial de $OfficialPython"
+            throw "Unsupported architecture ($Machine). VANTA needs Windows x64 or ARM64; download the official package from $OfficialPython"
         }
     }
 }
@@ -145,7 +145,7 @@ function Find-SupportedPython {
         }
     }
     if ($Seen.Count -gt 0) {
-        Write-Host "Hay Python, pero ninguno soportado: $($Seen -join ', ')."
+        Write-Host "Python is present, but none is supported: $($Seen -join ', ')."
     }
     return $null
 }
@@ -156,7 +156,7 @@ function Start-InstallerLog {
         Start-Transcript -Path $Log -Force | Out-Null
         return $true
     } catch {
-        Write-Host "No se pudo escribir $Log; la instalación puede continuar."
+        Write-Host "Could not write $Log; the install can continue."
         return $false
     }
 }
@@ -237,52 +237,52 @@ function Write-LocalEnvironment([object]$Manifest, [bool]$InstalledPython) {
     $ModelEnv = $env:VANTA_MODEL
     if (-not [string]::IsNullOrWhiteSpace($ModelEnv)) {
         $ModelPresent = Test-Path -LiteralPath $ModelEnv -PathType Leaf
-        $ModelDetail = if ($ModelPresent) { $ModelEnv } else { "VANTA_MODEL no existe: $ModelEnv" }
+        $ModelDetail = if ($ModelPresent) { $ModelEnv } else { "VANTA_MODEL does not exist: $ModelEnv" }
     } else {
         $ModelPresent = @(Get-ChildItem -Path (Join-Path $InstallRoot "models") -Filter *.onnx -ErrorAction SilentlyContinue).Count -gt 0
-        $ModelDetail = if ($ModelPresent) { "hay un .onnx en models" } else { "ninguno en models (barras + escena)" }
+        $ModelDetail = if ($ModelPresent) { "one .onnx in models" } else { "none in models (bars + scene)" }
     }
     $OnnxPresent = Test-Path -LiteralPath (Join-Path $PythonDir "Lib\site-packages\onnxruntime")
 
     if ($InstalledPython) {
         Write-Host ("OK    {0,-13} {1}" -f "python", $Embedded)
     } else {
-        Write-Host ("FALTA {0,-13} no hay Python 3.11/3.12; install.cmd puede instalar el runtime privado" -f "python")
+        Write-Host ("MISS  {0,-13} no Python 3.11/3.12; install.cmd can install the private runtime" -f "python")
     }
     if ($Emulators.Count -gt 0) {
-        Write-Host ("OK    {0,-13} {1}" -f "emuladores", ($Emulators -join ", "))
+        Write-Host ("OK    {0,-13} {1}" -f "emulators", ($Emulators -join ", "))
     } else {
-        Write-Host ("AVISO {0,-13} MuMu, BlueStacks y LDPlayer no encontrados" -f "emuladores")
-        Write-Host "     -> instala uno y ábrelo; VANTA no inicia emuladores."
+        Write-Host ("WARN  {0,-13} MuMu, BlueStacks and LDPlayer not found" -f "emulators")
+        Write-Host "     -> install one and open it; VANTA does not start emulators."
     }
     if ($Adb) {
         Write-Host ("OK    {0,-13} {1}" -f "adb", $Adb)
-        Write-Host ("SIN VERIF. {0,-13} no comprobado: este modo no ejecuta adb; usa vanta.cmd setup" -f "dispositivo")
-        Write-Host ("SIN VERIF. {0,-13} no comprobado: usa vanta.cmd setup o vanta.cmd --check" -f "teléfono")
+        Write-Host ("UNVER {0,-13} not checked: this mode does not run adb; use vanta.cmd setup" -f "device")
+        Write-Host ("UNVER {0,-13} not checked: use vanta.cmd setup or vanta.cmd --check" -f "phone")
     } else {
-        Write-Host ("FALTA {0,-13} no encontrado" -f "adb")
-        Write-Host ("     -> instala Android platform-tools con: {0}" -f $Manifest.links.adb_command)
-        Write-Host ("     -> o descarga: {0}" -f $Manifest.links.adb_download)
-        Write-Host ("FALTA {0,-13} no detectado sin adb" -f "teléfono")
+        Write-Host ("MISS  {0,-13} not found" -f "adb")
+        Write-Host ("     -> install Android platform-tools with: {0}" -f $Manifest.links.adb_command)
+        Write-Host ("     -> or download: {0}" -f $Manifest.links.adb_download)
+        Write-Host ("MISS  {0,-13} not detected without adb" -f "phone")
     }
     if ($Scrcpy) {
         Write-Host ("OK    {0,-13} {1}" -f "scrcpy", $Scrcpy)
     } else {
-        Write-Host ("AVISO {0,-13} no instalado (la captura por ventana no lo necesita)" -f "scrcpy")
+        Write-Host ("WARN  {0,-13} not installed (window capture does not need it)" -f "scrcpy")
         Write-Host ("     -> {0}" -f $Manifest.links.scrcpy_command)
         Write-Host ("     -> {0}" -f $Manifest.links.scrcpy_download)
     }
     if ($OnnxPresent) {
-        Write-Host ("OK    {0,-13} instalado en el runtime privado" -f "onnxruntime")
+        Write-Host ("OK    {0,-13} installed in the private runtime" -f "onnxruntime")
     } else {
-        Write-Host ("FALTA {0,-13} no instalado: no se pueden leer los pesos" -f "onnxruntime")
+        Write-Host ("MISS  {0,-13} not installed: model weights cannot be read" -f "onnxruntime")
         Write-Host ("     -> python -m pip install onnxruntime · {0}" -f $Manifest.links.onnxruntime_download)
     }
     if ($ModelPresent) {
-        Write-Host ("OK    {0,-13} {1}" -f "modelo", $ModelDetail)
+        Write-Host ("OK    {0,-13} {1}" -f "model", $ModelDetail)
     } else {
-        Write-Host ("AVISO {0,-13} {1}" -f "modelo", $ModelDetail)
-        Write-Host "     -> pon un .onnx en models o define VANTA_MODEL; ver docs/LIVESETUP.md."
+        Write-Host ("WARN  {0,-13} {1}" -f "model", $ModelDetail)
+        Write-Host "     -> put an .onnx in models or set VANTA_MODEL; see docs/LIVESETUP.md."
     }
 }
 
@@ -290,36 +290,36 @@ function Show-LocalPlan([object]$Manifest, [string]$Arch, [bool]$InstalledPython
     $Build = $Manifest.python.builds.$Arch
     $Dependencies = ($Manifest.dependencies -join " ")
     Write-Host "VANTA installer · DryRun"
-    Write-Host "No se descarga ni se escribe nada. Estas son las acciones preparadas:"
+    Write-Host "Nothing is downloaded or written. These are the prepared actions:"
     Write-Host ""
-    Write-Host "Arquitectura detectada: $Arch"
-    Write-Host "Carpeta de la app: $InstallRoot"
-    Write-Host "Runtime privado: $PythonDir"
+    Write-Host "Detected architecture: $Arch"
+    Write-Host "App folder: $InstallRoot"
+    Write-Host "Private runtime: $PythonDir"
     Write-Host "Launcher: $Launcher"
     Write-Host ""
     $Number = 0
-    $Number++; Write-Host ("{0,2}. Descargar el Python embeddable oficial: {1}" -f $Number, $Build.embeddable.url)
-    $Number++; Write-Host ("{0,2}. Verificar SHA-256 {1} antes de extraer." -f $Number, $Build.embeddable.sha256)
-    $Number++; Write-Host ("{0,2}. Extraerlo en {1}." -f $Number, $PythonDir)
-    $Number++; Write-Host ("{0,2}. Descargar el ZIP completo oficial para copiar Tk: {1}" -f $Number, $Build.full.url)
-    $Number++; Write-Host ("{0,2}. Verificar SHA-256 {1} y copiar _tkinter, tcl86t, tk86t, zlib1, Lib\tkinter y tcl." -f $Number, $Build.full.sha256)
-    $Number++; Write-Host ("{0,2}. Habilitar DLLs, Lib, Lib\site-packages e import site." -f $Number)
-    $Number++; Write-Host ("{0,2}. Descargar pip {1}, verificar SHA-256 {2} y extraerlo." -f $Number, $Manifest.pip.version, $Manifest.pip.sha256)
-    $Number++; Write-Host ("{0,2}. Ejecutar: `"{1}`" -m pip install {2}." -f $Number, $Embedded, $Dependencies)
-    $Number++; Write-Host ("{0,2}. Escribir {1} y vanta_boot.py con el python privado y un acceso que abra la app." -f $Number, $Launcher)
+    $Number++; Write-Host ("{0,2}. Download the official embeddable Python: {1}" -f $Number, $Build.embeddable.url)
+    $Number++; Write-Host ("{0,2}. Verify SHA-256 {1} before extracting." -f $Number, $Build.embeddable.sha256)
+    $Number++; Write-Host ("{0,2}. Extract it into {1}." -f $Number, $PythonDir)
+    $Number++; Write-Host ("{0,2}. Download the official full ZIP to copy Tk: {1}" -f $Number, $Build.full.url)
+    $Number++; Write-Host ("{0,2}. Verify SHA-256 {1} and copy _tkinter, tcl86t, tk86t, zlib1, Lib\tkinter and tcl." -f $Number, $Build.full.sha256)
+    $Number++; Write-Host ("{0,2}. Enable DLLs, Lib, Lib\site-packages and import site." -f $Number)
+    $Number++; Write-Host ("{0,2}. Download pip {1}, verify SHA-256 {2} and extract it." -f $Number, $Manifest.pip.version, $Manifest.pip.sha256)
+    $Number++; Write-Host ("{0,2}. Run: `"{1}`" -m pip install {2}." -f $Number, $Embedded, $Dependencies)
+    $Number++; Write-Host ("{0,2}. Write {1} and vanta_boot.py with the private Python and a shortcut that opens the app." -f $Number, $Launcher)
     if ($InstallRoot.TrimEnd('\') -ne $Root.TrimEnd('\')) {
-        $Number++; Write-Host ("{0,2}. Copiar vanta, assets, playstyles, models y pyproject.toml a {1}." -f $Number, $InstallRoot)
+        $Number++; Write-Host ("{0,2}. Copy vanta, assets, playstyles, models and pyproject.toml to {1}." -f $Number, $InstallRoot)
     }
-    $Number++; Write-Host ("{0,2}. Escribir el log en {1} y el estado .vanta/install.json." -f $Number, $Log)
+    $Number++; Write-Host ("{0,2}. Write the log to {1} and the .vanta/install.json state." -f $Number, $Log)
     Write-Host ""
-    Write-Host "Comprobación de entorno (solo lectura):"
+    Write-Host "Environment check (read-only):"
     Write-LocalEnvironment $Manifest $InstalledPython
 }
 
 function Show-LocalCheck([object]$Manifest, [bool]$InstalledPython) {
     Write-Host "VANTA installer · Check"
-    Write-Host "Solo lectura: no descarga, no crea carpetas y no modifica el sistema."
-    Write-Host "Carpeta de la app: $InstallRoot"
+    Write-Host "Read-only: downloads nothing, creates no folders and changes nothing on the system."
+    Write-Host "App folder: $InstallRoot"
     Write-Host ""
     Write-LocalEnvironment $Manifest $InstalledPython
 }
@@ -329,7 +329,7 @@ function Copy-AppFiles([string]$Source, [string]$Target) {
     $TargetFull = [IO.Path]::GetFullPath($Target).TrimEnd('\')
     if ($SourceFull -eq $TargetFull) { return }
     New-Item -ItemType Directory -Force -Path $TargetFull | Out-Null
-    Write-Host "Copiando la app desde $SourceFull a $TargetFull ..."
+    Write-Host "Copying the app from $SourceFull to $TargetFull ..."
     foreach ($Name in @("vanta", "assets", "playstyles", "config")) {
         $From = Join-Path $SourceFull $Name
         if (Test-Path -LiteralPath $From) {
@@ -365,23 +365,23 @@ function Get-VerifiedArchive([object]$Archive, [string]$FileName) {
         if ((Get-Sha256 $Destination) -eq $Archive.sha256.ToLowerInvariant()) {
             return $Destination
         }
-        throw "El archivo en caché $Destination no coincide con el hash esperado. Bórralo y reintenta."
+        throw "The cached file $Destination does not match the expected hash. Delete it and retry."
     }
     $Partial = $Destination + ".part"
     if (Test-Path -LiteralPath $Partial) {
         Remove-Item -LiteralPath $Partial -Force
     }
-    Write-Host "Descargando $($Archive.url) ..."
+    Write-Host "Downloading $($Archive.url) ..."
     try {
         Invoke-WebRequest -Uri $Archive.url -OutFile $Partial -UseBasicParsing
     } catch {
         if (Test-Path -LiteralPath $Partial) { Remove-Item -LiteralPath $Partial -Force }
-        throw "No se pudo descargar $($Archive.url): $($_.Exception.Message)"
+        throw "Could not download $($Archive.url): $($_.Exception.Message)"
     }
     $Actual = Get-Sha256 $Partial
     if ($Actual -ne $Archive.sha256.ToLowerInvariant()) {
         Remove-Item -LiteralPath $Partial -Force
-        throw "Hash incorrecto para $($Archive.url). Esperado $($Archive.sha256), recibido $Actual. No se extrajo nada."
+        throw "Wrong hash for $($Archive.url). Expected $($Archive.sha256), got $Actual. Nothing was extracted."
     }
     Move-Item -LiteralPath $Partial -Destination $Destination -Force
     return $Destination
@@ -430,7 +430,7 @@ function Enable-SitePackages([string]$Directory) {
     $Pth = Get-ChildItem -LiteralPath $Directory -Filter "python*._pth" -File |
         Select-Object -First 1
     if (-not $Pth) {
-        throw "No encontré python312._pth en $Directory; el ZIP no tiene el formato esperado."
+        throw "Could not find python312._pth in $Directory; the ZIP is not in the expected format."
     }
     $Lines = @(Get-Content -LiteralPath $Pth.FullName -Encoding ASCII)
     foreach ($Entry in @("DLLs", "Lib", "Lib\site-packages")) {
@@ -462,7 +462,7 @@ function Install-PrivatePython([object]$Manifest, [string]$Arch) {
     $FullZip = Get-VerifiedArchive $Build.full ("python-{0}-full-{1}.zip" -f $Manifest.python.version, $Arch)
     $PipZip = Get-VerifiedArchive $Manifest.pip ("pip-{0}.whl" -f $Manifest.pip.version)
 
-    Write-Step "Runtime privado $($Manifest.python.version) ($Arch)"
+    Write-Step "Private runtime $($Manifest.python.version) ($Arch)"
     if (Test-Path -LiteralPath $PythonDir) {
         if (-not (Test-Path -LiteralPath $Embedded)) {
             Remove-Item -LiteralPath $PythonDir -Recurse -Force
@@ -470,13 +470,13 @@ function Install-PrivatePython([object]$Manifest, [string]$Arch) {
     }
     New-Item -ItemType Directory -Force -Path $PythonDir | Out-Null
     Expand-Archive -LiteralPath $EmbedZip -DestinationPath $PythonDir -Force
-    Write-Host "Python embeddable extraído en $PythonDir."
+    Write-Host "Embeddable Python extracted to $PythonDir."
 
-    Write-Step "Tk oficial (para la app de escritorio)"
+    Write-Step "Official Tk (for the desktop app)"
     Expand-ZipInto $FullZip $PythonDir @($Manifest.tk_entries)
-    Write-Host "Tk copiado desde el ZIP completo oficial."
+    Write-Host "Tk copied from the official full ZIP."
 
-    Write-Step "pip privado"
+    Write-Step "Private pip"
     Enable-SitePackages $PythonDir
     $Site = Join-Path $PythonDir "Lib\site-packages"
     Expand-ZipInto $PipZip $Site $null
@@ -484,7 +484,7 @@ function Install-PrivatePython([object]$Manifest, [string]$Arch) {
     $env:PIP_DISABLE_PIP_VERSION_CHECK = "1"
     & $Embedded -m pip --version
     if ($LASTEXITCODE -ne 0) {
-        throw "El pip privado no arranca. Revisa $Log y vuelve a ejecutar install.cmd."
+        throw "Private pip did not start. Check $Log and run install.cmd again."
     }
 }
 
@@ -496,13 +496,13 @@ $HasPrivatePython = Test-Path -LiteralPath $Embedded -PathType Leaf
 $Found = Find-SupportedPython
 
 if ($Found) {
-    Write-Host "Usando $($Found.Label) ($($Found.Version)); no hace falta descargar Python."
+    Write-Host "Using $($Found.Label) ($($Found.Version)); no Python download is needed."
     $Mode = if ($DryRun) { "dry-run" } elseif ($Check) { "check" } else { "install" }
     if ($Mode -eq "install") {
         try {
             Copy-AppFiles $Root $InstallRoot
         } catch {
-            Write-Host "ERROR: no se pudo copiar la app a ${InstallRoot}: $($_.Exception.Message)"
+            Write-Host "ERROR: could not copy the app to ${InstallRoot}: $($_.Exception.Message)"
             exit 4
         }
     }
@@ -537,24 +537,24 @@ if ($Check) {
 $Started = Start-InstallerLog
 try {
     Write-Host "VANTA installer"
-    Write-Host "No se pide administrador: todo queda en $InstallRoot y en el perfil actual."
+    Write-Host "No administrator is requested: everything stays in $InstallRoot and the current profile."
     Install-PrivatePython $Manifest $Arch
     Copy-AppFiles $Root $InstallRoot
-    Write-Host "Instalando VANTA en el runtime privado..."
+    Write-Host "Installing VANTA into the private runtime..."
     & $Embedded (Join-Path $Root "installer.py") install --root $InstallRoot --embedded-python $Embedded
     $ExitCode = $LASTEXITCODE
     if ($ExitCode -ne 0) {
-        Write-Host "La instalación de VANTA falló (código $ExitCode). Revisa $Log."
+        Write-Host "The VANTA install failed (code $ExitCode). Check $Log."
         exit $ExitCode
     }
     Write-Host ""
-    Write-Host "Instalación terminada. Abre VANTA con doble clic en $Launcher."
-    Write-Host "Para el emulador o el teléfono: $Launcher setup"
+    Write-Host "Install finished. Open VANTA by double-clicking $Launcher."
+    Write-Host "For the emulator or phone: $Launcher setup"
     exit 0
 } catch {
     Write-Host ""
     Write-Host "ERROR: $($_.Exception.Message)"
-    Write-Host "No se modificó nada fuera de $InstallRoot."
+    Write-Host "Nothing outside $InstallRoot was changed."
     exit 4
 } finally {
     Stop-InstallerLog $Started
