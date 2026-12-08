@@ -465,7 +465,7 @@ if not retreating:
                    and nearest_pos is not None and nearest_gap is not None
                    and nearest_gap <= attack_range_tiles * TILE_SIZE * 2.2
                    and nearest_gap > engage_px
-                   and (HP is None or HP > LOW_HP))
+                   and (HP is None or HP > 0.55))
     wants_objective = OBJ_PT is not None and (
         not can_fight or WEIGHTS.get("objective", 1.0) >= WEIGHTS.get("fight", 0.6) * 0.9
     )
