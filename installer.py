@@ -104,23 +104,23 @@ def load_manifest(path: Path | str = DEFAULT_MANIFEST) -> dict:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as error:
-        raise InstallerError("no se pudo leer %s: %s" % (path, error)) from error
+        raise InstallerError("could not read %s: %s" % (path, error)) from error
     if data.get("schema") != 1:
-        raise InstallerError("manifest schema no soportado en %s" % path)
+        raise InstallerError("manifest schema is not supported in %s" % path)
     python = data.get("python") or {}
     builds = python.get("builds") or {}
     if not builds:
-        raise InstallerError("el manifest no declara builds de Python")
+        raise InstallerError("the manifest does not declare Python builds")
     for arch, build in builds.items():
         for kind in ("embeddable", "full"):
             archive = (build or {}).get(kind) or {}
             url = str(archive.get("url", ""))
             digest = str(archive.get("sha256", ""))
             if not url.startswith("https://") or len(digest) != 64:
-                raise InstallerError("archivo %s/%s incompleto en el manifest" % (arch, kind))
+                raise InstallerError("incomplete %s/%s archive in the manifest" % (arch, kind))
     pip = data.get("pip") or {}
     if not str(pip.get("url", "")).startswith("https://") or len(str(pip.get("sha256", ""))) != 64:
-        raise InstallerError("el manifest no declara un wheel de pip verificable")
+        raise InstallerError("the manifest does not declare a verifiable pip wheel")
     return data
 
 
@@ -138,8 +138,8 @@ def detect_arch(machine: str | None = None) -> str:
     arch = normalize_arch(machine)
     if arch is None:
         raise InstallerError(
-            "arquitectura no soportada (%s). VANTA instala Python para Windows "
-            "x64 o ARM64; descarga el paquete oficial adecuado desde "
+            "unsupported architecture (%s). VANTA installs Python for Windows "
+            "x64 or ARM64; download the matching official package from "
             "https://www.python.org/downloads/windows/" % (machine or platform.machine()))
     return arch
 
@@ -148,7 +148,7 @@ def select_build(manifest: dict, arch: str) -> PythonBuild:
     builds = manifest["python"]["builds"]
     if arch not in builds:
         raise InstallerError(
-            "no hay un Python oficial para %s. Se soportan amd64 y arm64." % arch)
+            "there is no official Python for %s. amd64 and arm64 are supported." % arch)
     data = builds[arch]
     return PythonBuild(arch, Archive.from_dict(data["embeddable"]),
                        Archive.from_dict(data["full"]))
@@ -232,7 +232,7 @@ def probe_pythons(env=None, which=shutil.which, run=run_hidden,
         if found:
             candidates.append((str(found), (), name))
     if include_current and supported_version(parse_version(platform.python_version())):
-        candidates.append((sys.executable, (), "este intérprete"))
+        candidates.append((sys.executable, (), "this interpreter"))
 
     seen_paths = set()
     for executable, prefix, label in candidates:
@@ -402,31 +402,31 @@ def detect_emulators(env=None, exists=os.path.isfile, isdir=os.path.isdir) -> li
 def missing_hint(kind: str, manifest: dict) -> str:
     links = manifest.get("links") or {}
     if kind == "adb":
-        return ("instala Android platform-tools con: %s\n"
-                "     o descarga %s y descomprime platform-tools"
+        return ("install Android platform-tools with: %s\n"
+                "     or download %s and unzip platform-tools"
                 % (links.get("adb_command", "winget install --id Google.PlatformTools -e"),
                    links.get("adb_download", "")))
     if kind == "scrcpy":
-        return ("instala scrcpy con: %s\n"
-                "     o descarga %s (hace falta scrcpy 2.x/3.x)"
+        return ("install scrcpy with: %s\n"
+                "     or download %s (scrcpy 2.x or 3.x is required)"
                 % (links.get("scrcpy_command", "winget install --id Genymobile.scrcpy -e"),
                    links.get("scrcpy_download", "")))
     if kind == "onnxruntime":
-        return ("instala el runtime con: python -m pip install onnxruntime\n"
-                "     o vuelve a ejecutar install.cmd; documentación: %s"
+        return ("install the runtime with: python -m pip install onnxruntime\n"
+                "     or run install.cmd again; docs: %s"
                 % links.get("onnxruntime_download", "https://onnxruntime.ai/"))
     if kind == "model":
-        return ("no hay ningún .onnx en la carpeta models; el modo sin modelo usa "
-                "barras + escena. Para el detector, pon un .onnx en models o define "
-                "VANTA_MODEL. Ver docs/LIVESETUP.md.")
+        return ("there is no .onnx file in the models folder; model-free mode uses "
+                "bars + scene. For the detector, put an .onnx in models or set "
+                "VANTA_MODEL. See docs/LIVESETUP.md.")
     if kind == "device":
         return (
-            "conecta el emulador o el teléfono y comprueba que `adb devices` "
-            "dice `device` (no `offline` ni `unauthorized`); luego ejecuta "
+            "connect the emulator or phone and check that `adb devices` "
+            "says `device` (not `offline` or `unauthorized`); then run "
             "`vanta.cmd setup`.")
     if kind == "python":
-        return ("descarga Python 3.12 desde %s o deja que install.cmd instale "
-                "el runtime privado de VANTA." % links.get("python_download", ""))
+        return ("download Python 3.12 from %s or let install.cmd install "
+                "VANTA's private runtime." % links.get("python_download", ""))
     return ""
 
 
@@ -475,7 +475,7 @@ def _find_onnxruntime(paths: Paths, embedded_python: Path,
             target = (python, package)
             break
     if target is None:
-        return False, "no instalado en el runtime de VANTA: no se pueden leer los pesos"
+        return False, "not installed in VANTA's runtime: the weights cannot be read"
     if not probe:
         return True, "instalado en %s" % target[1]
     code, text = run([str(target[0]), "-c",
@@ -483,7 +483,7 @@ def _find_onnxruntime(paths: Paths, embedded_python: Path,
                      timeout=15.0)
     if code == 0 and text.strip():
         return True, "instalado (%s)" % text.strip().splitlines()[-1]
-    return False, "la carpeta existe, pero onnxruntime no carga: vuelve a instalar"
+    return False, "the folder exists, but onnxruntime does not load: reinstall"
 
 
 def environment_report(paths: Paths, manifest: dict, *,
@@ -505,76 +505,75 @@ def environment_report(paths: Paths, manifest: dict, *,
     if embedded.exists():
         version = version_of(embedded, run=run)
         checks.append(Check("python", "ok" if version else "warn",
-                            ("runtime privado %s · %s" % (embedded, ".".join(
+                            ("private runtime %s · %s" % (embedded, ".".join(
                                 str(part) for part in version))) if version
-                            else "runtime privado presente, pero no responde: %s" % embedded,
-                            "" if version else "borra .vanta y vuelve a ejecutar install.cmd"))
+                            else "private runtime present, but it does not respond: %s" % embedded,
+                            "" if version else "delete .vanta and run install.cmd again"))
     elif system_python is not None:
         checks.append(Check("python", "ok",
-                            "sistema %s (%s); se usará un .venv local"
+                            "system %s (%s); a local .venv will be used"
                             % (system_python.label, system_python.version_text), ""))
     else:
         checks.append(Check("python", "missing",
-                            "no hay Python 3.11/3.12; install.cmd puede instalar "
-                            "un runtime privado", missing_hint("python", manifest)))
+                            "no Python 3.11/3.12; install.cmd can install a private runtime", missing_hint("python", manifest)))
 
     emulators = detect_emulators(env, exists=exists)
     checks.append(Check(
-        "emuladores", "ok" if emulators else "warn",
-        ", ".join(emulators) if emulators else "MuMu, BlueStacks y LDPlayer no encontrados",
-        "" if emulators else "instala uno y ábrelo; VANTA no inicia emuladores."))
+        "emulators", "ok" if emulators else "warn",
+        ", ".join(emulators) if emulators else "MuMu, BlueStacks and LDPlayer not found",
+        "" if emulators else "install one and open it; VANTA does not start emulators."))
 
     if adb is None:
         adb_path, adb_source = discover_adb(env, which=which, exists=exists)
     else:
         adb_path, adb_source = (adb or None), ("prueba" if adb else "")
     if not adb_path:
-        checks.append(Check("adb", "missing", "no encontrado", missing_hint("adb", manifest)))
-        checks.append(Check("dispositivo", "missing", "sin adb no se puede detectar",
-                            "instala ADB y conecta el emulador o el teléfono."))
-        checks.append(Check("teléfono", "missing", "no comprobado", missing_hint("device", manifest)))
+        checks.append(Check("adb", "missing", "not found", missing_hint("adb", manifest)))
+        checks.append(Check("device", "missing", "without adb no device can be detected",
+                            "install ADB and connect the emulator or phone."))
+        checks.append(Check("phone", "missing", "not checked", missing_hint("device", manifest)))
     else:
         checks.append(Check("adb", "ok", "%s · %s" % (adb_path, adb_source)))
         if not probe_devices:
             checks.append(Check(
-                "dispositivo", "unverified",
-                "no comprobado: -DryRun/-Check son de solo lectura y no ejecutan adb",
-                "usa `vanta.cmd setup` o el preflight de `vanta.cmd --check`."))
+                "device", "unverified",
+                "not checked: -DryRun/-Check are read-only and do not run adb",
+                "use `vanta.cmd setup` or the `vanta.cmd --check` preflight."))
             checks.append(Check(
-                "teléfono", "unverified",
-                "no comprobado en modo de solo lectura",
-                "conecta el teléfono con depuración USB y ejecuta `vanta.cmd setup`."))
+                "phone", "unverified",
+                "not checked in read-only mode",
+                "connect the phone with USB debugging and run `vanta.cmd setup`."))
         else:
             code, text = run([adb_path, "devices"], timeout=8.0)
             rows = parse_adb_devices(text) if code == 0 else []
             devices = [serial for serial, state in rows if state == "device"]
             if devices:
-                checks.append(Check("dispositivo", "ok", "device · " + ", ".join(devices)))
+                checks.append(Check("device", "ok", "device · " + ", ".join(devices)))
                 phone = [serial for serial in devices
                          if not serial.startswith("127.0.0.1") and not serial.startswith("emulator-")]
-                checks.append(Check("teléfono", "ok" if phone else "warn",
+                checks.append(Check("phone", "ok" if phone else "warn",
                                     (", ".join(phone)) if phone else
-                                    "no hay un teléfono USB conectado; se usará el emulador",
-                                    "" if phone else "conecta el teléfono con depuración USB y "
-                                    "ejecuta `vanta.cmd setup`."))
+                                    "no USB phone connected; the emulator will be used",
+                                    "" if phone else "connect the phone with USB debugging and "
+                                    "run `vanta.cmd setup`."))
             else:
                 unauthorized = [serial for serial, state in rows if state == "unauthorized"]
                 offline = [serial for serial, state in rows if state == "offline"]
-                detail = "adb responde, pero no hay un dispositivo listo"
+                detail = "adb responds, but no device is ready"
                 if unauthorized:
                     detail += "; unauthorized: " + ", ".join(unauthorized)
                 elif offline:
                     detail += "; offline: " + ", ".join(offline)
-                checks.append(Check("dispositivo", "missing", detail,
+                checks.append(Check("device", "missing", detail,
                                     missing_hint("device", manifest)))
-                checks.append(Check("teléfono", "missing", "no detectado",
+                checks.append(Check("phone", "missing", "not detected",
                                     missing_hint("device", manifest)))
 
     scrcpy = str(env.get("VANTA_SCRCPY", "")).strip()
     if not scrcpy or not exists(scrcpy):
         scrcpy = which("scrcpy")
     checks.append(Check("scrcpy", "ok" if scrcpy else "warn",
-                        str(scrcpy) if scrcpy else "no instalado (la captura por ventana no lo necesita)",
+                        str(scrcpy) if scrcpy else "not installed (window capture does not need it)",
                         "" if scrcpy else missing_hint("scrcpy", manifest)))
 
     onnx, onnx_detail = _find_onnxruntime(paths, embedded, run, probe=probe_runtime)
@@ -584,8 +583,8 @@ def environment_report(paths: Paths, manifest: dict, *,
     model_env = str(env.get("VANTA_MODEL", "")).strip()
     if model_env:
         model_ok = exists(model_env)
-        checks.append(Check("modelo", "ok" if model_ok else "warn",
-                            model_env if model_ok else "VANTA_MODEL no existe: " + model_env,
+        checks.append(Check("model", "ok" if model_ok else "warn",
+                            model_env if model_ok else "VANTA_MODEL does not exist: " + model_env,
                             "" if model_ok else missing_hint("model", manifest)))
     else:
         model_dir = paths.root / "models"
@@ -593,12 +592,12 @@ def environment_report(paths: Paths, manifest: dict, *,
             models = sorted(str(path) for path in model_dir.glob("*.onnx"))
         except OSError:
             models = []
-        checks.append(Check("modelo", "warn" if not models else "ok",
-                            models[0] if models else "ninguno en %s (barras + escena)" % model_dir,
+        checks.append(Check("model", "warn" if not models else "ok",
+                            models[0] if models else "none in %s (bars + scene)" % model_dir,
                             "" if models else missing_hint("model", manifest)))
 
     critical = [check for check in checks if check.name in
-                ("python", "adb", "dispositivo", "onnxruntime")]
+                ("python", "adb", "device", "onnxruntime")]
     ready = all(check.state in ("ok", "unverified") for check in critical)
     return CheckReport(tuple(checks), ready)
 
@@ -612,38 +611,38 @@ def plan_actions(manifest: dict, arch: str, system_python: Candidate | None,
     actions: list[str] = []
     if system_python is not None:
         actions.extend([
-            "Usar Python del sistema %s (%s); no se descarga Python."
+            "Use system Python %s (%s); Python is not downloaded."
             % (system_python.label, system_python.version_text),
-            "Crear o reutilizar el entorno %s." % paths.venv,
-            'Ejecutar: "%s" -m pip install -e ".[live]" en %s.'
+            "Create or reuse the environment %s." % paths.venv,
+            'Run: "%s" -m pip install -e ".[live]" in %s.'
             % (paths.venv_python, paths.root),
-            "Escribir %s y el generado vanta_boot.py con el python del .venv y un "
-            "acceso que abra la app." % paths.launcher,
+            "Write %s and the generated vanta_boot.py with the .venv Python and a "
+            "shortcut that opens the app." % paths.launcher,
         ])
     else:
         actions.extend([
-            "Descargar el Python embeddable oficial: %s" % build.embeddable.url,
-            "Verificar SHA-256 %s antes de extraer." % build.embeddable.sha256,
-            "Extraerlo en %s." % paths.python_dir,
-            "Descargar el ZIP completo oficial para copiar Tk (el embeddable no lo trae): %s"
+            "Download the official embeddable Python: %s" % build.embeddable.url,
+            "Verify SHA-256 %s before extracting." % build.embeddable.sha256,
+            "Extract it to %s." % paths.python_dir,
+            "Download the official full ZIP to copy Tk (the embeddable build does not include it): %s"
             % build.full.url,
-            "Verificar SHA-256 %s y copiar solo DLLs/_tkinter.pyd, DLLs/tcl86t.dll, "
-            "DLLs/tk86t.dll, DLLs/zlib1.dll, Lib/tkinter y tcl." % build.full.sha256,
-            "Habilitar DLLs, Lib, Lib\\site-packages e `import site` en python312._pth.",
-            "Descargar pip %s y verificar SHA-256 %s antes de extraerlo."
+            "Verify SHA-256 %s and copy only DLLs/_tkinter.pyd, DLLs/tcl86t.dll, "
+            "DLLs/tk86t.dll, DLLs/zlib1.dll, Lib/tkinter and tcl." % build.full.sha256,
+            "Enable DLLs, Lib, Lib\\site-packages and `import site` in python312._pth.",
+            "Download pip %s and verify SHA-256 %s before extracting it."
             % (manifest["pip"]["version"], pip.sha256),
-            'Ejecutar: "%s" -m pip install %s.' % (paths.embedded_python, deps),
-            "Escribir %s y el generado vanta_boot.py con el python privado y un "
-            "acceso que abra la app." % paths.launcher,
+            'Run: "%s" -m pip install %s.' % (paths.embedded_python, deps),
+            "Write %s and the generated vanta_boot.py with the private Python and a "
+            "shortcut that opens the app." % paths.launcher,
         ])
     if paths.root.resolve() != ROOT.resolve():
         actions.append(
-            "Copiar vanta, assets, playstyles, models y pyproject.toml desde %s a %s."
+            "Copy vanta, assets, playstyles, models and pyproject.toml from %s to %s."
             % (ROOT, paths.root))
     actions.extend([
-        "Escribir el log de instalación en %s." % paths.log,
-        "Escribir el estado .vanta/install.json.",
-        "Ejecutar la comprobación de entorno (solo lectura) y explicar cada falta.",
+        "Write the install log to %s." % paths.log,
+        "Write the .vanta/install.json state.",
+        "Run the read-only environment check and explain every missing item.",
     ])
     return actions
 
@@ -651,17 +650,17 @@ def plan_actions(manifest: dict, arch: str, system_python: Candidate | None,
 def print_dry_run(paths: Paths, manifest: dict, arch: str,
                   system_python: Candidate | None, env=None) -> None:
     print("VANTA installer · DryRun")
-    print("No se descarga ni se escribe nada. Estas son las acciones preparadas:")
+    print("Nothing is downloaded or written. These are the prepared actions:")
     print("")
-    print("Arquitectura detectada: %s" % arch)
-    print("Carpeta de la app: %s" % paths.root)
-    print("Runtime privado: %s" % paths.python_dir)
+    print("Detected architecture: %s" % arch)
+    print("App folder: %s" % paths.root)
+    print("Private runtime: %s" % paths.python_dir)
     print("Launcher: %s" % paths.launcher)
     print("")
     for number, action in enumerate(plan_actions(manifest, arch, system_python, paths), 1):
         print("%2d. %s" % (number, action))
     print("")
-    print("Comprobación de entorno (sin escribir):")
+    print("Environment check (no writes):")
     report = environment_report(paths, manifest, system_python=system_python, env=env)
     print_report(report)
 
@@ -673,10 +672,10 @@ def print_check(paths: Paths, manifest: dict, system_python: Candidate | None,
                 read_only: bool = True) -> None:
     print("VANTA installer · Check" if read_only else "VANTA installer · Informe final")
     if read_only:
-        print("Solo lectura: no descarga, no crea carpetas y no modifica el sistema.")
+        print("Read-only: downloads nothing, creates no folders and changes nothing on the system.")
     else:
-        print("Informe posterior a la instalación: puede consultar ADB e importar el runtime.")
-    print("Carpeta de la app: %s" % paths.root)
+        print("Post-install report: it may query ADB and import the runtime.")
+    print("App folder: %s" % paths.root)
     print("")
     report = environment_report(paths, manifest, embedded_python=embedded_python,
                                 system_python=system_python, env=env,
@@ -707,18 +706,18 @@ def _venv_python(candidate: Candidate, paths: Paths) -> None:
     version = version_of(paths.venv_python) if paths.venv_python.exists() else None
     if paths.venv.exists() and not version:
         raise InstallerError(
-            "la carpeta %s existe pero no tiene un Python válido; renómbrala o "
-            "bórrala y vuelve a ejecutar install.cmd." % paths.venv)
+            "the folder %s exists but does not contain a valid Python; rename or "
+            "delete it and run install.cmd again." % paths.venv)
     if version and not supported_version(version):
         raise InstallerError(
-            "el .venv usa Python %d.%d, no 3.11/3.12; renómbralo o bórralo." % version)
+            "the .venv uses Python %d.%d, not 3.11/3.12; rename or delete it." % version)
     if version:
         print("Reusing %s (Python %d.%d)." % (paths.venv, *version))
         return
     print("Creating local environment %s..." % paths.venv)
     code, text = _run_logged([*candidate.argv, "-m", "venv", str(paths.venv)], paths)
     if code != 0 or not paths.venv_python.exists():
-        raise InstallerError("no se pudo crear el entorno virtual: %s" % _tail(text))
+        raise InstallerError("could not create the virtual environment: %s" % _tail(text))
 
 
 def _pip_install(python: Path, args: list[str], paths: Paths) -> None:
@@ -727,7 +726,7 @@ def _pip_install(python: Path, args: list[str], paths: Paths) -> None:
                "--no-input", "--no-warn-script-location", *args]
     code, text = _run_logged(command, paths, cwd=paths.root)
     if code != 0:
-        raise InstallerError("pip falló (código %d):\n%s" % (code, _tail(text)))
+        raise InstallerError("pip failed (exit code %d):\n%s" % (code, _tail(text)))
 
 
 def _tail(text: str, lines: int = 14) -> str:
@@ -741,7 +740,7 @@ def _verify_runtime(python: Path, paths: Paths) -> None:
     code, text = _run_logged([str(python), "-c", code], paths, timeout=60.0)
     if code != 0:
         raise InstallerError(
-            "el runtime quedó instalado pero no puede importar todas las piezas:\n%s"
+            "the runtime installed but cannot import every component:\n%s"
             % _tail(text))
 
 
@@ -778,7 +777,7 @@ def _write_launcher(paths: Paths, python: Path) -> None:
         paths.launcher.write_text(text, encoding="utf-8", newline="")
     except OSError as error:
         raise InstallerError(
-            "no se pudo escribir el launcher en %s: %s" % (paths.root, error)) from error
+            "could not write the launcher at %s: %s" % (paths.root, error)) from error
     print("Shortcut created: %s (double-click opens VANTA)." % paths.launcher)
 
 
@@ -830,9 +829,9 @@ def install_embedded(paths: Paths, manifest: dict) -> int:
     python = paths.embedded_python
     if not python.exists():
         raise InstallerError(
-            "no existe el runtime privado %s; deja que install.ps1 lo descargue." % python)
+            "private runtime %s does not exist; let install.ps1 download it." % python)
     if version_of(python) is None:
-        raise InstallerError("el runtime privado no responde: %s" % python)
+        raise InstallerError("private runtime does not respond: %s" % python)
     _pip_install(python, list(manifest.get("dependencies") or []), paths)
     _verify_runtime(python, paths)
     _write_launcher(paths, python)
@@ -853,20 +852,20 @@ def install_system(candidate: Candidate, paths: Paths, manifest: dict) -> int:
 def _parse_args(argv):
     parser = argparse.ArgumentParser(
         prog="vanta-installer",
-        description="Instalador de VANTA para Windows; no abre ventanas ni emuladores.")
+        description="VANTA installer for Windows; it opens no windows and starts no emulators.")
     parser.add_argument("mode", nargs="?", default="install",
                         choices=("install", "dry-run", "check"),
                         help="install (default), dry-run or check")
-    parser.add_argument("--dry-run", action="store_true", help="alias de dry-run")
-    parser.add_argument("--check", action="store_true", help="alias de check")
-    parser.add_argument("--root", default="", help="carpeta de la app")
+    parser.add_argument("--dry-run", action="store_true", help="alias for dry-run")
+    parser.add_argument("--check", action="store_true", help="alias for check")
+    parser.add_argument("--root", default="", help="app folder")
     parser.add_argument("--embedded-python", default="",
-                        help="python.exe privado ya extraído por install.ps1")
-    parser.add_argument("--python", default="", help="intérprete de sistema explícito")
+                        help="private python.exe already extracted by install.ps1")
+    parser.add_argument("--python", default="", help="explicit system interpreter")
     parser.add_argument("--python-arg", action="append", default=[],
-                        help="argumento del intérprete (por ejemplo -3.12)")
-    parser.add_argument("--python-label", default="intérprete elegido con --python",
-                        help="etiqueta del intérprete para el plan")
+                        help="interpreter argument (for example -3.12)")
+    parser.add_argument("--python-label", default="interpreter label chosen with --python",
+                        help="interpreter label for the plan")
     return parser.parse_args(argv)
 
 
@@ -884,7 +883,7 @@ def main(argv=None) -> int:
                 args.python, tuple(args.python_arg), args.python_label, run_hidden)
             if candidate is None or not supported_version(candidate.version):
                 raise InstallerError(
-                    "--python debe ser Python 3.11 o 3.12 de 64 bits: %s" % args.python)
+                    "--python must be 64-bit Python 3.11 or 3.12: %s" % args.python)
         else:
             candidate = find_supported_python()
         if mode == "dry-run":
@@ -900,8 +899,8 @@ def main(argv=None) -> int:
             code = install_system(candidate, paths, manifest)
         else:
             raise InstallerError(
-                "no hay Python 3.11/3.12; ejecuta install.cmd, que descarga el "
-                "runtime privado, o instala Python desde python.org.")
+                "no Python 3.11/3.12; run install.cmd, which downloads the private "
+                "runtime, or install Python from python.org.")
         print("")
         print("Installation finished. Open VANTA by double-clicking %s." % paths.launcher)
         print_check(paths, manifest, candidate,

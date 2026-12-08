@@ -198,9 +198,9 @@ class AdbAndMessageTests(unittest.TestCase):
                 adb=r"C:\tools\adb.exe", run=run, probe_devices=True)
             checks = {check.name: check for check in report.checks}
             self.assertEqual(checks["adb"].state, "ok")
-            self.assertEqual(checks["dispositivo"].state, "ok")
-            self.assertIn("127.0.0.1:16384", checks["dispositivo"].detail)
-            self.assertEqual(checks["teléfono"].state, "warn")
+            self.assertEqual(checks["device"].state, "ok")
+            self.assertIn("127.0.0.1:16384", checks["device"].detail)
+            self.assertEqual(checks["phone"].state, "warn")
 
 
 class PlanAndLauncherTests(unittest.TestCase):
@@ -216,17 +216,17 @@ class PlanAndLauncherTests(unittest.TestCase):
                       actions)
         self.assertIn("Tk", actions)
         self.assertIn("vanta.cmd", actions)
-        self.assertIn("Copiar vanta", actions)
+        self.assertIn("Copy vanta", actions)
         self.assertIn("install.log", actions)
 
     def test_system_python_plan_does_not_download_python(self):
         manifest = installer.load_manifest()
-        candidate = installer.Candidate(sys.executable, (), (3, 12), "prueba")
+        candidate = installer.Candidate(sys.executable, (), (3, 12), "test")
         with tempfile.TemporaryDirectory() as temporary:
             paths = installer.resolve_paths(Path(temporary) / "VANTA App")
             actions = "\n".join(installer.plan_actions(
                 manifest, "amd64", candidate, paths))
-        self.assertIn("no se descarga Python", actions)
+        self.assertIn("Python is not downloaded", actions)
         self.assertIn("pip install -e", actions)
         self.assertIn("vanta_boot.py", actions)
 
@@ -338,9 +338,9 @@ class WindowsReadOnlyModesTests(unittest.TestCase):
                     timeout=120)
                 self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
                 self.assertIn("VANTA installer", done.stdout)
-                self.assertIn("Solo lectura" if mode == "-Check" else "DryRun",
+                self.assertIn("Read-only" if mode == "-Check" else "DryRun",
                               done.stdout)
-                self.assertNotIn("Descargando", done.stdout)
+                self.assertNotIn("Downloading", done.stdout)
                 self.assertFalse(install_root.exists(),
                                  "%s wrote into the install root" % mode)
             # A machine with no py/python must still explain the bootstrap
@@ -358,8 +358,8 @@ class WindowsReadOnlyModesTests(unittest.TestCase):
                 if mode == "-DryRun":
                     self.assertIn("embeddable", done.stdout)
                 else:
-                    self.assertIn("no hay Python", done.stdout)
-                self.assertNotIn("Descargando", done.stdout)
+                    self.assertIn("no Python", done.stdout)
+                self.assertNotIn("Downloading", done.stdout)
                 self.assertFalse(install_root.exists())
             self.assertEqual(_snapshot(ROOT), before)
             self.assertFalse((outer / "local").exists())
