@@ -2260,7 +2260,7 @@ class CoachRow(tk.Canvas):
                              es=one, s="" if sessions == 1 else "s",
                              es_g="" if goals == 1 else "es",
                              s_g="" if goals == 1 else "s")
-            value = self.app.t("coach.rate", rate="%.1f" % rate)
+            value = self.app.t("coach.rate", rate="%d" % round(rate))
         self.create_text(58, h / 2 + 5, text=sub,
                          anchor="w", fill=T.DIM, font=T.font(T.EYEBROW))
         self.create_text(w - 4, h / 2 - 6, text=value, anchor="e",

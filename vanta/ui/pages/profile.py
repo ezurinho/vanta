@@ -354,7 +354,7 @@ class ProfilePage(tk.Frame):
                                      s="" if best["sessions"] == 1 else "s",
                                      es_g="" if best["goals"] == 1 else "es",
                                      s_g="" if best["goals"] == 1 else "s"))
-                self.best_rate.configure(text="%.1f" % best["rate"], fg=color)
+                self.best_rate.configure(text="%d" % round(best["rate"]), fg=color)
             self._draw_best_tile(brawler)
 
         rows = summary["brawlers"][:6]
