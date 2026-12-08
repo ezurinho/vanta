@@ -27,7 +27,8 @@ SOURCES = (
     "vanta/pyla.py",
     "vanta/gui.py",
 )
-ARGUMENT = re.compile(r'"(--[a-z][a-z0-9-]*)"')
+QUOTED = re.compile(r'["\']([^"\']*--[^"\']*)["\']')
+ARGUMENT = re.compile(r"--[a-z][a-z0-9-]*")
 FLAG = re.compile(r"(?<![\w-])(--[a-z][a-z0-9-]*)")
 
 
@@ -36,9 +37,13 @@ def readme_flags():
 
 
 def accepted_flags():
+    """Only quoted strings made of flag characters, not prose or comments."""
     flags = {"--help"}
     for relative in SOURCES:
-        flags.update(ARGUMENT.findall((ROOT / relative).read_text(encoding="utf-8")))
+        text = (ROOT / relative).read_text(encoding="utf-8")
+        for content in QUOTED.findall(text):
+            if re.fullmatch(r"[-a-z0-9_/]+", content):
+                flags.update(ARGUMENT.findall(content))
     return flags
 
 
