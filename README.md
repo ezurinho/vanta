@@ -9,6 +9,10 @@ Every tag and every asset it published is listed in [docs/RELEASES.md](docs/RELE
 
 Download `VANTA.exe`, verify it against `SHA256SUMS.txt` and run it. Home starts a sandbox match with the bundled maps and playstyles; it does not open Brawl Stars.
 
+## Commands
+
+The helper commands are `python -m vanta setup`, `python -m vanta doctor`, `python -m vanta pyla`, `python -m vanta capture` and `python -m vanta bench`.
+
 ## Run the live route
 
 The live route needs a source checkout and an emulator or phone with USB debugging.
@@ -42,5 +46,13 @@ From an installed source checkout, `vanta.cmd --selftest` runs the headless engi
 - No safe or zone detector, so Heist and Hot Zone still play without an objective.
 - No model weights ship with VANTA. A model is optional and the operator must provide one they may use.
 - No account system, cloud queue or telemetry. Logs stay local.
+
+## Command-line options
+
+`python -m vanta` accepts `--version`, `--selftest`, `--ui`, `--input-bench`, `--bench`, `--practice`, `--map`, `--no-record`, `--bench-aim`, `--update`, `--check`, `--repo`, `--lang`, `--matches`, `--mode`, `--seed`, `--playstyle`, `--no-lead`, `--solo`, `--brawler` and `--frames`.
+
+`python -m vanta.live` accepts `--version`, `--check`, `--bench`, `--bench-out`, `--shot`, `--step`, `--replay`, `--dodge-replay`, `--dodge-report`, `--crop`, `--shadow`, `--live`, `--arm`, `--allow`, `--max-actions`, `--source`, `--max-size`, `--max-fps`, `--bit-rate`, `--window`, `--serial`, `--layout`, `--hud-layout`, `--playstyle`, `--playstyle-dir`, `--brawler`, `--mode`, `--fps`, `--warmup`, `--slow-capture`, `--keep-playing`, `--full-auto`, `--brawlers`, `--auto-pick`, `--menu-layout`, `--auto-log`, `--model`, `--model-classes`, `--device`, `--json` and `--lang`.
+
+`python -m vanta.gui` accepts `--version`, `--selftest`, `--out`, `--mode`, `--background`, `--minimized` and `--silent`.
 
 Automating Brawl Stars breaks Supercell's terms of service and can get the account banned. Use an account you are willing to lose.

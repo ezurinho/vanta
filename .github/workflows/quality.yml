@@ -44,6 +44,8 @@ jobs:
         run: python -c "import tkinter; print(tkinter.TkVersion)"
       - name: Check the user-facing copy is English
         run: python tools/check_english.py
+      - name: Check the README names the real CLI
+        run: python tools/check_readme_cli.py
       - name: Lint
         run: python -m ruff check .
       - name: Installer dry-run and check (Windows, offline)
