@@ -112,3 +112,28 @@ La tabla siguiente es la evidencia de la tanda anterior. La tanda de este pedido
   emulador no se vuelve a intentar en esta tanda.
 - Comando del intento: `MuMuManager.exe control --vmindex 0 --version 12 launch`.
   Resultado: `launch_err_code: -6805`, `VERR_NEM_VM_CREATE_FAILED`, sin ADB.
+
+## Tanda 2026-12-09: BlueStacks con Hyper-V
+
+- MuMu sigue bloqueado: `VERR_NEM_VM_CREATE_FAILED` con Hyper-V/VBS activo.
+  No se tocó Windows ni se pidió reinicio.
+- BlueStacks `Pie64` arrancó con Hyper-V y expuso ADB en `emulator-5554`
+  (antes `127.0.0.1:5555`). Brawl Stars estaba instalado.
+- La ventana se mantuvo fuera de pantalla con el guard WinEvent. No se abrió
+  VANTA ni una UI de Python.
+- Toque probado: `input tap` cerró el diálogo de compra; `input touchscreen
+  tap` volvió del Brawl Pass; scrcpy control hizo tap tras el reintento de
+  handshake. Pruebas en `captures/audit/tap-input.png`,
+  `captures/audit/touchscreen-back.png` y `captures/audit/scrcpy-control3.png`.
+- Partidas reales: 4 iniciadas. Dos paneles confirmados:
+  - Trio Showdown, Rank 3, +3 copas: `captures/audit/result-rank3.png`.
+  - Trio Showdown, Rank 4, -1 copa: `captures/audit/result-rank4.png`.
+  - Brawl Hockey: dos partidas más jugadas por el bot; el panel no se capturó
+    porque el ciclo perdió la pantalla y se detuvo. Logs
+    `logs/live-bluestacks8.jsonl` y `logs/live-bluestacks9.jsonl`.
+- El clasificador ahora acepta el HUD de partida (`Teams left` + joystick)
+  cuando la barra del jugador queda oculta en un arbusto. El stage se mantiene
+  en MATCH 30 frames sin barra. Suite y ruff verdes.
+- Pendiente del dueño: cerrar la transacción pendiente de Google Play en
+  BlueStacks (`Please wait. Transaction is pending.`). Esa capa tapa el lobby
+  y hace que algunos taps caigan en Brawl Pass.
