@@ -30,6 +30,7 @@ from .fullauto import (
     ScreenObservation,
     ScreenVision,
 )
+from .ocr import NumberOCR
 
 
 class FarmPhase(str, Enum):
@@ -59,8 +60,9 @@ class FarmPolicy:
 
     lobby_timeout: float = 30.0
     pick_timeout: float = 45.0
+    pick_step_timeout: float = 6.0
     match_timeout: float = 900.0
-    result_timeout: float = 25.0
+    result_timeout: float = 45.0
     recover_timeout: float = 60.0
     unknown_grace: float = 4.0
     # A respawn hides the player bar for several seconds.  The stage machine
@@ -70,6 +72,9 @@ class FarmPolicy:
     confirm_timeout: float = 20.0
     nudge_interval: float = 12.0
     max_recoveries: int = 80
+    # A real match moves cups by a few points, not by hundreds.  A sudden
+    # jump means the frame was a menu or a reward page, not the lobby.
+    cups_jump_limit: int = 200
 
 
 @dataclass
@@ -86,6 +91,7 @@ class MatchRecord:
     reason: str = ""
     ended: str = ""
     seconds: float = 0.0
+    bad_frames: int = 0
 
     def row(self) -> list[str]:
         return [
@@ -241,6 +247,10 @@ class MatchLedger:
             "panel_loss_pct": round(100.0 * (total - panels) / total, 1) if total else 0.0,
             "worst_state": worst,
             "failures": failures,
+            "panel_read_pct": round(100.0 * panels / total, 1) if total else 0.0,
+            "ocr_matches": sum(1 for row in self.rows
+                               if row.trophies_before is not None
+                               and row.trophies_after is not None),
         }
 
 
@@ -268,6 +278,23 @@ class FarmCycle:
         self.root = root or os.path.dirname(os.path.dirname(os.path.dirname(
             os.path.abspath(__file__))))
         self.ledger = ledger or MatchLedger(self.root)
+        self.ocr = NumberOCR(self.root)
+        self.lobby_cups: int | None = None
+        if self.ledger.rows:
+            last = self.ledger.rows[-1]
+            self.lobby_cups = last.trophies_after or last.trophies_before
+        self.bad_frames = 0
+        self._last_frame = None
+        self._last_ocr_at = -1e9
+        self._result_delta: int | None = None
+        self._result_ocr_at: float | None = None
+        self._result_ocr_tries = 0
+        self._lobby_ok_at: float | None = None
+        self._lobby_gate_at = 0.0
+        self._pick_confirm_at: float | None = None
+        self._pick_backs = 0
+        self._pick_give_up_at: float | None = None
+        self._pick_lobby_since: float | None = None
         self.phase = FarmPhase.IDLE
         self.state = CycleState.IDLE
         self.last_screen = Screen.UNKNOWN
@@ -301,6 +328,8 @@ class FarmCycle:
             "state": self.state.value,
             "phase": self.phase.value,
             "recoveries": self.recoveries,
+            "bad_frames": self.bad_frames,
+            "lobby_cups": self.lobby_cups,
             "brawler": self._last_brawler,
             "reason": self.stop_reason,
             "actions": sum(1 for event in self.events
@@ -309,13 +338,69 @@ class FarmCycle:
         })
         return data
 
+    def note_bad_frame(self) -> None:
+        self.bad_frames += 1
+        if self.ledger.current is not None:
+            self.ledger.current.bad_frames += 1
+        self._emit("bad_frame", total=self.bad_frames)
+
+    def _read_lobby_cups(self, now: float, force: bool = False) -> None:
+        if self._last_frame is None:
+            return
+        if not force and now - self._last_ocr_at < 8.0:
+            return
+        self._last_ocr_at = now
+        value = self.ocr.read_lobby(self._last_frame)
+        if (value is not None and self.lobby_cups is not None
+                and abs(value - self.lobby_cups) > self.policy.cups_jump_limit):
+            self._emit("ocr_reject", kind="lobby", value=value,
+                       expected=self.lobby_cups)
+            value = None
+        if value is not None:
+            self.lobby_cups = value
+            self._lobby_ok_at = now
+            self._emit("ocr", kind="lobby", value=value)
+        else:
+            self._lobby_ok_at = None
+            self._emit("ocr_miss", kind="lobby",
+                       reason=self.ocr.last_reason or self.ocr.last_error)
+
+    def _result_after(self) -> int | None:
+        record = self.ledger.current
+        if (record is not None and record.trophies_before is not None
+                and self._result_delta is not None):
+            return record.trophies_before + self._result_delta
+        return self.lobby_cups
+
+    def _read_result_delta(self) -> None:
+        if self._last_frame is None:
+            return
+        value = self.ocr.read_result_delta(self._last_frame)
+        self._result_delta = value
+        if value is None:
+            self._emit("ocr_miss", kind="result",
+                       reason=self.ocr.last_reason or self.ocr.last_error)
+        else:
+            self._emit("ocr", kind="result", value=value)
+
     # ------------------------------------------------------------- frame entry
     def observe(self, frame, bars=None, now: float | None = None,
                 stage: str | None = None) -> CycleState:
         now = self.clock() if now is None else float(now)
         if self.done:
             return self.state
+        self._last_frame = frame
         observation = self.vision.read(frame, bars=None if not bars else bars)
+        if (observation.screen == Screen.LOBBY
+                and observation.confidence < 0.60
+                and float(observation.signals.get("play_yellow") or 0.0)
+                < 0.10):
+            # A shop/offer page can pass the structural lobby rule at a very
+            # low score.  A real lobby is above 0.60; a fake one must go to
+            # the unknown path so BACK closes it instead of PLAY opening it.
+            observation = ScreenObservation(
+                Screen.UNKNOWN, 0.0, False, dict(observation.signals),
+                reason="weak lobby")
         # The map and the lobby share the same painted background.  Once the
         # live stage machine has seen the player, a lobby template inside the
         # arena is stale; do not tap PLAY into the match.  A real result or
@@ -328,16 +413,26 @@ class FarmCycle:
             if self.phase == FarmPhase.MATCH:
                 if self._match_blind_since is None:
                     self._match_blind_since = now
-            hold = (stage_name == "match"
-                    or (self.phase == FarmPhase.MATCH
-                        and self._match_blind_since is not None
-                        and now - self._match_blind_since
-                        < self.policy.match_blind_grace))
+            # Only a cycle already in a match may override a lobby label.
+            # At startup the stage scanner can read the lobby profile strip as
+            # a player bar; trusting that here locked the whole run in MATCH
+            # and sent combat input into the lobby.
+            hold = (self.phase == FarmPhase.MATCH
+                    and (stage_name == "match"
+                         or (self._match_blind_since is not None
+                             and now - self._match_blind_since
+                             < self.policy.match_blind_grace)))
             if hold:
                 observation = ScreenObservation(
                     Screen.MATCH, 0.95, True,
                     {"stage": "match", "screen": observation.screen.value})
         self.last_observation = observation
+        if (observation.screen == Screen.LOBBY
+                and self.last_screen != Screen.LOBBY):
+            # A new lobby must prove itself with the trophy OCR.  The lobby
+            # template alone scored 0.94 on a Brawl Pass page, and a PLAY tap
+            # there opened the purchase sheet.
+            self._lobby_ok_at = None
         if observation.screen != self.last_screen:
             self._emit("screen", previous=self.last_screen.value,
                        screen=observation.screen.value,
@@ -359,6 +454,13 @@ class FarmCycle:
                 then = pending.get("then")
                 if then is not None:
                     then()
+            elif self._awaiting["name"].startswith("pick_") and (
+                    now - self._awaiting["at"]
+                    >= self.policy.pick_step_timeout):
+                self._emit("pick_confirm_timeout",
+                           action=self._awaiting["name"],
+                           screen=observation.screen.value)
+                self._awaiting = None
             elif now - self._awaiting["at"] >= self.policy.confirm_timeout:
                 self._emit("confirm_timeout", action=self._awaiting["name"],
                            expected=[screen.value for screen in self._awaiting["expected"]],
@@ -445,20 +547,21 @@ class FarmCycle:
     def _step_lobby(self, observation, now: float) -> None:
         if observation.screen == Screen.LOBBY:
             self._maybe_nudge(observation, now, in_match=False)
+            self._read_lobby_cups(now)
             score = observation.signals.get("template_score")
-            # A weak structural lobby is a shop or event page.  Do not send
-            # PLAY there: a blind tap opened the Brawl Pass purchase sheet.
-            if score is not None and score < 0.80:
+            # Only a strong lobby template earns a PLAY tap.  A shop page,
+            # an event popup or the Daily Streak sheet can pass the structural
+            # bottom-button rule; a blind tap there opened the Brawl Pass
+            # purchase sheet.  The real lobby scores 0.89 or higher.
+            yellow = float(observation.signals.get("play_yellow") or 0.0)
+            if (score is None or score < 0.80) and yellow < 0.10:
                 return
-            if score is None:
-                if observation.confidence < 0.80:
-                    return
-                bottom_right = observation.signals.get("bottom_right") or {}
-                if bottom_right and float(bottom_right.get("run") or 0.0) < 0.20:
-                    # The shop price button is narrow; the real PLAY bar is
-                    # wide.  A structural lobby with a narrow button is a
-                    # shop page and must not get a blind PLAY tap.
-                    return
+            if self._lobby_ok_at is None:
+                if now - self._lobby_gate_at >= 8.0:
+                    self._lobby_gate_at = now
+                    self._emit("blocked_play", reason="lobby cups not read",
+                               template_score=score)
+                return
             if self._awaiting is None:
                 self._act("play", self.actions.play,
                           (Screen.LOADING, Screen.MATCHMAKING,
@@ -480,6 +583,11 @@ class FarmCycle:
 
     def _step_pick(self, observation, now: float) -> None:
         if observation.screen == Screen.BRAWLER_SELECT:
+            self._pick_lobby_since = None
+            if self._pick_give_up_at is not None:
+                if now - self._pick_give_up_at >= 10.0:
+                    self._fail("pick did not return to lobby", now, "pick_exit")
+                return
             self._maybe_nudge(observation, now, in_match=False)
             if self._awaiting is not None:
                 return
@@ -490,14 +598,42 @@ class FarmCycle:
                     if self.on_brawler is not None:
                         self.on_brawler(name)
                     self._pick_phase = "confirm"
+                    self._pick_confirm_at = None
                 self._act("choose:" + name,
                           lambda: self.actions.choose_brawler(name),
                           (Screen.BRAWLER_SELECT,), now, same_ok=True,
                           then=chosen)
-            else:
-                self._act("confirm", self.actions.confirm,
+                return
+            if self._pick_confirm_at is None:
+                self._pick_confirm_at = now
+            if now - self._pick_confirm_at >= self.policy.pick_step_timeout:
+                self._pick_backs += 1
+                self._emit("pick_stall", attempts=self._pick_backs,
+                           phase=self._pick_phase)
+                self._pick_confirm_at = None
+                if self._pick_backs <= 2:
+                    self._pick_phase = "choose"
+                    self._pick_index += 1
+                    self._act("pick_back", self.actions.back_to_lobby,
+                              (Screen.BRAWLER_SELECT, Screen.LOBBY,
+                               Screen.MATCH, Screen.LOADING,
+                               Screen.UNKNOWN), now)
+                else:
+                    # Two retries failed.  One exit to the lobby, then no
+                    # more taps: a blind third tap is worse than a restart.
+                    self._pick_give_up_at = now
+                    self._act("pick_exit", self.actions.back_to_lobby,
+                              (Screen.LOBBY, Screen.MATCH,
+                               Screen.UNKNOWN), now)
+                return
+            ready = bool(observation.signals.get("pick_ready"))
+            point = observation.action
+            if ready and point is not None:
+                self._act("pick_confirm",
+                          lambda: self.actions.pick_confirm(point),
                           (Screen.MATCH, Screen.LOADING,
                            Screen.MATCHMAKING), now)
+            return
         elif observation.screen == Screen.MATCH:
             self._enter_match(now)
         elif observation.screen == Screen.LOADING:
@@ -509,6 +645,13 @@ class FarmCycle:
             self._enter_result(observation, now)
             self._step_result(observation, now)
         elif observation.screen == Screen.LOBBY:
+            if self._pick_give_up_at is not None:
+                self._enter_lobby(now)
+                return
+            if self._pick_since is not None:
+                self._pick_lobby_since = self._pick_lobby_since or now
+                if now - self._pick_lobby_since < 2.0:
+                    return
             self._enter_lobby(now)
             self._step_lobby(observation, now)
         else:
@@ -520,7 +663,8 @@ class FarmCycle:
             if not self._match_started:
                 self._match_started = True
                 self.ledger.start(self._last_brawler or self.brawlers[0],
-                                  self.mode, now)
+                                  self.mode, now,
+                                  trophies_before=self.lobby_cups)
         elif observation.screen == Screen.RESULT:
             self._enter_result(observation, now)
             self._step_result(observation, now)
@@ -529,8 +673,10 @@ class FarmCycle:
                     and now - self._match_blind_since
                     < self.policy.match_blind_grace):
                 return
+            self._read_lobby_cups(now, force=True)
             self.ledger.finish(now, reason="lobby without a result panel",
-                               failure_state="lobby_without_panel", panel=False)
+                               failure_state="lobby_without_panel", panel=False,
+                               trophies_after=self.lobby_cups)
             self._enter_lobby(now)
         elif observation.screen == Screen.UNKNOWN:
             if (self._match_blind_since is not None
@@ -548,13 +694,16 @@ class FarmCycle:
         if observation.screen == Screen.RESULT:
             self._maybe_nudge(observation, now, in_match=False)
             if not self._result_sent and self._awaiting is None:
-                self.ledger.panel(observation)
+                self.ledger.panel(observation,
+                                  trophies_after=self._result_after())
                 self._result_sent = True
                 self._act("continue_result", self.actions.continue_result,
                           (Screen.LOBBY, Screen.MATCHMAKING,
                            Screen.LOADING, Screen.MATCH), now)
         elif observation.screen == Screen.LOBBY:
-            self.ledger.finish(now, reason="result confirmed", panel=True)
+            self._read_lobby_cups(now, force=True)
+            self.ledger.finish(now, reason="result confirmed", panel=True,
+                               trophies_after=self._result_after())
             self._enter_lobby(now)
         elif observation.screen == Screen.MATCH:
             self._enter_match(now)
@@ -570,14 +719,18 @@ class FarmCycle:
         if observation.screen == Screen.MATCH:
             self._enter_match(now)
             return
+        if observation.screen == Screen.RESULT:
+            self._enter_result(observation, now)
+            self._step_result(observation, now)
+            return
         if observation.screen == Screen.DISCONNECT:
             if self._awaiting is not None:
                 return
             self._recover_attempts += 1
             if self._recover_attempts <= 3:
                 self._act("dismiss_dialog", self.actions.dismiss_dialog,
-                          (Screen.LOBBY, Screen.MATCH, Screen.LOADING,
-                           Screen.UNKNOWN), now)
+                          (Screen.LOBBY, Screen.MATCH, Screen.RESULT,
+                           Screen.LOADING, Screen.UNKNOWN), now)
             elif self._recover_attempts <= 5:
                 self._act("back_to_lobby", self.actions.back_to_lobby,
                           (Screen.LOBBY, Screen.MATCH, Screen.UNKNOWN), now)
@@ -603,9 +756,17 @@ class FarmCycle:
             self._recover_attempts = 0
             self._match_blind_since = None
         if phase == FarmPhase.PICK:
-            self._pick_phase = "choose"
             if previous != FarmPhase.PICK and self._pick_since is None:
+                self._pick_phase = "choose"
+                self._pick_confirm_at = None
                 self._pick_since = now
+            self._pick_lobby_since = None
+        if phase == FarmPhase.LOBBY:
+            self._pick_since = None
+            self._pick_confirm_at = None
+            self._pick_backs = 0
+            self._pick_give_up_at = None
+            self._pick_lobby_since = None
         if phase == FarmPhase.MATCH:
             self._pick_since = None
         self._emit("state", previous=previous.value, phase=phase.value,
@@ -624,12 +785,24 @@ class FarmCycle:
         if not self._match_started:
             self._match_started = True
             self.ledger.start(self._last_brawler or self.brawlers[0],
-                              self.mode, now)
+                              self.mode, now,
+                              trophies_before=self.lobby_cups)
 
     def _enter_result(self, observation, now: float) -> None:
         if self.phase != FarmPhase.RESULT:
             self._enter(FarmPhase.RESULT, "result panel", now)
-            self.ledger.panel(observation)
+            self._result_ocr_tries = 0
+            self._result_ocr_at = now
+            self._result_delta = self.ocr.read_result_delta(self._last_frame) \
+                if self._last_frame is not None else None
+            if self._result_delta is None:
+                self._result_ocr_tries = 1
+                self._emit("ocr_miss", kind="result",
+                           reason=self.ocr.last_reason or self.ocr.last_error)
+            else:
+                self._emit("ocr", kind="result", value=self._result_delta)
+            self.ledger.panel(observation,
+                              trophies_after=self._result_after())
 
     def _enter_recover(self, observation, now: float, reason: str) -> None:
         if self.phase != FarmPhase.RECOVER:

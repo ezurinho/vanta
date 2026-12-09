@@ -260,7 +260,14 @@ class Bot:
         return profiler(stage)
 
     # ---------- one frame ----------
-    def step(self, now: float | None = None) -> tuple[float, float]:
+    def capture(self):
+        """Grab one frame without deciding or touching anything."""
+        with self._measure("capture"):
+            frame = self.source.grab()
+        self.last_frame = frame
+        return frame
+
+    def step(self, now: float | None = None, frame=None) -> tuple[float, float]:
         # FPS is a wall-clock measurement. perf_counter has a much finer
         # resolution than monotonic on Windows, where two adjacent frames can
         # otherwise share a tick and make the reading look like zero.
@@ -274,9 +281,10 @@ class Bot:
         # records a multi-hour delta and fps reads as zero.
         clock_now = started if now is None else now
         self.dodge_report.begin_frame(clock_now, self.stats.frames)
-        with self._measure("capture"):
-            frame = self.source.grab()
-        self.last_frame = frame
+        if frame is None:
+            frame = self.capture()
+        else:
+            self.last_frame = frame
         width, height = frame_size(frame)
         # The viewport gate runs before the detector: a rotated or resized
         # frame has no valid pixel zones, so nothing is read from it. The

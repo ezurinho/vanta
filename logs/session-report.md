@@ -226,3 +226,61 @@ usa la vía ADB.
 - Copas reales antes/despues: **15757 / 15757**, neto **0**. No se inventaron copas.
 - El daemon auto-reinicia, pero el ciclo no aguanta horas. `VANTA Farm` sigue
   **Disabled**.
+| 2026-12-09 02:36:34 | auto | hank | unknown | no | n/d | lobby_without_panel |
+| 2026-12-09 02:38:02 | auto | hank | unknown | no | n/d | disconnect |
+| 2026-12-09 02:38:39 | auto | hank | unknown | no | n/d | disconnect |
+| 2026-12-09 02:39:28 | auto | hank | unknown | no | n/d | disconnect |
+| 2026-12-09 02:46:37 | auto | hank | unknown | no | n/d | lobby_without_panel |
+
+
+## Tanda PICK / OCR / renderer (2026-12-09, 02:20-03:00)
+
+### Resultado corto
+
+- **10 minutos limpios: no.** No hubo una corrida que completara 10 minutos sin
+  stuck ni pantalla de tienda. La corrida mas larga de esta tanda fue de **180 s**
+  (test10), pero con falsos `disconnect` y sin panel confirmado; las corridas
+  posteriores se detuvieron a los **42-60 s** al quedar en una oferta o en el
+  Brawl Pass. No se lanzo la prueba de 60 minutos.
+- **PICK: no resuelto en vivo.** El detector marco `pick_ready=True` una vez
+  sobre una captura real (`captures/audit/test16-now.png`, accion 0.808/0.878),
+  pero ninguna corrida logro un `pick_confirm` real: el ciclo llego a la
+  pantalla, no la reconocio a tiempo y el `confirm_timeout` hizo BACK. Sigue
+  como el bloqueo principal.
+- **Copas OCR:** lobby `15757` validado en `back5`, `final-lobby3` y
+  `lobby-now3`; panel `+0` validado en `after-match-wait` y `+10` en
+  `farm-test2-2`. En vivo no se confirmo ningun panel, asi que el porcentaje de
+  panel leido de esta tanda es **0 %**; las copas de lobby si se leyeron antes
+  de cada intento de PLAY.
+- **Capturas malas:** test11 conto **26+** frames negros y entro en un bucle de
+  recarga cada 3 frames. Se corrigio con espera de 20 s y maximo 3 recargas;
+  no se volvio a medir en una corrida limpia.
+- **Renderer:** la recarga por `force-stop` no recuperaba la SurfaceView negra;
+  **HOME + relanzar Brawl Stars** si la recupero. El guard ahora hace eso, con
+  cooldown y limite de 3.
+- **Tienda / Brawl Pass:** un tap de PLAY cayo sobre una pagina de Brawl Pass y
+  abrio la hoja de compra. Se cerro con BACK/X y se pararon `com.android.vending`
+  y `com.google.android.gms` cuando Google Play mostro "Transaction is pending".
+  **No se confirmo ninguna compra; las gemas siguen en 190.** Incidente en
+  `logs/purchase-incidents.jsonl`.
+- **Tarea `VANTA Farm`: Disabled** (verificado con `schtasks /query`). No se
+  reactivo porque los 60 minutos no pasaron.
+- **Suite:** 1269 headless en verde, 3 skipped; ruff limpio. La suite completa
+  con Tk no se abrio por la regla de cero ventanas.
+
+### Que necesita el dueno
+
+1. Una pantalla PICK limpia y estable (captura + coordenada del boton) para
+   cerrar el unico culpable que sigue abierto.
+2. Decidir si se acepta que el bot cierre ofertas automaticas (Starr Drop,
+   Buffies, UNLOCK A RANDOM BRAWLER) con BACK/X; hoy solo las bloquea y se
+   queda esperando.
+3. Probar 10 minutos en una sesion sin ofertas pendientes y, solo si pasa,
+   los 60 minutos.
+
+### Nota honesta: 3/10
+
+La seguridad mejoro: ya no se confunde una pagina de Brawl Pass con una
+partida y el PLAY usa un punto medido dentro del boton. Pero el ciclo no
+complete 10 minutos, PICK no se verifico en vivo y el panel no se leyo en
+ninguna partida real de esta tanda. No es un farm autonomo todavia.

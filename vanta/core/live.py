@@ -52,6 +52,7 @@ from .adbports import mumu_ports as _mumu_ports
 from .classical import ClassicalProjectileDetector
 from .dpi import aware as _dpi_aware
 from .farm import FarmCycle
+from .framehealth import FrameGuard
 from .fullauto import (
     CycleState,
     MenuActions,
@@ -1532,7 +1533,7 @@ class LiveSession:
                  on_report=None, size: tuple[int, int] | None = None,
                  keep_playing: bool = False, full_auto=None,
                  layout: Layout | None = None, result_dir: str | None = None,
-                 learning=None):
+                 learning=None, frame_guard=None, on_bad_frame=None):
         self.source = source
         self.detector = detector
         self.bot = bot
@@ -1553,6 +1554,12 @@ class LiveSession:
         self.layout = layout
         self.result_dir = result_dir
         self.learning = learning
+        self.frame_guard = frame_guard
+        self.on_bad_frame = on_bad_frame
+        self.bad_frames = 0
+        self._bad_reload_at = 0.0
+        self._bad_reloads = 0
+        self._bad_streak = 0
         self.result_shots = 0
         self._result_saved = False
         self._match_started: float | None = None
@@ -1602,8 +1609,43 @@ class LiveSession:
             if gate is not None and hasattr(gate, "combat_enabled"):
                 gate.combat_enabled = (self.full_auto is None
                                        or self.full_auto.state == CycleState.IN_MATCH)
+            captured = None
+            if self.frame_guard is not None:
+                try:
+                    capturer = getattr(self.bot, "capture", None)
+                    bad = None
+                    if capturer is not None:
+                        captured = capturer()
+                        bad = self.frame_guard.check(captured)
+                except (OSError, RuntimeError) as error:
+                    self._halt("capture: %s" % (str(error) or type(error).__name__))
+                    break
+                if bad:
+                    self.bad_frames += 1
+                    self._bad_streak += 1
+                    if self.full_auto is not None:
+                        note = getattr(self.full_auto, "note_bad_frame", None)
+                        if note is not None:
+                            note()
+                    if (self._bad_streak >= 3
+                            and self.on_bad_frame is not None
+                            and time.monotonic() - self._bad_reload_at >= 20.0):
+                        if self._bad_reloads >= 3:
+                            self._halt("renderer stayed black after 3 reloads")
+                            break
+                        self.on_bad_frame(bad)
+                        self._bad_reloads += 1
+                        self._bad_reload_at = time.monotonic()
+                        self.frame_guard.reset()
+                        self._bad_streak = 0
+                    time.sleep(0.5)
+                    continue
+                self._bad_streak = 0
             try:
-                self.bot.step()
+                if captured is not None:
+                    self.bot.step(frame=captured)
+                else:
+                    self.bot.step()
             except KeyboardInterrupt:
                 self._halt("ESC pressed")
                 break
@@ -1720,6 +1762,7 @@ class LiveSession:
             "full_auto": (self.full_auto.summary()
                           if self.full_auto is not None else None),
             "result_shots": self.result_shots,
+            "bad_frames": self.bad_frames,
         }
 
     def _watch_result(self, frame, now: float) -> None:
@@ -3230,13 +3273,34 @@ def main(argv=None) -> int:
                  report.stage(getattr(bot.stage, "stage", None)),
                  _pct(bot.api.world.player_hp), suffix), flush=True)
 
+    frame_guard = None
+    on_bad_frame = None
+    if full_auto is not None:
+        frame_guard = FrameGuard(repeats=4)
+        if tools is not None and getattr(tools, "adb", None):
+            def reload_brawl(reason: str = "bad frame") -> None:
+                print("  bad frame: %s; reloading Brawl Stars" % reason,
+                      flush=True)
+                command = [tools.adb]
+                if getattr(tools, "serial", None):
+                    command += ["-s", tools.serial]
+                # Home and back rebuilds the guest surface without closing
+                # MuMu.  A force-stop alone left the black SurfaceView in
+                # place; the launcher redraw is what recovered the renderer.
+                _run_hidden(command + ["shell", "input", "keyevent", "3"], 10)
+                time.sleep(1.0)
+                _run_hidden(command + ["shell", "monkey", "-p", PACKAGE,
+                                       "-c", "android.intent.category.LAUNCHER",
+                                       "1"], 15)
+            on_bad_frame = reload_brawl
     session = LiveSession(source, detector, bot, seconds=seconds, fps=args.fps,
                           size=(width, height),
                           keep_playing=args.keep_playing,
                           full_auto=full_auto, on_report=progress,
                           layout=layout,
                           result_dir=os.path.join(os.getcwd(), "captures", "audit"),
-                          learning=learning)
+                          learning=learning, frame_guard=frame_guard,
+                          on_bad_frame=on_bad_frame)
     # The contract is read before the first frame, not after the run.
     _open_report(args.live is not None, getattr(source, "name", "?"), seconds,
                  args.fps, allow, args.max_actions,

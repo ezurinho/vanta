@@ -459,6 +459,17 @@ def _shares(image, thresholds: ScreenThresholds) -> dict:
     }
 
 
+def _yellow_share(image) -> float:
+    """Share of a small patch that is the lobby's yellow PLAY button."""
+    if image is None or getattr(image, "size", 0) == 0:
+        return 0.0
+    data = image.astype("int16")
+    blue, green, red = data[:, :, 0], data[:, :, 1], data[:, :, 2]
+    yellow = ((red > 150) & (green > 120) & (blue < 100)
+              & (red - blue > 60))
+    return float(yellow.mean())
+
+
 class ScreenVision:
     """Read a screen from a frame and the existing bar detector.
 
@@ -527,9 +538,15 @@ class ScreenVision:
                             centre_blue[:, :, 2])
         blue_share = float(((blue > 150) & (blue - red > 60)
                             & (blue - green > 40)).mean()) if blue.size else 0.0
-        if blue_share >= 0.65:
+        exit_border = sum(_shares(_slice(frame, box), self.thresholds)["dark"]
+                          for box in BORDER) / len(BORDER)
+        # The Brawl Pass rewards page has a wide saturated-blue panel and was
+        # called an exit dialog; then CANCEL taps landed on its reward rows.
+        # The real exit dialog dims the game behind it, so its border is black.
+        if blue_share >= 0.65 and exit_border >= 0.80:
             return ScreenObservation(Screen.EXIT_DIALOG, 0.90, False,
-                                     {"exit_blue": round(blue_share, 3)},
+                                     {"exit_blue": round(blue_share, 3),
+                                      "border_dark": round(exit_border, 3)},
                                      action=(0.414, 0.667))
         # A menu with a green bar is still a menu. The Brawl Pass page has a
         # wide green progress strip that `find_bars` reads as a player bar;
@@ -569,6 +586,28 @@ class ScreenVision:
         # never saved the panel.
         title = _result_title_best(frame)
         if title is not None and title[1] >= 0.55:
+            # An Idle Disconnect modal can sit over a finished match: the
+            # VICTORY title is still visible behind it, so the result rule
+            # won and PROCEED got a touch the modal ate.  Only test this
+            # inside the result branch: a live match also has a dark centre,
+            # and the loose rule tapped RELOAD points during matches.
+            overlay_centre = _shares(_slice(frame, CENTRE, step=2),
+                                     self.thresholds)
+            overlay_border = [_shares(_slice(frame, box), self.thresholds)
+                              for box in BORDER]
+            overlay_dark = (sum(part["dark"] for part in overlay_border)
+                            / len(overlay_border))
+            if (overlay_centre["dark"] >= 0.40
+                    and overlay_centre["bright"] <= 0.05
+                    and overlay_centre["colour"] >= 0.10
+                    and overlay_dark >= 0.15):
+                return ScreenObservation(
+                    Screen.DISCONNECT, 0.85, False,
+                    {"idle_overlay": 1,
+                     "result_title": round(title[1], 3),
+                     "centre_dark": round(overlay_centre["dark"], 3),
+                     "border_dark": round(overlay_dark, 3)},
+                    action=(0.33, 0.58))
             return ScreenObservation(
                 Screen.RESULT, 0.95, False,
                 {"result_title": round(title[1], 3), "outcome": title[0]},
@@ -609,6 +648,18 @@ class ScreenVision:
                                       "template_score": round(score, 3),
                                       "action": list(action) if action else None},
                                      action=action)
+        # A shop or Brawl Pass page can carry a wide bright strip that
+        # `find_bars` reads as a player bar (the Brawl Pass progress/Xp bar).
+        # The top-right header is the cheap separator: a match keeps small
+        # icons there, while the pass puts a large bright card.  Say UNKNOWN
+        # instead of letting combat input loose on the purchase page.
+        page_right = _shares(_slice(frame, (0.80, 0.0, 1.0, 0.14), step=2),
+                             self.thresholds)
+        if page_right["bright"] >= 0.72:
+            return ScreenObservation(
+                Screen.UNKNOWN, 0.0, False,
+                {"bright_top_right": round(page_right["bright"], 3)},
+                reason=BELOW_THRESHOLD)
         if bars is None:
             from .screenvision import find_bars as _find
 
@@ -616,7 +667,9 @@ class ScreenVision:
         early_bar = pick_player(list(bars or []), width, height)
         if early_bar is not None:
             cx = early_bar.rect.center[0] / float(max(1, width))
-            if 0.18 <= cx <= 0.82:
+            play_yellow = _yellow_share(
+                _slice(frame, (0.80, 0.86, 0.92, 0.94), step=1))
+            if 0.18 <= cx <= 0.82 and play_yellow < 0.35:
                 return ScreenObservation(Screen.MATCH, 0.95, True,
                                          {"player": True,
                                           "player_bar": [round(cx, 3)]})
@@ -652,6 +705,13 @@ class ScreenVision:
                 return ScreenObservation(Screen.LOADING, score, False,
                                          {"template": name, "template_score": round(score, 3)})
             if name == "lobby":
+                play = _slice(frame, (0.80, 0.86, 0.92, 0.94), step=1)
+                if width >= 1280 and _yellow_share(play) < 0.10:
+                    return ScreenObservation(
+                        Screen.UNKNOWN, 0.0, False,
+                        {"template": name, "template_score": round(score, 3),
+                         "play_yellow": round(_yellow_share(play), 3)},
+                        reason=BELOW_THRESHOLD)
                 action = None
                 crop = _slice(frame, RIGHT_ACTION, step=2)
                 centre_action = _action_center(crop, self.thresholds)
@@ -668,7 +728,11 @@ class ScreenVision:
             from .screenvision import find_bars
 
             bars = find_bars(frame)
-        player = early_bar is not None
+        player = (early_bar is not None
+                  and (width < 1280
+                       or _yellow_share(_slice(frame,
+                                               (0.80, 0.86, 0.92, 0.94),
+                                               step=1)) < 0.35))
 
         # A match needs the player bar and the dialog check, not the menu
         # regions below it. The border and the centre are enough to rule out
@@ -770,8 +834,33 @@ class ScreenVision:
             groups_share = min(1.0, grid / float(2 * self.thresholds.tile_count))
             cells_share = min(1.0, tile_cells / float(2 * self.thresholds.tile_total))
             confidence = 0.95 * (0.5 * groups_share + 0.5 * cells_share)
+            # The select screen has one wide button under the grid.  Keep its
+            # measured centre in the frame so the cycle taps the control the
+            # frame proved, not a fixed guess that may be a shop tile.
+            pick_right = _slice(frame, RIGHT_ACTION, step=2)
+            pick = _shares(pick_right, self.thresholds)
+            pick_run = _control_run(pick_right, self.thresholds)
+            pick_action = None
+            pick_ready = (pick["bright"] >= self.thresholds.bottom_button
+                          and pick["colour"] >= self.thresholds.bottom_colour
+                          and pick_run >= self.thresholds.bottom_run)
+            if pick_ready:
+                centre_pick = _action_center(pick_right, self.thresholds)
+                if centre_pick is not None:
+                    pick_action = (
+                        RIGHT_ACTION[0] + centre_pick[0]
+                        * (RIGHT_ACTION[2] - RIGHT_ACTION[0]),
+                        RIGHT_ACTION[1] + centre_pick[1]
+                        * (RIGHT_ACTION[3] - RIGHT_ACTION[1]))
+                signals["bottom_right"] = {
+                    "bright": round(pick["bright"], 3),
+                    "colour": round(pick["colour"], 3),
+                    "run": round(pick_run, 3),
+                }
+            signals["pick_ready"] = bool(pick_ready)
             return ScreenObservation(Screen.BRAWLER_SELECT, confidence,
-                                     False, signals, selection_changed)
+                                     False, signals, selection_changed,
+                                     action=pick_action)
         # A button is one wide control, not a row of dock icons. The launcher's
         # widest lit run measured 1.3% of the frame width against 13-46% for a
         # real menu button.
@@ -837,6 +926,14 @@ class ScreenVision:
                                      min(0.95, centre["bright"]),
                                      False, signals, action=action)
         if button:
+            play = _slice(frame, (0.80, 0.86, 0.92, 0.94), step=1)
+            yellow = _yellow_share(play)
+            signals["play_yellow"] = round(yellow, 3)
+            if width >= 1280 and yellow < 0.10:
+                # The shop and Brawl Pass pages have a wide lit bottom band
+                # but no yellow PLAY button.  Do not let them become LOBBY.
+                return ScreenObservation(Screen.UNKNOWN, 0.0, False, signals,
+                                         reason=BELOW_THRESHOLD)
             return ScreenObservation(Screen.LOBBY, min(0.95, bottom["bright"]),
                                      False, signals, action=action)
         # There was menu-shaped evidence (a grid or a lit bottom band) but it
@@ -861,6 +958,14 @@ class ScreenVision:
         top = _shares(_slice(frame, MATCH_HUD, step=2), self.thresholds)
         if top["bright"] < 0.15 or top["dark"] < 0.04:
             return False
+        # Shop and Brawl Pass pages put a wide bright header/button in the
+        # top-right.  A match keeps a dark map there with small icons.  The
+        # Brawl Pass page otherwise passed every match-HUD check and combat
+        # taps landed on its purchase buttons.
+        top_right = _shares(_slice(frame, (0.80, 0.0, 1.0, 0.14), step=2),
+                            self.thresholds)
+        if top_right["bright"] >= 0.45:
+            return False
         joystick = _slice(frame, MATCH_JOYSTICK, step=2).astype(np.int16)
         if joystick.size == 0:
             return False
@@ -871,6 +976,12 @@ class ScreenVision:
             return False
         bottom = _slice(frame, BOTTOM, step=2)
         bottom_shares = _shares(bottom, self.thresholds)
+        # A match has bright ammo and ability controls on the bottom strip.
+        # The Buffies/shop page has a blue portrait in the joystick zone but
+        # an almost black bottom strip; without this check the shop passed as
+        # a match and combat taps landed on its UNLOCK button.
+        if bottom_shares["bright"] < 0.08:
+            return False
         if (bottom_shares["bright"] >= 0.55
                 and _control_run(bottom, self.thresholds) >= 0.60):
             return False
@@ -996,7 +1107,7 @@ class MenuLayout:
     # MuMu's 1920x1080 lobby puts PLAY at the bottom right.  The old centre
     # fallback is a shop/event button on this layout; a blind tap there opened
     # the Brawl Pass purchase sheet.
-    play: Point = (0.82, 0.84)
+    play: Point = (0.86, 0.90)
     confirm: Point = (0.82, 0.88)
     result_continue: Point = (0.87, 0.92)
     requeue: Point = (0.82, 0.84)
@@ -1103,10 +1214,25 @@ class MenuActions:
         return self.action_point or fallback
 
     def play(self) -> bool:
-        return self._tap(self._bottom(self.layout.play))
+        # The lobby template's action can land on the Brawl Pass banner just
+        # above PLAY, and that tap opened the purchase sheet.  Only trust a
+        # frame-proved point inside the measured PLAY button; otherwise use
+        # the safe centre.
+        point = self.action_point
+        if (point is None
+                or not (0.80 <= point[0] <= 0.90
+                        and 0.86 <= point[1] <= 0.94)):
+            point = self.layout.play
+        return self._tap(point)
 
     def confirm(self) -> bool:
         return self._tap(self.layout.confirm)
+
+    def pick_confirm(self, point: Point) -> bool:
+        """Tap the middle of the select button, never its edge."""
+        x = min(0.92, max(0.55, float(point[0])))
+        y = min(0.95, max(0.78, float(point[1])))
+        return self._tap((x, y))
 
     def continue_result(self) -> bool:
         return self._tap(self._bottom(self.layout.result_continue))

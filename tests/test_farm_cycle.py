@@ -16,6 +16,20 @@ class FakeVision:
         return self.next
 
 
+_FRAME = object()
+
+
+class FakeOCR:
+    last_reason = None
+    last_error = None
+
+    def read_lobby(self, frame):
+        return 100
+
+    def read_result_delta(self, frame):
+        return 10
+
+
 class FakeActions:
     def __init__(self, choose_ok=True):
         self.calls = []
@@ -30,6 +44,9 @@ class FakeActions:
 
     def confirm(self):
         return self._call("confirm")
+
+    def pick_confirm(self, point):
+        return self._call("pick_confirm")
 
     def continue_result(self):
         return self._call("continue_result")
@@ -54,12 +71,14 @@ class FakeActions:
 
 
 def obs(screen, outcome=None, selection_changed=None, signals=None,
-        confidence=1.0):
+        confidence=1.0, action=None):
     data = dict(signals or {})
+    if screen == Screen.LOBBY:
+        data.setdefault("template_score", 0.95)
     if outcome:
         data["outcome"] = outcome
     return ScreenObservation(screen, confidence, screen == Screen.MATCH, data,
-                             selection_changed)
+                             selection_changed, action=action)
 
 
 class FarmCycleTest(unittest.TestCase):
@@ -71,12 +90,13 @@ class FarmCycleTest(unittest.TestCase):
         auto = FarmCycle(actions, brawlers=("hank",), policy=policy,
                          vision=vision, root=self.tmp.name,
                          clock=lambda: 0.0, mode="Brawl Ball")
+        auto.ocr = FakeOCR()
         return auto, actions, vision
 
     def feed(self, auto, vision, screen, now, outcome=None,
              selection_changed=None):
         vision.next = obs(screen, outcome, selection_changed)
-        return auto.observe(None, now=now)
+        return auto.observe(_FRAME, now=now)
 
     def test_one_play_then_confirm_then_match_result_lobby(self):
         auto, actions, vision = self.make()
@@ -107,9 +127,10 @@ class FarmCycleTest(unittest.TestCase):
         self.feed(auto, vision, Screen.BRAWLER_SELECT, 1)
         self.assertEqual(auto.state, CycleState.BRAWLER_SELECT)
         self.assertEqual(actions.calls[-1], "choose:hank")
-        self.feed(auto, vision, Screen.BRAWLER_SELECT, 2,
-                  selection_changed=True)
-        self.assertEqual(actions.calls[-1], "confirm")
+        vision.next = obs(Screen.BRAWLER_SELECT, selection_changed=True,
+                          signals={"pick_ready": True}, action=(0.80, 0.90))
+        auto.observe(None, now=2)
+        self.assertEqual(actions.calls[-1], "pick_confirm")
         self.feed(auto, vision, Screen.MATCH, 3)
         self.assertEqual(auto.state, CycleState.IN_MATCH)
 
@@ -142,8 +163,9 @@ class FarmCycleTest(unittest.TestCase):
 
     def test_a_lobby_template_inside_a_live_match_sends_no_play(self):
         auto, actions, vision = self.make()
+        self.feed(auto, vision, Screen.MATCH, 0)
         vision.next = obs(Screen.LOBBY)
-        auto.observe(None, now=0, stage="match")
+        auto.observe(None, now=1, stage="match")
         self.assertEqual(auto.state, CycleState.IN_MATCH)
         self.assertNotIn("play", actions.calls)
 
@@ -194,7 +216,8 @@ class FarmCycleTest(unittest.TestCase):
     def test_a_narrow_structural_button_sends_no_play(self):
         auto, actions, vision = self.make()
         vision.next = obs(Screen.LOBBY, confidence=0.85,
-                          signals={"bottom_right": {"run": 0.10}})
+                          signals={"template_score": None,
+                                   "bottom_right": {"run": 0.10}})
         auto.observe(None, now=0)
         self.assertNotIn("play", actions.calls)
 
