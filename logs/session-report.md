@@ -177,7 +177,49 @@ usa la vía ADB.
   reinició el live. El tap de RELOAD a `(634,626)` sí devolvió al lobby.
 - 00:44: el juego quedó en `Cannot Rejoin Battle` al 50%; RELOAD devolvió al
   lobby.
-- Copas reales al cerrar: **15736** (el último intento perdió 1).
+- Copas reales al cerrar: **15757** (el último intento perdió 1).
 - El auto-restart del daemon funciona, pero el ciclo full-auto todavía no
   aguanta horas: pierde el hilo entre resultado, respawn y diálogos. Se
   detuvo el daemon para no seguir regalando copas.
+
+
+## Farm automático (ciclo nuevo)
+
+| Hora | Modo | Brawler | Resultado | Panel | Copas | Fallo |
+| --- | --- | --- | --- | --- | --- | --- |
+| 2026-12-09 01:00:58 | auto | hank | unknown | no | n/d | disconnect |
+| 2026-12-09 01:01:58 | auto | hank | unknown | no | n/d | lobby_without_panel |
+| 2026-12-09 01:06:38 | auto | hank | unknown | no | n/d | lobby_without_panel |
+| 2026-12-09 01:07:27 | auto | hank | unknown | no | n/d | disconnect |
+| 2026-12-09 01:07:33 | auto | hank | unknown | no | n/d | disconnect |
+| 2026-12-09 01:07:47 | auto | hank | unknown | no | n/d | disconnect |
+| 2026-12-09 01:08:00 | auto | hank | unknown | no | n/d | disconnect |
+| 2026-12-09 01:13:11 | auto | hank | unknown | no | n/d | lobby_without_panel |
+| 2026-12-09 01:13:56 | auto | hank | unknown | no | n/d | disconnect |
+| 2026-12-09 01:14:02 | auto | hank | unknown | no | n/d | disconnect |
+| 2026-12-09 01:14:06 | auto | hank | unknown | no | n/d | disconnect |
+| 2026-12-09 01:14:13 | auto | hank | unknown | no | n/d | disconnect |
+| 2026-12-09 01:17:34 | auto | hank | unknown | no | n/d | lobby_without_panel |
+| 2026-12-09 01:18:29 | auto | hank | unknown | no | n/d | lobby_without_panel |
+| 2026-12-09 01:20:18 | auto | hank | unknown | no | n/d | lobby_without_panel |
+| 2026-12-09 01:21:04 | auto | hank | unknown | no | n/d | disconnect |
+| 2026-12-09 01:23:44 | auto | hank | unknown | no | n/d | lobby_without_panel |
+| 2026-12-09 01:27:21 | auto | hank | unknown | no | n/d | lobby_without_panel |
+| 2026-12-09 01:31:28 | auto | hank | unknown | no | n/d | lobby_without_panel |
+| 2026-12-09 01:32:17 | auto | hank | unknown | no | n/d | match_unknown |
+
+
+## Prueba de resistencia (60 min, 2026-12-09)
+
+- Inicio del live loop: **01:31:15**. Modo: **Brawl Ball** (Sunny Soccer).
+- Primera partida perdida: **01:33:29**, a los **2 min 14 s**, estado `MATCH -> unknown`.
+  El panel no se confirmo; se cerro la partida como `n/d`, no como derrota.
+- El ciclo se quedo en **PICK** (`brawler_select` oscilando con `lobby`) y el
+  live loop se detuvo a los **3 min 32 s** (ultima marca 01:34:47). No llego a 60.
+- Partidas registradas en la corrida: 2; paneles confirmados: **0**.
+- Paneles perdidos: **100 % (0/20 en el historico del ciclo)**.
+- Estado que mas falla: **disconnect (10/20)**, luego `lobby_without_panel` (9)
+  y `match_unknown` (1).
+- Copas reales antes/despues: **15757 / 15757**, neto **0**. No se inventaron copas.
+- El daemon auto-reinicia, pero el ciclo no aguanta horas. `VANTA Farm` sigue
+  **Disabled**.

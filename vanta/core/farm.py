@@ -1,0 +1,731 @@
+"""One owner for the farm flow: lobby, pick, match, result, recovery.
+
+The old cycle mixed menu transitions with the match feed and could send a
+second tap before the first one had a frame to answer.  This module keeps one
+state, one pending action and one confirmation rule:
+
+* every action is sent only after a captured frame was read;
+* after an action, no other action is sent until a new frame confirms the
+  expected screen, or the confirmation timeout expires;
+* an unknown screen gets time, then one BACK, then one exit-to-lobby attempt,
+  then the cycle stops for the supervisor to restart it.
+
+Combat is not owned here.  The live loop still runs the brain during MATCH;
+this module only sends the anti-idle nudge and the menu actions.
+"""
+from __future__ import annotations
+
+import csv
+import json
+import os
+import time
+from dataclasses import dataclass
+from datetime import datetime
+from enum import Enum
+
+from .fullauto import (
+    CycleState,
+    MenuActions,
+    Screen,
+    ScreenObservation,
+    ScreenVision,
+)
+
+
+class FarmPhase(str, Enum):
+    IDLE = "idle"
+    LOBBY = "lobby"
+    PICK = "pick"
+    MATCH = "match"
+    RESULT = "result"
+    RECOVER = "recover"
+    ERROR = "error"
+
+
+PHASE_STATE = {
+    FarmPhase.IDLE: CycleState.IDLE,
+    FarmPhase.LOBBY: CycleState.LOBBY,
+    FarmPhase.PICK: CycleState.BRAWLER_SELECT,
+    FarmPhase.MATCH: CycleState.IN_MATCH,
+    FarmPhase.RESULT: CycleState.RESULT,
+    FarmPhase.RECOVER: CycleState.STUCK,
+    FarmPhase.ERROR: CycleState.ERROR,
+}
+
+
+@dataclass
+class FarmPolicy:
+    """Timeouts and the anti-idle period, in seconds."""
+
+    lobby_timeout: float = 30.0
+    pick_timeout: float = 45.0
+    match_timeout: float = 900.0
+    result_timeout: float = 25.0
+    recover_timeout: float = 60.0
+    unknown_grace: float = 4.0
+    # A respawn hides the player bar for several seconds.  The stage machine
+    # drops to LOBBY after 30 frames; hold the match for this long before a
+    # lobby label is accepted as the end of the match.
+    match_blind_grace: float = 20.0
+    confirm_timeout: float = 20.0
+    nudge_interval: float = 12.0
+    max_recoveries: int = 80
+
+
+@dataclass
+class MatchRecord:
+    started: str
+    brawler: str
+    mode: str
+    result: str = "unknown"
+    panel: bool = False
+    trophies_before: int | None = None
+    trophies_after: int | None = None
+    trophy_delta: int | None = None
+    failure_state: str = ""
+    reason: str = ""
+    ended: str = ""
+    seconds: float = 0.0
+
+    def row(self) -> list[str]:
+        return [
+            self.started[:10], self.started[11:19], self.mode, self.brawler,
+            self.result, "n/d", "n/d", "n/d", "n/d", "n/d", "n/d",
+            "n/d" if self.trophies_before is None else str(self.trophies_before),
+            "n/d" if self.trophies_after is None else str(self.trophies_after),
+            "n/d" if self.trophy_delta is None else "%+d" % self.trophy_delta,
+            "%.0f" % self.seconds,
+            "si" if self.panel else "no",
+            "farm-cycle",
+            "logs/farm-live.out",
+        ]
+
+
+class MatchLedger:
+    """Append one honest row per match and keep the failure counts."""
+
+    HEADER = [
+        "fecha", "hora", "modo", "brawler", "resultado", "kills", "deaths",
+        "kd", "danio", "taps", "taps_aceptados", "copas_antes",
+        "copas_despues", "copas_netas", "duracion", "panel",
+        "fuente_stats", "log",
+    ]
+
+    def __init__(self, root: str, csv_path: str | None = None,
+                 jsonl_path: str | None = None, md_path: str | None = None):
+        self.root = root
+        self.csv_path = csv_path or os.path.join(root, "logs", "session-report.csv")
+        self.jsonl_path = jsonl_path or os.path.join(root, "logs", "farm-matches.jsonl")
+        self.md_path = md_path or os.path.join(root, "logs", "session-report.md")
+        self.rows: list[MatchRecord] = []
+        self.current: MatchRecord | None = None
+        self._started_at: float | None = None
+        self._md_ready = False
+
+    def start(self, brawler: str, mode: str, now: float,
+              trophies_before: int | None = None) -> MatchRecord:
+        self.current = MatchRecord(
+            started=datetime.now().isoformat(" ", "seconds"),
+            brawler=brawler or "n/d", mode=mode or "auto",
+            trophies_before=trophies_before)
+        self._started_at = now
+        return self.current
+
+    def panel(self, observation: ScreenObservation,
+              trophies_after: int | None = None) -> MatchRecord | None:
+        if self.current is None:
+            return None
+        outcome = str(observation.signals.get("outcome") or "unknown")
+        self.current.result = outcome if outcome in ("victory", "defeat") else "unknown"
+        self.current.panel = self.current.result != "unknown"
+        if self.current.trophies_before is not None and trophies_after is not None:
+            self.current.trophies_after = trophies_after
+            self.current.trophy_delta = trophies_after - self.current.trophies_before
+        return self.current
+
+    def finish(self, now: float, reason: str = "", failure_state: str = "",
+               panel: bool = False, trophies_after: int | None = None) -> MatchRecord | None:
+        record = self.current
+        if record is None:
+            return None
+        if record.ended:
+            return record
+        record.ended = datetime.now().isoformat(" ", "seconds")
+        record.seconds = max(0.0, now - (self._started_at or now))
+        record.reason = reason
+        record.failure_state = failure_state if not panel else ""
+        if panel:
+            record.panel = True
+        else:
+            record.panel = False
+            if record.result not in ("victory", "defeat"):
+                record.result = "unknown"
+        if record.trophies_before is not None and trophies_after is not None:
+            record.trophies_after = trophies_after
+            record.trophy_delta = trophies_after - record.trophies_before
+        self.rows.append(record)
+        self.current = None
+        self._write(record)
+        return record
+
+    def _write(self, record: MatchRecord) -> None:
+        try:
+            os.makedirs(os.path.dirname(self.csv_path), exist_ok=True)
+            fresh = not os.path.exists(self.csv_path) or os.path.getsize(self.csv_path) == 0
+            with open(self.csv_path, "a", newline="", encoding="utf-8") as handle:
+                writer = csv.writer(handle)
+                if fresh:
+                    writer.writerow(self.HEADER)
+                writer.writerow(record.row())
+        except OSError:
+            pass
+        try:
+            with open(self.jsonl_path, "a", encoding="utf-8") as handle:
+                handle.write(json.dumps(record.__dict__, ensure_ascii=False) + "\n")
+        except OSError:
+            pass
+        self._write_markdown(record)
+
+    def _write_markdown(self, record: MatchRecord) -> None:
+        try:
+            marker = "## Farm automático (ciclo nuevo)"
+            text = ""
+            if os.path.exists(self.md_path):
+                with open(self.md_path, encoding="utf-8") as handle:
+                    text = handle.read()
+            with open(self.md_path, "a", encoding="utf-8") as handle:
+                if marker not in text:
+                    handle.write("\n\n%s\n\n" % marker)
+                    handle.write("| Hora | Modo | Brawler | Resultado | Panel | Copas | Fallo |\n")
+                    handle.write("| --- | --- | --- | --- | --- | --- | --- |\n")
+                cups = "n/d"
+                if record.trophy_delta is not None:
+                    cups = "%+d" % record.trophy_delta
+                handle.write("| %s | %s | %s | %s | %s | %s | %s |\n" % (
+                    record.started, record.mode, record.brawler, record.result,
+                    "si" if record.panel else "no", cups,
+                    record.failure_state or "-"))
+        except OSError:
+            pass
+
+    def summary(self) -> dict:
+        total = len(self.rows)
+        panels = sum(1 for row in self.rows if row.panel)
+        failures: dict[str, int] = {}
+        for row in self.rows:
+            if row.failure_state:
+                failures[row.failure_state] = failures.get(row.failure_state, 0) + 1
+        worst = max(failures, key=failures.get) if failures else "none"
+        return {
+            "matches": total,
+            "panels": panels,
+            "panel_loss_pct": round(100.0 * (total - panels) / total, 1) if total else 0.0,
+            "worst_state": worst,
+            "failures": failures,
+        }
+
+
+class FarmCycle:
+    """Strict menu cycle.  The live loop calls `observe()` once per frame."""
+
+    def __init__(self, actions: MenuActions, brawlers=("bull",),
+                 policy: FarmPolicy | None = None,
+                 vision: ScreenVision | None = None,
+                 clock=time.monotonic, log=None, on_brawler=None,
+                 ledger: MatchLedger | None = None, root: str | None = None,
+                 mode: str = "auto"):
+        names = tuple(str(name).strip().lower() for name in brawlers
+                      if str(name).strip())
+        if not names:
+            raise ValueError("at least one brawler is required")
+        self.actions = actions
+        self.brawlers = names
+        self.policy = policy or FarmPolicy()
+        self.vision = vision or ScreenVision()
+        self.clock = clock
+        self.log = log
+        self.on_brawler = on_brawler
+        self.mode = mode or "auto"
+        self.root = root or os.path.dirname(os.path.dirname(os.path.dirname(
+            os.path.abspath(__file__))))
+        self.ledger = ledger or MatchLedger(self.root)
+        self.phase = FarmPhase.IDLE
+        self.state = CycleState.IDLE
+        self.last_screen = Screen.UNKNOWN
+        self.last_observation: ScreenObservation | None = None
+        self.entered_at = self.clock()
+        self.recoveries = 0
+        self.stop_reason: str | None = None
+        self.events: list[dict] = []
+        self._awaiting: dict | None = None
+        self._unknown_since: float | None = None
+        self._match_blind_since: float | None = None
+        self._phase_since = self.entered_at
+        self._last_nudge = 0.0
+        self._pick_index = 0
+        self._pick_phase = "choose"
+        self._pick_attempts = 0
+        self._result_sent = False
+        self._match_started = False
+        self._last_brawler: str | None = None
+        self._failed_actions = 0
+        self._back_attempts = 0
+        self._recover_attempts = 0
+
+    @property
+    def done(self) -> bool:
+        return self.phase == FarmPhase.ERROR and self.stop_reason is not None
+
+    def summary(self) -> dict:
+        data = self.ledger.summary()
+        data.update({
+            "state": self.state.value,
+            "phase": self.phase.value,
+            "recoveries": self.recoveries,
+            "brawler": self._last_brawler,
+            "reason": self.stop_reason,
+            "actions": sum(1 for event in self.events
+                           if event.get("event") == "action"
+                           and event.get("ok")),
+        })
+        return data
+
+    # ------------------------------------------------------------- frame entry
+    def observe(self, frame, bars=None, now: float | None = None,
+                stage: str | None = None) -> CycleState:
+        now = self.clock() if now is None else float(now)
+        if self.done:
+            return self.state
+        observation = self.vision.read(frame, bars=None if not bars else bars)
+        # The map and the lobby share the same painted background.  Once the
+        # live stage machine has seen the player, a lobby template inside the
+        # arena is stale; do not tap PLAY into the match.  A real result or
+        # dialog keeps its own label and wins over this override.
+        if observation.screen == Screen.MATCH and observation.player:
+            self._match_blind_since = None
+        stage_name = str(getattr(stage, "value", stage) or "").lower()
+        if observation.screen in (Screen.LOBBY, Screen.UNKNOWN,
+                                  Screen.BRAWLER_SELECT):
+            if self.phase == FarmPhase.MATCH:
+                if self._match_blind_since is None:
+                    self._match_blind_since = now
+            hold = (stage_name == "match"
+                    or (self.phase == FarmPhase.MATCH
+                        and self._match_blind_since is not None
+                        and now - self._match_blind_since
+                        < self.policy.match_blind_grace))
+            if hold:
+                observation = ScreenObservation(
+                    Screen.MATCH, 0.95, True,
+                    {"stage": "match", "screen": observation.screen.value})
+        self.last_observation = observation
+        if observation.screen != self.last_screen:
+            self._emit("screen", previous=self.last_screen.value,
+                       screen=observation.screen.value,
+                       confidence=round(float(observation.confidence), 3),
+                       reason=observation.reason,
+                       signals=observation.signals)
+            self.last_screen = observation.screen
+        if observation.screen == Screen.UNKNOWN:
+            if self._unknown_since is None:
+                self._unknown_since = now
+        else:
+            self._unknown_since = None
+
+        # A pending action owns the next decision.  No second tap may leave
+        # before a new frame confirms the expected screen or the wait expires.
+        if self._awaiting is not None:
+            if self._confirmed(observation, now):
+                pending, self._awaiting = self._awaiting, None
+                then = pending.get("then")
+                if then is not None:
+                    then()
+            elif now - self._awaiting["at"] >= self.policy.confirm_timeout:
+                self._emit("confirm_timeout", action=self._awaiting["name"],
+                           expected=[screen.value for screen in self._awaiting["expected"]],
+                           screen=observation.screen.value)
+                self._awaiting = None
+            elif (observation.screen == Screen.UNKNOWN
+                  and self._awaiting["name"] in ("back_once", "exit_to_lobby")
+                  and now - self._awaiting["at"] >= self.policy.unknown_grace):
+                # The BACK was sent and the screen is still unknown.  Give
+                # the next recovery step its own frame instead of waiting
+                # for the generic confirmation timeout.
+                self._awaiting = None
+            else:
+                self._maybe_nudge(observation, now)
+                return self.state
+
+        if observation.screen == Screen.EXIT_DIALOG:
+            self._act("cancel_exit", self.actions.cancel_exit,
+                      (Screen.LOBBY, Screen.MATCH, Screen.RESULT,
+                       Screen.LOADING, Screen.UNKNOWN), now)
+            return self.state
+
+        if observation.screen == Screen.DISCONNECT:
+            self._enter_recover(observation, now, "disconnect dialog")
+            return self.state
+
+        if (self._unknown_since is not None
+                and now - self._unknown_since >= self.policy.unknown_grace
+                and self.phase not in (FarmPhase.MATCH, FarmPhase.RESULT)):
+            # During a match or a result fade, BACK is what dismisses the
+            # panel.  Those phases have their own longer grace below.
+            self._unknown_recovery(observation, now)
+            return self.state
+
+        if observation.screen == Screen.LOADING:
+            self._maybe_nudge(observation, now)
+            return self.state
+
+        handlers = {
+            FarmPhase.IDLE: self._step_idle,
+            FarmPhase.LOBBY: self._step_lobby,
+            FarmPhase.PICK: self._step_pick,
+            FarmPhase.MATCH: self._step_match,
+            FarmPhase.RESULT: self._step_result,
+            FarmPhase.RECOVER: self._step_recover,
+        }
+        handler = handlers.get(self.phase)
+        if handler is None:
+            return self.state
+        handler(observation, now)
+        self._timeout_check(now)
+        return self.state
+
+    # -------------------------------------------------------------- handlers
+    def _step_idle(self, observation, now: float) -> None:
+        if observation.screen == Screen.LOBBY:
+            self._enter_lobby(now)
+            self._step_lobby(observation, now)
+        elif observation.screen == Screen.MATCH:
+            self._enter_match(now)
+        elif observation.screen == Screen.RESULT:
+            self._enter_result(observation, now)
+            self._step_result(observation, now)
+        elif observation.screen == Screen.BRAWLER_SELECT:
+            self._enter_pick(now)
+            self._step_pick(observation, now)
+        elif observation.screen == Screen.MATCHMAKING:
+            self._enter(FarmPhase.LOBBY, "matchmaking", now)
+        else:
+            self._maybe_nudge(observation, now)
+
+    def _step_lobby(self, observation, now: float) -> None:
+        if observation.screen == Screen.LOBBY:
+            self._maybe_nudge(observation, now, in_match=False)
+            score = observation.signals.get("template_score")
+            # A weak structural lobby is a shop or event page.  Do not send
+            # PLAY there: a blind tap opened the Brawl Pass purchase sheet.
+            if score is not None and score < 0.80:
+                return
+            if score is None and observation.confidence < 0.80:
+                return
+            if self._awaiting is None:
+                self._act("play", self.actions.play,
+                          (Screen.LOADING, Screen.MATCHMAKING,
+                           Screen.BRAWLER_SELECT, Screen.MATCH), now)
+        elif observation.screen == Screen.MATCHMAKING:
+            self._maybe_nudge(observation, now, in_match=False)
+        elif observation.screen == Screen.LOADING:
+            self._maybe_nudge(observation, now, in_match=False)
+        elif observation.screen == Screen.BRAWLER_SELECT:
+            self._enter_pick(now)
+            self._step_pick(observation, now)
+        elif observation.screen == Screen.MATCH:
+            self._enter_match(now)
+        elif observation.screen == Screen.RESULT:
+            self._enter_result(observation, now)
+            self._step_result(observation, now)
+        else:
+            self._maybe_nudge(observation, now, in_match=False)
+
+    def _step_pick(self, observation, now: float) -> None:
+        if observation.screen == Screen.BRAWLER_SELECT:
+            self._maybe_nudge(observation, now, in_match=False)
+            if self._awaiting is not None:
+                return
+            if self._pick_phase == "choose":
+                name = self.brawlers[self._pick_index % len(self.brawlers)]
+                def chosen():
+                    self._last_brawler = name
+                    if self.on_brawler is not None:
+                        self.on_brawler(name)
+                    self._pick_phase = "confirm"
+                self._act("choose:" + name,
+                          lambda: self.actions.choose_brawler(name),
+                          (Screen.BRAWLER_SELECT,), now, same_ok=True,
+                          then=chosen)
+            else:
+                self._act("confirm", self.actions.confirm,
+                          (Screen.MATCH, Screen.LOADING,
+                           Screen.MATCHMAKING), now)
+        elif observation.screen == Screen.MATCH:
+            self._enter_match(now)
+        elif observation.screen == Screen.LOADING:
+            pass
+        elif observation.screen == Screen.RESULT:
+            # The result panel fades in over the brawler portraits.  A grid
+            # label can win for a few frames; the title must still interrupt
+            # the pick state when it appears.
+            self._enter_result(observation, now)
+            self._step_result(observation, now)
+        elif observation.screen == Screen.LOBBY:
+            self._enter_lobby(now)
+            self._step_lobby(observation, now)
+        else:
+            self._maybe_nudge(observation, now, in_match=False)
+
+    def _step_match(self, observation, now: float) -> None:
+        if observation.screen == Screen.MATCH:
+            self._maybe_nudge(observation, now, in_match=True)
+            if not self._match_started:
+                self._match_started = True
+                self.ledger.start(self._last_brawler or self.brawlers[0],
+                                  self.mode, now)
+        elif observation.screen == Screen.RESULT:
+            self._enter_result(observation, now)
+            self._step_result(observation, now)
+        elif observation.screen == Screen.LOBBY:
+            if (self._match_blind_since is not None
+                    and now - self._match_blind_since
+                    < self.policy.match_blind_grace):
+                return
+            self.ledger.finish(now, reason="lobby without a result panel",
+                               failure_state="lobby_without_panel", panel=False)
+            self._enter_lobby(now)
+        elif observation.screen == Screen.UNKNOWN:
+            if (self._match_blind_since is not None
+                    and now - self._match_blind_since
+                    >= self.policy.match_blind_grace):
+                self.ledger.finish(now, reason="match screen unknown",
+                                   failure_state="match_unknown", panel=False)
+                self._enter_recover(observation, now, "match screen unknown")
+        elif observation.screen == Screen.MATCHMAKING:
+            pass
+        else:
+            self._maybe_nudge(observation, now, in_match=True)
+
+    def _step_result(self, observation, now: float) -> None:
+        if observation.screen == Screen.RESULT:
+            self._maybe_nudge(observation, now, in_match=False)
+            if not self._result_sent and self._awaiting is None:
+                self.ledger.panel(observation)
+                self._result_sent = True
+                self._act("continue_result", self.actions.continue_result,
+                          (Screen.LOBBY, Screen.MATCHMAKING,
+                           Screen.LOADING, Screen.MATCH), now)
+        elif observation.screen == Screen.LOBBY:
+            self.ledger.finish(now, reason="result confirmed", panel=True)
+            self._enter_lobby(now)
+        elif observation.screen == Screen.MATCH:
+            self._enter_match(now)
+        else:
+            self._maybe_nudge(observation, now, in_match=False)
+
+    def _step_recover(self, observation, now: float) -> None:
+        if observation.screen in (Screen.LOBBY,):
+            self.ledger.finish(now, reason="recovered to lobby",
+                               failure_state="disconnect", panel=False)
+            self._enter_lobby(now)
+            return
+        if observation.screen == Screen.MATCH:
+            self._enter_match(now)
+            return
+        if observation.screen == Screen.DISCONNECT:
+            if self._awaiting is not None:
+                return
+            self._recover_attempts += 1
+            if self._recover_attempts <= 3:
+                self._act("dismiss_dialog", self.actions.dismiss_dialog,
+                          (Screen.LOBBY, Screen.MATCH, Screen.LOADING,
+                           Screen.UNKNOWN), now)
+            elif self._recover_attempts <= 5:
+                self._act("back_to_lobby", self.actions.back_to_lobby,
+                          (Screen.LOBBY, Screen.MATCH, Screen.UNKNOWN), now)
+            else:
+                self._fail("could not leave the disconnect dialog", now,
+                           "disconnect")
+            return
+        self._maybe_nudge(observation, now, in_match=False)
+
+    # ------------------------------------------------------------- transitions
+    def _enter(self, phase: FarmPhase, reason: str, now: float) -> None:
+        previous = self.phase
+        self.phase = phase
+        self.state = PHASE_STATE[phase]
+        self.entered_at = now
+        self._phase_since = now
+        self._awaiting = None
+        self._unknown_since = None
+        self._back_attempts = 0
+        if phase in (FarmPhase.LOBBY, FarmPhase.PICK):
+            self._result_sent = False
+            self._match_started = False
+            self._recover_attempts = 0
+            self._match_blind_since = None
+        if phase == FarmPhase.PICK:
+            self._pick_phase = "choose"
+            self._pick_attempts = 0
+        self._emit("state", previous=previous.value, phase=phase.value,
+                   reason=reason)
+
+    def _enter_lobby(self, now: float) -> None:
+        self._enter(FarmPhase.LOBBY, "lobby screen", now)
+
+    def _enter_pick(self, now: float) -> None:
+        self._enter(FarmPhase.PICK, "brawler grid", now)
+
+    def _enter_match(self, now: float) -> None:
+        if self.phase != FarmPhase.MATCH:
+            self._enter(FarmPhase.MATCH, "match screen", now)
+            self._match_blind_since = None
+        if not self._match_started:
+            self._match_started = True
+            self.ledger.start(self._last_brawler or self.brawlers[0],
+                              self.mode, now)
+
+    def _enter_result(self, observation, now: float) -> None:
+        if self.phase != FarmPhase.RESULT:
+            self._enter(FarmPhase.RESULT, "result panel", now)
+            self.ledger.panel(observation)
+
+    def _enter_recover(self, observation, now: float, reason: str) -> None:
+        if self.phase != FarmPhase.RECOVER:
+            self._enter(FarmPhase.RECOVER, reason, now)
+            self._recover_attempts = 0
+            if self.ledger.current is not None:
+                self.ledger.finish(now, reason=reason,
+                                   failure_state="disconnect", panel=False)
+        self._step_recover(observation, now)
+
+    # --------------------------------------------------------------- actions
+    def _act(self, name: str, action, expected, now: float,
+             same_ok: bool = False, then=None) -> bool:
+        if self._awaiting is not None:
+            return False
+        try:
+            ok = bool(action())
+        except Exception as error:
+            ok = False
+            self._emit("action_error", action=name,
+                       error=str(error) or type(error).__name__)
+        self._emit("action", action=name, ok=ok)
+        if not ok:
+            self._failed_actions += 1
+            if self._failed_actions >= 5:
+                self._fail("five actions were refused", now, "action_refused")
+            return False
+        self._failed_actions = 0
+        self._awaiting = {
+            "name": name,
+            "expected": tuple(expected),
+            "at": now,
+            "same_ok": bool(same_ok),
+            "then": then,
+        }
+        return True
+
+    def _confirmed(self, observation, now: float) -> bool:
+        pending = self._awaiting
+        if pending is None:
+            return False
+        if observation.screen in pending["expected"]:
+            if observation.screen == Screen.UNKNOWN:
+                return False
+            if pending["same_ok"]:
+                if observation.selection_changed is not False:
+                    return True
+                return now - pending["at"] >= 1.5
+            return True
+        return False
+
+    def _maybe_nudge(self, observation, now: float,
+                     in_match: bool = False) -> None:
+        if self._awaiting is not None:
+            return
+        if observation.screen not in (Screen.LOBBY, Screen.MATCH):
+            return
+        if now - self._last_nudge < self.policy.nudge_interval:
+            return
+        nudge = getattr(self.actions, "nudge", None)
+        if nudge is None:
+            return
+        self._last_nudge = now
+        try:
+            nudge(in_match)
+            self._emit("nudge", in_match=bool(in_match))
+        except Exception as error:
+            self._emit("nudge_error", error=str(error) or type(error).__name__)
+
+    # -------------------------------------------------------------- timeouts
+    def _timeout_check(self, now: float) -> None:
+        elapsed = now - self._phase_since
+        limit = {
+            FarmPhase.LOBBY: self.policy.lobby_timeout,
+            FarmPhase.PICK: self.policy.pick_timeout,
+            FarmPhase.MATCH: self.policy.match_timeout,
+            FarmPhase.RESULT: self.policy.result_timeout,
+            FarmPhase.RECOVER: self.policy.recover_timeout,
+        }.get(self.phase)
+        if limit is None or elapsed < limit:
+            return
+        if self.phase == FarmPhase.MATCH:
+            self.ledger.finish(now, reason="match timeout",
+                               failure_state="match_timeout", panel=False)
+        elif self.phase == FarmPhase.RESULT:
+            self.ledger.finish(now, reason="result timeout",
+                               failure_state="result_timeout", panel=False)
+        elif self.phase == FarmPhase.PICK:
+            self.ledger.finish(now, reason="pick timeout",
+                               failure_state="pick_timeout", panel=False)
+        elif self.phase == FarmPhase.LOBBY:
+            self.ledger.finish(now, reason="lobby timeout",
+                               failure_state="lobby_timeout", panel=False)
+        self._fail("%s stuck for %.0fs" % (self.phase.value, elapsed), now,
+                   self.phase.value)
+
+    def _unknown_recovery(self, observation, now: float) -> None:
+        """Unknown frame: wait, one BACK, then one exit-to-lobby, then stop."""
+        if self._awaiting is not None:
+            if (self._awaiting["name"] in ("back_once", "exit_to_lobby")
+                    and now - self._awaiting["at"] >= self.policy.unknown_grace):
+                self._awaiting = None
+            else:
+                return
+        self._back_attempts += 1
+        if self._back_attempts == 1:
+            self._act("back_once", self.actions.back_to_lobby,
+                      (Screen.LOBBY, Screen.MATCH, Screen.RESULT,
+                       Screen.LOADING, Screen.MATCHMAKING), now)
+        elif self._back_attempts == 2:
+            self._act("exit_to_lobby", self.actions.back_to_lobby,
+                      (Screen.LOBBY, Screen.MATCH, Screen.RESULT,
+                       Screen.LOADING), now)
+        else:
+            self._fail("screen unknown for %.0fs" % (now - (self._unknown_since or now)),
+                       now, "unknown")
+
+    def _fail(self, reason: str, now: float, failure_state: str) -> None:
+        if self.phase == FarmPhase.ERROR:
+            return
+        if self.ledger.current is not None:
+            self.ledger.finish(now, reason=reason,
+                               failure_state=failure_state, panel=False)
+        self.phase = FarmPhase.ERROR
+        self.state = CycleState.ERROR
+        self.entered_at = now
+        self.stop_reason = "farm: %s" % reason
+        self._emit("stop", reason=self.stop_reason,
+                   recoveries=self.recoveries, failure_state=failure_state)
+
+    def _emit(self, event: str, **fields) -> None:
+        record = {"t": round(time.time(), 4), "event": event,
+                  "state": self.state.value, "phase": self.phase.value}
+        record.update(fields)
+        self.events.append(record)
+        if self.log is not None:
+            try:
+                self.log.write(record)
+            except (OSError, ValueError):
+                self.log = None

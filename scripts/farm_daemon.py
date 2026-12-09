@@ -199,7 +199,10 @@ def live_command() -> list[str]:
         "--source", "scrcpy", "--serial", SERIAL,
         "--layout", os.path.join(ROOT, "config", "mumu-1920.json"),
         "--brawlers", "bull,brock", "--mode", "auto",
-        "--allow", "attack,super", "--max-actions", "5000",
+        # Super sits on the result panel's PROCEED button.  A super tap at
+        # the wrong frame skips the panel and loses the match record; the
+        # farm keeps normal attacks only.
+        "--allow", "attack", "--max-actions", "5000",
         "--auto-pick", "--auto-log", os.path.join(ROOT, "logs", "farm-auto.jsonl"),
     ]
 

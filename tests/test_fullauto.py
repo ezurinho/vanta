@@ -166,6 +166,12 @@ class ScreenVisionTest(unittest.TestCase):
         self.assertEqual(got.screen, Screen.RESULT, got.signals)
         self.assertLess(got.signals["tiles"], ScreenThresholds().tile_count)
 
+    def test_a_black_transition_is_loading_not_a_disconnect(self):
+        frame = blank(1920, 1080, (0, 0, 0))
+        rect(frame, 0.0, 0.0, 1.0, 0.03, (255, 255, 255))
+        got = self.read(frame)
+        self.assertEqual(got.screen, Screen.LOADING, got.signals)
+
     def test_a_match_skips_the_menu_signals(self):
         frame = select_frame()
         bar = Bar(Rect(298, 140, 342, 146), True, pips=3)

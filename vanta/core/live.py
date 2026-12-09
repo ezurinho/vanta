@@ -51,9 +51,9 @@ from .adbports import MUMU_PROBE_TIMEOUT, mumu_serials
 from .adbports import mumu_ports as _mumu_ports
 from .classical import ClassicalProjectileDetector
 from .dpi import aware as _dpi_aware
+from .farm import FarmCycle
 from .fullauto import (
     CycleState,
-    FullAuto,
     MenuActions,
     MenuLayout,
     RotatingEventLog,
@@ -1301,6 +1301,9 @@ class InputPolicy:
         self.actions = 0
         self.blocked = 0
         self.sent: list[str] = []
+        # The live loop turns this off outside MATCH.  Menu taps use their
+        # own bypass, so PLAY and Continue still work while combat is off.
+        self.combat_enabled = True
 
     def _note(self, text: str) -> None:
         if len(self.sent) < self.KEEP:
@@ -1345,7 +1348,25 @@ class InputPolicy:
         self.moves += 1
         self.device.move(origin, movement, radius)
 
+    def release(self):
+        """Release a held joystick through the same gate."""
+        release = getattr(self.device, "release", None)
+        if release is not None:
+            release()
+
+    def menu_tap_normalized(self, x, y):
+        """A menu tap is not a combat action: it bypasses the allow-list."""
+        point = self._normalized((x, y))
+        if point is None:
+            self.blocked += 1
+            return
+        self._note("menu %.0f,%.0f" % point)
+        self.device.tap(*point)
+
     def tap(self, x, y):
+        if not self.combat_enabled:
+            self.blocked += 1
+            return
         kind = self._kind_at((x, y))
         if kind == "unknown":
             self.blocked += 1        # a tap on no known button is not an attack
@@ -1370,6 +1391,9 @@ class InputPolicy:
         self.tap(*point)
 
     def ability(self, center, angle=None, rng=None, reach: float = 120.0):
+        if not self.combat_enabled:
+            self.blocked += 1
+            return
         kind = self._kind_at(center)
         if kind not in self.allow or self.actions >= self.max_actions:
             self.blocked += 1
@@ -1574,6 +1598,10 @@ class LiveSession:
                 if (stage is not None
                         and getattr(stage, "value", stage) != "match"):
                     self.bot.stage.observe(True)
+            gate = getattr(self.bot, "device", None)
+            if gate is not None and hasattr(gate, "combat_enabled"):
+                gate.combat_enabled = (self.full_auto is None
+                                       or self.full_auto.state == CycleState.IN_MATCH)
             try:
                 self.bot.step()
             except KeyboardInterrupt:
@@ -3181,11 +3209,11 @@ def main(argv=None) -> int:
                 bot.info.update({name: brawler_kit(name)})
 
             try:
-                full_auto = FullAuto(
+                full_auto = FarmCycle(
                     MenuActions(menu_device, menu_layout, width, height,
                                 humanize=True),
                     brawlers=brawler_names, log=auto_log,
-                    on_brawler=use_brawler)
+                    on_brawler=use_brawler, mode=args.mode)
             except (OSError, ValueError):
                 auto_log.close()
                 raise

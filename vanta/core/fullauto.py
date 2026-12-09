@@ -587,6 +587,15 @@ class ScreenVision:
         # the Brawl Pass. A real match still wins through `_match_hud` above.
         if known is not None and known[0] == "lobby":
             name, score = known
+            # A shop or event page can pass the structural bottom-button rule.
+            # Only a strong lobby template earns a PLAY tap; a weak match is
+            # a menu we do not know, and a blind tap there opened the Brawl
+            # Pass purchase sheet.
+            if score < 0.80:
+                return ScreenObservation(
+                    Screen.UNKNOWN, 0.0, False,
+                    {"template": name, "template_score": round(score, 3)},
+                    reason=BELOW_THRESHOLD)
             action = None
             crop = _slice(frame, RIGHT_ACTION, step=2)
             centre_action = _action_center(crop, self.thresholds)
@@ -670,28 +679,41 @@ class ScreenVision:
         centre = _shares(centre_image, self.thresholds)
         border = [_shares(_slice(frame, box), self.thresholds) for box in BORDER]
         border_dark = sum(part["dark"] for part in border) / len(border)
+        texture = self._menu_pass(frame, centre_image)[4]
+        top = _shares(_slice(frame, (0.0, 0.0, 1.0, 0.05), step=2),
+                      self.thresholds)
+        bottom = _shares(_slice(frame, BOTTOM, step=2), self.thresholds)
+        # A black transition after PLAY is not the Idle Disconnect modal.
+        # The modal is gray and has a bright RELOAD label; a black frame has
+        # neither.  Calling it a dialog sent RELOAD taps into a loading
+        # screen and started the play -> reload -> play loop.  The thin top
+        # HUD is what separates the game's black transition from an empty
+        # test frame.
+        black_loading = (not player and border_dark >= 0.40
+                         and centre["dark"] >= 0.45
+                         and centre["bright"] <= 0.02
+                         and texture < 0.40
+                         and top["bright"] >= 0.002
+                         and bottom["bright"] <= 0.02)
+        if black_loading:
+            return ScreenObservation(
+                Screen.LOADING, 0.60, False,
+                {"player": player,
+                 "centre_bright": round(centre["bright"], 3),
+                 "centre_warning": round(centre["warning"], 3),
+                 "border_dark": round(border_dark, 3),
+                 "black_loading": 1})
         dialog = ((border_dark >= self.thresholds.dialog_border_dark
                    and centre["bright"] >= 0.12
                    and self.thresholds.dialog_warning
                    <= centre["warning"] <= self.thresholds.dialog_warning_max)
-                  # A real Idle Disconnect is a dark modal over a match: it has
-                  # no red warning strip, so the old rule called it unknown
-                  # and the bot sat still until the game kicked it. A dark
-                  # centre with its own texture, no player bar and a dark
-                  # border is the modal signature; a normal map is brighter.
-                  or (not player and border_dark >= 0.40
-                      and centre["dark"] >= 0.45
-                      and centre["bright"] <= 0.12
-                      and self._menu_pass(frame, centre_image)[4]
-                      >= self.thresholds.menu_texture)
                   # The real Idle Disconnect is a gray modal, not a black
                   # one. Its centre is low-saturation and its border is dark;
                   # the map behind it can be any colour.
                   or (not player and border_dark >= 0.40
                       and centre["gray"] >= 0.45
                       and centre["bright"] <= 0.12
-                      and self._menu_pass(frame, centre_image)[4]
-                      >= self.thresholds.menu_texture))
+                      and texture >= self.thresholds.menu_texture))
         signals = {
             "player": player,
             "centre_bright": round(centre["bright"], 3),
@@ -971,10 +993,13 @@ class MenuLayout:
     load a JSON file with the same keys and put the real points in it.
     """
 
-    play: Point = (0.50, 0.84)
+    # MuMu's 1920x1080 lobby puts PLAY at the bottom right.  The old centre
+    # fallback is a shop/event button on this layout; a blind tap there opened
+    # the Brawl Pass purchase sheet.
+    play: Point = (0.82, 0.84)
     confirm: Point = (0.82, 0.88)
-    result_continue: Point = (0.50, 0.84)
-    requeue: Point = (0.50, 0.84)
+    result_continue: Point = (0.87, 0.92)
+    requeue: Point = (0.82, 0.84)
     dialog_ok: Point = (0.33, 0.58)
     back: Point = (0.50, 0.78)
     brawler_tiles: tuple[Point, ...] = (
@@ -1056,8 +1081,11 @@ class MenuActions:
             # keeps a farm loop from looking like a metronome.
             time.sleep(random.uniform(0.12, 0.35))
         try:
+            menu = getattr(self.device, "menu_tap_normalized", None)
             normalized = getattr(self.device, "tap_normalized", None)
-            if normalized is not None:
+            if menu is not None:
+                menu(point[0], point[1])
+            elif normalized is not None:
                 normalized(point[0], point[1])
             else:
                 self.device.tap(point[0] * self.width, point[1] * self.height)
@@ -1111,6 +1139,33 @@ class MenuActions:
             except Exception as error:
                 self.last_error = str(error) or type(error).__name__
         return ok
+
+    def nudge(self, in_match: bool = False) -> bool:
+        """Send a harmless input so the game does not show Idle Warning.
+
+        In a match a small joystick push moves the character without aiming
+        at a button.  In the lobby a tap on the empty left edge is the same
+        kind of proof of life.  This is not a flow action: the next captured
+        frame still decides the state.
+        """
+        if self.humanize:
+            time.sleep(random.uniform(0.10, 0.24))
+        try:
+            if in_match:
+                origin = (0.10 * self.width, 0.86 * self.height)
+                mover = getattr(self.device, "move", None)
+                if mover is None:
+                    return False
+                mover(origin, (1.0, 0.0), radius=18.0)
+                release = getattr(self.device, "release", None)
+                if release is not None:
+                    release()
+                self.sent += 1
+                return True
+            return self._tap((0.035, 0.50))
+        except Exception as error:
+            self.last_error = str(error) or type(error).__name__
+            return False
 
     def back_to_lobby(self) -> bool:
         # A nested card can keep its own top-left Back target while the game

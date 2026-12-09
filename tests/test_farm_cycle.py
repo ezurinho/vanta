@@ -1,0 +1,194 @@
+"""The strict farm cycle: one action, then one confirmation frame."""
+import json
+import os
+import tempfile
+import unittest
+
+from vanta.core.farm import FarmCycle, FarmPolicy, MatchLedger
+from vanta.core.fullauto import CycleState, Screen, ScreenObservation
+
+
+class FakeVision:
+    def __init__(self):
+        self.next = ScreenObservation(Screen.UNKNOWN)
+
+    def read(self, frame, bars=None):
+        return self.next
+
+
+class FakeActions:
+    def __init__(self, choose_ok=True):
+        self.calls = []
+        self.choose_ok = choose_ok
+
+    def _call(self, name, ok=True):
+        self.calls.append(name)
+        return ok
+
+    def play(self):
+        return self._call("play")
+
+    def confirm(self):
+        return self._call("confirm")
+
+    def continue_result(self):
+        return self._call("continue_result")
+
+    def requeue(self):
+        return self._call("requeue")
+
+    def dismiss_dialog(self):
+        return self._call("dismiss_dialog")
+
+    def back_to_lobby(self):
+        return self._call("back_to_lobby")
+
+    def cancel_exit(self):
+        return self._call("cancel_exit")
+
+    def choose_brawler(self, name, point=None):
+        return self._call("choose:" + name, self.choose_ok)
+
+    def nudge(self, in_match=False):
+        return self._call("nudge:%s" % ("match" if in_match else "lobby"))
+
+
+def obs(screen, outcome=None, selection_changed=None):
+    signals = {"outcome": outcome} if outcome else {}
+    return ScreenObservation(screen, 1.0, screen == Screen.MATCH, signals,
+                             selection_changed)
+
+
+class FarmCycleTest(unittest.TestCase):
+    def make(self, policy=None):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        actions = FakeActions()
+        vision = FakeVision()
+        auto = FarmCycle(actions, brawlers=("hank",), policy=policy,
+                         vision=vision, root=self.tmp.name,
+                         clock=lambda: 0.0, mode="Brawl Ball")
+        return auto, actions, vision
+
+    def feed(self, auto, vision, screen, now, outcome=None,
+             selection_changed=None):
+        vision.next = obs(screen, outcome, selection_changed)
+        return auto.observe(None, now=now)
+
+    def test_one_play_then_confirm_then_match_result_lobby(self):
+        auto, actions, vision = self.make()
+        self.assertEqual(self.feed(auto, vision, Screen.LOBBY, 0),
+                         CycleState.LOBBY)
+        self.assertEqual(actions.calls, ["play"])
+        for now in (1, 2, 3):
+            self.feed(auto, vision, Screen.LOBBY, now)
+        self.assertEqual(actions.calls, ["play"],
+                         "no second tap before the screen answers")
+        self.feed(auto, vision, Screen.MATCH, 6)
+        self.assertEqual(auto.state, CycleState.IN_MATCH)
+        self.feed(auto, vision, Screen.RESULT, 7, outcome="victory")
+        self.assertEqual(auto.state, CycleState.RESULT)
+        self.assertIn("continue_result", actions.calls)
+        self.feed(auto, vision, Screen.LOBBY, 8)
+        self.assertEqual(auto.state, CycleState.LOBBY)
+        rows = auto.ledger.rows
+        self.assertEqual(len(rows), 1)
+        self.assertTrue(rows[0].panel)
+        self.assertEqual(rows[0].result, "victory")
+        self.assertTrue(os.path.exists(os.path.join(self.tmp.name, "logs",
+                                                    "farm-matches.jsonl")))
+
+    def test_pick_chooses_once_then_confirms(self):
+        auto, actions, vision = self.make()
+        self.feed(auto, vision, Screen.LOBBY, 0)
+        self.feed(auto, vision, Screen.BRAWLER_SELECT, 1)
+        self.assertEqual(auto.state, CycleState.BRAWLER_SELECT)
+        self.assertEqual(actions.calls[-1], "choose:hank")
+        self.feed(auto, vision, Screen.BRAWLER_SELECT, 2,
+                  selection_changed=True)
+        self.assertEqual(actions.calls[-1], "confirm")
+        self.feed(auto, vision, Screen.MATCH, 3)
+        self.assertEqual(auto.state, CycleState.IN_MATCH)
+
+    def test_disconnect_taps_reload_then_returns_to_lobby(self):
+        auto, actions, vision = self.make(FarmPolicy(recover_timeout=90.0))
+        self.feed(auto, vision, Screen.LOBBY, 0)
+        self.feed(auto, vision, Screen.MATCH, 1)
+        self.feed(auto, vision, Screen.DISCONNECT, 2)
+        self.assertEqual(auto.state, CycleState.STUCK)
+        self.assertEqual(actions.calls[-1], "dismiss_dialog")
+        self.feed(auto, vision, Screen.LOBBY, 3)
+        self.assertEqual(auto.state, CycleState.LOBBY)
+        self.assertEqual(len(auto.ledger.rows), 1)
+        self.assertFalse(auto.ledger.rows[0].panel)
+        self.assertEqual(auto.ledger.rows[0].failure_state, "disconnect")
+
+    def test_unknown_screen_waits_then_back_once(self):
+        auto, actions, vision = self.make()
+        self.feed(auto, vision, Screen.UNKNOWN, 0)
+        before = list(actions.calls)
+        for now in (1, 2, 3):
+            self.feed(auto, vision, Screen.UNKNOWN, now)
+        self.assertEqual(actions.calls, before,
+                         "an unknown frame must not tap")
+        self.feed(auto, vision, Screen.UNKNOWN, 5.1)
+        self.assertEqual(actions.calls[-1], "back_to_lobby")
+        self.feed(auto, vision, Screen.UNKNOWN, 9.2)
+        self.assertEqual(actions.calls[-1], "back_to_lobby")
+        self.assertEqual(actions.calls.count("back_to_lobby"), 2)
+
+    def test_a_lobby_template_inside_a_live_match_sends_no_play(self):
+        auto, actions, vision = self.make()
+        vision.next = obs(Screen.LOBBY)
+        auto.observe(None, now=0, stage="match")
+        self.assertEqual(auto.state, CycleState.IN_MATCH)
+        self.assertNotIn("play", actions.calls)
+
+    def test_a_respawn_lobby_label_holds_the_match_for_the_grace(self):
+        auto, actions, vision = self.make()
+        self.feed(auto, vision, Screen.MATCH, 0)
+        self.feed(auto, vision, Screen.LOBBY, 1)
+        self.assertEqual(auto.state, CycleState.IN_MATCH)
+        self.assertNotIn("play", actions.calls)
+        self.feed(auto, vision, Screen.LOBBY, 10)
+        self.assertEqual(auto.state, CycleState.IN_MATCH)
+        self.feed(auto, vision, Screen.LOBBY, 22)
+        self.assertEqual(auto.state, CycleState.LOBBY)
+
+    def test_anti_idle_nudges_in_match_without_a_menu_action(self):
+        auto, actions, vision = self.make()
+        self.feed(auto, vision, Screen.MATCH, 0)
+        self.feed(auto, vision, Screen.MATCH, 12.1)
+        self.assertIn("nudge:match", actions.calls)
+        self.assertNotIn("play", actions.calls)
+
+    def test_metrics_count_a_lost_panel_and_the_worst_state(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        ledger = MatchLedger(tmp.name)
+        ledger.start("hank", "Brawl Ball", 0.0)
+        ledger.finish(10.0, reason="idle", failure_state="disconnect")
+        ledger.start("hank", "Brawl Ball", 11.0)
+        ledger.finish(20.0, reason="done", panel=True)
+        data = ledger.summary()
+        self.assertEqual(data["matches"], 2)
+        self.assertEqual(data["panels"], 1)
+        self.assertEqual(data["panel_loss_pct"], 50.0)
+        self.assertEqual(data["worst_state"], "disconnect")
+
+    def test_ledger_writes_jsonl_without_inventing_cups(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        ledger = MatchLedger(tmp.name)
+        ledger.start("hank", "Brawl Ball", 0.0)
+        ledger.finish(5.0, reason="idle", failure_state="disconnect")
+        path = os.path.join(tmp.name, "logs", "farm-matches.jsonl")
+        with open(path, encoding="utf-8") as handle:
+            row = json.loads(handle.readline())
+        self.assertIsNone(row["trophies_before"])
+        self.assertIsNone(row["trophies_after"])
+        self.assertIsNone(row["trophy_delta"])
+
+
+if __name__ == "__main__":
+    unittest.main()
