@@ -24,7 +24,8 @@ capture -> BarDetector + SceneReader -> build_world -> HudReader -> Bot/playstyl
 | Assembly | `vanta/core/vision.py` `build_world` | the same `World` the sandbox produces |
 | HUD | `vanta/core/hud.py` `HudReader` | `hp` and `ammo` from the bar over the player; `super_charge` and `time_left` from fixed zones; a field that goes unreadable is held for a few frames and marked stale |
 | Brain | `vanta/core/loop.py` `Bot` | one playstyle, the same API as the sandbox, `StageManager` gating |
-| Input | `vanta/core/input.py` `AdbDevice` | one long-lived `adb shell`; `input swipe`, `input tap`; a silent shell is stopped after 3 s and reopened within a 2 s budget, never one process per frame |
+| Input | `vanta/core/scrcpy_control.py` `ScrcpyControl` | headless standalone `scrcpy-server` on `app_process`; touch messages over its control socket, the path that worked in the old batches |
+| Input | `vanta/core/input.py` `AdbDevice` | fallback one long-lived `adb shell`; `input touchscreen swipe`, `input touchscreen tap`; a silent shell is stopped after 3 s and reopened within a 2 s budget, never one process per frame |
 | Gate | `vanta/core/live.py` `InputPolicy` | allow-list, action cap and counters in front of the device |
 
 The viewport gate lives in `vanta/core/geometry_gate.py`: a frame that does

@@ -118,7 +118,8 @@ class ChannelTest(unittest.TestCase):
         device = AdbDevice(channel=fake.channel)
         device.move((250, 600), (75.0, 0.0))   # full joystick throw
         self.assertTrue(fake.channel.drain())
-        self.assertEqual(fake.written()[-1], "input swipe 250 600 350 600 45")
+        self.assertEqual(fake.written()[-1],
+                         "input touchscreen swipe 250 600 350 600 45")
         self.assertIn("end-to-end", device.report())
 
 
@@ -178,7 +179,7 @@ class RecoveryTest(unittest.TestCase):
             self.assertIsNot(reopened, live)
             self.assertEqual(len(FakeChannel.made), 2)
             device.move((250, 600), (75.0, 0.0))
-            self.assertTrue(reopened.command.startswith("input swipe"))
+            self.assertTrue(reopened.command.startswith("input touchscreen swipe"))
             # A channel that delivered a command may reopen at once, even
             # inside the budget: a 1.9 s drop must not end the run while a
             # shell that never answered still waits out the two seconds.

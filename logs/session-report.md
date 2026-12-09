@@ -79,6 +79,24 @@ La tabla siguiente es la evidencia de la tanda anterior. La tanda de este pedido
 - Regla aplicada: después del aviso del dueño no se abrió ninguna ventana ni se lanzó `VANTA.exe`, `python -m vanta.ui` ni ningún script de UI.
 - Verificación final con `Get-CimInstance Win32_Process`: no hay procesos `VANTA.exe` ni Python del proyecto. Solo quedan dos `pythonw.exe` ajenos al proyecto (`zen_guard.py` y `warp_keeper.py`).
 - Capturas: las ocho imágenes de `docs/*.webp` se generaron antes del aviso; no se volvió a ejecutar el capturador después.
-- Suite: `scripts/headless_suite.py` ejecutó **1229 tests, 3 skipped, OK**. La suite Tk completa no se ejecutó después del aviso por la prohibición absoluta de ventanas.
+- Suite: `scripts/headless_suite.py` ejecutó **1234 tests, 3 skipped, OK**. La suite Tk completa no se ejecutó después del aviso por la prohibición absoluta de ventanas.
 - Ruff: limpio.
 - Limitación central: **0/4 partidas reales**. El bot detecta el lobby y pulsa PLAY, pero el juego no acepta los taps de recuperación; no hay victorias, copas ni daño que reportar.
+
+## Tanda input (2026-12-09)
+
+- Se agregó `ScrcpyControl`: servidor `scrcpy-server` independiente en
+  `app_process`, sin video ni audio, y socket de control en `127.0.0.1`.
+  Los toques usan el mensaje de 32 bytes de scrcpy 5.0.1. Pruebas nuevas
+  verifican el handshake, el mensaje de toque, la tecla y el fallback.
+- El bot intenta scrcpy primero y solo usa `input touchscreen tap/swipe` si
+  el servidor no arranca. `input tap` ya no es el camino principal.
+- **No se pudo probar un toque real**: la instancia de MuMu está detenida.
+  Al lanzarla en un escritorio privado, MuMu devolvió
+  `VERR_NEM_VM_CREATE_FAILED` y no abrió ADB. No hay dispositivo para
+  comparar `adb shell input`, `input touchscreen`, scrcpy ni sendevent.
+- Por eso: **0/4 partidas, 0 toques aceptados, 0 copas**. No se inventan
+  números.
+- Ninguna ventana en el escritorio del dueño: el lanzamiento fue en un
+  escritorio privado y la lista de ventanas del escritorio normal no mostró
+  MuMu. No se lanzó VANTA ni un script de UI.

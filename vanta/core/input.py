@@ -305,10 +305,15 @@ class AdbDevice:
     # deadline is reopened on the next frame that needs it.
     RESTART_SECONDS = 2.0
 
-    def __init__(self, serial: str | None = None, adb: str = "adb", channel=None):
+    def __init__(self, serial: str | None = None, adb: str = "adb", channel=None,
+                 control=None):
         self.adb = adb
         self.serial = serial
         self._channel = channel
+        # scrcpy's app_process injector. When it is alive every gesture goes
+        # there; adb shell input is only the fallback, because some games
+        # drop its events with NO_INPUT_CHANNEL.
+        self.control = control
         self._retry_at = 0.0
         self._instant_at = 0.0
         self._last_error: str | None = None
@@ -364,31 +369,60 @@ class AdbDevice:
         return cmd + list(args)
 
     # ---------- commands ----------
+    def _injected(self) -> bool:
+        return bool(self.control is not None and self.control.alive)
+
     def swipe(self, x1, y1, x2, y2, ms: int = 60, replace: bool = True):
-        command = "input swipe %d %d %d %d %d" % (int(x1), int(y1), int(x2), int(y2), int(ms))
+        if self._injected():
+            try:
+                self.control.swipe(x1, y1, x2, y2, ms)
+                return
+            except Exception:
+                # A dropped control socket falls back to adb for this
+                # gesture; the next frame can try scrcpy again.
+                pass
+        command = "input touchscreen swipe %d %d %d %d %d" % (
+            int(x1), int(y1), int(x2), int(y2), int(ms))
         if replace:
             self.channel.move(command)
         else:
             self.channel.run(command)
 
     def tap(self, x, y):
-        # scrcpy 5 creates a private virtual display for recording. On this
-        # MuMu the game keeps focus on display 0, so make the target explicit:
-        # a bare `input tap` was injected into the virtual display and the
-        # game reported NO_INPUT_CHANNEL.
+        # scrcpy's server injects through the app_process InputManager path.
+        # The old `adb shell input tap` returned ok but the game reported
+        # NO_INPUT_CHANNEL and never changed screen.
+        if self._injected():
+            try:
+                self.control.tap(x, y)
+                return
+            except Exception:
+                pass
         channel = self.channel
         if not channel.alive:
             raise RuntimeError("input channel closed: %s"
                                % (channel.error or "no shell"))
-        channel.run("input tap %d %d" % (int(x), int(y)))
+        channel.run("input touchscreen tap %d %d" % (int(x), int(y)))
 
     def keyevent(self, code: int) -> None:
         """Send one Android key, used for the menu Back in recovery."""
+        if self._injected():
+            try:
+                self.control.keyevent(code)
+                return
+            except Exception:
+                pass
         self.channel.run("input keyevent %d" % int(code))
 
     def hold(self, x, y):
+        if self._injected():
+            try:
+                self.control.hold(x, y)
+                return
+            except Exception:
+                pass
         # A zero-length swipe at a long duration is the ADB way to hold.
-        self.channel.run("input swipe %d %d %d %d 1200"
+        self.channel.run("input touchscreen swipe %d %d %d %d 1200"
                          % (int(x), int(y), int(x), int(y)))
 
     # ---------- joystick ----------
@@ -428,6 +462,12 @@ class AdbDevice:
         return self.channel.stats.report()
 
     def close(self) -> None:
+        if self.control is not None:
+            try:
+                self.control.close()
+            except Exception:
+                pass
+            self.control = None
         if self._channel is not None:
             self._channel.close()
             self._channel = None

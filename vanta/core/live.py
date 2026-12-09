@@ -65,6 +65,7 @@ from .runtime import available_devices
 from .sandbox import load
 from .scene import SceneDetector
 from .scrcpy import scrcpy_argv
+from .scrcpy_control import ScrcpyControl, ScrcpyControlError
 from .screenvision import BarDetector, describe, pick_player
 from .session_lock import SessionLock
 from .stage import Stage, StageManager
@@ -1700,6 +1701,25 @@ def build_bot(song, source, detector, layout: Layout, width: int, height: int,
     return bot
 
 
+def find_control(tools, width: int, height: int):
+    """Start the standalone scrcpy control server, or return None.
+
+    The control server is optional: a missing scrcpy, a stopped adb or a
+    rejected server leaves the AdbDevice fallback in place. It never opens a
+    window; the server is `app_process` on the device.
+    """
+    if not tools.scrcpy or not tools.adb or not tools.serial:
+        return None
+    try:
+        control = ScrcpyControl(tools.adb, tools.serial, tools.scrcpy,
+                                width, height).start()
+    except (OSError, RuntimeError, ScrcpyControlError) as error:
+        print("input: scrcpy control unavailable (%s); using adb input" % error)
+        return None
+    print("input: scrcpy control socket on display 0")
+    return control
+
+
 def build_session(source, layout: Layout, playstyle_path: str, brawler: str = "bull",
                   mode: str = LIVE_MODE, shadow: bool = True,
                   model: str | None = None, classes=None,
@@ -1731,8 +1751,17 @@ def build_session(source, layout: Layout, playstyle_path: str, brawler: str = "b
         tools = find_tools(fresh=True)
         if not tools.adb:
             raise RuntimeError("no adb binary: install MuMu or set VANTA_ADB")
+        # scrcpy's app_process server injects touches the same way the old
+        # working batches did. Start it headless; if it cannot start, the
+        # AdbDevice keeps the old input path as a fallback.
+        control = None
+        if tools.scrcpy:
+            bits = find_control(tools, width, height)
+            if bits is not None:
+                control = bits
         # AdbDevice's first parameter is the serial, not the binary.
-        adb_device = AdbDevice(serial=tools.serial, adb=tools.adb)
+        adb_device = AdbDevice(serial=tools.serial, adb=tools.adb,
+                               control=control)
     bot = build_bot(song, source, detector, layout, width, height,
                     brawler=brawler, mode=mode, device=adb_device,
                     humanize=True, clock=_time.monotonic,

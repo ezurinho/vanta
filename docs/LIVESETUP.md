@@ -144,7 +144,25 @@ outside the supported table is refused by `--check` and by an armed run; a
 rotation or an emulator resize during a session recalculates the pixel zones
 instead of reusing the old ones.
 
-## 3. Capture order
+## 3. Touch order
+
+`adb shell input` can report success while the game drops the event with
+`NO_INPUT_CHANNEL`. Armed runs use these paths in order:
+
+1. **scrcpy control socket.** VANTA pushes the matching `scrcpy-server` to
+   `/data/local/tmp`, starts it with `video=false audio=false control=true`,
+   forwards a local port to its `scrcpy_<scid>` socket, and sends 32-byte touch
+   messages. The server runs as `app_process`, so it injects through the same
+   InputManager path as the old batches. No scrcpy window starts.
+2. **ADB `input touchscreen`.** If the control server cannot start, one
+   long-lived shell sends `input touchscreen tap` and `input touchscreen swipe`.
+   This is a fallback, not proof: the game may still ignore it.
+
+The selected path prints one line at startup: `input: scrcpy control socket`
+or `input: scrcpy control unavailable (...)`. The live report and logcat are
+the evidence; a tap is not counted as working until the captured screen changes.
+
+## 4. Capture order
 
 `--source auto` tries the paths in this order. None of them opens a VANTA
 window or focuses an application.
@@ -178,7 +196,7 @@ Force one path with `--source scrcpy`, `--source window` or `--source adb`.
 `VANTA_WINDOW` overrides the window title when a build does not use
 `Android Device` or `MuMu`.
 
-## 4. `--check`
+## 5. `--check`
 
 ```bat
 python -m vanta.live --check
@@ -232,7 +250,7 @@ The exact fps and bar sizes are machine-dependent. `READY` means the device,
 game, capture and a readable player bar are present. It does not mean an armed
 run has been tested.
 
-## 5. `--shadow`
+## 6. `--shadow`
 
 ```bat
 python -m vanta.live --shadow 20
@@ -256,7 +274,7 @@ python -m vanta.live --shot frame.png
 frame directory or an animated WebP with no device and no capture. `--replay`
 and `--live` together are refused.
 
-## 6. `--bench`
+## 7. `--bench`
 
 ```bat
 python -m vanta.live --bench 10s
@@ -309,7 +327,7 @@ write-to-echo time. A missing device or capture produces `null` in that field
 and an `error` string, never a zero. Exit code is `0` only when frames were
 measured without an error, `4` otherwise.
 
-## 7. ONNX model contract
+## 8. ONNX model contract
 
 There are no weights in this repository. To use a model, put it in `models/`
 (`models/*.onnx` is gitignored), pass `--model`, or set `VANTA_MODEL`. The
@@ -365,7 +383,7 @@ weight goes. `training/README.md` has the capture, label, train and export
 flow; `scripts/fetch_model.py` downloads a model you have the right to use
 into the same ignored folder.
 
-## 8. Input gate
+## 9. Input gate
 
 The live route already has two gates:
 
@@ -389,7 +407,7 @@ python -m vanta.live --live 20 --arm --allow attack
 Do not use `--arm` until `--check` says `READY` and `--shadow` shows the
 commands you expect. This setup does not send input.
 
-## 9. What this machine could not verify
+## 10. What this machine could not verify
 
 - No live MuMu session was opened while writing this document.
 - `scrcpy` is not installed here, so its headless recording path has unit
