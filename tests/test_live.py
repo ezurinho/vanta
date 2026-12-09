@@ -107,6 +107,23 @@ class FakeDevice:
         self.centres.append(tuple(center))
 
 
+class CaptureWorkerTest(unittest.TestCase):
+    def test_an_unexpected_capture_error_is_exposed_not_silent(self):
+        def boom():
+            raise ValueError("bad frame")
+
+        worker = live._CaptureWorker(boom, max_fps=80.0)
+        worker.start()
+        try:
+            deadline = time.monotonic() + 1.0
+            while worker.error is None and time.monotonic() < deadline:
+                time.sleep(0.01)
+            self.assertIn("bad frame", worker.error or "")
+            self.assertIsNone(worker.latest())
+        finally:
+            worker.stop_worker()
+
+
 class PolicyTest(unittest.TestCase):
     def make(self, allow=("attack",), limit=3):
         layout = Layout()

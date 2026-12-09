@@ -35,7 +35,6 @@ which knob to turn. The checks name the failure, the hint names the fix, and
 from __future__ import annotations
 
 import ctypes
-import inspect
 import json
 import math
 import os
@@ -1717,17 +1716,6 @@ class ShadowDevice:
 STOP_FILE = os.path.join(tempfile.gettempdir(), "vanta.stop")
 
 
-def _accepts_keyword(function, name: str) -> bool:
-    """True when a callback takes this keyword, or absorbs any keyword."""
-    try:
-        parameters = inspect.signature(function).parameters
-    except (TypeError, ValueError):
-        return False
-    return name in parameters or any(
-        item.kind is inspect.Parameter.VAR_KEYWORD
-        for item in parameters.values())
-
-
 def abort_pressed() -> bool:
     """A stop that does not need console focus.
 
@@ -1782,7 +1770,9 @@ class _CaptureWorker:
             tick = time.perf_counter()
             try:
                 frame = self.capture()
-            except (OSError, RuntimeError) as error:
+            except Exception as error:
+                # Any failure must reach the decision loop. A silent thread
+                # death would leave its last frame in the buffer forever.
                 self._error = str(error) or type(error).__name__
                 time.sleep(0.10)
                 continue
@@ -2208,9 +2198,6 @@ class LiveSession:
             worker = _CaptureWorker(_capturer, self.stop, max_fps=self.fps)
             worker.start()
             self.capture_worker = worker
-        observe_wants_observation = (
-            self.full_auto is not None
-            and _accepts_keyword(self.full_auto.observe, "observation"))
         while time.perf_counter() < deadline:
             if self.stop is not None and self.stop.is_set():
                 break
@@ -2265,11 +2252,11 @@ class LiveSession:
                 try:
                     bad = None
                     if worker is not None:
+                        if worker.error:
+                            self._halt("capture: %s" % worker.error)
+                            break
                         pair = worker.latest()
                         if pair is None:
-                            if worker.error:
-                                self._halt("capture: %s" % worker.error)
-                                break
                             time.sleep(0.01)
                             continue
                         captured_at, captured = pair
@@ -2436,14 +2423,18 @@ class LiveSession:
                     self.geometry_skips += 1
                 else:
                     try:
-                        extra = ({"observation": stable_observation}
-                                 if observe_wants_observation else {})
+                        # The observation and this frame must describe the
+                        # same capture, or a saved state PNG can show a newer
+                        # scene than the node the cycle acted on.
+                        cycle_frame = (captured if captured is not None
+                                       else getattr(self.bot, "last_frame", None))
                         self.full_auto.observe(
-                            getattr(self.bot, "last_frame", None),
+                            cycle_frame,
                             bars=getattr(self.detector, "bars", []) or [],
                             now=time.perf_counter(),
                             stage=getattr(getattr(self.bot, "stage", None),
-                                          "stage", None), **extra)
+                                          "stage", None),
+                            observation=stable_observation)
                     except KeyboardInterrupt:
                         self._halt("ESC pressed")
                         break
@@ -4247,6 +4238,9 @@ def _main(argv=None) -> int:
           % (summary.get("node_changes", 0),
              summary.get("node_changes_per_min", 0.0),
              summary.get("node_history_path") or "not written"))
+    sequence = summary.get("node_sequence") or []
+    if sequence:
+        print("  order   " + " -> ".join(str(node) for _when, node in sequence))
     warm = summary.get("warmup")
     if warm:
         print("  warm    %s · %.1f fps · %d bad / %d frames (%.1f%%) · %s"

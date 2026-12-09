@@ -186,7 +186,7 @@ class SpyAuto:
         # The live loop reads this before it observes a frame.
         self.last_screen = Screen.MATCH
 
-    def observe(self, frame, bars=None, now=None, stage=None):
+    def observe(self, frame, bars=None, now=None, stage=None, observation=None):
         self.reasons.append(self.bot.last_geometry_reason)
         self.shapes.append(frame.shape)
 

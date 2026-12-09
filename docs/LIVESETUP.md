@@ -40,7 +40,7 @@ The result is one JSON profile per serial:
   "resolution": {"width": 1280, "height": 720},
   "dpi": 240,
   "rotation": 1,
-  "scale": {"x": 0.00078125, "y": 0.0013928888888888888}
+  "scale": {"x": 0.00078125, "y": 0.0013938888888888888}
 }
 ```
 
