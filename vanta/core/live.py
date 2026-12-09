@@ -2129,15 +2129,12 @@ class LiveSession:
                 self._bad_streak = 0
                 self._bad_grace = False
             self._drain_source_events()
-            if (not self._warmup_done and self.full_auto is not None
-                    and capturer is not None and captured is not None):
-                try:
-                    first = self.full_auto.vision.read(captured)
-                except Exception:
-                    first = None
-                if (first is not None and first.screen == Screen.MATCH
-                        and first.player
-                        and self.full_auto.state == CycleState.IN_MATCH):
+            if not self._warmup_done and capturer is not None:
+                stage_now = getattr(getattr(self.bot, "stage", None),
+                                   "stage", None)
+                if (stage_now == Stage.MATCH
+                        and (self.full_auto is None
+                             or self.full_auto.state == CycleState.IN_MATCH)):
                     # A colorful menu can pass the structural match rule at
                     # one frame per second.  The player bar is the proof that
                     # the warmup runs in a match, not in a brawler card.
