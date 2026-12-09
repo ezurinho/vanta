@@ -206,6 +206,9 @@ def main(argv=None) -> int:
     # A playstyle that cannot be read is a setup error with a next step, not a
     # traceback out of the CLI: the same rule `--arm` follows.
     if args.selftest:
+        if args.frames < 1:
+            print("frames must be at least 1", file=sys.stderr)
+            return 2
         try:
             return selftest(_playstyle_path(args.playstyle, DEFAULT_PLAYSTYLE),
                             args.frames)
@@ -213,6 +216,9 @@ def main(argv=None) -> int:
             print("cannot load: %s" % error)
             return 2
     if args.bench:
+        if args.matches < 1:
+            print("matches must be at least 1", file=sys.stderr)
+            return 2
         from .core.bench import BENCH_MODES, run_bench
         modes = BENCH_MODES if args.mode == "all" else tuple(
             m.strip() for m in args.mode.split(",") if m.strip())
@@ -225,6 +231,9 @@ def main(argv=None) -> int:
             print("cannot load: %s" % error)
             return 2
     if args.practice:
+        if args.matches < 1:
+            print("matches must be at least 1", file=sys.stderr)
+            return 2
         from .core.recommend import playstyle_path_for
         from .core.training import PRACTICE_MODES, practice
         modes = PRACTICE_MODES if args.mode == "all" else tuple(

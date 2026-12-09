@@ -1,0 +1,49 @@
+name: Windows workload capture
+
+# Vanta has no desktop UI to smoke. This job runs the shipped headless
+# selftest in a real console window and captures the lines it prints.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "vanta/**"
+      - "playstyles/**"
+      - "tools/window-smoke.ps1"
+      - ".github/workflows/windows-workload.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  capture:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install the engine
+        run: python -m pip install -e ".[dev,test]"
+      - name: Run the shipped selftest in a console and capture it
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force smoke | Out-Null
+          $python = (Get-Command python).Source
+          ./tools/window-smoke.ps1 -Exe $python `
+            -Arguments "-m vanta --selftest --frames 3" `
+            -ConsoleApp -ConsoleTitle "Vanta selftest" -WorkingDirectory "$PWD" -SettleSeconds 8 `
+            -Out "smoke/window-smoke.png" -TimeoutSeconds 60
+      - name: Keep the evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: vanta-workload
+          path: |
+            smoke/window-smoke.png
+            smoke/window-smoke.json
+            smoke/window-smoke.out.txt
+            smoke/window-smoke.err.txt
+          if-no-files-found: warn
