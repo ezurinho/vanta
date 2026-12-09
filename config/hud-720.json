@@ -12,13 +12,13 @@
     },
     "enemies": [
       {
-        "x": 0.3141,
-        "y": 0.1417,
-        "w": 0.0492,
+        "x": 0.2047,
+        "y": 0.3194,
+        "w": 0.0312,
         "h": 0.0083
       }
     ],
-    "count": 2,
+    "count": 3,
     "player_hp": 0.947
   },
   "controls": {
@@ -97,18 +97,18 @@
   },
   "samples": 10,
   "paths": [
-    "captures/match/026-20261209-072944-048.png",
-    "captures/match/027-20261209-072944-559.png",
-    "captures/match/028-20261209-072945-058.png",
-    "captures/match/029-20261209-072945-549.png",
-    "captures/match/030-20261209-072946-056.png",
-    "captures/match/031-20261209-072946-552.png",
-    "captures/match/032-20261209-072947-060.png",
-    "captures/match/033-20261209-072947-548.png",
-    "captures/match/034-20261209-072948-053.png",
-    "captures/match/037-20261209-072949-543.png"
+    "captures/match/039-20261209-072950-568.png",
+    "captures/match/040-20261209-072951-063.png",
+    "captures/match/041-20261209-072951-553.png",
+    "captures/match/042-20261209-072952-065.png",
+    "captures/match/043-20261209-072952-556.png",
+    "captures/match/044-20261209-072953-046.png",
+    "captures/match/045-20261209-072953-552.png",
+    "captures/match/046-20261209-072954-056.png",
+    "captures/match/047-20261209-072954-565.png",
+    "captures/match/048-20261209-072955-065.png"
   ],
   "agreement": 10,
   "stable": true,
-  "enemy_frames": 4
+  "enemy_frames": 1
 }

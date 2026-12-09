@@ -89,8 +89,8 @@ def measure_frame(frame, layout: MenuLayout | None = None) -> dict:
                      default=None)
     enemies = []
     for bar in bars:
-        if bar is player or not _inside_player_region(bar, joystick, width,
-                                                      height):
+        if (bar is player or bar.kind != "enemy"
+                or not _inside_player_region(bar, joystick, width, height)):
             continue
         enemies.append(bar)
     score_panel = any(bar.rect.center[1] / height > 0.65
@@ -232,7 +232,9 @@ def hud_layout(data: dict) -> HudLayout:
     sup = hud.get("super")
     if sup and "point" in sup:
         radius = float(sup.get("radius", 0.06))
-        super_zone = _zone_from_point(sup["point"], radius * 1280, 1280, 720)
+        width, height = data.get("frame", [1280, 720])
+        super_zone = _zone_from_point(sup["point"], radius * max(width, height),
+                                      width, height)
     clock = hud.get("clock")
     clock_zone = None
     if clock:

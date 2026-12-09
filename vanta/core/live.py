@@ -3326,7 +3326,7 @@ def _playstyle_arg(value: str | None, folder: str | None) -> str:
     return resolve_path(path, folder)
 
 
-def main(argv=None) -> int:
+def _main(argv=None) -> int:
     import argparse
 
     parser = argparse.ArgumentParser(
@@ -3379,6 +3379,9 @@ def main(argv=None) -> int:
                         help="adb serial (default: discovered from MuMuManager "
                              "or the known port list)")
     parser.add_argument("--layout", default=None, help="JSON with joystick/attack/super fractions")
+    parser.add_argument("--hud-layout", default=os.environ.get("VANTA_HUD_LAYOUT"),
+                        metavar="PATH",
+                        help="calibrated HUD JSON; armed runs default to config/hud-720.json")
     parser.add_argument("--playstyle", default=None)
     parser.add_argument("--playstyle-dir", default=os.environ.get("VANTA_PLAYSTYLE_DIR"),
                         help="folder used to resolve --playstyle by id or filename")
@@ -3416,6 +3419,14 @@ def main(argv=None) -> int:
     parser.add_argument("--lang", choices=("en", "es"), default="en",
                         help="language for --check (default: en; es is clear Spanish)")
     args = parser.parse_args(argv)
+    if args.hud_layout:
+        os.environ["VANTA_HUD_LAYOUT"] = args.hud_layout
+    elif args.arm and not os.environ.get("VANTA_HUD_LAYOUT"):
+        root = os.path.dirname(os.path.dirname(os.path.dirname(
+            os.path.abspath(__file__))))
+        calibrated = os.path.join(root, "config", "hud-720.json")
+        if os.path.isfile(calibrated):
+            os.environ["VANTA_HUD_LAYOUT"] = calibrated
     try:
         # The same UTF-8 contract as `vanta doctor` and `vanta setup`: a
         # redirected --check on Windows must not print replacement characters.
@@ -4030,6 +4041,18 @@ def main(argv=None) -> int:
             print("  send    none: the brain asked for nothing (or no match "
                   "was seen)")
     return 0 if summary["frames"] else 8
+
+
+def main(argv=None) -> int:
+    """Run the CLI, and leave the HUD environment as it was on entry."""
+    previous = os.environ.get("VANTA_HUD_LAYOUT")
+    try:
+        return _main(argv)
+    finally:
+        if previous is None:
+            os.environ.pop("VANTA_HUD_LAYOUT", None)
+        else:
+            os.environ["VANTA_HUD_LAYOUT"] = previous
 
 
 if __name__ == "__main__":
