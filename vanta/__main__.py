@@ -222,6 +222,9 @@ def main(argv=None) -> int:
         from .core.bench import BENCH_MODES, run_bench
         modes = BENCH_MODES if args.mode == "all" else tuple(
             m.strip() for m in args.mode.split(",") if m.strip())
+        if not modes:
+            print("mode must name at least one mode", file=sys.stderr)
+            return 2
         try:
             return run_bench(_playstyle_path(args.playstyle, BENCH_PLAYSTYLE), modes,
                              args.matches, seed=args.seed,
@@ -238,6 +241,9 @@ def main(argv=None) -> int:
         from .core.training import PRACTICE_MODES, practice
         modes = PRACTICE_MODES if args.mode == "all" else tuple(
             m.strip() for m in args.mode.split(",") if m.strip())
+        if not modes:
+            print("mode must name at least one mode", file=sys.stderr)
+            return 2
         try:
             path = _playstyle_path(
                 args.playstyle, playstyle_path_for(modes[0] if modes else ""))
