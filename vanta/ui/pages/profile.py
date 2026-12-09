@@ -4,6 +4,7 @@ from __future__ import annotations
 import tkinter as tk
 
 from ...core.brawlers import BY_ID, ROLE_COLOR
+from .. import folds
 from .. import theme as T
 from ..ui_section import card_title
 from ..ui_shell import EmptyState, PageHeader
@@ -255,12 +256,8 @@ class ProfilePage(tk.Frame):
                 self.best_panel.pack_configure(pady=0)
         fixed = (form_need if want_form else 0) + best_need
         copy_h = self.edge_copy.winfo_reqheight() + 7
-        if event.height >= fixed + self._edge_full_req:
-            state = "full"
-        elif event.height >= fixed + self._edge_full_req - copy_h:
-            state = "light"
-        else:
-            state = "hidden"
+        state = folds.edge_state(event.height, fixed, self._edge_full_req,
+                                 copy_h)
         if state == self._edge_state:
             return
         self._edge_state = state

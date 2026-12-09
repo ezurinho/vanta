@@ -11,6 +11,7 @@ from ...core.resources import (
     playstyles_dirs,
 )
 from ...core.sandbox import read_meta
+from .. import folds
 from .. import theme as T
 from ..i18n import LANGUAGES
 from ..i18n import normalise as normalise_language
@@ -326,8 +327,8 @@ class SettingsPage(tk.Frame):
     @staticmethod
     def _column_need(panels):
         """The room a stacked column needs, with the gaps it really has."""
-        return (sum(panel.winfo_reqheight() for panel in panels)
-                + T.GAP_TIGHT * max(0, len(panels) - 1))
+        return folds.column_need([panel.winfo_reqheight() for panel in panels],
+                                 T.GAP_TIGHT)
 
     def _fit_right(self, event):
         self._apply_right(event.height)
@@ -438,18 +439,13 @@ class SettingsPage(tk.Frame):
         # At 150% the measured compact column still asked for one row more
         # than the page has once its values wrap. Two rows are the honest
         # density there; the unscaled page keeps the measured ladder.
-        if T.is_scaled(self) and height < 660:
-            state = "tight"
-        else:
-            state = "all" if height >= self._left_needs["all"] else "compact"
-            if state == "compact" and height < self._left_needs["compact"]:
-                state = "tight"
-        self._set_left_state(state)
+        self._set_left_state(folds.left_state(height, self._left_needs,
+                                              T.is_scaled(self)))
         # The shortcut fold is judged against the full column, never the
         # folded one: otherwise dropping rows for the shortcuts made room
         # for the shortcuts the rows were dropped to avoid.
-        want = (height >= self._left_needs["all"] + 2
-                + self._shortcuts.winfo_reqheight())
+        want = folds.shortcuts_fit(height, self._left_needs["all"],
+                                   self._shortcuts.winfo_reqheight())
         if want == self._shortcuts_shown:
             return
         self._shortcuts_shown = want
