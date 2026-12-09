@@ -1,0 +1,90 @@
+name: Release end to end
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to test (empty means the latest release)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  exe:
+    name: Download and run the published exe
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Download the release into an empty folder
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "${{ inputs.tag }}"
+          if (-not $tag) {
+            $tag = (gh release view -R "${{ github.repository }}" --json tagName -q .tagName)
+          }
+          $folder = Join-Path $env:RUNNER_TEMP "vanta-e2e"
+          Remove-Item $folder -Recurse -Force -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force -Path $folder | Out-Null
+          gh release download $tag -R "${{ github.repository }}" `
+            --pattern VANTA.exe --pattern SHA256SUMS.txt --dir $folder
+          if (-not (Test-Path (Join-Path $folder "VANTA.exe"))) {
+            throw "the release did not provide VANTA.exe"
+          }
+          $line = Get-Content (Join-Path $folder "SHA256SUMS.txt") |
+            Where-Object { $_ -match '\sVANTA\.exe\s*$' } | Select-Object -First 1
+          if (-not $line) { throw "SHA256SUMS.txt does not list VANTA.exe" }
+          $expected = ($line -split '\s+')[0].ToLower()
+          $actual = (Get-FileHash (Join-Path $folder "VANTA.exe") -Algorithm SHA256).Hash.ToLower()
+          if ($actual -ne $expected) { throw "VANTA.exe does not match SHA256SUMS.txt" }
+          "release: $tag" | Out-File -Encoding utf8 "$env:GITHUB_STEP_SUMMARY"
+          "checksum: OK" | Out-File -Append -Encoding utf8 "$env:GITHUB_STEP_SUMMARY"
+      - name: Run the exe with no config and no source tree
+        shell: pwsh
+        run: |
+          $folder = Join-Path $env:RUNNER_TEMP "vanta-e2e"
+          $appData = Join-Path $folder "appdata"
+          $localData = Join-Path $folder "localdata"
+          New-Item -ItemType Directory -Force -Path $appData, $localData | Out-Null
+          $env:APPDATA = $appData
+          $env:LOCALAPPDATA = $localData
+          $exe = Join-Path $folder "VANTA.exe"
+          $stdout = Join-Path $folder "version.txt"
+          $stderr = Join-Path $folder "version.err.txt"
+          $process = Start-Process -FilePath $exe -ArgumentList "--version" `
+            -WorkingDirectory $folder -PassThru -Wait `
+            -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+          $out = (Get-Content $stdout -Raw -ErrorAction SilentlyContinue) + `
+            (Get-Content $stderr -Raw -ErrorAction SilentlyContinue)
+          if ($process.ExitCode -ne 0) {
+            throw "VANTA.exe --version exited $($process.ExitCode): $out"
+          }
+          if ($out -notmatch "VANTA ") {
+            throw "VANTA.exe --version did not print the product name: $out"
+          }
+          "command: --version OK" | Out-File -Append -Encoding utf8 "$env:GITHUB_STEP_SUMMARY"
+
+          $report = Join-Path $folder "ui-selftest.txt"
+          $selftestOut = Join-Path $folder "selftest.txt"
+          $selftestErr = Join-Path $folder "selftest.err.txt"
+          $process = Start-Process -FilePath $exe `
+            -ArgumentList @("--selftest", "--out", $report) `
+            -WorkingDirectory $folder -PassThru -Wait `
+            -RedirectStandardOutput $selftestOut -RedirectStandardError $selftestErr
+          $out = (Get-Content $selftestOut -Raw -ErrorAction SilentlyContinue) + `
+            (Get-Content $selftestErr -Raw -ErrorAction SilentlyContinue)
+          if ($process.ExitCode -ne 0) {
+            throw "VANTA.exe --selftest exited $($process.ExitCode): $out"
+          }
+          if (-not (Test-Path $report)) {
+            throw "VANTA.exe --selftest did not write ui-selftest.txt: $out"
+          }
+          if ((Get-Content $report -Raw).Trim() -notmatch "OK$") {
+            throw "the selftest report does not end in OK"
+          }
+          "command: --selftest OK" | Out-File -Append -Encoding utf8 "$env:GITHUB_STEP_SUMMARY"
