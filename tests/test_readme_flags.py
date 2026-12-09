@@ -27,6 +27,7 @@ SOURCES = (
     "vanta/core/setup.py",
     "vanta/core/doctor.py",
     "vanta/core/capture.py",
+    "vanta/core/pipeline_bench.py",
     "vanta/pyla.py",
     "vanta/gui.py",
 )
