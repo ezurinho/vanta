@@ -5,8 +5,8 @@ Run after ``scripts/build_exe.py``:
     python scripts/package_release.py
 
 Writes ``dist/VANTA-<version>-win64.zip`` (the exe, README, LICENSE and
-a SHA256SUMS.txt for those three) and ``dist/SHA256SUMS.txt`` for the exe and
-the zip. The GitHub workflow runs the same script, so a local package and the
+a SHA256SUMS.txt for those three) and ``dist/SHA256SUMS.txt`` for the exe, the
+zip and the published licence. The GitHub workflow runs the same script, so a local package and the
 published one are made by one owner.
 """
 from __future__ import annotations
@@ -56,6 +56,7 @@ def main() -> int:
     sums = "\n".join([
         "%s  %s" % (digest(exe), NAME + ".exe"),
         "%s  %s" % (digest(zip_path), os.path.basename(zip_path)),
+        "%s  LICENSE" % digest(os.path.join(ROOT, "LICENSE")),
     ]) + "\n"
     sums_path = os.path.join(dist, "SHA256SUMS.txt")
     with open(sums_path, "w", encoding="ascii", newline="\n") as handle:
