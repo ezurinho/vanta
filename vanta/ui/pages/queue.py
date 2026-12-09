@@ -47,7 +47,7 @@ class QueuePage(tk.Frame):
         for index, _mode in enumerate(items):
             row = ModeRow(grid, app)
             row.grid(row=index % 10, column=index // 10, sticky="nsew",
-                     padx=(0, half) if index // 10 == 0 else (half, 0), pady=2)
+                     padx=(0, half) if index // 10 == 0 else (half, 0), pady=1)
             self.rows.append(row)
         # The rows take their mode and their map render on the first show,
         # not in this constructor: the page starts hidden, and 20 renders

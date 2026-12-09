@@ -132,18 +132,12 @@ class SettingsPage(tk.Frame):
         shortcuts = T.Panel(left, pad=6)
         shortcuts.pack(fill="x", pady=(2, 0))
         card_title(shortcuts.body, app.t("settings.shortcuts"))
-        # Two columns of two: four shortcut rows in one panel were taller
-        # than the room a 1320x860 column leaves once the six-step scale is
-        # in. The pairs still read left to right, and the panel is short.
+        # One row per shortcut. Two columns halved the width, and the long
+        # actions were cut at 1280 ("commands, pages and every r"). The fold
+        # hides the panel when it cannot hold the rows; a cut word is worse.
         shortcut_grid = tk.Frame(shortcuts.body, bg=T.SURFACE)
         shortcut_grid.pack(fill="x")
-        shortcut_cols = []
-        for column in range(2):
-            shortcut_grid.columnconfigure(column, weight=1, uniform="shortcut")
-            cell = tk.Frame(shortcut_grid, bg=T.SURFACE)
-            cell.grid(row=0, column=column, sticky="nsew")
-            shortcut_cols.append(cell)
-        for index, (keys, action) in enumerate((
+        for keys, action in (
                 (app.t("settings.shortcut_start"),
                  app.t("settings.shortcut_start_action")),
                 (app.t("settings.shortcut_palette"),
@@ -151,8 +145,8 @@ class SettingsPage(tk.Frame):
                 (app.t("settings.shortcut_pages"),
                  app.t("settings.shortcut_pages_action")),
                 (app.t("settings.shortcut_close"),
-                 app.t("settings.shortcut_close_action")))):
-            row = tk.Frame(shortcut_cols[index % 2], bg=T.SURFACE)
+                 app.t("settings.shortcut_close_action"))):
+            row = tk.Frame(shortcut_grid, bg=T.SURFACE)
             row.pack(fill="x", pady=3)
             T.Keycap(row, keys, font_size=T.EYEBROW,
                      bg=T.SURFACE).pack(side="left", pady=2)

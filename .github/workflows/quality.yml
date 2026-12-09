@@ -58,6 +58,9 @@ jobs:
         env:
           OPENBLAS_NUM_THREADS: "1"
           OMP_NUM_THREADS: "1"
+      - name: Boot the window under Xvfb
+        if: runner.os == 'Linux'
+        run: xvfb-run -a python -m unittest tests.test_ui_xvfb
       - name: Documentation checks
         run: python -m unittest tests.test_docs_numbers
 
