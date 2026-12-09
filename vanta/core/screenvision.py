@@ -842,9 +842,100 @@ def _merge_pairs(base, extra):
     return out
 
 
+ENEMY_MIN_WIDTH = 12
+ENEMY_MAX_WIDTH = 0.13         # fraction of the frame width
+ENEMY_MIN_HEIGHT = 7
+ENEMY_MAX_HEIGHT = 14
+ENEMY_MIN_ASPECT = 1.6
+ENEMY_TOP = 0.48               # bars above this share of the height
+
+
+def _enemy_components(frame) -> list[Bar]:
+    """Enemy bars found as saturated red strips in the upper half.
+
+    The regular scan needs a long unbroken fill.  An enemy bar is often only
+    20-45 px wide and its health number covers the middle, so the scan loses
+    it while the number is on screen.  This pass uses a wide red mask (HSV
+    red plus the old BGR margin), a lower width floor and a strip test that
+    tolerates the number.  It only adds enemy bars; the ally and mate scans
+    stay on the strict path.
+    """
+    import cv2
+    import numpy as np
+
+    if frame is None or getattr(frame, "shape", (0, 0))[0] < 40:
+        return []
+    height, width = frame.shape[:2]
+    hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
+    hue, sat, val = hsv[:, :, 0], hsv[:, :, 1], hsv[:, :, 2]
+    red = ((hue <= 14) | (hue >= 168)) & (sat >= 80) & (val >= 60)
+    bgr = frame.astype(np.int16)
+    blue, green, red_channel = bgr[:, :, 0], bgr[:, :, 1], bgr[:, :, 2]
+    red |= (red_channel > 95) & (red_channel - green > 55) & (red_channel - blue > 30)
+    limit = int(height * ENEMY_TOP)
+    red[limit:, :] = False
+    red[:max(1, int(height * 0.04)), :] = False
+    mask = (red.astype(np.uint8) * 255)
+    count, _labels, stats, _centroids = cv2.connectedComponentsWithStats(mask, 8)
+    candidates: list[tuple[float, Bar]] = []
+    for index in range(1, count):
+        x, y, w, h, area = stats[index]
+        if w < ENEMY_MIN_WIDTH or h < ENEMY_MIN_HEIGHT:
+            continue
+        if h > ENEMY_MAX_HEIGHT or w > ENEMY_MAX_WIDTH * width:
+            continue
+        if w / float(h) < ENEMY_MIN_ASPECT or area < w * h * 0.40:
+            continue
+        cx, cy = x + w / 2.0, y + h / 2.0
+        # The three red score pips sit in the centre HUD, and the trophy
+        # counter sits in the top-right corner.  Neither is a body bar.
+        if 0.52 < cx / width < 0.65 and 0.34 < cy / height < 0.46:
+            continue
+        if cx > 0.85 * width and cy < 0.28 * height:
+            continue
+        strip = frame[y + h // 2, x + w:min(width, x + w + 150)]
+        track = 0.0
+        if strip.size:
+            track = float((strip.max(axis=1) < 110).mean())
+        # The health number is often above the bar and splits it into two
+        # red pieces.  A real bar keeps a dark, unlit track to its right; the
+        # number or a red projectile does not.  The score prefers a wide
+        # strip with that track, which picks the bar under its digits.
+        score = area * (0.5 + track)
+        rect = Rect(float(x), float(y), float(x + w), float(y + h))
+        candidates.append((score, Bar(rect, False, fill=1.0,
+                                      score=min(1.0, track))))
+    if not candidates:
+        return []
+    candidates.sort(key=lambda item: item[0], reverse=True)
+    best = candidates[0][0]
+    kept: list[Bar] = []
+    for score, bar in candidates:
+        if score < best * 0.95:
+            continue
+        centre = bar.rect.center
+        if any(abs(centre[0] - other.rect.center[0]) < 60
+               and abs(centre[1] - other.rect.center[1]) < 60
+               for other in kept):
+            continue
+        kept.append(bar)
+    return kept
+
+
 def find_bars(frame) -> list[Bar]:
     """Every health bar in a frame, player first is not implied."""
     return [bar for bar, _candidate in _scan_bars(frame)]
+
+
+def find_enemy_bars(frame) -> list[Bar]:
+    """The wider enemy pass, used by the match gate.
+
+    It stays separate from `find_bars`: the old scan is the owner of the
+    player, teammate and body geometry, and its narrow bar contract is used by
+    the brain and by existing captures.  The gate only needs to know whether
+    a live enemy is visible, so it can use this more permissive red pass.
+    """
+    return _enemy_components(frame)
 
 
 def pick_player(bars: list[Bar], width: int, height: int) -> Bar | None:

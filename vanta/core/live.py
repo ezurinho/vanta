@@ -67,6 +67,7 @@ from .hud import HudReader
 from .input import AdbDevice, hidden_kwargs
 from .livebench import dump_bench, measure_input, parse_duration, run_live_bench
 from .loop import Bot, GeometryError
+from .match_gate import consecutive as gate_frames
 from .model import MODEL_DIR, CompositeDetector, load_into, load_model, model_classes, resolve_model
 from .projectiles import load_config
 from .purchaseguard import TapGuard
@@ -1771,6 +1772,26 @@ class LiveSession:
 
     def _halt(self, reason: str) -> None:
         self.reason = reason
+        # A stopped run must leave the last frame and the node it was on.
+        # Without them a menu or a lost match cannot be reproduced.
+        try:
+            import json
+
+            import cv2
+
+            os.makedirs("logs", exist_ok=True)
+            if self._captured_frame is not None:
+                cv2.imwrite("logs/run-crash-last.png", self._captured_frame)
+            node = getattr(self.full_auto, "last_screen", None)
+            state = getattr(self.full_auto, "state", None)
+            with open("logs/run-crash.json", "w", encoding="utf-8") as handle:
+                json.dump({"reason": reason,
+                           "node": getattr(node, "value", str(node)),
+                           "state": getattr(state, "value", str(state)),
+                           "frames": self.frames,
+                           "actions": self.actions}, handle, indent=2)
+        except Exception:
+            pass
         if self.stop is not None:
             self.stop.set()
 
@@ -1947,6 +1968,7 @@ class LiveSession:
         bad = 0
         last = trigger_frame
         error = None
+        gate_shots = []
         while time.monotonic() - started < self.warmup:
             if self.stop is not None and self.stop.is_set():
                 break
@@ -1957,6 +1979,8 @@ class LiveSession:
                 break
             frames += 1
             self.frames += 1
+            if len(gate_shots) < 5:
+                gate_shots.append(last)
             reason = (self.frame_guard.check(last)
                       if self.frame_guard is not None else None)
             if reason:
@@ -1985,6 +2009,19 @@ class LiveSession:
                                in self.source_switches[before_switches:]]
         verdict["session_bad"] = self.bad_frames - before_bad
         verdict["warmup"] = self.warmup
+        # A real match gate: own bar, ready attack and one enemy bar for five
+        # consecutive frames.  The old three-bar rule waited for a layout the
+        # game does not guarantee; this one is still strict about a live HUD.
+        gate = gate_frames(gate_shots)
+        verdict["gate"] = gate
+        if not gate.get("passed"):
+            verdict["passed"] = False
+            try:
+                import cv2
+                os.makedirs("logs", exist_ok=True)
+                cv2.imwrite("logs/gate-fail-last.png", last)
+            except Exception:
+                pass
         self.warmup_report = verdict
         if self.full_auto is not None:
             try:

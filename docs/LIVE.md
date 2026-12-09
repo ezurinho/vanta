@@ -154,6 +154,18 @@ live cycle after it measured **5.5 fps** because the model, HUD and scene
 consume part of each frame. The gate is a capture gate: it keeps 8 fps and is
 the number to quote for capture, not a promise for the whole decision cycle.
 
+## Match-start gate
+
+The first five warmup frames must show the player's own bar, a lit attack
+button and at least one enemy bar. The old rule asked for three enemy bars in
+five frames. Enemies hide behind walls, bushes and their health numbers, so
+that layout is not guaranteed in a normal match; the bot could be ready to
+fight and still refuse to start. The new rule is in
+`vanta/core/match_gate.py`. A miss keeps the last frame in
+`logs/gate-fail-last.png`, records the gate window in the warmup report and
+stops the run before any input. The same five-frame proof is shown in
+`logs/gate-sample.json`.
+
 ## Commands
 
 Run from the repository root. The live extras are `numpy`, `mss`, OpenCV and
