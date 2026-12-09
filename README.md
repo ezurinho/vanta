@@ -2,7 +2,7 @@
 
 VANTA is a Windows screen-reading Brawl Stars bot for people testing playstyles in the built-in sandbox or, with an explicit command, on an emulator or USB phone.
 
-Release [0.5.9](https://github.com/ezurinho/vanta/releases/tag/v0.5.9) carries `VANTA.exe`, `VANTA-0.5.9-win64.zip`, `LICENSE` and `SHA256SUMS.txt`. The exe is the sandbox app: portable, unsigned and unable to start the live route.
+Release [0.5.10](https://github.com/ezurinho/vanta/releases/tag/v0.5.10) carries `VANTA.exe`, `VANTA-0.5.10-win64.zip`, `LICENSE` and `SHA256SUMS.txt`. The exe is the sandbox app: portable, unsigned and unable to start the live route.
 Every tag and every asset it published is listed in [docs/RELEASES.md](docs/RELEASES.md).
 
 ## Run the sandbox
