@@ -61,7 +61,7 @@ def main() -> int:
         "shortcuts": shortcuts,
         "folds": folds,
     }
-    OUT.write_text(json.dumps(out, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    OUT.write_text(json.dumps(out, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
     root.destroy()
     print("wrote %s" % OUT)
     return 0
