@@ -140,10 +140,10 @@ class ScrcpyControl:
             self._cleanup_log()
             raise ScrcpyControlError("cannot start scrcpy server: %s" % error) from error
         try:
-            self._sock = self._wait_socket()
-            self._handshake()
+            self._open_control()
         except (OSError, ScrcpyControlError) as error:
-            self.last_error = str(error)
+            detail = self._tail()
+            self.last_error = str(error) + ((": " + detail) if detail else "")
             self._stop()
             raise ScrcpyControlError(self.last_error) from error
         self._reader = threading.Thread(target=self._drain, name="scrcpy-control",
@@ -184,17 +184,33 @@ class ScrcpyControl:
         except (OSError, subprocess.SubprocessError):
             pass
 
-    def _wait_socket(self):
+    def _open_control(self) -> None:
+        """Connect and handshake, retrying the early adb-forward accept.
+
+        `adb forward` accepts a TCP connection before the device-side server
+        has created its LocalServerSocket. That first connection is closed
+        with no bytes; it is not a failed server. Retry until the real
+        handshake arrives.
+        """
         deadline = time.monotonic() + self.HANDSHAKE_TIMEOUT
         last = "no connection"
         while time.monotonic() < deadline:
             if self._proc is not None and self._proc.poll() is not None:
                 raise ScrcpyControlError("scrcpy server exited: %s" % self._tail())
             try:
-                return self._connect(("127.0.0.1", self.port), timeout=0.5)
-            except OSError as error:
+                self._sock = self._connect(("127.0.0.1", self.port),
+                                           timeout=0.5)
+                self._handshake()
+                return
+            except (OSError, ScrcpyControlError) as error:
                 last = str(error)
-                self._sleep(0.1)
+                sock, self._sock = self._sock, None
+                if sock is not None:
+                    try:
+                        sock.close()
+                    except OSError:
+                        pass
+                self._sleep(0.2)
         raise ScrcpyControlError("control socket did not open: %s" % last)
 
     def _handshake(self) -> None:

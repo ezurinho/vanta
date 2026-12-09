@@ -51,7 +51,8 @@ from .adbports import MUMU_PROBE_TIMEOUT, mumu_serials
 from .adbports import mumu_ports as _mumu_ports
 from .classical import ClassicalProjectileDetector
 from .dpi import aware as _dpi_aware
-from .fullauto import CycleState, FullAuto, MenuActions, MenuLayout, RotatingEventLog, ScreenVision
+from .fullauto import (CycleState, FullAuto, MenuActions, MenuLayout,
+                       RotatingEventLog, Screen, ScreenVision)
 from .gate import GEOMETRY_MISMATCH, OK, is_match
 from .hud import HudReader
 from .input import AdbDevice, hidden_kwargs
@@ -1546,6 +1547,17 @@ class LiveSession:
                 self._halt("ESC pressed")
                 break
             tick = time.perf_counter()
+            # The stage machine drops out of MATCH after three frames
+            # without a player bar. BlueStacks hides that bar behind a bush,
+            # so the screen reader's match evidence from the previous frame
+            # must hold the stage open before the brain decides to move.
+            if (self.full_auto is not None
+                    and self.full_auto.last_screen == Screen.MATCH):
+                stage = getattr(getattr(self.bot, "stage", None),
+                                "stage", None)
+                if (stage is not None
+                        and getattr(stage, "value", stage) != "match"):
+                    self.bot.stage.observe(True)
             try:
                 self.bot.step()
             except KeyboardInterrupt:
@@ -1690,7 +1702,10 @@ def build_bot(song, source, detector, layout: Layout, width: int, height: int,
               # Once the player's bar is gone, three frames are enough to know
               # the body is not there: live input stops in ~0.1 s, not after
               # the two seconds a death is given in the sandbox.
-              stage=StageManager(lobby_after=12, leave_after=3),
+              # BlueStacks can hide the player bar behind a bush for more
+              # than three frames. Hold MATCH for about a second so a bush
+              # does not stop the brain in the middle of a live match.
+              stage=StageManager(lobby_after=12, leave_after=30),
               hud_reader=HudReader(),
               joystick_origin=layout.origin(width, height),
               arena={"buttons": buttons}, layout=layout,

@@ -134,6 +134,14 @@ BOTTOM = (0.28, 0.74, 0.72, 0.94)
 # second region is checked only when the centre band has no control, so the
 # older drawn frames keep their measured centre button.
 RIGHT_ACTION = (0.68, 0.72, 1.0, 0.98)
+# A live match always draws "Teams left" over the top-left corner and the
+# movement joystick over the bottom-left corner. BlueStacks sometimes hides
+# the player's health bar behind a bush, and the portrait grid then looked
+# like a brawler picker; these two fixed HUD regions are the fallback that
+# keeps the cycle in MATCH. A result panel has a wide bottom button, so it is
+# excluded before the HUD can claim a match.
+MATCH_HUD = (0.0, 0.0, 0.22, 0.09)
+MATCH_JOYSTICK = (0.02, 0.78, 0.20, 0.98)
 GRID = (0.08, 0.16, 0.92, 0.84)
 BORDER = ((0.0, 0.0, 1.0, 0.10), (0.0, 0.90, 1.0, 1.0),
           (0.0, 0.10, 0.09, 0.90), (0.91, 0.10, 1.0, 0.90))
@@ -414,6 +422,15 @@ class ScreenVision:
         # scan, but their "player" sits at the far left. A centered piped bar
         # is the match evidence that lets the cycle advance after PLAY even
         # when a menu image is still fading out.
+        known = _known_screen(frame)
+        # A match frame can score as the lobby template on BlueStacks because
+        # the two share the same painted background. The HUD is the tie-break;
+        # the roster browser also has a blue corner, so a known brawler screen
+        # keeps its own answer.
+        if (self._match_hud(frame)
+                and (known is None or known[0] == "lobby")):
+            return ScreenObservation(Screen.MATCH, 0.90, True,
+                                     {"match_hud": True})
         if bars is None:
             from .screenvision import find_bars as _find
 
@@ -425,7 +442,6 @@ class ScreenVision:
                 return ScreenObservation(Screen.MATCH, 0.95, True,
                                          {"player": True,
                                           "player_bar": [round(cx, 3)]})
-        known = _known_screen(frame)
         if known is not None:
             name, score = known
             if name == "idle":
@@ -605,6 +621,35 @@ class ScreenVision:
                     and bottom["colour"] >= self.thresholds.bottom_colour))
         return ScreenObservation(Screen.UNKNOWN, 0.0, False, signals,
                                  reason=BELOW_THRESHOLD if weak else NO_EVIDENCE)
+
+    def _match_hud(self, frame) -> bool:
+        """A match frame whose player bar is hidden behind a bush.
+
+        The top-left corner carries the white "Teams left" line on a dark map
+        and the bottom-left corner carries the blue joystick. A lobby has the
+        dark corner but no white line, a loading screen has the white line but
+        no dark map, and a result panel has a wide bottom button. The three
+        checks together keep the fallback from naming a menu as a match.
+        """
+        import numpy as np
+
+        top = _shares(_slice(frame, MATCH_HUD, step=2), self.thresholds)
+        if top["bright"] < 0.15 or top["dark"] < 0.04:
+            return False
+        joystick = _slice(frame, MATCH_JOYSTICK, step=2).astype(np.int16)
+        if joystick.size == 0:
+            return False
+        blue, green, red = joystick[:, :, 0], joystick[:, :, 1], joystick[:, :, 2]
+        blue_share = float(((blue > 120) & (blue - red > 40)
+                            & (blue - green > 20)).mean())
+        if blue_share < 0.12:
+            return False
+        bottom = _slice(frame, BOTTOM, step=2)
+        bottom_shares = _shares(bottom, self.thresholds)
+        if (bottom_shares["bright"] >= 0.55
+                and _control_run(bottom, self.thresholds) >= 0.60):
+            return False
+        return True
 
     def _tiles(self, image) -> tuple[int, int]:
         """Count portrait-sized colourful blocks in the central grid.
