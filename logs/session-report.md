@@ -73,3 +73,12 @@ La tabla siguiente es la evidencia de la tanda anterior. La tanda de este pedido
 - Tarjetas de modo sin la barra técnica "Objective 0.7"; queda nombre, formato y frase de victoria.
 - Sidebar de 224 px; sin las palabras sandbox/simulation en la cara principal.
 - Captura de combate: no disponible; el frame real terminó en Idle Disconnect.
+
+## Proceso y ventanas (cierre)
+
+- Regla aplicada: después del aviso del dueño no se abrió ninguna ventana ni se lanzó `VANTA.exe`, `python -m vanta.ui` ni ningún script de UI.
+- Verificación final con `Get-CimInstance Win32_Process`: no hay procesos `VANTA.exe` ni Python del proyecto. Solo quedan dos `pythonw.exe` ajenos al proyecto (`zen_guard.py` y `warp_keeper.py`).
+- Capturas: las ocho imágenes de `docs/*.webp` se generaron antes del aviso; no se volvió a ejecutar el capturador después.
+- Suite: `scripts/headless_suite.py` ejecutó **1229 tests, 3 skipped, OK**. La suite Tk completa no se ejecutó después del aviso por la prohibición absoluta de ventanas.
+- Ruff: limpio.
+- Limitación central: **0/4 partidas reales**. El bot detecta el lobby y pulsa PLAY, pero el juego no acepta los taps de recuperación; no hay victorias, copas ni daño que reportar.

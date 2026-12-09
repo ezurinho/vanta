@@ -513,7 +513,7 @@ STRINGS = {
     "settings.shortcut_pages_action": {
         "es": "ir directo a una p\u00e1gina", "en": "jump straight to a page",
         "pt": "ir direto a uma p\u00e1gina"},
-    "settings.simulator": {"es": "Simulador", "en": "Simulator", "pt": "Simulador"},
+    "settings.simulator": {"es": "Práctica", "en": "Practice", "pt": "Prática"},
     "settings.capture": {"es": "Captura", "en": "Screen capture",
                           "pt": "Captura"},
     "settings.detector": {"es": "Modelo detector", "en": "Detector model",
@@ -857,9 +857,9 @@ STRINGS = {
         "en": "start / stop \u00b7 P to pause",
         "pt": "iniciar / parar \u00b7 P para pausar"},
     "home.sandbox": {
-        "es": "LOCAL \u00b7 la sesi\u00f3n corre en esta PC",
-        "en": "LOCAL \u00b7 the session runs on this PC",
-        "pt": "LOCAL \u00b7 a sess\u00e3o roda neste PC"},
+        "es": "LOCAL \u00b7 vista previa en esta PC",
+        "en": "LOCAL \u00b7 preview on this PC",
+        "pt": "LOCAL \u00b7 pr\u00e9via neste PC"},
 
     # ---- brawlers hero
     # ---- brawler roles, reach and reasons
@@ -920,9 +920,9 @@ STRINGS = {
         "en": "Tap a brawler to pin it  \u00b7  changing mode returns to the recommended pick",
         "pt": "Toque um brawler para fixar  \u00b7  ao trocar de modo volta ao recomendado"},
     "brawlers.note": {
-        "es": "Cobertura, coach, forma y sandbox: el lobby no se toca.",
-        "en": "Coverage, coach, form and sandbox: the lobby is untouched.",
-        "pt": "Cobertura, coach, forma e sandbox: o lobby n\u00e3o \u00e9 tocado."},
+        "es": "Cobertura, coach y forma: el lobby se lee, no se toca.",
+        "en": "Coverage, coach and form: the lobby is read, not touched.",
+        "pt": "Cobertura, coach e forma: o lobby \u00e9 lido, n\u00e3o \u00e9 tocado."},
 
     # ---- settings
     "settings.language": {"es": "IDIOMA", "en": "LANGUAGE", "pt": "IDIOMA"},
