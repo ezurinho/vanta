@@ -1,0 +1,49 @@
+{
+  "font": "Segoe UI",
+  "dpi": 96,
+  "sizes": {
+    "keycap": 8,
+    "small": 9,
+    "body": 10
+  },
+  "columns": {
+    "1440": 570,
+    "1280": 490
+  },
+  "column_note": "Window width minus the 224 px rail, two 20 px margins, the 12 px column gap, and 12 px of panel padding.",
+  "shortcuts": [
+    {
+      "keys": "Space / P",
+      "action": "start-stop / pause-resume"
+    },
+    {
+      "keys": "Ctrl K",
+      "action": "commands, pages and every mode"
+    },
+    {
+      "keys": "Ctrl 1–9 · 0",
+      "action": "jump straight to a page"
+    },
+    {
+      "keys": "Esc",
+      "action": "close the command palette"
+    }
+  ],
+  "folds": [
+    {
+      "label": "Record every session"
+    },
+    {
+      "label": "Auto next match"
+    },
+    {
+      "label": "Brawler"
+    },
+    {
+      "label": "Default mode"
+    },
+    {
+      "label": "Active playstyle"
+    }
+  ]
+}

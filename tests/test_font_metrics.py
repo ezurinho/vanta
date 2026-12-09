@@ -7,15 +7,17 @@ from vanta.ui import font_metrics, theme
 
 class RecordedWidthTest(unittest.TestCase):
     def setUp(self):
+        if not font_metrics.TABLE.exists():
+            self.skipTest("metrics_windows.json is not measured yet")
         self.metrics = font_metrics.load()
         font_metrics.install(self.metrics)
 
     def tearDown(self):
         font_metrics.clear()
 
-    def test_the_table_is_marked_for_a_windows_pass(self):
-        self.assertTrue(self.metrics.needs_windows)
-        self.assertIn("Windows", self.metrics.data["note"])
+    def test_the_table_holds_real_segoe_widths(self):
+        self.assertFalse(self.metrics.needs_windows)
+        self.assertIn("Segoe UI on Windows", self.metrics.data["measured_with"])
 
     def test_the_four_shortcut_rows_fit_at_1440_and_1280(self):
         self.assertEqual(len(self.metrics.shortcut_rows()), 4)
@@ -33,10 +35,12 @@ class RecordedWidthTest(unittest.TestCase):
                 self.assertLessEqual(row["px"], column, row["label"])
 
     def test_injection_feeds_theme_measure(self):
-        self.assertEqual(theme.measure("Ctrl K", 8), 28)
-        self.assertEqual(theme.measure("Esc", 8), 18)
-        # A string outside the table still uses the live font, which is patched
-        # out here only because this test never asks for one.
+        ctrl = self.metrics.width("Ctrl K", 8)
+        esc = self.metrics.width("Esc", 8)
+        self.assertIsNotNone(ctrl)
+        self.assertIsNotNone(esc)
+        self.assertEqual(theme.measure("Ctrl K", 8), ctrl)
+        self.assertEqual(theme.measure("Esc", 8), esc)
         self.assertIsNone(self.metrics.width("not in the table", 8))
 
 

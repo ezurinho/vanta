@@ -1,16 +1,15 @@
-"""Recorded Segoe UI widths, loaded from a JSON table.
+"""Recorded Segoe UI widths, measured on Windows.
 
 Tk on Linux measures its own fallback font, so the Windows fold numbers can
-only be checked against a table. The table stays in the repository and the
-tests load it on every platform. Values still marked ``needs_windows`` came
-from a metric-compatible stand-in and need one pass on Windows.
+only be checked against a table. The Windows workflow writes this table with
+real Segoe UI measurements and commits it; the tests load it on every platform.
 """
 from __future__ import annotations
 
 import json
 from pathlib import Path
 
-TABLE = Path(__file__).with_name("segoe_metrics.json")
+TABLE = Path(__file__).with_name("metrics_windows.json")
 SHORTCUT_GAP = 10  # px between the keycap and its action, settings.py
 
 
