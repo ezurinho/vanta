@@ -1,8 +1,7 @@
 """Measure the real Segoe UI widths on Windows and write the metrics table.
 
-Runs on a Windows GitHub runner with Tk available. The output replaces the
-provisional stand-in table, so the Linux tests check the same numbers a
-Windows user sees.
+Runs on a Windows GitHub runner with Tk available. The output is the table
+the Linux tests check, so they assert the same widths a Windows user sees.
 """
 
 from __future__ import annotations

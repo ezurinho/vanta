@@ -8,7 +8,7 @@ from vanta.ui import font_metrics, theme
 class RecordedWidthTest(unittest.TestCase):
     def setUp(self):
         if not font_metrics.TABLE.exists():
-            self.skipTest("metrics_windows.json is not measured yet")
+            self.fail("metrics_windows.json is missing; run the Windows measurement job")
         self.metrics = font_metrics.load()
         font_metrics.install(self.metrics)
 
