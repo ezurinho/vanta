@@ -234,23 +234,21 @@ class PlaystyleAPI:
         """
         info = {"in_gas": False, "up": math.inf, "down": math.inf,
                 "left": math.inf, "right": math.inf}
-        if point is None:
-            return {"in_gas": False, "up": 0.0, "down": 0.0,
-                    "left": 0.0, "right": 0.0}
-        px, py = float(point[0]), float(point[1])
-        for box in getattr(self.world, "gas", None) or []:
-            if box.contains((px, py)):
-                info["in_gas"] = True
-            if box.x1 <= px <= box.x2:
-                if box.y2 <= py:
-                    info["up"] = min(info["up"], self.world.to_tiles(py - box.y2))
-                elif box.y1 >= py:
-                    info["down"] = min(info["down"], self.world.to_tiles(box.y1 - py))
-            if box.y1 <= py <= box.y2:
-                if box.x2 <= px:
-                    info["left"] = min(info["left"], self.world.to_tiles(px - box.x2))
-                elif box.x1 >= px:
-                    info["right"] = min(info["right"], self.world.to_tiles(box.x1 - px))
+        if point is not None:
+            px, py = float(point[0]), float(point[1])
+            for box in getattr(self.world, "gas", None) or []:
+                if box.contains((px, py)):
+                    info["in_gas"] = True
+                if box.x1 <= px <= box.x2:
+                    if box.y2 <= py:
+                        info["up"] = min(info["up"], self.world.to_tiles(py - box.y2))
+                    elif box.y1 >= py:
+                        info["down"] = min(info["down"], self.world.to_tiles(box.y1 - py))
+                if box.y1 <= py <= box.y2:
+                    if box.x2 <= px:
+                        info["left"] = min(info["left"], self.world.to_tiles(px - box.x2))
+                    elif box.x1 >= px:
+                        info["right"] = min(info["right"], self.world.to_tiles(box.x1 - px))
         # A side with no gas front is open: report 0, not the infinity used
         # to keep `min` from picking the zero as the nearest front.
         for side in ("up", "down", "left", "right"):

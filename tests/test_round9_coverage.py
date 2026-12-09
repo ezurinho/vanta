@@ -71,7 +71,7 @@ class PurchaseGuardTest(unittest.TestCase):
         guard = purchaseguard.TapGuard(detector=Clean(),
             fresh_frame=lambda: frame((10, 10, 10)))
         guard.see(frame((10, 10, 10)))
-        self.assertTrue(guard.allow("tap"))
+        self.assertTrue(guard.allow("menu"))
 
     def test_the_tap_guard_stale_and_failed_captures(self):
         class Clean:
