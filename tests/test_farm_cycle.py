@@ -103,6 +103,23 @@ class FarmCycleTest(unittest.TestCase):
         vision.next = obs(screen, outcome, selection_changed)
         return auto.observe(_FRAME, now=now)
 
+    def test_a_state_change_writes_the_frame_beside_the_log(self):
+        auto, _, _ = self.make()
+        try:
+            import numpy as np
+        except ImportError:
+            self.skipTest("needs numpy")
+        auto._last_frame = np.zeros((8, 8, 3), dtype=np.uint8)
+        path = auto._save_state_frame(Screen.LOBBY)
+        self.assertIsNotNone(path)
+        self.assertTrue(os.path.isfile(path))
+        self.assertIn(Screen.LOBBY.value, os.path.basename(path))
+        self.assertEqual(auto._state_seq, 1)
+
+    def test_a_state_change_without_a_frame_writes_nothing(self):
+        auto, _, _ = self.make()
+        self.assertIsNone(auto._save_state_frame(Screen.LOBBY))
+
     def test_one_play_then_confirm_then_match_result_lobby(self):
         auto, actions, vision = self.make()
         self.assertEqual(self.feed(auto, vision, Screen.LOBBY, 0),

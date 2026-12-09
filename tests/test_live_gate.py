@@ -1,0 +1,134 @@
+"""The live input gate and the physical fight tap.
+
+A frame owns the decision.  A menu frame, a stale frame and a frame without a
+match node must never send combat input, and a tap the gate refuses must not
+count as a fight action.
+"""
+import time
+import unittest
+from types import SimpleNamespace
+from unittest import mock
+
+from vanta.core.fullauto import Screen
+from vanta.core.live import InputPolicy, Layout, LiveSession
+
+
+class FakeDevice:
+    def __init__(self):
+        self.moves = 0
+        self.taps = 0
+        self.abilities = 0
+
+    def move(self, origin, movement, radius=100.0):
+        self.moves += 1
+
+    def tap(self, x, y):
+        self.taps += 1
+
+    def ability(self, center, angle=None, rng=None, reach=120.0):
+        self.abilities += 1
+
+
+class InputFreshnessTest(unittest.TestCase):
+    def make(self):
+        device = FakeDevice()
+        policy = InputPolicy(device, Layout(), 1000, 500)
+        return policy, device
+
+    def test_a_menu_frame_blocks_every_combat_input(self):
+        policy, device = self.make()
+        policy.see(object(), Screen.UNKNOWN)
+        policy.move((85, 390), (10.0, 0.0))
+        policy.tap(889, 373)
+        policy.ability((848, 447))
+        self.assertEqual((device.moves, device.taps, device.abilities),
+                         (0, 0, 0))
+        self.assertEqual(policy.blocked, 3)
+        self.assertFalse(policy.fresh())
+
+    def test_a_match_frame_older_than_two_hundred_milliseconds_is_stale(self):
+        policy, device = self.make()
+        policy.see(object(), Screen.MATCH)
+        policy.frame_at = time.monotonic() - 0.500
+        policy.tap(889, 373)
+        self.assertEqual(device.taps, 0)
+        self.assertEqual(policy.blocked, 1)
+
+    def test_a_fresh_match_frame_counts_the_tap_kind(self):
+        policy, device = self.make()
+        policy.see(object(), Screen.MATCH)
+        policy.tap(889, 373)
+        self.assertEqual(device.taps, 1)
+        self.assertEqual(policy.kinds, {"attack": 1})
+        summary = policy.summary()
+        self.assertEqual(summary["node"], "match")
+        self.assertEqual(summary["frame_id"], 1)
+        self.assertEqual(summary["kinds"], {"attack": 1})
+
+    def test_see_accepts_the_screen_value_or_its_name(self):
+        policy, _ = self.make()
+        policy.see(object(), Screen.MATCH)
+        self.assertEqual(policy.node, "match")
+        policy.see(object(), "lobby")
+        self.assertEqual(policy.node, "lobby")
+
+
+class FightTapTest(unittest.TestCase):
+    class Gate:
+        def __init__(self):
+            self.actions = 0
+            self.taps = []
+            self.abilities = []
+
+        def fresh(self):
+            return True
+
+        def tap_normalized(self, x, y):
+            self.taps.append((x, y))
+            self.actions += 1
+
+        def ability_normalized(self, point):
+            self.abilities.append(point)
+            self.actions += 1
+
+    def make(self, super_ready=False):
+        session = LiveSession.__new__(LiveSession)
+        gate = self.Gate()
+        session.bot = mock.Mock()
+        session.bot.device = gate
+        session.bot.actions = {"super_ready": super_ready}
+        session.bot.last_world = SimpleNamespace(player_pos=(100, 100),
+                                                 width=1000)
+        session.layout = Layout()
+        session._last_fight_at = 0.0
+        session.fight_taps = 0
+        session.super_taps = 0
+        return session, gate
+
+    def test_a_menu_node_never_taps(self):
+        session, gate = self.make()
+        session._fight_tap(object(), Screen.LOBBY)
+        self.assertEqual(gate.taps, [])
+        self.assertEqual(session.fight_taps, 0)
+
+    def test_a_fresh_match_with_an_enemy_taps_attack(self):
+        session, gate = self.make()
+        enemy = SimpleNamespace(rect=SimpleNamespace(center=(500, 300)))
+        with mock.patch("vanta.core.live.find_enemy_bars", return_value=[enemy]):
+            session._fight_tap(object(), Screen.MATCH)
+        self.assertEqual(len(gate.taps), 1)
+        self.assertEqual(session.fight_taps, 1)
+        self.assertEqual(session.super_taps, 0)
+
+    def test_a_charged_super_with_a_close_enemy_uses_the_super(self):
+        session, gate = self.make(super_ready=True)
+        enemy = SimpleNamespace(rect=SimpleNamespace(center=(500, 300)))
+        with mock.patch("vanta.core.live.find_enemy_bars", return_value=[enemy]):
+            session._fight_tap(object(), Screen.MATCH)
+        self.assertEqual(len(gate.abilities), 1)
+        self.assertEqual(session.super_taps, 1)
+        self.assertEqual(session.fight_taps, 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
