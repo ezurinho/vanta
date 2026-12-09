@@ -317,7 +317,8 @@ class DetectTest(unittest.TestCase):
                 code = setup.detect(env=env, exists=os.path.isfile,
                                     which=lambda name: None, run=run,
                                     port_open=lambda port: port == 16384,
-                                    folder=os.path.join(root, "profiles"))
+                                    folder=os.path.join(root, "profiles"),
+                                    lang="es")
         text = out.getvalue()
         self.assertEqual(code, 4)
         self.assertIn("no se pudo guardar el perfil", text)
@@ -361,6 +362,14 @@ class DetectTest(unittest.TestCase):
 
 
 class LanguageTest(unittest.TestCase):
+    def test_setup_defaults_to_english(self):
+        out = io.StringIO()
+        with mock.patch.object(setup, "detect", return_value=0) as detect, \
+                contextlib.redirect_stdout(out):
+            code = setup.main([])
+        self.assertEqual(code, 0)
+        detect.assert_called_once_with(folder=None, lang="en")
+
     def test_spanish_preflight_has_three_plain_labels(self):
         checks = [live.Check("adb", "ok", "adb"),
                   live.Check("device", "warn", "missing", "run setup",

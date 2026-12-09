@@ -353,7 +353,7 @@ class DeviceInfo:
             return None
         return (self.width, self.height)
 
-    def as_profile(self, lang: str = "es") -> profiles.DeviceProfile:
+    def as_profile(self, lang: str = "en") -> profiles.DeviceProfile:
         missing = []
         if self.resolution is None:
             missing.append("resolución no respondida" if lang == "es"
@@ -381,7 +381,7 @@ def _rotation(adb: Adb, serial: str) -> int | None:
 
 
 def read_device(adb: Adb, serial: str, source: str = "generic",
-                lang: str = "es", strict: bool = True) -> DeviceInfo:
+                lang: str = "en", strict: bool = True) -> DeviceInfo:
     """Read model, live geometry and rotation from one serial.
 
     This is deliberately one adb shell command at a time, all hidden by the
@@ -414,7 +414,7 @@ def read_device(adb: Adb, serial: str, source: str = "generic",
 
 
 def list_devices(adb: Adb, source: str = "generic", accept=None,
-                 lang: str = "es") -> list[DeviceInfo]:
+                 lang: str = "en") -> list[DeviceInfo]:
     """Every online device adb already lists, with its live geometry.
 
     `adb devices` is always the first command; no port is guessed here. A
@@ -790,7 +790,7 @@ def _belongs_to(spec: Emulator, serial: str) -> bool:
 
 
 def _save_info(info: DeviceInfo, folder: str | None,
-               lang: str = "es") -> profiles.DeviceProfile:
+               lang: str = "en") -> profiles.DeviceProfile:
     profile = info.as_profile(lang)
     path = profiles.save_profile(profile, folder)
     print("  adb      %s" % info.adb)
@@ -830,7 +830,7 @@ def _profile_hint(error) -> tuple[str, str]:
 
 def detect(env=None, exists=os.path.isfile, which=shutil.which,
            run=run_hidden, reader=read_text, port_open=_open_port,
-           folder: str | None = None, lang: str = "es") -> int:
+           folder: str | None = None, lang: str = "en") -> int:
     """Find every currently-online device and save its profile.
 
     `adb devices` comes first, on one adb; then the manager/config port and
@@ -897,7 +897,7 @@ def detect(env=None, exists=os.path.isfile, which=shutil.which,
     if not found_any_adb:
         print("No hay adb: ni en los emuladores ni en el sistema." if lang == "es"
               else "No adb found in the emulators or the system.")
-        print(NO_ADB_HINT[lang if lang in NO_ADB_HINT else "es"])
+        print(NO_ADB_HINT[lang if lang in NO_ADB_HINT else "en"])
         return 4
     print("No respondió ningún dispositivo. Inicia el emulador y activa ADB, "
           "o conecta el teléfono con depuración USB." if lang == "es" else
@@ -911,7 +911,7 @@ def main(argv=None) -> int:
         prog="vanta setup",
         description="Find MuMu, BlueStacks, LDPlayer or a USB phone and save "
                     "one profile per device. Starts nothing and opens no window.")
-    parser.add_argument("--lang", choices=("es", "en"), default="es")
+    parser.add_argument("--lang", choices=("es", "en"), default="en")
     parser.add_argument("--profile-dir", default=None,
                         help="write profiles here instead of the local Vanta folder")
     args = parser.parse_args(argv)
