@@ -71,10 +71,39 @@ class DashboardPage(tk.Frame):
         for i, card in enumerate((self.fps, self.frames, self.actions, self.errors)):
             card.grid(row=0, column=i * 2, sticky="nsew")
         app.stat_cards = (self.fps, self.frames, self.actions, self.errors)
-        # Spacer columns keep every card the same width (the first used to be
-        # a whole gutter wider) and the row flush with the page margin.
+        # The frame-rate row is debug telemetry, not the farm. Keep the
+        # widgets for the Debug page and the selftest, but do not show them
+        # on the player's dashboard.
+        stats.grid_remove()
         stats.bind("<Configure>",
                    lambda e: T.fit_stat_row(app.stat_cards))
+
+        # The farm strip replaces the telemetry on the main face. Cups stay
+        # a dash until a result panel is read; the other numbers come from
+        # the real learning file and the current pick.
+        self.farm = tk.Frame(self, bg=T.STAGE)
+        self.farm.grid(row=2, column=0, columnspan=2, sticky="nsew",
+                       padx=(gx, gx), pady=(8, 0))
+        for i in range(5):
+            self.farm.grid_columnconfigure(i * 2, weight=1, uniform="farm")
+        for i in range(4):
+            self.farm.grid_columnconfigure(i * 2 + 1, minsize=T.GAP_CARD)
+        self.farm_cards = (
+            T.StatCard(self.farm, app.t("farm.cups"), app.t("farm.waiting"),
+                       icon_name="cup"),
+            T.StatCard(self.farm, app.t("farm.per_hour"), app.t("farm.waiting"),
+                       icon_name="cup"),
+            T.StatCard(self.farm, app.t("farm.winrate"), app.t("farm.waiting"),
+                       icon_name="star"),
+            T.StatCard(self.farm, app.t("farm.streak"), app.t("farm.waiting"),
+                       icon_name="crown"),
+            T.StatCard(self.farm, app.t("farm.brawler"), app.pick.name,
+                       icon_name="target"),
+        )
+        for i, card in enumerate(self.farm_cards):
+            card.grid(row=0, column=i * 2, sticky="nsew")
+        app.farm_cards = self.farm_cards
+        T.fit_stat_row(self.farm_cards)
 
         self.live = LiveCard(self, app)
         self.live.grid(row=3, column=0, sticky="nsew", padx=(gx, T.GAP_CARD // 2), pady=(8, pad))
@@ -88,6 +117,18 @@ class DashboardPage(tk.Frame):
         # their map renders on the first show, not while Home is opening.
 
     def on_show(self):
-        """The session header and the mode strip take their renders now."""
+        """The session header, the farm strip and the queue refresh."""
         self.session.set_map(self.app.map_id)
+        summary = self.app.learning.summary()
+        finished = summary.get("finished", 0)
+        if finished:
+            self.farm_cards[2].set("%d%%" % round(100 * summary["win_rate"]))
+        else:
+            self.farm_cards[2].set(self.app.t("farm.waiting"))
+        if summary.get("streak"):
+            self.farm_cards[3].set(str(summary["streak"]))
+        else:
+            self.farm_cards[3].set(self.app.t("farm.waiting"))
+        self.farm_cards[4].set(self.app.pick.name)
+        T.fit_stat_row(self.farm_cards)
         self.queue.refresh()
