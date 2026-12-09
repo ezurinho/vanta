@@ -1352,7 +1352,11 @@ def open_failover(tools: Tools, source, kind: str):
     The alternative is opened only when the primary source proves black or
     stale.  `adb-png` is already the alternative, so it stays unwrapped.
     """
-    if source is None or kind == "adb-png" or not getattr(tools, "adb", None):
+    if (source is None or kind in ("adb-png", "adb-parallel")
+            or not getattr(tools, "adb", None)):
+        # `adb-parallel` already owns its watchdog and its 30 s retry.  A
+        # second SwitchingSource would replace it with `adb png` forever and
+        # hide the parallel source's per-mode stats and recovery.
         return source
     adb_path = tools.adb
     serial = getattr(tools, "serial", None)
@@ -1495,6 +1499,7 @@ class InputPolicy:
         self.touch_limit = 8
         self._touch_times: deque = deque()
         self.touch_total = 0
+        self.touch_peak = 0
         self.rate_limited = 0
 
     def _allow_touch(self) -> bool:
@@ -1506,13 +1511,13 @@ class InputPolicy:
             return False
         self._touch_times.append(now)
         self.touch_total += 1
+        self.touch_peak = max(self.touch_peak, len(self._touch_times))
         return True
 
     def touch_stats(self) -> dict:
         return {"limit": self.touch_limit, "total": self.touch_total,
                 "rate_limited": self.rate_limited,
-                "peak_per_second": min(self.touch_limit,
-                                       len(self._touch_times))}
+                "peak_per_second": self.touch_peak}
 
     def see(self, frame, screen=None, seen_at=None) -> None:
         """Record the node that owns this frame, before any action.

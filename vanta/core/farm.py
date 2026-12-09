@@ -453,8 +453,6 @@ class FarmCycle:
         self._awaiting: dict | None = None
         self._unknown_since: float | None = None
         self._dialog_tried = False
-        self._dialog_seen = False
-        self._dialog_at = 0.0
         self._match_blind_since: float | None = None
         self._phase_since = self.entered_at
         self._last_nudge = 0.0
@@ -782,8 +780,12 @@ class FarmCycle:
                   "stdout": subprocess.DEVNULL,
                   "stderr": subprocess.DEVNULL, "close_fds": True}
         if os.name == "nt":
-            kwargs["creationflags"] = getattr(subprocess,
-                                               "CREATE_NO_WINDOW", 0)
+            startup = subprocess.STARTUPINFO()
+            startup.dwFlags |= getattr(subprocess, "STARTF_USESHOWWINDOW", 1)
+            startup.wShowWindow = 0  # SW_HIDE
+            kwargs["startupinfo"] = startup
+            kwargs["creationflags"] = (getattr(subprocess, "CREATE_NO_WINDOW", 0)
+                                      | 0x00000008)  # DETACHED_PROCESS
         try:
             child = subprocess.Popen(command, **kwargs)
             self._cup_watcher_pid = child.pid
@@ -1188,6 +1190,34 @@ class FarmCycle:
             self._maybe_nudge(observation, now, in_match=False)
 
     def _step_pick(self, observation, now: float) -> None:
+        # The step clock is not limited to the brawler grid.  A tap that left
+        # the grid for an unknown or matchmaking frame must also restart
+        # within 8 s; the old global 45 s timeout let the pick sit there.
+        if (observation.screen != Screen.BRAWLER_SELECT
+                and self._pick_step != "confirmed"
+                and self._pick_step_at is not None
+                and now - self._pick_step_at
+                >= self.policy.pick_step_timeout):
+            self._emit("pick_step_timeout", step=self._pick_step,
+                       seconds=round(now - self._pick_step_at, 1),
+                       screen=observation.screen.value)
+            self._awaiting = None
+            self._pick_step = "header"
+            self._pick_step_at = now
+            self._pick_phase = "choose"
+            self._pick_try = 0
+            if observation.screen == Screen.LOBBY:
+                self._enter_lobby(now)
+                return
+            self._pick_backs += 1
+            if self._pick_backs > 4:
+                self._fail("pick did not confirm in four restarts", now,
+                           "pick_exit")
+                return
+            self._act("pick_restart", self.actions.back_to_lobby,
+                      (Screen.LOBBY, Screen.MATCH, Screen.BRAWLER_SELECT,
+                       Screen.UNKNOWN), now)
+            return
         if observation.screen == Screen.BRAWLER_SELECT:
             if self._pick_step in ("header", None):
                 self._pick_step = "brawler"
