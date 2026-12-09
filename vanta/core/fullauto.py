@@ -103,16 +103,31 @@ class NodeHysteresis:
 
     WINDOW = 60
 
-    def __init__(self, frames: int = 3):
+    def __init__(self, frames: int = 3, result_frames: int = 5):
         self.frames = max(1, int(frames))
+        # A live match can show a scoreboard or a result-like overlay for a
+        # frame.  The node may leave MATCH only after this many consecutive
+        # frames with no own bar and a confirmed result panel.
+        self.result_frames = max(1, int(result_frames))
         self.stable: Screen | None = None
         self.stable_confidence = 0.0
         self._stable_observation: ScreenObservation | None = None
         self._candidate: Screen | None = None
         self._streak = 0
+        self._result_streak = 0
         self.history: deque = deque(maxlen=self.WINDOW)
         self.sequence: list[tuple[float, str]] = []
         self.changes = 0
+
+    def _result_confirmed(self, observation: ScreenObservation) -> bool:
+        signals = observation.signals or {}
+        title = float(signals.get("result_title") or 0.0)
+        head = float(signals.get("result_head") or 0.0)
+        # A bare `defeat`/`victory` label is not proof: the live HUD can
+        # label a normal score overlay that way (the real false positive had
+        # result_head 0.288).  The panel head or its title must be strong.
+        return (float(observation.confidence or 0.0) >= 0.80
+                and (title >= 0.45 or head >= 0.50))
 
     def _proof(self, observation: ScreenObservation) -> bool:
         screen = observation.screen
@@ -150,6 +165,7 @@ class NodeHysteresis:
         self._stable_observation = observation
         self._candidate = None
         self._streak = 0
+        self._result_streak = 0
         if previous is not None and previous != observation.screen:
             self.changes += 1
         if not self.sequence or self.sequence[-1][1] != observation.screen.value:
@@ -159,9 +175,12 @@ class NodeHysteresis:
                now: float | None = None) -> ScreenObservation:
         """Return the stable label and keep the raw score history."""
         now = time.monotonic() if now is None else float(now)
+        # Sequence timestamps are wall time so the final order is readable
+        # next to the match log.  The passed value stays the ordering clock.
+        stamp = time.time()
         raw = observation
         self.history.append({
-            "t": round(now, 3), "node": raw.screen.value,
+            "t": round(stamp, 3), "node": raw.screen.value,
             "confidence": round(float(raw.confidence or 0.0), 3),
             "reason": raw.reason, "stable": (self.stable.value
                                             if self.stable else None),
@@ -170,6 +189,28 @@ class NodeHysteresis:
         if self.stable is None:
             self._accept(raw, now)
             return raw
+        if self.stable == Screen.MATCH and raw.screen == Screen.RESULT:
+            # A result panel is not proof on one frame: a live overlay can
+            # draw the title while the own bar is still there.  Five frames
+            # must agree, and every one must lack the own bar.
+            if not raw.player and self._result_confirmed(raw):
+                self._result_streak += 1
+            else:
+                self._result_streak = 0
+            if self._result_streak < self.result_frames:
+                held = self._stable_observation or raw
+                signals = dict((held.signals or {}))
+                signals.update({"raw_node": raw.screen.value,
+                                "raw_confidence": round(
+                                    float(raw.confidence or 0.0), 3),
+                                "pending_frames": self._streak,
+                                "result_hold": self._result_streak})
+                return replace(held, signals=signals, action=None,
+                               selection_changed=None)
+            self._accept(raw, now)
+            return raw
+        if raw.screen != Screen.RESULT:
+            self._result_streak = 0
         if raw.screen == self.stable:
             # Same node: keep the newest signals and its measured button.
             self._stable_observation = raw
@@ -195,6 +236,7 @@ class NodeHysteresis:
 
     def summary(self) -> dict:
         return {"changes": self.changes, "sequence": list(self.sequence),
+                "result_hold": self.result_frames,
                 "history": list(self.history)}
 
 
@@ -782,36 +824,6 @@ class ScreenVision:
         # match HUD.  Name it OFFER before the bar scan so combat input can
         # never be sent into a price button.  The measured 720p offer page
         # scored 0.811 bright and 0.03 yellow in this region.
-        # The result panel's DEFEAT/VICTORY title is a large red or blue
-        # word in the upper left.  At 720p the old title template did not
-        # reach its threshold, so a real DEFEAT was named OFFER and got a BACK
-        # tap.  The colour block is the structural evidence.
-        result_head = _shares(_slice(frame, (0.0, 0.0, 0.35, 0.14),
-                                     step=2), self.thresholds)
-        if result_head["warning"] >= 0.25 and result_head["bright"] >= 0.50:
-            # The emulator's debug strip is red and bright in this exact
-            # corner on every frame, so the head alone called live matches
-            # and loading art a result.  A real panel also has a wide bottom
-            # control and no player bar.  A match keeps the bar, and the
-            # loading art has no wide control.
-            try:
-                from .screenvision import find_bars as _find_result_bars
-                _result_player = pick_player(_find_result_bars(frame), width,
-                                             height)
-            except Exception:
-                _result_player = None
-            bottom_result = _slice(frame, BOTTOM, step=2)
-            bottom_shares = _shares(bottom_result, self.thresholds)
-            if (_result_player is None
-                    and not self._match_hud(frame)
-                    and bottom_shares["bright"] >= 0.50
-                    and _control_run(bottom_result,
-                                     self.thresholds) >= 0.20):
-                return ScreenObservation(
-                    Screen.RESULT, 0.90, False,
-                    {"result_head": round(result_head["warning"], 3),
-                     "outcome": "defeat"}, action=None)
-
         # The matchmaking panel is a map with a red EXIT in the lower left
         # and the white "Players found" line at the top.  It also has bright
         # right-side chrome, and the offer rule below named it OFFER, so the
@@ -1358,6 +1370,48 @@ class ScreenVision:
         return ScreenObservation(Screen.UNKNOWN, 0.0, False, signals,
                                  reason=BELOW_THRESHOLD if weak else NO_EVIDENCE)
 
+    def read_quick(self, frame, bars, width: int | None = None,
+                   height: int | None = None) -> ScreenObservation | None:
+        """Cheap screen check for a stable MATCH frame.
+
+        This reads only the own bar, the enemy bars and the result title.  It
+        does not run the full menu pass or the large template pass.  None means
+        the caller must use `read`, so a doubtful frame never gets a cheap
+        guess.
+        """
+        if (frame is None or bars is None or not hasattr(frame, "shape")
+                or len(frame.shape) < 2):
+            return None
+        height = int(height or frame.shape[0])
+        width = int(width or frame.shape[1])
+        if width < 320 or height < 240:
+            return None
+        try:
+            own = pick_player(list(bars), width, height)
+            enemies = [bar for bar in bars
+                       if not bar.ally and not getattr(bar, "mate", False)]
+        except Exception:
+            return None
+        if own is not None:
+            return ScreenObservation(
+                Screen.MATCH, 0.95, True,
+                {"player": True,
+                 "player_bar": [round(own.rect.center[0] / width, 3)],
+                 "enemy_bars": len(enemies), "quick": True})
+        # No own bar: only a confirmed VICTORY/DEFEAT title can name RESULT.
+        # Everything else waits for the full reader.
+        head = _shares(_slice(frame, (0.0, 0.0, 0.35, 0.14), step=2),
+                       self.thresholds)
+        if head["warning"] < 0.25 or head["bright"] < 0.50:
+            return None
+        title = _result_title_best(frame)
+        if title is None or title[1] < 0.45:
+            return None
+        return ScreenObservation(
+            Screen.RESULT, 0.95, False,
+            {"result_title": round(title[1], 3), "outcome": title[0],
+             "quick": True, "enemy_bars": len(enemies)})
+
     def _match_hud(self, frame) -> bool:
         """A match frame whose player bar is hidden behind a bush.
 
@@ -1526,7 +1580,10 @@ class MenuLayout:
     # On the real DEFEAT panel PLAY AGAIN is at (0.65, 0.91); (0.87, 0.92)
     # is EXIT.  Exiting is not a farm step, and the old point left the result
     # panel open when the exit confirmation did not appear.
-    result_continue: Point = (0.65, 0.91)
+    # The real DEFEAT panel has one PROCEED button at (0.87, 0.92).  The old
+    # (0.65, 0.91) point was empty space, so the panel stayed open and the
+    # cycle could not read the lobby cups.
+    result_continue: Point = (0.87, 0.92)
     requeue: Point = (0.82, 0.84)
     dialog_ok: Point = (0.29, 0.61)
     # The game's own top-left arrow.  The old centre-bottom fallback tapped a

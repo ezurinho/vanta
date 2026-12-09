@@ -117,6 +117,7 @@ class MatchRecord:
     ended: str = ""
     seconds: float = 0.0
     bad_frames: int = 0
+    started_at: float = 0.0
 
     def row(self) -> list[str]:
         return [
@@ -148,11 +149,14 @@ class MatchLedger:
         self.csv_path = csv_path or os.path.join(root, "logs", "session-report.csv")
         self.jsonl_path = jsonl_path or os.path.join(root, "logs", "farm-matches.jsonl")
         self.md_path = md_path or os.path.join(root, "logs", "session-report.md")
+        self.pending_path = os.path.join(root, "logs", "farm-pending.json")
         self.rows: list[MatchRecord] = []
         self.current: MatchRecord | None = None
+        self.pending: MatchRecord | None = None
         self._started_at: float | None = None
         self._md_ready = False
         self._load_existing()
+        self._load_pending()
 
     def _load_existing(self) -> None:
         """A daemon restart starts a new ledger; keep the earlier totals."""
@@ -172,13 +176,51 @@ class MatchLedger:
         except (OSError, ValueError):
             pass
 
+    def _load_pending(self) -> None:
+        """A match that started or reached the panel must survive a restart."""
+        if not os.path.exists(self.pending_path):
+            return
+        try:
+            with open(self.pending_path, encoding="utf-8") as handle:
+                data = json.load(handle)
+            self.pending = MatchRecord(**data)
+        except (OSError, ValueError, TypeError):
+            self.pending = None
+
+    def _save_pending(self) -> None:
+        if self.current is None:
+            return
+        try:
+            os.makedirs(os.path.dirname(self.pending_path), exist_ok=True)
+            with open(self.pending_path, "w", encoding="utf-8") as handle:
+                json.dump(self.current.__dict__, handle, ensure_ascii=False)
+        except OSError:
+            pass
+
+    def _clear_pending(self) -> None:
+        self.pending = None
+        try:
+            if os.path.exists(self.pending_path):
+                os.remove(self.pending_path)
+        except OSError:
+            pass
+
+    def adopt_pending(self) -> MatchRecord | None:
+        """Take ownership of a match left open by the previous process."""
+        if self.pending is None or self.current is not None:
+            return self.current
+        self.current = self.pending
+        self._started_at = self.pending.started_at or None
+        return self.current
+
     def start(self, brawler: str, mode: str, now: float,
               trophies_before: int | None = None) -> MatchRecord:
         self.current = MatchRecord(
             started=datetime.now().isoformat(" ", "seconds"),
             brawler=brawler or "n/d", mode=mode or "auto",
-            trophies_before=trophies_before)
+            trophies_before=trophies_before, started_at=now)
         self._started_at = now
+        self._save_pending()
         return self.current
 
     def panel(self, observation: ScreenObservation,
@@ -191,17 +233,20 @@ class MatchLedger:
         if self.current.trophies_before is not None and trophies_after is not None:
             self.current.trophies_after = trophies_after
             self.current.trophy_delta = trophies_after - self.current.trophies_before
+        self._save_pending()
         return self.current
 
     def finish(self, now: float, reason: str = "", failure_state: str = "",
-               panel: bool = False, trophies_after: int | None = None) -> MatchRecord | None:
+               panel: bool = False, trophies_after: int | None = None,
+               clear_cups: bool = False) -> MatchRecord | None:
         record = self.current
         if record is None:
             return None
         if record.ended:
             return record
         record.ended = datetime.now().isoformat(" ", "seconds")
-        record.seconds = max(0.0, now - (self._started_at or now))
+        started = record.started_at or self._started_at or now
+        record.seconds = max(0.0, now - started)
         record.reason = reason
         record.failure_state = failure_state if not panel else ""
         if panel:
@@ -213,9 +258,15 @@ class MatchLedger:
         if record.trophies_before is not None and trophies_after is not None:
             record.trophies_after = trophies_after
             record.trophy_delta = trophies_after - record.trophies_before
+        elif panel and clear_cups:
+            # The panel's +N is not a lobby reading.  Two disagreeing lobby
+            # reads must leave both cups empty, not keep the panel guess.
+            record.trophies_after = None
+            record.trophy_delta = None
         self.rows.append(record)
         self.current = None
         self._write(record)
+        self._clear_pending()
         return record
 
     def _write(self, record: MatchRecord) -> None:
@@ -316,6 +367,20 @@ class FarmCycle:
         if self.ledger.rows:
             last = self.ledger.rows[-1]
             self.lobby_cups = last.trophies_after or last.trophies_before
+        # The result row waits for two lobby reads.  If the process stops in
+        # between, `farm-pending.json` keeps the match and the next process
+        # adopts it at the first lobby.
+        self._result_reached = False
+        self._cup_active = False
+        self._cup_done = False
+        self._cup_due: list[float] = []
+        self._cup_samples: list[dict] = []
+        self._cup_before: int | None = None
+        resumed = self.ledger.adopt_pending()
+        if resumed is not None:
+            self._result_reached = bool(resumed.panel)
+            if resumed.trophies_before is not None:
+                self.lobby_cups = resumed.trophies_before
         self.bad_frames = 0
         self.idle_disconnects = 0
         self.disconnects_total = 0
@@ -398,6 +463,9 @@ class FarmCycle:
             "pick_resolved": self._pick_hit,
             "pick_point": list(self.pick_point) if self.pick_point else None,
             "pick_captures": self._pick_total,
+            "cup_samples": [dict(sample) for sample in self._cup_samples],
+            "cup_pending": self._cup_active,
+            "cup_done": self._cup_done,
         })
         return data
 
@@ -651,12 +719,81 @@ class FarmCycle:
                        reason=self.ocr.last_reason or self.ocr.last_error,
                        path=path, crops=list(self.ocr.last_crops))
 
+    def _save_cup_frame(self, index: int) -> str | None:
+        if self._last_frame is None:
+            return None
+        try:
+            import cv2
+
+            folder = os.path.join(self.root, "captures", "cups")
+            os.makedirs(folder, exist_ok=True)
+            name = "cups-after-%s-%02d.png" % (
+                time.strftime("%Y%m%d-%H%M%S"), index)
+            path = os.path.join(folder, name)
+            ok, data = cv2.imencode(".png", self._last_frame)
+            if not ok:
+                return None
+            with open(path, "wb") as handle:
+                handle.write(data.tobytes())
+            return path
+        except Exception as error:
+            self._emit("cup_capture_error",
+                       error=str(error) or type(error).__name__)
+            return None
+
+    def _start_cup_sampling(self, now: float) -> None:
+        """Schedule the two lobby reads, five seconds apart."""
+        if (not self._result_reached or self._cup_active
+                or self._cup_done):
+            return
+        record = self.ledger.current
+        self._cup_before = (record.trophies_before if record is not None
+                            else self.lobby_cups)
+        self._cup_active = True
+        self._cup_samples = []
+        self._cup_due = [now + 5.0, now + 10.0]
+        self._emit("cup_sampling", due=[round(now + 5.0, 3),
+                                       round(now + 10.0, 3)],
+                   before=self._cup_before)
+
+    def _cup_tick(self, observation, now: float) -> None:
+        if (not self._cup_active or observation.screen != Screen.LOBBY
+                or not self._cup_due or now < self._cup_due[0]):
+            return
+        self._cup_due.pop(0)
+        value = (self.ocr.read_lobby(self._last_frame)
+                 if self._last_frame is not None else None)
+        index = len(self._cup_samples) + 1
+        sample = {"index": index, "at": round(now, 3),
+                  "timestamp": round(time.time(), 3), "value": value,
+                  "path": self._save_cup_frame(index)}
+        self._cup_samples.append(sample)
+        self._emit("cup_sample", **sample)
+        if len(self._cup_samples) < 2:
+            return
+        first, second = self._cup_samples[0], self._cup_samples[1]
+        same = (first["value"] is not None
+                and first["value"] == second["value"])
+        after = first["value"] if same else None
+        self._cup_active = False
+        self._cup_done = True
+        if same:
+            self.lobby_cups = after
+        self.ledger.finish(now, reason="result confirmed", panel=True,
+                           trophies_after=after, clear_cups=not same)
+        self._result_reached = False
+        self._emit("cup_final", readings=[first["value"], second["value"]],
+                   after=after, consistent=same,
+                   paths=[first["path"], second["path"]])
+
     def _result_after(self) -> int | None:
         record = self.ledger.current
         if (record is not None and record.trophies_before is not None
                 and self._result_delta is not None):
             return record.trophies_before + self._result_delta
-        return self.lobby_cups
+        # Without a panel delta, the lobby value is not an "after" value:
+        # returning it would turn -6 into a fake 0 delta.
+        return None
 
     def _read_result_delta(self) -> None:
         if self._last_frame is None:
@@ -749,6 +886,13 @@ class FarmCycle:
                 self._unknown_since = now
         else:
             self._unknown_since = None
+        # The result row is finalized only after the two scheduled lobby
+        # reads.  Starting here (not in the result handler) also covers a
+        # match adopted from the previous process.
+        if (observation.screen == Screen.LOBBY and self._result_reached
+                and not self._cup_active and not self._cup_done):
+            self._start_cup_sampling(now)
+        self._cup_tick(observation, now)
         menu_screens = (Screen.LOBBY, Screen.BRAWLER_SELECT,
                         Screen.EVENT_SELECT, Screen.OFFER)
         if self._screen_stamp is None and observation.screen in menu_screens:
@@ -759,6 +903,15 @@ class FarmCycle:
             self._menu_stall(observation.screen, now)
             return self.state
 
+        # A result panel interrupts whatever the picker was waiting for.  The
+        # old pending pick_confirm kept the RESULT handler unreachable until
+        # its 20 s timeout, and the run reported `pick stuck` on a VICTORY.
+        if (self._awaiting is not None
+                and observation.screen == Screen.RESULT):
+            self._emit("confirm_cancelled",
+                       action=self._awaiting.get("name"),
+                       screen="result")
+            self._awaiting = None
         # A pending action owns the next decision.  No second tap may leave
         # before a new frame confirms the expected screen or the wait expires.
         if self._awaiting is not None:
@@ -921,6 +1074,8 @@ class FarmCycle:
         if observation.screen == Screen.LOBBY:
             self._maybe_nudge(observation, now, in_match=False)
             self._read_lobby_cups(now)
+            if self._cup_active and not self._cup_done:
+                return
             score = observation.signals.get("template_score")
             # Only a strong lobby template earns a PLAY tap.  A shop page,
             # an event popup or the Daily Streak sheet can pass the structural
@@ -1161,9 +1316,7 @@ class FarmCycle:
         elif observation.screen in (Screen.LOBBY, Screen.OFFER,
                                   Screen.EVENT_SELECT):
             if observation.screen == Screen.LOBBY:
-                self._read_lobby_cups(now, force=True)
-                self.ledger.finish(now, reason="result confirmed", panel=True,
-                                   trophies_after=self._result_after())
+                self._start_cup_sampling(now)
                 self._enter_lobby(now)
             elif self._awaiting is None:
                 # A shop, pass or event page is not a match.  Leave it with
@@ -1171,6 +1324,14 @@ class FarmCycle:
                 self._act("back_to_lobby", self.actions.back_to_lobby,
                           (Screen.LOBBY, Screen.MATCH, Screen.UNKNOWN), now)
         elif observation.screen == Screen.MATCH:
+            # PLAY AGAIN skips the lobby.  There are no two reads to make,
+            # so close the row honestly instead of losing it.
+            if self.ledger.current is not None:
+                self.ledger.finish(now, reason="result confirmed, no lobby",
+                                   panel=True, trophies_after=None)
+            self._result_reached = False
+            self._cup_active = False
+            self._cup_done = True
             self._enter_match(now)
         else:
             self._maybe_nudge(observation, now, in_match=False)
@@ -1322,6 +1483,10 @@ class FarmCycle:
         self._enter(FarmPhase.PICK, "brawler grid", now)
 
     def _enter_match(self, now: float) -> None:
+        if self.phase == FarmPhase.RESULT:
+            # A start from RESULT (PLAY AGAIN) owns a new row; the previous
+            # result was closed above if it had not been already.
+            self._match_started = False
         if self.phase == FarmPhase.PICK:
             # The match started without a tap: this is the confirmation the
             # pick screen was real.  Save only now, not on a LOBBY or loading
@@ -1335,6 +1500,9 @@ class FarmCycle:
             # old "continue already sent" flag must not suppress its tap.
             self._result_sent = False
             self._result_delta = None
+            self._result_reached = False
+            self._cup_active = False
+            self._cup_done = False
         if not self._match_started:
             self._match_started = True
             self.ledger.start(self._last_brawler or self.brawlers[0],
@@ -1347,6 +1515,11 @@ class FarmCycle:
             self._result_sent = False
             self._result_ocr_tries = 0
             self._result_ocr_at = now
+            self._result_reached = True
+            self._cup_active = False
+            self._cup_done = False
+            self._cup_samples = []
+            self._cup_due = []
             self._result_delta = self.ocr.read_result_delta(self._last_frame) \
                 if self._last_frame is not None else None
             if self._result_delta is None:

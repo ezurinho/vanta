@@ -574,6 +574,22 @@ class CycleTest(unittest.TestCase):
 
 
 class NodeHysteresisTest(unittest.TestCase):
+    def test_the_quick_reader_uses_only_the_bar_regions(self):
+        np = _numpy()
+        if np is None:
+            self.skipTest("needs numpy")
+        vision = ScreenVision()
+        frame = np.zeros((720, 1280, 3), np.uint8)
+        own = Bar(Rect(520, 8, 240, 16), True)
+        enemy = Bar(Rect(320, 8, 200, 16), False)
+        quick = vision.read_quick(frame, [own, enemy], 1280, 720)
+        self.assertIsNotNone(quick)
+        self.assertEqual(quick.screen, Screen.MATCH)
+        self.assertTrue(quick.player)
+        self.assertTrue(quick.signals["quick"])
+        self.assertEqual(quick.signals["enemy_bars"], 1)
+        self.assertIsNone(vision.read_quick(frame, [], 1280, 720))
+
     def test_a_single_frame_cannot_change_the_node(self):
         h = NodeHysteresis(frames=3)
         lobby = observation(Screen.LOBBY)
@@ -589,6 +605,47 @@ class NodeHysteresisTest(unittest.TestCase):
                          ["lobby", "match"])
         self.assertEqual(len(h.history), 4)
         self.assertEqual(h.history[-1]["node"], "match")
+
+    def test_match_needs_five_result_frames_without_the_own_bar(self):
+        h = NodeHysteresis(frames=3)
+        h.update(observation(Screen.LOBBY), 0)
+        for now in (1, 2, 3):
+            h.update(observation(Screen.MATCH, player=True), now)
+        self.assertEqual(h.stable, Screen.MATCH)
+        result = ScreenObservation(Screen.RESULT, 0.95, False,
+                                   {"result_title": 0.8,
+                                    "outcome": "victory"})
+        for now in (4, 5, 6, 7):
+            self.assertEqual(h.update(result, now).screen, Screen.MATCH)
+        self.assertEqual(h.stable, Screen.MATCH)
+        self.assertEqual(h.update(result, 8).screen, Screen.RESULT)
+        self.assertEqual(h.changes, 2)
+        self.assertEqual([item[1] for item in h.sequence],
+                         ["lobby", "match", "result"])
+
+    def test_a_result_frame_with_the_own_bar_never_leaves_match(self):
+        h = NodeHysteresis(frames=3)
+        h.update(observation(Screen.MATCH, player=True), 0)
+        for now in range(1, 4):
+            h.update(observation(Screen.MATCH, player=True), now)
+        result = ScreenObservation(Screen.RESULT, 0.99, True,
+                                   {"result_title": 0.9,
+                                    "outcome": "defeat"})
+        for now in range(4, 12):
+            self.assertEqual(h.update(result, now).screen, Screen.MATCH)
+        self.assertEqual(h.stable, Screen.MATCH)
+        self.assertEqual(h.changes, 0)
+
+    def test_a_low_result_head_never_leaves_match(self):
+        h = NodeHysteresis(frames=3)
+        h.update(observation(Screen.MATCH, player=True), 0)
+        weak = ScreenObservation(Screen.RESULT, 0.90, False,
+                                 {"result_head": 0.288,
+                                  "outcome": "defeat"})
+        for now in range(1, 10):
+            self.assertEqual(h.update(weak, now).screen, Screen.MATCH)
+        self.assertEqual(h.stable, Screen.MATCH)
+        self.assertEqual(h.changes, 0)
 
     def test_three_frames_without_clear_evidence_keep_the_old_node(self):
         h = NodeHysteresis(frames=3)

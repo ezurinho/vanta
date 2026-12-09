@@ -136,8 +136,17 @@ class FarmCycleTest(unittest.TestCase):
         self.assertIn("continue_result", actions.calls)
         self.feed(auto, vision, Screen.LOBBY, 8)
         self.assertEqual(auto.state, CycleState.LOBBY)
+        # The row waits for the two scheduled reads at +5 s and +10 s.
+        self.assertEqual(auto.ledger.rows, [])
+        self.assertNotIn("play", actions.calls[1:])
+        self.feed(auto, vision, Screen.LOBBY, 13)
+        self.assertEqual(len(auto._cup_samples), 1)
+        self.feed(auto, vision, Screen.LOBBY, 18)
         rows = auto.ledger.rows
         self.assertEqual(len(rows), 1)
+        self.assertEqual([row["value"] for row in auto._cup_samples], [100, 100])
+        self.assertEqual(rows[0].trophies_after, 100)
+        self.assertEqual(rows[0].trophy_delta, 0)
         self.assertTrue(rows[0].panel)
         self.assertEqual(rows[0].result, "victory")
         self.assertTrue(os.path.exists(os.path.join(self.tmp.name, "logs",
@@ -235,6 +244,19 @@ class FarmCycleTest(unittest.TestCase):
         self.feed(auto, vision, Screen.RESULT, 3, outcome="victory")
         self.assertEqual(actions.calls.count("continue_result"), 2)
 
+    def test_a_result_cancels_a_pending_pick_confirm(self):
+        auto, actions, vision = self.make()
+        auto.phase = FarmPhase.PICK
+        auto.state = CycleState.BRAWLER_SELECT
+        auto.last_screen = Screen.BRAWLER_SELECT
+        auto._awaiting = {"name": "pick_confirm:1", "at": 0.0,
+                          "expected": (Screen.MATCH,)}
+        vision.next = obs(Screen.RESULT, "victory")
+        auto.observe(_FRAME, now=1)
+        self.assertEqual(auto._awaiting["name"], "continue_result")
+        self.assertEqual(auto.state, CycleState.RESULT)
+        self.assertIn("continue_result", actions.calls)
+
     def test_disconnect_taps_reload_then_returns_to_lobby(self):
         auto, actions, vision = self.make(FarmPolicy(recover_timeout=90.0))
         self.feed(auto, vision, Screen.LOBBY, 0)
@@ -328,6 +350,33 @@ class FarmCycleTest(unittest.TestCase):
         self.assertEqual(data["matches"], 1)
         self.assertEqual(data["panel_loss_pct"], 100.0)
         self.assertEqual(data["worst_state"], "disconnect")
+
+    def test_two_different_cup_reads_do_not_invent_a_delta(self):
+        class FrameOCR(FakeOCR):
+            def read_lobby(self, frame):
+                return frame
+
+            def read_result_delta(self, frame):
+                return 10
+
+        auto, actions, vision = self.make()
+        auto.ocr = FrameOCR()
+        vision.next = obs(Screen.LOBBY)
+        auto.observe(100, now=0)
+        vision.next = obs(Screen.MATCH)
+        auto.observe(100, now=1)
+        vision.next = obs(Screen.RESULT, "defeat")
+        auto.observe(100, now=2)
+        vision.next = obs(Screen.LOBBY)
+        auto.observe(100, now=3)
+        auto.observe(100, now=8)
+        auto.observe(101, now=13)
+        self.assertEqual([row["value"] for row in auto._cup_samples], [100, 101])
+        row = auto.ledger.rows[-1]
+        self.assertIsNone(row.trophies_after)
+        self.assertIsNone(row.trophy_delta)
+        final = [event for event in auto.events if event.get("event") == "cup_final"]
+        self.assertEqual(final[-1]["readings"], [100, 101])
 
     def test_a_narrow_structural_button_sends_no_play(self):
         auto, actions, vision = self.make()

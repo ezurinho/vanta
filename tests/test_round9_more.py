@@ -64,6 +64,24 @@ class LedgerTest(unittest.TestCase):
                 handle.write("not json\n")
             self.assertEqual(len(farm.MatchLedger(root).rows), 1)
 
+    def test_a_pending_match_survives_and_is_adopted(self):
+        with tempfile.TemporaryDirectory() as root:
+            first = farm.MatchLedger(root)
+            first.start("bull", "gemGrab", 10.0, trophies_before=100)
+            first.panel(ScreenObservation(Screen.RESULT,
+                                          signals={"outcome": "victory"}))
+            self.assertTrue(os.path.exists(first.pending_path))
+            second = farm.MatchLedger(root)
+            adopted = second.adopt_pending()
+            self.assertIsNotNone(adopted)
+            self.assertEqual(adopted.result, "victory")
+            self.assertTrue(adopted.panel)
+            done = second.finish(20.0, reason="result confirmed", panel=True,
+                                 trophies_after=100)
+            self.assertEqual(done.trophy_delta, 0)
+            self.assertFalse(os.path.exists(second.pending_path))
+            self.assertEqual(len(farm.MatchLedger(root).rows), 1)
+
     def test_a_panel_finish_without_a_known_result(self):
         with tempfile.TemporaryDirectory() as root:
             ledger = farm.MatchLedger(root)

@@ -1839,9 +1839,15 @@ class LiveSession:
         # reader; a run without menus still classifies every frame before the
         # brain can move.  A stale node is never a combat node.
         self.screen_vision = ScreenVision()
-        self.node_hysteresis = NodeHysteresis(frames=3)
+        self.node_hysteresis = NodeHysteresis(frames=3, result_frames=5)
         self.capture_worker: _CaptureWorker | None = None
         self.last_node: Screen | None = None
+        self.fast_reads = 0
+        self.full_reads = 0
+        # A full read every tenth decision catches menu changes and guards
+        # against a stale fast label.  Between those frames, a stable MATCH
+        # uses only the bar and result regions.
+        self.fast_every = 10
         self.fight_taps = 0
         self.super_taps = 0
         self._last_fight_at = 0.0
@@ -2358,9 +2364,20 @@ class LiveSession:
                     if frame_for_node is None:
                         raw = None
                     else:
-                        raw = self.screen_vision.read(
-                            frame_for_node,
-                            bars=getattr(self.detector, "bars", None) or None)
+                        quick = None
+                        if (self.last_node == Screen.MATCH
+                                and self.frames % self.fast_every != 0):
+                            quick = self.screen_vision.read_quick(
+                                frame_for_node,
+                                getattr(self.detector, "bars", None) or None)
+                        if quick is not None:
+                            raw = quick
+                            self.fast_reads += 1
+                        else:
+                            raw = self.screen_vision.read(
+                                frame_for_node,
+                                bars=getattr(self.detector, "bars", None) or None)
+                            self.full_reads += 1
                 except Exception:
                     raw = None
                 if raw is not None:
@@ -2499,6 +2516,8 @@ class LiveSession:
                 node_summary["changes"] / max(elapsed / 60.0, 1e-6), 1),
             "node_sequence": list(node_summary["sequence"]),
             "node_history_path": history_path,
+            "screen_fast_reads": self.fast_reads,
+            "screen_full_reads": self.full_reads,
             "reason": "stopped" if (self.stop is not None and self.stop.is_set()
                                     and self.reason == "time") else self.reason,
             "seen_match": self.seen_player,
@@ -4234,6 +4253,9 @@ def _main(argv=None) -> int:
           % (summary["frames"], summary["fps"], summary["seconds"], summary["reason"]))
     print("  rate    capture %.1f fps · decision %.1f fps"
           % (summary.get("capture_fps", summary["fps"]), summary["fps"]))
+    print("  reads   quick %d · full %d"
+          % (summary.get("screen_fast_reads", 0),
+             summary.get("screen_full_reads", 0)))
     print("  nodes   %d changes · %.1f/min · history %s"
           % (summary.get("node_changes", 0),
              summary.get("node_changes_per_min", 0.0),
