@@ -407,6 +407,10 @@ class ScrcpyConstructionTest(unittest.TestCase):
                 self.assertIn("--no-window", argv)
                 self.assertIn("--no-playback", argv)
                 self.assertIn("--record", argv)
+                self.assertIn("--no-audio", argv)
+                self.assertIn("--max-size=720", argv)
+                self.assertIn("--max-fps=60", argv)
+                self.assertIn("--video-bit-rate=4M", argv)
                 self.assertIn("-s", argv)
                 self.assertIn("127.0.0.1:16416", argv)
                 if os.name == "nt":

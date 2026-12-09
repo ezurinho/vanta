@@ -18,7 +18,7 @@ worth. "Today" means this commit, not the roadmap.
 | Playstyle sandbox | exec with `__builtins__ = {}` | same, audited whitelist | `bool` is missing there too; we match it on purpose |
 | Brawl Ball API | `find_ball`, `ball_kick_point`, `is_in_brawlball_goal` | implemented | Kick point only exists while you actually hold the ball |
 | Pathfinding | `move_towards`, `find_path` | A* over walls, body-radius inflation | No corner cutting |
-| Screen capture | scrcpy / bettercam | `ScrcpySource` / `WindowSource` / `AdbSource` | Headless scrcpy, then the window, then `screencap` as a measured last resort |
+| Screen capture | scrcpy / bettercam | `ScrcpySource` / `WindowSource` / `AdbSource` / `AdbParallelSource` | Headless scrcpy, then the window, then `screencap`; two parallel raw ADB grabs measure 10.8 fps at 720p and are the fresh-frame route |
 | Touch input | ADB | one persistent shell; newest joystick direction wins, taps queue | Never spawns ADB per frame; latency measured; a silent shell is stopped and reopened with a budget |
 | Detection models | ONNX entity + wall models | `OnnxDetector` + NMS + YOLO decoder | **Model files not included** |
 | **Typed vision boundary** | detector classes leak pixel boxes | `VisionPipeline`: seven live classes, confidence, normalized box and centre, `model_status` when weights are absent | No model means an empty list and a stated reason, never an invented body |

@@ -40,6 +40,12 @@ def _shares(frame):
     import cv2
     import numpy as np
     data = np.asarray(frame)
+    # Shares and a green control are scale-free.  A quarter-size frame keeps
+    # the same fractions and runs this check on every frame without turning
+    # a 720p capture into a 450 ms stop.
+    if data.shape[0] > 360 or data.shape[1] > 640:
+        data = cv2.resize(data, None, fx=0.25, fy=0.25,
+                          interpolation=cv2.INTER_AREA)
     height, width = data.shape[:2]
     gray = cv2.cvtColor(data, cv2.COLOR_BGR2GRAY)
     dark = float((gray < 20).mean())
@@ -217,14 +223,21 @@ class TapGuard:
             return
         self.seen += 1
         self._frame = frame
-        try:
-            blocked, reason = self.detector.inspect(frame, screen=screen)
-        except Exception:
-            return
         digest = _digest(frame)
         if digest != self._frame_digest:
             self._handled = False
             self._frame_digest = digest
+        if screen == "match":
+            # A purchase sheet cannot open over the match HUD.  Inspecting a
+            # changing 720p match frame every pass costs ~450 ms and starves
+            # the capture cycle; menu screens still get the full check.
+            self._blocked = False
+            self._reason = ""
+            return
+        try:
+            blocked, reason = self.detector.inspect(frame, screen=screen)
+        except Exception:
+            return
         self._blocked = bool(blocked)
         self._reason = reason
 

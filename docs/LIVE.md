@@ -121,6 +121,39 @@ The three bar colours are measured, not guessed: on a real 1080p
 (161/48/86) is not a bar: its red is only 75 above its blue, while a real bar
 is more than 120 above both other channels.
 
+## Measured capture ceiling at 720p
+
+Measured on this machine on 2026-12-09, with MuMu at `720x1280` and
+`wm density 240` (Brawl Stars restarted). The bench ran 6 s per row; `bad`
+is the frame guard's duplicate/black count. The 8 fps gate is the warmup gate
+in `sourcehealth.WARMUP_MIN_FPS`.
+
+| Device | Source | max-size | max-fps | bit-rate | fps | bad |
+|---|---|---|---|---|---|---|
+| 720x1280 | scrcpy, target 30 | 720 | 60 | 4M | 30.17 | 0 |
+| 720x1280 | scrcpy, target 30 | 480 | 60 | 4M | 30.17 | 0 |
+| 720x1280 | scrcpy, target 60 | 720 | 60 | 4M | 60.17 | 0 |
+| 720x1280 | scrcpy, target 60 | 480 | 60 | 4M | 60.17 | 0 |
+| 720x1280 | adb png | — | — | — | 2.7 | 0 |
+| 720x1280 | adb raw | — | — | — | 6.5 | 0 |
+| **720x1280** | **adb raw x2** | — | — | — | **10.8** | **1.5% same** |
+| 540x960 | scrcpy, target 30 | 720 / 480 | 60 | 4M | 30.2 | 0 |
+| 540x960 | scrcpy, target 60 | 720 / 480 | 60 | 4M | 60.2 | 0 |
+| 540x960 | adb png | — | — | — | 4.03 | 0 |
+| 540x960 | adb raw | — | — | — | 7.81 | 0 |
+| 540x960 | adb raw x2 | — | — | — | 13.17 | 0 |
+
+The scrcpy rows measure what OpenCV decodes from the growing recording, not
+a fresh frame: the file is replayed from its start when it reaches EOF, so a
+high number there is not proof of a fresh frame. For a fresh frame every
+capture the run uses **adb raw x2** (`AdbParallelSource`, two `screencap`
+transfers with one newest-frame cache). It holds **720x1280** at **10.8 fps**
+with **1.5% duplicates**, so the highest resolution that clears 8 fps is 720p.
+The 30 s match warmup measured **10.36 fps, 0 bad in 312 frames**; the full
+live cycle after it measured **5.5 fps** because the model, HUD and scene
+consume part of each frame. The gate is a capture gate: it keeps 8 fps and is
+the number to quote for capture, not a promise for the whole decision cycle.
+
 ## Commands
 
 Run from the repository root. The live extras are `numpy`, `mss`, OpenCV and
@@ -331,7 +364,7 @@ ESC before the first frame exits `8`.
 
 | Flag | Effect |
 |---|---|
-| `--source scrcpy\|window\|adb\|auto` | force a capture path; `auto` tries headless scrcpy, then the window, then adb screencap |
+| `--source scrcpy\|window\|adb\|adb-parallel\|auto` | force a capture path; `auto` tries headless scrcpy, then the window, then adb screencap; `adb-parallel` runs two raw ADB captures and keeps the newest frame |
 | `--window TITLE` | title substring for window capture (default `Android Device`, then `MuMu`) |
 | `--serial SERIAL` | adb serial, overriding the one read from MuMu instance 0 |
 | `--layout FILE` | JSON touch layout, see Calibration |

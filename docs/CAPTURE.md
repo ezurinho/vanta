@@ -23,7 +23,7 @@ vanta capture --record --out sesion/ --seconds 15 --fps 4 --source window
 | Flag | Default | Meaning |
 |---|---|---|
 | `--out` | required | session folder; frames plus `session.json` |
-| `--source` | `auto` | `auto`, `window`, `adb` or `scrcpy` |
+| `--source` | `auto` | `auto`, `window`, `adb`, `adb-parallel` or `scrcpy` |
 | `--window` | `VANTA_WINDOW` | emulator window title for `window` |
 | `--seconds` | `10` | recording length; `0` means until `--max-frames` |
 | `--fps` | `3` | frames per second to request, not a promise |

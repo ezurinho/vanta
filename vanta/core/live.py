@@ -43,6 +43,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from dataclasses import dataclass
 
@@ -641,6 +642,84 @@ class AdbSource:
         return frame
 
 
+class AdbParallelSource:
+    """Two raw ADB grabs in parallel, with one newest-frame cache.
+
+    One `screencap` is ~130-155 ms at 720p.  Two independent grabs overlap
+    the transfer and decode, and the workers keep only the newest frame.  A
+    caller never receives a frame older than 250 ms: it waits for a newer
+    sequence number, then discards the older copy.
+    """
+
+    name = "adb raw x2"
+    MAX_AGE = 0.250
+
+    def __init__(self, adb: Adb, workers: int = 2):
+        self.adb = adb
+        self.frames = 0
+        self.errors = 0
+        self.last_error: str | None = None
+        self.last_age_ms = 0.0
+        self._workers = max(1, int(workers))
+        self._stop = threading.Event()
+        self._lock = threading.Condition()
+        self._latest = None
+        self._latest_at = 0.0
+        self._sequence = 0
+        self._served = 0
+        self._threads = [threading.Thread(target=self._pump, daemon=True)
+                         for _ in range(self._workers)]
+        for thread in self._threads:
+            thread.start()
+
+    def _pump(self) -> None:
+        source = AdbSource(self.adb)
+        while not self._stop.is_set():
+            try:
+                frame = source.grab()
+            except Exception as error:
+                with self._lock:
+                    self.errors += 1
+                    self.last_error = str(error) or type(error).__name__
+                time.sleep(0.02)
+                continue
+            with self._lock:
+                self._latest = frame
+                self._latest_at = time.monotonic()
+                self._sequence += 1
+                self._lock.notify_all()
+
+    def grab(self):
+        with self._lock:
+            if self._latest is None:
+                self._lock.wait(timeout=2.0)
+            if self._latest is None:
+                self.errors += 1
+                self.last_error = "no raw ADB frame in 2 s"
+                raise OSError(self.last_error)
+            deadline = time.monotonic() + self.MAX_AGE
+            while self._sequence == self._served:
+                left = deadline - time.monotonic()
+                if left <= 0:
+                    self.errors += 1
+                    self.last_error = "no fresh raw ADB frame in 250 ms"
+                    raise OSError(self.last_error)
+                self._lock.wait(timeout=left)
+            frame = self._latest
+            self._served = self._sequence
+            self.frames += 1
+            self.last_age_ms = max(0.0, (time.monotonic()
+                                        - self._latest_at) * 1000.0)
+            return frame
+
+    def close(self) -> None:
+        self._stop.set()
+        with self._lock:
+            self._lock.notify_all()
+        for thread in self._threads:
+            thread.join(timeout=1.0)
+
+
 class AdbPngSource:
     """ADB `screencap -p` decoded in memory, with no temporary file.
 
@@ -711,7 +790,8 @@ class ScrcpySource:
     START_TIMEOUT = 8.0
 
     def __init__(self, scrcpy: str, serial: str | None = None,
-                 adb: str | None = None):
+                 adb: str | None = None, max_size: int | None = 720,
+                 max_fps: int | None = 60, bit_rate: str | None = "4M"):
         try:
             import cv2
         except ImportError as error:
@@ -725,7 +805,9 @@ class ScrcpySource:
         self.path = os.path.join(self.folder, "capture.mkv")
         self.log_path = os.path.join(self.folder, "scrcpy.log")
         self._log = open(self.log_path, "w+b")
-        self.argv = scrcpy_argv(scrcpy, self.path, serial=serial)
+        self.argv = scrcpy_argv(scrcpy, self.path, serial=serial,
+                                max_size=max_size, max_fps=max_fps,
+                                bit_rate=bit_rate)
         env = dict(os.environ)
         if adb:
             env["ADB"] = adb
@@ -1199,7 +1281,9 @@ class ImageSource:
         return frame
 
 
-def open_capture(tools: Tools, kind: str = "auto", window: str | None = None):
+def open_capture(tools: Tools, kind: str = "auto", window: str | None = None,
+                 max_size: int | None = 720, max_fps: int | None = 60,
+                 bit_rate: str | None = "4M"):
     """Try every capture path in order: `(source, kind, notes)`.
 
     `notes` keeps the reason each rejected path gave, so a caller can show
@@ -1211,7 +1295,9 @@ def open_capture(tools: Tools, kind: str = "auto", window: str | None = None):
     if kind in ("auto", "scrcpy"):
         if tools.scrcpy and tools.adb:
             try:
-                return (ScrcpySource(tools.scrcpy, tools.serial, tools.adb),
+                return (ScrcpySource(tools.scrcpy, tools.serial, tools.adb,
+                                     max_size=max_size, max_fps=max_fps,
+                                     bit_rate=bit_rate),
                         "scrcpy", notes)
             except OSError as error:
                 notes.append("scrcpy: %s" % error)
@@ -1225,7 +1311,7 @@ def open_capture(tools: Tools, kind: str = "auto", window: str | None = None):
             return WindowSource(title=window), "window", notes
         except OSError as error:
             notes.append("window: %s" % error)
-    if kind in ("auto", "adb", "adb-png"):
+    if kind in ("auto", "adb", "adb-png", "adb-parallel"):
         if not tools.adb:
             notes.append("adb: no adb binary: set VANTA_ADB or start MuMu")
         else:
@@ -1235,13 +1321,18 @@ def open_capture(tools: Tools, kind: str = "auto", window: str | None = None):
             elif adb.state() == "device":
                 if kind == "adb-png":
                     return AdbPngSource(adb), "adb-png", notes
+                if kind == "adb-parallel":
+                    return AdbParallelSource(adb), "adb-parallel", notes
                 return AdbSource(adb), "adb", notes
     return None, None, notes
 
 
-def open_source(tools: Tools, kind: str = "auto", window: str | None = None):
+def open_source(tools: Tools, kind: str = "auto", window: str | None = None,
+                max_size: int | None = 720, max_fps: int | None = 60,
+                bit_rate: str | None = "4M"):
     """Pick a capture path and say which one, instead of failing mysteriously."""
-    source, kind_out, notes = open_capture(tools, kind, window)
+    source, kind_out, notes = open_capture(tools, kind, window, max_size,
+                                           max_fps, bit_rate)
     if source is not None:
         return source, kind_out
     raise OSError("; ".join(notes) or "no capture source")
@@ -1661,6 +1752,11 @@ class LiveSession:
         self._match_started: float | None = None
         self._match_frames = 0
         self._match_actions = 0
+        self._captured_frame = None
+        self._captured_at = 0.0
+        self._last_grab_ms = 0.0
+        self.capture_reuses = 0
+        self.capture_skips = 0
         self.resizes = 0
         # A mismatching frame is not read by the brain and must not reach the
         # menu cycle either: `last_frame` is the rejected pixels and the
@@ -1871,8 +1967,6 @@ class LiveSession:
                     if note is not None:
                         note()
             self._drain_source_events()
-            if self.tap_guard is not None:
-                self.tap_guard.see(last, screen="match")
             if self.stop is not None and self.stop.is_set():
                 break
         elapsed = max(1e-6, time.monotonic() - started)
@@ -1910,7 +2004,22 @@ class LiveSession:
                 self._halt("ESC pressed")
                 break
             tick = time.perf_counter()
+            now = tick
             capturer = getattr(self.bot, "capture", None)
+            # Capture only when the cycle has a decision to make.  Menus are
+            # static: four fresh decisions a second are enough.  In a match,
+            # a recent frame is reused instead of waiting for another one;
+            # a frame older than 250 ms is never used to decide a touch.
+            in_match = (getattr(self.full_auto, "state", None)
+                        == CycleState.IN_MATCH
+                        or getattr(self.full_auto, "last_screen", None)
+                        == Screen.MATCH)
+            cache_age = now - self._captured_at
+            reuse = bool(in_match and self._captured_frame is not None
+                         and cache_age <= 0.250
+                         and self._last_grab_ms >= 80.0)
+            menu_wait = bool(not in_match and self._captured_frame is not None
+                             and cache_age < 0.250)
             # The stage machine drops out of MATCH after three frames
             # without a player bar. BlueStacks hides that bar behind a bush,
             # so the screen reader's match evidence from the previous frame
@@ -1930,10 +2039,17 @@ class LiveSession:
             captured = None
             if self.frame_guard is not None:
                 try:
-                    capturer = getattr(self.bot, "capture", None)
                     bad = None
-                    if capturer is not None:
+                    if reuse:
+                        captured = self._captured_frame
+                        self.capture_reuses += 1
+                    elif capturer is not None:
+                        grab_at = time.perf_counter()
                         captured = capturer()
+                        self._last_grab_ms = ((time.perf_counter() - grab_at)
+                                              * 1000.0)
+                        self._captured_frame = captured
+                        self._captured_at = time.perf_counter()
                         bad = self.frame_guard.check(captured)
                 except (OSError, RuntimeError) as error:
                     self._halt("capture: %s" % (str(error) or type(error).__name__))
@@ -1977,7 +2093,8 @@ class LiveSession:
                 except Exception:
                     first = None
                 if (first is not None and first.screen == Screen.MATCH
-                        and first.player):
+                        and first.player
+                        and self.full_auto.state == CycleState.IN_MATCH):
                     # A colorful menu can pass the structural match rule at
                     # one frame per second.  The player bar is the proof that
                     # the warmup runs in a match, not in a brawler card.
@@ -1994,6 +2111,12 @@ class LiveSession:
                     if self.frame_guard is not None:
                         self.frame_guard.reset()
                     continue
+            if menu_wait:
+                self.capture_skips += 1
+                left = period - (time.perf_counter() - tick)
+                if left > 0:
+                    time.sleep(left)
+                continue
             try:
                 if captured is not None:
                     self.bot.step(frame=captured)
@@ -2121,6 +2244,12 @@ class LiveSession:
             "source_switches": len(self.source_switches),
             "tap_guard": {"cancelled": int(getattr(self.tap_guard,
                                                    "cancelled", 0) or 0)},
+            "capture_cache": {
+                "reuses": self.capture_reuses,
+                "menu_skips": self.capture_skips,
+                "last_grab_ms": round(self._last_grab_ms, 1),
+                "max_age_ms": 250,
+            },
         }
 
     def _watch_result(self, frame, now: float) -> None:
@@ -2731,7 +2860,9 @@ def environment_checks(tools: Tools, source_kind: str = "auto",
 def preflight(tools: Tools | None = None, capture_seconds: float = 0.0,
               window: str | None = None, source_kind: str = "auto",
               layout: Layout | None = None, model: str | None = None,
-              classes=None, min_fps: float = 5.0) -> list[Check]:
+              classes=None, min_fps: float = 5.0,
+              max_size: int | None = 720, max_fps: int | None = 60,
+              bit_rate: str | None = "4M") -> list[Check]:
     """Everything a live run needs, in the order it fails.
 
     It checks the source and the layout the run will actually use, not the
@@ -2846,7 +2977,8 @@ def preflight(tools: Tools | None = None, capture_seconds: float = 0.0,
             if slow else ""))
     width, height = size if size else (0, 0)
     try:
-        source, _kind = open_source(tools, source_kind, window)
+        source, _kind = open_source(tools, source_kind, window,
+                                    max_size, max_fps, bit_rate)
     except OSError as error:
         checks.append(Check("capture", "fail", str(error),
                             "install scrcpy headless, start the emulator "
@@ -3227,8 +3359,14 @@ def main(argv=None) -> int:
                         help="comma list of attack, super, gadget (default: attack)")
     parser.add_argument("--max-actions", type=int, default=200)
     parser.add_argument("--source", choices=("auto", "scrcpy", "window", "adb",
-                                             "adb-png"),
+                                             "adb-png", "adb-parallel"),
                         default="auto")
+    parser.add_argument("--max-size", type=int, default=720,
+                        help="scrcpy video width cap (default: 720)")
+    parser.add_argument("--max-fps", type=int, default=60,
+                        help="scrcpy encoder frame cap (default: 60)")
+    parser.add_argument("--bit-rate", default="4M",
+                        help="scrcpy video bit-rate (default: 4M)")
     parser.add_argument("--window", default=None,
                         help="window title to capture (default: Android Device / MuMu)")
     parser.add_argument("--serial", default=None,
@@ -3418,7 +3556,9 @@ def main(argv=None) -> int:
             if args.replay:
                 source = ImageSource(args.replay, crop_top=args.crop)
             else:
-                source, _kind = open_source(tools, args.source, args.window)
+                source, _kind = open_source(tools, args.source, args.window,
+                                            args.max_size, args.max_fps,
+                                            args.bit_rate)
             frame = source.grab()
             height, width = int(frame.shape[0]), int(frame.shape[1])
             frame_size = [width, height]
@@ -3487,7 +3627,9 @@ def main(argv=None) -> int:
     if args.check:
         checks = preflight(tools, window=args.window, source_kind=args.source,
                            layout=layout, model=args.model,
-                           classes=model_classes_arg(args.model_classes))
+                           classes=model_classes_arg(args.model_classes),
+                           max_size=args.max_size, max_fps=args.max_fps,
+                           bit_rate=args.bit_rate)
         if args.json:
             print(json.dumps([check.__dict__ for check in checks], indent=2))
         else:
@@ -3514,7 +3656,9 @@ def main(argv=None) -> int:
             # would crash on a host with no adb (tools is None).
             source = (ImageSource(args.replay, crop_top=args.crop)
                       if args.replay else
-                      open_source(tools, args.source, args.window)[0])
+                      open_source(tools, args.source, args.window,
+                                  args.max_size, args.max_fps,
+                                  args.bit_rate)[0])
         except OSError as error:
             print("capture: %s" % error)
             return 4
@@ -3589,7 +3733,9 @@ def main(argv=None) -> int:
                            layout=layout, model=args.model,
                            classes=model_classes_arg(args.model_classes),
                            min_fps=(1.0 if (args.step or args.slow_capture)
-                                    else 5.0))
+                                    else 5.0),
+                           max_size=args.max_size, max_fps=args.max_fps,
+                           bit_rate=args.bit_rate)
         report.print_checks(checks)
     if args.live is not None or args.step:
         # A combat-only run may start on the countdown frame, before the
@@ -3604,7 +3750,9 @@ def main(argv=None) -> int:
         if args.replay:
             source = ImageSource(args.replay, crop_top=args.crop)
         else:
-            source, _kind = open_source(tools, args.source, args.window)
+            source, _kind = open_source(tools, args.source, args.window,
+                                        args.max_size, args.max_fps,
+                                        args.bit_rate)
             if args.live is not None or args.step:
                 source = open_failover(tools, source, _kind)
     except OSError as error:

@@ -82,12 +82,12 @@ included, live under `vanta/ui/`. The names below are basenames.
   frame at once and the open groups are bucketed by their left edge: an
   interleaved A/B measured the scan 7-28% cheaper than the code before it,
   and it now measures 19.7 ms (~50 fps) for a 1080p frame on this machine.
-  The live route prefers a headless scrcpy recording and falls back to the
-  window: `screencap -p` encodes PNG on the device and measured ~1.5 fps, the
-  raw `screencap` and `decode_raw` skip that encoder (the decode measured
-  0.0 ms against the PNG's 33 ms on a 1080p frame, and the transfer is
-  unmeasured), and the window source's `mss` frame rate has not been measured
-  here.
+  The live route tries headless scrcpy, then the window, then raw adb. A
+  growing scrcpy recording is replayed from its start by OpenCV at EOF, so
+  its decode rate (30-60 fps) is not a fresh-frame rate; `AdbParallelSource`
+  runs two raw `screencap` transfers and keeps the newest frame, measured
+  10.8 fps at 720x1280 with 1.5% duplicates. That is the measured capture
+  ceiling here; the full detection cycle is slower (see `docs/LIVE.md`).
 - `live.py` — the real route: headless scrcpy, window, adb image capture,
   MuMu port discovery, preflight with a hint per failure, the touch layout,
   the input allow-list and the session watchdog. Shadow is the default;
