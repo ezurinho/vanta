@@ -168,3 +168,16 @@ usa la vía ADB.
   detectado, así que esta tanda no añadió una fila nueva al archivo de
   aprendizaje. La captura y el registro están implementados, pero no se
   ejercitaron de punta a punta.
+
+### Intentos posteriores (misma tanda)
+
+- 00:36 partida en Brawl Ball: el marcador llegó a 0-1 y terminó en
+  `Idle Disconnect`; no hubo panel de resultado.
+- 00:39 y 00:41: el ciclo volvió a caer en `Idle Disconnect` y el daemon
+  reinició el live. El tap de RELOAD a `(634,626)` sí devolvió al lobby.
+- 00:44: el juego quedó en `Cannot Rejoin Battle` al 50%; RELOAD devolvió al
+  lobby.
+- Copas reales al cerrar: **15736** (el último intento perdió 1).
+- El auto-restart del daemon funciona, pero el ciclo full-auto todavía no
+  aguanta horas: pierde el hilo entre resultado, respawn y diálogos. Se
+  detuvo el daemon para no seguir regalando copas.

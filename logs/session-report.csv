@@ -13,3 +13,6 @@ fecha,hora,modo,brawler,resultado,kills,deaths,kd,danio,taps,taps_aceptados,copa
 2026-12-09,00:04,Brawl Ball,Hank,loss,n/d,n/d,n/d,n/d,n/d,n/d,n/d,n/d,-1,n/d,captures/audit/panel-02-defeat.png,panel de resultado (captura),logs/farm-mumu10.jsonl
 2026-12-09,00:20,Brawl Ball,Hank,win,n/d,n/d,n/d,n/d,n/d,n/d,n/d,n/d,+10,n/d,no,aviso del lobby (sin panel),logs/combat5.out
 2026-12-09,00:30,Brawl Ball,Hank,open,n/d,n/d,n/d,n/d,n/d,n/d,n/d,n/d,n/d,n/d,no,Idle Disconnect,logs/combat6.out
+2026-12-09,00:36,Brawl Ball,Hank,loss,n/d,n/d,n/d,n/d,n/d,n/d,n/d,n/d,n/d,n/d,no,Idle Disconnect 0-1,logs/farm-live.out
+2026-12-09,00:39,Brawl Ball,Hank,open,n/d,n/d,n/d,n/d,n/d,n/d,n/d,n/d,n/d,n/d,no,Idle Disconnect,logs/farm-live.out
+2026-12-09,00:44,Brawl Ball,Hank,open,n/d,n/d,n/d,n/d,n/d,n/d,n/d,n/d,n/d,n/d,no,Cannot Rejoin Battle 50%,logs/farm-live.out

@@ -24,6 +24,8 @@ import time
 from datetime import datetime
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
 MUMU = r"C:\Program Files\Netease\MuMuPlayer"
 MANAGER = os.path.join(MUMU, "nx_main", "MuMuManager.exe")
 ADB = os.path.join(MUMU, "nx_main", "adb.exe")
@@ -141,6 +143,55 @@ def ensure_game() -> bool:
     return False
 
 
+def screen():
+    """One BGR frame from the device, or None when adb cannot answer."""
+    try:
+        done = subprocess.run([ADB, "-s", SERIAL, "exec-out", "screencap", "-p"],
+                              capture_output=True, timeout=15, **hidden())
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if done.returncode != 0 or not done.stdout:
+        return None
+    try:
+        import cv2
+        import numpy as np
+    except ImportError:
+        return None
+    return cv2.imdecode(np.frombuffer(done.stdout, np.uint8), cv2.IMREAD_COLOR)
+
+
+def recover_screen() -> bool:
+    """Close an Idle Disconnect before the next live loop.
+
+    The live cycle stops when the dialog will not close.  The daemon can do
+    the one thing the cycle cannot: tap the measured RELOAD label, and if the
+    modal survives three taps, restart the game process.  A lobby or a match
+    is left alone.
+    """
+    from vanta.core.fullauto import Screen, ScreenVision
+
+    frame = screen()
+    if frame is None:
+        return False
+    observation = ScreenVision().read(frame)
+    if observation.screen != Screen.DISCONNECT:
+        return True
+    log("idle disconnect; tapping RELOAD")
+    for _ in range(3):
+        run([ADB, "-s", SERIAL, "shell", "input", "tap", "634", "626"],
+            timeout=10)
+        time.sleep(2)
+        frame = screen()
+        if frame is None:
+            continue
+        if ScreenVision().read(frame).screen != Screen.DISCONNECT:
+            return True
+    log("reload did not close; restarting Brawl Stars")
+    run([ADB, "-s", SERIAL, "shell", "am", "force-stop", PACKAGE], timeout=15)
+    time.sleep(2)
+    return ensure_game()
+
+
 def live_command() -> list[str]:
     return [
         os.path.join(ROOT, ".venv", "Scripts", "python.exe"), "-u", "-m",
@@ -177,10 +228,21 @@ def main(argv=None) -> int:
             if args.once:
                 return 1
             continue
+        if not recover_screen():
+            log("screen recovery failed; retrying")
+            time.sleep(15)
+            if args.once:
+                return 1
+            continue
         log("live loop starting")
         try:
-            done = subprocess.run(live_command(), cwd=ROOT, env=env,
-                                  **hidden())
+            with open(os.path.join(ROOT, "logs", "farm-live.out"), "a",
+                      encoding="utf-8", errors="replace") as out:
+                out.write("\n=== %s ===\n" % datetime.now().isoformat(" ", "seconds"))
+                out.flush()
+                done = subprocess.run(live_command(), cwd=ROOT, env=env,
+                                      stdout=out, stderr=subprocess.STDOUT,
+                                      **hidden())
             log("live loop exited with %d" % done.returncode)
         except (OSError, subprocess.SubprocessError) as error:
             log("live loop failed: %s" % error)

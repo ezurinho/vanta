@@ -1567,7 +1567,8 @@ class LiveSession:
             # so the screen reader's match evidence from the previous frame
             # must hold the stage open before the brain decides to move.
             if (self.full_auto is not None
-                    and getattr(self.full_auto, "last_screen", None) == Screen.MATCH):
+                    and (getattr(self.full_auto, "last_screen", None) == Screen.MATCH
+                         or getattr(self.full_auto, "state", None) == CycleState.IN_MATCH)):
                 stage = getattr(getattr(self.bot, "stage", None),
                                 "stage", None)
                 if (stage is not None

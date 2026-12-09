@@ -620,7 +620,7 @@ class ScreenVision:
                 # and every idle recovery tapped the modal border.
                 return ScreenObservation(Screen.DISCONNECT, score, False,
                                          {"template": name, "template_score": round(score, 3)},
-                                         action=(0.2875, 0.578))
+                                         action=(0.33, 0.58))
             if name in ("brawlers", "battlecard"):
                 # This is the roster browser or the battle-card editor, not
                 # the pre-match picker. Its Back control is the safe exit;
@@ -975,7 +975,7 @@ class MenuLayout:
     confirm: Point = (0.82, 0.88)
     result_continue: Point = (0.50, 0.84)
     requeue: Point = (0.50, 0.84)
-    dialog_ok: Point = (0.50, 0.64)
+    dialog_ok: Point = (0.33, 0.58)
     back: Point = (0.50, 0.78)
     brawler_tiles: tuple[Point, ...] = (
         (0.30, 0.40), (0.47, 0.40), (0.64, 0.40), (0.81, 0.40),
@@ -1099,14 +1099,15 @@ class MenuActions:
         ok = self._tap(point)
         # MuMu exposes a 1080x1920 natural display while scrcpy delivers a
         # 1920x1080 frame (rotation 90). Some adb builds apply input in the
-        # natural frame. Try the same point after the quarter turn; the first
-        # tap is harmless if the modal already closed.
-        if self.width > self.height:
+        # natural frame. Only try the quarter turn when the first tap failed:
+        # a second tap after a closed modal can hit the lobby underneath.
+        if not ok and self.width > self.height:
             rotated = (point[1] * self.height,
                        (1.0 - point[0]) * self.width)
             try:
                 self.device.tap(rotated[0], rotated[1])
                 self.sent += 1
+                ok = True
             except Exception as error:
                 self.last_error = str(error) or type(error).__name__
         return ok
