@@ -116,8 +116,15 @@ jobs:
           if (git diff --quiet -- vanta/ui/metrics_windows.json) {
             Write-Output "metrics_windows.json matches the current copy"
           } else {
-            throw "metrics_windows.json is stale; run the measure job and commit its output"
+            throw "metrics_windows.json is stale; the measured copy is in the artifact"
           }
+      - name: Keep the measured table
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: metrics-windows-measured
+          path: vanta/ui/metrics_windows.json
+          if-no-files-found: error
 
   action-pins:
     # Tags are mutable: a moved v5 tag runs new code with this repo's token.
