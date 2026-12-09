@@ -77,7 +77,7 @@ judgment built on them.
   instead of the 64 px it asked for. The page walk measures both
   languages now, and a new test pins the keycap, the buttons and the
   radar.
-- 85% line coverage of `vanta/` (the Tk window checks are tests, not
+- 84% line coverage of `vanta/` (the Tk window checks are tests, not
   statements; the count moves with any edit, so the percentage is the durable
   number); ruff clean. The headless CI does not set a coverage floor.
 - The first click on Settings paints at once: the engine rows ask the MuMu
@@ -97,7 +97,7 @@ judgment built on them.
   the grid, the queue, the palette, the session, the field, the view, the
   data pages and the idle shell are nine sections, and a window test runs
   it and reads the report. `vanta/ui/app.py` holds the app and its entry
-  points, `ui_pages.py` is the page facade, and the tree measures 85%.
+  points, `ui_pages.py` is the page facade, and the tree measures 84%.
 - Precision, measured where every decision crosses: `ATTACK_PROJ_SPEED`
   normalises a roster stat and scales it to the capture (the game's 4000
   stat is 480 px/s at 720p and 720 at 1080p, so a 1080p lead no longer
@@ -181,7 +181,7 @@ judgment built on them.
 | | VANTA 0.4.1 (historical) | PylaAI | VvokAI |
 |---|---|---|---|
 | Licence | MIT | CC BY-NC 4.0 public; v0.9+ closed paid | no public product |
-| Tests / CI | 1457 tests (headless 1240, plus 217 Tk-window checks), 85% full-suite coverage, ruff, headless CI | no public suite; docs thin | n/a |
+| Tests / CI | 1457 tests (headless 1240, plus 217 Tk-window checks), 84% full-suite coverage, ruff, headless CI | no public suite; docs thin | n/a |
 | Automation | sandbox; live = health bars only, shadow/arm gate, **no armed run** | full auto-play, four models, lobby/queue/result | local copy with six models (`docs/FORKS.md`) |
 | UX | Tk, eleven pages, one sentence per page in ES/EN/PT, command palette, focus rings | Flask dashboard | local panel |
 | Price | free / local | free v0.8; paid one-off roughly 3–50€ | n/a |
@@ -207,7 +207,7 @@ that copy's URL or build.
 
 ## Verdict
 
-VANTA is the better **engineering** product: MIT, 1457 tests, 85% coverage, a
+VANTA is the better **engineering** product: MIT, 1457 tests, 84% coverage, a
 real CI gate, docs, no account, no telemetry, local-first, and a UI a person can
 use. PylaAI is the more complete **live farmer** (models, lobby, queue) but has
 no public test suite, thin docs, closed paid builds, and self-published numbers
