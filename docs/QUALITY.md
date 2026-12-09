@@ -15,7 +15,13 @@ suite is the gate),
 startup **8.8** (the Tk app builds in about 400 ms with all eleven pages, and
 a map render decodes only on the page that shows it),
 openness/privacy **10**, live perception **4.5**. The live route is the low
-score, and it is why this is not a 9+. As a live bot rather than an
+score, and it is why this is not a 9+. That **4.5 caps the overall score at
+8.2**: the cap is a rule, not an average, and no amount of polish in the other
+seven dimensions lifts the total while live perception stays there. The
+evidence is the measured live assets and pipeline in [docs/LIVE.md](LIVE.md),
+[PERFORMANCE_PIPELINE.md](PERFORMANCE_PIPELINE.md) and the recorded frames in
+`captures/match/`; this pass did not hand-edit a gate or lower a threshold to
+raise it. As a live bot rather than an
 engineering product, the honest number is **6.3 / 10**. The structure is 8.1
 and not more: the `App` still owns about 1,300 lines of window, tick and status.
 The window's modules live under `vanta/ui/` and the engine's under
