@@ -31,6 +31,12 @@ def practice(playstyle_path: str, modes=("showdown_trio",), matches: int = 1,
     if unknown:
         print("unknown mode: %s" % ", ".join(unknown))
         return 2
+    if map_id:
+        found = mapdata.by_id(map_id) or mapdata.by_slug(map_id)
+        if found is None:
+            print("unknown map: %s" % map_id)
+            return 2
+        map_id = found.id
     coach = learning if learning is not None else Learning(enabled=record)
     print("playstyle: %s" % os.path.basename(playstyle_path))
     print("brawler: %s" % brawler)
