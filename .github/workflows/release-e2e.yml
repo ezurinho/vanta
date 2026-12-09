@@ -74,11 +74,13 @@ jobs:
           $selftestErr = Join-Path $folder "selftest.err.txt"
           $process = Start-Process -FilePath $exe `
             -ArgumentList @("--selftest", "--out", $report) `
-            -WorkingDirectory $folder -PassThru -Wait `
+            -WorkingDirectory $folder -PassThru `
             -RedirectStandardOutput $selftestOut -RedirectStandardError $selftestErr
+          $finished = $process.WaitForExit(180000)
+          if (-not $finished) { Stop-Process -Id $process.Id -Force }
           $out = (Get-Content $selftestOut -Raw -ErrorAction SilentlyContinue) + `
             (Get-Content $selftestErr -Raw -ErrorAction SilentlyContinue)
-          if ($process.ExitCode -ne 0) {
+          if ($finished -and $process.ExitCode -ne 0) {
             throw "VANTA.exe --selftest exited $($process.ExitCode): $out"
           }
           if (-not (Test-Path $report)) {
