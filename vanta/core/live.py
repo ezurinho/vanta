@@ -35,6 +35,7 @@ which knob to turn. The checks name the failure, the hint names the fix, and
 from __future__ import annotations
 
 import ctypes
+import inspect
 import json
 import math
 import os
@@ -45,6 +46,7 @@ import sys
 import tempfile
 import threading
 import time
+from collections import deque
 from dataclasses import dataclass
 
 from . import format, profiles, report
@@ -58,6 +60,7 @@ from .fullauto import (
     CycleState,
     MenuActions,
     MenuLayout,
+    NodeHysteresis,
     RotatingEventLog,
     Screen,
     ScreenVision,
@@ -1453,7 +1456,7 @@ class InputPolicy:
     KEEP = 40
 
     def __init__(self, device, layout: Layout, width: int, height: int,
-                 allow=("attack",), max_actions: int = 400, tap_guard=None):
+                 allow=("attack",), max_actions: int = 5000, tap_guard=None):
         self.device = device
         self.buttons = layout.buttons(width, height)
         self.width = int(width)
@@ -1483,11 +1486,16 @@ class InputPolicy:
         self._seen = False
         self.kinds: dict[str, int] = {}
 
-    def see(self, frame, screen=None) -> None:
-        """Record the node that owns this frame, before any action."""
+    def see(self, frame, screen=None, seen_at=None) -> None:
+        """Record the node that owns this frame, before any action.
+
+        `seen_at` is the capture time, not the time the classifier finished.
+        A slow classifier therefore cannot make an old frame look fresh.
+        """
         self._seen = True
         self.node = (getattr(screen, "value", screen) or "unknown")
-        self.frame_at = time.monotonic()
+        self.frame_at = (time.monotonic() if seen_at is None
+                         else float(seen_at))
         self.frame_id += 1
         self.combat_enabled = str(self.node).lower() == "match"
 
@@ -1709,6 +1717,17 @@ class ShadowDevice:
 STOP_FILE = os.path.join(tempfile.gettempdir(), "vanta.stop")
 
 
+def _accepts_keyword(function, name: str) -> bool:
+    """True when a callback takes this keyword, or absorbs any keyword."""
+    try:
+        parameters = inspect.signature(function).parameters
+    except (TypeError, ValueError):
+        return False
+    return name in parameters or any(
+        item.kind is inspect.Parameter.VAR_KEYWORD
+        for item in parameters.values())
+
+
 def abort_pressed() -> bool:
     """A stop that does not need console focus.
 
@@ -1735,6 +1754,72 @@ def abort_pressed() -> bool:
         if msvcrt.getwch() == "\x1b":
             return True
     return False
+
+
+class _CaptureWorker:
+    """Grab frames on their own thread and keep only a short recent buffer."""
+
+    def __init__(self, capture, stop=None, keep: int = 8, max_fps: float = 60.0):
+        self.capture = capture
+        self.stop = stop
+        self._stop = threading.Event()
+        self._buffer: deque = deque(maxlen=max(2, int(keep)))
+        self._condition = threading.Condition()
+        self._thread = threading.Thread(target=self._loop, name="vanta-capture",
+                                        daemon=True)
+        self._started = 0.0
+        self._count = 0
+        self._error: str | None = None
+        self._period = 1.0 / max(1.0, float(max_fps))
+
+    def start(self) -> None:
+        self._started = time.perf_counter()
+        self._thread.start()
+
+    def _loop(self) -> None:
+        while not self._stop.is_set() and (self.stop is None
+                                           or not self.stop.is_set()):
+            tick = time.perf_counter()
+            try:
+                frame = self.capture()
+            except (OSError, RuntimeError) as error:
+                self._error = str(error) or type(error).__name__
+                time.sleep(0.10)
+                continue
+            if frame is None:
+                time.sleep(0.05)
+                continue
+            with self._condition:
+                self._buffer.append((time.perf_counter(), frame))
+                self._count += 1
+                self._condition.notify_all()
+            left = self._period - (time.perf_counter() - tick)
+            if left > 0:
+                time.sleep(left)
+
+    def latest(self) -> tuple[float, object] | None:
+        with self._condition:
+            if not self._buffer:
+                return None
+            return self._buffer[-1]
+
+    def stop_worker(self) -> None:
+        self._stop.set()
+        if self._thread.is_alive():
+            self._thread.join(timeout=2.0)
+
+    @property
+    def count(self) -> int:
+        return self._count
+
+    @property
+    def error(self) -> str | None:
+        return self._error
+
+    @property
+    def fps(self) -> float:
+        seconds = time.perf_counter() - self._started if self._started else 0.0
+        return self._count / seconds if seconds > 0 else 0.0
 
 
 class LiveSession:
@@ -1764,6 +1849,8 @@ class LiveSession:
         # reader; a run without menus still classifies every frame before the
         # brain can move.  A stale node is never a combat node.
         self.screen_vision = ScreenVision()
+        self.node_hysteresis = NodeHysteresis(frames=3)
+        self.capture_worker: _CaptureWorker | None = None
         self.last_node: Screen | None = None
         self.fight_taps = 0
         self.super_taps = 0
@@ -2112,6 +2199,18 @@ class LiveSession:
         self.started = time.perf_counter()
         period = 1.0 / self.fps
         deadline = self.started + self.seconds
+        # Capture and decision are separate on purpose.  A slow classifier
+        # may skip frames, but it must not stop the source from producing
+        # them.  The warmup owns its own capture loop, so it stays serial.
+        _capturer = getattr(self.bot, "capture", None)
+        worker = None
+        if _capturer is not None and self.warmup <= 0.0:
+            worker = _CaptureWorker(_capturer, self.stop, max_fps=self.fps)
+            worker.start()
+            self.capture_worker = worker
+        observe_wants_observation = (
+            self.full_auto is not None
+            and _accepts_keyword(self.full_auto.observe, "observation"))
         while time.perf_counter() < deadline:
             if self.stop is not None and self.stop.is_set():
                 break
@@ -2133,7 +2232,10 @@ class LiveSession:
             reuse = bool(in_match and self._captured_frame is not None
                          and cache_age <= 0.250
                          and self._last_grab_ms >= 80.0)
-            menu_wait = bool(not in_match and self._captured_frame is not None
+            # The capture worker already keeps a fresh frame; skipping the
+            # decision here would throw away every frame after the first.
+            menu_wait = bool(worker is None and not in_match
+                             and self._captured_frame is not None
                              and cache_age < 0.250)
             # The stage machine drops out of MATCH after three frames
             # without a player bar. BlueStacks hides that bar behind a bush,
@@ -2158,19 +2260,36 @@ class LiveSession:
                         and getattr(self.full_auto, "last_screen", None)
                         == Screen.MATCH))
             captured = None
-            if self.frame_guard is not None:
+            captured_at = None
+            if self.frame_guard is not None or worker is not None:
                 try:
                     bad = None
-                    if reuse:
+                    if worker is not None:
+                        pair = worker.latest()
+                        if pair is None:
+                            if worker.error:
+                                self._halt("capture: %s" % worker.error)
+                                break
+                            time.sleep(0.01)
+                            continue
+                        captured_at, captured = pair
+                        self._last_grab_ms = 0.0
+                        self._captured_frame = captured
+                        self._captured_at = captured_at
+                        if self.frame_guard is not None:
+                            bad = self.frame_guard.check(captured)
+                    elif reuse:
                         captured = self._captured_frame
+                        captured_at = self._captured_at
                         self.capture_reuses += 1
                     elif capturer is not None:
                         grab_at = time.perf_counter()
                         captured = capturer()
-                        self._last_grab_ms = ((time.perf_counter() - grab_at)
+                        captured_at = time.perf_counter()
+                        self._last_grab_ms = ((captured_at - grab_at)
                                               * 1000.0)
                         self._captured_frame = captured
-                        self._captured_at = time.perf_counter()
+                        self._captured_at = captured_at
                         bad = self.frame_guard.check(captured)
                 except (OSError, RuntimeError) as error:
                     self._halt("capture: %s" % (str(error) or type(error).__name__))
@@ -2244,19 +2363,27 @@ class LiveSession:
             # every movement, attack and super.  A collection grid must stop
             # combat input on this frame, not after a blind grace.
             gate = getattr(self.bot, "device", None)
+            stable_observation = None
             if gate is not None and hasattr(gate, "see"):
                 try:
-                    if captured is not None:
-                        node = self.screen_vision.read(captured).screen
-                    elif self.bot.last_frame is not None:
-                        node = self.screen_vision.read(self.bot.last_frame).screen
+                    frame_for_node = (captured if captured is not None
+                                      else self.bot.last_frame)
+                    if frame_for_node is None:
+                        raw = None
                     else:
-                        node = Screen.UNKNOWN
+                        raw = self.screen_vision.read(
+                            frame_for_node,
+                            bars=getattr(self.detector, "bars", None) or None)
                 except Exception:
+                    raw = None
+                if raw is not None:
+                    stable_observation = self.node_hysteresis.update(
+                        raw, now=captured_at or time.monotonic())
+                    node = stable_observation.screen
+                else:
                     node = Screen.UNKNOWN
                 self.last_node = node
-                gate.see(captured if captured is not None
-                         else self.bot.last_frame, node)
+                gate.see(frame_for_node, node, seen_at=captured_at)
                 if captured is not None:
                     self._fight_tap(captured, node)
             try:
@@ -2309,12 +2436,14 @@ class LiveSession:
                     self.geometry_skips += 1
                 else:
                     try:
+                        extra = ({"observation": stable_observation}
+                                 if observe_wants_observation else {})
                         self.full_auto.observe(
                             getattr(self.bot, "last_frame", None),
                             bars=getattr(self.detector, "bars", []) or [],
                             now=time.perf_counter(),
                             stage=getattr(getattr(self.bot, "stage", None),
-                                          "stage", None))
+                                          "stage", None), **extra)
                     except KeyboardInterrupt:
                         self._halt("ESC pressed")
                         break
@@ -2357,11 +2486,28 @@ class LiveSession:
                 except KeyboardInterrupt:
                     self._halt("ESC pressed")
                     break
+        if worker is not None:
+            worker.stop_worker()
         elapsed = max(1e-6, time.perf_counter() - self.started)
+        node_summary = self.node_hysteresis.summary()
+        history_path = "logs/node-history.json"
+        try:
+            os.makedirs("logs", exist_ok=True)
+            with open(history_path, "w", encoding="utf-8") as handle:
+                json.dump(node_summary, handle, indent=2)
+        except Exception:
+            history_path = None
         return {
             "frames": self.frames,
             "seconds": round(elapsed, 2),
             "fps": round(self.frames / elapsed, 1),
+            "capture_fps": (round(worker.fps, 1) if worker is not None
+                            else round(self.frames / elapsed, 1)),
+            "node_changes": node_summary["changes"],
+            "node_changes_per_min": round(
+                node_summary["changes"] / max(elapsed / 60.0, 1e-6), 1),
+            "node_sequence": list(node_summary["sequence"]),
+            "node_history_path": history_path,
             "reason": "stopped" if (self.stop is not None and self.stop.is_set()
                                     and self.reason == "time") else self.reason,
             "seen_match": self.seen_player,
@@ -3500,7 +3646,7 @@ def _main(argv=None) -> int:
                         help="allow --live to touch the device")
     parser.add_argument("--allow", default="attack",
                         help="comma list of attack, super, gadget (default: attack)")
-    parser.add_argument("--max-actions", type=int, default=200)
+    parser.add_argument("--max-actions", type=int, default=5000)
     parser.add_argument("--source", choices=("auto", "scrcpy", "window", "adb",
                                              "adb-png", "adb-parallel"),
                         default="auto")
@@ -4095,6 +4241,12 @@ def _main(argv=None) -> int:
     device_part = bot.device.summary() if hasattr(bot.device, "summary") else {}
     print("  frames  %d · %.1f fps · %.1f s · %s"
           % (summary["frames"], summary["fps"], summary["seconds"], summary["reason"]))
+    print("  rate    capture %.1f fps · decision %.1f fps"
+          % (summary.get("capture_fps", summary["fps"]), summary["fps"]))
+    print("  nodes   %d changes · %.1f/min · history %s"
+          % (summary.get("node_changes", 0),
+             summary.get("node_changes_per_min", 0.0),
+             summary.get("node_history_path") or "not written"))
     warm = summary.get("warmup")
     if warm:
         print("  warm    %s · %.1f fps · %d bad / %d frames (%.1f%%) · %s"

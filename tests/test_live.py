@@ -1064,7 +1064,7 @@ class ReportTest(unittest.TestCase):
         text = seen["before"]
         self.assertIn("\n" + format.banner("LIVE INPUT"), text)
         self.assertIn("OK   hud", text, "the preflight comes first")
-        self.assertIn("allow   attack · max 200 actions", text)
+        self.assertIn("allow   attack · max 5000 actions", text)
         self.assertNotIn("  frames  ", text, "the summary is not written yet")
         self.assertEqual(code, 0, out.getvalue())
 

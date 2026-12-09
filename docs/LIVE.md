@@ -343,7 +343,7 @@ real `AdbDevice` in `InputPolicy`, prints the allowed kinds and the action cap,
 and stops on its own via `LiveSession`.
 
 `--allow` is a comma list: `attack` (default), `super`, `gadget`. `--max-actions`
-defaults to `200` total taps and abilities (movement is not counted).
+defaults to `5000` total taps and abilities (movement is not counted).
 `--fps` defaults to `30`; `--brawler` to `bull`; `--playstyle` to
 `playstyles/universal.pyla`. `--mode` defaults to `auto`: the scene reader
 can see a ball and the gems, but not a safe or a zone, so it fixes Brawl Ball

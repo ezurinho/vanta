@@ -29,7 +29,8 @@ import os
 import random
 import subprocess
 import time
-from dataclasses import dataclass, field
+from collections import deque
+from dataclasses import dataclass, field, replace
 from enum import Enum
 
 from .gate import BELOW_THRESHOLD, NO_EVIDENCE, OK, UNREADABLE
@@ -88,6 +89,113 @@ class ScreenObservation:
     # Why this label was chosen: `ok` for a named screen, `below_threshold`
     # for evidence that did not earn a label, `no_evidence` for an empty one.
     reason: str = OK
+
+
+class NodeHysteresis:
+    """Keep a node until three frames agree with clear evidence.
+
+    A single frame can be a flash, a respawn or a scoreboard that looks like
+    a result.  The raw label still goes into `history` with its confidence,
+    but the stable label only moves after three equal candidates.  The
+    candidate must also carry structural proof (a player bar, a menu grid, a
+    result title) or a confidence gain over the current node.
+    """
+
+    WINDOW = 60
+
+    def __init__(self, frames: int = 3):
+        self.frames = max(1, int(frames))
+        self.stable: Screen | None = None
+        self.stable_confidence = 0.0
+        self._stable_observation: ScreenObservation | None = None
+        self._candidate: Screen | None = None
+        self._streak = 0
+        self.history: deque = deque(maxlen=self.WINDOW)
+        self.sequence: list[tuple[float, str]] = []
+        self.changes = 0
+
+    def _proof(self, observation: ScreenObservation) -> bool:
+        screen = observation.screen
+        signals = observation.signals or {}
+        confidence = float(observation.confidence or 0.0)
+        if screen in (Screen.RESULT, Screen.DISCONNECT, Screen.EXIT_DIALOG):
+            return confidence >= 0.80
+        if screen == Screen.MATCH:
+            return bool(observation.player)
+        if screen == Screen.BRAWLER_SELECT:
+            # `pick_ready` alone also appears on a live match frame whose
+            # ability controls look like a grid. A measured SELECT button or
+            # the collection grid is the evidence that may change the node.
+            return bool(signals.get("menu_grid")
+                        or signals.get("select_button"))
+        if screen == Screen.LOBBY:
+            return (confidence >= 0.60
+                    or float(signals.get("play_yellow") or 0.0) >= 0.10)
+        if screen == Screen.UNKNOWN:
+            return True
+        return bool(signals.get("template_score") is not None
+                    and float(signals.get("template_score") or 0.0) >= 0.65)
+
+    def _clear(self, observation: ScreenObservation) -> bool:
+        """Evidence strong enough to replace the current stable node."""
+        if self._proof(observation):
+            return True
+        gain = float(observation.confidence or 0.0) - self.stable_confidence
+        return gain >= 0.05 and observation.confidence >= 0.55
+
+    def _accept(self, observation: ScreenObservation, now: float) -> None:
+        previous = self.stable
+        self.stable = observation.screen
+        self.stable_confidence = float(observation.confidence or 0.0)
+        self._stable_observation = observation
+        self._candidate = None
+        self._streak = 0
+        if previous is not None and previous != observation.screen:
+            self.changes += 1
+        if not self.sequence or self.sequence[-1][1] != observation.screen.value:
+            self.sequence.append((round(now, 3), observation.screen.value))
+
+    def update(self, observation: ScreenObservation,
+               now: float | None = None) -> ScreenObservation:
+        """Return the stable label and keep the raw score history."""
+        now = time.monotonic() if now is None else float(now)
+        raw = observation
+        self.history.append({
+            "t": round(now, 3), "node": raw.screen.value,
+            "confidence": round(float(raw.confidence or 0.0), 3),
+            "reason": raw.reason, "stable": (self.stable.value
+                                            if self.stable else None),
+            "signals": raw.signals,
+        })
+        if self.stable is None:
+            self._accept(raw, now)
+            return raw
+        if raw.screen == self.stable:
+            # Same node: keep the newest signals and its measured button.
+            self._stable_observation = raw
+            self.stable_confidence = float(raw.confidence or 0.0)
+            self._candidate = None
+            self._streak = 0
+            return raw
+        if raw.screen == self._candidate:
+            self._streak += 1
+        else:
+            self._candidate = raw.screen
+            self._streak = 1
+        if self._streak >= self.frames and self._clear(raw):
+            self._accept(raw, now)
+            return raw
+        held = self._stable_observation or raw
+        signals = dict(raw.signals or {})
+        signals.update({"raw_node": raw.screen.value,
+                        "raw_confidence": round(float(raw.confidence or 0.0), 3),
+                        "pending_frames": self._streak})
+        return replace(held, signals=signals, action=None,
+                       selection_changed=None)
+
+    def summary(self) -> dict:
+        return {"changes": self.changes, "sequence": list(self.sequence),
+                "history": list(self.history)}
 
 
 @dataclass(frozen=True)
@@ -629,11 +737,23 @@ class ScreenVision:
         # The Brawl Pass rewards page has a wide saturated-blue panel and was
         # called an exit dialog; then CANCEL taps landed on its reward rows.
         # The real exit dialog dims the game behind it, so its border is black.
+        # A brawler info card is also blue, but it has a red X in the top-right
+        # corner. That corner is the only safe way out of the card.
+        corner = frame[int(0.04 * height):int(0.22 * height),
+                       int(0.78 * width):int(0.96 * width)].astype("int16")
+        c_blue, c_green, c_red = (corner[:, :, 0], corner[:, :, 1],
+                                  corner[:, :, 2])
+        corner_red = float(((c_red > 150) & (c_red - c_blue > 50)
+                            & (c_red - c_green > 50)).mean()) if corner.size else 0.0
+        panel_close = corner_red >= 0.05
         if blue_share >= 0.65 and exit_border >= 0.80:
-            return ScreenObservation(Screen.EXIT_DIALOG, 0.90, False,
-                                     {"exit_blue": round(blue_share, 3),
-                                      "border_dark": round(exit_border, 3)},
-                                     action=(0.414, 0.667))
+            return ScreenObservation(
+                Screen.EXIT_DIALOG, 0.90, False,
+                {"exit_blue": round(blue_share, 3),
+                 "border_dark": round(exit_border, 3),
+                 "corner_red": round(corner_red, 3),
+                 "panel_close": panel_close},
+                action=((0.87, 0.12) if panel_close else (0.414, 0.667)))
         # The real pre-match frame has six portraits, a VS and the fixed
         # "Match starts in" label.  Name it before the generic LOADING rule:
         # this is the screen the pick capture must measure, and a tap here
@@ -757,7 +877,11 @@ class ScreenVision:
         # and a blue corner, so the HUD rule called it a match and the cycle
         # never saved the panel.
         title = _result_title_best(frame)
-        if title is not None and title[1] >= 0.55:
+        # The shipped DEFEAT template scores 0.47 on the measured 1280x720
+        # panel; the older 0.55 gate never named the real result and the
+        # cycle treated PROCEED as an offer. The title area is fixed, so 0.45
+        # still rejects a live HUD without a VICTORY/DEFEAT composition.
+        if title is not None and title[1] >= 0.45:
             # An Idle Disconnect modal can sit over a finished match: the
             # VICTORY title is still visible behind it, so the result rule
             # won and PROCEED got a touch the modal ate.  Only test this
@@ -866,10 +990,19 @@ class ScreenVision:
                                          height)
             except Exception:
                 _pick_seen = None
-            if _pick_seen is None:
+            # The match joystick lives in the same corner, but it is not a
+            # solid yellow SELECT. The brawler card's health panel can look
+            # like a player bar, so the yellow button is the stronger proof.
+            pick_yellow = _yellow_share(
+                _slice(frame, (max(0.0, pick.center[0] - 0.12),
+                               max(0.0, pick.center[1] - 0.04),
+                               min(1.0, pick.center[0] + 0.12),
+                               min(1.0, pick.center[1] + 0.04)), step=1))
+            if _pick_seen is None or pick_yellow >= 0.50:
                 return ScreenObservation(
                     Screen.BRAWLER_SELECT, 0.90, False,
-                    {"pick_ready": True, "select_button": pick.as_dict()},
+                    {"pick_ready": True, "select_button": pick.as_dict(),
+                     "select_yellow": round(pick_yellow, 3)},
                     action=pick.center)
         centre_image = _slice(frame, CENTRE, step=2)
         if bars is None:
@@ -1536,6 +1669,16 @@ class MenuActions:
         # the PLAY AGAIN area must never turn a requeue into an exit.
         if not (0.45 <= point[0] <= 0.75 and 0.86 <= point[1] <= 0.96):
             point = self.layout.result_continue
+        if self.width > self.height:
+            # MuMu exposes a portrait 720x1280 touch display while the game
+            # frame is 1280x720. The shell accepts landscape pixels but the
+            # game never sees them; PROCEED stayed on screen. Rotate the
+            # measured point for the portrait input surface.
+            px = point[0] * self.width
+            py = point[1] * self.height
+            rotated = (py, self.width - px)
+            return self._tap((rotated[0] / self.width,
+                              rotated[1] / self.height))
         return self._tap(point)
 
     def requeue(self) -> bool:
@@ -1545,6 +1688,12 @@ class MenuActions:
         # The game's exit confirmation has a red Cancel at this measured
         # centre.  It is a normal touch, not Android Back: Back reopens it.
         return self._tap((0.414, 0.667))
+
+    def close_panel(self) -> bool:
+        # The brawler info card sits on the collection page, where Android
+        # Back closes the card. A normalized tap is unreliable on this MuMu
+        # rotation (the shell accepted it but the card stayed).
+        return self.back_hard()
 
     def dismiss_dialog(self) -> bool:
         # The Idle Disconnect in the owner's lobby has a small RELOAD label,
@@ -1791,7 +1940,8 @@ class FullAuto:
         return self.state == CycleState.ERROR and self.stop_reason is not None
 
     def observe(self, frame, bars=None, now: float | None = None,
-                stage: str | None = None) -> CycleState:
+                stage: str | None = None,
+                observation: ScreenObservation | None = None) -> CycleState:
         """Read a frame and advance one step. The live loop calls this.
 
         `detector.bars` can be empty while the world still has a player: the
@@ -1806,7 +1956,8 @@ class FullAuto:
         """
         if not bars:
             bars = None
-        observation = self.vision.read(frame, bars=bars)
+        if observation is None:
+            observation = self.vision.read(frame, bars=bars)
         stage_name = str(getattr(stage, "value", stage) or "").lower()
         if (stage_name == "match"
                 and (self._pending in ("play", "requeue")

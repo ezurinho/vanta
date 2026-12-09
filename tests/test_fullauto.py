@@ -17,6 +17,7 @@ from vanta.core.fullauto import (
     FullAuto,
     MenuActions,
     MenuLayout,
+    NodeHysteresis,
     RotatingEventLog,
     Screen,
     ScreenObservation,
@@ -570,6 +571,38 @@ class CycleTest(unittest.TestCase):
         auto.step(observation(Screen.LOBBY), 4)
         auto.step(observation(Screen.BRAWLER_SELECT), 5)
         self.assertEqual(auto.last_screen, Screen.BRAWLER_SELECT)
+
+
+class NodeHysteresisTest(unittest.TestCase):
+    def test_a_single_frame_cannot_change_the_node(self):
+        h = NodeHysteresis(frames=3)
+        lobby = observation(Screen.LOBBY)
+        self.assertEqual(h.update(lobby, 0).screen, Screen.LOBBY)
+        self.assertEqual(h.update(observation(Screen.MATCH, player=True),
+                                  1).screen, Screen.LOBBY)
+        self.assertEqual(h.update(observation(Screen.MATCH, player=True),
+                                  2).screen, Screen.LOBBY)
+        self.assertEqual(h.update(observation(Screen.MATCH, player=True),
+                                  3).screen, Screen.MATCH)
+        self.assertEqual(h.changes, 1)
+        self.assertEqual([item[1] for item in h.sequence],
+                         ["lobby", "match"])
+        self.assertEqual(len(h.history), 4)
+        self.assertEqual(h.history[-1]["node"], "match")
+
+    def test_three_frames_without_clear_evidence_keep_the_old_node(self):
+        h = NodeHysteresis(frames=3)
+        h.update(observation(Screen.LOBBY), 0)
+        weak = ScreenObservation(Screen.OFFER, 0.55, False, {})
+        for now in (1, 2, 3):
+            self.assertEqual(h.update(weak, now).screen, Screen.LOBBY)
+        self.assertEqual(h.changes, 0)
+        strong = ScreenObservation(Screen.RESULT, 0.90, False,
+                                   {"result_title": 0.8})
+        for now in (4, 5, 6):
+            h.update(strong, now)
+        self.assertEqual(h.stable, Screen.RESULT)
+        self.assertEqual(h.changes, 1)
 
 
 class SessionHookTest(unittest.TestCase):

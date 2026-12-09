@@ -227,7 +227,7 @@ class TapGuard:
         if digest != self._frame_digest:
             self._handled = False
             self._frame_digest = digest
-        if screen in ("match", "disconnect"):
+        if screen in ("match", "disconnect", "result"):
             # A purchase sheet cannot open over the match HUD.  The Idle
             # Disconnect card is also a dark modal; its only action is RELOAD,
             # and the dark-sheet rule would block that recovery.  Inspecting a

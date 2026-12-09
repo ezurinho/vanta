@@ -57,6 +57,13 @@ class TapGuardTest(unittest.TestCase):
         self.assertEqual([name for name, _ in events], ["tap_guard", "tap_guard"])
         self.assertTrue(events[0][1]["reason"])
 
+    def test_a_result_panel_allows_proceed_even_with_a_price_behind_it(self):
+        guard = TapGuard(detector=PurchaseGuard(
+            reader=lambda _frame: "US$ 4.99"),
+            on_block=lambda _reason: self.fail("killed"))
+        guard.see(pay_frame(), screen="result")
+        self.assertTrue(guard.allow("menu"))
+
     def test_a_safe_frame_allows_the_touch(self):
         guard = TapGuard(detector=PurchaseGuard(reader=lambda _frame: ""),
                          on_block=lambda _reason: self.fail("killed"))

@@ -318,6 +318,11 @@ class FarmCycle:
             self.lobby_cups = last.trophies_after or last.trophies_before
         self.bad_frames = 0
         self.idle_disconnects = 0
+        self.disconnects_total = 0
+        self.disconnect_reloads = 0
+        self.disconnect_restarts = 0
+        self.disconnect_resolved = 0
+        self._restart_wait: float | None = None
         self._last_frame = None
         self._last_ocr_at = -1e9
         self._result_delta: int | None = None
@@ -380,6 +385,10 @@ class FarmCycle:
             "recoveries": self.recoveries,
             "bad_frames": self.bad_frames,
             "idle_disconnects": self.idle_disconnects,
+            "disconnects_total": self.disconnects_total,
+            "disconnect_reloads": self.disconnect_reloads,
+            "disconnect_restarts": self.disconnect_restarts,
+            "disconnect_resolved": self.disconnect_resolved,
             "lobby_cups": self.lobby_cups,
             "brawler": self._last_brawler,
             "reason": self.stop_reason,
@@ -665,13 +674,19 @@ class FarmCycle:
 
     # ------------------------------------------------------------- frame entry
     def observe(self, frame, bars=None, now: float | None = None,
-                stage: str | None = None) -> CycleState:
+                stage: str | None = None,
+                observation: ScreenObservation | None = None) -> CycleState:
         now = self.clock() if now is None else float(now)
         if self.done:
             return self.state
         self._last_frame = frame
         self.frame_count += 1
-        observation = self.vision.read(frame, bars=None if not bars else bars)
+        # The live loop already classified this frame through the stable-node
+        # filter.  Reading it again here doubled the work and let the two
+        # readers disagree about the node behind the same tap.
+        if observation is None:
+            observation = self.vision.read(frame,
+                                          bars=None if not bars else bars)
         if (observation.screen == Screen.LOBBY
                 and observation.confidence < 0.60
                 and float(observation.signals.get("play_yellow") or 0.0)
@@ -717,6 +732,7 @@ class FarmCycle:
             # template alone scored 0.94 on a Brawl Pass page, and a PLAY tap
             # there opened the purchase sheet.
             self._lobby_ok_at = None
+        previous_screen = self.last_screen
         if observation.screen != self.last_screen:
             path = self._save_state_frame(observation.screen)
             self._emit("state", node=observation.screen.value,
@@ -751,6 +767,11 @@ class FarmCycle:
                 then = pending.get("then")
                 if then is not None:
                     then()
+            elif (self._awaiting["name"] == "dismiss_dialog"
+                  and now - self._awaiting["at"] >= 3.0):
+                # RELOAD gets three seconds to change the frame.  Waiting the
+                # generic timeout let the same dialog sit for 20 s.
+                self._awaiting = None
             elif self._awaiting["name"].startswith("pick_") and (
                     now - self._awaiting["at"]
                     >= self.policy.pick_step_timeout):
@@ -775,15 +796,25 @@ class FarmCycle:
                 return self.state
 
         if observation.screen == Screen.EXIT_DIALOG:
+            close = getattr(self.actions, "close_panel", None)
+            if (self.phase == FarmPhase.IDLE
+                    and observation.signals.get("panel_close")
+                    and close is not None):
+                self._act("close_panel", close,
+                          (Screen.LOBBY, Screen.BRAWLER_SELECT,
+                           Screen.MATCH, Screen.UNKNOWN), now)
+                return self.state
             self._act("cancel_exit", self.actions.cancel_exit,
                       (Screen.LOBBY, Screen.MATCH, Screen.RESULT,
                        Screen.LOADING, Screen.UNKNOWN), now)
             return self.state
 
         if observation.screen == Screen.DISCONNECT:
-            if self.last_screen != Screen.DISCONNECT:
+            if previous_screen != Screen.DISCONNECT:
                 self.idle_disconnects += 1
-                self._emit("idle_disconnect", count=self.idle_disconnects)
+                self.disconnects_total += 1
+                self._emit("idle_disconnect", count=self.idle_disconnects,
+                           total=self.disconnects_total)
             self._enter_recover(observation, now, "disconnect dialog")
             return self.state
 
@@ -1145,10 +1176,27 @@ class FarmCycle:
             self._maybe_nudge(observation, now, in_match=False)
 
     def _step_recover(self, observation, now: float) -> None:
-        if observation.screen in (Screen.LOBBY,):
+        if observation.screen == Screen.LOBBY:
+            if self.idle_disconnects:
+                self.disconnect_resolved += 1
+                self._emit("disconnect_resolved",
+                           count=self.disconnect_resolved,
+                           reloads=self.disconnect_reloads,
+                           restarts=self.disconnect_restarts)
+            self.idle_disconnects = 0
+            self.disconnect_reloads = 0
+            self._restart_wait = None
             self.ledger.finish(now, reason="recovered to lobby",
                                failure_state="disconnect", panel=False)
             self._enter_lobby(now)
+            return
+        if self._restart_wait is not None:
+            # The app was force-stopped and relaunched.  It needs one load,
+            # not a stream of taps on the old dialog.  If it never reaches
+            # the lobby, stop with the reason instead of looping forever.
+            if now - self._restart_wait >= 30.0:
+                self._fail("relaunch did not reach the lobby", now,
+                           "relaunch")
             return
         if observation.screen == Screen.MATCH:
             self._enter_match(now)
@@ -1160,17 +1208,36 @@ class FarmCycle:
         if observation.screen == Screen.DISCONNECT:
             if self._awaiting is not None:
                 return
-            self._recover_attempts += 1
-            if self._recover_attempts <= 3:
-                self._act("dismiss_dialog", self.actions.dismiss_dialog,
-                          (Screen.LOBBY, Screen.MATCH, Screen.RESULT,
-                           Screen.LOADING, Screen.UNKNOWN), now)
-            elif self._recover_attempts <= 5:
-                self._act("back_to_lobby", self.actions.back_to_lobby,
-                          (Screen.LOBBY, Screen.MATCH, Screen.UNKNOWN), now)
-            else:
-                self._fail("could not leave the disconnect dialog", now,
-                           "disconnect")
+            if self.idle_disconnects >= 2 or self.disconnect_reloads >= 2:
+                # Two appearances (or two unanswered RELOAD taps): the
+                # renderer will keep showing this modal.  Force-stop once,
+                # relaunch, then wait for the lobby above.
+                restart = getattr(self.actions, "restart_app", None)
+                ok = False
+                if restart is not None:
+                    try:
+                        ok = bool(restart())
+                    except Exception as error:
+                        self._emit("action_error", action="restart_app",
+                                   error=str(error) or type(error).__name__)
+                self.disconnect_restarts += 1
+                self._emit("action", action="restart_app", ok=ok)
+                self._emit("disconnect_restart",
+                           count=self.disconnect_restarts,
+                           appearances=self.idle_disconnects)
+                if not ok:
+                    self._fail("could not restart the app after disconnect",
+                               now, "relaunch")
+                    return
+                self.disconnect_reloads = 0
+                self._restart_wait = now
+                return
+            self.disconnect_reloads += 1
+            self._emit("disconnect_reload", count=self.disconnect_reloads,
+                       appearance=self.idle_disconnects)
+            self._act("dismiss_dialog", self.actions.dismiss_dialog,
+                      (Screen.LOBBY, Screen.MATCH, Screen.RESULT,
+                       Screen.LOADING, Screen.UNKNOWN), now)
             return
         self._maybe_nudge(observation, now, in_match=False)
 
@@ -1207,6 +1274,9 @@ class FarmCycle:
             self._pick_backs = 0
             self._pick_give_up_at = None
             self._pick_lobby_since = None
+            self.idle_disconnects = 0
+            self.disconnect_reloads = 0
+            self._restart_wait = None
         if phase == FarmPhase.MATCH:
             self._pick_since = None
         path = self._save_state_frame(self.last_screen)
