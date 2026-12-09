@@ -124,7 +124,8 @@ class DownloadTest(unittest.TestCase):
             result = updates.apply_pending_update(
                 data_dir=data, target=target, installed="1.0.0")
             self.assertEqual(result.version, "1.1.0")
-            self.assertEqual(result.copied, ("VANTA.exe", "VANTA/config.json"))
+            self.assertEqual(result.copied,
+                             ("VANTA.exe", os.path.join("VANTA", "config.json")))
             self.assertTrue(os.path.isfile(os.path.join(target, "VANTA.exe")))
             self.assertIsNone(updates.pending_update(data))
 
