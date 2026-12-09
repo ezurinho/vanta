@@ -232,10 +232,11 @@ class PlaystyleAPI:
         open. Pyla's own files treat any truthy side as gas, so `inf` made
         every open map look like it was closing in from all four sides.
         """
-        info = {"in_gas": False, "up": 0.0, "down": 0.0,
-                "left": 0.0, "right": 0.0}
+        info = {"in_gas": False, "up": math.inf, "down": math.inf,
+                "left": math.inf, "right": math.inf}
         if point is None:
-            return info
+            return {"in_gas": False, "up": 0.0, "down": 0.0,
+                    "left": 0.0, "right": 0.0}
         px, py = float(point[0]), float(point[1])
         for box in getattr(self.world, "gas", None) or []:
             if box.contains((px, py)):
@@ -250,6 +251,11 @@ class PlaystyleAPI:
                     info["left"] = min(info["left"], self.world.to_tiles(px - box.x2))
                 elif box.x1 >= px:
                     info["right"] = min(info["right"], self.world.to_tiles(box.x1 - px))
+        # A side with no gas front is open: report 0, not the infinity used
+        # to keep `min` from picking the zero as the nearest front.
+        for side in ("up", "down", "left", "right"):
+            if info[side] == math.inf:
+                info[side] = 0.0
         return info
 
     def _escape_gas(self, margin_tiles: float = 2.0):
