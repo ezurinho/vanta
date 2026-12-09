@@ -5,6 +5,7 @@ from unittest import mock
 import numpy as np
 
 from vanta.core import live
+from vanta.core.fullauto import Screen
 from vanta.core.gate import GEOMETRY_MISMATCH, OK
 from vanta.core.geometry_gate import GeometryGate
 from vanta.core.live import Layout, LiveSession, ShadowDevice, Tools, WindowSource, open_capture
@@ -182,6 +183,8 @@ class SpyAuto:
         self.shapes = []
         self.done = False
         self.stop_reason = None
+        # The live loop reads this before it observes a frame.
+        self.last_screen = Screen.MATCH
 
     def observe(self, frame, bars=None, now=None, stage=None):
         self.reasons.append(self.bot.last_geometry_reason)
