@@ -90,6 +90,21 @@ jobs:
           OMP_NUM_THREADS: "1"
       - name: Coverage floor
         run: python -m coverage report --fail-under=84
+      - name: Keep the coverage evidence
+        if: always()
+        run: |
+          python -m coverage report -m > coverage.txt
+          python -m coverage json -o coverage.json
+      - name: Upload the coverage evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: windows-coverage
+          path: |
+            .coverage
+            coverage.txt
+            coverage.json
+          if-no-files-found: warn
       - name: Docs numbers
         run: python -m unittest tests.test_docs_numbers
         env:
