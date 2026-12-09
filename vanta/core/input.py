@@ -377,7 +377,7 @@ class AdbDevice:
             try:
                 self.control.swipe(x1, y1, x2, y2, ms)
                 return
-            except Exception:
+            except (OSError, RuntimeError):
                 # A dropped control socket falls back to adb for this
                 # gesture; the next frame can try scrcpy again.
                 pass
@@ -396,7 +396,7 @@ class AdbDevice:
             try:
                 self.control.tap(x, y)
                 return
-            except Exception:
+            except (OSError, RuntimeError):
                 pass
         channel = self.channel
         if not channel.alive:
@@ -410,7 +410,7 @@ class AdbDevice:
             try:
                 self.control.keyevent(code)
                 return
-            except Exception:
+            except (OSError, RuntimeError):
                 pass
         self.channel.run("input keyevent %d" % int(code))
 
@@ -419,7 +419,7 @@ class AdbDevice:
             try:
                 self.control.hold(x, y)
                 return
-            except Exception:
+            except (OSError, RuntimeError):
                 pass
         # A zero-length swipe at a long duration is the ADB way to hold.
         self.channel.run("input touchscreen swipe %d %d %d %d 1200"
@@ -465,7 +465,7 @@ class AdbDevice:
         if self.control is not None:
             try:
                 self.control.close()
-            except Exception:
+            except (OSError, RuntimeError):
                 pass
             self.control = None
         if self._channel is not None:

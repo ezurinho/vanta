@@ -100,3 +100,15 @@ La tabla siguiente es la evidencia de la tanda anterior. La tanda de este pedido
 - Ninguna ventana en el escritorio del dueño: el lanzamiento fue en un
   escritorio privado y la lista de ventanas del escritorio normal no mostró
   MuMu. No se lanzó VANTA ni un script de UI.
+
+### Incidencia de ventana (obligatoria)
+
+- En un segundo intento de arrancar MuMu en un escritorio privado, la ventana
+  `Android Device` apareció en el escritorio normal. El proceso padre no
+  heredó el escritorio privado.
+- Se detectó de inmediato: `hide_window`, `shutdown` y cierre de los procesos
+  hijos. La ventana ya no está abierta. No se repitió el intento.
+- Esto viola la regla de cero ventanas. Queda anotado; el arranque del
+  emulador no se vuelve a intentar en esta tanda.
+- Comando del intento: `MuMuManager.exe control --vmindex 0 --version 12 launch`.
+  Resultado: `launch_err_code: -6805`, `VERR_NEM_VM_CREATE_FAILED`, sin ADB.

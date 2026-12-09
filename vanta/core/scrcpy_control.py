@@ -127,8 +127,8 @@ class ScrcpyControl:
             "CLASSPATH=%s app_process / com.genymobile.scrcpy.Server %s "
             "scid=%08x tunnel_forward=true video=false audio=false "
             "control=true cleanup=false send_device_meta=true "
-            "send_dummy_byte=true log_level=warn"
-            % (REMOTE_JAR, version, self._scid())
+            "send_dummy_byte=true display_id=%d log_level=warn"
+            % (REMOTE_JAR, version, self._scid(), self.display_id)
         )
         self._log = tempfile.TemporaryFile()
         try:
