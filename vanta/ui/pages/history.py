@@ -6,6 +6,7 @@ import tkinter as tk
 from ...core.history import scan_history
 from .. import theme as T
 from ..ui_jobs import PageJobs
+from ..ui_section import card_title
 from ..ui_shell import EmptyState, PageHeader
 from ..ui_tokens import (
     GUTTER,
@@ -17,6 +18,71 @@ from ..ui_tokens import (
 from ..ui_widgets import (
     HistoryRow,
 )
+
+
+class SessionChart(tk.Canvas):
+    """Seven flat bars: the recorded size of the latest sessions.
+
+    The History page already lists the files. The chart answers the one
+    question a list cannot: is the last week getting longer or shorter?
+    It reads the same entries the rows use, so it cannot show a number the
+    scan did not return. No grid, no glow: one baseline, seven bars and the
+    real values above them.
+    """
+
+    H = 86
+
+    def __init__(self, master, app):
+        super().__init__(master, bg=T.SURFACE, height=self.H, width=1,
+                         highlightthickness=0, bd=0)
+        self.app = app
+        self.entries = []
+        self.metric = "seconds"
+        self.bind("<Configure>", lambda _e: self._draw())
+
+    def set_entries(self, entries):
+        self.entries = list(entries or [])[:7]
+        timed = sum(1 for entry in self.entries
+                    if int(entry.get("seconds") or 0) > 0)
+        self.metric = "seconds" if timed * 2 >= len(self.entries) else "frames"
+        self._draw()
+
+    def _draw(self):
+        self.delete("all")
+        w = self.winfo_width()
+        if w <= 2 or not self.entries:
+            return
+        ordered = list(reversed(self.entries))
+        values = [max(0, int(entry.get(self.metric) or 0)) for entry in ordered]
+        top = 18
+        baseline = self.H - 18
+        left, right = 2, w - 2
+        slot = (right - left) / float(len(ordered))
+        bar_w = max(4, min(22, slot * 0.52))
+        peak = max(values) or 1
+        self.create_line(left, baseline, right, baseline, fill=T.LINE_SOFT)
+        for index, (_entry, value) in enumerate(zip(ordered, values, strict=True)):
+            cx = left + slot * (index + 0.5)
+            height = (baseline - top) * value / peak
+            colour = T.ACCENT if index == len(ordered) - 1 else T.mix(
+                T.ACCENT, T.SURFACE, 0.55)
+            self.create_rectangle(cx - bar_w / 2, baseline - height,
+                                  cx + bar_w / 2, baseline,
+                                  fill=colour, outline="")
+            if slot >= 38 and value > 0:
+                self.create_text(cx, baseline - height - 3, text=str(value),
+                                 anchor="s", fill=T.MUTED,
+                                 font=T.font(T.EYEBROW, face=T.MONO))
+        self.create_text(left, baseline + 3, text=ordered[0].get("time", ""),
+                         anchor="nw", fill=T.DIM,
+                         font=T.font(T.EYEBROW, face=T.MONO))
+        self.create_text(right, baseline + 3, text=ordered[-1].get("time", ""),
+                         anchor="ne", fill=T.DIM,
+                         font=T.font(T.EYEBROW, face=T.MONO))
+        peak_text = (fmt_duration(peak) if self.metric == "seconds"
+                     else self.app.t("history.n_frames", count=fmt_count(peak)))
+        self.create_text(right, 0, text=peak_text, anchor="ne", fill=T.DIM,
+                         font=T.font(T.EYEBROW))
 
 
 class HistoryPage(tk.Frame):
@@ -62,6 +128,12 @@ class HistoryPage(tk.Frame):
         self.list = tk.Frame(self, bg=T.STAGE)
         self.list.grid(row=2, column=0, sticky="nsew", padx=gx,
                         pady=(0, pad))
+        self.chart_card = T.Panel(self.list, pad=T.PAD_TIGHT)
+        chart_head = tk.Frame(self.chart_card.body, bg=T.SURFACE)
+        chart_head.pack(fill="x")
+        card_title(chart_head, app.t("history.recorded"))
+        self.chart = SessionChart(self.chart_card.body, app)
+        self.chart.pack(fill="x", pady=(4, 0))
         self.empty = EmptyState(
             self.list, "history", app.t("empty.history.title"),
             app.t("empty.history.hint"), action=app.t("empty.start"),
@@ -123,10 +195,15 @@ class HistoryPage(tk.Frame):
         self.summary_cards["frames"].set(fmt_count(totals["frames"]))
         self.summary_cards["disk"].set(fmt_size(totals["size"]))
         T.fit_stat_row(self.summary_cards.values())
+        self.empty.pack_forget()
+        if entries:
+            self.chart.set_entries(entries)
+            self.chart_card.pack(fill="x", pady=(0, T.GAP_ROW))
+            self.chart_card.fit()
+        else:
+            self.chart_card.pack_forget()
         if not entries and not self._reading:
             self.empty.pack(fill="x")
-        else:
-            self.empty.pack_forget()
         for entry in entries:
             row = HistoryRow(self.list, self.app)
             row.pack(fill="x", pady=2)

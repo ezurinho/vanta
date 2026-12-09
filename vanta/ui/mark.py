@@ -41,11 +41,12 @@ def rgb(color: str) -> tuple[int, int, int]:
 
 
 def render(size: int = 256):
-    """RGBA image: rounded dark tile, soft gold glow, hooded body, eye slits."""
-    from PIL import Image, ImageDraw, ImageFilter
+    """RGBA image: rounded dark tile, flat hooded body, eye slits."""
+    from PIL import Image, ImageDraw
 
-    # One gold, not two: the tile, the glow and the hood all paint from the
-    # constants above, so changing the mark's colour changes the .ico too.
+    # One gold: the tile and the hood paint from the constants above, so
+    # changing the mark's colour changes the .ico too. No blur: the icon is
+    # a flat shape on a flat tile.
     s = size / 256.0
     ink, gold = rgb(INK), rgb(GOLD)
     img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
@@ -55,12 +56,6 @@ def render(size: int = 256):
                         width=max(1, int(3 * s)))
 
     body = [(x * s, y * s) for x, y in BODY]
-    glow = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    ImageDraw.Draw(glow).polygon(body, fill=gold + (95,))
-    glow = glow.filter(ImageFilter.GaussianBlur(max(1, size // 24)))
-    img = Image.alpha_composite(img, glow)
-
-    d = ImageDraw.Draw(img)
     d.polygon(body, fill=gold + (255,))
     for eye in EYES:
         d.polygon([(x * s, y * s) for x, y in eye], fill=ink + (255,))

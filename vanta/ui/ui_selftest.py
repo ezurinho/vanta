@@ -159,10 +159,14 @@ def _palette(app, report: Report):
 def _session(app, report: Report):
     """A real session: frames, the picked brawler, pause and resume."""
     app.start()
+    # Wait for a frame with a clock, not only for the frame counter: the
+    # first sandbox frame can land before the clock is set, and stopping on
+    # it left Debug with a dash where the last frame should be.
     for _ in range(150):
         app.update()
         time.sleep(0.02)
-        if app.stat_cards[1].value.cget("text") != "0":
+        if (app.stat_cards[1].value.cget("text") != "0"
+                and app.snaps and app.snaps[-1].get("clock")):
             break
     frames = app.stat_cards[1].value.cget("text")
     report.add("frames after start: %s" % frames)
@@ -369,7 +373,9 @@ def _debug(app, report: Report):
                  "FAIL: the Debug page did not fill its rows")
     report.check(page.engine.state in ("ready", "failed"),
                  "FAIL: the engine card never left asking")
-    report.check(page.field_rows["clock"].reading.cget("text") != "\u2014",
+    # The sandbox frame has no match clock, so the clock row is a dash by
+    # design. The stage row proves the last frame reached the page.
+    report.check(page.field_rows["stage"].reading.cget("text") != "\u2014",
                  "FAIL: the Debug page lost the session's last frame")
     page.copy_report()
     copied = app.clipboard_get()

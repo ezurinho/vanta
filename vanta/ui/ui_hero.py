@@ -57,48 +57,18 @@ class Stage(tk.Canvas):
         self.delete("all")
         w, h = max(2, self.winfo_width()), max(2, self.winfo_height())
         if not self.lights:
-            # A data page is not a flat sheet: a quiet horizon under its
-            # header gives the page a top edge without putting a light under
-            # the numbers. It is painted before the grid, never over it.
             self._horizon(w, h)
-        if self.lights:
-            # Four-pixel rows: a step of one level looks the same at two as
-            # at four, and the room costs half the items.
-            for y in range(0, h, 4):
-                self.create_rectangle(0, y, w, y + 4, fill=self._wash(y, h),
-                                      outline="")
-            for cx, cy, radius, color in self._lights(w, h):
-                # The light is added to the room, not painted over it: the
-                # outer ring is the room's own colour, so the light has no
-                # rim, and the strength grows as a square, so the falloff
-                # reads as light rather than as a set of discs.
-                base = self._wash(cy, h)
-                for i in range(self.GLOW_RINGS):
-                    t = (i + 1) / float(self.GLOW_RINGS)
-                    r = radius * (1.0 - (1.0 - self.GLOW_RIM) * t)
-                    self.create_oval(cx - r, cy - r, cx + r, cy + r,
-                                     outline="",
-                                     fill=T.mix(base, color, 0.13 * t * t))
         self._grid(w, h)
 
     def _horizon(self, w, h):
-        """The page's quiet top light: copper falling into the floor.
+        """A flat top edge: one copper rule, then the floor.
 
-        One-pixel rows keep the transition seamless at every width, and the
-        light ends at the floor's own colour instead of a hard band. The
-        Home's two lights stay the bright version; this is the page's.
+        The page used to fade copper into the floor over 132 px. That wash
+        was a gradient under every reading. One 1 px rule gives the same
+        top edge without tinting the numbers.
         """
-        span = max(1, min(132, h // 4))
-        top = T.mix(T.STAGE, T.ACCENT, 0.060)
-        # 32 bands of four rows at most: one band per level is the same
-        # gradient with a quarter of the items, and four rows are still
-        # shorter than the eye resolves at a six per cent light.
-        band = max(1, span // 32)
-        for y in range(0, span, band):
-            t = y / float(span)
-            self.create_rectangle(0, y, w, min(span, y + band),
-                                  fill=T.mix(top, T.STAGE, t ** 0.86),
-                                  outline="")
+        self.create_line(0, 0, w, 0, fill=T.mix(T.STAGE, T.ACCENT, 0.55))
+        self.create_line(0, 1, w, 1, fill=T.mix(T.STAGE, T.LINE, 0.25))
 
     def _grid(self, w, h):
         """The floor's rule: plain on a page, tinted by the lights on Home."""
@@ -344,29 +314,18 @@ class HeroStage(tk.Canvas):
         self._stage_w = w
         cx = w / 2.0
         cy = 50 + math.sin(self.phase * 1.7) * 2.0
-        # Opaque washes stack: the widest, faintest one goes first, so every
-        # ring is painted over and the core is the brightest layer. Painted
-        # the other way round, a single flat disc hides the whole gradient.
+        # Two flat orbit rings, not a stack of light washes. The mark needs
+        # a frame around it; a glow made the hero the brightest thing on a
+        # page whose numbers matter more.
         self._halos = []
         self._halo_base = []
-        for i in range(6, -1, -1):
-            radius = 38 + i * 6
-            wash = T.mix(T.SURFACE, T.ACCENT, 0.035 + (6 - i) * 0.010)
+        for radius, tone in ((42, 0.55), (54, 0.28)):
             item = self.create_oval(cx - radius, cy - radius,
                                     cx + radius, cy + radius,
-                                    fill=wash, outline="")
+                                    outline=T.mix(T.SURFACE, T.ACCENT, tone),
+                                    width=1)
             self._halos.append(item)
             self._halo_base.append(radius)
-        # A pool of light under the crest: the stage is lit from above, and
-        # a floating mark with no contact reads as a sticker on the card.
-        # Large and faint first for the same reason as the halos, and warm
-        # enough (0.16 at the core) to sit above the halo's own 0.095.
-        for width, height, warmth in ((150, 12, 0.10), (104, 8, 0.13),
-                                      (60, 6, 0.16)):
-            self.create_oval(cx - width / 2.0, cy + 24 - height / 2.0,
-                             cx + width / 2.0, cy + 24 + height / 2.0,
-                             fill=T.mix(T.SURFACE, T.ACCENT, warmth),
-                             outline="", tags="pool")
         self._arc_main = self.create_arc(
             cx - 44, cy - 44, cx + 44, cy + 44,
             start=(self.phase * 52) % 360, extent=104, style="arc",

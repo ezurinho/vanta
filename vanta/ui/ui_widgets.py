@@ -1104,7 +1104,8 @@ class SituationCard(T.Panel):
         self.footer.configure(
             text=self.app.t("situation.meters")
             % (fmt_pct(msg.get("hp")), fmt_ammo(msg.get("ammo")),
-               "\u2014" if pressure is None else "%.2f" % pressure, suffix))
+               "\u2014" if pressure is None else "%d%%" % round(pressure * 100),
+               suffix))
 
     def update_from(self, msg):
         # The chip says which stage the bot is in, so its colour must mean that
@@ -1378,8 +1379,9 @@ class WeightsStrip(tk.Canvas):
             value = max(0.0, min(1.0, float(self.weights.get(key, 0.0))))
             self.create_text(x, y, text=text, anchor="nw", fill=T.DIM,
                              font=T.font(T.EYEBROW, "bold"))
-            self.create_text(x + cell_w - 14, y, text="%.2f" % value, anchor="ne",
-                             fill=T.MUTED, font=T.font(T.EYEBROW, face=T.MONO))
+            self.create_text(x + cell_w - 14, y, text="%d%%" % round(value * 100),
+                             anchor="ne", fill=T.MUTED,
+                             font=T.font(T.EYEBROW, face=T.MONO))
             bar = cell_w - 14
             bar_y = y + self.bar_y
             T.rounded(self, x, bar_y, x + bar, bar_y + 4, 2, fill=T.SURFACE3,

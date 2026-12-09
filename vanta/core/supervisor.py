@@ -329,6 +329,10 @@ class System:
                         found.append(path)
                 except OSError:
                     continue
+        # Listdir order is not stable across systems. A report that names the
+        # newest dump first must not depend on which file the filesystem
+        # happened to return first.
+        found.sort()
         return found
 
 

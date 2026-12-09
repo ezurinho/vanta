@@ -41,7 +41,7 @@ class LedgerTest(unittest.TestCase):
             self.assertIsNone(ledger.current)
             self.assertTrue(os.path.exists(ledger.csv_path))
             self.assertTrue(os.path.exists(ledger.jsonl_path))
-            self.assertIn("Farm automático", open(ledger.md_path, encoding="utf-8").read())
+            self.assertIn("Automatic farm", open(ledger.md_path, encoding="utf-8").read())
             summary = ledger.summary()
             self.assertEqual(summary["matches"], 1)
             self.assertEqual(summary["panels"], 1)

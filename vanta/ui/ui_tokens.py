@@ -103,10 +103,10 @@ def fit(text: str, width: int, size: int = T.BODY, weight: str = "normal") -> st
     head, _, _tail = cut.rpartition(" ")
     if head and T.measure(head + "\u2026", size, weight) >= width * 0.6:
         cut = head
-    # A line that ends on a short function word ("de", "y") is still a
+    # A line that ends on a short function word ("of", "to") is still a
     # bad cut: walk back one word at a time while each further cut keeps
-    # 35% of the room, so a 118 px label of `primera linea de la pared`
-    # ends on `primera linea...`, not on `primera linea de...` or `la...`.
+    # 35% of the room, so a 118 px label of `first line of the wall`
+    # ends on `first line...`, not on `first line of...` or `the...`.
     while len(cut.rsplit(" ", 1)[-1]) <= 3:
         head, _, _tail = cut.rpartition(" ")
         if not head or T.measure(head + "…", size, weight) < width * 0.35:
