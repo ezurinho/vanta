@@ -113,7 +113,8 @@ jobs:
         shell: pwsh
         run: |
           git diff -- vanta/ui/metrics_windows.json
-          if (git diff --quiet -- vanta/ui/metrics_windows.json) {
+          git diff --quiet -- vanta/ui/metrics_windows.json
+          if ($LASTEXITCODE -eq 0) {
             Write-Output "metrics_windows.json matches the current copy"
           } else {
             throw "metrics_windows.json is stale; the measured copy is in the artifact"
