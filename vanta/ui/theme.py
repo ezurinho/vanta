@@ -231,8 +231,22 @@ def font(size: int, weight: str = "normal", face: str | None = None):
     return _FONT_CACHE[key]
 
 
+# Tests can inject the recorded Windows table here. It answers only for the
+# strings in the table; every other call keeps the live Tk font.
+_INJECTED = None
+
+
+def inject_metrics(metrics) -> None:
+    global _INJECTED
+    _INJECTED = metrics
+
+
 def measure(text: str, size: int = BODY, weight: str = "normal",
             face: str | None = None) -> int:
+    if _INJECTED is not None and face is None:
+        width = _INJECTED.width(text, size)
+        if width is not None:
+            return width
     return font(size, weight, face).measure(text)
 
 
