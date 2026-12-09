@@ -51,8 +51,15 @@ from .adbports import MUMU_PROBE_TIMEOUT, mumu_serials
 from .adbports import mumu_ports as _mumu_ports
 from .classical import ClassicalProjectileDetector
 from .dpi import aware as _dpi_aware
-from .fullauto import (CycleState, FullAuto, MenuActions, MenuLayout,
-                       RotatingEventLog, Screen, ScreenVision)
+from .fullauto import (
+    CycleState,
+    FullAuto,
+    MenuActions,
+    MenuLayout,
+    RotatingEventLog,
+    Screen,
+    ScreenVision,
+)
 from .gate import GEOMETRY_MISMATCH, OK, is_match
 from .hud import HudReader
 from .input import AdbDevice, hidden_kwargs

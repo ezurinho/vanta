@@ -22,6 +22,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LOBBY = os.path.join(ROOT, "assets", "ui", "screen_lobby.png")
 LOADING = os.path.join(ROOT, "assets", "ui", "screen_loading.png")
 BROWSERS = os.path.join(ROOT, "assets", "ui", "screen_brawlers.png")
+BRAWL_PASS = os.path.join(ROOT, "assets", "ui", "screen_brawlpass.png")
 IDLE = os.path.join(ROOT, "assets", "ui", "screen_idle.png")
 
 
@@ -114,6 +115,13 @@ class RealLobbyTest(unittest.TestCase):
         auto.step(observation, 0)
         self.assertEqual(actions.calls, [])
         self.assertEqual(auto.state, CycleState.IDLE)
+
+    def test_the_real_brawl_pass_is_not_a_match(self):
+        # Its green progress strip passes `find_bars`; the full-frame
+        # template must win before the bar scan opens the input gate.
+        observation = ScreenVision().read(frame(BRAWL_PASS))
+        self.assertEqual(observation.screen, Screen.UNKNOWN, observation.signals)
+        self.assertIsNotNone(observation.action)
 
     def test_the_real_roster_browser_goes_back_instead_of_tapping_portraits(self):
         observation = ScreenVision().read(frame(BROWSERS))

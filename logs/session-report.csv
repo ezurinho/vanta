@@ -7,5 +7,5 @@ fecha,hora,modo,brawler,resultado,kills,deaths,kd,danio,taps,taps_aceptados,copa
 2026-12-09,00:00,Brawl Ball,Brock,open,n/d,n/d,n/d,n/d,0,0,n/d,n/d,n/d,n/d,sin panel (MuMu no arrancó: VERR_NEM_VM_CREATE_FAILED),n/d,logs/headless-input.out
 2026-12-09,21:27,Trio Showdown,Bull,rank 3,+3,n/d,n/d,n/d,n/d,0,0,n/d,n/d,+3,n/d,captures/audit/result-rank3.png,panel de resultado (captura),logs/live-bluestacks7.jsonl
 2026-12-09,21:31,Trio Showdown,Bull,rank 4,-1,n/d,n/d,n/d,n/d,0,0,n/d,n/d,-1,n/d,captures/audit/result-rank4.png,panel de resultado (captura),logs/live-bluestacks7.jsonl
-2026-12-09,21:56,Brawl Hockey,Bull,played,n/d,n/d,n/d,n/d,0,0,n/d,n/d,n/d,n/d,sin panel (ciclo detenido),n/d,logs/live-bluestacks8.jsonl
-2026-12-09,22:00,Brawl Hockey,Bull,played,n/d,n/d,n/d,n/d,0,0,n/d,n/d,n/d,n/d,sin panel (ciclo detenido),n/d,logs/live-bluestacks9.jsonl
+2026-12-09,21:56,Brawl Hockey,Bull,played,n/d,n/d,n/d,n/d,n/d,n/d,n/d,n/d,n/d,n/d,sin panel (ciclo detenido),n/d,logs/live-bluestacks8.jsonl
+2026-12-09,22:00,Brawl Hockey,Bull,played,n/d,n/d,n/d,n/d,n/d,n/d,n/d,n/d,n/d,n/d,sin panel (ciclo detenido),n/d,logs/live-bluestacks9.jsonl

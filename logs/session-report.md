@@ -133,7 +133,11 @@ La tabla siguiente es la evidencia de la tanda anterior. La tanda de este pedido
     `logs/live-bluestacks8.jsonl` y `logs/live-bluestacks9.jsonl`.
 - El clasificador ahora acepta el HUD de partida (`Teams left` + joystick)
   cuando la barra del jugador queda oculta en un arbusto. El stage se mantiene
-  en MATCH 30 frames sin barra. Suite y ruff verdes.
+  en MATCH 30 frames sin barra. Una pantalla de Brawl Pass se nombra antes del
+  escaneo de barras para que su progreso verde no abra el gate de input.
+- 106 pruebas enfocadas verdes y ruff limpio. La suite completa no se completó:
+  sus pruebas de emulador intentan relanzar MuMu y se cortaron. No se afirma
+  que la suite completa esté verde.
 - Pendiente del dueño: cerrar la transacción pendiente de Google Play en
   BlueStacks (`Please wait. Transaction is pending.`). Esa capa tapa el lobby
   y hace que algunos taps caigan en Brawl Pass.

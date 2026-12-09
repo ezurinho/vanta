@@ -158,6 +158,7 @@ RESULT_TEMPLATES = (os.path.join(ROOT, "assets", "ui", "result_victory.png"),
 KNOWN_SCREENS = (("lobby", os.path.join(ROOT, "assets", "ui", "screen_lobby.png")),
                  ("brawlers", os.path.join(ROOT, "assets", "ui", "screen_brawlers.png")),
                  ("battlecard", os.path.join(ROOT, "assets", "ui", "screen_battlecard.png")),
+                 ("brawlpass", os.path.join(ROOT, "assets", "ui", "screen_brawlpass.png")),
                  ("loading", os.path.join(ROOT, "assets", "ui", "screen_loading.png")),
                  ("idle", os.path.join(ROOT, "assets", "ui", "screen_idle.png")))
 _RESULT_TEMPLATE_CACHE = None
@@ -423,6 +424,18 @@ class ScreenVision:
         # is the match evidence that lets the cycle advance after PLAY even
         # when a menu image is still fading out.
         known = _known_screen(frame)
+        # A menu with a green bar is still a menu. The Brawl Pass page has a
+        # wide green progress strip that `find_bars` reads as a player bar;
+        # the roster and battle-card pages have the same problem. Name them
+        # before the bar scan so a menu never opens the live input gate.
+        if known is not None and known[0] in ("brawlers", "battlecard",
+                                              "brawlpass"):
+            name, score = known
+            return ScreenObservation(Screen.UNKNOWN, 0.0, False,
+                                     {"template": name,
+                                      "template_score": round(score, 3)},
+                                     action=(0.04, 0.055),
+                                     reason=BELOW_THRESHOLD)
         # A match frame can score as the lobby template on BlueStacks because
         # the two share the same painted background. The HUD is the tie-break;
         # the roster browser also has a blue corner, so a known brawler screen
