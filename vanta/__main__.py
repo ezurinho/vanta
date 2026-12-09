@@ -258,7 +258,10 @@ def main(argv=None) -> int:
         from .core.bench import run_aim_bench
         return run_aim_bench()
     if args.input_bench:
-        return input_bench()
+        if args.frames < 1:
+            print("frames must be at least 1", file=sys.stderr)
+            return 2
+        return input_bench(args.frames)
     if args.ui:
         from .ui.app import run_ui
         return run_ui()
