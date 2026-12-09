@@ -256,8 +256,8 @@ def main(argv=None) -> int:
                         help="folder for the boxes drawn on each capture")
     parser.add_argument("--menu-layout", default=None)
     args = parser.parse_args(argv)
-    layout = MenuLayout.load(args.menu_layout)
     try:
+        layout = MenuLayout.load(args.menu_layout)
         data = write_calibration(args.frames, args.out, args.annotate, layout)
     except (OSError, ValueError) as error:
         print("calibrate: %s" % error)

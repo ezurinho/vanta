@@ -108,6 +108,15 @@ class CalibrateCommandTest(unittest.TestCase):
         code = main(["--frames", missing, "--out", out])
         self.assertEqual(code, 1)
 
+    def test_a_missing_menu_layout_returns_a_short_error(self):
+        path = os.path.join(self.root, "match.png")
+        drawn(path)
+        out = os.path.join(self.root, "hud.json")
+        code = main(["--frames", path, "--menu-layout",
+                     os.path.join(self.root, "missing-menu.json"), "--out", out])
+        self.assertEqual(code, 1)
+        self.assertFalse(os.path.exists(out))
+
     def test_annotate_skips_empty_measurements(self):
         path = os.path.join(self.root, "plain.png")
         image = drawn(path, player=False, enemy=False, controls=False)
