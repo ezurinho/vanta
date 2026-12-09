@@ -95,6 +95,30 @@ jobs:
         env:
           VANTA_MEASURED: "1"
 
+  metrics:
+    # The fold tests use real Segoe UI widths. A copy or font change that does
+    # not carry a fresh table fails here, so nobody has to remember to measure.
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Re-measure the Segoe UI widths
+        run: python tools/measure_metrics_windows.py
+      - name: Fail when the committed table is stale
+        shell: pwsh
+        run: |
+          git diff -- vanta/ui/metrics_windows.json
+          if (git diff --quiet -- vanta/ui/metrics_windows.json) {
+            Write-Output "metrics_windows.json matches the current copy"
+          } else {
+            throw "metrics_windows.json is stale; run the measure job and commit its output"
+          }
+
   action-pins:
     # Tags are mutable: a moved v5 tag runs new code with this repo's token.
     # Pinning alone decays when someone adds an action by tag, so test it.
