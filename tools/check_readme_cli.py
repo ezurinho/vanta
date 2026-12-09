@@ -38,13 +38,17 @@ def _run(module: str, *args: str) -> str:
     return result.stdout
 
 
-def _help(module: str) -> tuple[set[str], str]:
-    text = _run(module, "--help")
+def _flag_lines(text: str) -> set[str]:
     flags: set[str] = set()
     for line in text.splitlines():
         if re.match(r"^ {2,4}(?:-h, )?--", line):
             flags |= set(FLAG.findall(line))
-    return flags - {"help"}, text
+    return flags - {"help"}
+
+
+def _help(module: str) -> tuple[set[str], str]:
+    text = _run(module, "--help")
+    return _flag_lines(text), text
 
 
 def _commands(text: str) -> set[str]:
@@ -61,6 +65,8 @@ def main() -> int:
         accepted |= flags
         if module == "vanta":
             commands = _commands(text)
+    for command in sorted(commands):
+        accepted |= _flag_lines(_run("vanta", command, "--help"))
 
     named = set(FLAG.findall(readme)) - {"help"}
     missing = sorted(accepted - named)
@@ -77,6 +83,10 @@ def main() -> int:
     release = re.search(r"releases/tag/v(\d+\.\d+\.\d+)", readme)
 
     failures = []
+    if not commands:
+        failures.append("the root help lists no commands; refusing to pass")
+    if not accepted:
+        failures.append("the parsers list no flags; refusing to pass")
     if missing:
         failures.append("README misses flags: %s" % ", ".join("--" + f for f in missing))
     if extra:

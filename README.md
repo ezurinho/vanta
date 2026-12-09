@@ -55,4 +55,6 @@ From an installed source checkout, `vanta.cmd --selftest` runs the headless engi
 
 `python -m vanta.gui` accepts `--version`, `--selftest`, `--out`, `--mode`, `--background`, `--minimized` and `--silent`.
 
+`setup` adds `--profile-dir`. `capture` adds `--record`, `--replay`, `--seconds` and `--max-frames`. `bench` adds `--pipeline`, `--seconds`, `--moving`, `--fixture`, `--scenarios`, `--sizes` and `--budget-ms`.
+
 Automating Brawl Stars breaks Supercell's terms of service and can get the account banned. Use an account you are willing to lose.
