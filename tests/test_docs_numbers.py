@@ -18,6 +18,7 @@ import importlib.util
 import io
 import os
 import re
+import sys
 import unittest
 
 try:
@@ -128,6 +129,10 @@ def _measured():
     return int(coverage.report(file=io.StringIO()))
 
 
+@unittest.skipUnless(
+    sys.platform.startswith("win"),
+    "the documented counts are the Windows full-suite counts; "
+    "another platform loads a different slice")
 class DocsNumbersTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
