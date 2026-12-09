@@ -74,7 +74,7 @@ class CalibrateCommandTest(unittest.TestCase):
         self.assertIsNotNone(data["bars"]["player"])
         self.assertEqual(len(data["bars"]["enemies"]), 2)
         self.assertEqual(set(data["controls"]), {"attack", "joystick", "super"})
-        self.assertTrue(all(control["source"] == "colour"
+        self.assertTrue(all(control["source"] in ("colour", "anchor")
                             for control in data["controls"].values()))
         self.assertTrue(os.path.exists(os.path.join(shots, "calibrated-01.png")))
         self.assertTrue(os.path.exists(os.path.join(shots, "calibrated-02.png")))

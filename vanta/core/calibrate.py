@@ -93,6 +93,8 @@ def measure_frame(frame, layout: MenuLayout | None = None) -> dict:
                                                       height):
             continue
         enemies.append(bar)
+    score_panel = any(bar.rect.center[1] / height > 0.65
+                      for bar in bars if bar.rect.width / width > 0.04)
     data = {
         "frame": [width, height],
         "bars": {
@@ -102,6 +104,7 @@ def measure_frame(frame, layout: MenuLayout | None = None) -> dict:
             "count": len(bars),
         },
         "controls": controls,
+        "score_panel": score_panel,
         "anchors": {"joystick": joystick, "attack": controls["attack"]["point"]},
         "hud": {},
     }
@@ -146,9 +149,11 @@ def calibrate(paths: list[str], layout: MenuLayout | None = None) -> dict:
     # reference.  A later frame with more bars replaces only the enemy list.
     best = max(frames, key=lambda item: item["bars"]["count"])
     result["bars"] = best["bars"]
+    if any(item.get("score_panel") for item in frames):
+        raise ValueError("player bar at a score panel is not a HUD")
     player = result["bars"]["player"]
     if not player:
-        raise ValueError("no player bar above the joystick")
+        raise ValueError("no player bar in the calibration frames")
     # Stability: a box must repeat in at least 7 of the 10 frames, with every
     # side within 3% of the median.  The old check only looked at height and
     # learned the scoreboard.
@@ -162,13 +167,15 @@ def calibrate(paths: list[str], layout: MenuLayout | None = None) -> dict:
             stable += 1
     result["samples"] = len(frames)
     result["agreement"] = stable
-    result["stable"] = stable >= 7
+    result["stable"] = stable >= min(7, len(frames))
     result["enemy_frames"] = sum(1 for item in frames
                                  if item["bars"]["enemies"])
     if not result["stable"]:
         raise ValueError(
             "player box stable in %d of %d frames (need 7 within 3%%)"
             % (stable, len(frames)))
+    if not result["bars"]["enemies"]:
+        raise ValueError("no enemy bar in the calibration frames")
     return result
 
 

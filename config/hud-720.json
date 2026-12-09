@@ -47,6 +47,7 @@
       "source": "anchor"
     }
   },
+  "score_panel": false,
   "anchors": {
     "joystick": [
       0.129,
