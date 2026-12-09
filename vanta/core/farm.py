@@ -441,8 +441,6 @@ class FarmCycle:
         self._last_frame = None
         self._last_ocr_at = -1e9
         self._result_delta: int | None = None
-        self._result_ocr_at: float | None = None
-        self._result_ocr_tries = 0
         self._lobby_ok_at: float | None = None
         self._lobby_gate_at = 0.0
         self._pick_confirm_at: float | None = None
@@ -469,13 +467,12 @@ class FarmCycle:
         self._pick_phase = "choose"
         self._pick_since: float | None = None
         self._result_sent = False
-        self._result_at = 0.0
         self._result_started_at = 0.0
         self._result_stage = 0
         self._last_result_action: str | None = None
         self._result_exit: str | None = None
         self._result_stuck = False
-        self._result_retries = 0
+        self._result_actions = 0
         self._last_joystick_at = 0.0
         self._last_attack_at = 0.0
         self._match_activity_since: float | None = None
@@ -532,7 +529,7 @@ class FarmCycle:
             "cup_pending": self._cup_active,
             "cup_done": self._cup_done,
             "result_exit": self._result_exit,
-            "result_actions": self._result_retries,
+            "result_actions": self._result_actions,
             "idle_touches": self.idle_touches,
             "idle_attacks": self.idle_attacks,
         })
@@ -917,20 +914,6 @@ class FarmCycle:
         # Without a panel delta, the lobby value is not an "after" value:
         # returning it would turn -6 into a fake 0 delta.
         return None
-
-    def _read_result_delta(self) -> None:
-        if self._last_frame is None:
-            return
-        value = self.ocr.read_result_delta(self._last_frame)
-        self._result_delta = value
-        if value is None:
-            path = self._write_pick_image(self._last_frame, "ocr-miss-result",
-                                          int(time.monotonic() * 1000) % 100000)
-            self._emit("ocr_miss", kind="result",
-                       reason=self.ocr.last_reason or self.ocr.last_error,
-                       path=path, crops=list(self.ocr.last_crops))
-        else:
-            self._emit("ocr", kind="result", value=value)
 
     # ------------------------------------------------------------- frame entry
     def observe(self, frame, bars=None, now: float | None = None,
@@ -1528,10 +1511,9 @@ class FarmCycle:
                           else self.actions.continue_result)
                 self._result_sent = True
                 self._result_started_at = now
-                self._result_at = now
                 self._result_stage = 1
                 self._last_result_action = name
-                self._result_retries += 1
+                self._result_actions += 1
                 self._act(name, action,
                           (Screen.LOBBY, Screen.MATCHMAKING,
                            Screen.LOADING, Screen.MATCH), now,
@@ -1546,7 +1528,7 @@ class FarmCycle:
                 # is the second real button, not a blind retry of PLAY AGAIN.
                 self._result_stage = 2
                 self._last_result_action = "continue_result"
-                self._result_retries += 1
+                self._result_actions += 1
                 self._act("continue_result", self.actions.continue_result,
                           (Screen.LOBBY, Screen.MATCHMAKING,
                            Screen.LOADING, Screen.MATCH), now,
@@ -1562,7 +1544,7 @@ class FarmCycle:
                     return
                 self._result_stage = 3
                 self._last_result_action = "result_center"
-                self._result_retries += 1
+                self._result_actions += 1
                 self._act("result_center", center,
                           (Screen.LOBBY, Screen.MATCHMAKING,
                            Screen.LOADING, Screen.MATCH), now,
@@ -1573,7 +1555,7 @@ class FarmCycle:
                   and elapsed >= self.policy.result_back_after):
                 self._result_stage = 4
                 self._last_result_action = "back_after_result"
-                self._result_retries += 1
+                self._result_actions += 1
                 self._act("back_after_result", self.actions.back_to_lobby,
                           (Screen.LOBBY, Screen.MATCHMAKING,
                            Screen.LOADING, Screen.UNKNOWN), now,
@@ -1803,15 +1785,12 @@ class FarmCycle:
         if self.phase != FarmPhase.RESULT:
             self._enter(FarmPhase.RESULT, "result panel", now)
             self._result_sent = False
-            self._result_at = now
             self._result_started_at = 0.0
             self._result_stage = 0
             self._last_result_action = None
             self._result_exit = None
             self._result_stuck = False
-            self._result_retries = 0
-            self._result_ocr_tries = 0
-            self._result_ocr_at = now
+            self._result_actions = 0
             self._result_reached = True
             self._cup_active = False
             self._cup_done = False
