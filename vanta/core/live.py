@@ -2529,6 +2529,13 @@ class LiveSession:
                             stage=getattr(getattr(self.bot, "stage", None),
                                           "stage", None),
                             observation=stable_observation)
+                        # The result buttons are already on their way; this
+                        # reads our row once the panel has stopped fading.
+                        read_stats = getattr(self.full_auto,
+                                             "read_result_stats", None)
+                        if read_stats is not None:
+                            read_stats(cycle_frame,
+                                       now=time.perf_counter())
                     except KeyboardInterrupt:
                         self._halt("ESC pressed")
                         break
@@ -3783,6 +3790,8 @@ def _main(argv=None) -> int:
                         help="JSON with normalized menu points and brawler_tiles")
     parser.add_argument("--auto-log", default="logs/fullauto.jsonl",
                         metavar="PATH", help="local rotating full-auto event log")
+    parser.add_argument("--no-overlay", action="store_true",
+                        help="do not open the click-through farm stats overlay")
     parser.add_argument("--model", default=None, metavar="PATH",
                         help="an ONNX detector to read beside the bars and the scene "
                              "(default: the first .onnx in models)")
@@ -4256,6 +4265,20 @@ def _main(argv=None) -> int:
             print("full auto: %s" % error)
             return 4
 
+    overlay_process = None
+    if (live_route and full_auto is not None and not args.no_overlay
+            and args.replay is None):
+        try:
+            from .overlay import spawn_overlay
+            overlay_process = spawn_overlay(getattr(full_auto, "root", os.getcwd()),
+                                           parent_pid=os.getpid())
+            if overlay_process is None:
+                print("  overlay no (disabled or unavailable)")
+            else:
+                print("  overlay click-through card beside the farm")
+        except Exception as error:
+            print("  overlay no: %s" % (str(error) or type(error).__name__))
+
     if tap_guard is not None and full_auto is not None:
         def note_tap_guard(event, **fields):
             full_auto.record(event, **fields)
@@ -4325,6 +4348,12 @@ def _main(argv=None) -> int:
     try:
         summary = session.step_once() if args.step else session.run()
     finally:
+        if overlay_process is not None:
+            try:
+                overlay_process.terminate()
+                overlay_process.wait(timeout=2)
+            except Exception:
+                pass
         if auto_log is not None:
             auto_log.close()
         try:

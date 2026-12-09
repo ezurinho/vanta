@@ -25,6 +25,13 @@ from datetime import datetime
 LOBBY_CUPS = (0.610, 0.018, 0.720, 0.060)
 # The trophy delta sits at a different height on each result layout.
 RESULT_BANDS = ((0.064, 0.162, 0.133, 0.236),)
+# The pick screen prints the selected brawler's mastery as `157 / 1000`.
+MASTERY_BAND = (0.10, 0.40, 0.32, 0.49)
+# Our row of the 3v3 result panel: the gun's kills, the skull's deaths, and
+# the fist's damage.  The icons are left of each crop, so only digits remain.
+RESULT_KILLS = (0.050, 0.795, 0.095, 0.855)
+RESULT_DEATHS = (0.125, 0.795, 0.175, 0.855)
+RESULT_DAMAGE = (0.085, 0.860, 0.175, 0.930)
 
 
 class NumberOCR:
@@ -53,6 +60,52 @@ class NumberOCR:
                 return last
         self.last_reason = last or self.last_reason
         return None
+
+    def read_mastery(self, frame) -> int | None:
+        """The selected brawler's mastery points, from the pick screen.
+
+        The panel also carries the brawler's power text, so the value is only
+        accepted when it is printed as `N / 1000`.  One image with a valid
+        slash is enough: the other variant exists to rescue a dropped digit,
+        not to veto a well-formed reading.
+        """
+        self.last_error = None
+        self.last_reason = None
+        self.last_crops = []
+        crop = self._crop(frame, MASTERY_BAND)
+        if crop is None:
+            self.last_reason = "empty crop"
+            return None
+        for index, image in enumerate(self._images(crop, "mastery")):
+            path = self._save(image, "mastery", index)
+            if path is None:
+                continue
+            self.last_crops.append(path)
+            text = self._recognize(path, "mastery")
+            match = re.search(r"(\d{1,4})\s*/\s*1000", text or "")
+            if match is not None:
+                value = int(match.group(1))
+                if 0 <= value <= 1000:
+                    return value
+        self.last_reason = "no N/1000 reading"
+        return None
+
+    def read_result_stats(self, frame):
+        """(kills, deaths, damage) from our row of the result panel.
+
+        All three must read.  A single miss leaves the row `n/d` instead of
+        mixing two real numbers with one guess; the overlay then shows a dash
+        for the whole combat block.
+        """
+        readings = []
+        for region, kind in ((RESULT_KILLS, "result_kills"),
+                             (RESULT_DEATHS, "result_deaths"),
+                             (RESULT_DAMAGE, "result_damage")):
+            value = self._read(frame, region, kind)
+            if value is None or value < 0:
+                return None
+            readings.append(value)
+        return tuple(readings)
 
     # --------------------------------------------------------------- internals
     def _read(self, frame, region, kind: str) -> int | None:
@@ -121,6 +174,22 @@ class NumberOCR:
             # digit, and a single miss must not turn a real lobby into n/d.
             return [raw.resize((904, 416)), gray.resize((904, 416)),
                     raw.resize((820, 380))]
+        if kind == "mastery":
+            raw = crop.convert("RGB")
+            gray = ImageOps.autocontrast(crop.convert("L"))
+            # The pick screen is a bright, painted panel: the white digits
+            # survive contrast, but a hard threshold ate the slash and one
+            # of the four digits in the real 1920 capture.
+            return [raw.resize((crop.width * 3, crop.height * 3)),
+                    gray.resize((crop.width * 3, crop.height * 3))]
+        if kind.startswith("result_kills") or kind.startswith("result_deaths") \
+                or kind.startswith("result_damage"):
+            raw = crop.convert("RGB")
+            gray = ImageOps.autocontrast(crop.convert("L"))
+            # These are 30-80 px game digits on a blue panel.  Scaling up
+            # keeps the rounded stroke; binarising dropped their centres.
+            return [raw.resize((crop.width * 6, crop.height * 6)),
+                    gray.resize((crop.width * 6, crop.height * 6))]
         gray = crop.convert("L")
         # Two different scales, not the same image twice: a glyph that the
         # first pass drops must have a chance to survive the second pass.

@@ -25,6 +25,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
 
+from .farmstats import FarmSession
 from .fullauto import (
     CycleState,
     MenuActions,
@@ -165,11 +166,27 @@ class MatchRecord:
     seconds: float = 0.0
     bad_frames: int = 0
     started_at: float = 0.0
+    # Combat and mastery are read from the game's own result panel and pick
+    # screen.  `None` is an unread value, never a made-up zero.
+    kills: int | None = None
+    deaths: int | None = None
+    damage: float | None = None
+    mastery_before: int | None = None
+    mastery_after: int | None = None
 
     def row(self) -> list[str]:
+        kd = "n/d"
+        if self.kills is not None and self.deaths is not None:
+            kd = ("%.2f" % (self.kills / self.deaths) if self.deaths
+                  else "%d" % self.kills)
         return [
             self.started[:10], self.started[11:19], self.mode, self.brawler,
-            self.result, "n/d", "n/d", "n/d", "n/d", "n/d", "n/d",
+            self.result,
+            "n/d" if self.kills is None else str(self.kills),
+            "n/d" if self.deaths is None else str(self.deaths),
+            kd,
+            "n/d" if self.damage is None else "%.0f" % self.damage,
+            "n/d", "n/d",
             "n/d" if self.trophies_before is None else str(self.trophies_before),
             "n/d" if self.trophies_after is None else str(self.trophies_after),
             "n/d" if self.trophy_delta is None else "%+d" % self.trophy_delta,
@@ -177,6 +194,8 @@ class MatchRecord:
             "si" if self.panel else "no",
             "farm-cycle",
             "logs/farm-live.out",
+            "n/d" if self.mastery_before is None else str(self.mastery_before),
+            "n/d" if self.mastery_after is None else str(self.mastery_after),
         ]
 
 
@@ -187,7 +206,7 @@ class MatchLedger:
         "fecha", "hora", "modo", "brawler", "resultado", "kills", "deaths",
         "kd", "danio", "taps", "taps_aceptados", "copas_antes",
         "copas_despues", "copas_netas", "duracion", "panel",
-        "fuente_stats", "log",
+        "fuente_stats", "log", "maestria_antes", "maestria_despues",
     ]
 
     def __init__(self, root: str, csv_path: str | None = None,
@@ -404,6 +423,14 @@ class FarmCycle:
             os.path.abspath(__file__))))
         self.ledger = ledger or MatchLedger(self.root)
         self.ocr = NumberOCR(self.root)
+        # The overlay reads one file; this session owns its numbers.
+        self.stats = FarmSession(self.root, self.ledger, self.clock())
+        self.mastery: int | None = None
+        self._mastery_at = -1e9
+        self._mastery_failures = 0
+        self._result_stats_read = False
+        self._result_stats_at = -1e9
+        self._result_stats_tries = 0
         self.pick_point = (pick_point
                            if is_select_center(pick_point) else None)
         self.on_pick_point = on_pick_point
@@ -431,6 +458,10 @@ class FarmCycle:
             self._result_reached = bool(resumed.panel)
             if resumed.trophies_before is not None:
                 self.lobby_cups = resumed.trophies_before
+        self.stats.note_brawler(self.ledger.rows[-1].brawler
+                                if self.ledger.rows else None)
+        # Clear an older run's card before the overlay's first frame.
+        self.stats.write(self.clock(), force=True)
         self.bad_frames = 0
         self.idle_disconnects = 0
         self.disconnects_total = 0
@@ -507,6 +538,7 @@ class FarmCycle:
     def summary(self) -> dict:
         data = self.ledger.summary()
         data.update({
+            "session": self.stats.snapshot(self.clock()),
             "state": self.state.value,
             "phase": self.phase.value,
             "recoveries": self.recoveries,
@@ -534,6 +566,86 @@ class FarmCycle:
             "idle_attacks": self.idle_attacks,
         })
         return data
+
+    # ---------------------------------------------------------- live readings
+    def _stats_tick(self, now: float, *, force: bool = False) -> None:
+        """Publish the overlay's numbers without making the farm wait for it."""
+        self.stats.note_brawler(self._last_brawler)
+        self.stats.note_status("stopped" if self.done else "playing")
+        self.stats.write(now, force=force)
+
+    def _read_mastery(self, now: float) -> None:
+        """Read `157 / 1000` from the pick screen, once it is stable."""
+        reader = getattr(self.ocr, "read_mastery", None)
+        if reader is None or self._mastery_failures >= 3:
+            return
+        if now - self._mastery_at < 1.5:
+            return
+        self._mastery_at = now
+        try:
+            value = reader(self._last_frame)
+        except Exception as error:
+            self._mastery_failures += 1
+            self._emit("mastery_error", error=str(error) or type(error).__name__)
+            return
+        if value is None:
+            self._mastery_failures += 1
+            return
+        self._mastery_failures = 0
+        self.mastery = int(value)
+        # The brawler is announced by the pick card, not by the existing run:
+        # a new pick starts a new mastery scale.
+        self.stats.note_brawler(self._last_brawler)
+        self.stats.note_mastery(self.mastery)
+        current = self.ledger.current
+        if current is not None and current.mastery_before is None:
+            current.mastery_before = self.stats.mastery_start
+        if current is not None:
+            current.mastery_after = self.mastery
+        self._emit("mastery", value=self.mastery,
+                   start=self.stats.mastery_start)
+
+    def read_result_stats(self, frame, now: float | None = None) -> None:
+        """Read kills, deaths and damage from our row of the result panel.
+
+        Called after the result action has been sent, never before it: the
+        OCR takes longer than the two-second button window.  Three attempts
+        are enough for the panel to finish fading in; a miss stays `None`.
+        """
+        if self._result_stats_read or self._result_stats_tries >= 3:
+            return
+        if self.ledger.current is None or frame is None:
+            return
+        reader = getattr(self.ocr, "read_result_stats", None)
+        if reader is None or not hasattr(frame, "shape"):
+            return
+        now = self.clock() if now is None else float(now)
+        if now - self._result_stats_at < 0.5:
+            return
+        self._result_stats_at = now
+        self._result_stats_tries += 1
+        try:
+            reading = reader(frame)
+        except Exception as error:
+            self._emit("result_stats_error",
+                       error=str(error) or type(error).__name__)
+            return
+        if reading is None:
+            return
+        kills, deaths, damage = reading
+        self._result_stats_read = True
+        record = self.ledger.current
+        if record is None:
+            return
+        record.kills = int(kills)
+        record.deaths = int(deaths)
+        record.damage = float(damage)
+        if record.mastery_before is None:
+            record.mastery_before = self.stats.mastery_start
+        record.mastery_after = self.mastery
+        self.stats.write(now, force=True)
+        self._emit("result_stats", kills=record.kills,
+                   deaths=record.deaths, damage=round(record.damage))
 
     @property
     def pending_action(self) -> str | None:
@@ -776,6 +888,7 @@ class FarmCycle:
             value = None
         if value is not None:
             self.lobby_cups = value
+            self.stats.note_cups(value)
             self._lobby_ok_at = now
             self._emit("ocr", kind="lobby", value=value)
         else:
@@ -899,6 +1012,7 @@ class FarmCycle:
         self._cup_done = True
         if same:
             self.lobby_cups = after
+            self.stats.note_cups(after)
         self.ledger.finish(now, reason="result confirmed", panel=True,
                            trophies_after=after, clear_cups=not same)
         self._result_reached = False
@@ -923,6 +1037,7 @@ class FarmCycle:
         if self.done:
             return self.state
         self._last_frame = frame
+        self._stats_tick(now)
         self.frame_count += 1
         # The live loop already classified this frame through the stable-node
         # filter.  Reading it again here doubled the work and let the two
@@ -964,6 +1079,9 @@ class FarmCycle:
                     Screen.MATCH, 0.95, True,
                     {"stage": "match", "screen": observation.screen.value})
         self.last_observation = observation
+        if (observation.screen == Screen.BRAWLER_SELECT
+                and self._last_brawler):
+            self._read_mastery(now)
         # The one gate shared by menu taps and combat input sees this frame
         # before any action can leave.
         see = getattr(self.actions, "see", None)
@@ -1344,6 +1462,7 @@ class FarmCycle:
                     name = self.brawlers[self._pick_index % len(self.brawlers)]
                     def chosen():
                         self._last_brawler = name
+                        self.stats.note_brawler(name)
                         if self.on_brawler is not None:
                             self.on_brawler(name)
                         self._pick_phase = "confirm"
@@ -1462,9 +1581,12 @@ class FarmCycle:
             self._maybe_nudge(observation, now, in_match=True)
             if not self._match_started:
                 self._match_started = True
-                self.ledger.start(self._last_brawler or self.brawlers[0],
-                                  self.mode, now,
-                                  trophies_before=self.lobby_cups)
+                self.stats.note_brawler(self._last_brawler)
+                record = self.ledger.start(self._last_brawler or self.brawlers[0],
+                                           self.mode, now,
+                                           trophies_before=self.lobby_cups)
+                record.mastery_before = self.stats.mastery_start
+                record.mastery_after = self.mastery
         elif observation.screen == Screen.RESULT:
             self._enter_result(observation, now)
             self._step_result(observation, now)
@@ -1745,6 +1867,10 @@ class FarmCycle:
             self._pick_step = "header"
             self._pick_step_at = now
             self._pick_try = 0
+            # A new pick gets a fresh mastery read; three misses on a faded
+            # panel must not leave the bar empty for the rest of the run.
+            self._mastery_failures = 0
+            self._mastery_at = -1e9
         self._enter(FarmPhase.PICK, "brawler grid", now)
 
     def _enter_match(self, now: float) -> None:
@@ -1766,6 +1892,9 @@ class FarmCycle:
             self._result_sent = False
             self._result_delta = None
             self._result_reached = False
+            self._result_stats_read = False
+            self._result_stats_tries = 0
+            self._result_stats_at = -1e9
             self._cup_active = False
             self._cup_done = False
             self._match_activity_since = now
@@ -1777,9 +1906,12 @@ class FarmCycle:
             # when the result panel was missed: read the cups there instead
             # of waiting for a panel that may never be detected.
             self._result_reached = True
-            self.ledger.start(self._last_brawler or self.brawlers[0],
-                              self.mode, now,
-                              trophies_before=self.lobby_cups)
+            self.stats.note_brawler(self._last_brawler)
+            record = self.ledger.start(self._last_brawler or self.brawlers[0],
+                                       self.mode, now,
+                                       trophies_before=self.lobby_cups)
+            record.mastery_before = self.stats.mastery_start
+            record.mastery_after = self.mastery
 
     def _enter_result(self, observation, now: float) -> None:
         if self.phase != FarmPhase.RESULT:
@@ -1796,6 +1928,9 @@ class FarmCycle:
             self._cup_done = False
             self._cup_samples = []
             self._cup_due = []
+            self._result_stats_read = False
+            self._result_stats_tries = 0
+            self._result_stats_at = -1e9
             # Do not OCR the panel before the first button.  A slow OCR pass
             # once held PLAY AGAIN for 6.6 s, and the result sequence then
             # collapsed into one burst.  The lobby reads own the cup value.
@@ -1995,6 +2130,8 @@ class FarmCycle:
         self.state = CycleState.ERROR
         self.entered_at = now
         self.stop_reason = "farm: %s" % reason
+        self.stats.note_status("stopped")
+        self.stats.write(now, force=True)
         self._emit("stop", reason=self.stop_reason,
                    recoveries=self.recoveries, failure_state=failure_state)
 
