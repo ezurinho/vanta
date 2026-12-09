@@ -4,7 +4,7 @@ import os
 import tempfile
 import unittest
 
-from vanta.core.farm import FarmCycle, FarmPolicy, MatchLedger
+from vanta.core.farm import FarmCycle, FarmPhase, FarmPolicy, MatchLedger
 from vanta.core.fullauto import CycleState, Screen, ScreenObservation
 
 
@@ -53,9 +53,12 @@ class FakeActions:
         return self._call("nudge:%s" % ("match" if in_match else "lobby"))
 
 
-def obs(screen, outcome=None, selection_changed=None):
-    signals = {"outcome": outcome} if outcome else {}
-    return ScreenObservation(screen, 1.0, screen == Screen.MATCH, signals,
+def obs(screen, outcome=None, selection_changed=None, signals=None,
+        confidence=1.0):
+    data = dict(signals or {})
+    if outcome:
+        data["outcome"] = outcome
+    return ScreenObservation(screen, confidence, screen == Screen.MATCH, data,
                              selection_changed)
 
 
@@ -175,6 +178,33 @@ class FarmCycleTest(unittest.TestCase):
         self.assertEqual(data["panels"], 1)
         self.assertEqual(data["panel_loss_pct"], 50.0)
         self.assertEqual(data["worst_state"], "disconnect")
+
+    def test_ledger_reloads_history_after_a_daemon_restart(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        first = MatchLedger(tmp.name)
+        first.start("hank", "Brawl Ball", 0.0)
+        first.finish(10.0, reason="idle", failure_state="disconnect")
+        second = MatchLedger(tmp.name)
+        data = second.summary()
+        self.assertEqual(data["matches"], 1)
+        self.assertEqual(data["panel_loss_pct"], 100.0)
+        self.assertEqual(data["worst_state"], "disconnect")
+
+    def test_a_narrow_structural_button_sends_no_play(self):
+        auto, actions, vision = self.make()
+        vision.next = obs(Screen.LOBBY, confidence=0.85,
+                          signals={"bottom_right": {"run": 0.10}})
+        auto.observe(None, now=0)
+        self.assertNotIn("play", actions.calls)
+
+    def test_pick_oscillation_still_hits_the_timeout(self):
+        auto, actions, vision = self.make(FarmPolicy(pick_timeout=5.0))
+        auto.phase = FarmPhase.LOBBY
+        auto.state = CycleState.LOBBY
+        auto._pick_since = 0.0
+        self.feed(auto, vision, Screen.LOBBY, 6.0)
+        self.assertIn("back_to_lobby", actions.calls)
 
     def test_ledger_writes_jsonl_without_inventing_cups(self):
         tmp = tempfile.TemporaryDirectory()

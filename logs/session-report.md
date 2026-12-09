@@ -212,10 +212,13 @@ usa la vía ADB.
 ## Prueba de resistencia (60 min, 2026-12-09)
 
 - Inicio del live loop: **01:31:15**. Modo: **Brawl Ball** (Sunny Soccer).
-- Primera partida perdida: **01:33:29**, a los **2 min 14 s**, estado `MATCH -> unknown`.
-  El panel no se confirmo; se cerro la partida como `n/d`, no como derrota.
-- El ciclo se quedo en **PICK** (`brawler_select` oscilando con `lobby`) y el
-  live loop se detuvo a los **3 min 32 s** (ultima marca 01:34:47). No llego a 60.
+- Primera partida perdida: **01:32:08**, a los **53 s**, estado
+  `lobby_without_panel`. El panel no se confirmo; se cerro como `n/d`, no como
+  derrota.
+- Segunda partida: **01:33:29**, a los **2 min 14 s**, estado `MATCH -> unknown`.
+- El ciclo se quedo en **PICK** (`brawler_select` oscilando con `lobby`). La
+  ultima marca del live es **01:34:47** (3 min 32 s); lo detuve yo, no murio
+  solo. No llego a 60 minutos.
 - Partidas registradas en la corrida: 2; paneles confirmados: **0**.
 - Paneles perdidos: **100 % (0/20 en el historico del ciclo)**.
 - Estado que mas falla: **disconnect (10/20)**, luego `lobby_without_panel` (9)

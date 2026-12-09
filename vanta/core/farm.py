@@ -121,6 +121,25 @@ class MatchLedger:
         self.current: MatchRecord | None = None
         self._started_at: float | None = None
         self._md_ready = False
+        self._load_existing()
+
+    def _load_existing(self) -> None:
+        """A daemon restart starts a new ledger; keep the earlier totals."""
+        if not os.path.exists(self.jsonl_path):
+            return
+        try:
+            with open(self.jsonl_path, encoding="utf-8") as handle:
+                for line in handle:
+                    line = line.strip()
+                    if not line:
+                        continue
+                    data = json.loads(line)
+                    try:
+                        self.rows.append(MatchRecord(**data))
+                    except TypeError:
+                        continue
+        except (OSError, ValueError):
+            pass
 
     def start(self, brawler: str, mode: str, now: float,
               trophies_before: int | None = None) -> MatchRecord:
@@ -264,7 +283,7 @@ class FarmCycle:
         self._last_nudge = 0.0
         self._pick_index = 0
         self._pick_phase = "choose"
-        self._pick_attempts = 0
+        self._pick_since: float | None = None
         self._result_sent = False
         self._match_started = False
         self._last_brawler: str | None = None
@@ -378,6 +397,18 @@ class FarmCycle:
             self._maybe_nudge(observation, now)
             return self.state
 
+        if (self._pick_since is not None
+                and now - self._pick_since >= self.policy.pick_timeout
+                and self._awaiting is None
+                and self.phase in (FarmPhase.LOBBY, FarmPhase.PICK)):
+            # The screen can flip LOBBY <-> PICK every frame and reset
+            # entered_at.  This timestamp does not reset, so a stuck picker
+            # gets one BACK instead of looping for hours.
+            self._pick_since = now
+            self._act("back_to_lobby", self.actions.back_to_lobby,
+                      (Screen.LOBBY, Screen.MATCH, Screen.UNKNOWN), now)
+            return
+
         handlers = {
             FarmPhase.IDLE: self._step_idle,
             FarmPhase.LOBBY: self._step_lobby,
@@ -419,8 +450,15 @@ class FarmCycle:
             # PLAY there: a blind tap opened the Brawl Pass purchase sheet.
             if score is not None and score < 0.80:
                 return
-            if score is None and observation.confidence < 0.80:
-                return
+            if score is None:
+                if observation.confidence < 0.80:
+                    return
+                bottom_right = observation.signals.get("bottom_right") or {}
+                if bottom_right and float(bottom_right.get("run") or 0.0) < 0.20:
+                    # The shop price button is narrow; the real PLAY bar is
+                    # wide.  A structural lobby with a narrow button is a
+                    # shop page and must not get a blind PLAY tap.
+                    return
             if self._awaiting is None:
                 self._act("play", self.actions.play,
                           (Screen.LOADING, Screen.MATCHMAKING,
@@ -566,7 +604,10 @@ class FarmCycle:
             self._match_blind_since = None
         if phase == FarmPhase.PICK:
             self._pick_phase = "choose"
-            self._pick_attempts = 0
+            if previous != FarmPhase.PICK and self._pick_since is None:
+                self._pick_since = now
+        if phase == FarmPhase.MATCH:
+            self._pick_since = None
         self._emit("state", previous=previous.value, phase=phase.value,
                    reason=reason)
 
@@ -592,6 +633,10 @@ class FarmCycle:
 
     def _enter_recover(self, observation, now: float, reason: str) -> None:
         if self.phase != FarmPhase.RECOVER:
+            self.recoveries += 1
+            if self.recoveries > self.policy.max_recoveries:
+                self._fail("too many recoveries", now, "recover_limit")
+                return
             self._enter(FarmPhase.RECOVER, reason, now)
             self._recover_attempts = 0
             if self.ledger.current is not None:
