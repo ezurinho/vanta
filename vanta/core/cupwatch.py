@@ -15,11 +15,12 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import subprocess
 import time
 
 import cv2
+import numpy as np
 
-from .live import Adb, AdbSource
 from .ocr import NumberOCR
 
 
@@ -27,17 +28,38 @@ def read_once(root: str, adb_path: str, serial: str | None, index: int) -> dict:
     folder = os.path.join(root, "captures", "cups")
     os.makedirs(folder, exist_ok=True)
     path = os.path.join(folder, "ultimo-lobby-%d.png" % index)
-    source = AdbSource(Adb(adb_path, serial))
-    frame = source.grab()
+    command = [adb_path]
+    if serial:
+        command += ["-s", serial]
+    command += ["exec-out", "screencap", "-p"]
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
+    raw = subprocess.run(command, stdout=subprocess.PIPE,
+                         stderr=subprocess.PIPE, timeout=15,
+                         creationflags=flags).stdout
+    frame = cv2.imdecode(np.frombuffer(raw, np.uint8), cv2.IMREAD_COLOR)
+    if frame is None:
+        raise OSError("adb screencap returned no frame")
     ok, data = cv2.imencode(".png", frame)
     if not ok:
         raise OSError("could not encode lobby frame")
-    with open(path, "wb") as handle:
-        handle.write(data.tobytes())
+    # The in-process reader may have saved this fixed name already.  Keep
+    # its frame instead of overwriting it with a later, non-lobby screen.
+    if not os.path.exists(path):
+        with open(path, "wb") as handle:
+            handle.write(data.tobytes())
     ocr = NumberOCR(root)
-    value = ocr.read_lobby(frame)
-    return {"index": index, "at": round(time.time(), 3), "value": value,
-            "path": path}
+    try:
+        value = ocr.read_lobby(frame)
+        error = None if value is not None else (
+            ocr.last_reason or ocr.last_error or "ocr returned no number")
+    except Exception as exc:
+        value = None
+        error = str(exc) or type(exc).__name__
+    sample = {"index": index, "at": round(time.time(), 3), "value": value,
+              "path": path}
+    if error is not None:
+        sample["error"] = error
+    return sample
 
 
 def main(argv=None) -> int:

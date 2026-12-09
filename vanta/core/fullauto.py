@@ -1599,6 +1599,10 @@ class MenuLayout:
     # fallback is a shop/event button on this layout; a blind tap there opened
     # the Brawl Pass purchase sheet.
     play: Point = (0.861, 0.897)
+    # The anti-idle touch must start inside the real joystick.  The old
+    # 0.10,0.86 point sat left of the stick on the 1280x720 frame, so the
+    # game kept showing "Idle Warning! Please move!" while taps were sent.
+    joystick: Point = (0.27, 0.86)
     confirm: Point = (0.82, 0.88)
     # On the real DEFEAT panel PLAY AGAIN is at (0.65, 0.91); (0.87, 0.92)
     # is EXIT.  Exiting is not a farm step, and the old point left the result
@@ -1607,7 +1611,9 @@ class MenuLayout:
     # (0.65, 0.91) point was empty space, so the panel stayed open and the
     # cycle could not read the lobby cups.
     result_continue: Point = (0.87, 0.92)
-    result_again: Point = (0.68, 0.94)
+    # The real two-button panel puts PLAY AGAIN at x=0.67.  Its painted
+    # centre is y=0.94 on the 960x540 and 1280x720 frames.
+    result_again: Point = (0.67, 0.94)
     requeue: Point = (0.82, 0.84)
     dialog_ok: Point = (0.29, 0.61)
     # The game's own top-left arrow.  The old centre-bottom fallback tapped a
@@ -1758,6 +1764,24 @@ class MenuActions:
     def result_again(self) -> bool:
         return self._tap(self.layout.result_again)
 
+    def result_center(self) -> bool:
+        """Tap the middle of the result panel, never a reward button."""
+        return self._tap((0.50, 0.50))
+
+    def attack(self) -> bool:
+        """Send one combat attack through the live input gate.
+
+        The gate owns the fresh MATCH check and the touch budget.  On a
+        rehearsal device there is no normalized combat tap, so use the menu
+        fallback and record the same intent.
+        """
+        tap = getattr(self.device, "tap_normalized", None)
+        if tap is None:
+            return self._tap((0.889, 0.747))
+        before = int(getattr(self.device, "actions", 0) or 0)
+        tap(0.889, 0.747)
+        return int(getattr(self.device, "actions", 0) or 0) > before
+
     def requeue(self) -> bool:
         return self._tap(self._bottom(self.layout.requeue))
 
@@ -1809,17 +1833,16 @@ class MenuActions:
             time.sleep(random.uniform(0.10, 0.24))
         try:
             if in_match:
-                origin = (0.10 * self.width, 0.86 * self.height)
-                # A 45 ms, 18 px push is below what the game counts as
-                # movement; the Idle Disconnect still fired after two nudges.
-                # Hold the stick to one side for 350 ms, alternating sides so
-                # the brawler does not walk into a wall.
+                origin = (self.layout.joystick[0] * self.width,
+                          self.layout.joystick[1] * self.height)
+                # A short hold on the stick is enough for the activity check.
+                # Alternate sides so the brawler does not walk into a wall.
                 self._nudges += 1
                 direction = 1.0 if self._nudges % 2 else -1.0
-                end = (origin[0] + direction * 0.06 * self.width, origin[1])
+                end = (origin[0] + direction * 0.05 * self.width, origin[1])
                 swipe = getattr(self.device, "swipe", None)
                 if swipe is not None:
-                    swipe(origin[0], origin[1], end[0], end[1], ms=350)
+                    swipe(origin[0], origin[1], end[0], end[1], ms=180)
                     self.sent += 1
                     return True
                 mover = getattr(self.device, "move", None)

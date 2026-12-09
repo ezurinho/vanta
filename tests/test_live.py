@@ -95,6 +95,7 @@ class FakeDevice:
         self.taps = 0
         self.abilities = 0
         self.centres = []
+        self.swipes = []
 
     def move(self, origin, movement, radius=100.0):
         self.moves += 1
@@ -105,6 +106,9 @@ class FakeDevice:
     def ability(self, center, angle=None, rng=None, reach=120.0):
         self.abilities += 1
         self.centres.append(tuple(center))
+
+    def swipe(self, x1, y1, x2, y2, ms=60):
+        self.swipes.append((x1, y1, x2, y2, ms))
 
 
 class CaptureWorkerTest(unittest.TestCase):
@@ -172,6 +176,13 @@ class PolicyTest(unittest.TestCase):
         policy.ability((620.0, 450.0))
         self.assertEqual(device.abilities, 0)
         self.assertEqual(policy.blocked, 1)
+
+    def test_a_soft_swipe_counts_as_touch_and_stamps_activity(self):
+        policy, device = self.make(allow=("attack",))
+        self.assertTrue(policy.swipe(100, 400, 116, 400, ms=80))
+        self.assertEqual(device.swipes, [(100, 400, 116, 400, 80)])
+        self.assertGreater(policy.last_touch_at, 0.0)
+        self.assertEqual(policy.touch_total, 1)
 
     def test_taps_are_capped_at_eight_per_second(self):
         policy, device = self.make(allow=(), limit=0)

@@ -312,9 +312,9 @@ class MenuActionsTest(unittest.TestCase):
         self.assertTrue(actions.nudge(in_match=True))
         self.assertTrue(actions.nudge(in_match=True))
         self.assertEqual(len(device.swipes), 2)
-        self.assertEqual(device.swipes[0][4], 350)
-        self.assertGreater(device.swipes[0][2], 100)
-        self.assertLess(device.swipes[1][2], 100)
+        self.assertEqual(device.swipes[0][4], 180)
+        self.assertGreater(device.swipes[0][2], device.swipes[0][0])
+        self.assertLess(device.swipes[1][2], device.swipes[1][0])
 
     def test_a_dead_device_is_a_refused_action_not_a_traceback(self):
         class Device:

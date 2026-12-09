@@ -1464,7 +1464,8 @@ class InputPolicy:
     KEEP = 40
 
     def __init__(self, device, layout: Layout, width: int, height: int,
-                 allow=("attack",), max_actions: int = 5000, tap_guard=None):
+                 allow=("attack",), max_actions: int = 5000, tap_guard=None,
+                 touch_limit: int = 8):
         self.device = device
         self.buttons = layout.buttons(width, height)
         self.width = int(width)
@@ -1496,11 +1497,15 @@ class InputPolicy:
         # The game drops a battle when one process floods it with touch
         # commands.  Eight per second is the measured safe ceiling; a tap
         # over the ceiling is refused, not queued, so menu retries stay cheap.
-        self.touch_limit = 8
+        self.touch_limit = max(1, int(touch_limit))
         self._touch_times: deque = deque()
         self.touch_total = 0
         self.touch_peak = 0
         self.rate_limited = 0
+        # The anti-idle owner reads these stamps.  They are set only when a
+        # touch really leaves through this gate, not when an action is refused.
+        self.last_touch_at = 0.0
+        self.last_attack_at = 0.0
 
     def _allow_touch(self) -> bool:
         now = time.monotonic()
@@ -1512,6 +1517,7 @@ class InputPolicy:
         self._touch_times.append(now)
         self.touch_total += 1
         self.touch_peak = max(self.touch_peak, len(self._touch_times))
+        self.last_touch_at = now
         return True
 
     def touch_stats(self) -> dict:
@@ -1576,6 +1582,30 @@ class InputPolicy:
         if not channel.alive:
             raise OSError("input channel closed: %s" % (channel.error or "no shell"))
 
+    def swipe(self, x1, y1, x2, y2, ms: int = 60) -> bool:
+        """A soft joystick push through the touch budget.
+
+        MenuActions.nudge uses this path so the 8/s ceiling and the fresh
+        MATCH check also cover the anti-idle joystick touch.
+        """
+        self._check_channel()
+        if not self.fresh():
+            self.blocked += 1
+            return False
+        if self.tap_guard is not None and not self.tap_guard.allow("move"):
+            self.blocked += 1
+            return False
+        if not self._allow_touch():
+            self.blocked += 1
+            return False
+        swipe = getattr(self.device, "swipe", None)
+        if swipe is None:
+            self.blocked += 1
+            return False
+        self._note("swipe %d,%d -> %d,%d" % (x1, y1, x2, y2))
+        swipe(x1, y1, x2, y2, ms=ms)
+        return True
+
     def move(self, origin, movement, radius: float = 100.0):
         self._check_channel()
         if not self.fresh():
@@ -1629,6 +1659,8 @@ class InputPolicy:
             return
         self.actions += 1
         self.kinds[kind] = self.kinds.get(kind, 0) + 1
+        if kind in ("attack", "super"):
+            self.last_attack_at = time.monotonic()
         self._note("tap %s %.0f,%.0f" % (kind, x, y))
         self.device.tap(x, y)
 
@@ -1660,6 +1692,8 @@ class InputPolicy:
             return
         self.actions += 1
         self.kinds[kind] = self.kinds.get(kind, 0) + 1
+        if kind in ("attack", "super"):
+            self.last_attack_at = time.monotonic()
         self._note("%s %s" % (kind, "aim" if angle is not None else "tap"))
         self.device.ability(center, angle=angle, rng=rng, reach=reach)
 
@@ -3705,6 +3739,8 @@ def _main(argv=None) -> int:
     parser.add_argument("--allow", default="attack",
                         help="comma list of attack, super, gadget (default: attack)")
     parser.add_argument("--max-actions", type=int, default=5000)
+    parser.add_argument("--touch-limit", type=int, default=8,
+                        help="maximum touches per second (8 or 12)")
     parser.add_argument("--source", choices=("auto", "scrcpy", "window", "adb",
                                              "adb-png", "adb-parallel"),
                         default="auto")
@@ -4156,7 +4192,8 @@ def _main(argv=None) -> int:
     if live_route:
         policy = InputPolicy(device, layout, width, height,
                              allow=allow, max_actions=args.max_actions,
-                             tap_guard=tap_guard)
+                             tap_guard=tap_guard,
+                             touch_limit=args.touch_limit)
         bot.device = policy
     else:
         shadow = ShadowDevice(layout, width, height)

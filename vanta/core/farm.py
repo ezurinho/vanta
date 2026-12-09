@@ -131,6 +131,15 @@ class FarmPolicy:
     match_blind_grace: float = 20.0
     confirm_timeout: float = 20.0
     nudge_interval: float = 12.0
+    # Idle Disconnect is an inactivity timer.  Keep a joystick touch in the
+    # match at least every two seconds, and an attack every three seconds.
+    joystick_interval: float = 2.0
+    attack_interval: float = 3.0
+    # Result panel: PLAY AGAIN first, then PROCEED, then the panel centre
+    # and Android Back.  All four actions share two-second settle windows.
+    result_primary_delay: float = 2.0
+    result_center_after: float = 6.0
+    result_back_after: float = 8.0
     max_recoveries: int = 80
     # A real match moves cups by a few points, not by hundreds.  A sudden
     # jump means the frame was a menu or a reward page, not the lobby.
@@ -461,7 +470,17 @@ class FarmCycle:
         self._pick_since: float | None = None
         self._result_sent = False
         self._result_at = 0.0
+        self._result_started_at = 0.0
+        self._result_stage = 0
+        self._last_result_action: str | None = None
+        self._result_exit: str | None = None
+        self._result_stuck = False
         self._result_retries = 0
+        self._last_joystick_at = 0.0
+        self._last_attack_at = 0.0
+        self._match_activity_since: float | None = None
+        self.idle_touches = 0
+        self.idle_attacks = 0
         self._match_started = False
         self._last_brawler: str | None = None
         self._failed_actions = 0
@@ -512,6 +531,10 @@ class FarmCycle:
             "cup_samples": [dict(sample) for sample in self._cup_samples],
             "cup_pending": self._cup_active,
             "cup_done": self._cup_done,
+            "result_exit": self._result_exit,
+            "result_actions": self._result_retries,
+            "idle_touches": self.idle_touches,
+            "idle_attacks": self.idle_attacks,
         })
         return data
 
@@ -825,6 +848,14 @@ class FarmCycle:
         self._cup_active = True
         self._cup_samples = []
         self._cup_due = [now + 5.0, now + 10.0]
+        # A previous run must not leave stale fixed-name frames behind.  The
+        # helper below will fill any frame the in-process reader does not.
+        for index in (1, 2):
+            try:
+                os.remove(os.path.join(self.root, "captures", "cups",
+                                       "ultimo-lobby-%d.png" % index))
+            except OSError:
+                pass
         self._launch_cup_watcher()
         self._emit("cup_sampling", due=[round(now + 5.0, 3),
                                        round(now + 10.0, 3)],
@@ -834,13 +865,31 @@ class FarmCycle:
         if (not self._cup_active or observation.screen != Screen.LOBBY
                 or not self._cup_due or now < self._cup_due[0]):
             return
+        if (self._cup_samples
+                and now - self._cup_samples[-1]["at"] < 4.9):
+            # A late first read must not collapse the two samples into one
+            # burst.  Keep the promised five-second separation.
+            return
         self._cup_due.pop(0)
-        value = (self.ocr.read_lobby(self._last_frame)
-                 if self._last_frame is not None else None)
         index = len(self._cup_samples) + 1
+        # Save the pixels before OCR: a failed read must still leave a frame
+        # an operator can inspect.
+        path = self._save_cup_frame(index)
+        error = None
+        try:
+            value = (self.ocr.read_lobby(self._last_frame)
+                     if self._last_frame is not None else None)
+        except Exception as exc:
+            value = None
+            error = str(exc) or type(exc).__name__
         sample = {"index": index, "at": round(now, 3),
                   "timestamp": round(time.time(), 3), "value": value,
-                  "path": self._save_cup_frame(index)}
+                  "path": path}
+        if error is not None:
+            sample["error"] = error
+        elif value is None:
+            sample["error"] = (self.ocr.last_reason or self.ocr.last_error
+                              or "ocr returned no number")
         self._cup_samples.append(sample)
         self._emit("cup_sample", **sample)
         if len(self._cup_samples) < 2:
@@ -981,7 +1030,13 @@ class FarmCycle:
         # old pending pick_confirm kept the RESULT handler unreachable until
         # its 20 s timeout, and the run reported `pick stuck` on a VICTORY.
         if (self._awaiting is not None
-                and observation.screen == Screen.RESULT):
+                and observation.screen == Screen.RESULT
+                and self._awaiting.get("name") not in (
+                    "result_again", "continue_result", "result_center",
+                    "back_after_result")):
+            # A pick/play action is stale on a result panel.  The result
+            # actions are different: they keep their two-second window so
+            # PLAY AGAIN, PROCEED and the fallback do not fire in one burst.
             self._emit("confirm_cancelled",
                        action=self._awaiting.get("name"),
                        screen="result")
@@ -1005,6 +1060,17 @@ class FarmCycle:
                 self._emit("pick_confirm_timeout",
                            action=self._awaiting["name"],
                            screen=observation.screen.value)
+                self._awaiting = None
+            elif (observation.screen == Screen.RESULT
+                  and self._awaiting.get("timeout") is not None
+                  and now - self._awaiting["at"]
+                  >= self._awaiting["timeout"]):
+                # The result panel often survives its first button.  Clear
+                # that pending action after its own short window so the next
+                # step in the PLAY AGAIN chain can run.
+                self._emit("result_action_timeout",
+                           action=self._awaiting["name"],
+                           seconds=round(now - self._awaiting["at"], 2))
                 self._awaiting = None
             elif now - self._awaiting["at"] >= self.policy.confirm_timeout:
                 self._emit("confirm_timeout", action=self._awaiting["name"],
@@ -1441,36 +1507,90 @@ class FarmCycle:
         else:
             self._maybe_nudge(observation, now, in_match=True)
 
+    def _mark_result_exit(self, screen: Screen) -> None:
+        if self._result_exit is not None or self._last_result_action is None:
+            return
+        self._result_exit = self._last_result_action
+        self._emit("result_exit", method=self._result_exit,
+                   screen=screen.value)
+
     def _step_result(self, observation, now: float) -> None:
         if observation.screen == Screen.RESULT:
             self._maybe_nudge(observation, now, in_match=False)
-            if not self._result_sent and self._awaiting is None:
+            if self._awaiting is not None:
+                return
+            if not self._result_sent:
                 self.ledger.panel(observation,
                                   trophies_after=self._result_after())
+                buttons = bool(observation.signals.get("result_buttons"))
+                name = "result_again" if buttons else "continue_result"
+                action = (self.actions.result_again if buttons
+                          else self.actions.continue_result)
                 self._result_sent = True
+                self._result_started_at = now
                 self._result_at = now
-                self._act("continue_result", self.actions.continue_result,
-                          (Screen.LOBBY, Screen.MATCHMAKING,
-                           Screen.LOADING, Screen.MATCH), now)
-            elif (self._awaiting is None
-                  and now - self._result_at >= 5.0):
-                # PROCEED and EXIT share this point on the two result
-                # variants.  If the panel survives, PLAY AGAIN is the next
-                # real action; it starts a match instead of waiting 45 s.
+                self._result_stage = 1
+                self._last_result_action = name
                 self._result_retries += 1
-                self._result_at = now
-                if self._result_retries % 2:
-                    name, action = ("result_again",
-                                    self.actions.result_again)
-                else:
-                    name, action = ("continue_result",
-                                    self.actions.continue_result)
                 self._act(name, action,
                           (Screen.LOBBY, Screen.MATCHMAKING,
-                           Screen.LOADING, Screen.MATCH), now)
-        elif observation.screen in (Screen.LOBBY, Screen.OFFER,
+                           Screen.LOADING, Screen.MATCH), now,
+                          timeout=self.policy.result_primary_delay)
+                self._emit("result_action", action=name, primary=True,
+                           buttons=buttons, elapsed=0.0)
+                return
+            elapsed = now - self._result_started_at
+            if (self._result_stage < 2
+                    and elapsed >= self.policy.result_primary_delay):
+                # PLAY AGAIN did not leave the panel in two seconds.  PROCEED
+                # is the second real button, not a blind retry of PLAY AGAIN.
+                self._result_stage = 2
+                self._last_result_action = "continue_result"
+                self._result_retries += 1
+                self._act("continue_result", self.actions.continue_result,
+                          (Screen.LOBBY, Screen.MATCHMAKING,
+                           Screen.LOADING, Screen.MATCH), now,
+                          timeout=self.policy.result_primary_delay)
+                self._emit("result_action", action="continue_result",
+                           elapsed=round(elapsed, 2))
+            elif (self._result_stage < 3
+                  and elapsed >= self.policy.result_center_after):
+                # Neither button moved the panel: touch its centre once, then
+                # use Android Back on the next step.
+                center = getattr(self.actions, "result_center", None)
+                if center is None:
+                    return
+                self._result_stage = 3
+                self._last_result_action = "result_center"
+                self._result_retries += 1
+                self._act("result_center", center,
+                          (Screen.LOBBY, Screen.MATCHMAKING,
+                           Screen.LOADING, Screen.MATCH), now,
+                          timeout=self.policy.result_primary_delay)
+                self._emit("result_action", action="result_center",
+                           elapsed=round(elapsed, 2))
+            elif (self._result_stage < 4
+                  and elapsed >= self.policy.result_back_after):
+                self._result_stage = 4
+                self._last_result_action = "back_after_result"
+                self._result_retries += 1
+                self._act("back_after_result", self.actions.back_to_lobby,
+                          (Screen.LOBBY, Screen.MATCHMAKING,
+                           Screen.LOADING, Screen.UNKNOWN), now,
+                          timeout=self.policy.result_primary_delay)
+                self._emit("result_action", action="back_after_result",
+                           elapsed=round(elapsed, 2))
+            elif self._result_stage >= 4 and not self._result_stuck:
+                self._result_stuck = True
+                self._emit("result_panel_stuck", seconds=round(elapsed, 1),
+                           exit=self._result_exit)
+            return
+        if observation.screen in (Screen.LOBBY, Screen.OFFER,
                                   Screen.EVENT_SELECT):
             if observation.screen == Screen.LOBBY:
+                self._mark_result_exit(Screen.LOBBY)
+                # A lobby reached from RESULT starts both reads here, not
+                # only when the 10-minute window closes.
                 self._start_cup_sampling(now)
                 self._enter_lobby(now)
             elif self._awaiting is None:
@@ -1481,6 +1601,7 @@ class FarmCycle:
         elif observation.screen == Screen.MATCH:
             # PLAY AGAIN skips the lobby.  There are no two reads to make,
             # so close the row honestly instead of losing it.
+            self._mark_result_exit(Screen.MATCH)
             if self.ledger.current is not None:
                 self.ledger.finish(now, reason="result confirmed, no lobby",
                                    panel=True, trophies_after=None)
@@ -1665,6 +1786,9 @@ class FarmCycle:
             self._result_reached = False
             self._cup_active = False
             self._cup_done = False
+            self._match_activity_since = now
+            self._last_joystick_at = now
+            self._last_attack_at = now
         if not self._match_started:
             self._match_started = True
             # A lobby reached after this match is the post-match lobby even
@@ -1680,6 +1804,11 @@ class FarmCycle:
             self._enter(FarmPhase.RESULT, "result panel", now)
             self._result_sent = False
             self._result_at = now
+            self._result_started_at = 0.0
+            self._result_stage = 0
+            self._last_result_action = None
+            self._result_exit = None
+            self._result_stuck = False
             self._result_retries = 0
             self._result_ocr_tries = 0
             self._result_ocr_at = now
@@ -1688,18 +1817,11 @@ class FarmCycle:
             self._cup_done = False
             self._cup_samples = []
             self._cup_due = []
-            self._result_delta = self.ocr.read_result_delta(self._last_frame) \
-                if self._last_frame is not None else None
-            if self._result_delta is None:
-                self._result_ocr_tries = 1
-                path = self._write_pick_image(self._last_frame,
-                                              "ocr-miss-result",
-                                              int(now * 1000) % 100000)
-                self._emit("ocr_miss", kind="result",
-                           reason=self.ocr.last_reason or self.ocr.last_error,
-                           path=path, crops=list(self.ocr.last_crops))
-            else:
-                self._emit("ocr", kind="result", value=self._result_delta)
+            # Do not OCR the panel before the first button.  A slow OCR pass
+            # once held PLAY AGAIN for 6.6 s, and the result sequence then
+            # collapsed into one burst.  The lobby reads own the cup value.
+            self._result_delta = None
+            self._emit("ocr_deferred", kind="result")
             self.ledger.panel(observation,
                               trophies_after=self._result_after())
 
@@ -1718,7 +1840,7 @@ class FarmCycle:
 
     # --------------------------------------------------------------- actions
     def _act(self, name: str, action, expected, now: float,
-             same_ok: bool = False, then=None) -> bool:
+             same_ok: bool = False, then=None, timeout=None) -> bool:
         if self._awaiting is not None:
             return False
         try:
@@ -1743,6 +1865,8 @@ class FarmCycle:
             "same_ok": bool(same_ok),
             "then": then,
         }
+        if timeout is not None:
+            self._awaiting["timeout"] = float(timeout)
         return True
 
     def _confirmed(self, observation, now: float) -> bool:
@@ -1759,11 +1883,21 @@ class FarmCycle:
             return True
         return False
 
+    def _device_stamp(self, name: str) -> float:
+        device = getattr(self.actions, "device", None)
+        try:
+            return float(getattr(device, name, 0.0) or 0.0)
+        except (TypeError, ValueError):
+            return 0.0
+
     def _maybe_nudge(self, observation, now: float,
                      in_match: bool = False) -> None:
         if self._awaiting is not None:
             return
         if observation.screen not in (Screen.LOBBY, Screen.MATCH):
+            return
+        if in_match and observation.screen == Screen.MATCH:
+            self._match_activity(now)
             return
         if now - self._last_nudge < self.policy.nudge_interval:
             return
@@ -1776,6 +1910,46 @@ class FarmCycle:
             self._emit("nudge", in_match=bool(in_match))
         except Exception as error:
             self._emit("nudge_error", error=str(error) or type(error).__name__)
+
+    def _match_activity(self, now: float) -> None:
+        """Keep one joystick touch every 2 s and one attack every 3 s."""
+        if self._match_activity_since is None:
+            self._match_activity_since = now
+        last_touch = max(self._last_joystick_at,
+                         self._match_activity_since,
+                         self._device_stamp("last_touch_at"))
+        if now - last_touch >= self.policy.joystick_interval:
+            nudge = getattr(self.actions, "nudge", None)
+            ok = False
+            if nudge is not None:
+                try:
+                    ok = bool(nudge(True))
+                except Exception as error:
+                    self._emit("nudge_error",
+                               error=str(error) or type(error).__name__)
+            if ok:
+                self._last_joystick_at = now
+                self.idle_touches += 1
+                self._emit("idle_touch", kind="joystick",
+                           seconds=round(now - last_touch, 2))
+        last_attack = max(self._last_attack_at,
+                          self._match_activity_since,
+                          self._device_stamp("last_attack_at"))
+        if now - last_attack < self.policy.attack_interval:
+            return
+        attack = getattr(self.actions, "attack", None)
+        if attack is None:
+            return
+        try:
+            ok = bool(attack())
+        except Exception as error:
+            ok = False
+            self._emit("attack_error",
+                       error=str(error) or type(error).__name__)
+        if ok:
+            self._last_attack_at = now
+            self.idle_attacks += 1
+            self._emit("idle_attack", seconds=round(now - last_attack, 2))
 
     # -------------------------------------------------------------- timeouts
     def _timeout_check(self, now: float) -> None:

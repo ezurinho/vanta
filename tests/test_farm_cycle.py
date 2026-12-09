@@ -53,6 +53,9 @@ class FakeActions:
     def continue_result(self):
         return self._call("continue_result")
 
+    def result_again(self):
+        return self._call("result_again")
+
     def requeue(self):
         return self._call("requeue")
 
@@ -73,6 +76,12 @@ class FakeActions:
 
     def nudge(self, in_match=False):
         return self._call("nudge:%s" % ("match" if in_match else "lobby"))
+
+    def attack(self):
+        return self._call("attack")
+
+    def result_center(self):
+        return self._call("result_center")
 
 
 def obs(screen, outcome=None, selection_changed=None, signals=None,
@@ -324,6 +333,34 @@ class FarmCycleTest(unittest.TestCase):
         self.feed(auto, vision, Screen.MATCH, 12.1)
         self.assertIn("nudge:match", actions.calls)
         self.assertNotIn("play", actions.calls)
+
+    def test_idle_match_touches_the_stick_at_two_and_attacks_at_three(self):
+        auto, actions, vision = self.make()
+        self.feed(auto, vision, Screen.MATCH, 0)
+        self.feed(auto, vision, Screen.MATCH, 2.1)
+        self.assertIn("nudge:match", actions.calls)
+        self.assertNotIn("attack", actions.calls)
+        self.feed(auto, vision, Screen.MATCH, 3.1)
+        self.assertIn("attack", actions.calls)
+        self.assertEqual(auto.summary()["idle_touches"], 1)
+        self.assertEqual(auto.summary()["idle_attacks"], 1)
+
+    def test_result_panel_tries_play_again_then_proceed_then_center_then_back(self):
+        auto, actions, vision = self.make()
+        self.feed(auto, vision, Screen.LOBBY, 0)
+        self.feed(auto, vision, Screen.MATCH, 1)
+        vision.next = obs(Screen.RESULT, outcome="victory",
+                          signals={"result_buttons": 1})
+        auto.observe(_FRAME, now=2)
+        self.assertIn("result_again", actions.calls)
+        self.assertNotIn("continue_result", actions.calls)
+        self.feed(auto, vision, Screen.RESULT, 4.1)
+        self.assertIn("continue_result", actions.calls)
+        self.feed(auto, vision, Screen.RESULT, 8.1)
+        self.assertIn("result_center", actions.calls)
+        self.feed(auto, vision, Screen.RESULT, 10.1)
+        self.assertIn("back_to_lobby", actions.calls)
+        self.assertEqual(auto.summary()["result_actions"], 4)
 
     def test_metrics_count_a_lost_panel_and_the_worst_state(self):
         tmp = tempfile.TemporaryDirectory()
