@@ -1,0 +1,66 @@
+{
+  "font": "Segoe UI",
+  "dpi": 96,
+  "note": "Measured with Segoe UI at 96 DPI on Windows. These are the real widths.",
+  "measured_with": "Segoe UI on Windows",
+  "measured_on": "Windows-2025Server-10.0.26100-SP0",
+  "needs_windows": false,
+  "sizes": {
+    "keycap": 8,
+    "small": 9,
+    "body": 10
+  },
+  "columns": {
+    "1440": 570,
+    "1280": 490
+  },
+  "column_note": "Window width minus the 224 px rail, two 20 px margins, the 12 px column gap, and 12 px of panel padding.",
+  "shortcuts": [
+    {
+      "keys": "Space / P",
+      "action": "start-stop / pause-resume",
+      "key_px": 46,
+      "action_px": 137
+    },
+    {
+      "keys": "Ctrl K",
+      "action": "commands, pages and every mode",
+      "key_px": 27,
+      "action_px": 185
+    },
+    {
+      "keys": "Ctrl 1–9 · 0",
+      "action": "jump straight to a page",
+      "key_px": 54,
+      "action_px": 123
+    },
+    {
+      "keys": "Esc",
+      "action": "close the command palette",
+      "key_px": 16,
+      "action_px": 144
+    }
+  ],
+  "folds": [
+    {
+      "label": "Record every session",
+      "px": 124
+    },
+    {
+      "label": "Auto next match",
+      "px": 94
+    },
+    {
+      "label": "Brawler",
+      "px": 43
+    },
+    {
+      "label": "Default mode",
+      "px": 79
+    },
+    {
+      "label": "Active playstyle",
+      "px": 88
+    }
+  ]
+}
