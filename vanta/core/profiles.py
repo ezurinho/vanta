@@ -213,7 +213,8 @@ class DeviceProfile:
 
     def __init__(self, serial: str, source: str, adb: str,
                  width: int, height: int, dpi: int, rotation: int,
-                 scale: tuple[float, float] | None = None):
+                 scale: tuple[float, float] | None = None,
+                 pick_button: tuple[float, float] | None = None):
         self.serial = str(serial).strip()
         if not self.serial:
             raise ValueError("a profile needs a serial")
@@ -233,6 +234,15 @@ class DeviceProfile:
         if not (math.isfinite(self._scale[0]) and math.isfinite(self._scale[1])
                 and self._scale[0] > 0 and self._scale[1] > 0):
             raise ValueError("scale must be positive and finite")
+        self._pick_button = None
+        if pick_button is not None:
+            try:
+                x, y = float(pick_button[0]), float(pick_button[1])
+            except (TypeError, ValueError):
+                raise ValueError("pick_button must be [x, y]") from None
+            if not (0.0 <= x <= 1.0 and 0.0 <= y <= 1.0):
+                raise ValueError("pick_button is outside the frame")
+            self._pick_button = (x, y)
 
     @property
     def scale(self) -> tuple[float, float]:
@@ -242,8 +252,12 @@ class DeviceProfile:
     def resolution(self) -> str:
         return "%dx%d" % (self.width, self.height)
 
+    @property
+    def pick_button(self) -> tuple[float, float] | None:
+        return self._pick_button
+
     def as_dict(self) -> dict:
-        return {
+        data = {
             "schema": SCHEMA,
             "serial": self.serial,
             "source": self.source,
@@ -253,6 +267,9 @@ class DeviceProfile:
             "rotation": self.rotation,
             "scale": {"x": self.scale[0], "y": self.scale[1]},
         }
+        if self._pick_button is not None:
+            data["pick_button"] = list(self._pick_button)
+        return data
 
     def to_line(self, lang: str = "en") -> str:
         if lang == "es":
@@ -280,7 +297,23 @@ class DeviceProfile:
             dpi=_positive_int(data, "dpi"),
             rotation=int(data.get("rotation", 0)),
             scale=_scale(data, width, height),
+            pick_button=_pick_button(data),
         )
+
+
+def _pick_button(data) -> tuple[float, float] | None:
+    value = data.get("pick_button")
+    if value is None:
+        return None
+    if not isinstance(value, (list, tuple)) or len(value) != 2:
+        raise ProfileError("pick_button must be [x, y]")
+    try:
+        x, y = float(value[0]), float(value[1])
+    except (TypeError, ValueError):
+        raise ProfileError("pick_button must be [x, y]") from None
+    if not (0.0 <= x <= 1.0 and 0.0 <= y <= 1.0):
+        raise ProfileError("pick_button is outside the frame")
+    return (x, y)
 
 
 def save_profile(profile: DeviceProfile, folder: str | None = None) -> str:
@@ -300,6 +333,36 @@ def save_profile(profile: DeviceProfile, folder: str | None = None) -> str:
             pass
         raise
     return path
+
+
+def save_pick_button(serial: str, point, folder: str | None = None) -> str:
+    """Remember the measured SELECT centre in this serial's profile.
+
+    The profile is the device's calibration, so the point stays with the
+    resolution that produced it.  A missing profile is an error: inventing
+    geometry from a bare point would be a guess.
+    """
+    profile = load_profile(serial, folder)
+    if profile is None:
+        raise ProfileError("no profile for %s; run vanta setup" % serial)
+    try:
+        x, y = float(point[0]), float(point[1])
+    except (TypeError, ValueError, IndexError):
+        raise ProfileError("pick point must be [x, y]") from None
+    if not (0.0 <= x <= 1.0 and 0.0 <= y <= 1.0):
+        raise ProfileError("pick point is outside the frame")
+    updated = DeviceProfile(
+        profile.serial, profile.source, profile.adb,
+        profile.width, profile.height, profile.dpi, profile.rotation,
+        profile.scale, pick_button=(x, y))
+    return save_profile(updated, folder)
+
+
+def load_pick_button(serial: str,
+                     folder: str | None = None) -> tuple[float, float] | None:
+    """The saved SELECT centre for a serial, or None."""
+    profile = load_profile(serial, folder)
+    return None if profile is None else profile.pick_button
 
 
 def load_profile(serial: str, folder: str | None = None) -> DeviceProfile | None:

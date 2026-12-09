@@ -33,6 +33,7 @@ class FakeOCR:
 class FakeActions:
     def __init__(self, choose_ok=True):
         self.calls = []
+        self.points = []
         self.choose_ok = choose_ok
 
     def _call(self, name, ok=True):
@@ -46,6 +47,7 @@ class FakeActions:
         return self._call("confirm")
 
     def pick_confirm(self, point):
+        self.points.append(point)
         return self._call("pick_confirm")
 
     def continue_result(self):
@@ -133,6 +135,66 @@ class FarmCycleTest(unittest.TestCase):
         self.assertEqual(actions.calls[-1], "pick_confirm")
         self.feed(auto, vision, Screen.MATCH, 3)
         self.assertEqual(auto.state, CycleState.IN_MATCH)
+
+    def test_step_writes_one_timestamped_line_for_one_action(self):
+        auto, actions, vision = self.make()
+        vision.next = obs(Screen.LOBBY)
+        report = auto.step(_FRAME, now=0)
+        self.assertEqual(report["action"], "play")
+        self.assertEqual(report["phase"], "lobby")
+        self.assertEqual(report["pending"], "play")
+        self.assertEqual(actions.calls, ["play"])
+        self.assertEqual(auto.events[-1]["event"], "step")
+        self.assertIn("t", auto.events[-1])
+
+    def test_confirm_never_starts_a_second_action(self):
+        auto, actions, vision = self.make()
+        vision.next = obs(Screen.LOBBY)
+        auto.step(_FRAME, now=0)
+        vision.next = obs(Screen.LOBBY)
+        self.assertIsNone(auto.confirm(_FRAME, now=1))
+        self.assertEqual(actions.calls, ["play"])
+        vision.next = obs(Screen.MATCH)
+        self.assertTrue(auto.confirm(_FRAME, now=2))
+        self.assertIsNone(auto.pending_action)
+        self.assertEqual(actions.calls, ["play"])
+
+    def test_select_button_uses_its_measured_left_centre(self):
+        auto, actions, vision = self.make()
+        vision.next = obs(Screen.BRAWLER_SELECT,
+                          signals={"pick_ready": True},
+                          action=(0.1354, 0.9111))
+        auto.observe(None, now=0)
+        self.assertEqual(actions.calls, ["pick_confirm"])
+        self.assertNotIn("choose:hank", actions.calls)
+        self.assertAlmostEqual(actions.points[-1][0], 0.1354, places=4)
+        self.assertAlmostEqual(actions.points[-1][1], 0.9111, places=4)
+
+    def test_a_confirmed_select_saves_the_point_in_the_profile(self):
+        auto, actions, vision = self.make()
+        saved = []
+        auto.on_pick_point = saved.append
+        self.feed(auto, vision, Screen.LOBBY, 0)
+        self.feed(auto, vision, Screen.BRAWLER_SELECT, 1)
+        vision.next = obs(Screen.BRAWLER_SELECT,
+                          signals={"pick_ready": True},
+                          action=(0.1354, 0.9111))
+        auto.observe(None, now=2)
+        self.feed(auto, vision, Screen.MATCH, 3)
+        self.assertEqual(saved, [(0.1354, 0.9111)])
+        self.assertTrue(auto.summary()["pick_resolved"])
+        self.assertEqual(auto.summary()["pick_point"], [0.1354, 0.9111])
+
+    def test_a_second_result_after_play_again_taps_continue_again(self):
+        auto, actions, vision = self.make()
+        self.feed(auto, vision, Screen.MATCH, 0)
+        self.feed(auto, vision, Screen.RESULT, 1, outcome="defeat")
+        first = actions.calls.count("continue_result")
+        self.assertEqual(first, 1)
+        # PLAY AGAIN goes straight into the next match, not through a lobby.
+        self.feed(auto, vision, Screen.MATCH, 2)
+        self.feed(auto, vision, Screen.RESULT, 3, outcome="victory")
+        self.assertEqual(actions.calls.count("continue_result"), 2)
 
     def test_disconnect_taps_reload_then_returns_to_lobby(self):
         auto, actions, vision = self.make(FarmPolicy(recover_timeout=90.0))

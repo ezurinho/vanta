@@ -284,3 +284,6 @@ La seguridad mejoro: ya no se confunde una pagina de Brawl Pass con una
 partida y el PLAY usa un punto medido dentro del boton. Pero el ciclo no
 complete 10 minutos, PICK no se verifico en vivo y el panel no se leyo en
 ninguna partida real de esta tanda. No es un farm autonomo todavia.
+| 2026-12-09 03:59:28 | auto | hank | unknown | no | n/d | match_unknown |
+| 2026-12-09 04:06:58 | auto | hank | unknown | no | +0 | result_timeout |
+| 2026-12-09 04:11:02 | auto | hank | defeat | no | -6 | result_timeout |

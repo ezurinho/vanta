@@ -32,6 +32,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 
 from .gate import BELOW_THRESHOLD, NO_EVIDENCE, OK, UNREADABLE
+from .pickbutton import find_pick_button
 from .screenvision import pick_player
 
 
@@ -648,6 +649,17 @@ class ScreenVision:
                                       "template_score": round(score, 3),
                                       "action": list(action) if action else None},
                                      action=action)
+        # The brawler card has a large SELECT button at the bottom left and
+        # a bright character, which `find_bars` reads as a player bar.  The
+        # button is measured before that fast path: combat input on the card
+        # is how the old cycle lost the pick screen.  PLAY is on the right,
+        # so its centre stays out of this branch and the lobby is unchanged.
+        pick = find_pick_button(frame)
+        if pick is not None and pick.center[0] < 0.30:
+            return ScreenObservation(
+                Screen.BRAWLER_SELECT, 0.90, False,
+                {"pick_ready": True, "select_button": pick.as_dict()},
+                action=pick.center)
         # A shop or Brawl Pass page can carry a wide bright strip that
         # `find_bars` reads as a player bar (the Brawl Pass progress/Xp bar).
         # The top-right header is the cheap separator: a match keeps small
@@ -753,13 +765,33 @@ class ScreenVision:
         # screen and started the play -> reload -> play loop.  The thin top
         # HUD is what separates the game's black transition from an empty
         # test frame.
+        # The gray Idle Disconnect card is darker than the old rule expected,
+        # so anchor its label instead: white RELOAD text on a dark strip at
+        # x 0.30-0.40, y 0.545-0.585.  A result panel or loading tip has no
+        # such white-on-dark pair.  Read it before the transition rule: the
+        # dialog is also a dark centre with map texture behind it.
+        reload_label = _shares(_slice(frame, (0.30, 0.545, 0.40, 0.585),
+                                      step=1), self.thresholds)
+        idle_dialog = (not player and centre["bright"] <= 0.03
+                       and reload_label["bright"] >= 0.02
+                       and reload_label["dark"] >= 0.70
+                       and border_dark >= 0.15)
         black_loading = (not player and border_dark >= 0.40
                          and centre["dark"] >= 0.45
                          and centre["bright"] <= 0.02
                          and texture < 0.40
                          and top["bright"] >= 0.002
                          and bottom["bright"] <= 0.02)
-        if black_loading:
+        # The result Continue fades through a near-black frame with the map
+        # texture still under it (centre 0.01, border 0.22).  That is a
+        # transition, not an unknown screen; treating it as unknown made the
+        # result confirmation time out after a tap that had worked.  The
+        # disconnect modal is checked above and keeps its own label.
+        dark_transition = (not idle_dialog and not player
+                           and centre["bright"] <= 0.03
+                           and bottom["bright"] <= 0.02
+                           and texture >= 0.40 and border_dark >= 0.15)
+        if black_loading or dark_transition:
             return ScreenObservation(
                 Screen.LOADING, 0.60, False,
                 {"player": player,
@@ -767,7 +799,8 @@ class ScreenVision:
                  "centre_warning": round(centre["warning"], 3),
                  "border_dark": round(border_dark, 3),
                  "black_loading": 1})
-        dialog = ((border_dark >= self.thresholds.dialog_border_dark
+        dialog = (idle_dialog
+                  or (border_dark >= self.thresholds.dialog_border_dark
                    and centre["bright"] >= 0.12
                    and self.thresholds.dialog_warning
                    <= centre["warning"] <= self.thresholds.dialog_warning_max)
@@ -777,7 +810,16 @@ class ScreenVision:
                   or (not player and border_dark >= 0.40
                       and centre["gray"] >= 0.45
                       and centre["bright"] <= 0.12
-                      and texture >= self.thresholds.menu_texture))
+                      and texture >= self.thresholds.menu_texture)
+                  # The same modal over a Brawl Ball match darkens the whole
+                  # frame and the centre region falls on its shadow, not on
+                  # the gray card: centre bright 0.01, border 0.45, but the
+                  # map texture is still there.  A black loading frame has
+                  # low texture; this pattern does not.
+                  or (not player and border_dark >= 0.40
+                      and centre["bright"] <= 0.03
+                      and bottom["bright"] <= 0.02
+                      and texture >= 0.40))
         signals = {
             "player": player,
             "centre_bright": round(centre["bright"], 3),
@@ -1109,7 +1151,10 @@ class MenuLayout:
     # the Brawl Pass purchase sheet.
     play: Point = (0.86, 0.90)
     confirm: Point = (0.82, 0.88)
-    result_continue: Point = (0.87, 0.92)
+    # On the real DEFEAT panel PLAY AGAIN is at (0.65, 0.91); (0.87, 0.92)
+    # is EXIT.  Exiting is not a farm step, and the old point left the result
+    # panel open when the exit confirmation did not appear.
+    result_continue: Point = (0.65, 0.91)
     requeue: Point = (0.82, 0.84)
     dialog_ok: Point = (0.33, 0.58)
     back: Point = (0.50, 0.78)
@@ -1185,6 +1230,7 @@ class MenuActions:
         self.last_error: str | None = None
         self.action_point: Point | None = None
         self._tiles = 0
+        self._nudges = 0
 
     def _tap(self, point: Point) -> bool:
         if self.humanize:
@@ -1229,13 +1275,22 @@ class MenuActions:
         return self._tap(self.layout.confirm)
 
     def pick_confirm(self, point: Point) -> bool:
-        """Tap the middle of the select button, never its edge."""
-        x = min(0.92, max(0.55, float(point[0])))
-        y = min(0.95, max(0.78, float(point[1])))
+        """Tap the measured SELECT centre, never its edge.
+
+        The real card measured at x=0.135, y=0.911; the old x floor of 0.55
+        turned that tap into a click on the TRY or heart control.
+        """
+        x = min(0.96, max(0.04, float(point[0])))
+        y = min(0.97, max(0.80, float(point[1])))
         return self._tap((x, y))
 
     def continue_result(self) -> bool:
-        return self._tap(self._bottom(self.layout.result_continue))
+        point = self.action_point or self.layout.result_continue
+        # EXIT is a real button on this panel.  A frame-proved point outside
+        # the PLAY AGAIN area must never turn a requeue into an exit.
+        if not (0.45 <= point[0] <= 0.75 and 0.86 <= point[1] <= 0.96):
+            point = self.layout.result_continue
+        return self._tap(point)
 
     def requeue(self) -> bool:
         return self._tap(self._bottom(self.layout.requeue))
@@ -1279,10 +1334,22 @@ class MenuActions:
         try:
             if in_match:
                 origin = (0.10 * self.width, 0.86 * self.height)
+                # A 45 ms, 18 px push is below what the game counts as
+                # movement; the Idle Disconnect still fired after two nudges.
+                # Hold the stick to one side for 350 ms, alternating sides so
+                # the brawler does not walk into a wall.
+                self._nudges += 1
+                direction = 1.0 if self._nudges % 2 else -1.0
+                end = (origin[0] + direction * 0.06 * self.width, origin[1])
+                swipe = getattr(self.device, "swipe", None)
+                if swipe is not None:
+                    swipe(origin[0], origin[1], end[0], end[1], ms=350)
+                    self.sent += 1
+                    return True
                 mover = getattr(self.device, "move", None)
                 if mover is None:
                     return False
-                mover(origin, (1.0, 0.0), radius=18.0)
+                mover(origin, (1.0, 0.0), radius=80.0)
                 release = getattr(self.device, "release", None)
                 if release is not None:
                     release()

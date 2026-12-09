@@ -31,6 +31,7 @@ from .fullauto import (
     ScreenVision,
 )
 from .ocr import NumberOCR
+from .pickbutton import find_pick_button
 
 
 class FarmPhase(str, Enum):
@@ -262,7 +263,9 @@ class FarmCycle:
                  vision: ScreenVision | None = None,
                  clock=time.monotonic, log=None, on_brawler=None,
                  ledger: MatchLedger | None = None, root: str | None = None,
-                 mode: str = "auto"):
+                 mode: str = "auto", pick_point: tuple[float, float] | None = None,
+                 on_pick_point=None, pick_capture_dir: str | None = None,
+                 capture_frame=None):
         names = tuple(str(name).strip().lower() for name in brawlers
                       if str(name).strip())
         if not names:
@@ -279,6 +282,12 @@ class FarmCycle:
             os.path.abspath(__file__))))
         self.ledger = ledger or MatchLedger(self.root)
         self.ocr = NumberOCR(self.root)
+        self.pick_point = pick_point
+        self.on_pick_point = on_pick_point
+        self.pick_capture_dir = (pick_capture_dir
+                                 or os.path.join(self.root, "captures", "pick"))
+        self.capture_frame = capture_frame
+        self.pick_button = None
         self.lobby_cups: int | None = None
         if self.ledger.rows:
             last = self.ledger.rows[-1]
@@ -317,6 +326,12 @@ class FarmCycle:
         self._failed_actions = 0
         self._back_attempts = 0
         self._recover_attempts = 0
+        self._pick_try = 0
+        self._pick_captures = 0
+        self._pick_capture_at = 0.0
+        self._pick_hit = False
+        self._last_action: str | None = None
+        self._last_action_ok: bool | None = None
 
     @property
     def done(self) -> bool:
@@ -335,8 +350,146 @@ class FarmCycle:
             "actions": sum(1 for event in self.events
                            if event.get("event") == "action"
                            and event.get("ok")),
+            "pick_resolved": self._pick_hit,
+            "pick_point": list(self.pick_point) if self.pick_point else None,
+            "pick_captures": self._pick_captures,
         })
         return data
+
+    @property
+    def pending_action(self) -> str | None:
+        """The one action waiting for a frame, or None."""
+        return None if self._awaiting is None else self._awaiting["name"]
+
+    @property
+    def last_action(self) -> str | None:
+        return self._last_action
+
+    def step(self, frame, bars=None, now: float | None = None,
+             stage: str | None = None) -> dict:
+        """One menu step: read one frame, decide, and send at most one tap.
+
+        The caller owns capture and confirmation.  This method writes one
+        `step` line with a wall-clock timestamp, so a stopped chain names the
+        screen, the phase, the action and the action still pending.
+        """
+        before = len(self.events)
+        self.observe(frame, bars=bars, now=now, stage=stage)
+        action = None
+        ok = None
+        for event in self.events[before:]:
+            if event.get("event") == "action":
+                action = event.get("action")
+                ok = event.get("ok")
+        report = {
+            "at": round(time.time(), 4),
+            "phase": self.phase.value,
+            "screen": self.last_screen.value,
+            "action": action,
+            "ok": ok,
+            "pending": self.pending_action,
+            "state": self.state.value,
+            "bad_frames": self.bad_frames,
+        }
+        self._emit("step", **report)
+        return report
+
+    def confirm(self, frame, bars=None, now: float | None = None) -> bool | None:
+        """Settle the pending action with one new frame; never start another.
+
+        True means the expected screen arrived, False means its timeout did,
+        and None means the action is still waiting.  The handler is not run,
+        so one call can never send a second tap.
+        """
+        if self._awaiting is None:
+            return None
+        now = self.clock() if now is None else float(now)
+        if frame is None:
+            return None
+        self._last_frame = frame
+        observation = self.vision.read(frame, bars=None if not bars else bars)
+        self.last_observation = observation
+        if self.last_screen != observation.screen:
+            self._emit("screen", previous=self.last_screen.value,
+                       screen=observation.screen.value,
+                       confidence=round(float(observation.confidence), 3),
+                       reason=observation.reason, signals=observation.signals)
+            self.last_screen = observation.screen
+        if self._confirmed(observation, now):
+            pending, self._awaiting = self._awaiting, None
+            self._emit("confirm", action=pending["name"],
+                       screen=observation.screen.value,
+                       seconds=round(now - pending["at"], 3))
+            then = pending.get("then")
+            if then is not None:
+                then()
+            return True
+        pending = self._awaiting
+        pick_wait = (pending["name"].startswith("pick_")
+                     and now - pending["at"] >= self.policy.pick_step_timeout)
+        if pick_wait:
+            self._emit("pick_confirm_timeout", action=pending["name"],
+                       screen=observation.screen.value)
+            self._awaiting = None
+            return False
+        if now - pending["at"] >= self.policy.confirm_timeout:
+            self._emit("confirm_timeout", action=pending["name"],
+                       expected=[screen.value for screen in pending["expected"]],
+                       screen=observation.screen.value)
+            self._awaiting = None
+            return False
+        return None
+
+    def _save_pick_capture(self, now: float, force: bool = False) -> None:
+        """Keep five frames of the select screen for the record."""
+        if (self._pick_captures >= 5 or self._last_frame is None
+                or not hasattr(self._last_frame, "shape")):
+            return
+        if not force and now - self._pick_capture_at < 0.35:
+            return
+        self._pick_capture_at = now
+        try:
+            import cv2
+            ok, data = cv2.imencode(".png", self._last_frame)
+            if not ok:
+                return
+            os.makedirs(self.pick_capture_dir, exist_ok=True)
+            name = "pick-%s-%02d.png" % (time.strftime("%Y%m%d-%H%M%S"),
+                                          self._pick_captures + 1)
+            path = os.path.join(self.pick_capture_dir, name)
+            with open(path, "wb") as handle:
+                handle.write(data.tobytes())
+        except Exception as error:
+            # A capture record must never break the cycle.
+            self._emit("pick_capture_error",
+                       error=str(error) or type(error).__name__)
+            return
+        self._pick_captures += 1
+        self._emit("pick_capture", index=self._pick_captures, path=path)
+
+    def _collect_pick_captures(self, now: float) -> bool:
+        """Take the five select frames before the one tap. True when ready."""
+        if self._pick_captures >= 5:
+            return True
+        self._save_pick_capture(now)
+        if self._pick_captures >= 5:
+            return True
+        grab = self.capture_frame
+        if grab is None:
+            return False
+        while self._pick_captures < 5:
+            try:
+                frame = grab()
+            except Exception as error:
+                self._emit("pick_capture_error",
+                           error=str(error) or type(error).__name__)
+                return False
+            if frame is None:
+                return False
+            self._last_frame = frame
+            self._save_pick_capture(now, force=True)
+            time.sleep(0.15)
+        return self._pick_captures >= 5
 
     def note_bad_frame(self) -> None:
         self.bad_frames += 1
@@ -588,51 +741,93 @@ class FarmCycle:
                 if now - self._pick_give_up_at >= 10.0:
                     self._fail("pick did not return to lobby", now, "pick_exit")
                 return
-            self._maybe_nudge(observation, now, in_match=False)
+            measured = find_pick_button(self._last_frame)
+            if measured is not None and not self._collect_pick_captures(now):
+                self._emit("pick_captures_pending",
+                           count=self._pick_captures)
+                return
             if self._awaiting is not None:
                 return
-            if self._pick_phase == "choose":
-                name = self.brawlers[self._pick_index % len(self.brawlers)]
-                def chosen():
-                    self._last_brawler = name
-                    if self.on_brawler is not None:
-                        self.on_brawler(name)
+            if measured is not None:
+                self.pick_button = measured
+                observation = ScreenObservation(
+                    observation.screen, observation.confidence,
+                    observation.player, dict(observation.signals,
+                                             pick_ready=True,
+                                             select_button=measured.as_dict()),
+                    observation.selection_changed, action=measured.center)
+                self.last_observation = observation
+                # The card already shows the brawler and the SELECT button.
+                # Tapping a portrait again would open another card.
+                if self._pick_phase == "choose":
                     self._pick_phase = "confirm"
-                    self._pick_confirm_at = None
-                self._act("choose:" + name,
-                          lambda: self.actions.choose_brawler(name),
-                          (Screen.BRAWLER_SELECT,), now, same_ok=True,
-                          then=chosen)
-                return
+            ready = bool(observation.signals.get("pick_ready"))
+            if self._pick_phase == "choose":
+                if ready and observation.action is not None:
+                    self._pick_phase = "confirm"
+                else:
+                    self._maybe_nudge(observation, now, in_match=False)
+                    name = self.brawlers[self._pick_index % len(self.brawlers)]
+                    def chosen():
+                        self._last_brawler = name
+                        if self.on_brawler is not None:
+                            self.on_brawler(name)
+                        self._pick_phase = "confirm"
+                        self._pick_confirm_at = None
+                    self._act("choose:" + name,
+                              lambda: self.actions.choose_brawler(name),
+                              (Screen.BRAWLER_SELECT,), now, same_ok=True,
+                              then=chosen)
+                    return
             if self._pick_confirm_at is None:
                 self._pick_confirm_at = now
             if now - self._pick_confirm_at >= self.policy.pick_step_timeout:
-                self._pick_backs += 1
-                self._emit("pick_stall", attempts=self._pick_backs,
-                           phase=self._pick_phase)
                 self._pick_confirm_at = None
-                if self._pick_backs <= 2:
-                    self._pick_phase = "choose"
-                    self._pick_index += 1
-                    self._act("pick_back", self.actions.back_to_lobby,
-                              (Screen.BRAWLER_SELECT, Screen.LOBBY,
-                               Screen.MATCH, Screen.LOADING,
-                               Screen.UNKNOWN), now)
-                else:
-                    # Two retries failed.  One exit to the lobby, then no
-                    # more taps: a blind third tap is worse than a restart.
-                    self._pick_give_up_at = now
-                    self._act("pick_exit", self.actions.back_to_lobby,
-                              (Screen.LOBBY, Screen.MATCH,
-                               Screen.UNKNOWN), now)
+                self._pick_try += 1
+                if self._pick_try >= 3:
+                    self._pick_backs += 1
+                    self._emit("pick_stall", attempts=self._pick_backs,
+                               phase=self._pick_phase, tries=self._pick_try)
+                    if self._pick_backs <= 2:
+                        self._pick_phase = "choose"
+                        self._pick_index += 1
+                        self._pick_try = 0
+                        self._act("pick_back", self.actions.back_to_lobby,
+                                  (Screen.BRAWLER_SELECT, Screen.LOBBY,
+                                   Screen.MATCH, Screen.LOADING,
+                                   Screen.UNKNOWN), now)
+                    else:
+                        # Three points failed.  One exit to the lobby, then
+                        # no more taps: a blind tap is worse than a restart.
+                        self._pick_give_up_at = now
+                        self._act("pick_exit", self.actions.back_to_lobby,
+                                  (Screen.LOBBY, Screen.MATCH,
+                                   Screen.UNKNOWN), now)
+                    return
+                self._emit("pick_retry", attempt=self._pick_try + 1,
+                           previous=self.pick_point)
+            if not ready or observation.action is None:
                 return
-            ready = bool(observation.signals.get("pick_ready"))
-            point = observation.action
-            if ready and point is not None:
-                self._act("pick_confirm",
-                          lambda: self.actions.pick_confirm(point),
-                          (Screen.MATCH, Screen.LOADING,
-                           Screen.MATCHMAKING), now)
+            base = self.pick_point or observation.action
+            offset = (0.0, -0.06, 0.06)[min(2, self._pick_try)]
+            point = (float(base[0]), min(0.97, max(0.80,
+                                                 float(base[1]) + offset)))
+            selected = point
+            def picked():
+                self._pick_hit = True
+                self.pick_point = selected
+                self._emit("pick_button_saved", point=list(selected))
+                if self.on_pick_point is not None:
+                    try:
+                        self.on_pick_point(selected)
+                    except Exception as error:
+                        self._emit("pick_save_error",
+                                   error=str(error) or type(error).__name__)
+            self._act("pick_confirm:%d" % (self._pick_try + 1),
+                      lambda: self.actions.pick_confirm(point),
+                      (Screen.MATCH,), now, then=picked)
+            if self._awaiting is not None:
+                self._pick_confirm_at = now
             return
         elif observation.screen == Screen.MATCH:
             self._enter_match(now)
@@ -760,6 +955,10 @@ class FarmCycle:
                 self._pick_phase = "choose"
                 self._pick_confirm_at = None
                 self._pick_since = now
+            if previous != FarmPhase.PICK:
+                self._pick_captures = 0
+                self._pick_capture_at = 0.0
+                self._pick_try = 0
             self._pick_lobby_since = None
         if phase == FarmPhase.LOBBY:
             self._pick_since = None
@@ -782,6 +981,11 @@ class FarmCycle:
         if self.phase != FarmPhase.MATCH:
             self._enter(FarmPhase.MATCH, "match screen", now)
             self._match_blind_since = None
+            # A new match owns a new result panel.  PLAY AGAIN can go from
+            # one result straight into the next match without a lobby, so the
+            # old "continue already sent" flag must not suppress its tap.
+            self._result_sent = False
+            self._result_delta = None
         if not self._match_started:
             self._match_started = True
             self.ledger.start(self._last_brawler or self.brawlers[0],
@@ -791,6 +995,7 @@ class FarmCycle:
     def _enter_result(self, observation, now: float) -> None:
         if self.phase != FarmPhase.RESULT:
             self._enter(FarmPhase.RESULT, "result panel", now)
+            self._result_sent = False
             self._result_ocr_tries = 0
             self._result_ocr_at = now
             self._result_delta = self.ocr.read_result_delta(self._last_frame) \
@@ -828,6 +1033,8 @@ class FarmCycle:
             ok = False
             self._emit("action_error", action=name,
                        error=str(error) or type(error).__name__)
+        self._last_action = name
+        self._last_action_ok = ok
         self._emit("action", action=name, ok=ok)
         if not ok:
             self._failed_actions += 1
@@ -937,6 +1144,10 @@ class FarmCycle:
         self._emit("stop", reason=self.stop_reason,
                    recoveries=self.recoveries, failure_state=failure_state)
 
+    def record(self, event: str, **fields) -> None:
+        """Write one timestamped event to the cycle's log."""
+        self._emit(event, **fields)
+
     def _emit(self, event: str, **fields) -> None:
         record = {"t": round(time.time(), 4), "event": event,
                   "state": self.state.value, "phase": self.phase.value}
@@ -945,5 +1156,5 @@ class FarmCycle:
         if self.log is not None:
             try:
                 self.log.write(record)
-            except (OSError, ValueError):
+            except (OSError, TypeError, ValueError):
                 self.log = None

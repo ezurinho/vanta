@@ -1560,6 +1560,7 @@ class LiveSession:
         self._bad_reload_at = 0.0
         self._bad_reloads = 0
         self._bad_streak = 0
+        self._bad_grace = False
         self.result_shots = 0
         self._result_saved = False
         self._match_started: float | None = None
@@ -1581,6 +1582,120 @@ class LiveSession:
         self.reason = reason
         if self.stop is not None:
             self.stop.set()
+
+    def _capture_step_frame(self):
+        """One step capture: three tries, then HOME + relaunch and 20 s."""
+        capturer = getattr(self.bot, "capture", None)
+        bad = None
+        frame = None
+        for attempt in range(3):
+            frame = capturer() if capturer is not None else getattr(
+                self.bot, "last_frame", None)
+            bad = (self.frame_guard.check(frame)
+                   if self.frame_guard is not None else None)
+            if not bad:
+                return frame, None
+            self.bad_frames += 1
+            if self.full_auto is not None:
+                note = getattr(self.full_auto, "note_bad_frame", None)
+                if note is not None:
+                    note()
+            if attempt < 2:
+                time.sleep(0.5)
+        if self.on_bad_frame is not None:
+            self.on_bad_frame(bad)
+            time.sleep(20.0)
+            self.frame_guard.reset()
+            frame = capturer() if capturer is not None else frame
+            bad = (self.frame_guard.check(frame)
+                   if self.frame_guard is not None else None)
+            if not bad:
+                return frame, None
+            self.bad_frames += 1
+        return frame, bad
+
+    def step_once(self) -> dict:
+        """Capture, decide, touch and confirm exactly one menu step."""
+        self.started = time.perf_counter()
+        frame, bad = self._capture_step_frame()
+        if bad:
+            return self._step_summary("renderer: %s" % bad, 0, None)
+        try:
+            self.bot.step(frame=frame)
+        except GeometryError as error:
+            return self._step_summary(str(error), 0, None)
+        except Exception as error:
+            return self._step_summary(
+                "engine: %s" % (str(error) or type(error).__name__), 0, None)
+        self.frames += 1
+        if self.full_auto is None:
+            return self._step_summary("step", 1, None)
+        report = self.full_auto.step(
+            getattr(self.bot, "last_frame", None),
+            bars=getattr(self.detector, "bars", []) or [],
+            now=time.perf_counter(),
+            stage=getattr(getattr(self.bot, "stage", None), "stage", None))
+        confirmed = None
+        captures = 0
+        deadline = time.perf_counter() + max(
+            8.0, self.full_auto.policy.pick_step_timeout + 2.0)
+        while (self.full_auto.pending_action is not None
+               and time.perf_counter() < deadline):
+            time.sleep(0.4)
+            next_frame, bad = self._capture_step_frame()
+            if bad:
+                report["capture_error"] = bad
+                break
+            captures += 1
+            confirmed = self.full_auto.confirm(
+                next_frame,
+                bars=getattr(self.detector, "bars", []) or [],
+                now=time.perf_counter())
+            if confirmed is not None:
+                break
+        if self.full_auto.pending_action is not None:
+            # A step does not leave an action open for the next invocation.
+            self.full_auto.record("step_abandoned",
+                                  action=self.full_auto.pending_action)
+            self.full_auto._awaiting = None
+        result = self._step_summary("step", 1 + captures, report,
+                                    confirmed=confirmed)
+        self.full_auto.record(
+            "step_result", frames=result["frames"], seconds=result["seconds"],
+            reason=result["reason"], bad_frames=result["bad_frames"],
+            action=result["action"], screen=result["screen"],
+            phase=result["phase"], pending=result["pending"],
+            confirmed=result["confirmed"])
+        return result
+
+    def _step_summary(self, reason, frames, report, confirmed=None) -> dict:
+        report = report or {}
+        return {
+            "frames": frames,
+            "seconds": round(time.perf_counter() - self.started, 2),
+            "fps": 0.0,
+            "reason": reason,
+            "seen_match": False,
+            "stage": getattr(getattr(self.bot, "stage", None), "stage", None),
+            "actions": 0,
+            "bars": len(getattr(self.detector, "bars", []) or []),
+            "held": len(getattr(self.detector, "hold", []) or []),
+            "identified": int(getattr(self.detector, "ids", 0) or 0),
+            "scene": getattr(self.detector, "scene", None),
+            "model_errors": int(getattr(self.detector, "errors", 0) or 0),
+            "resizes": 0,
+            "geometry_skips": 0,
+            "result_shots": self.result_shots,
+            "bad_frames": self.bad_frames,
+            "step": report or None,
+            "confirmed": confirmed,
+            "action": report.get("action"),
+            "screen": report.get("screen"),
+            "phase": report.get("phase"),
+            "pending": report.get("pending"),
+            "full_auto": (self.full_auto.summary()
+                          if self.full_auto is not None else None),
+        }
 
     def run(self) -> dict:
         self.started = time.perf_counter()
@@ -1630,6 +1745,14 @@ class LiveSession:
                     if (self._bad_streak >= 3
                             and self.on_bad_frame is not None
                             and time.monotonic() - self._bad_reload_at >= 20.0):
+                        # A match load can be black for more than three adb
+                        # frames.  Give it five seconds before the reload;
+                        # reloading the activity mid-load turned one normal
+                        # transition into a black/reload loop.
+                        if not self._bad_grace:
+                            self._bad_grace = True
+                            time.sleep(5.0)
+                            continue
                         if self._bad_reloads >= 3:
                             self._halt("renderer stayed black after 3 reloads")
                             break
@@ -1638,9 +1761,11 @@ class LiveSession:
                         self._bad_reload_at = time.monotonic()
                         self.frame_guard.reset()
                         self._bad_streak = 0
+                        self._bad_grace = False
                     time.sleep(0.5)
                     continue
                 self._bad_streak = 0
+                self._bad_grace = False
             try:
                 if captured is not None:
                     self.bot.step(frame=captured)
@@ -2373,7 +2498,7 @@ def environment_checks(tools: Tools, source_kind: str = "auto",
 def preflight(tools: Tools | None = None, capture_seconds: float = 0.0,
               window: str | None = None, source_kind: str = "auto",
               layout: Layout | None = None, model: str | None = None,
-              classes=None) -> list[Check]:
+              classes=None, min_fps: float = 5.0) -> list[Check]:
     """Everything a live run needs, in the order it fails.
 
     It checks the source and the layout the run will actually use, not the
@@ -2526,7 +2651,7 @@ def preflight(tools: Tools | None = None, capture_seconds: float = 0.0,
     # A capture that cannot keep up is not a live route: the joystick would
     # lag the game by most of a second. The budget is what a session needs,
     # and it is the reason screencap is not the default for a live run.
-    capture_state = "ok" if fps >= 5 else "fail"
+    capture_state = "ok" if fps >= min_fps else "fail"
     checks.append(Check(
         "capture", capture_state,
         "%s · %dx%d · %.0f fps%s" % (source.name, fw, fh, fps,
@@ -2847,6 +2972,9 @@ def main(argv=None) -> int:
                         help="also write the --bench JSON to PATH")
     parser.add_argument("--shot", default=None, metavar="PATH",
                         help="save one real frame and report what was detected")
+    parser.add_argument("--step", action="store_true",
+                        help="capture, decide, tap and confirm one menu step, "
+                             "then exit; requires --arm and runs alone")
     parser.add_argument("--replay", default=None, metavar="PATH",
                         help="run the route on a saved frame, image directory "
                              "or animated WebP (no device, no input)")
@@ -2880,6 +3008,9 @@ def main(argv=None) -> int:
     parser.add_argument("--mode", default=LIVE_MODE,
                         help="the mode being played, or auto: %s" % LIVE_MODE)
     parser.add_argument("--fps", type=float, default=30.0)
+    parser.add_argument("--slow-capture", action="store_true",
+                        help="accept 1-5 fps capture for a menu-only stability "
+                             "run (adb screencap); combat will be slow")
     parser.add_argument("--keep-playing", action="store_true",
                         help="keep watching after a match ends; the next one starts when the player bar appears")
     parser.add_argument("--full-auto", action="store_true",
@@ -2920,7 +3051,7 @@ def main(argv=None) -> int:
     # the brain still plays the match, but no menu tap can leave it.
     no_menu = os.environ.get("VANTA_NO_FULLAUTO", "").strip().lower() in (
         "1", "true", "yes", "on")
-    full_auto_enabled = bool((args.full_auto
+    full_auto_enabled = bool((args.full_auto or args.step
                               or (args.live is not None and args.arm))
                              and not no_menu)
 
@@ -3176,14 +3307,21 @@ def main(argv=None) -> int:
     if args.shadow is not None and args.live is not None:
         print("--shadow and --live at once is ambiguous: pick one")
         return 6
+    if args.step and (args.replay or args.shadow is not None
+                      or args.live is not None):
+        print("--step runs alone: it is one armed menu step, not a timed run")
+        return 6
 
-    if args.shadow is None and args.live is None:
+    if args.shadow is None and args.live is None and not args.step:
         parser.print_help()
         return 0
 
     if args.live is not None and not args.arm:
         print("--live needs --arm. The safe rehearsal is:\n"
               "  python -m vanta.live --shadow 20")
+        return 6
+    if args.step and not args.arm:
+        print("--step needs --arm: it captures, decides and taps once")
         return 6
 
     checks = []
@@ -3195,9 +3333,11 @@ def main(argv=None) -> int:
     else:
         checks = preflight(tools, window=args.window, source_kind=args.source,
                            layout=layout, model=args.model,
-                           classes=model_classes_arg(args.model_classes))
+                           classes=model_classes_arg(args.model_classes),
+                           min_fps=(1.0 if (args.step or args.slow_capture)
+                                    else 5.0))
         report.print_checks(checks)
-    if args.live is not None:
+    if args.live is not None or args.step:
         # A combat-only run may start on the countdown frame, before the
         # player bar is drawn.  It sends no menu tap, so waiting for the bar
         # inside the session is safe; the full-auto route still requires it.
@@ -3216,12 +3356,19 @@ def main(argv=None) -> int:
         return 4
 
     seconds = args.shadow if args.shadow is not None else args.live
+    if args.step:
+        seconds = 1.0
+    live_route = args.live is not None or args.step
+    if args.slow_capture:
+        print("  capture slow mode: menu decisions need fresh frames, not fps")
+        args.fps = min(float(args.fps), 5.0)
     allow = tuple(part.strip() for part in args.allow.split(",") if part.strip())
     try:
         song, detector, bot, device, (width, height) = build_session(
             source, layout, _playstyle_arg(args.playstyle, args.playstyle_dir),
             brawler=args.brawler,
-            mode=args.mode, shadow=args.live is None, model=args.model,
+            mode=args.mode, shadow=args.live is None and not args.step,
+            model=args.model,
             classes=model_classes_arg(args.model_classes), device=args.device)
     except (OSError, RuntimeError, SyntaxError, ValueError) as error:
         source.close()
@@ -3230,7 +3377,7 @@ def main(argv=None) -> int:
     if getattr(detector, "fallback", False):
         reason = getattr(detector, "fallback_reason", None) or "provider unavailable"
         print("inference: CPU fallback (%s)" % reason)
-    if args.live is not None:
+    if live_route:
         policy = InputPolicy(device, layout, width, height,
                              allow=allow, max_actions=args.max_actions)
         bot.device = policy
@@ -3243,7 +3390,29 @@ def main(argv=None) -> int:
     if full_auto_enabled:
         try:
             auto_log = RotatingEventLog(args.auto_log)
-            menu_device = device if args.live is not None else shadow
+            menu_device = device if live_route else shadow
+            saved_pick = None
+            if live_route and tools is not None and getattr(tools, "serial", None):
+                from . import profiles as _profiles
+                try:
+                    profile = _profiles.load_profile(tools.serial)
+                    saved_pick = (profile.pick_button
+                                  if profile is not None else None)
+                except _profiles.ProfileError as error:
+                    print("profile: %s (pick point not loaded)" % error)
+                else:
+                    if saved_pick is not None:
+                        print("  pick    saved at %.3f, %.3f"
+                              % (saved_pick[0], saved_pick[1]))
+
+            def save_pick(point):
+                if tools is None or not getattr(tools, "serial", None):
+                    return
+                from . import profiles as _profiles
+                path = _profiles.save_pick_button(tools.serial, point)
+                print("  pick    measured at %.3f, %.3f · saved in %s"
+                      % (point[0], point[1], path), flush=True)
+
             def use_brawler(name):
                 # The playstyle's ranges and projectile speed follow the
                 # brawler that was actually selected, not the flag default.
@@ -3256,7 +3425,9 @@ def main(argv=None) -> int:
                     MenuActions(menu_device, menu_layout, width, height,
                                 humanize=True),
                     brawlers=brawler_names, log=auto_log,
-                    on_brawler=use_brawler, mode=args.mode)
+                    on_brawler=use_brawler, mode=args.mode,
+                    pick_point=saved_pick, on_pick_point=save_pick,
+                    capture_frame=getattr(bot, "capture", None))
             except (OSError, ValueError):
                 auto_log.close()
                 raise
@@ -3276,7 +3447,11 @@ def main(argv=None) -> int:
     frame_guard = None
     on_bad_frame = None
     if full_auto is not None:
-        frame_guard = FrameGuard(repeats=4)
+        # A menu can be pixel-static for seconds; at 2 fps an adb run hit the
+        # old 4-repeat rule on a perfectly good PICK screen and reloaded the
+        # game.  Twenty repeats still catches a frozen scrcpy frame in under
+        # a second at 30 fps, and gives a static menu 10 s at 2 fps.
+        frame_guard = FrameGuard(repeats=20)
         if tools is not None and getattr(tools, "adb", None):
             def reload_brawl(reason: str = "bad frame") -> None:
                 print("  bad frame: %s; reloading Brawl Stars" % reason,
@@ -3302,7 +3477,7 @@ def main(argv=None) -> int:
                           learning=learning, frame_guard=frame_guard,
                           on_bad_frame=on_bad_frame)
     # The contract is read before the first frame, not after the run.
-    _open_report(args.live is not None, getattr(source, "name", "?"), seconds,
+    _open_report(live_route, getattr(source, "name", "?"), seconds,
                  args.fps, allow, args.max_actions,
                  keep_playing=args.keep_playing)
     if full_auto is not None:
@@ -3313,8 +3488,8 @@ def main(argv=None) -> int:
     # updater see that from another process and keep a staged zip staged.
     lock = None
     if args.replay is None:
-        lock = SessionLock(kind="live" if args.live is not None else "shadow",
-                           armed=args.live is not None)
+        lock = SessionLock(kind="live" if live_route else "shadow",
+                           armed=live_route)
         if not lock.acquire():
             if auto_log is not None:
                 auto_log.close()
@@ -3322,7 +3497,7 @@ def main(argv=None) -> int:
             print("cannot mark the live session; no update guard would hold")
             return 4
     try:
-        summary = session.run()
+        summary = session.step_once() if args.step else session.run()
     finally:
         if auto_log is not None:
             auto_log.close()
@@ -3367,6 +3542,15 @@ def main(argv=None) -> int:
         # looked like a bug, and printing the launcher's shapes looked like a
         # map. Say which one it is.
         print("  scene   no_match · map not read")
+    if args.step:
+        step = summary.get("step") or {}
+        print("  step    %s · %s · action %s · confirmed %s"
+              % (step.get("screen", "-"), step.get("phase", "-"),
+                 summary.get("action") or "none", summary.get("confirmed")))
+        error = getattr(getattr(full_auto, "actions", None), "last_error", None)
+        if error:
+            print("  input   %s" % error)
+        print("  bad     %d frame(s) this run" % summary.get("bad_frames", 0))
     auto = summary.get("full_auto")
     if auto is not None:
         print("  auto    %s · %d recoveries · %d actions"

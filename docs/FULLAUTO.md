@@ -16,7 +16,15 @@ python -m vanta.live --shadow 20 --full-auto          # records taps, sends noth
 ```
 
 `--live` without `--arm` still exits `6`. A bare `--shadow` still plays one
-match and sends nothing; it does not tap a menu. Full auto uses the existing
+match and sends nothing; it does not tap a menu. `--step --arm` runs the same
+cycle for exactly one menu step: it captures one frame, decides, sends at most
+one tap, and reads new frames until the action is confirmed or its timeout
+expires. It writes one timestamped `step` line and one `step_result` line, then
+exits; it never runs a match loop. Use `--source adb` for this one-shot mode:
+one fresh screencap is worth more than a stale scrcpy frame, and the 5 fps
+preflight floor does not apply to a single step.
+
+Full auto uses the existing
 `session.lock`, the `%TEMP%\vanta.stop` file, Ctrl+C and the `--live` time
 limit. A full-auto run can start in the lobby, so the arming check skips the
 HUD verdict that only exists during a match; device, game and capture checks
@@ -51,10 +59,18 @@ produced. It does not use one pixel and it does not use a timer to decide a
 screen.
 
 - `match`: `pick_player()` found the measured green bar at the camera anchor.
-- `brawler_select`: at least 6 bright, saturated cells and at least 2 separate
-  portrait blocks in the central grid. One connected block is a card, not a
-  grid: the real MuMu launcher's store panel reads 10 cells as one block and
-  used to be called a select screen.
+- `brawler_select`: a large yellow/green SELECT control at the bottom left,
+  measured by its colour and shape in the 85-100% height band, or at least 6
+  bright, saturated cells and at least 2 separate portrait blocks in the
+  central grid. One connected block is a card, not a grid: the real MuMu
+  launcher's store panel reads 10 cells as one block and used to be called a
+  select screen. The measured card centre was `(0.135, 0.911)` on 1920x1080;
+  the coordinate is saved as `pick_button` in the device profile. The button
+  is tapped at its centre; if no new screen follows, the cycle retries 6%
+  above and 6% below before one Back. The point is saved in the profile only
+  after MATCH confirms, never after a LOADING or LOBBY frame. A pixel-static
+  menu is not a frozen frame for 20 repeats (10 s at 2 fps), and a black match
+  load gets a 5 s grace before the three-reload budget starts.
 - `result`: a large bright centre panel (textured, not a flat fill) plus one
   wide bottom action button, with no portrait grid.
 - `lobby`: one wide bottom action button without the centre panel or grid.

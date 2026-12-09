@@ -285,6 +285,23 @@ class MenuActionsTest(unittest.TestCase):
         self.assertTrue(actions.play())
         self.assertEqual(device.points, [(300.0, 350.0)])
 
+    def test_a_match_nudge_holds_the_stick_and_alternates(self):
+        class Device:
+            def __init__(self):
+                self.swipes = []
+
+            def swipe(self, x1, y1, x2, y2, ms=60):
+                self.swipes.append((x1, y1, x2, y2, ms))
+
+        device = Device()
+        actions = MenuActions(device, MenuLayout(), 1000, 500)
+        self.assertTrue(actions.nudge(in_match=True))
+        self.assertTrue(actions.nudge(in_match=True))
+        self.assertEqual(len(device.swipes), 2)
+        self.assertEqual(device.swipes[0][4], 350)
+        self.assertGreater(device.swipes[0][2], 100)
+        self.assertLess(device.swipes[1][2], 100)
+
     def test_a_dead_device_is_a_refused_action_not_a_traceback(self):
         class Device:
             def tap(self, x, y):

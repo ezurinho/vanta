@@ -41,3 +41,6 @@ fecha,hora,modo,brawler,resultado,kills,deaths,kd,danio,taps,taps_aceptados,copa
 2026-12-09,02:38:39,auto,hank,unknown,n/d,n/d,n/d,n/d,n/d,n/d,n/d,n/d,n/d,3,no,farm-cycle,logs/farm-live.out
 2026-12-09,02:39:28,auto,hank,unknown,n/d,n/d,n/d,n/d,n/d,n/d,n/d,n/d,n/d,2,no,farm-cycle,logs/farm-live.out
 2026-12-09,02:46:37,auto,hank,unknown,n/d,n/d,n/d,n/d,n/d,n/d,n/d,n/d,n/d,28,no,farm-cycle,logs/farm-live.out
+2026-12-09,03:59:28,auto,hank,unknown,n/d,n/d,n/d,n/d,n/d,n/d,15751,n/d,n/d,78,no,farm-cycle,logs/farm-live.out
+2026-12-09,04:06:58,auto,hank,unknown,n/d,n/d,n/d,n/d,n/d,n/d,15751,15751,+0,104,no,farm-cycle,logs/farm-live.out
+2026-12-09,04:11:02,auto,hank,defeat,n/d,n/d,n/d,n/d,n/d,n/d,15751,15745,-6,288,no,farm-cycle,logs/farm-live.out
