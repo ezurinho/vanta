@@ -34,6 +34,193 @@ def warmup_verdict(frames: int, seconds: float, bad: int) -> dict:
     }
 
 
+class WatchdogSource:
+    """Keep a fast capture, but fall back and retry it on a fixed clock.
+
+    The parallel ADB source can return its last frame or stop delivering while
+    its worker threads still look alive.  This wrapper gives the active source
+    one second to deliver a changing frame.  On failure it closes the source,
+    falls back to plain ADB, and tries the fast source again every 30 seconds.
+    """
+
+    STALE_SECONDS = 1.0
+    RETRY_SECONDS = 30.0
+
+    def __init__(self, primary_factory, fallback_factory,
+                 primary_name: str = "adb raw x2",
+                 fallback_name: str = "adb screencap"):
+        self._primary_factory = primary_factory
+        self._fallback_factory = fallback_factory
+        self._names = {"parallel": primary_name, "simple": fallback_name}
+        self._source = None
+        self._mode = "parallel"
+        self._switched_at = time.monotonic()
+        self._mode_started = self._switched_at
+        self._switches = 0
+        self._events: list[dict] = []
+        self._stats: dict[str, dict] = {}
+        self._last_digest = None
+        self._same_since = None
+        self.last_error: str | None = None
+        self._open_primary()
+
+    def _open_primary(self) -> None:
+        self._source = self._primary_factory()
+        self._mode = "parallel"
+        self._mode_started = time.monotonic()
+        self._switched_at = self._mode_started
+        self._last_digest = None
+        self._same_since = None
+
+    def _finish_mode(self) -> None:
+        name = self._names[self._mode]
+        row = self._stats.setdefault(name, {"frames": 0, "bad": 0,
+                                            "seconds": 0.0})
+        row["seconds"] += max(0.0, time.monotonic() - self._mode_started)
+
+    def _switch_to_simple(self, reason: str) -> None:
+        if self._mode == "simple":
+            return
+        self._finish_mode()
+        closer = getattr(self._source, "close", None)
+        if closer is not None:
+            try:
+                closer()
+            except Exception:
+                pass
+        self._source = self._fallback_factory()
+        self._mode = "simple"
+        self._mode_started = time.monotonic()
+        self._switched_at = self._mode_started
+        self._switches += 1
+        self._events.append({"event": "source_switch",
+                             "from": self._names["parallel"],
+                             "to": self._names["simple"],
+                             "reason": reason})
+
+    def _retry_fast(self) -> None:
+        if self._mode != "simple":
+            return
+        if time.monotonic() - self._switched_at < self.RETRY_SECONDS:
+            return
+        self._finish_mode()
+        closer = getattr(self._source, "close", None)
+        if closer is not None:
+            try:
+                closer()
+            except Exception:
+                pass
+        try:
+            self._open_primary()
+        except Exception as error:
+            self.last_error = str(error) or type(error).__name__
+            self._source = self._fallback_factory()
+            self._mode = "simple"
+            self._mode_started = time.monotonic()
+            self._switched_at = self._mode_started
+            return
+        self._switches += 1
+        self._events.append({"event": "source_switch",
+                             "from": self._names["simple"],
+                             "to": self._names["parallel"],
+                             "reason": "30 s retry"})
+
+    def _frame_reason(self, frame) -> str | None:
+        try:
+            import cv2
+            import numpy as np
+        except ImportError:
+            return None
+        data = np.asarray(frame)
+        if data.ndim != 3 or data.shape[0] < 8 or data.shape[1] < 8:
+            return "no frame"
+        gray = cv2.cvtColor(data, cv2.COLOR_BGR2GRAY)
+        digest = hashlib.blake2b(gray[::8, ::8].tobytes(),
+                                 digest_size=8).hexdigest()
+        now = time.monotonic()
+        if digest != self._last_digest:
+            self._last_digest = digest
+            self._same_since = now
+            return None
+        if self._same_since is None:
+            self._same_since = now
+        if now - self._same_since >= self.STALE_SECONDS:
+            return "frame did not change for 1 s"
+        return None
+
+    def _record(self, frames: int = 1, bad: int = 0) -> None:
+        row = self._stats.setdefault(self._names[self._mode],
+                                     {"frames": 0, "bad": 0, "seconds": 0.0})
+        row["frames"] += frames
+        row["bad"] += bad
+
+    @property
+    def name(self) -> str:
+        return "%s + %s" % (self._names["parallel"], self._names["simple"])
+
+    @property
+    def frames(self) -> int:
+        return sum(row["frames"] for row in self._stats.values())
+
+    @property
+    def errors(self) -> int:
+        return sum(row["bad"] for row in self._stats.values())
+
+    def grab(self):
+        if self._mode == "simple":
+            self._retry_fast()
+            frame = self._source.grab()
+            self._record()
+            return frame
+        started = time.monotonic()
+        while time.monotonic() - started < self.STALE_SECONDS:
+            try:
+                frame = self._source.grab()
+            except Exception as error:
+                self.last_error = str(error) or type(error).__name__
+                self._record(bad=1)
+                time.sleep(0.05)
+                continue
+            reason = self._frame_reason(frame)
+            if reason is not None:
+                self.last_error = reason
+                self._record(bad=1)
+                if reason.startswith("frame did not change"):
+                    break
+                continue
+            self._record()
+            return frame
+        self._switch_to_simple(self.last_error or "no fresh frame in 1 s")
+        return self.grab()
+
+    def stats(self) -> dict:
+        rows = {}
+        now = time.monotonic()
+        for name, row in self._stats.items():
+            seconds = row["seconds"]
+            if name == self._names[self._mode]:
+                seconds += max(0.0, now - self._mode_started)
+            rows[name] = {
+                "frames": row["frames"], "bad": row["bad"],
+                "seconds": round(seconds, 3),
+                "fps": round(row["frames"] / seconds, 2) if seconds else 0.0,
+            }
+        return {"active": self._names[self._mode],
+                "switches": self._switches, "sources": rows}
+
+    def drain_events(self) -> list[dict]:
+        events, self._events = self._events, []
+        return events
+
+    def close(self) -> None:
+        closer = getattr(self._source, "close", None)
+        if closer is not None:
+            try:
+                closer()
+            except Exception:
+                pass
+
+
 class SwitchingSource:
     """A primary capture with one automatic fallback.
 

@@ -1,9 +1,10 @@
 """A black or stale source switches to the ADB PNG alternative."""
+import time
 import unittest
 
 import numpy as np
 
-from vanta.core.sourcehealth import SwitchingSource, warmup_verdict
+from vanta.core.sourcehealth import SwitchingSource, WatchdogSource, warmup_verdict
 
 
 class FakeSource:
@@ -69,6 +70,25 @@ class SwitchingSourceTest(unittest.TestCase):
         events = source.drain_events()
         self.assertEqual(events[0]["event"], "source_switch_failed")
         self.assertEqual(source.stats()["switches"], 0)
+
+    def test_a_stale_parallel_source_falls_back_and_is_retried(self):
+        stale = FakeSource([frame(100)], "parallel")
+        fallback = FakeSource([frame(120)], "simple")
+        source = WatchdogSource(lambda: stale, lambda: fallback)
+        source.STALE_SECONDS = 0.02
+        first = source.grab()
+        self.assertEqual(int(first[0, 0, 0]), 100)
+        time.sleep(0.03)
+        got = source.grab()
+        self.assertEqual(int(got[0, 0, 0]), 120)
+        self.assertEqual(source.stats()["active"], "adb screencap")
+        self.assertEqual(source.stats()["switches"], 1)
+        source._switched_at -= source.RETRY_SECONDS + 1.0
+        got = source.grab()
+        self.assertEqual(int(got[0, 0, 0]), 100)
+        self.assertEqual(source.stats()["switches"], 2)
+        self.assertEqual(source.stats()["active"], "adb raw x2")
+        source.close()
 
     def test_the_warmup_gate_needs_eight_fps_and_under_five_percent_bad(self):
         self.assertTrue(warmup_verdict(240, 30.0, 0)["passed"])

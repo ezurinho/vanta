@@ -832,9 +832,30 @@ class ScreenVision:
                                     step=2), self.thresholds)
         top_mid = _shares(_slice(frame, (0.35, 0.03, 0.65, 0.13),
                                   step=2), self.thresholds)
+        early_title = _result_title_best(frame) if width >= 1280 else None
+        result_play = _yellow_share(_slice(
+            frame, (0.55, 0.86, 0.75, 0.99), step=1))
+        result_right = _shares(_slice(frame, (0.80, 0.84, 0.98, 0.99),
+                                     step=2), self.thresholds)
+        result_buttons = (result_play >= 0.38
+                          and result_right["bright"] >= 0.70)
+        if result_buttons:
+            # PROCEED/PLAY AGAIN is a two-button bottom row.  Matchmaking has
+            # a red EXIT on the left and no yellow PLAY AGAIN, but the old
+            # top-bright/exit-left test named the result panel MATCHMAKING and
+            # the farm waited on it until `lobby stuck for 30s`.
+            return ScreenObservation(
+                Screen.RESULT, 0.90, False,
+                {"result_buttons": 1, "play_yellow": round(result_play, 3),
+                 "right_bright": round(result_right["bright"], 3),
+                 "result_title": (round(early_title[1], 3)
+                                  if early_title is not None else 0.0)},
+                action=(0.87, 0.92))
         if (top_mid["bright"] >= 0.95
                 and (exit_left["warning"] >= 0.25
-                     or exit_left["bright"] >= 0.35)):
+                     or exit_left["bright"] >= 0.35)
+                and not (early_title is not None
+                         and early_title[1] >= 0.55)):
             return ScreenObservation(
                 Screen.MATCHMAKING, 0.85, False,
                 {"exit_red": round(exit_left["warning"], 3),
@@ -979,7 +1000,9 @@ class ScreenVision:
                 Screen.COUNTDOWN, score, False,
                 {"template": name, "template_score": round(score, 3),
                  "pre_match": True}, action=None)
-        if known is not None and known[0] == "matchmaking":
+        if (known is not None and known[0] == "matchmaking"
+                and not (early_title is not None
+                         and early_title[1] >= 0.55)):
             name, score = known
             return ScreenObservation(
                 Screen.MATCHMAKING, score, False,
@@ -1584,6 +1607,7 @@ class MenuLayout:
     # (0.65, 0.91) point was empty space, so the panel stayed open and the
     # cycle could not read the lobby cups.
     result_continue: Point = (0.87, 0.92)
+    result_again: Point = (0.68, 0.94)
     requeue: Point = (0.82, 0.84)
     dialog_ok: Point = (0.29, 0.61)
     # The game's own top-left arrow.  The old centre-bottom fallback tapped a
@@ -1603,8 +1627,8 @@ class MenuLayout:
         if not isinstance(data, dict):
             raise ValueError("menu layout must be a JSON object")
         points = {}
-        for key in ("play", "confirm", "result_continue", "requeue",
-                    "dialog_ok", "back"):
+        for key in ("play", "confirm", "result_continue", "result_again",
+                    "requeue", "dialog_ok", "back"):
             if key in data:
                 points[key] = _point(data[key], key)
         tiles = data.get("brawler_tiles")
@@ -1619,8 +1643,8 @@ class MenuLayout:
         return layout
 
     def validate(self) -> None:
-        for name in ("play", "confirm", "result_continue", "requeue",
-                     "dialog_ok", "back"):
+        for name in ("play", "confirm", "result_continue", "result_again",
+                     "requeue", "dialog_ok", "back"):
             _point(getattr(self, name), name)
         for index, point in enumerate(self.brawler_tiles):
             _point(point, "brawler_tiles[%d]" % index)
@@ -1726,17 +1750,13 @@ class MenuActions:
         # the PLAY AGAIN area must never turn a requeue into an exit.
         if not (0.45 <= point[0] <= 0.75 and 0.86 <= point[1] <= 0.96):
             point = self.layout.result_continue
-        if self.width > self.height:
-            # MuMu exposes a portrait 720x1280 touch display while the game
-            # frame is 1280x720. The shell accepts landscape pixels but the
-            # game never sees them; PROCEED stayed on screen. Rotate the
-            # measured point for the portrait input surface.
-            px = point[0] * self.width
-            py = point[1] * self.height
-            rotated = (py, self.width - px)
-            return self._tap((rotated[0] / self.width,
-                              rotated[1] / self.height))
+        # `VANTA_INPUT=adb` sends landscape pixels straight to the shell.  A
+        # quarter-turn here tapped the middle of the panel and left PROCEED
+        # on screen until the result timeout.
         return self._tap(point)
+
+    def result_again(self) -> bool:
+        return self._tap(self.layout.result_again)
 
     def requeue(self) -> bool:
         return self._tap(self._bottom(self.layout.requeue))

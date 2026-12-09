@@ -286,6 +286,19 @@ class MenuActionsTest(unittest.TestCase):
         self.assertTrue(actions.play())
         self.assertEqual(device.points, [(300.0, 350.0)])
 
+    def test_result_continue_taps_the_landscape_proceed_point(self):
+        class Device:
+            def __init__(self):
+                self.points = []
+
+            def tap_normalized(self, x, y):
+                self.points.append((x, y))
+
+        device = Device()
+        actions = MenuActions(device, MenuLayout(), 1280, 720)
+        self.assertTrue(actions.continue_result())
+        self.assertEqual(device.points, [MenuLayout().result_continue])
+
     def test_a_match_nudge_holds_the_stick_and_alternates(self):
         class Device:
             def __init__(self):

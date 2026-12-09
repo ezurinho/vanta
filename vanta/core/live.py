@@ -82,7 +82,7 @@ from .scrcpy import scrcpy_argv
 from .scrcpy_control import ScrcpyControl, ScrcpyControlError
 from .screenvision import BarDetector, describe, find_enemy_bars, pick_player
 from .session_lock import SessionLock
-from .sourcehealth import SwitchingSource, warmup_verdict
+from .sourcehealth import SwitchingSource, WatchdogSource, warmup_verdict
 from .stage import Stage, StageManager
 from .vision import LIVE_CLASSES
 from .vision_pipeline import VisionPipeline
@@ -1325,7 +1325,12 @@ def open_capture(tools: Tools, kind: str = "auto", window: str | None = None,
                 if kind == "adb-png":
                     return AdbPngSource(adb), "adb-png", notes
                 if kind == "adb-parallel":
-                    return AdbParallelSource(adb), "adb-parallel", notes
+                    return (WatchdogSource(
+                        lambda: AdbParallelSource(adb),
+                        lambda: AdbSource(adb),
+                        primary_name="adb raw x2",
+                        fallback_name="adb screencap"),
+                        "adb-parallel", notes)
                 return AdbSource(adb), "adb", notes
     return None, None, notes
 
@@ -1484,6 +1489,30 @@ class InputPolicy:
         self.frame_id = 0
         self._seen = False
         self.kinds: dict[str, int] = {}
+        # The game drops a battle when one process floods it with touch
+        # commands.  Eight per second is the measured safe ceiling; a tap
+        # over the ceiling is refused, not queued, so menu retries stay cheap.
+        self.touch_limit = 8
+        self._touch_times: deque = deque()
+        self.touch_total = 0
+        self.rate_limited = 0
+
+    def _allow_touch(self) -> bool:
+        now = time.monotonic()
+        while self._touch_times and now - self._touch_times[0] >= 1.0:
+            self._touch_times.popleft()
+        if len(self._touch_times) >= self.touch_limit:
+            self.rate_limited += 1
+            return False
+        self._touch_times.append(now)
+        self.touch_total += 1
+        return True
+
+    def touch_stats(self) -> dict:
+        return {"limit": self.touch_limit, "total": self.touch_total,
+                "rate_limited": self.rate_limited,
+                "peak_per_second": min(self.touch_limit,
+                                       len(self._touch_times))}
 
     def see(self, frame, screen=None, seen_at=None) -> None:
         """Record the node that owns this frame, before any action.
@@ -1570,6 +1599,9 @@ class InputPolicy:
         if point is None:
             self.blocked += 1
             return
+        if not self._allow_touch():
+            self.blocked += 1
+            return
         self._note("menu %.0f,%.0f" % point)
         self.device.tap(*point)
 
@@ -1585,6 +1617,9 @@ class InputPolicy:
             self.blocked += 1        # a tap on no known button is not an attack
             return
         if kind not in self.allow or self.actions >= self.max_actions:
+            self.blocked += 1
+            return
+        if not self._allow_touch():
             self.blocked += 1
             return
         self.actions += 1
@@ -1613,6 +1648,9 @@ class InputPolicy:
             return
         kind = self._kind_at(center)
         if kind not in self.allow or self.actions >= self.max_actions:
+            self.blocked += 1
+            return
+        if not self._allow_touch():
             self.blocked += 1
             return
         self.actions += 1
@@ -2541,8 +2579,13 @@ class LiveSession:
             "warmup": self.warmup_report,
             "sources": self._source_stats(),
             "source_switches": len(self.source_switches),
+            "source_switch_events": [dict(event)
+                                    for event in self.source_switches],
             "tap_guard": {"cancelled": int(getattr(self.tap_guard,
                                                    "cancelled", 0) or 0)},
+            "touch_rate": (self.bot.device.touch_stats()
+                           if hasattr(getattr(self.bot, "device", None),
+                                      "touch_stats") else {}),
             "capture_cache": {
                 "reuses": self.capture_reuses,
                 "menu_skips": self.capture_skips,
@@ -4149,6 +4192,11 @@ def _main(argv=None) -> int:
                 bot.info.clear()
                 bot.info.update({name: brawler_kit(name)})
 
+            if live_route and tools is not None:
+                if getattr(tools, "serial", None):
+                    os.environ["VANTA_CUP_SERIAL"] = str(tools.serial)
+                if getattr(tools, "adb", None):
+                    os.environ["VANTA_CUP_ADB"] = str(tools.adb)
             try:
                 full_auto = FarmCycle(
                     MenuActions(menu_device, menu_layout, width, height,
@@ -4156,7 +4204,8 @@ def _main(argv=None) -> int:
                     brawlers=brawler_names, log=auto_log,
                     on_brawler=use_brawler, mode=args.mode,
                     pick_point=saved_pick, on_pick_point=save_pick,
-                    capture_frame=getattr(bot, "capture", None))
+                    capture_frame=getattr(bot, "capture", None),
+                    cup_watcher=live_route)
             except (OSError, ValueError):
                 auto_log.close()
                 raise
@@ -4285,6 +4334,15 @@ def _main(argv=None) -> int:
         print("  source  %-14s %d frames · %.1f fps · %d bad"
               % (name, row.get("frames", 0), row.get("fps", 0.0),
                  row.get("bad", 0)))
+    for event in summary.get("source_switch_events") or ():
+        print("  switch  %s -> %s · %s"
+              % (event.get("from", "?"), event.get("to", "?"),
+                 event.get("reason", "?")))
+    touch = summary.get("touch_rate") or {}
+    if touch:
+        print("  touch   max %d/s · sent %d · limited %d"
+              % (touch.get("limit", 0), touch.get("total", 0),
+                 touch.get("rate_limited", 0)))
     dodge_report = getattr(bot, "dodge_report", None)
     if dodge_report is not None:
         dodge_report.finish()

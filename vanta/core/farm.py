@@ -18,6 +18,8 @@ from __future__ import annotations
 import csv
 import json
 import os
+import subprocess
+import sys
 import time
 from dataclasses import dataclass
 from datetime import datetime
@@ -32,6 +34,42 @@ from .fullauto import (
 )
 from .ocr import NumberOCR
 from .pickbutton import annotate_pick, find_pick_button
+
+
+def is_select_center(point) -> bool:
+    """The measured SELECT sits at the left edge of the brawler card."""
+    if point is None:
+        return False
+    try:
+        x, y = float(point[0]), float(point[1])
+    except (TypeError, ValueError, IndexError):
+        return False
+    return 0.04 <= x <= 0.45 and 0.80 <= y <= 0.97
+
+
+def looks_like_idle_dialog(frame) -> bool:
+    """A dark modal with a bright RELOAD label, even over a result panel."""
+    if frame is None or not hasattr(frame, "shape"):
+        return False
+    try:
+        import cv2
+        import numpy as np
+    except ImportError:
+        return False
+    data = np.asarray(frame)
+    if data.ndim != 3 or data.shape[0] < 200 or data.shape[1] < 320:
+        return False
+    height, width = data.shape[:2]
+    gray = cv2.cvtColor(data, cv2.COLOR_BGR2GRAY)
+    centre = gray[int(height * 0.30):int(height * 0.72),
+                  int(width * 0.30):int(width * 0.70)]
+    if centre.size == 0:
+        return False
+    dark = float((centre < 95).mean())
+    label = gray[int(height * 0.58):int(height * 0.65),
+                 int(width * 0.22):int(width * 0.38)]
+    bright = float((label > 150).mean()) if label.size else 0.0
+    return dark >= 0.75 and bright >= 0.02
 
 
 def is_select_point(frame, point) -> bool:
@@ -82,7 +120,7 @@ class FarmPolicy:
 
     lobby_timeout: float = 30.0
     pick_timeout: float = 45.0
-    pick_step_timeout: float = 6.0
+    pick_step_timeout: float = 8.0
     match_timeout: float = 900.0
     result_timeout: float = 45.0
     recover_timeout: float = 60.0
@@ -340,7 +378,7 @@ class FarmCycle:
                  ledger: MatchLedger | None = None, root: str | None = None,
                  mode: str = "auto", pick_point: tuple[float, float] | None = None,
                  on_pick_point=None, pick_capture_dir: str | None = None,
-                 capture_frame=None):
+                 capture_frame=None, cup_watcher: bool = False):
         names = tuple(str(name).strip().lower() for name in brawlers
                       if str(name).strip())
         if not names:
@@ -357,11 +395,14 @@ class FarmCycle:
             os.path.abspath(__file__))))
         self.ledger = ledger or MatchLedger(self.root)
         self.ocr = NumberOCR(self.root)
-        self.pick_point = pick_point
+        self.pick_point = (pick_point
+                           if is_select_center(pick_point) else None)
         self.on_pick_point = on_pick_point
         self.pick_capture_dir = (pick_capture_dir
                                  or os.path.join(self.root, "captures", "pick"))
         self.capture_frame = capture_frame
+        self.cup_watcher = bool(cup_watcher)
+        self._cup_watcher_pid: int | None = None
         self.pick_button = None
         self.lobby_cups: int | None = None
         if self.ledger.rows:
@@ -396,6 +437,8 @@ class FarmCycle:
         self._lobby_ok_at: float | None = None
         self._lobby_gate_at = 0.0
         self._pick_confirm_at: float | None = None
+        self._pick_step = "header"
+        self._pick_step_at = 0.0
         self._pick_backs = 0
         self._pick_give_up_at: float | None = None
         self._pick_lobby_since: float | None = None
@@ -409,6 +452,9 @@ class FarmCycle:
         self.events: list[dict] = []
         self._awaiting: dict | None = None
         self._unknown_since: float | None = None
+        self._dialog_tried = False
+        self._dialog_seen = False
+        self._dialog_at = 0.0
         self._match_blind_since: float | None = None
         self._phase_since = self.entered_at
         self._last_nudge = 0.0
@@ -416,6 +462,8 @@ class FarmCycle:
         self._pick_phase = "choose"
         self._pick_since: float | None = None
         self._result_sent = False
+        self._result_at = 0.0
+        self._result_retries = 0
         self._match_started = False
         self._last_brawler: str | None = None
         self._failed_actions = 0
@@ -676,7 +724,8 @@ class FarmCycle:
         """Save the measured point only after the game itself starts."""
         if self._pick_hit or self._pick_captures < 10:
             return
-        if not self._pick_points or self.pick_point is None:
+        if (not self._pick_points or self.pick_point is None
+                or not is_select_center(self.pick_point)):
             self._emit("pick_unresolved", reason="no button in ten frames")
             return
         self._pick_hit = True
@@ -719,6 +768,30 @@ class FarmCycle:
                        reason=self.ocr.last_reason or self.ocr.last_error,
                        path=path, crops=list(self.ocr.last_crops))
 
+    def _launch_cup_watcher(self) -> None:
+        """Read cups from a detached process, not from the live deadline."""
+        if not self.cup_watcher or self._cup_watcher_pid is not None:
+            return
+        serial = os.environ.get("VANTA_CUP_SERIAL", "")
+        adb = os.environ.get("VANTA_CUP_ADB", "adb")
+        command = [sys.executable, "-m", "vanta.core.cupwatch",
+                   "--root", self.root, "--adb", adb]
+        if serial:
+            command += ["--serial", serial]
+        kwargs = {"cwd": self.root, "stdin": subprocess.DEVNULL,
+                  "stdout": subprocess.DEVNULL,
+                  "stderr": subprocess.DEVNULL, "close_fds": True}
+        if os.name == "nt":
+            kwargs["creationflags"] = getattr(subprocess,
+                                               "CREATE_NO_WINDOW", 0)
+        try:
+            child = subprocess.Popen(command, **kwargs)
+            self._cup_watcher_pid = child.pid
+            self._emit("cup_watcher", pid=child.pid)
+        except OSError as error:
+            self._emit("cup_watcher_error",
+                       error=str(error) or type(error).__name__)
+
     def _save_cup_frame(self, index: int) -> str | None:
         if self._last_frame is None:
             return None
@@ -727,9 +800,7 @@ class FarmCycle:
 
             folder = os.path.join(self.root, "captures", "cups")
             os.makedirs(folder, exist_ok=True)
-            name = "cups-after-%s-%02d.png" % (
-                time.strftime("%Y%m%d-%H%M%S"), index)
-            path = os.path.join(folder, name)
+            path = os.path.join(folder, "ultimo-lobby-%d.png" % index)
             ok, data = cv2.imencode(".png", self._last_frame)
             if not ok:
                 return None
@@ -752,6 +823,7 @@ class FarmCycle:
         self._cup_active = True
         self._cup_samples = []
         self._cup_due = [now + 5.0, now + 10.0]
+        self._launch_cup_watcher()
         self._emit("cup_sampling", due=[round(now + 5.0, 3),
                                        round(now + 10.0, 3)],
                    before=self._cup_before)
@@ -1116,6 +1188,30 @@ class FarmCycle:
             self._maybe_nudge(observation, now, in_match=False)
 
     def _step_pick(self, observation, now: float) -> None:
+        if observation.screen == Screen.BRAWLER_SELECT:
+            if self._pick_step in ("header", None):
+                self._pick_step = "brawler"
+                self._pick_step_at = now
+            if (self._pick_step != "confirmed"
+                    and self._pick_step_at is not None
+                    and now - self._pick_step_at
+                    >= self.policy.pick_step_timeout):
+                self._emit("pick_step_timeout", step=self._pick_step,
+                           seconds=round(now - self._pick_step_at, 1))
+                self._awaiting = None
+                self._pick_step = "header"
+                self._pick_step_at = now
+                self._pick_phase = "choose"
+                self._pick_try = 0
+                self._pick_backs += 1
+                if self._pick_backs > 4:
+                    self._fail("pick did not confirm in four restarts", now,
+                               "pick_exit")
+                    return
+                self._act("pick_restart", self.actions.back_to_lobby,
+                          (Screen.LOBBY, Screen.MATCH, Screen.BRAWLER_SELECT,
+                           Screen.UNKNOWN), now)
+                return
         if observation.screen == Screen.COUNTDOWN:
             # The game's own timer starts the match.  A tap here cancels it.
             self._enter_match(now)
@@ -1172,6 +1268,8 @@ class FarmCycle:
                         if self.on_brawler is not None:
                             self.on_brawler(name)
                         self._pick_phase = "confirm"
+                        self._pick_step = "select"
+                        self._pick_step_at = now
                         self._pick_confirm_at = None
                     self._act("choose:" + name,
                               lambda: self.actions.choose_brawler(name),
@@ -1213,6 +1311,9 @@ class FarmCycle:
                                                  float(base[1]) + offset)))
             selected = point
             def picked():
+                if not is_select_center(selected):
+                    self._emit("pick_point_rejected", point=list(selected))
+                    return
                 self._pick_hit = True
                 self.pick_point = selected
                 self._emit("pick_button_saved", point=list(selected))
@@ -1222,6 +1323,8 @@ class FarmCycle:
                     except Exception as error:
                         self._emit("pick_save_error",
                                    error=str(error) or type(error).__name__)
+            self._pick_step = "submit"
+            self._pick_step_at = now
             self._act("pick_confirm:%d" % (self._pick_try + 1),
                       lambda: self.actions.pick_confirm(point),
                       (Screen.MATCH,), now, then=picked)
@@ -1229,7 +1332,12 @@ class FarmCycle:
                 self._pick_confirm_at = now
             return
         elif observation.screen == Screen.MATCH:
+            self._pick_step = "confirmed"
+            self._pick_step_at = now
             self._enter_match(now)
+        elif observation.screen == Screen.MATCHMAKING:
+            self._pick_step = "confirmed"
+            self._pick_step_at = now
         elif observation.screen == Screen.LOADING:
             pass
         elif observation.screen == Screen.RESULT:
@@ -1310,7 +1418,24 @@ class FarmCycle:
                 self.ledger.panel(observation,
                                   trophies_after=self._result_after())
                 self._result_sent = True
+                self._result_at = now
                 self._act("continue_result", self.actions.continue_result,
+                          (Screen.LOBBY, Screen.MATCHMAKING,
+                           Screen.LOADING, Screen.MATCH), now)
+            elif (self._awaiting is None
+                  and now - self._result_at >= 5.0):
+                # PROCEED and EXIT share this point on the two result
+                # variants.  If the panel survives, PLAY AGAIN is the next
+                # real action; it starts a match instead of waiting 45 s.
+                self._result_retries += 1
+                self._result_at = now
+                if self._result_retries % 2:
+                    name, action = ("result_again",
+                                    self.actions.result_again)
+                else:
+                    name, action = ("continue_result",
+                                    self.actions.continue_result)
+                self._act(name, action,
                           (Screen.LOBBY, Screen.MATCHMAKING,
                            Screen.LOADING, Screen.MATCH), now)
         elif observation.screen in (Screen.LOBBY, Screen.OFFER,
@@ -1412,6 +1537,7 @@ class FarmCycle:
         self._awaiting = None
         self._unknown_since = None
         self._back_attempts = 0
+        self._dialog_tried = False
         if phase in (FarmPhase.LOBBY, FarmPhase.PICK):
             self._result_sent = False
             self._match_started = False
@@ -1477,9 +1603,15 @@ class FarmCycle:
         self._enter(FarmPhase.IDLE, "app restarted after menu stall", now)
 
     def _enter_lobby(self, now: float) -> None:
+        self._pick_step = "header"
+        self._pick_step_at = now
         self._enter(FarmPhase.LOBBY, "lobby screen", now)
 
     def _enter_pick(self, now: float) -> None:
+        if self.phase != FarmPhase.PICK:
+            self._pick_step = "header"
+            self._pick_step_at = now
+            self._pick_try = 0
         self._enter(FarmPhase.PICK, "brawler grid", now)
 
     def _enter_match(self, now: float) -> None:
@@ -1505,6 +1637,10 @@ class FarmCycle:
             self._cup_done = False
         if not self._match_started:
             self._match_started = True
+            # A lobby reached after this match is the post-match lobby even
+            # when the result panel was missed: read the cups there instead
+            # of waiting for a panel that may never be detected.
+            self._result_reached = True
             self.ledger.start(self._last_brawler or self.brawlers[0],
                               self.mode, now,
                               trophies_before=self.lobby_cups)
@@ -1513,6 +1649,8 @@ class FarmCycle:
         if self.phase != FarmPhase.RESULT:
             self._enter(FarmPhase.RESULT, "result panel", now)
             self._result_sent = False
+            self._result_at = now
+            self._result_retries = 0
             self._result_ocr_tries = 0
             self._result_ocr_at = now
             self._result_reached = True
@@ -1638,6 +1776,13 @@ class FarmCycle:
 
     def _unknown_recovery(self, observation, now: float) -> None:
         """Unknown frame: wait, one BACK, then one exit-to-lobby, then stop."""
+        if (not self._dialog_tried
+                and looks_like_idle_dialog(self._last_frame)):
+            self._dialog_tried = True
+            self._act("dismiss_dialog", self.actions.dismiss_dialog,
+                      (Screen.LOBBY, Screen.MATCH, Screen.RESULT,
+                       Screen.LOADING, Screen.UNKNOWN), now)
+            return
         if self._awaiting is not None:
             if (self._awaiting["name"] in ("back_once", "exit_to_lobby")
                     and now - self._awaiting["at"] >= self.policy.unknown_grace):

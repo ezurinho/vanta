@@ -173,6 +173,16 @@ class PolicyTest(unittest.TestCase):
         self.assertEqual(device.abilities, 0)
         self.assertEqual(policy.blocked, 1)
 
+    def test_taps_are_capped_at_eight_per_second(self):
+        policy, device = self.make(allow=(), limit=0)
+        policy.touch_limit = 2
+        for _ in range(4):
+            policy.menu_tap_normalized(0.5, 0.5)
+        self.assertEqual(device.taps, 2)
+        self.assertEqual(policy.rate_limited, 2)
+        self.assertEqual(policy.blocked, 2)
+        self.assertEqual(policy.touch_stats()["limit"], 2)
+
     def test_a_dead_channel_stops_before_sending(self):
         class Channel:
             alive = False

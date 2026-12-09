@@ -1,0 +1,75 @@
+"""Read the lobby cups after the live deadline has closed.
+
+The farm loop can end between a result and the two lobby reads.  This helper is
+started detached at that transition: it sleeps five seconds, captures the
+lobby, sleeps five more and captures again.  The two files always have the same
+names, so the last run is easy to inspect:
+
+    captures/cups/ultimo-lobby-1.png
+    captures/cups/ultimo-lobby-2.png
+
+The readings go to `logs/cupwatch.jsonl`.  This process does not touch input.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import time
+
+import cv2
+
+from .live import Adb, AdbSource
+from .ocr import NumberOCR
+
+
+def read_once(root: str, adb_path: str, serial: str | None, index: int) -> dict:
+    folder = os.path.join(root, "captures", "cups")
+    os.makedirs(folder, exist_ok=True)
+    path = os.path.join(folder, "ultimo-lobby-%d.png" % index)
+    source = AdbSource(Adb(adb_path, serial))
+    frame = source.grab()
+    ok, data = cv2.imencode(".png", frame)
+    if not ok:
+        raise OSError("could not encode lobby frame")
+    with open(path, "wb") as handle:
+        handle.write(data.tobytes())
+    ocr = NumberOCR(root)
+    value = ocr.read_lobby(frame)
+    return {"index": index, "at": round(time.time(), 3), "value": value,
+            "path": path}
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description="read lobby cups twice")
+    parser.add_argument("--root", default=".")
+    parser.add_argument("--adb", default="adb")
+    parser.add_argument("--serial", default=None)
+    args = parser.parse_args(argv)
+    root = os.path.abspath(args.root)
+    samples = []
+    try:
+        time.sleep(5.0)
+        samples.append(read_once(root, args.adb, args.serial, 1))
+        time.sleep(5.0)
+        samples.append(read_once(root, args.adb, args.serial, 2))
+    except Exception as error:
+        samples.append({"error": str(error) or type(error).__name__})
+    same = (len(samples) == 2 and samples[0].get("value") is not None
+            and samples[0].get("value") == samples[1].get("value"))
+    result = {"event": "cup_watch", "samples": samples,
+              "same": same, "after": samples[0].get("value") if same else None}
+    try:
+        logs = os.path.join(root, "logs")
+        os.makedirs(logs, exist_ok=True)
+        with open(os.path.join(logs, "cupwatch.jsonl"), "a",
+                  encoding="utf-8") as handle:
+            handle.write(json.dumps(result, ensure_ascii=False) + "\n")
+    except OSError:
+        pass
+    print(json.dumps(result, ensure_ascii=False))
+    return 0 if same else 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
