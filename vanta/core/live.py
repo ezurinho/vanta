@@ -639,8 +639,9 @@ class ScrcpySource:
     the console is hidden with `hidden_kwargs`. If scrcpy or its FFmpeg
     backend is absent, `open_source` falls through to the window.
 
-    scrcpy is not installed on this machine, so this source is covered by
-    command construction and a fake process, not by a real capture.
+    scrcpy 5.0.1 is installed on this machine. The capture path has been
+    covered by command construction and a fake process, not by a live game
+    capture; the new control path is covered by its wire tests.
     """
 
     name = "scrcpy (headless)"

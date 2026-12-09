@@ -97,9 +97,9 @@ La tabla siguiente es la evidencia de la tanda anterior. La tanda de este pedido
   comparar `adb shell input`, `input touchscreen`, scrcpy ni sendevent.
 - Por eso: **0/4 partidas, 0 toques aceptados, 0 copas**. No se inventan
   números.
-- Ninguna ventana en el escritorio del dueño: el lanzamiento fue en un
-  escritorio privado y la lista de ventanas del escritorio normal no mostró
-  MuMu. No se lanzó VANTA ni un script de UI.
+- El primer lanzamiento en escritorio privado no mostró ventana. El segundo
+  sí abrió `Android Device` en el escritorio normal; se cerró de inmediato.
+  Ver la incidencia al final. No se lanzó VANTA ni un script de UI.
 
 ### Incidencia de ventana (obligatoria)
 

@@ -369,18 +369,22 @@ class AdbDevice:
         return cmd + list(args)
 
     # ---------- commands ----------
-    def _injected(self) -> bool:
-        return bool(self.control is not None and self.control.alive)
+    def _control(self, name: str, *args) -> bool:
+        """Try one gesture on scrcpy; False means use the adb fallback."""
+        control = self.control
+        if control is None or not control.alive:
+            return False
+        try:
+            getattr(control, name)(*args)
+            return True
+        except (OSError, RuntimeError):
+            # A dropped control socket falls back to adb for this gesture;
+            # the next frame can try scrcpy again.
+            return False
 
     def swipe(self, x1, y1, x2, y2, ms: int = 60, replace: bool = True):
-        if self._injected():
-            try:
-                self.control.swipe(x1, y1, x2, y2, ms)
-                return
-            except (OSError, RuntimeError):
-                # A dropped control socket falls back to adb for this
-                # gesture; the next frame can try scrcpy again.
-                pass
+        if self._control("swipe", x1, y1, x2, y2, ms):
+            return
         command = "input touchscreen swipe %d %d %d %d %d" % (
             int(x1), int(y1), int(x2), int(y2), int(ms))
         if replace:
@@ -392,12 +396,8 @@ class AdbDevice:
         # scrcpy's server injects through the app_process InputManager path.
         # The old `adb shell input tap` returned ok but the game reported
         # NO_INPUT_CHANNEL and never changed screen.
-        if self._injected():
-            try:
-                self.control.tap(x, y)
-                return
-            except (OSError, RuntimeError):
-                pass
+        if self._control("tap", x, y):
+            return
         channel = self.channel
         if not channel.alive:
             raise RuntimeError("input channel closed: %s"
@@ -406,21 +406,13 @@ class AdbDevice:
 
     def keyevent(self, code: int) -> None:
         """Send one Android key, used for the menu Back in recovery."""
-        if self._injected():
-            try:
-                self.control.keyevent(code)
-                return
-            except (OSError, RuntimeError):
-                pass
+        if self._control("keyevent", code):
+            return
         self.channel.run("input keyevent %d" % int(code))
 
     def hold(self, x, y):
-        if self._injected():
-            try:
-                self.control.hold(x, y)
-                return
-            except (OSError, RuntimeError):
-                pass
+        if self._control("hold", x, y):
+            return
         # A zero-length swipe at a long duration is the ADB way to hold.
         self.channel.run("input touchscreen swipe %d %d %d %d 1200"
                          % (int(x), int(y), int(x), int(y)))
