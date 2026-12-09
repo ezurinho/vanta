@@ -1,0 +1,193 @@
+"""Keep the MuMu farm alive: emulator, game, live loop, restart.
+
+The owner uses MuMu only.  This daemon starts the off-screen guard, asks
+MuMuManager for instance 0, waits for ADB, opens Brawl Stars, then runs the
+armed live loop.  When the loop exits it waits and starts it again, so a
+transient screen loss does not end the night.
+
+It never opens a window.  The guard keeps MuMu's player at -30000,-30000 and
+the live route captures with headless scrcpy.  Input goes through the ADB
+touchscreen path: on this MuMu build the scrcpy control server mapped a
+landscape point to the top-right menu and opened "Exit Brawl Stars?".
+
+    pythonw scripts/farm_daemon.py
+    python scripts/farm_daemon.py --once
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+import time
+from datetime import datetime
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+MUMU = r"C:\Program Files\Netease\MuMuPlayer"
+MANAGER = os.path.join(MUMU, "nx_main", "MuMuManager.exe")
+ADB = os.path.join(MUMU, "nx_main", "adb.exe")
+SCRCPY = os.environ.get(
+    "VANTA_SCRCPY",
+    r"C:\Users\Administrator\AppData\Local\Microsoft\WinGet\Packages"
+    r"\Genymobile.scrcpy_Microsoft.Winget.Source_8wekyb3d8bbwe"
+    r"\scrcpy-win64-v5.0.1\scrcpy.exe")
+SERIAL = "127.0.0.1:16384"
+PACKAGE = "com.supercell.brawlstars"
+ACTIVITY = "com.supercell.brawlstars/.GameApp"
+STOP_FILE = os.path.join(os.environ.get("TEMP", ROOT), "vanta.stop")
+LOG = os.path.join(ROOT, "logs", "farm-daemon.log")
+
+
+def hidden():
+    if os.name != "nt":
+        return {}
+    info = subprocess.STARTUPINFO()
+    info.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+    info.wShowWindow = subprocess.SW_HIDE
+    return {"startupinfo": info,
+            "creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)}
+
+
+def log(message: str) -> None:
+    line = "%s %s" % (datetime.now().strftime("%Y-%m-%d %H:%M:%S"), message)
+    print(line, flush=True)
+    try:
+        os.makedirs(os.path.dirname(LOG), exist_ok=True)
+        with open(LOG, "a", encoding="utf-8") as handle:
+            handle.write(line + "\n")
+    except OSError:
+        pass
+
+
+def run(command, timeout=30):
+    try:
+        done = subprocess.run(command, capture_output=True, text=True,
+                              timeout=timeout, errors="replace", **hidden())
+        return done.returncode, (done.stdout or "") + (done.stderr or "")
+    except (OSError, subprocess.SubprocessError) as error:
+        return 1, "%s: %s" % (type(error).__name__, error)
+
+
+def manager_info() -> dict:
+    code, out = run([MANAGER, "info", "-v", "0"], timeout=20)
+    try:
+        data = json.loads(out)
+    except ValueError:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def guard_running() -> bool:
+    try:
+        import psutil
+    except Exception:
+        return False
+    for process in psutil.process_iter(["pid", "cmdline"]):
+        try:
+            line = " ".join(process.info.get("cmdline") or [])
+            if "mumu_guard.py" in line:
+                return True
+        except Exception:
+            continue
+    return False
+
+
+def start_guard() -> None:
+    if guard_running():
+        return
+    pythonw = os.path.join(ROOT, ".venv", "Scripts", "pythonw.exe")
+    if not os.path.isfile(pythonw):
+        pythonw = sys.executable
+    subprocess.Popen([pythonw, os.path.join(ROOT, "scripts", "mumu_guard.py"),
+                      "--log", os.path.join(ROOT, "logs", "mumu-guard.log")],
+                     cwd=ROOT, **hidden())
+    log("guard started")
+
+
+def ensure_mumu() -> bool:
+    info = manager_info()
+    if not info.get("is_process_started"):
+        log("launching MuMu")
+        run([MANAGER, "control", "-v", "0", "launch"], timeout=90)
+    deadline = time.time() + 120
+    while time.time() < deadline:
+        info = manager_info()
+        if info.get("is_android_started"):
+            run([ADB, "connect", SERIAL], timeout=15)
+            code, out = run([ADB, "-s", SERIAL, "get-state"], timeout=10)
+            if code == 0 and "device" in out:
+                log("MuMu ready on %s" % SERIAL)
+                return True
+        time.sleep(3)
+    log("MuMu did not become ready: %s" % json.dumps(info)[:400])
+    return False
+
+
+def ensure_game() -> bool:
+    code, out = run([ADB, "-s", SERIAL, "shell", "pidof", PACKAGE], timeout=10)
+    if code == 0 and out.strip():
+        return True
+    log("starting Brawl Stars")
+    run([ADB, "-s", SERIAL, "shell", "am", "start", "-n", ACTIVITY],
+        timeout=25)
+    deadline = time.time() + 45
+    while time.time() < deadline:
+        code, out = run([ADB, "-s", SERIAL, "shell", "pidof", PACKAGE],
+                        timeout=10)
+        if code == 0 and out.strip():
+            return True
+        time.sleep(2)
+    return False
+
+
+def live_command() -> list[str]:
+    return [
+        os.path.join(ROOT, ".venv", "Scripts", "python.exe"), "-u", "-m",
+        "vanta.live", "--live", "7200", "--keep-playing", "--arm",
+        "--source", "scrcpy", "--serial", SERIAL,
+        "--layout", os.path.join(ROOT, "config", "mumu-1920.json"),
+        "--brawlers", "bull,brock", "--mode", "auto",
+        "--allow", "attack,super", "--max-actions", "5000",
+        "--auto-pick", "--auto-log", os.path.join(ROOT, "logs", "farm-auto.jsonl"),
+    ]
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(prog="farm_daemon")
+    parser.add_argument("--once", action="store_true")
+    args = parser.parse_args(argv)
+    os.chdir(ROOT)
+    env = dict(os.environ)
+    env.update({
+        "VANTA_ADB": ADB,
+        "VANTA_ADB_SERIAL": SERIAL,
+        "VANTA_SCRCPY": SCRCPY,
+        "VANTA_INPUT": "adb",
+        "VANTA_INPUT_FLIP_Y": "0",
+    })
+    log("farm daemon starting")
+    while True:
+        if os.path.exists(STOP_FILE):
+            log("stop file found; exiting")
+            return 0
+        start_guard()
+        if not ensure_mumu() or not ensure_game():
+            time.sleep(15)
+            if args.once:
+                return 1
+            continue
+        log("live loop starting")
+        try:
+            done = subprocess.run(live_command(), cwd=ROOT, env=env,
+                                  **hidden())
+            log("live loop exited with %d" % done.returncode)
+        except (OSError, subprocess.SubprocessError) as error:
+            log("live loop failed: %s" % error)
+        if args.once:
+            return 0
+        time.sleep(15)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

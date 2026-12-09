@@ -131,8 +131,8 @@ class RealLobbyTest(unittest.TestCase):
         auto = FullAuto(actions, brawlers=("brock",))
         auto.step(observation, 0)
         self.assertNotIn("choose", actions.calls)
-        auto.step(observation, 12)
-        auto.step(observation, 14)
+        auto.step(observation, 26)
+        auto.step(observation, 28)
         self.assertIn("back", actions.calls)
 
     def test_the_real_idle_disconnect_is_a_dialog_with_a_recovery_point(self):

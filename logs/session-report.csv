@@ -9,3 +9,7 @@ fecha,hora,modo,brawler,resultado,kills,deaths,kd,danio,taps,taps_aceptados,copa
 2026-12-09,21:31,Trio Showdown,Bull,rank 4,-1,n/d,n/d,n/d,n/d,0,0,n/d,n/d,-1,n/d,captures/audit/result-rank4.png,panel de resultado (captura),logs/live-bluestacks7.jsonl
 2026-12-09,21:56,Brawl Hockey,Bull,played,n/d,n/d,n/d,n/d,n/d,n/d,n/d,n/d,n/d,n/d,sin panel (ciclo detenido),n/d,logs/live-bluestacks8.jsonl
 2026-12-09,22:00,Brawl Hockey,Bull,played,n/d,n/d,n/d,n/d,n/d,n/d,n/d,n/d,n/d,n/d,sin panel (ciclo detenido),n/d,logs/live-bluestacks9.jsonl
+2026-12-09,00:00,Brawl Ball,Hank,win,n/d,n/d,n/d,n/d,n/d,n/d,n/d,n/d,+10,n/d,captures/audit/panel-01-victory.png,panel de resultado (captura),logs/farm-mumu10.jsonl
+2026-12-09,00:04,Brawl Ball,Hank,loss,n/d,n/d,n/d,n/d,n/d,n/d,n/d,n/d,-1,n/d,captures/audit/panel-02-defeat.png,panel de resultado (captura),logs/farm-mumu10.jsonl
+2026-12-09,00:20,Brawl Ball,Hank,win,n/d,n/d,n/d,n/d,n/d,n/d,n/d,n/d,+10,n/d,no,aviso del lobby (sin panel),logs/combat5.out
+2026-12-09,00:30,Brawl Ball,Hank,open,n/d,n/d,n/d,n/d,n/d,n/d,n/d,n/d,n/d,n/d,no,Idle Disconnect,logs/combat6.out

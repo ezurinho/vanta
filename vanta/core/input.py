@@ -306,9 +306,10 @@ class AdbDevice:
     RESTART_SECONDS = 2.0
 
     def __init__(self, serial: str | None = None, adb: str = "adb", channel=None,
-                 control=None):
+                 control=None, height: int | None = None):
         self.adb = adb
         self.serial = serial
+        self.height = int(height or 0)
         self._channel = channel
         # scrcpy's app_process injector. When it is alive every gesture goes
         # there; adb shell input is only the fallback, because some games
@@ -319,6 +320,12 @@ class AdbDevice:
         self._last_error: str | None = None
         self._joystick_down = False
         self._rng = random.Random()
+        # BlueStacks on this host injects touch with the Y axis mirrored.
+        self.flip_y = str(os.environ.get("VANTA_INPUT_FLIP_Y", "")).lower() in (
+            "1", "true", "yes", "on")
+
+    def _point(self, x, y):
+        return x, (self.height - y if self.flip_y else y)
 
     @property
     def channel(self) -> AdbChannel:
@@ -385,6 +392,8 @@ class AdbDevice:
     def swipe(self, x1, y1, x2, y2, ms: int = 60, replace: bool = True):
         if self._control("swipe", x1, y1, x2, y2, ms):
             return
+        x1, y1 = self._point(x1, y1)
+        x2, y2 = self._point(x2, y2)
         command = "input touchscreen swipe %d %d %d %d %d" % (
             int(x1), int(y1), int(x2), int(y2), int(ms))
         if replace:
@@ -402,6 +411,7 @@ class AdbDevice:
         if not channel.alive:
             raise RuntimeError("input channel closed: %s"
                                % (channel.error or "no shell"))
+        x, y = self._point(x, y)
         channel.run("input touchscreen tap %d %d" % (int(x), int(y)))
 
     def keyevent(self, code: int) -> None:
@@ -414,6 +424,7 @@ class AdbDevice:
         if self._control("hold", x, y):
             return
         # A zero-length swipe at a long duration is the ADB way to hold.
+        x, y = self._point(x, y)
         self.channel.run("input touchscreen swipe %d %d %d %d 1200"
                          % (int(x), int(y), int(x), int(y)))
 

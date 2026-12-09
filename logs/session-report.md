@@ -141,3 +141,30 @@ La tabla siguiente es la evidencia de la tanda anterior. La tanda de este pedido
 - Pendiente del dueño: cerrar la transacción pendiente de Google Play en
   BlueStacks (`Please wait. Transaction is pending.`). Esa capa tapa el lobby
   y hace que algunos taps caigan en Brawl Pass.
+
+
+## Tanda MuMu (2026-12-09)
+
+MuMu arrancó con ADB `127.0.0.1:16384` y la ventana quedó fuera de pantalla.
+El input que funcionó fue `adb shell input touchscreen tap` con coordenadas del
+frame 1920x1080. El servidor de control de scrcpy de este build mapeó un toque
+de PLAY al menú superior derecho y abrió "Exit Brawl Stars?"; por eso el farm
+usa la vía ADB.
+
+| Hora | Modo | Brawler | Resultado | Copas | Panel |
+| --- | --- | --- | --- | ---: | --- |
+| 2026-12-09 00:00 | Brawl Ball | Hank | WIN | +10 | `captures/audit/panel-01-victory.png` |
+| 2026-12-09 00:04 | Brawl Ball | Hank | LOSS | -1 | `captures/audit/panel-02-defeat.png` |
+| 2026-12-09 00:20 | Brawl Ball | Hank | WIN (sin panel) | +10 (aviso del lobby) | no |
+| 2026-12-09 00:30 | Brawl Ball | Hank | abierta | n/d | no (Idle Disconnect) |
+
+- Paneles confirmados: **2 de 4**. La tercera victoria se vio en el aviso
+  `+10` del lobby, pero el panel no se capturó; no se cuenta como panel.
+- La cuarta partida terminó en `Idle Disconnect` porque el bot no llegó a
+  mover al personaje a tiempo.
+- No se inventan kills, daño ni copas antes/después: el campo queda `n/d`
+  cuando el panel no lo firma.
+- Auto-learning: el ciclo completo no llegó a cerrar una partida con el panel
+  detectado, así que esta tanda no añadió una fila nueva al archivo de
+  aprendizaje. La captura y el registro están implementados, pero no se
+  ejercitaron de punta a punta.

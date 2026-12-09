@@ -79,7 +79,8 @@ class ScrcpyControl:
     TAP_MS = 50
 
     def __init__(self, adb: str, serial: str | None, scrcpy: str,
-                 width: int, height: int, *, server_version: str | None = None,
+                 width: int, height: int, *, rotation: int = 0,
+                 server_version: str | None = None,
                  display_id: int = 0, port: int | None = None,
                  runner=subprocess.run, popen=subprocess.Popen,
                  connector=socket.create_connection, sleep=time.sleep):
@@ -88,6 +89,21 @@ class ScrcpyControl:
         self.scrcpy = scrcpy
         self.width = int(width)
         self.height = int(height)
+        # MuMu reports a portrait natural display while the game frame is
+        # landscape.  scrcpy's touch message is in the natural display, so a
+        # frame point must take the same quarter turn the capture did.  The
+        # old code sent landscape pixels as portrait pixels: PLAY landed on
+        # the system Back area and opened "Exit Brawl Stars?".
+        self.rotation = int(rotation or 0) % 4
+        if self.rotation in (1, 3):
+            self.touch_width, self.touch_height = self.height, self.width
+        else:
+            self.touch_width, self.touch_height = self.width, self.height
+        # BlueStacks on this host reports rotation 0 but injects touch with
+        # the Y axis mirrored. The operator can opt in; every other emulator
+        # keeps the normal top-left origin.
+        self.flip_y = str(os.environ.get("VANTA_INPUT_FLIP_Y", "")).lower() in (
+            "1", "true", "yes", "on")
         self.display_id = int(display_id)
         self.server_version = server_version
         self.port = int(port or self._free_port())
@@ -295,16 +311,31 @@ class ScrcpyControl:
             self._sock = None
             raise ScrcpyControlError(self.last_error) from error
 
+    def _point(self, x, y):
+        if self.flip_y:
+            y = self.height - y
+        if self.rotation == 1:
+            return y, self.width - x
+        if self.rotation == 2:
+            return self.width - x, self.height - y
+        if self.rotation == 3:
+            return self.height - y, x
+        return x, y
+
     def down(self, x, y) -> None:
-        self._send(touch_message(DOWN, x, y, self.width, self.height,
-                                 FULL_PRESSURE))
+        x, y = self._point(x, y)
+        self._send(touch_message(DOWN, x, y, self.touch_width,
+                                 self.touch_height, FULL_PRESSURE))
 
     def up(self, x, y) -> None:
-        self._send(touch_message(UP, x, y, self.width, self.height, 0))
+        x, y = self._point(x, y)
+        self._send(touch_message(UP, x, y, self.touch_width,
+                                 self.touch_height, 0))
 
     def move_to(self, x, y) -> None:
-        self._send(touch_message(MOVE, x, y, self.width, self.height,
-                                 FULL_PRESSURE))
+        x, y = self._point(x, y)
+        self._send(touch_message(MOVE, x, y, self.touch_width,
+                                 self.touch_height, FULL_PRESSURE))
 
     def tap(self, x, y) -> None:
         self.down(x, y)

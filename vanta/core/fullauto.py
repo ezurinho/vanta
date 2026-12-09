@@ -26,6 +26,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import random
 import time
 from dataclasses import dataclass, field
 from enum import Enum
@@ -41,9 +42,11 @@ class Screen(str, Enum):
     LOBBY = "lobby"
     BRAWLER_SELECT = "brawler_select"
     MATCH = "match"
+    MATCHMAKING = "matchmaking"
     RESULT = "result"
     LOADING = "loading"
     DISCONNECT = "disconnect"
+    EXIT_DIALOG = "exit_dialog"
 
 
 class CycleState(str, Enum):
@@ -51,6 +54,7 @@ class CycleState(str, Enum):
 
     IDLE = "idle"
     LOBBY = "lobby"
+    MATCHMAKING = "matchmaking"
     BRAWLER_SELECT = "brawler_select"
     IN_MATCH = "in_match"
     RESULT = "result"
@@ -142,6 +146,10 @@ RIGHT_ACTION = (0.68, 0.72, 1.0, 0.98)
 # excluded before the HUD can claim a match.
 MATCH_HUD = (0.0, 0.0, 0.22, 0.09)
 MATCH_JOYSTICK = (0.02, 0.78, 0.20, 0.98)
+# A Showdown result panel puts a large "Rank: N" title in this corner. It is
+# much brighter than the lobby's profile bars, and it is the evidence that
+# separates a rank panel from the PLAY button on the lobby.
+RESULT_RANK = (0.0, 0.0, 0.32, 0.20)
 GRID = (0.08, 0.16, 0.92, 0.84)
 BORDER = ((0.0, 0.0, 1.0, 0.10), (0.0, 0.90, 1.0, 1.0),
           (0.0, 0.10, 0.09, 0.90), (0.91, 0.10, 1.0, 0.90))
@@ -155,14 +163,17 @@ RESULT_TEMPLATES = (os.path.join(ROOT, "assets", "ui", "result_victory.png"),
 # lobby's profile bars and the brawler grid both contain green strips with
 # pips. These are real 1920x1080 captures from the owner's MuMu, reduced to a
 # stable thumbnail. A template is evidence for a menu, never for a match.
+LOADING_LOGO = os.path.join(ROOT, "assets", "ui", "loading_logo.png")
 KNOWN_SCREENS = (("lobby", os.path.join(ROOT, "assets", "ui", "screen_lobby.png")),
                  ("brawlers", os.path.join(ROOT, "assets", "ui", "screen_brawlers.png")),
                  ("battlecard", os.path.join(ROOT, "assets", "ui", "screen_battlecard.png")),
                  ("brawlpass", os.path.join(ROOT, "assets", "ui", "screen_brawlpass.png")),
+                 ("matchmaking", os.path.join(ROOT, "assets", "ui", "screen_matchmaking.png")),
                  ("loading", os.path.join(ROOT, "assets", "ui", "screen_loading.png")),
                  ("idle", os.path.join(ROOT, "assets", "ui", "screen_idle.png")))
 _RESULT_TEMPLATE_CACHE = None
 _KNOWN_SCREEN_CACHE = None
+_LOADING_LOGO_CACHE = None
 
 
 def _slice(frame, box, step: int = 2):
@@ -257,8 +268,72 @@ def _known_screen(frame) -> tuple[str, float] | None:
     return best_name, best_score
 
 
-def _result_title_score(frame) -> float | None:
-    """How much the top-left title looks like a real VICTORY/DEFEAT panel.
+def _loading_logo(frame) -> float | None:
+    """Score the fixed BRAWL STARS logo in the top-left loading corner.
+
+    A match-end loading screen is dark, so the old dark-centre rule called it
+    an Idle Disconnect and the recovery sent Android Back.  The logo is the
+    same on every loading screen; the progress percentage below it changes.
+    Matching only the small logo keeps the rule stable while the screen loads.
+    """
+    global _LOADING_LOGO_CACHE
+    if frame is None or int(frame.shape[1]) < 1280:
+        return None
+    try:
+        import cv2
+    except ImportError:
+        return None
+    if _LOADING_LOGO_CACHE is None:
+        _LOADING_LOGO_CACHE = []
+        image = cv2.imread(LOADING_LOGO)
+        if image is not None:
+            _LOADING_LOGO_CACHE.append(image)
+    if not _LOADING_LOGO_CACHE:
+        return None
+    template = _LOADING_LOGO_CACHE[0]
+    height, width = frame.shape[:2]
+    # The crop is 420x120 at 1920 px.  Keep the same aspect at any scale.
+    tw, th = int(0.219 * width), int(0.111 * height)
+    if tw < 8 or th < 8:
+        return None
+    small = cv2.resize(frame, (480, 270))
+
+    def edges(image):
+        return cv2.Canny(cv2.cvtColor(image, cv2.COLOR_BGR2GRAY), 80, 160)
+
+    template = cv2.resize(template, (max(8, tw * 480 // width),
+                                     max(8, th * 270 // height)))
+    score = cv2.matchTemplate(edges(small), edges(template),
+                              cv2.TM_CCOEFF_NORMED).max()
+    return float(score)
+
+
+def _rank_title_width(frame) -> float:
+    """Width of the bright low-saturation title in the rank corner.
+
+    A Showdown rank panel prints a wide "Rank: N" line.  A respawn countdown
+    also has a bright top-left score, but its glyph is narrow; the width is
+    what separates the two without OCR.
+    """
+    import numpy as np
+
+    height, width = frame.shape[:2]
+    crop = frame[0:int(0.20 * height), 0:int(0.32 * width)]
+    if crop.size == 0:
+        return 0.0
+    data = crop.astype(np.int16)
+    blue, green, red = data[:, :, 0], data[:, :, 1], data[:, :, 2]
+    high = np.maximum(np.maximum(blue, green), red)
+    low = np.minimum(np.minimum(blue, green), red)
+    mask = (high > 190) & ((high - low) < 60)
+    columns = np.flatnonzero(mask.any(axis=0))
+    if columns.size == 0:
+        return 0.0
+    return float(columns[-1] - columns[0])
+
+
+def _result_title_best(frame) -> tuple[str, float] | None:
+    """The best VICTORY/DEFEAT title match, with its name.
 
     The lobby also has a painted centre, so a bright centre plus a button
     called a lobby a result. The result title is a fixed composition in the
@@ -287,18 +362,26 @@ def _result_title_score(frame) -> float | None:
                 continue
             image = cv2.imread(path)
             if image is not None:
-                _RESULT_TEMPLATE_CACHE.append(image)
+                name = "victory" if "victory" in os.path.basename(path) else "defeat"
+                _RESULT_TEMPLATE_CACHE.append((name, image))
     if not _RESULT_TEMPLATE_CACHE:
         return None
     edges = cv2.Canny(cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY), 80, 160)
-    best = 0.0
-    for image in _RESULT_TEMPLATE_CACHE:
+    best_name, best = "victory", 0.0
+    for name, image in _RESULT_TEMPLATE_CACHE:
         template = cv2.resize(image, (crop.shape[1], crop.shape[0]))
         template = cv2.Canny(cv2.cvtColor(template, cv2.COLOR_BGR2GRAY), 80, 160)
         score = float(cv2.matchTemplate(edges, template,
                                        cv2.TM_CCOEFF_NORMED).max())
-        best = max(best, score)
-    return best
+        if score > best:
+            best_name, best = name, score
+    return best_name, best
+
+
+def _result_title_score(frame) -> float | None:
+    """How much the top-left title looks like a real VICTORY/DEFEAT panel."""
+    best = _result_title_best(frame)
+    return None if best is None else best[1]
 
 
 def _action_center(image, thresholds: ScreenThresholds) -> tuple[float, float] | None:
@@ -353,7 +436,8 @@ def _shares(image, thresholds: ScreenThresholds) -> dict:
     data = image
     blue, green, red = data[:, :, 0], data[:, :, 1], data[:, :, 2]
     if data.size == 0:
-        return {"bright": 0.0, "colour": 0.0, "warning": 0.0, "dark": 0.0}
+        return {"bright": 0.0, "colour": 0.0, "warning": 0.0,
+                "dark": 0.0, "gray": 0.0}
     high = np.maximum(np.maximum(blue, green), red)
     low = np.minimum(np.minimum(blue, green), red)
     bright = high > thresholds.bright
@@ -362,12 +446,16 @@ def _shares(image, thresholds: ScreenThresholds) -> dict:
                & (red - green > WARNING[1])
                & (red - blue > WARNING[0]))
     dark = high < 65
+    # The Idle Disconnect modal is gray, not black: a dark border plus a
+    # large low-saturation centre is its signature on any map behind it.
+    gray = (high >= 60) & (high <= 170) & ((high - low) < 35)
     total = float(data.shape[0] * data.shape[1])
     return {
         "bright": float(bright.sum()) / total,
         "colour": float(colour.sum()) / total,
         "warning": float(warning.sum()) / total,
         "dark": float(dark.sum()) / total,
+        "gray": float(gray.sum()) / total,
     }
 
 
@@ -424,6 +512,25 @@ class ScreenVision:
         # is the match evidence that lets the cycle advance after PLAY even
         # when a menu image is still fading out.
         known = _known_screen(frame)
+        # The match-end loading screen is dark and has no controls.  Name it
+        # before the dialog rules: a false disconnect here sent Android Back
+        # and opened the game's "Exit Brawl Stars?" dialog.
+        logo = _loading_logo(frame)
+        if logo is not None and logo >= 0.60:
+            return ScreenObservation(Screen.LOADING, 0.85, False,
+                                     {"loading_logo": round(logo, 3)})
+        # The game's "Exit Brawl Stars?" panel is a saturated blue card with
+        # a red Cancel and a blue Okay.  It is not an Idle Disconnect: the
+        # RELOAD point is wrong there, and Android Back only reopens it.
+        centre_blue = _slice(frame, CENTRE, step=2).astype("int16")
+        blue, green, red = (centre_blue[:, :, 0], centre_blue[:, :, 1],
+                            centre_blue[:, :, 2])
+        blue_share = float(((blue > 150) & (blue - red > 60)
+                            & (blue - green > 40)).mean()) if blue.size else 0.0
+        if blue_share >= 0.65:
+            return ScreenObservation(Screen.EXIT_DIALOG, 0.90, False,
+                                     {"exit_blue": round(blue_share, 3)},
+                                     action=(0.414, 0.667))
         # A menu with a green bar is still a menu. The Brawl Pass page has a
         # wide green progress strip that `find_bars` reads as a player bar;
         # the roster and battle-card pages have the same problem. Name them
@@ -436,6 +543,36 @@ class ScreenVision:
                                       "template_score": round(score, 3)},
                                      action=(0.04, 0.055),
                                      reason=BELOW_THRESHOLD)
+        # A Showdown rank panel has a large bright "Rank: N" title and a wide
+        # bottom button. Its blue corner can pass the match HUD check, so the
+        # rank evidence must win before the HUD does.
+        rank_top = _shares(_slice(frame, RESULT_RANK, step=2), self.thresholds)
+        rank_right = _control_run(_slice(frame, RIGHT_ACTION, step=2),
+                                  self.thresholds)
+        if (rank_top["bright"] >= 0.85 and rank_right >= 0.60
+                and _rank_title_width(frame) >= 0.18 * width):
+            bottom_image = _slice(frame, BOTTOM, step=2)
+            if _control_run(bottom_image, self.thresholds) >= 0.12:
+                # PROCEED is the right-hand button; PLAY AGAIN is next to it.
+                # Either leaves the panel, and PROCEED is the one that always
+                # returns to the lobby for the next queue. Its measured centre
+                # is stable across the two real rank captures.
+                action = (0.87, 0.92)
+                return ScreenObservation(
+                    Screen.RESULT, 0.90, False,
+                    {"rank_bright": round(rank_top["bright"], 3),
+                     "action": list(action) if action else None},
+                    action=action)
+        # The VICTORY/DEFEAT title is the strongest result evidence.  Check
+        # it before the match HUD: a result panel has a bright top-left title
+        # and a blue corner, so the HUD rule called it a match and the cycle
+        # never saved the panel.
+        title = _result_title_best(frame)
+        if title is not None and title[1] >= 0.55:
+            return ScreenObservation(
+                Screen.RESULT, 0.95, False,
+                {"result_title": round(title[1], 3), "outcome": title[0]},
+                action=(0.87, 0.92))
         # A match frame can score as the lobby template on BlueStacks because
         # the two share the same painted background. The HUD is the tie-break;
         # the roster browser also has a blue corner, so a known brawler screen
@@ -444,6 +581,25 @@ class ScreenVision:
                 and (known is None or known[0] == "lobby")):
             return ScreenObservation(Screen.MATCH, 0.90, True,
                                      {"match_hud": True})
+        # The lobby's own profile strip can pass `find_bars` as a centred
+        # player bar. A known lobby without the match HUD is a menu, not a
+        # match: trusting the bar here made the bot attack the lobby and open
+        # the Brawl Pass. A real match still wins through `_match_hud` above.
+        if known is not None and known[0] == "lobby":
+            name, score = known
+            action = None
+            crop = _slice(frame, RIGHT_ACTION, step=2)
+            centre_action = _action_center(crop, self.thresholds)
+            if centre_action is not None:
+                action = (RIGHT_ACTION[0] + centre_action[0]
+                          * (RIGHT_ACTION[2] - RIGHT_ACTION[0]),
+                          RIGHT_ACTION[1] + centre_action[1]
+                          * (RIGHT_ACTION[3] - RIGHT_ACTION[1]))
+            return ScreenObservation(Screen.LOBBY, score, False,
+                                     {"template": name,
+                                      "template_score": round(score, 3),
+                                      "action": list(action) if action else None},
+                                     action=action)
         if bars is None:
             from .screenvision import find_bars as _find
 
@@ -464,7 +620,7 @@ class ScreenVision:
                 # and every idle recovery tapped the modal border.
                 return ScreenObservation(Screen.DISCONNECT, score, False,
                                          {"template": name, "template_score": round(score, 3)},
-                                         action=(0.318, 0.568))
+                                         action=(0.2875, 0.578))
             if name in ("brawlers", "battlecard"):
                 # This is the roster browser or the battle-card editor, not
                 # the pre-match picker. Its Back control is the safe exit;
@@ -474,6 +630,12 @@ class ScreenVision:
                                          {"template": name, "template_score": round(score, 3)},
                                          action=(0.04, 0.055),
                                          reason=BELOW_THRESHOLD)
+            if name == "matchmaking":
+                # "Players found N/6" is a queue, not a menu. A tap here
+                # cancels the search; wait for the loading screen or match.
+                return ScreenObservation(Screen.MATCHMAKING, score, False,
+                                         {"template": name,
+                                          "template_score": round(score, 3)})
             if name == "loading":
                 # The six portraits and VS are the match countdown. A tap
                 # here is not a menu action; retrying Play would cancel the
@@ -521,6 +683,14 @@ class ScreenVision:
                       and centre["dark"] >= 0.45
                       and centre["bright"] <= 0.12
                       and self._menu_pass(frame, centre_image)[4]
+                      >= self.thresholds.menu_texture)
+                  # The real Idle Disconnect is a gray modal, not a black
+                  # one. Its centre is low-saturation and its border is dark;
+                  # the map behind it can be any colour.
+                  or (not player and border_dark >= 0.40
+                      and centre["gray"] >= 0.45
+                      and centre["bright"] <= 0.12
+                      and self._menu_pass(frame, centre_image)[4]
                       >= self.thresholds.menu_texture))
         signals = {
             "player": player,
@@ -537,7 +707,7 @@ class ScreenVision:
             # the frame proves it; other dialogs keep the documented centre
             # fallback in MenuLayout.
             return ScreenObservation(Screen.DISCONNECT, 0.90, player, signals,
-                                     action=(0.318, 0.568))
+                                     action=(0.2875, 0.578))
         if player:
             # MATCH deliberately carries only the player, centre and border
             # signals: the menu-only regions are not read on this path.
@@ -617,10 +787,30 @@ class ScreenVision:
                           button_box[1] + centre_action[1]
                           * (button_box[3] - button_box[1]))
                 signals["action"] = [round(action[0], 4), round(action[1], 4)]
-        title = _result_title_score(frame) if button else None
+        title = _result_title_best(frame) if button else None
         if title is not None:
-            signals["result_title"] = round(title, 3)
-        if panel and button and (title is None or title >= 0.55):
+            signals["result_title"] = round(title[1], 3)
+            if title[1] >= 0.55:
+                signals["outcome"] = title[0]
+        rank_bright = 0.0
+        rank_panel = False
+        if panel and button:
+            rank_bright = _shares(_slice(frame, RESULT_RANK, step=2),
+                                  self.thresholds)["bright"]
+            rank_right = _control_run(_slice(frame, RIGHT_ACTION, step=2),
+                                      self.thresholds)
+            rank_panel = (rank_bright >= 0.85 and rank_right >= 0.60
+                          and _rank_title_width(frame) >= 0.18 * width)
+            signals["rank_bright"] = round(rank_bright, 3)
+        # A respawn countdown also has a bright centre and a lit bottom
+        # (the goal), and the old `title is None` branch called it a result.
+        # On a real frame the VICTORY/DEFEAT title must prove the panel; the
+        # drawn unit-test frames are below 1280 px and keep the structural
+        # fallback because the title templates are not read there.
+        title_ok = title is not None and title[1] >= 0.55
+        small_frame = int(frame.shape[1]) < 1280
+        if panel and button and (title_ok or rank_panel
+                                 or (small_frame and title is None)):
             return ScreenObservation(Screen.RESULT,
                                      min(0.95, centre["bright"]),
                                      False, signals, action=action)
@@ -739,7 +929,11 @@ class CyclePolicy:
     match_timeout: float = 900.0
     result_timeout: float = 12.0
     requeue_timeout: float = 15.0
-    unknown_grace: float = 12.0
+    matchmaking_timeout: float = 90.0
+    # A goal replay and the result transition can hold a white frame for
+    # more than 12 s.  The old grace sent Android Back into a live match and
+    # lost the result panel; 25 s still recovers a truly dead feed.
+    unknown_grace: float = 25.0
     action_retry: float = 2.0
     # PLAY and requeue are the two taps that open a matchmaking transition.
     # A second tap 2 s later is what cancelled the queue in the real lobby;
@@ -756,6 +950,7 @@ class CyclePolicy:
         return {
             CycleState.IDLE: self.idle_timeout,
             CycleState.LOBBY: self.lobby_timeout,
+            CycleState.MATCHMAKING: self.matchmaking_timeout,
             CycleState.BRAWLER_SELECT: self.select_timeout,
             CycleState.IN_MATCH: self.match_timeout,
             CycleState.RESULT: self.result_timeout,
@@ -843,17 +1038,23 @@ class MenuActions:
     take pixels.
     """
 
-    def __init__(self, device, layout: MenuLayout, width: int, height: int):
+    def __init__(self, device, layout: MenuLayout, width: int, height: int,
+                 humanize: bool = False):
         self.device = device
         self.layout = layout
         self.width = int(width)
         self.height = int(height)
+        self.humanize = bool(humanize)
         self.sent = 0
         self.last_error: str | None = None
         self.action_point: Point | None = None
         self._tiles = 0
 
     def _tap(self, point: Point) -> bool:
+        if self.humanize:
+            # A menu tap is not a frame-perfect input: a short, varied pause
+            # keeps a farm loop from looking like a metronome.
+            time.sleep(random.uniform(0.12, 0.35))
         try:
             normalized = getattr(self.device, "tap_normalized", None)
             if normalized is not None:
@@ -884,6 +1085,11 @@ class MenuActions:
 
     def requeue(self) -> bool:
         return self._tap(self._bottom(self.layout.requeue))
+
+    def cancel_exit(self) -> bool:
+        # The game's exit confirmation has a red Cancel at this measured
+        # centre.  It is a normal touch, not Android Back: Back reopens it.
+        return self._tap((0.414, 0.667))
 
     def dismiss_dialog(self) -> bool:
         # The Idle Disconnect in the owner's lobby has a small RELOAD label,
@@ -1011,6 +1217,7 @@ class FullAuto:
         self.state = CycleState.IDLE
         self.entered_at = self.clock()
         self.last_screen = Screen.UNKNOWN
+        self.last_observation: ScreenObservation | None = None
         self.seen_match = False
         self.recoveries = 0
         self.stop_reason: str | None = None
@@ -1053,9 +1260,15 @@ class FullAuto:
         stage_name = str(getattr(stage, "value", stage) or "").lower()
         if (stage_name == "match"
                 and (self._pending in ("play", "requeue")
-                     or self.state == CycleState.IN_MATCH)
-                and observation.screen not in (Screen.RESULT, Screen.DISCONNECT,
-                                               Screen.LOADING)):
+                     or self.state in (CycleState.IN_MATCH,
+                                       CycleState.MATCHMAKING,
+                                       CycleState.REQUEUE))
+                # A live match can score as the lobby template: the map
+                # shares the painted background.  The stage machine has
+                # already seen the player, so a lobby label here is stale.
+                # The result and matchmaking screens keep their own rules.
+                and observation.screen in (Screen.UNKNOWN, Screen.LOBBY,
+                                           Screen.BRAWLER_SELECT)):
             observation = ScreenObservation(
                 Screen.MATCH, 0.95, True,
                 {"stage": "match", "screen": observation.screen.value},
@@ -1068,6 +1281,7 @@ class FullAuto:
         if self.done:
             return self.state
         screen = observation.screen
+        self.last_observation = observation
         self._selection_changed = observation.selection_changed
         if observation.action is not None:
             self._action_point = observation.action
@@ -1092,6 +1306,21 @@ class FullAuto:
             self._match_blind_since = None
             return self.state
 
+        if screen == Screen.MATCHMAKING:
+            # The queue is a transition, not a menu. No tap is safe here:
+            # Exit cancels the search and Play is already pressed.
+            self._match_blind_since = None
+            if self.state != CycleState.MATCHMAKING:
+                self._enter(CycleState.MATCHMAKING, "players found screen", now)
+            self._timeout(now)
+            return self.state
+
+        if screen == Screen.EXIT_DIALOG and self.state not in (
+                CycleState.STUCK, CycleState.ERROR):
+            # Cancel is a touch, not Back.  Back is what opened this panel.
+            self._recover("exit dialog", now)
+            return self.state
+
         if screen == Screen.DISCONNECT and self.state not in (
                 CycleState.STUCK, CycleState.ERROR):
             # A disconnect is not a transient menu: the requested recovery
@@ -1106,7 +1335,8 @@ class FullAuto:
         # not a match, result or dialog is held; it never sends menu taps.
         # Wait for the bar or result, then leave through the match timeout.
         if self.state == CycleState.IN_MATCH and screen not in (
-                Screen.MATCH, Screen.RESULT, Screen.DISCONNECT):
+                Screen.MATCH, Screen.RESULT, Screen.DISCONNECT,
+                Screen.MATCHMAKING):
             if self._match_blind_since is None:
                 self._match_blind_since = now
             if now - self._match_blind_since >= self.policy.unknown_grace:
@@ -1133,7 +1363,8 @@ class FullAuto:
             return self.state
 
         if screen == Screen.RESULT and (self.seen_match
-                                        or self.state == CycleState.IN_MATCH):
+                                        or self.state in (CycleState.IN_MATCH,
+                                                          CycleState.MATCHMAKING)):
             self._match_blind_since = None
             if self.state != CycleState.RESULT:
                 self._enter(CycleState.RESULT, "result panel", now)
@@ -1367,6 +1598,8 @@ class FullAuto:
         if self._pending is None:
             if screen == Screen.DISCONNECT:
                 self._send("dismiss_dialog", self.actions.dismiss_dialog, now)
+            elif screen == Screen.EXIT_DIALOG:
+                self._send("cancel_exit", self.actions.cancel_exit, now)
             else:
                 self._send("back_to_lobby", self.actions.back_to_lobby, now)
             return self.state
@@ -1382,6 +1615,12 @@ class FullAuto:
                 self._send("dismiss_dialog", self.actions.dismiss_dialog, now)
             else:
                 self._send("back_to_lobby", self.actions.back_to_lobby, now)
+            return self.state
+        if self._pending == "cancel_exit":
+            if self._attempts <= self.policy.max_action_retries:
+                self._send("cancel_exit", self.actions.cancel_exit, now)
+            else:
+                self._fail("exit dialog did not close", now)
             return self.state
         if self._attempts <= self.policy.max_action_retries:
             self._send("back_to_lobby", self.actions.back_to_lobby, now)

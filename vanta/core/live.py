@@ -1507,7 +1507,8 @@ class LiveSession:
                  fps: float = 30.0, player_grace: float = 8.0, stop=None,
                  on_report=None, size: tuple[int, int] | None = None,
                  keep_playing: bool = False, full_auto=None,
-                 layout: Layout | None = None):
+                 layout: Layout | None = None, result_dir: str | None = None,
+                 learning=None):
         self.source = source
         self.detector = detector
         self.bot = bot
@@ -1526,6 +1527,13 @@ class LiveSession:
         self.on_report = on_report
         self.size = size
         self.layout = layout
+        self.result_dir = result_dir
+        self.learning = learning
+        self.result_shots = 0
+        self._result_saved = False
+        self._match_started: float | None = None
+        self._match_frames = 0
+        self._match_actions = 0
         self.resizes = 0
         # A mismatching frame is not read by the brain and must not reach the
         # menu cycle either: `last_frame` is the rejected pixels and the
@@ -1559,7 +1567,7 @@ class LiveSession:
             # so the screen reader's match evidence from the previous frame
             # must hold the stage open before the brain decides to move.
             if (self.full_auto is not None
-                    and self.full_auto.last_screen == Screen.MATCH):
+                    and getattr(self.full_auto, "last_screen", None) == Screen.MATCH):
                 stage = getattr(getattr(self.bot, "stage", None),
                                 "stage", None)
                 if (stage is not None
@@ -1625,6 +1633,8 @@ class LiveSession:
                         self._halt("full auto: %s"
                                    % (str(error) or type(error).__name__))
                         break
+                    self._watch_result(getattr(self.bot, "last_frame", None),
+                                       time.perf_counter())
                     if self.full_auto.done:
                         self._halt(self.full_auto.stop_reason
                                    or "full auto stopped")
@@ -1680,7 +1690,59 @@ class LiveSession:
             "geometry_skips": self.geometry_skips,
             "full_auto": (self.full_auto.summary()
                           if self.full_auto is not None else None),
+            "result_shots": self.result_shots,
         }
+
+    def _watch_result(self, frame, now: float) -> None:
+        """Save one result panel and teach the learning file once per match."""
+        if self.full_auto is None:
+            return
+        screen = getattr(self.full_auto, "last_screen", None)
+        if screen == Screen.MATCH:
+            if self._match_started is None:
+                self._match_started = now
+                self._match_frames = self.frames
+                self._match_actions = int(getattr(self.bot, "stats", None).actions
+                                          if getattr(self.bot, "stats", None) else 0)
+            return
+        if screen != Screen.RESULT:
+            if screen in (Screen.LOBBY, Screen.MATCHMAKING):
+                self._result_saved = False
+                self._match_started = None
+            return
+        if self._result_saved:
+            return
+        self._result_saved = True
+        observation = getattr(self.full_auto, "last_observation", None)
+        outcome = (observation.signals.get("outcome")
+                   if observation is not None else None)
+        if frame is not None and self.result_dir:
+            try:
+                os.makedirs(self.result_dir, exist_ok=True)
+                self.result_shots += 1
+                name = "result-live-%s-%02d.png" % (
+                    time.strftime("%Y%m%d-%H%M%S"), self.result_shots)
+                with open(os.path.join(self.result_dir, name), "wb") as handle:
+                    handle.write(png_bytes(frame))
+            except OSError:
+                pass
+        if self.learning is None or self._match_started is None:
+            return
+        mode = str(getattr(self.bot, "mode", "auto") or "auto")
+        brawler = str((getattr(self.bot, "actions", {}) or {}).get("brawler")
+                      or "bull")
+        actions = int(getattr(self.bot, "stats", None).actions
+                      if getattr(self.bot, "stats", None) else 0)
+        try:
+            self.learning.record(
+                mode, brawler, 0, max(0.0, now - self._match_started),
+                frames=max(0, self.frames - self._match_frames),
+                actions=max(0, actions - self._match_actions),
+                finished=outcome in ("victory", "defeat"),
+                won=outcome == "victory")
+        except (AttributeError, TypeError, ValueError):
+            pass
+        self._match_started = None
 
 
 def build_bot(song, source, detector, layout: Layout, width: int, height: int,
@@ -1733,9 +1795,10 @@ def find_control(tools, width: int, height: int):
     """
     if not tools.scrcpy or not tools.adb or not tools.serial:
         return None
+    rotation = int(getattr(getattr(tools, "profile", None), "rotation", 0) or 0)
     try:
         control = ScrcpyControl(tools.adb, tools.serial, tools.scrcpy,
-                                width, height).start()
+                                width, height, rotation=rotation).start()
     except (OSError, RuntimeError, ScrcpyControlError) as error:
         print("input: scrcpy control unavailable (%s); using adb input" % error)
         return None
@@ -1778,13 +1841,19 @@ def build_session(source, layout: Layout, playstyle_path: str, brawler: str = "b
         # working batches did. Start it headless; if it cannot start, the
         # AdbDevice keeps the old input path as a fallback.
         control = None
-        if tools.scrcpy:
+        # MuMu's scrcpy server maps touch through its own display rotation;
+        # on this build a landscape point landed on the top-right menu and
+        # opened "Exit Brawl Stars?".  The ADB touchscreen path uses the
+        # landscape frame directly and is the reliable route here.  Keep the
+        # scrcpy control available for hosts where it is calibrated.
+        if (tools.scrcpy
+                and os.environ.get("VANTA_INPUT", "").strip().lower() != "adb"):
             bits = find_control(tools, width, height)
             if bits is not None:
                 control = bits
         # AdbDevice's first parameter is the serial, not the binary.
         adb_device = AdbDevice(serial=tools.serial, adb=tools.adb,
-                               control=control)
+                               control=control, height=height)
     bot = build_bot(song, source, detector, layout, width, height,
                     brawler=brawler, mode=mode, device=adb_device,
                     humanize=True, clock=_time.monotonic,
@@ -2745,6 +2814,8 @@ def main(argv=None) -> int:
                         help="rehearse the lobby -> brawler -> match -> result -> requeue cycle; an armed --live run enables it anyway")
     parser.add_argument("--brawlers", default="bull", metavar="A,B",
                         help="brawler candidates in order (default: bull)")
+    parser.add_argument("--auto-pick", action="store_true",
+                        help="put the meta pick first in --brawlers, using the learning file")
     parser.add_argument("--menu-layout", default=None, metavar="PATH",
                         help="JSON with normalized menu points and brawler_tiles")
     parser.add_argument("--auto-log", default="logs/fullauto.jsonl",
@@ -2773,7 +2844,13 @@ def main(argv=None) -> int:
     # An armed live run is the explicit full-auto switch; --full-auto is how
     # the same cycle is rehearsed in shadow. A bare --shadow keeps the old
     # one-match behaviour.
-    full_auto_enabled = bool(args.full_auto or (args.live is not None and args.arm))
+    # A combat-only run is useful when the menu cycle is being calibrated:
+    # the brain still plays the match, but no menu tap can leave it.
+    no_menu = os.environ.get("VANTA_NO_FULLAUTO", "").strip().lower() in (
+        "1", "true", "yes", "on")
+    full_auto_enabled = bool((args.full_auto
+                              or (args.live is not None and args.arm))
+                             and not no_menu)
 
     try:
         layout = Layout.load(args.layout)
@@ -2789,9 +2866,20 @@ def main(argv=None) -> int:
     from .brawlers import kit_for as brawler_kit
     from .brawlers import known as brawler_known
 
+    learning = None
+    if full_auto_enabled:
+        from .learning import Learning
+        learning = Learning()
     brawler_names = tuple(part.strip().lower()
                           for part in args.brawlers.split(",")
                           if part.strip())
+    if args.auto_pick:
+        from .picker import Picker
+        pick = Picker().choose(args.mode, learning=learning)
+        brawler_names = (pick.id,) + tuple(name for name in brawler_names
+                                           if name != pick.id)
+        args.brawler = pick.id
+        print("auto pick: %s (%d%% fit)" % (pick.name, pick.match))
     unknown = [name for name in brawler_names if not brawler_known(name)]
     if unknown:
         print("unknown brawler: %s" % ", ".join(unknown))
@@ -3038,7 +3126,11 @@ def main(argv=None) -> int:
                            classes=model_classes_arg(args.model_classes))
         report.print_checks(checks)
     if args.live is not None:
-        ok, why = ready_to_arm(checks, require_match=not full_auto_enabled)
+        # A combat-only run may start on the countdown frame, before the
+        # player bar is drawn.  It sends no menu tap, so waiting for the bar
+        # inside the session is safe; the full-auto route still requires it.
+        ok, why = ready_to_arm(checks,
+                               require_match=not full_auto_enabled and not no_menu)
         if not ok:
             print("\nrefusing to arm: %s" % why)
             return 7
@@ -3089,7 +3181,8 @@ def main(argv=None) -> int:
 
             try:
                 full_auto = FullAuto(
-                    MenuActions(menu_device, menu_layout, width, height),
+                    MenuActions(menu_device, menu_layout, width, height,
+                                humanize=True),
                     brawlers=brawler_names, log=auto_log,
                     on_brawler=use_brawler)
             except (OSError, ValueError):
@@ -3112,7 +3205,9 @@ def main(argv=None) -> int:
                           size=(width, height),
                           keep_playing=args.keep_playing,
                           full_auto=full_auto, on_report=progress,
-                          layout=layout)
+                          layout=layout,
+                          result_dir=os.path.join(os.getcwd(), "captures", "audit"),
+                          learning=learning)
     # The contract is read before the first frame, not after the run.
     _open_report(args.live is not None, getattr(source, "name", "?"), seconds,
                  args.fps, allow, args.max_actions,

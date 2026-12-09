@@ -318,6 +318,25 @@ class CycleTest(unittest.TestCase):
             "choose:bull",
         ])
 
+    def test_a_lobby_label_inside_a_live_match_sends_no_tap(self):
+        """The map shares the lobby's painted background; the stage is proof."""
+        auto, actions = self.make()
+        auto.step(observation(Screen.MATCH), 0)
+        before = list(actions.calls)
+        auto.observe(lobby_frame(), now=1.0, stage="match")
+        self.assertEqual(auto.state, CycleState.IN_MATCH)
+        self.assertEqual(actions.calls, before,
+                         "a live match must not receive a menu tap")
+
+    def test_matchmaking_waits_without_a_tap(self):
+        """The queue is a transition: a tap would cancel the search."""
+        auto, actions = self.make()
+        auto.step(observation(Screen.LOBBY), 0)
+        auto.step(observation(Screen.MATCHMAKING), 1)
+        auto.step(observation(Screen.MATCHMAKING), 2)
+        self.assertEqual(auto.state, CycleState.MATCHMAKING)
+        self.assertEqual(actions.calls, ["play"])
+
     def test_one_connected_card_is_not_a_selection_grid(self):
         """A wide card is a panel, not a select screen, however many cells.
 
@@ -502,9 +521,9 @@ class CycleTest(unittest.TestCase):
         auto.step(observation(Screen.LOBBY), 1)
         self.assertEqual(auto.state, CycleState.IN_MATCH)
         self.assertNotIn("play", actions.calls)
-        auto.step(observation(Screen.LOBBY), 13)
+        auto.step(observation(Screen.LOBBY), 26)
         self.assertEqual(auto.state, CycleState.STUCK)
-        auto.step(observation(Screen.LOBBY), 13.1)
+        auto.step(observation(Screen.LOBBY), 26.1)
         self.assertEqual(auto.state, CycleState.REQUEUE)
         self.assertIn("requeue", actions.calls)
 

@@ -72,7 +72,7 @@ class FrameCycleTest(unittest.TestCase):
 
         # Only after the full grace does it recover, and the forced-lobby
         # path must not requeue from a match it never left.
-        self.assertEqual(auto.observe(lobby_frame(), now=13.0),
+        self.assertEqual(auto.observe(lobby_frame(), now=26.0),
                          CycleState.STUCK)
         self.assertNotIn("requeue", actions.calls)
 

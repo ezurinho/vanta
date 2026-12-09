@@ -687,11 +687,14 @@ class DiscoveryTest(unittest.TestCase):
                     return 0, "SurfaceOrientation: 1\n"
                 return 0, ""
 
+            # `None` means "no process knowledge" in this test, not "scan
+            # the host": a real BlueStacks on the developer's machine must
+            # not change the expected source. An empty set is that answer.
             found = setup.discover(
                 env={"VANTA_ADB": paths["mumu"]}, exists=os.path.isfile,
                 which=lambda name: None, run=run,
                 port_open=lambda port: port == 5555, specs=specs,
-                running=running)
+                running=set() if running is None else running)
         self.assertEqual(len(found), 1, "one boot is one profile")
         item = found[0]
         if "127.0.0.1:16384" in online:
