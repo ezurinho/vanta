@@ -123,18 +123,28 @@ class FarmCycleTest(unittest.TestCase):
         self.assertTrue(os.path.exists(os.path.join(self.tmp.name, "logs",
                                                     "farm-matches.jsonl")))
 
-    def test_pick_chooses_once_then_confirms(self):
+    def test_pick_only_observes_ten_frames_then_match_confirms(self):
         auto, actions, vision = self.make()
+        import numpy as np
+
+        frame = np.zeros((360, 640, 3), dtype=np.uint8)
+        frame[320:345, 60:300] = (0, 200, 255)
+        auto.capture_frame = lambda: frame
+        auto.pick_capture_dir = self.tmp.name
+        saved = []
+        auto.on_pick_point = saved.append
         self.feed(auto, vision, Screen.LOBBY, 0)
         self.feed(auto, vision, Screen.BRAWLER_SELECT, 1)
         self.assertEqual(auto.state, CycleState.BRAWLER_SELECT)
-        self.assertEqual(actions.calls[-1], "choose:hank")
-        vision.next = obs(Screen.BRAWLER_SELECT, selection_changed=True,
-                          signals={"pick_ready": True}, action=(0.80, 0.90))
-        auto.observe(None, now=2)
-        self.assertEqual(actions.calls[-1], "pick_confirm")
+        self.assertNotIn("choose:hank", actions.calls)
+        self.assertNotIn("pick_confirm", actions.calls)
+        names = [name for name in os.listdir(self.tmp.name)
+                 if name.startswith("pick-")]
+        self.assertEqual(len(names), 10)
         self.feed(auto, vision, Screen.MATCH, 3)
         self.assertEqual(auto.state, CycleState.IN_MATCH)
+        self.assertTrue(auto.summary()["pick_resolved"])
+        self.assertEqual(len(saved), 1)
 
     def test_step_writes_one_timestamped_line_for_one_action(self):
         auto, actions, vision = self.make()
@@ -159,31 +169,39 @@ class FarmCycleTest(unittest.TestCase):
         self.assertIsNone(auto.pending_action)
         self.assertEqual(actions.calls, ["play"])
 
-    def test_select_button_uses_its_measured_left_centre(self):
+    def test_a_pick_point_is_not_saved_before_match(self):
         auto, actions, vision = self.make()
-        vision.next = obs(Screen.BRAWLER_SELECT,
-                          signals={"pick_ready": True},
-                          action=(0.1354, 0.9111))
-        auto.observe(None, now=0)
-        self.assertEqual(actions.calls, ["pick_confirm"])
-        self.assertNotIn("choose:hank", actions.calls)
-        self.assertAlmostEqual(actions.points[-1][0], 0.1354, places=4)
-        self.assertAlmostEqual(actions.points[-1][1], 0.9111, places=4)
+        import numpy as np
 
-    def test_a_confirmed_select_saves_the_point_in_the_profile(self):
-        auto, actions, vision = self.make()
+        frame = np.zeros((360, 640, 3), dtype=np.uint8)
+        frame[320:345, 60:300] = (0, 200, 255)
+        auto.capture_frame = lambda: frame
+        auto.pick_capture_dir = self.tmp.name
         saved = []
         auto.on_pick_point = saved.append
         self.feed(auto, vision, Screen.LOBBY, 0)
         self.feed(auto, vision, Screen.BRAWLER_SELECT, 1)
-        vision.next = obs(Screen.BRAWLER_SELECT,
-                          signals={"pick_ready": True},
-                          action=(0.1354, 0.9111))
-        auto.observe(None, now=2)
+        self.assertEqual(saved, [])
+        self.assertFalse(auto.summary()["pick_resolved"])
+        self.assertNotIn("choose:hank", actions.calls)
+        self.assertNotIn("pick_confirm", actions.calls)
+
+    def test_the_measured_pick_point_survives_into_the_profile(self):
+        auto, actions, vision = self.make()
+        import numpy as np
+
+        frame = np.zeros((360, 640, 3), dtype=np.uint8)
+        frame[320:345, 60:300] = (0, 200, 255)
+        auto.capture_frame = lambda: frame
+        auto.pick_capture_dir = self.tmp.name
+        saved = []
+        auto.on_pick_point = saved.append
+        self.feed(auto, vision, Screen.LOBBY, 0)
+        self.feed(auto, vision, Screen.BRAWLER_SELECT, 1)
         self.feed(auto, vision, Screen.MATCH, 3)
-        self.assertEqual(saved, [(0.1354, 0.9111)])
+        self.assertEqual(len(saved), 1)
+        self.assertAlmostEqual(saved[0][0], 180 / 640, places=4)
         self.assertTrue(auto.summary()["pick_resolved"])
-        self.assertEqual(auto.summary()["pick_point"], [0.1354, 0.9111])
 
     def test_a_second_result_after_play_again_taps_continue_again(self):
         auto, actions, vision = self.make()

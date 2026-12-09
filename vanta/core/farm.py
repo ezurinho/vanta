@@ -31,7 +31,7 @@ from .fullauto import (
     ScreenVision,
 )
 from .ocr import NumberOCR
-from .pickbutton import find_pick_button
+from .pickbutton import annotate_pick, find_pick_button
 
 
 class FarmPhase(str, Enum):
@@ -328,7 +328,10 @@ class FarmCycle:
         self._recover_attempts = 0
         self._pick_try = 0
         self._pick_captures = 0
+        self._pick_total = 0
         self._pick_capture_at = 0.0
+        self._pick_points: list[tuple[float, float]] = []
+        self._pick_countdown_saved = False
         self._pick_hit = False
         self._last_action: str | None = None
         self._last_action_ok: bool | None = None
@@ -352,7 +355,7 @@ class FarmCycle:
                            and event.get("ok")),
             "pick_resolved": self._pick_hit,
             "pick_point": list(self.pick_point) if self.pick_point else None,
-            "pick_captures": self._pick_captures,
+            "pick_captures": self._pick_total,
         })
         return data
 
@@ -440,56 +443,116 @@ class FarmCycle:
             return False
         return None
 
-    def _save_pick_capture(self, now: float, force: bool = False) -> None:
-        """Keep five frames of the select screen for the record."""
-        if (self._pick_captures >= 5 or self._last_frame is None
-                or not hasattr(self._last_frame, "shape")):
-            return
-        if not force and now - self._pick_capture_at < 0.35:
-            return
-        self._pick_capture_at = now
+    def _write_pick_image(self, image, prefix: str, index: int) -> str | None:
         try:
             import cv2
-            ok, data = cv2.imencode(".png", self._last_frame)
+            ok, data = cv2.imencode(".png", image)
             if not ok:
-                return
+                return None
             os.makedirs(self.pick_capture_dir, exist_ok=True)
-            name = "pick-%s-%02d.png" % (time.strftime("%Y%m%d-%H%M%S"),
-                                          self._pick_captures + 1)
+            name = "%s-%s-%02d.png" % (prefix, time.strftime("%Y%m%d-%H%M%S"),
+                                        index)
             path = os.path.join(self.pick_capture_dir, name)
             with open(path, "wb") as handle:
                 handle.write(data.tobytes())
+            return path
         except Exception as error:
-            # A capture record must never break the cycle.
             self._emit("pick_capture_error",
                        error=str(error) or type(error).__name__)
-            return
+            return None
+
+    def _save_pick_frame(self, frame, index: int) -> None:
+        """Save one marked select frame; it records a box or says `none`."""
+        measured = find_pick_button(frame)
+        if measured is not None:
+            self.pick_button = measured
+            self._pick_points.append(measured.center)
+        marked = annotate_pick(frame, measured, index)
+        path = self._write_pick_image(marked, "pick", index)
         self._pick_captures += 1
-        self._emit("pick_capture", index=self._pick_captures, path=path)
+        self._pick_total += 1
+        self._emit("pick_capture", index=index, path=path,
+                   button=measured.as_dict() if measured is not None else None,
+                   confidence=(round(measured.confidence, 3)
+                               if measured is not None else 0.0))
+
+    def _save_pick_countdown(self, frame, index: int) -> None:
+        """Keep one countdown/progress frame only when the reader sees it."""
+        if self._pick_countdown_saved:
+            return
+        try:
+            observation = self.vision.read(frame)
+        except Exception:
+            return
+        if (observation.screen not in (Screen.LOADING, Screen.MATCHMAKING)
+                and not observation.signals.get("countdown")):
+            return
+        path = self._write_pick_image(frame, "pick-countdown", index)
+        if path:
+            self._pick_countdown_saved = True
+        self._emit("pick_countdown", index=index, path=path,
+                   screen=observation.screen.value,
+                   confidence=round(float(observation.confidence), 3))
 
     def _collect_pick_captures(self, now: float) -> bool:
-        """Take the five select frames before the one tap. True when ready."""
-        if self._pick_captures >= 5:
-            return True
-        self._save_pick_capture(now)
-        if self._pick_captures >= 5:
+        """Take ten consecutive select frames.  This part only measures.
+
+        No portrait, SELECT or TRY control is touched here.  The pre-match
+        timer starts the game; MATCH is the confirmation that the screen was
+        the real picker.  The old code tapped a measured point and mistook the
+        brawler-detail SELECT, which returns to the lobby, for the match pick.
+        """
+        if self._pick_captures >= 10:
             return True
         grab = self.capture_frame
         if grab is None:
-            return False
-        while self._pick_captures < 5:
+            # Tests and replays have no live capture.  Do not invent frames;
+            # mark the recording as unavailable and keep the cycle safe.
+            self._pick_captures = 10
+            self._pick_total += 10
+            self._emit("pick_capture_skipped", reason="no capture frame",
+                       count=10)
+            return True
+        while self._pick_captures < 10:
             try:
                 frame = grab()
             except Exception as error:
                 self._emit("pick_capture_error",
                            error=str(error) or type(error).__name__)
                 return False
-            if frame is None:
+            if frame is None or not hasattr(frame, "shape"):
+                self._emit("pick_capture_error", error="empty frame")
                 return False
             self._last_frame = frame
-            self._save_pick_capture(now, force=True)
-            time.sleep(0.15)
-        return self._pick_captures >= 5
+            index = self._pick_captures + 1
+            self._save_pick_frame(frame, index)
+            self._save_pick_countdown(frame, index)
+            if self._pick_captures < 10:
+                time.sleep(0.10)
+        if self._pick_points:
+            xs = sorted(point[0] for point in self._pick_points)
+            ys = sorted(point[1] for point in self._pick_points)
+            self.pick_point = (xs[len(xs) // 2], ys[len(ys) // 2])
+            self._emit("pick_measured", point=list(self.pick_point),
+                       frames=len(self._pick_points))
+        return True
+
+    def _confirm_pick(self) -> None:
+        """Save the measured point only after the game itself starts."""
+        if self._pick_hit or self._pick_captures < 10:
+            return
+        if not self._pick_points or self.pick_point is None:
+            self._emit("pick_unresolved", reason="no button in ten frames")
+            return
+        self._pick_hit = True
+        point = self.pick_point
+        self._emit("pick_button_saved", point=list(point))
+        if self.on_pick_point is not None:
+            try:
+                self.on_pick_point(point)
+            except Exception as error:
+                self._emit("pick_save_error",
+                           error=str(error) or type(error).__name__)
 
     def note_bad_frame(self) -> None:
         self.bad_frames += 1
@@ -580,6 +643,11 @@ class FarmCycle:
                     Screen.MATCH, 0.95, True,
                     {"stage": "match", "screen": observation.screen.value})
         self.last_observation = observation
+        # The one gate shared by menu taps and combat input sees this frame
+        # before any action can leave.
+        see = getattr(self.actions, "see", None)
+        if see is not None:
+            see(frame, observation.screen.value)
         if (observation.screen == Screen.LOBBY
                 and self.last_screen != Screen.LOBBY):
             # A new lobby must prove itself with the trophy OCR.  The lobby
@@ -735,6 +803,11 @@ class FarmCycle:
             self._maybe_nudge(observation, now, in_match=False)
 
     def _step_pick(self, observation, now: float) -> None:
+        if observation.screen == Screen.BRAWLER_SELECT:
+            # Measure and save only.  The pre-match timer starts the match;
+            # a tap on the brawler card is how the farm left the picker.
+            self._collect_pick_captures(now)
+            return
         if observation.screen == Screen.BRAWLER_SELECT:
             self._pick_lobby_since = None
             if self._pick_give_up_at is not None:
@@ -958,6 +1031,8 @@ class FarmCycle:
             if previous != FarmPhase.PICK:
                 self._pick_captures = 0
                 self._pick_capture_at = 0.0
+                self._pick_points = []
+                self._pick_countdown_saved = False
                 self._pick_try = 0
             self._pick_lobby_since = None
         if phase == FarmPhase.LOBBY:
@@ -978,6 +1053,11 @@ class FarmCycle:
         self._enter(FarmPhase.PICK, "brawler grid", now)
 
     def _enter_match(self, now: float) -> None:
+        if self.phase == FarmPhase.PICK:
+            # The match started without a tap: this is the confirmation the
+            # pick screen was real.  Save only now, not on a LOBBY or loading
+            # transition.
+            self._confirm_pick()
         if self.phase != FarmPhase.MATCH:
             self._enter(FarmPhase.MATCH, "match screen", now)
             self._match_blind_since = None

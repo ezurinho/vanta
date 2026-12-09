@@ -107,14 +107,17 @@ class RealLobbyTest(unittest.TestCase):
         self.assertEqual(auto.state, CycleState.IN_MATCH)
         self.assertEqual(actions.calls.count("play"), 1)
 
-    def test_the_real_match_countdown_does_not_send_a_menu_tap(self):
+    def test_the_real_match_countdown_is_the_pre_match_pick_and_sends_no_tap(self):
         observation = ScreenVision().read(frame(LOADING))
-        self.assertEqual(observation.screen, Screen.LOADING, observation.signals)
+        self.assertEqual(observation.screen, Screen.BRAWLER_SELECT,
+                         observation.signals)
+        self.assertTrue(observation.signals.get("pre_match"))
+        self.assertGreater(observation.signals.get("countdown", 0.0), 0.90)
         actions = FakeActions()
         auto = FullAuto(actions, brawlers=("brock",))
         auto.step(observation, 0)
         self.assertEqual(actions.calls, [])
-        self.assertEqual(auto.state, CycleState.IDLE)
+        self.assertEqual(auto.state, CycleState.BRAWLER_SELECT)
 
     def test_the_real_brawl_pass_is_not_a_match(self):
         # Its green progress strip passes `find_bars`; the full-frame

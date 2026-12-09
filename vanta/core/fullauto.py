@@ -165,6 +165,8 @@ RESULT_TEMPLATES = (os.path.join(ROOT, "assets", "ui", "result_victory.png"),
 # pips. These are real 1920x1080 captures from the owner's MuMu, reduced to a
 # stable thumbnail. A template is evidence for a menu, never for a match.
 LOADING_LOGO = os.path.join(ROOT, "assets", "ui", "loading_logo.png")
+COUNTDOWN_TEMPLATE = os.path.join(ROOT, "assets", "ui", "screen_loading.png")
+_COUNTDOWN_CACHE = None
 KNOWN_SCREENS = (("lobby", os.path.join(ROOT, "assets", "ui", "screen_lobby.png")),
                  ("brawlers", os.path.join(ROOT, "assets", "ui", "screen_brawlers.png")),
                  ("battlecard", os.path.join(ROOT, "assets", "ui", "screen_battlecard.png")),
@@ -307,6 +309,45 @@ def _loading_logo(frame) -> float | None:
     score = cv2.matchTemplate(edges(small), edges(template),
                               cv2.TM_CCOEFF_NORMED).max()
     return float(score)
+
+
+def _match_countdown(frame) -> float:
+    """Score the fixed "Match starts in" label of the real pre-match frame.
+
+    The six portraits change every match, so a full-frame template scores
+    poorly.  The phrase is fixed: match only its bottom-right crop, scaled by
+    the frame width, and keep the animated countdown digit out of the crop.
+    """
+    global _COUNTDOWN_CACHE
+    if frame is None or int(frame.shape[1]) < 1280:
+        return 0.0
+    try:
+        import cv2
+    except ImportError:
+        return 0.0
+    if _COUNTDOWN_CACHE is None:
+        image = cv2.imread(COUNTDOWN_TEMPLATE)
+        if image is None:
+            _COUNTDOWN_CACHE = False
+        else:
+            height, width = image.shape[:2]
+            _COUNTDOWN_CACHE = image[int(0.86 * height):int(0.99 * height),
+                                     int(0.83 * width):int(0.935 * width)]
+    if _COUNTDOWN_CACHE is False or _COUNTDOWN_CACHE is None:
+        return 0.0
+    height, width = frame.shape[:2]
+    scale = width / 960.0
+    template = cv2.resize(_COUNTDOWN_CACHE, None, fx=scale, fy=scale,
+                          interpolation=cv2.INTER_LINEAR)
+    x1, y1 = int(0.78 * width), int(0.80 * height)
+    roi = frame[y1:height, x1:width]
+    if (roi.size == 0 or template.shape[0] > roi.shape[0]
+            or template.shape[1] > roi.shape[1]):
+        return 0.0
+    grey_roi = cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY)
+    grey_template = cv2.cvtColor(template, cv2.COLOR_BGR2GRAY)
+    return float(cv2.matchTemplate(grey_roi, grey_template,
+                                   cv2.TM_CCOEFF_NORMED).max())
 
 
 def _rank_title_width(frame) -> float:
@@ -549,6 +590,17 @@ class ScreenVision:
                                      {"exit_blue": round(blue_share, 3),
                                       "border_dark": round(exit_border, 3)},
                                      action=(0.414, 0.667))
+        # The real pre-match frame has six portraits, a VS and the fixed
+        # "Match starts in" label.  Name it before the generic LOADING rule:
+        # this is the screen the pick capture must measure, and a tap here
+        # would leave the countdown.  The animated digit stays out of the
+        # template, so only the phrase identifies the screen.
+        countdown = _match_countdown(frame)
+        if countdown >= 0.90:
+            return ScreenObservation(
+                Screen.BRAWLER_SELECT, 0.95, False,
+                {"pre_match": True, "countdown": round(countdown, 3)},
+                action=None)
         # A menu with a green bar is still a menu. The Brawl Pass page has a
         # wide green progress strip that `find_bars` reads as a player bar;
         # the roster and battle-card pages have the same problem. Name them
@@ -1149,7 +1201,7 @@ class MenuLayout:
     # MuMu's 1920x1080 lobby puts PLAY at the bottom right.  The old centre
     # fallback is a shop/event button on this layout; a blind tap there opened
     # the Brawl Pass purchase sheet.
-    play: Point = (0.86, 0.90)
+    play: Point = (0.89, 0.915)
     confirm: Point = (0.82, 0.88)
     # On the real DEFEAT panel PLAY AGAIN is at (0.65, 0.91); (0.87, 0.92)
     # is EXIT.  Exiting is not a farm step, and the old point left the result
@@ -1220,19 +1272,29 @@ class MenuActions:
     """
 
     def __init__(self, device, layout: MenuLayout, width: int, height: int,
-                 humanize: bool = False):
+                 humanize: bool = False, tap_guard=None):
         self.device = device
         self.layout = layout
         self.width = int(width)
         self.height = int(height)
         self.humanize = bool(humanize)
+        self.tap_guard = tap_guard
         self.sent = 0
         self.last_error: str | None = None
         self.action_point: Point | None = None
         self._tiles = 0
         self._nudges = 0
 
+    def see(self, frame, screen=None) -> None:
+        """Give the shared touch guard the frame this action will use."""
+        if self.tap_guard is not None:
+            self.tap_guard.see(frame, screen=screen)
+
     def _tap(self, point: Point) -> bool:
+        if self.tap_guard is not None and not self.tap_guard.allow("menu"):
+            self.last_error = "tap_guard: %s" % getattr(
+                self.tap_guard, "_reason", "purchase screen")
+            return False
         if self.humanize:
             # A menu tap is not a frame-perfect input: a short, varied pause
             # keeps a farm loop from looking like a metronome.
@@ -1329,6 +1391,10 @@ class MenuActions:
         kind of proof of life.  This is not a flow action: the next captured
         frame still decides the state.
         """
+        if self.tap_guard is not None and not self.tap_guard.allow("nudge"):
+            self.last_error = "tap_guard: %s" % getattr(
+                self.tap_guard, "_reason", "purchase screen")
+            return False
         if self.humanize:
             time.sleep(random.uniform(0.10, 0.24))
         try:
@@ -1725,6 +1791,12 @@ class FullAuto:
                           force_lobby=force_lobby)
 
     def _advance_select(self, now: float) -> None:
+        observation = getattr(self, "last_observation", None)
+        if (observation is not None
+                and observation.signals.get("pre_match")):
+            # The six portraits and the countdown are the game's own timer.
+            # Measure them, but never tap: a touch here leaves the match.
+            return
         if self._select_phase is None:
             if self._candidate >= len(self.brawlers):
                 self._recover("no brawler could be chosen", now)

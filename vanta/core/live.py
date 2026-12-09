@@ -68,6 +68,7 @@ from .livebench import dump_bench, measure_input, parse_duration, run_live_bench
 from .loop import Bot, GeometryError
 from .model import MODEL_DIR, CompositeDetector, load_into, load_model, model_classes, resolve_model
 from .projectiles import load_config
+from .purchaseguard import TapGuard
 from .pyla import apply_dodge_config, apply_playstyle_options, resolve_path
 from .resources import asset_path, load_settings
 from .runtime import available_devices
@@ -77,6 +78,7 @@ from .scrcpy import scrcpy_argv
 from .scrcpy_control import ScrcpyControl, ScrcpyControlError
 from .screenvision import BarDetector, describe, pick_player
 from .session_lock import SessionLock
+from .sourcehealth import SwitchingSource, warmup_verdict
 from .stage import Stage, StageManager
 from .vision import LIVE_CLASSES
 from .vision_pipeline import VisionPipeline
@@ -639,6 +641,58 @@ class AdbSource:
         return frame
 
 
+class AdbPngSource:
+    """ADB `screencap -p` decoded in memory, with no temporary file.
+
+    This is the deliberate second path for a source that turns black.  It
+    uses the PNG encoder on the device and decodes in the host process; a
+    failed or empty answer raises OSError so the health wrapper can report
+    it as a bad frame instead of a valid black screen.
+    """
+
+    name = "adb png"
+
+    def __init__(self, adb: Adb):
+        self.adb = adb
+        self.frames = 0
+        self.errors = 0
+        self.bad = 0
+        self.started = time.monotonic()
+        self.last_error: str | None = None
+
+    def grab(self):
+        code, data = self.adb.screencap()
+        if code != 0 or not data:
+            self.errors += 1
+            self.last_error = "screencap -p failed (adb exit %d)" % code
+            raise OSError(self.last_error)
+        frame = decode_png(data)
+        if frame is None:
+            self.errors += 1
+            self.last_error = "screencap -p did not decode"
+            raise OSError(self.last_error)
+        self.frames += 1
+        try:
+            import cv2
+            gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+            if float(gray.mean()) < 3.0 or float((gray < 8).mean()) >= 0.96:
+                self.bad += 1
+        except Exception:
+            pass
+        return frame
+
+    def stats(self) -> dict:
+        seconds = max(1e-6, time.monotonic() - self.started)
+        return {"active": self.name, "switches": 0,
+                "sources": {self.name: {
+                    "frames": self.frames, "bad": self.bad,
+                    "seconds": round(seconds, 3),
+                    "fps": round(self.frames / seconds, 2)}}}
+
+    def close(self) -> None:
+        return None
+
+
 class ScrcpySource:
     """Headless scrcpy frames, decoded from its recording.
 
@@ -1171,7 +1225,7 @@ def open_capture(tools: Tools, kind: str = "auto", window: str | None = None):
             return WindowSource(title=window), "window", notes
         except OSError as error:
             notes.append("window: %s" % error)
-    if kind in ("auto", "adb"):
+    if kind in ("auto", "adb", "adb-png"):
         if not tools.adb:
             notes.append("adb: no adb binary: set VANTA_ADB or start MuMu")
         else:
@@ -1179,6 +1233,8 @@ def open_capture(tools: Tools, kind: str = "auto", window: str | None = None):
             if adb.state() != "device" and not adb.connect():
                 notes.append("adb: device is %s" % adb.state())
             elif adb.state() == "device":
+                if kind == "adb-png":
+                    return AdbPngSource(adb), "adb-png", notes
                 return AdbSource(adb), "adb", notes
     return None, None, notes
 
@@ -1189,6 +1245,26 @@ def open_source(tools: Tools, kind: str = "auto", window: str | None = None):
     if source is not None:
         return source, kind_out
     raise OSError("; ".join(notes) or "no capture source")
+
+
+def open_failover(tools: Tools, source, kind: str):
+    """Wrap a live source with the in-memory ADB PNG alternative.
+
+    The alternative is opened only when the primary source proves black or
+    stale.  `adb-png` is already the alternative, so it stays unwrapped.
+    """
+    if source is None or kind == "adb-png" or not getattr(tools, "adb", None):
+        return source
+    adb_path = tools.adb
+    serial = getattr(tools, "serial", None)
+
+    def fallback():
+        adb = Adb(adb_path, serial)
+        if adb.state() != "device":
+            adb.connect()
+        return AdbPngSource(adb)
+
+    return SwitchingSource(source, fallback, fallback_name="adb png")
 
 
 # ---------------------------------------------------------------- layout
@@ -1285,7 +1361,7 @@ class InputPolicy:
     KEEP = 40
 
     def __init__(self, device, layout: Layout, width: int, height: int,
-                 allow=("attack",), max_actions: int = 400):
+                 allow=("attack",), max_actions: int = 400, tap_guard=None):
         self.device = device
         self.buttons = layout.buttons(width, height)
         self.width = int(width)
@@ -1298,6 +1374,7 @@ class InputPolicy:
         self.geometry = ScreenGeometry(self.width, self.height)
         self.allow = set(allow)
         self.max_actions = max(0, int(max_actions))
+        self.tap_guard = tap_guard
         self.moves = 0
         self.actions = 0
         self.blocked = 0
@@ -1344,6 +1421,9 @@ class InputPolicy:
 
     def move(self, origin, movement, radius: float = 100.0):
         self._check_channel()
+        if self.tap_guard is not None and not self.tap_guard.allow("move"):
+            self.blocked += 1
+            return
         if self.moves == 0 and self.actions == 0:
             self._note("move %s" % (tuple(round(v, 1) for v in movement),))
         self.moves += 1
@@ -1357,6 +1437,9 @@ class InputPolicy:
 
     def menu_tap_normalized(self, x, y):
         """A menu tap is not a combat action: it bypasses the allow-list."""
+        if self.tap_guard is not None and not self.tap_guard.allow("menu"):
+            self.blocked += 1
+            return
         point = self._normalized((x, y))
         if point is None:
             self.blocked += 1
@@ -1366,6 +1449,9 @@ class InputPolicy:
 
     def tap(self, x, y):
         if not self.combat_enabled:
+            self.blocked += 1
+            return
+        if self.tap_guard is not None and not self.tap_guard.allow("combat"):
             self.blocked += 1
             return
         kind = self._kind_at((x, y))
@@ -1393,6 +1479,9 @@ class InputPolicy:
 
     def ability(self, center, angle=None, rng=None, reach: float = 120.0):
         if not self.combat_enabled:
+            self.blocked += 1
+            return
+        if self.tap_guard is not None and not self.tap_guard.allow("ability"):
             self.blocked += 1
             return
         kind = self._kind_at(center)
@@ -1533,7 +1622,8 @@ class LiveSession:
                  on_report=None, size: tuple[int, int] | None = None,
                  keep_playing: bool = False, full_auto=None,
                  layout: Layout | None = None, result_dir: str | None = None,
-                 learning=None, frame_guard=None, on_bad_frame=None):
+                 learning=None, frame_guard=None, on_bad_frame=None,
+                 warmup: float = 0.0, tap_guard=None):
         self.source = source
         self.detector = detector
         self.bot = bot
@@ -1556,6 +1646,11 @@ class LiveSession:
         self.learning = learning
         self.frame_guard = frame_guard
         self.on_bad_frame = on_bad_frame
+        self.warmup = max(0.0, float(warmup or 0.0))
+        self.tap_guard = tap_guard
+        self.warmup_report: dict | None = None
+        self._warmup_done = self.warmup <= 0.0
+        self.source_switches: list[dict] = []
         self.bad_frames = 0
         self._bad_reload_at = 0.0
         self._bad_reloads = 0
@@ -1697,6 +1792,113 @@ class LiveSession:
                           if self.full_auto is not None else None),
         }
 
+    def _source_stats(self) -> dict:
+        getter = getattr(self.source, "stats", None)
+        if getter is None:
+            return {}
+        try:
+            return getter() or {}
+        except Exception:
+            return {}
+
+    def _drain_source_events(self) -> None:
+        drain = getattr(self.source, "drain_events", None)
+        if drain is None:
+            return
+        try:
+            events = drain()
+        except Exception:
+            return
+        for event in events:
+            if event.get("event") == "source_switch":
+                self.source_switches.append(dict(event))
+            if self.full_auto is not None:
+                name = event.get("event") or "source_event"
+                fields = {key: value for key, value in event.items()
+                          if key != "event"}
+                try:
+                    self.full_auto.record(name, **fields)
+                except Exception:
+                    pass
+
+    @staticmethod
+    def _stats_delta(before: dict, after: dict) -> dict:
+        old = before.get("sources") or {}
+        new = after.get("sources") or {}
+        out = {}
+        for name, row in new.items():
+            previous = old.get(name) or {}
+            frames = max(0, int(row.get("frames", 0))
+                         - int(previous.get("frames", 0)))
+            bad = max(0, int(row.get("bad", 0))
+                      - int(previous.get("bad", 0)))
+            seconds = max(0.0, float(row.get("seconds", 0.0))
+                          - float(previous.get("seconds", 0.0)))
+            out[name] = {
+                "frames": frames, "bad": bad,
+                "seconds": round(seconds, 3),
+                "fps": round(frames / seconds, 2) if seconds else 0.0,
+            }
+        return out
+
+    def _run_warmup(self, capturer, trigger_frame) -> dict:
+        """Thirty seconds of MATCH, capture only, with no touch."""
+        started = time.monotonic()
+        before_stats = self._source_stats()
+        before_bad = self.bad_frames
+        before_switches = len(self.source_switches)
+        frames = 1
+        bad = 0
+        last = trigger_frame
+        error = None
+        while time.monotonic() - started < self.warmup:
+            if self.stop is not None and self.stop.is_set():
+                break
+            try:
+                last = capturer()
+            except (OSError, RuntimeError) as exc:
+                error = str(exc) or type(exc).__name__
+                break
+            frames += 1
+            self.frames += 1
+            reason = (self.frame_guard.check(last)
+                      if self.frame_guard is not None else None)
+            if reason:
+                bad += 1
+                self.bad_frames += 1
+                if self.full_auto is not None:
+                    note = getattr(self.full_auto, "note_bad_frame", None)
+                    if note is not None:
+                        note()
+            self._drain_source_events()
+            if self.tap_guard is not None:
+                self.tap_guard.see(last, screen="match")
+            if self.stop is not None and self.stop.is_set():
+                break
+        elapsed = max(1e-6, time.monotonic() - started)
+        after_stats = self._source_stats()
+        sources = self._stats_delta(before_stats, after_stats)
+        source_bad = sum(int(row.get("bad", 0)) for row in sources.values())
+        bad_total = bad + source_bad
+        verdict = warmup_verdict(frames, elapsed, bad_total)
+        if error:
+            verdict["error"] = error
+            verdict["passed"] = False
+        if source_bad:
+            verdict["source_bad"] = source_bad
+        verdict["sources"] = sources
+        verdict["switches"] = [dict(event) for event
+                               in self.source_switches[before_switches:]]
+        verdict["session_bad"] = self.bad_frames - before_bad
+        verdict["warmup"] = self.warmup
+        self.warmup_report = verdict
+        if self.full_auto is not None:
+            try:
+                self.full_auto.record("prewarm", **verdict)
+            except Exception:
+                pass
+        return verdict
+
     def run(self) -> dict:
         self.started = time.perf_counter()
         period = 1.0 / self.fps
@@ -1708,6 +1910,7 @@ class LiveSession:
                 self._halt("ESC pressed")
                 break
             tick = time.perf_counter()
+            capturer = getattr(self.bot, "capture", None)
             # The stage machine drops out of MATCH after three frames
             # without a player bar. BlueStacks hides that bar behind a bush,
             # so the screen reader's match evidence from the previous frame
@@ -1766,6 +1969,31 @@ class LiveSession:
                     continue
                 self._bad_streak = 0
                 self._bad_grace = False
+            self._drain_source_events()
+            if (not self._warmup_done and self.full_auto is not None
+                    and capturer is not None and captured is not None):
+                try:
+                    first = self.full_auto.vision.read(captured)
+                except Exception:
+                    first = None
+                if (first is not None and first.screen == Screen.MATCH
+                        and first.player):
+                    # A colorful menu can pass the structural match rule at
+                    # one frame per second.  The player bar is the proof that
+                    # the warmup runs in a match, not in a brawler card.
+                    report = self._run_warmup(capturer, captured)
+                    self._warmup_done = True
+                    if not report.get("passed"):
+                        self._halt(
+                            "prewarm: %.1f fps (need 8) · %.1f%% bad "
+                            "(need <5)" % (report.get("fps", 0.0),
+                                           report.get("bad_pct", 100.0)))
+                        break
+                    # The long run gets its full seconds after the warmup.
+                    deadline += self.warmup
+                    if self.frame_guard is not None:
+                        self.frame_guard.reset()
+                    continue
             try:
                 if captured is not None:
                     self.bot.step(frame=captured)
@@ -1888,6 +2116,11 @@ class LiveSession:
                           if self.full_auto is not None else None),
             "result_shots": self.result_shots,
             "bad_frames": self.bad_frames,
+            "warmup": self.warmup_report,
+            "sources": self._source_stats(),
+            "source_switches": len(self.source_switches),
+            "tap_guard": {"cancelled": int(getattr(self.tap_guard,
+                                                   "cancelled", 0) or 0)},
         }
 
     def _watch_result(self, frame, now: float) -> None:
@@ -2993,7 +3226,8 @@ def main(argv=None) -> int:
     parser.add_argument("--allow", default="attack",
                         help="comma list of attack, super, gadget (default: attack)")
     parser.add_argument("--max-actions", type=int, default=200)
-    parser.add_argument("--source", choices=("auto", "scrcpy", "window", "adb"),
+    parser.add_argument("--source", choices=("auto", "scrcpy", "window", "adb",
+                                             "adb-png"),
                         default="auto")
     parser.add_argument("--window", default=None,
                         help="window title to capture (default: Android Device / MuMu)")
@@ -3008,6 +3242,8 @@ def main(argv=None) -> int:
     parser.add_argument("--mode", default=LIVE_MODE,
                         help="the mode being played, or auto: %s" % LIVE_MODE)
     parser.add_argument("--fps", type=float, default=30.0)
+    parser.add_argument("--warmup", type=float, default=None, metavar="SECONDS",
+                        help="capture-only match warmup; 30 s when full auto is on")
     parser.add_argument("--slow-capture", action="store_true",
                         help="accept 1-5 fps capture for a menu-only stability "
                              "run (adb screencap); combat will be slow")
@@ -3054,7 +3290,10 @@ def main(argv=None) -> int:
     full_auto_enabled = bool((args.full_auto or args.step
                               or (args.live is not None and args.arm))
                              and not no_menu)
-
+    warmup_seconds = args.warmup
+    if warmup_seconds is None:
+        warmup_seconds = (30.0 if full_auto_enabled
+                          and args.live is not None else 0.0)
     try:
         layout = Layout.load(args.layout)
     except (OSError, ValueError) as error:
@@ -3148,6 +3387,21 @@ def main(argv=None) -> int:
         tools = find_tools(fresh=True)
         if args.serial:
             tools.serial = args.serial
+
+    tap_guard = None
+    if full_auto_enabled and tools is not None and getattr(tools, "adb", None):
+        def stop_purchase(reason: str) -> None:
+            print("  tap_guard: %s; stopping and relaunching Brawl Stars"
+                  % reason, flush=True)
+            command = [tools.adb]
+            if getattr(tools, "serial", None):
+                command += ["-s", tools.serial]
+            _run_hidden(command + ["shell", "am", "force-stop", PACKAGE], 15)
+            time.sleep(1.0)
+            _run_hidden(command + ["shell", "monkey", "-p", PACKAGE,
+                                   "-c", "android.intent.category.LAUNCHER",
+                                   "1"], 15)
+        tap_guard = TapGuard(on_block=stop_purchase)
 
     if args.bench is not None:
         if (args.check or args.shot or args.shadow is not None
@@ -3351,9 +3605,25 @@ def main(argv=None) -> int:
             source = ImageSource(args.replay, crop_top=args.crop)
         else:
             source, _kind = open_source(tools, args.source, args.window)
+            if args.live is not None or args.step:
+                source = open_failover(tools, source, _kind)
     except OSError as error:
         print("\ncapture: %s" % error)
         return 4
+
+    if (tap_guard is not None and tools is not None
+            and getattr(tools, "adb", None)
+            and "scrcpy" in getattr(source, "name", "").lower()):
+        # scrcpy can lag its recording.  Every menu/nudge touch is checked
+        # against this independent ADB PNG frame before it leaves.
+        fresh_source = AdbPngSource(Adb(tools.adb, tools.serial))
+        tap_guard.fresh_frame = fresh_source.grab
+
+        def stale_source(reason: str) -> None:
+            switch = getattr(source, "force_switch", None)
+            if switch is not None:
+                switch(reason)
+        tap_guard.on_stale = stale_source
 
     seconds = args.shadow if args.shadow is not None else args.live
     if args.step:
@@ -3379,7 +3649,8 @@ def main(argv=None) -> int:
         print("inference: CPU fallback (%s)" % reason)
     if live_route:
         policy = InputPolicy(device, layout, width, height,
-                             allow=allow, max_actions=args.max_actions)
+                             allow=allow, max_actions=args.max_actions,
+                             tap_guard=tap_guard)
         bot.device = policy
     else:
         shadow = ShadowDevice(layout, width, height)
@@ -3423,7 +3694,7 @@ def main(argv=None) -> int:
             try:
                 full_auto = FarmCycle(
                     MenuActions(menu_device, menu_layout, width, height,
-                                humanize=True),
+                                humanize=True, tap_guard=tap_guard),
                     brawlers=brawler_names, log=auto_log,
                     on_brawler=use_brawler, mode=args.mode,
                     pick_point=saved_pick, on_pick_point=save_pick,
@@ -3435,6 +3706,11 @@ def main(argv=None) -> int:
             source.close()
             print("full auto: %s" % error)
             return 4
+
+    if tap_guard is not None and full_auto is not None:
+        def note_tap_guard(event, **fields):
+            full_auto.record(event, **fields)
+        tap_guard.emit = note_tap_guard
 
     def progress(run):
         auto = getattr(run.full_auto, "state", None)
@@ -3475,7 +3751,8 @@ def main(argv=None) -> int:
                           layout=layout,
                           result_dir=os.path.join(os.getcwd(), "captures", "audit"),
                           learning=learning, frame_guard=frame_guard,
-                          on_bad_frame=on_bad_frame)
+                          on_bad_frame=on_bad_frame, warmup=warmup_seconds,
+                          tap_guard=tap_guard)
     # The contract is read before the first frame, not after the run.
     _open_report(live_route, getattr(source, "name", "?"), seconds,
                  args.fps, allow, args.max_actions,
@@ -3516,6 +3793,28 @@ def main(argv=None) -> int:
     device_part = bot.device.summary() if hasattr(bot.device, "summary") else {}
     print("  frames  %d · %.1f fps · %.1f s · %s"
           % (summary["frames"], summary["fps"], summary["seconds"], summary["reason"]))
+    warm = summary.get("warmup")
+    if warm:
+        print("  warm    %s · %.1f fps · %d bad / %d frames (%.1f%%) · %s"
+              % ("passed" if warm.get("passed") else "FAILED",
+                 warm.get("fps", 0.0), warm.get("bad", 0),
+                 warm.get("frames", 0), warm.get("bad_pct", 100.0),
+                 warm.get("error") or "no error"))
+        for name, row in (warm.get("sources") or {}).items():
+            print("  source  %-14s %d frames · %.1f fps · %d bad"
+                  % (name, row.get("frames", 0), row.get("fps", 0.0),
+                     row.get("bad", 0)))
+        for event in warm.get("switches") or ():
+            print("  switch  %s -> %s · %s"
+                  % (event.get("from", "?"), event.get("to", "?"),
+                     event.get("reason", "?")))
+    sources = summary.get("sources") or {}
+    for name, row in (sources.get("sources") or {}).items():
+        if warm and name in (warm.get("sources") or {}):
+            continue
+        print("  source  %-14s %d frames · %.1f fps · %d bad"
+              % (name, row.get("frames", 0), row.get("fps", 0.0),
+                 row.get("bad", 0)))
     dodge_report = getattr(bot, "dodge_report", None)
     if dodge_report is not None:
         dodge_report.finish()
