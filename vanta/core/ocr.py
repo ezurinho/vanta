@@ -22,7 +22,7 @@ import sys
 import time
 from datetime import datetime
 
-LOBBY_CUPS = (0.180, 0.028, 0.270, 0.085)
+LOBBY_CUPS = (0.610, 0.018, 0.720, 0.060)
 # The trophy delta sits at a different height on each result layout.
 RESULT_BANDS = ((0.064, 0.162, 0.133, 0.236),)
 
@@ -122,10 +122,12 @@ class NumberOCR:
             return [raw.resize((904, 416)), gray.resize((904, 416)),
                     raw.resize((820, 380))]
         gray = crop.convert("L")
+        # Two different scales, not the same image twice: a glyph that the
+        # first pass drops must have a chance to survive the second pass.
         return [gray.point(lambda pixel: 0 if pixel > 165 else 255)
                 .resize((760, 520)),
                 gray.point(lambda pixel: 0 if pixel > 175 else 255)
-                .resize((760, 520))]
+                .resize((640, 440))]
 
     def _save(self, image, kind: str, index: int) -> str | None:
         try:

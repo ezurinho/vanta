@@ -27,6 +27,7 @@ import hashlib
 import json
 import os
 import random
+import subprocess
 import time
 from dataclasses import dataclass, field
 from enum import Enum
@@ -42,9 +43,12 @@ class Screen(str, Enum):
     UNKNOWN = "unknown"
     LOBBY = "lobby"
     BRAWLER_SELECT = "brawler_select"
-    MATCH = "match"
+    EVENT_SELECT = "event_select"
     MATCHMAKING = "matchmaking"
+    COUNTDOWN = "countdown"
+    MATCH = "match"
     RESULT = "result"
+    OFFER = "offer"
     LOADING = "loading"
     DISCONNECT = "disconnect"
     EXIT_DIALOG = "exit_dialog"
@@ -157,6 +161,10 @@ BORDER = ((0.0, 0.0, 1.0, 0.10), (0.0, 0.90, 1.0, 1.0),
 # Brawl Stars' red/orange warning accent. A result panel can also be warm;
 # the dialog also needs its dimmed border, so colour alone is not enough.
 WARNING = (55, 45, 145)       # BGR: red above 145, green/blue well below
+# The 720x1280 Idle Disconnect card puts the white RELOAD label here.  The
+# old 1920x1080 box (0.30..0.40, 0.545..0.585) is flat black on the 720
+# frame and missed the modal.  Measured on logs/idle720.png.
+IDLE_LABEL = (0.26, 0.555, 0.44, 0.640)
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 RESULT_TEMPLATES = (os.path.join(ROOT, "assets", "ui", "result_victory.png"),
                     os.path.join(ROOT, "assets", "ui", "result_defeat.png"))
@@ -467,6 +475,42 @@ def _action_center(image, thresholds: ScreenThresholds) -> tuple[float, float] |
     return (x, y)
 
 
+def _yellow_action(frame) -> Point | None:
+    """The centre of the yellow PLAY control, in frame fractions.
+
+    The 720x1280 lobby draws PLAY from x=0.736 to 0.986 and y=0.830 to 0.964;
+    the old generic wide-run reader picked the right edge at x=0.931.  A
+    yellow component is the control itself, not the background stripes.
+    """
+    try:
+        import cv2
+    except ImportError:
+        return None
+    height, width = frame.shape[:2]
+    x1, y1 = int(0.68 * width), int(0.72 * height)
+    crop = frame[y1:int(0.99 * height), x1:int(width)]
+    if crop.size == 0:
+        return None
+    b, g, r = crop[:, :, 0].astype("int16"), crop[:, :, 1].astype("int16"), crop[:, :, 2].astype("int16")
+    mask = ((r > 150) & (g > 115) & (b < 110) & (r - b > 55)).astype("uint8")
+    count, _labels, stats, centres = cv2.connectedComponentsWithStats(mask, 8)
+    best = None
+    for index in range(1, count):
+        area = int(stats[index, cv2.CC_STAT_AREA])
+        box_w = int(stats[index, cv2.CC_STAT_WIDTH])
+        box_h = int(stats[index, cv2.CC_STAT_HEIGHT])
+        if area < 0.015 * crop.shape[0] * crop.shape[1]:
+            continue
+        if box_w < 0.18 * crop.shape[1] or box_h < 0.08 * crop.shape[0]:
+            continue
+        if best is None or area > best[0]:
+            best = (area, centres[index], box_w, box_h)
+    if best is None:
+        return None
+    return ((x1 + best[1][0]) / float(width),
+            (y1 + best[1][1]) / float(height))
+
+
 def _shares(image, thresholds: ScreenThresholds) -> dict:
     """Bright, colourful and warning shares for one small region."""
     import numpy as np
@@ -598,7 +642,7 @@ class ScreenVision:
         countdown = _match_countdown(frame)
         if countdown >= 0.90:
             return ScreenObservation(
-                Screen.BRAWLER_SELECT, 0.95, False,
+                Screen.COUNTDOWN, 0.95, False,
                 {"pre_match": True, "countdown": round(countdown, 3)},
                 action=None)
         # A menu with a green bar is still a menu. The Brawl Pass page has a
@@ -613,6 +657,52 @@ class ScreenVision:
                                       "template_score": round(score, 3)},
                                      action=(0.04, 0.055),
                                      reason=BELOW_THRESHOLD)
+        # A shop, pass or brawler-offer page can put a bright green UNLOCK or
+        # GET GEMS control in the bottom right.  It has no yellow PLAY and no
+        # match HUD.  Name it OFFER before the bar scan so combat input can
+        # never be sent into a price button.  The measured 720p offer page
+        # scored 0.811 bright and 0.03 yellow in this region.
+        # The result panel's DEFEAT/VICTORY title is a large red or blue
+        # word in the upper left.  At 720p the old title template did not
+        # reach its threshold, so a real DEFEAT was named OFFER and got a BACK
+        # tap.  The colour block is the structural evidence.
+        result_head = _shares(_slice(frame, (0.0, 0.0, 0.35, 0.14),
+                                     step=2), self.thresholds)
+        if result_head["warning"] >= 0.25 and result_head["bright"] >= 0.50:
+            return ScreenObservation(
+                Screen.RESULT, 0.90, False,
+                {"result_head": round(result_head["warning"], 3),
+                 "outcome": "defeat"}, action=None)
+
+        # The matchmaking panel is a map with a red EXIT in the lower left
+        # and the white "Players found" line at the top.  It also has bright
+        # right-side chrome, and the offer rule below named it OFFER, so the
+        # first real matchmaking screen was left with a BACK tap.
+        exit_left = _shares(_slice(frame, (0.0, 0.84, 0.22, 0.99),
+                                    step=2), self.thresholds)
+        top_mid = _shares(_slice(frame, (0.35, 0.03, 0.65, 0.13),
+                                  step=2), self.thresholds)
+        if (top_mid["bright"] >= 0.95
+                and (exit_left["warning"] >= 0.25
+                     or exit_left["bright"] >= 0.35)):
+            return ScreenObservation(
+                Screen.MATCHMAKING, 0.85, False,
+                {"exit_red": round(exit_left["warning"], 3),
+                 "exit_bright": round(exit_left["bright"], 3),
+                 "top_bright": round(top_mid["bright"], 3)},
+                action=None)
+
+        offer_right = _shares(_slice(frame, RIGHT_ACTION, step=2),
+                              self.thresholds)
+        offer_yellow = _yellow_share(_slice(
+            frame, (0.80, 0.86, 0.92, 0.94), step=1))
+        if offer_right["bright"] >= 0.75 and offer_yellow < 0.10:
+            return ScreenObservation(
+                Screen.OFFER, 0.75, False,
+                {"offer_bright": round(offer_right["bright"], 3),
+                 "play_yellow": round(offer_yellow, 3)},
+                action=None)
+
         # A Showdown rank panel has a large bright "Rank: N" title and a wide
         # bottom button. Its blue corner can pass the match HUD check, so the
         # rank evidence must win before the HUD does.
@@ -701,6 +791,23 @@ class ScreenVision:
                                       "template_score": round(score, 3),
                                       "action": list(action) if action else None},
                                      action=action)
+        # The countdown has six portraits, a VS and a wide bottom strip; the
+        # picker detector read it as BRAWLER_SELECT and tapped BACK during the
+        # countdown.  The known loading template must win before that fast
+        # path, exactly like the matchmaking template does.
+        if known is not None and known[0] == "loading":
+            name, score = known
+            return ScreenObservation(
+                Screen.COUNTDOWN, score, False,
+                {"template": name, "template_score": round(score, 3),
+                 "pre_match": True}, action=None)
+        if known is not None and known[0] == "matchmaking":
+            name, score = known
+            return ScreenObservation(
+                Screen.MATCHMAKING, score, False,
+                {"template": name, "template_score": round(score, 3)},
+                action=None)
+
         # The brawler card has a large SELECT button at the bottom left and
         # a bright character, which `find_bars` reads as a player bar.  The
         # button is measured before that fast path: combat input on the card
@@ -721,9 +828,9 @@ class ScreenVision:
                              self.thresholds)
         if page_right["bright"] >= 0.72:
             return ScreenObservation(
-                Screen.UNKNOWN, 0.0, False,
+                Screen.OFFER, 0.55, False,
                 {"bright_top_right": round(page_right["bright"], 3)},
-                reason=BELOW_THRESHOLD)
+                action=None)
         if bars is None:
             from .screenvision import find_bars as _find
 
@@ -776,14 +883,15 @@ class ScreenVision:
                         {"template": name, "template_score": round(score, 3),
                          "play_yellow": round(_yellow_share(play), 3)},
                         reason=BELOW_THRESHOLD)
-                action = None
-                crop = _slice(frame, RIGHT_ACTION, step=2)
-                centre_action = _action_center(crop, self.thresholds)
-                if centre_action is not None:
-                    action = (RIGHT_ACTION[0] + centre_action[0]
-                              * (RIGHT_ACTION[2] - RIGHT_ACTION[0]),
-                              RIGHT_ACTION[1] + centre_action[1]
-                              * (RIGHT_ACTION[3] - RIGHT_ACTION[1]))
+                action = _yellow_action(frame)
+                if action is None:
+                    crop = _slice(frame, RIGHT_ACTION, step=2)
+                    centre_action = _action_center(crop, self.thresholds)
+                    if centre_action is not None:
+                        action = (RIGHT_ACTION[0] + centre_action[0]
+                                  * (RIGHT_ACTION[2] - RIGHT_ACTION[0]),
+                                  RIGHT_ACTION[1] + centre_action[1]
+                                  * (RIGHT_ACTION[3] - RIGHT_ACTION[1]))
                 return ScreenObservation(Screen.LOBBY, score, False,
                                          {"template": name, "template_score": round(score, 3),
                                           "action": list(action) if action else None},
@@ -822,11 +930,11 @@ class ScreenVision:
         # x 0.30-0.40, y 0.545-0.585.  A result panel or loading tip has no
         # such white-on-dark pair.  Read it before the transition rule: the
         # dialog is also a dark centre with map texture behind it.
-        reload_label = _shares(_slice(frame, (0.30, 0.545, 0.40, 0.585),
-                                      step=1), self.thresholds)
-        idle_dialog = (not player and centre["bright"] <= 0.03
-                       and reload_label["bright"] >= 0.02
-                       and reload_label["dark"] >= 0.70
+        reload_label = _shares(_slice(frame, IDLE_LABEL, step=1),
+                               self.thresholds)
+        idle_dialog = (not player and centre["bright"] <= 0.08
+                       and reload_label["bright"] >= 0.015
+                       and reload_label["dark"] >= 0.65
                        and border_dark >= 0.15)
         black_loading = (not player and border_dark >= 0.40
                          and centre["dark"] >= 0.45
@@ -887,7 +995,7 @@ class ScreenVision:
             # the frame proves it; other dialogs keep the documented centre
             # fallback in MenuLayout.
             return ScreenObservation(Screen.DISCONNECT, 0.90, player, signals,
-                                     action=(0.2875, 0.578))
+                                     action=(0.35, 0.600))
         if player:
             # MATCH deliberately carries only the player, centre and border
             # signals: the menu-only regions are not read on this path.
@@ -1028,8 +1136,10 @@ class ScreenVision:
                 # but no yellow PLAY button.  Do not let them become LOBBY.
                 return ScreenObservation(Screen.UNKNOWN, 0.0, False, signals,
                                          reason=BELOW_THRESHOLD)
+            yellow_action = _yellow_action(frame)
             return ScreenObservation(Screen.LOBBY, min(0.95, bottom["bright"]),
-                                     False, signals, action=action)
+                                     False, signals,
+                                     action=yellow_action or action)
         # There was menu-shaped evidence (a grid or a lit bottom band) but it
         # did not earn a name: say so instead of pretending it was empty.
         weak = (tile_cells >= self.thresholds.tile_total
@@ -1201,7 +1311,7 @@ class MenuLayout:
     # MuMu's 1920x1080 lobby puts PLAY at the bottom right.  The old centre
     # fallback is a shop/event button on this layout; a blind tap there opened
     # the Brawl Pass purchase sheet.
-    play: Point = (0.89, 0.915)
+    play: Point = (0.861, 0.897)
     confirm: Point = (0.82, 0.88)
     # On the real DEFEAT panel PLAY AGAIN is at (0.65, 0.91); (0.87, 0.92)
     # is EXIT.  Exiting is not a farm step, and the old point left the result
@@ -1209,7 +1319,9 @@ class MenuLayout:
     result_continue: Point = (0.65, 0.91)
     requeue: Point = (0.82, 0.84)
     dialog_ok: Point = (0.33, 0.58)
-    back: Point = (0.50, 0.78)
+    # The game's own top-left arrow.  The old centre-bottom fallback tapped a
+    # price card on a brawler offer and left the run there.
+    back: Point = (0.048, 0.090)
     brawler_tiles: tuple[Point, ...] = (
         (0.30, 0.40), (0.47, 0.40), (0.64, 0.40), (0.81, 0.40),
         (0.30, 0.60), (0.47, 0.60), (0.64, 0.60), (0.81, 0.60),
@@ -1322,15 +1434,10 @@ class MenuActions:
         return self.action_point or fallback
 
     def play(self) -> bool:
-        # The lobby template's action can land on the Brawl Pass banner just
-        # above PLAY, and that tap opened the purchase sheet.  Only trust a
-        # frame-proved point inside the measured PLAY button; otherwise use
-        # the safe centre.
-        point = self.action_point
-        if (point is None
-                or not (0.80 <= point[0] <= 0.90
-                        and 0.86 <= point[1] <= 0.94)):
-            point = self.layout.play
+        # The template action can land on the Brawl Pass banner or on the
+        # brawler profile just above PLAY.  Always use the measured PLAY
+        # centre: on the real 720p lobby it is (0.861, 0.897).
+        point = self.layout.play
         return self._tap(point)
 
     def confirm(self) -> bool:
@@ -1426,11 +1533,49 @@ class MenuActions:
             self.last_error = str(error) or type(error).__name__
             return False
 
+    def home(self) -> bool:
+        """Leave the game surface through Android HOME, never a pay button."""
+        key = getattr(self.device, "keyevent", None)
+        if key is None:
+            return False
+        try:
+            key(3)
+            self.sent += 1
+            return True
+        except Exception as error:
+            self.last_error = str(error) or type(error).__name__
+            return False
+
+    def restart_app(self) -> bool:
+        """HOME, force-stop and relaunch Brawl Stars through hidden adb."""
+        adb = getattr(self.device, "adb", None)
+        if not adb:
+            return False
+        serial = getattr(self.device, "serial", None)
+        base = [adb] + (["-s", serial] if serial else [])
+        try:
+            from .input import hidden_kwargs
+            subprocess.run(base + ["shell", "am", "force-stop",
+                                   "com.supercell.brawlstars"],
+                           capture_output=True, timeout=15,
+                           **hidden_kwargs())
+            time.sleep(1.0)
+            done = subprocess.run(
+                base + ["shell", "monkey", "-p", "com.supercell.brawlstars",
+                        "-c", "android.intent.category.LAUNCHER", "1"],
+                capture_output=True, timeout=20, **hidden_kwargs())
+            return done.returncode == 0
+        except (OSError, subprocess.SubprocessError) as error:
+            self.last_error = str(error) or type(error).__name__
+            return False
+
     def back_to_lobby(self) -> bool:
-        # A nested card can keep its own top-left Back target while the game
-        # ignores a tap at the frame point. Android Back is the same intent
-        # and works on every one of those screens; the point tap stays as the
-        # fallback for a device without key injection.
+        # The game's own top-left arrow is the reliable target: a MuMu
+        # keyevent was accepted but ignored on the brawler-offer panel, so
+        # the old key-first order never reached the arrow at all.  Tap the
+        # measured arrow first, then use Android Back as the fallback.
+        if self._tap(self.layout.back):
+            return True
         key = getattr(self.device, "keyevent", None)
         if key is not None:
             try:
@@ -1439,7 +1584,7 @@ class MenuActions:
                 return True
             except Exception as error:
                 self.last_error = str(error) or type(error).__name__
-        return self._tap(self._bottom(self.layout.back))
+        return False
 
     def choose_brawler(self, name: str, point: Point | None = None) -> bool:
         if point is None:
@@ -1617,6 +1762,12 @@ class FullAuto:
             self._unknown_since = None
 
         if screen == Screen.LOADING:
+            self._unknown_since = None
+            self._match_blind_since = None
+            return self.state
+
+        if screen == Screen.COUNTDOWN:
+            # The game owns this timer.  Tapping here cancels the match.
             self._unknown_since = None
             self._match_blind_since = None
             return self.state

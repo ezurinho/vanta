@@ -227,10 +227,12 @@ class TapGuard:
         if digest != self._frame_digest:
             self._handled = False
             self._frame_digest = digest
-        if screen == "match":
-            # A purchase sheet cannot open over the match HUD.  Inspecting a
-            # changing 720p match frame every pass costs ~450 ms and starves
-            # the capture cycle; menu screens still get the full check.
+        if screen in ("match", "disconnect"):
+            # A purchase sheet cannot open over the match HUD.  The Idle
+            # Disconnect card is also a dark modal; its only action is RELOAD,
+            # and the dark-sheet rule would block that recovery.  Inspecting a
+            # changing 720p frame every pass costs ~450 ms and starves the
+            # capture cycle; other menu screens still get the full check.
             self._blocked = False
             self._reason = ""
             return

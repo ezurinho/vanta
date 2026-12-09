@@ -137,6 +137,9 @@ def main(argv=None) -> int:
     if argv[:1] == ["doctor"]:
         from .core.doctor import main as doctor_main
         return doctor_main(argv[1:])
+    if argv[:1] == ["calibrate"]:
+        from .core.calibrate import main as calibrate_main
+        return calibrate_main(argv[1:])
     if argv[:1] == ["pyla"]:
         from .pyla import main as pyla_main
         return pyla_main(argv[1:])

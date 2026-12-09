@@ -2034,8 +2034,14 @@ class LiveSession:
                     self.bot.stage.observe(True)
             gate = getattr(self.bot, "device", None)
             if gate is not None and hasattr(gate, "combat_enabled"):
-                gate.combat_enabled = (self.full_auto is None
-                                       or self.full_auto.state == CycleState.IN_MATCH)
+                # The cycle state alone is not enough: a false match label on
+                # a shop or offer page once left the gate open for 22 moves.
+                # The *screen* that produced the state must still be MATCH.
+                gate.combat_enabled = (
+                    self.full_auto is None
+                    or (self.full_auto.state == CycleState.IN_MATCH
+                        and getattr(self.full_auto, "last_screen", None)
+                        == Screen.MATCH))
             captured = None
             if self.frame_guard is not None:
                 try:

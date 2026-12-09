@@ -21,7 +21,9 @@ never reaches the brain.
 """
 from __future__ import annotations
 
+import json
 import math
+import os
 from dataclasses import dataclass, field
 
 from .gate import HELD, NO_MATCH, NO_RING, OK, STAGE_PROBE, UNREADABLE, Reading, is_match
@@ -49,6 +51,43 @@ class HudLayout:
     ammo: tuple[Zone, Zone, Zone] | None = None
     super: Zone | None = None
     clock: Zone | None = None
+
+    @classmethod
+    def load(cls, path: str | None) -> "HudLayout":
+        """Read the HUD block a `vanta calibrate` file writes."""
+        if not path:
+            return DEFAULT_LAYOUT
+        with open(path, "r", encoding="utf-8") as handle:
+            data = json.load(handle)
+        hud = data.get("hud", data)
+        ammo = None
+        raw_ammo = hud.get("ammo")
+        if raw_ammo:
+            zones = [Zone(float(item["x"]), float(item["y"]),
+                          float(item["w"]), float(item["h"]))
+                     for item in raw_ammo]
+            if len(zones) >= 3:
+                ammo = (zones[0], zones[1], zones[2])
+        super_zone = hud.get("super")
+        if super_zone and "point" in super_zone:
+            radius = float(super_zone.get("radius", 0.06))
+            x, y = super_zone["point"]
+            rw = 2.0 * radius
+            rh = 2.0 * radius
+            super_zone = Zone(max(0.0, x - rw / 2), max(0.0, y - rh / 2),
+                              rw, rh)
+        elif super_zone and "x" in super_zone:
+            super_zone = Zone(float(super_zone["x"]), float(super_zone["y"]),
+                              float(super_zone["w"]), float(super_zone["h"]))
+        else:
+            super_zone = None
+        clock = hud.get("clock")
+        if clock and "x" in clock:
+            clock = Zone(float(clock["x"]), float(clock["y"]),
+                         float(clock["w"]), float(clock["h"]))
+        else:
+            clock = None
+        return cls(ammo=ammo, super=super_zone, clock=clock)
 
 
 # Brawl Stars' HUD at a 16:9 emulator window. Approximate on purpose: the
@@ -917,6 +956,10 @@ def read_clock(frame: Frame, zone: Zone | None) -> float | None:
 class HudReader:
     def __init__(self, layout: HudLayout = DEFAULT_LAYOUT, clock_every: int = 15,
                  enemy_every: int = 6, hold: int = 12):
+        if layout is DEFAULT_LAYOUT:
+            path = os.environ.get("VANTA_HUD_LAYOUT", "").strip()
+            if path:
+                layout = HudLayout.load(path)
         self.layout = layout
         # How long a field may be served from the last good read, in frames:
         # 12 is about 0.4 s at 30 fps and 0.2 s at 60. Long enough for an

@@ -34,6 +34,27 @@ from .ocr import NumberOCR
 from .pickbutton import annotate_pick, find_pick_button
 
 
+def is_select_point(frame, point) -> bool:
+    """True when the measured button is the yellow SELECT, not TRY/UNLOCK."""
+    if frame is None or point is None:
+        return False
+    try:
+        height, width = frame.shape[:2]
+        x = int(float(point[0]) * width)
+        y = int(float(point[1]) * height)
+        patch = frame[max(0, y - 8):y + 8, max(0, x - 24):x + 24]
+        if patch.size == 0:
+            return False
+        blue = patch[:, :, 0].astype(int)
+        green = patch[:, :, 1].astype(int)
+        red = patch[:, :, 2].astype(int)
+        yellow = ((red > 120) & (green > 90) & (blue < 90)
+                  & (red > blue + 50)).mean()
+        return bool(yellow >= 0.15)
+    except Exception:
+        return False
+
+
 class FarmPhase(str, Enum):
     IDLE = "idle"
     LOBBY = "lobby"
@@ -75,7 +96,10 @@ class FarmPolicy:
     max_recoveries: int = 80
     # A real match moves cups by a few points, not by hundreds.  A sudden
     # jump means the frame was a menu or a reward page, not the lobby.
-    cups_jump_limit: int = 200
+    # A new season or account can move the trophy total by thousands.  The
+    # two-pass crop agreement is the guard here; the jump limit only rejects
+    # an impossible OCR value, not a real recalibration.
+    cups_jump_limit: int = 5000
 
 
 @dataclass
@@ -293,6 +317,7 @@ class FarmCycle:
             last = self.ledger.rows[-1]
             self.lobby_cups = last.trophies_after or last.trophies_before
         self.bad_frames = 0
+        self.idle_disconnects = 0
         self._last_frame = None
         self._last_ocr_at = -1e9
         self._result_delta: int | None = None
@@ -335,6 +360,8 @@ class FarmCycle:
         self._pick_hit = False
         self._last_action: str | None = None
         self._last_action_ok: bool | None = None
+        self._screen_stamp: float | None = None
+        self._screen_stalls = 0
 
     @property
     def done(self) -> bool:
@@ -347,6 +374,7 @@ class FarmCycle:
             "phase": self.phase.value,
             "recoveries": self.recoveries,
             "bad_frames": self.bad_frames,
+            "idle_disconnects": self.idle_disconnects,
             "lobby_cups": self.lobby_cups,
             "brawler": self._last_brawler,
             "reason": self.stop_reason,
@@ -578,8 +606,11 @@ class FarmCycle:
             self._emit("ocr", kind="lobby", value=value)
         else:
             self._lobby_ok_at = None
+            path = self._write_pick_image(self._last_frame, "ocr-miss-lobby",
+                                          int(now * 1000) % 100000)
             self._emit("ocr_miss", kind="lobby",
-                       reason=self.ocr.last_reason or self.ocr.last_error)
+                       reason=self.ocr.last_reason or self.ocr.last_error,
+                       path=path, crops=list(self.ocr.last_crops))
 
     def _result_after(self) -> int | None:
         record = self.ledger.current
@@ -594,8 +625,11 @@ class FarmCycle:
         value = self.ocr.read_result_delta(self._last_frame)
         self._result_delta = value
         if value is None:
+            path = self._write_pick_image(self._last_frame, "ocr-miss-result",
+                                          int(time.monotonic() * 1000) % 100000)
             self._emit("ocr_miss", kind="result",
-                       reason=self.ocr.last_reason or self.ocr.last_error)
+                       reason=self.ocr.last_reason or self.ocr.last_error,
+                       path=path, crops=list(self.ocr.last_crops))
         else:
             self._emit("ocr", kind="result", value=value)
 
@@ -658,14 +692,24 @@ class FarmCycle:
             self._emit("screen", previous=self.last_screen.value,
                        screen=observation.screen.value,
                        confidence=round(float(observation.confidence), 3),
-                       reason=observation.reason,
-                       signals=observation.signals)
+                       reason=observation.reason, signals=observation.signals)
             self.last_screen = observation.screen
+            self._screen_stamp = None
+            self._screen_stalls = 0
         if observation.screen == Screen.UNKNOWN:
             if self._unknown_since is None:
                 self._unknown_since = now
         else:
             self._unknown_since = None
+        menu_screens = (Screen.LOBBY, Screen.BRAWLER_SELECT,
+                        Screen.EVENT_SELECT, Screen.OFFER)
+        if self._screen_stamp is None and observation.screen in menu_screens:
+            self._screen_stamp = now
+        if (self._screen_stamp is not None and self._awaiting is None
+                and now - self._screen_stamp >= 8.0
+                and observation.screen in menu_screens):
+            self._menu_stall(observation.screen, now)
+            return self.state
 
         # A pending action owns the next decision.  No second tap may leave
         # before a new frame confirms the expected screen or the wait expires.
@@ -705,6 +749,9 @@ class FarmCycle:
             return self.state
 
         if observation.screen == Screen.DISCONNECT:
+            if self.last_screen != Screen.DISCONNECT:
+                self.idle_disconnects += 1
+                self._emit("idle_disconnect", count=self.idle_disconnects)
             self._enter_recover(observation, now, "disconnect dialog")
             return self.state
 
@@ -757,11 +804,33 @@ class FarmCycle:
         elif observation.screen == Screen.RESULT:
             self._enter_result(observation, now)
             self._step_result(observation, now)
-        elif observation.screen == Screen.BRAWLER_SELECT:
-            self._enter_pick(now)
-            self._step_pick(observation, now)
         elif observation.screen == Screen.MATCHMAKING:
             self._enter(FarmPhase.LOBBY, "matchmaking", now)
+        elif observation.screen == Screen.BRAWLER_SELECT:
+            # The unlock grid also scores as a picker (it has a wide bottom
+            # strip and red cards).  Only a real SELECT button in the lower
+            # right corner may open the pick phase; otherwise leave the page.
+            measured = find_pick_button(self._last_frame)
+            if (measured is None
+                    or not 0.05 <= measured.center[0] <= 0.45
+                    or not 0.78 <= measured.center[1] <= 0.97
+                    or not is_select_point(self._last_frame,
+                                           measured.center)):
+                self._emit("pick_guard", reason="no select button",
+                           button=(measured.as_dict() if measured else None))
+                if self._awaiting is None:
+                    self._act("back_to_lobby", self.actions.back_to_lobby,
+                              (Screen.LOBBY, Screen.MATCH,
+                               Screen.UNKNOWN), now)
+                return
+            self._enter(FarmPhase.PICK, "brawler select after menu back", now)
+            self._step_pick(observation, now)
+        elif observation.screen == Screen.COUNTDOWN:
+            self._enter_match(now)
+        elif observation.screen in (Screen.OFFER, Screen.EVENT_SELECT):
+            if self._awaiting is None:
+                self._act("back_to_lobby", self.actions.back_to_lobby,
+                          (Screen.LOBBY, Screen.MATCH, Screen.UNKNOWN), now)
         else:
             self._maybe_nudge(observation, now)
 
@@ -789,8 +858,14 @@ class FarmCycle:
                            Screen.BRAWLER_SELECT, Screen.MATCH), now)
         elif observation.screen == Screen.MATCHMAKING:
             self._maybe_nudge(observation, now, in_match=False)
-        elif observation.screen == Screen.LOADING:
+        elif observation.screen in (Screen.LOADING, Screen.COUNTDOWN):
+            if observation.screen == Screen.COUNTDOWN:
+                self._enter_match(now)
             self._maybe_nudge(observation, now, in_match=False)
+        elif observation.screen in (Screen.OFFER, Screen.EVENT_SELECT):
+            if self._awaiting is None:
+                self._act("back_to_lobby", self.actions.back_to_lobby,
+                          (Screen.LOBBY, Screen.MATCH, Screen.UNKNOWN), now)
         elif observation.screen == Screen.BRAWLER_SELECT:
             self._enter_pick(now)
             self._step_pick(observation, now)
@@ -803,10 +878,27 @@ class FarmCycle:
             self._maybe_nudge(observation, now, in_match=False)
 
     def _step_pick(self, observation, now: float) -> None:
+        if observation.screen == Screen.COUNTDOWN:
+            # The game's own timer starts the match.  A tap here cancels it.
+            self._enter_match(now)
+            return
         if observation.screen == Screen.BRAWLER_SELECT:
-            # Measure and save only.  The pre-match timer starts the match;
-            # a tap on the brawler card is how the farm left the picker.
-            self._collect_pick_captures(now)
+            self._pick_lobby_since = None
+            if not self._collect_pick_captures(now):
+                return
+            measured = find_pick_button(self._last_frame)
+            if measured is not None:
+                self.pick_button = measured
+                self.pick_point = measured.center
+            if self.pick_point is None or self._awaiting is not None:
+                return
+            point = self.pick_point
+            def picked():
+                self._pick_hit = True
+                self._emit("pick_button_saved", point=list(point))
+            self._act("pick_confirm", lambda: self.actions.pick_confirm(point),
+                      (Screen.MATCH, Screen.COUNTDOWN, Screen.LOADING),
+                      now, then=picked)
             return
         if observation.screen == Screen.BRAWLER_SELECT:
             self._pick_lobby_since = None
@@ -815,6 +907,20 @@ class FarmCycle:
                     self._fail("pick did not return to lobby", now, "pick_exit")
                 return
             measured = find_pick_button(self._last_frame)
+            if (measured is not None
+                    and (not 0.05 <= measured.center[0] <= 0.45
+                         or not 0.78 <= measured.center[1] <= 0.97
+                         or not is_select_point(self._last_frame,
+                                                measured.center))):
+                # A card's TRY or UNLOCK price is not SELECT. Never tap it.
+                measured = None
+            if measured is None:
+                self._emit("pick_no_button")
+                if self._awaiting is None:
+                    self._act("back_to_lobby", self.actions.back_to_lobby,
+                              (Screen.LOBBY, Screen.MATCH,
+                               Screen.UNKNOWN), now)
+                return
             if measured is not None and not self._collect_pick_captures(now):
                 self._emit("pick_captures_pending",
                            count=self._pick_captures)
@@ -926,7 +1032,12 @@ class FarmCycle:
             self._maybe_nudge(observation, now, in_match=False)
 
     def _step_match(self, observation, now: float) -> None:
-        if observation.screen == Screen.MATCH:
+        if observation.screen in (Screen.OFFER, Screen.EVENT_SELECT):
+            if self._awaiting is None:
+                self._act("back_to_lobby", self.actions.back_to_lobby,
+                          (Screen.LOBBY, Screen.MATCH, Screen.UNKNOWN), now)
+            return
+        if observation.screen in (Screen.MATCH, Screen.COUNTDOWN):
             self._maybe_nudge(observation, now, in_match=True)
             if not self._match_started:
                 self._match_started = True
@@ -968,11 +1079,18 @@ class FarmCycle:
                 self._act("continue_result", self.actions.continue_result,
                           (Screen.LOBBY, Screen.MATCHMAKING,
                            Screen.LOADING, Screen.MATCH), now)
-        elif observation.screen == Screen.LOBBY:
-            self._read_lobby_cups(now, force=True)
-            self.ledger.finish(now, reason="result confirmed", panel=True,
-                               trophies_after=self._result_after())
-            self._enter_lobby(now)
+        elif observation.screen in (Screen.LOBBY, Screen.OFFER,
+                                  Screen.EVENT_SELECT):
+            if observation.screen == Screen.LOBBY:
+                self._read_lobby_cups(now, force=True)
+                self.ledger.finish(now, reason="result confirmed", panel=True,
+                                   trophies_after=self._result_after())
+                self._enter_lobby(now)
+            elif self._awaiting is None:
+                # A shop, pass or event page is not a match.  Leave it with
+                # Android Back; never tap a card or a price control.
+                self._act("back_to_lobby", self.actions.back_to_lobby,
+                          (Screen.LOBBY, Screen.MATCH, Screen.UNKNOWN), now)
         elif observation.screen == Screen.MATCH:
             self._enter_match(now)
         else:
@@ -1046,6 +1164,36 @@ class FarmCycle:
         self._emit("state", previous=previous.value, phase=phase.value,
                    reason=reason)
 
+    def _menu_stall(self, screen: Screen, now: float) -> None:
+        """Eight seconds on one node: back once, then restart on the third."""
+        self._screen_stamp = now
+        self._screen_stalls += 1
+        self._emit("menu_stall", screen=screen.value,
+                   count=self._screen_stalls)
+        if self._screen_stalls < 3:
+            self._act("menu_back", self.actions.back_to_lobby,
+                      (Screen.LOBBY, Screen.MATCH, Screen.UNKNOWN,
+                       Screen.LOADING, Screen.OFFER), now)
+            return
+        self._screen_stalls = 0
+        self._emit("menu_restart", screen=screen.value)
+        home = getattr(self.actions, "home", None)
+        restart = getattr(self.actions, "restart_app", None)
+        if home is not None:
+            try:
+                home()
+            except Exception as error:
+                self._emit("home_error",
+                           error=str(error) or type(error).__name__)
+        if restart is not None:
+            try:
+                ok = bool(restart())
+                self._emit("action", action="restart_app", ok=ok)
+            except Exception as error:
+                self._emit("action_error", action="restart_app",
+                           error=str(error) or type(error).__name__)
+        self._enter(FarmPhase.IDLE, "app restarted after menu stall", now)
+
     def _enter_lobby(self, now: float) -> None:
         self._enter(FarmPhase.LOBBY, "lobby screen", now)
 
@@ -1082,8 +1230,12 @@ class FarmCycle:
                 if self._last_frame is not None else None
             if self._result_delta is None:
                 self._result_ocr_tries = 1
+                path = self._write_pick_image(self._last_frame,
+                                              "ocr-miss-result",
+                                              int(now * 1000) % 100000)
                 self._emit("ocr_miss", kind="result",
-                           reason=self.ocr.last_reason or self.ocr.last_error)
+                           reason=self.ocr.last_reason or self.ocr.last_error,
+                           path=path, crops=list(self.ocr.last_crops))
             else:
                 self._emit("ocr", kind="result", value=self._result_delta)
             self.ledger.panel(observation,
