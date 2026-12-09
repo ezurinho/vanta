@@ -78,7 +78,7 @@ from .sandbox import load
 from .scene import SceneDetector
 from .scrcpy import scrcpy_argv
 from .scrcpy_control import ScrcpyControl, ScrcpyControlError
-from .screenvision import BarDetector, describe, pick_player
+from .screenvision import BarDetector, describe, find_enemy_bars, pick_player
 from .session_lock import SessionLock
 from .sourcehealth import SwitchingSource, warmup_verdict
 from .stage import Stage, StageManager
@@ -1474,6 +1474,30 @@ class InputPolicy:
         # The live loop turns this off outside MATCH.  Menu taps use their
         # own bypass, so PLAY and Continue still work while combat is off.
         self.combat_enabled = True
+        # The node and frame age behind the last decision.  A combat input is
+        # valid only for a MATCH node from a frame younger than 200 ms; a
+        # menu frame and a stale frame both refuse it.
+        self.node: str | None = None
+        self.frame_at = 0.0
+        self.frame_id = 0
+        self._seen = False
+        self.kinds: dict[str, int] = {}
+
+    def see(self, frame, screen=None) -> None:
+        """Record the node that owns this frame, before any action."""
+        self._seen = True
+        self.node = (getattr(screen, "value", screen) or "unknown")
+        self.frame_at = time.monotonic()
+        self.frame_id += 1
+        self.combat_enabled = str(self.node).lower() == "match"
+
+    def fresh(self, max_age: float = 0.200) -> bool:
+        """True only for a live MATCH frame younger than `max_age`."""
+        if not self._seen:
+            return bool(self.combat_enabled)
+        if not self.combat_enabled or str(self.node).lower() != "match":
+            return False
+        return (time.monotonic() - self.frame_at) <= max_age
 
     def _note(self, text: str) -> None:
         if len(self.sent) < self.KEEP:
@@ -1513,6 +1537,9 @@ class InputPolicy:
 
     def move(self, origin, movement, radius: float = 100.0):
         self._check_channel()
+        if not self.fresh():
+            self.blocked += 1
+            return
         if self.tap_guard is not None and not self.tap_guard.allow("move"):
             self.blocked += 1
             return
@@ -1540,7 +1567,7 @@ class InputPolicy:
         self.device.tap(*point)
 
     def tap(self, x, y):
-        if not self.combat_enabled:
+        if not self.fresh():
             self.blocked += 1
             return
         if self.tap_guard is not None and not self.tap_guard.allow("combat"):
@@ -1554,6 +1581,7 @@ class InputPolicy:
             self.blocked += 1
             return
         self.actions += 1
+        self.kinds[kind] = self.kinds.get(kind, 0) + 1
         self._note("tap %s %.0f,%.0f" % (kind, x, y))
         self.device.tap(x, y)
 
@@ -1570,7 +1598,7 @@ class InputPolicy:
         self.tap(*point)
 
     def ability(self, center, angle=None, rng=None, reach: float = 120.0):
-        if not self.combat_enabled:
+        if not self.fresh():
             self.blocked += 1
             return
         if self.tap_guard is not None and not self.tap_guard.allow("ability"):
@@ -1581,6 +1609,7 @@ class InputPolicy:
             self.blocked += 1
             return
         self.actions += 1
+        self.kinds[kind] = self.kinds.get(kind, 0) + 1
         self._note("%s %s" % (kind, "aim" if angle is not None else "tap"))
         self.device.ability(center, angle=angle, rng=rng, reach=reach)
 
@@ -1615,7 +1644,9 @@ class InputPolicy:
 
     def summary(self) -> dict:
         return {"moves": self.moves, "actions": self.actions,
-                "blocked": self.blocked, "allow": sorted(self.allow)}
+                "blocked": self.blocked, "allow": sorted(self.allow),
+                "kinds": dict(self.kinds), "node": self.node,
+                "frame_id": self.frame_id}
 
 
 class ShadowDevice:
@@ -1729,6 +1760,14 @@ class LiveSession:
         # disappearing is expected and must not end the run. Its own recovery
         # budget is the watchdog now.
         self.full_auto = full_auto
+        # One screen reader for the action gate.  Full auto has its own
+        # reader; a run without menus still classifies every frame before the
+        # brain can move.  A stale node is never a combat node.
+        self.screen_vision = ScreenVision()
+        self.last_node: Screen | None = None
+        self.fight_taps = 0
+        self.super_taps = 0
+        self._last_fight_at = 0.0
         self.keep_playing = bool(keep_playing) or full_auto is not None
         self.stop = stop
         self.on_report = on_report
@@ -1769,6 +1808,45 @@ class LiveSession:
         self.reason = "time"
         self.lost_at: float | None = None
         self.device_error_frames = 0
+
+    def _fight_tap(self, frame, node) -> None:
+        """Physical attack taps in a live match, at the weapon cadence.
+
+        The playstyle can miss a target when its bar is hidden by a bush.
+        The gate still has the wider enemy-bar pass, so this sends a real tap
+        on the attack button (and a super when it is charged and the enemy is
+        within half a screen).  The input policy owns the freshness and node
+        check; a refused tap is not counted.
+        """
+        gate = getattr(self.bot, "device", None)
+        if gate is None or node != Screen.MATCH or not gate.fresh():
+            return
+        now = time.monotonic()
+        if now - self._last_fight_at < 0.40:
+            return
+        enemies = find_enemy_bars(frame)
+        if not enemies:
+            return
+        before = gate.actions
+        if (self.bot.actions.get("super_ready")
+                and self.layout is not None):
+            world = getattr(self.bot, "last_world", None)
+            player = getattr(world, "player_pos", None)
+            target = enemies[0].rect.center
+            if (player is not None and world.width
+                    and ((target[0] - player[0]) ** 2
+                         + (target[1] - player[1]) ** 2) ** 0.5
+                    <= world.width * 0.50):
+                gate.ability_normalized(self.layout.super_)
+                if gate.actions > before:
+                    self.super_taps += 1
+                    self._last_fight_at = now
+                    return
+        point = self.layout.attack if self.layout is not None else (0.889, 0.747)
+        gate.tap_normalized(*point)
+        if gate.actions > before:
+            self.fight_taps += 1
+            self._last_fight_at = now
 
     def _halt(self, reason: str) -> None:
         self.reason = reason
@@ -2151,12 +2229,36 @@ class LiveSession:
                     if self.frame_guard is not None:
                         self.frame_guard.reset()
                     continue
-            if menu_wait:
+            if menu_wait and self.full_auto is None:
+                # The menu cycle needs a fresh frame on every loop: skipping
+                # menu frames left it with two reads in thirty seconds and
+                # one stale PLAY tap.
                 self.capture_skips += 1
                 left = period - (time.perf_counter() - tick)
                 if left > 0:
                     time.sleep(left)
                 continue
+            # Classify this frame before the brain can act.  The full-auto
+            # cycle reads the same pixels later for its menus; this early
+            # pass is what gives the input gate a node and a frame age for
+            # every movement, attack and super.  A collection grid must stop
+            # combat input on this frame, not after a blind grace.
+            gate = getattr(self.bot, "device", None)
+            if gate is not None and hasattr(gate, "see"):
+                try:
+                    if captured is not None:
+                        node = self.screen_vision.read(captured).screen
+                    elif self.bot.last_frame is not None:
+                        node = self.screen_vision.read(self.bot.last_frame).screen
+                    else:
+                        node = Screen.UNKNOWN
+                except Exception:
+                    node = Screen.UNKNOWN
+                self.last_node = node
+                gate.see(captured if captured is not None
+                         else self.bot.last_frame, node)
+                if captured is not None:
+                    self._fight_tap(captured, node)
             try:
                 if captured is not None:
                     self.bot.step(frame=captured)
@@ -2278,6 +2380,7 @@ class LiveSession:
             "full_auto": (self.full_auto.summary()
                           if self.full_auto is not None else None),
             "result_shots": self.result_shots,
+            "fight_taps": self.fight_taps, "super_taps": self.super_taps,
             "bad_frames": self.bad_frames,
             "warmup": self.warmup_report,
             "sources": self._source_stats(),
@@ -4059,6 +4162,10 @@ def _main(argv=None) -> int:
     if models:
         print("  model   %d loaded · %d errors"
               % (len(models), summary["model_errors"]))
+    if args.live is not None:
+        print("  fight   %d attacks · %d supers"
+              % (summary.get("fight_taps", 0),
+                 summary.get("super_taps", 0)))
     print("  device  %s" % report.device_line(device_part))
     if args.live is None:
         commands = getattr(bot.device, "commands", [])

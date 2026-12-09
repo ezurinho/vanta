@@ -669,10 +669,28 @@ class ScreenVision:
         result_head = _shares(_slice(frame, (0.0, 0.0, 0.35, 0.14),
                                      step=2), self.thresholds)
         if result_head["warning"] >= 0.25 and result_head["bright"] >= 0.50:
-            return ScreenObservation(
-                Screen.RESULT, 0.90, False,
-                {"result_head": round(result_head["warning"], 3),
-                 "outcome": "defeat"}, action=None)
+            # The emulator's debug strip is red and bright in this exact
+            # corner on every frame, so the head alone called live matches
+            # and loading art a result.  A real panel also has a wide bottom
+            # control and no player bar.  A match keeps the bar, and the
+            # loading art has no wide control.
+            try:
+                from .screenvision import find_bars as _find_result_bars
+                _result_player = pick_player(_find_result_bars(frame), width,
+                                             height)
+            except Exception:
+                _result_player = None
+            bottom_result = _slice(frame, BOTTOM, step=2)
+            bottom_shares = _shares(bottom_result, self.thresholds)
+            if (_result_player is None
+                    and not self._match_hud(frame)
+                    and bottom_shares["bright"] >= 0.50
+                    and _control_run(bottom_result,
+                                     self.thresholds) >= 0.20):
+                return ScreenObservation(
+                    Screen.RESULT, 0.90, False,
+                    {"result_head": round(result_head["warning"], 3),
+                     "outcome": "defeat"}, action=None)
 
         # The matchmaking panel is a map with a red EXIT in the lower left
         # and the white "Players found" line at the top.  It also has bright
@@ -697,11 +715,22 @@ class ScreenVision:
         offer_yellow = _yellow_share(_slice(
             frame, (0.80, 0.86, 0.92, 0.94), step=1))
         if offer_right["bright"] >= 0.75 and offer_yellow < 0.10:
-            return ScreenObservation(
-                Screen.OFFER, 0.75, False,
-                {"offer_bright": round(offer_right["bright"], 3),
-                 "play_yellow": round(offer_yellow, 3)},
-                action=None)
+            # A live match scoreboard is bright in this same right-side
+            # region.  The player's bar is the tie-break: a player on screen
+            # means this is not a shop, whatever the top-right panel looks
+            # like.  Without it the cycle sent BACK into a live match.
+            try:
+                from .screenvision import find_bars as _find_offer_bars
+                _offer_player = pick_player(_find_offer_bars(frame), width,
+                                            height)
+            except Exception:
+                _offer_player = None
+            if _offer_player is None:
+                return ScreenObservation(
+                    Screen.OFFER, 0.75, False,
+                    {"offer_bright": round(offer_right["bright"], 3),
+                     "play_yellow": round(offer_yellow, 3)},
+                    action=None)
 
         # A Showdown rank panel has a large bright "Rank: N" title and a wide
         # bottom button. Its blue corner can pass the match HUD check, so the
@@ -750,7 +779,7 @@ class ScreenVision:
                      "result_title": round(title[1], 3),
                      "centre_dark": round(overlay_centre["dark"], 3),
                      "border_dark": round(overlay_dark, 3)},
-                    action=(0.33, 0.58))
+                    action=(0.29, 0.61))
             return ScreenObservation(
                 Screen.RESULT, 0.95, False,
                 {"result_title": round(title[1], 3), "outcome": title[0]},
@@ -761,6 +790,19 @@ class ScreenVision:
         # keeps its own answer.
         if (self._match_hud(frame)
                 and (known is None or known[0] == "lobby")):
+            # A brawler grid can hold a green strip with pips, and that strip
+            # is enough for the HUD rule to call the grid a match.  The
+            # portrait grid is the stronger evidence: many separated cells
+            # and a textured, wide bottom band.  Name it before the match
+            # label so combat input can never open on a collection screen.
+            centre_image = _slice(frame, CENTRE, step=2)
+            menu = self._menu_pass(frame, centre_image)
+            if (menu[3] >= 24 and menu[5] >= 0.75
+                    and menu[6] >= 0.10):
+                signals = dict(menu[0])
+                signals["menu_grid"] = True
+                return ScreenObservation(Screen.BRAWLER_SELECT, 0.70,
+                                         False, signals)
             return ScreenObservation(Screen.MATCH, 0.90, True,
                                      {"match_hud": True})
         # The lobby's own profile strip can pass `find_bars` as a centred
@@ -815,22 +857,21 @@ class ScreenVision:
         # so its centre stays out of this branch and the lobby is unchanged.
         pick = find_pick_button(frame)
         if pick is not None and pick.center[0] < 0.30:
-            return ScreenObservation(
-                Screen.BRAWLER_SELECT, 0.90, False,
-                {"pick_ready": True, "select_button": pick.as_dict()},
-                action=pick.center)
-        # A shop or Brawl Pass page can carry a wide bright strip that
-        # `find_bars` reads as a player bar (the Brawl Pass progress/Xp bar).
-        # The top-right header is the cheap separator: a match keeps small
-        # icons there, while the pass puts a large bright card.  Say UNKNOWN
-        # instead of letting combat input loose on the purchase page.
-        page_right = _shares(_slice(frame, (0.80, 0.0, 1.0, 0.14), step=2),
-                             self.thresholds)
-        if page_right["bright"] >= 0.72:
-            return ScreenObservation(
-                Screen.OFFER, 0.55, False,
-                {"bright_top_right": round(page_right["bright"], 3)},
-                action=None)
+            # A live match puts the joystick and ability controls in this
+            # same bottom-left band.  A player bar proves the match, so the
+            # button cannot open the picker on a live frame.
+            try:
+                from .screenvision import find_bars as _find_pick_bars
+                _pick_seen = pick_player(_find_pick_bars(frame), width,
+                                         height)
+            except Exception:
+                _pick_seen = None
+            if _pick_seen is None:
+                return ScreenObservation(
+                    Screen.BRAWLER_SELECT, 0.90, False,
+                    {"pick_ready": True, "select_button": pick.as_dict()},
+                    action=pick.center)
+        centre_image = _slice(frame, CENTRE, step=2)
         if bars is None:
             from .screenvision import find_bars as _find
 
@@ -840,10 +881,38 @@ class ScreenVision:
             cx = early_bar.rect.center[0] / float(max(1, width))
             play_yellow = _yellow_share(
                 _slice(frame, (0.80, 0.86, 0.92, 0.94), step=1))
-            if 0.18 <= cx <= 0.82 and play_yellow < 0.35:
+            # A centred bar is a player even when the arena's yellow goal
+            # stars sit in the PLAY region.  A lobby profile bar is far left.
+            if (0.18 <= cx <= 0.82
+                    and (play_yellow < 0.35 or abs(cx - 0.5) <= 0.12)):
+                # A collection grid holds one green strip with pips, and the
+                # old early return called that strip a match.  The grid is
+                # the stronger evidence, and it must win before combat input
+                # is enabled.  A real player bar near the camera anchor keeps
+                # the cheap path; an off-centre one pays for the grid check.
+                if known is None and abs(cx - 0.5) > 0.12:
+                    menu = self._menu_pass(frame, centre_image)
+                    if (menu[3] >= 24 and menu[5] >= 0.75
+                            and menu[6] >= 0.10):
+                        signals = dict(menu[0])
+                        signals["menu_grid"] = True
+                        return ScreenObservation(Screen.BRAWLER_SELECT, 0.70,
+                                                 False, signals)
                 return ScreenObservation(Screen.MATCH, 0.95, True,
                                          {"player": True,
                                           "player_bar": [round(cx, 3)]})
+        # A shop or Brawl Pass page can carry a wide bright strip that
+        # `find_bars` reads as a player bar.  The top-right header is the
+        # cheap separator: a match keeps small icons there, while the pass
+        # puts a large bright card.  This runs after the player bar so a live
+        # scoreboard cannot turn a real match into an OFFER frame.
+        page_right = _shares(_slice(frame, (0.80, 0.0, 1.0, 0.14), step=2),
+                             self.thresholds)
+        if page_right["bright"] >= 0.72:
+            return ScreenObservation(
+                Screen.OFFER, 0.55, False,
+                {"bright_top_right": round(page_right["bright"], 3)},
+                action=None)
         if known is not None:
             name, score = known
             if name == "idle":
@@ -853,7 +922,7 @@ class ScreenVision:
                 # and every idle recovery tapped the modal border.
                 return ScreenObservation(Screen.DISCONNECT, score, False,
                                          {"template": name, "template_score": round(score, 3)},
-                                         action=(0.33, 0.58))
+                                         action=(0.29, 0.61))
             if name in ("brawlers", "battlecard"):
                 # This is the roster browser or the battle-card editor, not
                 # the pre-match picker. Its Back control is the safe exit;
@@ -1012,8 +1081,16 @@ class ScreenVision:
         # player bar because the bar is visible behind it.
         # Separated tiles, not one bright card: the launcher's store panel
         # reads 10 cells as a single connected block.
+        # A map can fill the grid region with saturated props (20 cells on a
+        # real Brawl Ball frame), while a brawler screen holds a dense card
+        # wall (39 cells).  The old six-cell floor called a live match a
+        # picker and moved the cycle to PICK during the match.  Keep the
+        # structural floor, but let a cheap drawn fixture with few cells and
+        # low texture stay a picker; a textured map with fewer than 24 cells
+        # is not one.
         portrait_grid = (tile_cells >= self.thresholds.tile_total
-                         and grid >= self.thresholds.tile_count)
+                         and grid >= self.thresholds.tile_count
+                         and not (grid_texture >= 0.70 and tile_cells < 24))
         selection_changed = None
         if portrait_grid and not player:
             # A select tap changes the highlighted portrait. A digest of the
@@ -1318,7 +1395,7 @@ class MenuLayout:
     # panel open when the exit confirmation did not appear.
     result_continue: Point = (0.65, 0.91)
     requeue: Point = (0.82, 0.84)
-    dialog_ok: Point = (0.33, 0.58)
+    dialog_ok: Point = (0.29, 0.61)
     # The game's own top-left arrow.  The old centre-bottom fallback tapped a
     # price card on a brawler offer and left the run there.
     back: Point = (0.048, 0.090)
@@ -1566,6 +1643,19 @@ class MenuActions:
                 capture_output=True, timeout=20, **hidden_kwargs())
             return done.returncode == 0
         except (OSError, subprocess.SubprocessError) as error:
+            self.last_error = str(error) or type(error).__name__
+            return False
+
+    def back_hard(self) -> bool:
+        """Android BACK for a collection page whose arrow did not answer."""
+        key = getattr(self.device, "keyevent", None)
+        if key is None:
+            return False
+        try:
+            key(4)
+            self.sent += 1
+            return True
+        except Exception as error:
             self.last_error = str(error) or type(error).__name__
             return False
 

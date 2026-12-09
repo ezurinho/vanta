@@ -137,8 +137,8 @@ class FarmCycleTest(unittest.TestCase):
         self.feed(auto, vision, Screen.BRAWLER_SELECT, 1)
         self.assertEqual(auto.state, CycleState.BRAWLER_SELECT)
         self.assertNotIn("choose:hank", actions.calls)
-        # The measured yellow SELECT is a real touch to the next node; the
-        # old contract waited for the pre-match timer to start the game.
+        # The frame carries a measured yellow SELECT, so this is a real
+        # touch to the next node; the burst still records ten captures.
         self.assertIn("pick_confirm", actions.calls)
         names = [name for name in os.listdir(self.tmp.name)
                  if name.startswith("pick-")]
@@ -147,8 +147,6 @@ class FarmCycleTest(unittest.TestCase):
         self.assertEqual(auto.state, CycleState.IN_MATCH)
         self.assertTrue(auto.summary()["pick_resolved"] or
                         "pick_confirm" in actions.calls)
-        # The point is saved by the confirmation callback; this synthetic
-        # observation carries no measured button, so the tap is evidence.
         self.assertLessEqual(len(saved), 1)
 
     def test_step_writes_one_timestamped_line_for_one_action(self):

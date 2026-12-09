@@ -362,6 +362,11 @@ class FarmCycle:
         self._last_action_ok: bool | None = None
         self._screen_stamp: float | None = None
         self._screen_stalls = 0
+        # Every frame has a number and every node change keeps its pixels.
+        # The line is the only way to rebuild a run that tapped the wrong
+        # screen: timestamp, frame, node and the PNG it came from.
+        self.frame_count = 0
+        self._state_seq = 0
 
     @property
     def done(self) -> bool:
@@ -470,6 +475,31 @@ class FarmCycle:
             self._awaiting = None
             return False
         return None
+
+    def _save_state_frame(self, screen: Screen) -> str | None:
+        """Keep the pixels behind one node change, beside its `state` line."""
+        if self._last_frame is None:
+            return None
+        try:
+            import cv2
+
+            os.makedirs(os.path.join(self.root, "captures", "states"),
+                        exist_ok=True)
+            self._state_seq += 1
+            name = "state-%s-%03d-%s.png" % (
+                time.strftime("%Y%m%d-%H%M%S"), self._state_seq,
+                screen.value)
+            path = os.path.join(self.root, "captures", "states", name)
+            ok, data = cv2.imencode(".png", self._last_frame)
+            if not ok:
+                return None
+            with open(path, "wb") as handle:
+                handle.write(data.tobytes())
+            return path
+        except Exception as error:
+            self._emit("state_capture_error",
+                       error=str(error) or type(error).__name__)
+            return None
 
     def _write_pick_image(self, image, prefix: str, index: int) -> str | None:
         try:
@@ -640,6 +670,7 @@ class FarmCycle:
         if self.done:
             return self.state
         self._last_frame = frame
+        self.frame_count += 1
         observation = self.vision.read(frame, bars=None if not bars else bars)
         if (observation.screen == Screen.LOBBY
                 and observation.confidence < 0.60
@@ -658,15 +689,13 @@ class FarmCycle:
         if observation.screen == Screen.MATCH and observation.player:
             self._match_blind_since = None
         stage_name = str(getattr(stage, "value", stage) or "").lower()
-        if observation.screen in (Screen.LOBBY, Screen.UNKNOWN,
-                                  Screen.BRAWLER_SELECT):
+        if observation.screen in (Screen.LOBBY, Screen.UNKNOWN):
             if self.phase == FarmPhase.MATCH:
                 if self._match_blind_since is None:
                     self._match_blind_since = now
-            # Only a cycle already in a match may override a lobby label.
-            # At startup the stage scanner can read the lobby profile strip as
-            # a player bar; trusting that here locked the whole run in MATCH
-            # and sent combat input into the lobby.
+            # A LOBBY label can be a respawn or a fade; hold it for the blind
+            # grace.  A named BRAWLER_SELECT is never held: that is how the
+            # bot spent 605 s moving on the collection grid.
             hold = (self.phase == FarmPhase.MATCH
                     and (stage_name == "match"
                          or (self._match_blind_since is not None
@@ -689,8 +718,11 @@ class FarmCycle:
             # there opened the purchase sheet.
             self._lobby_ok_at = None
         if observation.screen != self.last_screen:
-            self._emit("screen", previous=self.last_screen.value,
-                       screen=observation.screen.value,
+            path = self._save_state_frame(observation.screen)
+            self._emit("state", node=observation.screen.value,
+                       previous=self.last_screen.value,
+                       frame=self.frame_count, timestamp=round(time.time(), 3),
+                       path=path,
                        confidence=round(float(observation.confidence), 3),
                        reason=observation.reason, signals=observation.signals)
             self.last_screen = observation.screen
@@ -819,9 +851,29 @@ class FarmCycle:
                 self._emit("pick_guard", reason="no select button",
                            button=(measured.as_dict() if measured else None))
                 if self._awaiting is None:
-                    self._act("back_to_lobby", self.actions.back_to_lobby,
-                              (Screen.LOBBY, Screen.MATCH,
-                               Screen.UNKNOWN), now)
+                    self._pick_backs += 1
+                    if self._pick_backs <= 2:
+                        # The collection page's arrow can be swallowed by
+                        # its card art.  Android BACK is the same safe menu
+                        # exit and is not a combat input.
+                        hard = getattr(self.actions, "back_hard", None)
+                        action = hard or self.actions.back_to_lobby
+                        self._act("back_to_lobby", action,
+                                  (Screen.LOBBY, Screen.MATCH,
+                                   Screen.UNKNOWN), now)
+                    else:
+                        self._pick_backs = 0
+                        home = getattr(self.actions, "home", None)
+                        restart = getattr(self.actions, "restart_app", None)
+                        if home is not None:
+                            home()
+                        if restart is not None:
+                            restart()
+                        self._emit("menu_restart",
+                                   screen="brawler_select",
+                                   reason="no select button after 3 attempts")
+                        self._enter(FarmPhase.IDLE,
+                                    "app restarted from collection", now)
                 return
             self._enter(FarmPhase.PICK, "brawler select after menu back", now)
             self._step_pick(observation, now)
@@ -884,24 +936,10 @@ class FarmCycle:
             return
         if observation.screen == Screen.BRAWLER_SELECT:
             self._pick_lobby_since = None
+            # Every pick attempt gets its own capture, including the ones
+            # where no SELECT is found and the safe answer is BACK.
             if not self._collect_pick_captures(now):
                 return
-            measured = find_pick_button(self._last_frame)
-            if measured is not None:
-                self.pick_button = measured
-                self.pick_point = measured.center
-            if self.pick_point is None or self._awaiting is not None:
-                return
-            point = self.pick_point
-            def picked():
-                self._pick_hit = True
-                self._emit("pick_button_saved", point=list(point))
-            self._act("pick_confirm", lambda: self.actions.pick_confirm(point),
-                      (Screen.MATCH, Screen.COUNTDOWN, Screen.LOADING),
-                      now, then=picked)
-            return
-        if observation.screen == Screen.BRAWLER_SELECT:
-            self._pick_lobby_since = None
             if self._pick_give_up_at is not None:
                 if now - self._pick_give_up_at >= 10.0:
                     self._fail("pick did not return to lobby", now, "pick_exit")
@@ -920,10 +958,6 @@ class FarmCycle:
                     self._act("back_to_lobby", self.actions.back_to_lobby,
                               (Screen.LOBBY, Screen.MATCH,
                                Screen.UNKNOWN), now)
-                return
-            if measured is not None and not self._collect_pick_captures(now):
-                self._emit("pick_captures_pending",
-                           count=self._pick_captures)
                 return
             if self._awaiting is not None:
                 return
@@ -1032,6 +1066,20 @@ class FarmCycle:
             self._maybe_nudge(observation, now, in_match=False)
 
     def _step_match(self, observation, now: float) -> None:
+        if observation.screen in (Screen.OFFER, Screen.EVENT_SELECT) \
+                and self._match_started:
+            # A live scoreboard can pass the offer rule on a frame where the
+            # player bar is behind a bush.  BACK here cancelled a real match;
+            # once a match is open, this label is ignored until RESULT or a
+            # named menu ends it.
+            return
+        if observation.screen == Screen.BRAWLER_SELECT:
+            # The match ended without a result panel, or the router dropped
+            # us into the collection grid.  Leave MATCH at once: combat input
+            # must stop on this frame, not after the blind grace.
+            self._enter_pick(now)
+            self._step_pick(observation, now)
+            return
         if observation.screen in (Screen.OFFER, Screen.EVENT_SELECT):
             if self._awaiting is None:
                 self._act("back_to_lobby", self.actions.back_to_lobby,
@@ -1161,8 +1209,11 @@ class FarmCycle:
             self._pick_lobby_since = None
         if phase == FarmPhase.MATCH:
             self._pick_since = None
+        path = self._save_state_frame(self.last_screen)
         self._emit("state", previous=previous.value, phase=phase.value,
-                   reason=reason)
+                   reason=reason, node=self.last_screen.value,
+                   frame=self.frame_count, timestamp=round(time.time(), 3),
+                   path=path)
 
     def _menu_stall(self, screen: Screen, now: float) -> None:
         """Eight seconds on one node: back once, then restart on the third."""
