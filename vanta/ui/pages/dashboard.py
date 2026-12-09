@@ -53,6 +53,9 @@ class DashboardPage(tk.Frame):
         app.situation_card = self.situation
 
         stats = tk.Frame(self, bg=T.STAGE)
+        # The telemetry row is hidden for players (the farm strip takes its
+        # place); the layout tests map it again to measure the real cards.
+        self.stats_row = stats
         stats.grid(row=2, column=0, columnspan=2, sticky="nsew",
                    padx=(gx, gx), pady=(8, 0))
         for i in range(4):

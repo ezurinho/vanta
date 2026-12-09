@@ -1429,14 +1429,15 @@ class QueueCard(T.Panel):
         self._detail_shown = False
         self.bind("<Configure>", self._fit_detail)
 
-    def _fit_detail(self, event):
+    def _fit_detail(self, event=None):
         """The note and the last modes only appear when they truly fit."""
         # event.height is the card's; the pack cavity is inside the padding.
         # The note is a name, its line and the four bars: showing it costs
         # two modes, and a strip cut in half explains nothing. So the card
         # gives up the last modes to keep the note whole, and only falls
         # back to the modes when even the shortest list cannot hold it.
-        body_h = event.height - 2 * self.pad
+        height = self.winfo_height() if event is None else event.height
+        body_h = height - 2 * self.pad
         # The note is a sentence on the card's own width: a fixed 290
         # wrap left half of the card empty as soon as the type grew.
         T.rewrap(self.detail_win, self.body.winfo_width() - 2 * self.pad, 120)
@@ -1446,7 +1447,12 @@ class QueueCard(T.Panel):
         more = self.more.winfo_reqheight()
         # The footer (its gap and the 10 px that keep it off the bars) and
         # the note under it: what the two pack rows take from the modes.
-        note_cost = more + 6 + self.detail.winfo_reqheight() + 8
+        # An unmapped detail frame reports a placeholder height, so the cost
+        # is the sum of the parts it will show, not its request while hidden.
+        note_h = (self.detail_name.winfo_reqheight() + 2
+                  + self.detail_win.winfo_reqheight() + 8
+                  + self.weights.winfo_reqheight())
+        note_cost = more + 6 + note_h + 8
         slots, want_detail = capacity, False
         for candidate in range(capacity, 2, -1):
             room = room_for - candidate * row_h
@@ -1483,6 +1489,10 @@ class QueueCard(T.Panel):
         self.weights.set_weights(active.weights)
         rest = len(MODES) - self.ROWS
         self.more.configure(text=self.app.t("queue.more") % max(0, rest))
+        # The labels were empty when the first Configure ran; their real
+        # height decides how many modes the note can take. Re-run once they
+        # have text, or the strip is packed into a box that is too short.
+        self.after_idle(self._fit_detail)
 
 
 class ModeRow(tk.Canvas, T.HoverMotion):

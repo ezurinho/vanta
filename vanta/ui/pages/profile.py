@@ -66,7 +66,10 @@ class ProfilePage(tk.Frame):
 
         body = tk.Frame(self, bg=T.STAGE)
         self.body = body
-        body.grid(row=3, column=0, sticky="nsew", padx=gx, pady=(8, 0))
+        # The form keeps the page's section gap above the foot: without it
+        # the cards ended seven pixels lower than every other page.
+        body.grid(row=3, column=0, sticky="nsew", padx=gx,
+                  pady=(8, T.GAP_SECTION))
         body.grid_columnconfigure(0, weight=4, uniform="coach")
         body.grid_columnconfigure(1, weight=6, uniform="coach")
         body.grid_rowconfigure(0, weight=1)

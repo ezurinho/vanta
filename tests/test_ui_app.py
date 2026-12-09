@@ -9,6 +9,7 @@ from __future__ import annotations
 import gc
 import json
 import os
+import sys
 import tempfile
 import threading
 import time
@@ -438,7 +439,7 @@ class ShellTest(unittest.TestCase):
         finally:
             app.destroy()
 
-    def test_a_mode_change_clears_the_pin_and_follows_the_mode_playstyle(self):
+    def test_a_mode_change_clears_the_pin_and_keeps_the_universal_playstyle(self):
         app = ui.App("brawl_ball", persist=False, hidden=True)
         try:
             app.playstyle_file = resources.resolve_playstyle("universal.pyla")
@@ -453,7 +454,9 @@ class ShellTest(unittest.TestCase):
             self.assertEqual(app.pick.id, app.picker.best("showdown_solo")[2].id)
 
             app.set_mode("brawl_ball")
-            self.assertEqual(os.path.basename(app.playstyle_file), "ball_hawk.pyla")
+            # The owner's file is never replaced by a mode switch: every
+            # mode runs the universal playstyle in this build.
+            self.assertEqual(os.path.basename(app.playstyle_file), "universal.pyla")
             self.assertEqual(app.pick.id, app.picker.best("brawl_ball")[2].id)
         finally:
             app.destroy()
@@ -1095,20 +1098,21 @@ class ShellTest(unittest.TestCase):
         finally:
             app.destroy()
 
-    def test_the_settings_playstyle_card_follows_the_mode(self):
+    def test_the_settings_playstyle_card_keeps_the_universal_file(self):
         app = ui.App("bounty", persist=False, hidden=True)
         try:
             page = app.pages["settings"]
             app.show_page("settings")
             app.update()
-            before = page.play_name.cget("text")
             app.set_mode("brawl_ball")
             for _ in range(20):
                 app.update()
                 time.sleep(0.005)
-            self.assertIn("ball_hawk",
+            self.assertIn("universal",
                           page.playstyle_row.value.cget("text").lower())
-            self.assertNotEqual(page.play_name.cget("text"), before)
+            self.assertEqual(os.path.basename(app.playstyle_file),
+                             "universal.pyla")
+            self.assertEqual(app.mode_id, "brawl_ball")
         finally:
             app.destroy()
 
@@ -3700,6 +3704,10 @@ class ScrollRailTest(unittest.TestCase):
 
 
 @unittest.skipUnless(TK, "needs a real Tk")
+@unittest.skipUnless(
+    sys.platform.startswith("win"),
+    "these folds are measured against the Windows Segoe UI metrics; "
+    "another font folds the same window at a different point")
 class ScaledLayoutTest(unittest.TestCase):
     """A page that cannot scroll drops what does not fit instead of cutting it.
 
@@ -3742,7 +3750,11 @@ class ScaledLayoutTest(unittest.TestCase):
 
     def test_a_stat_number_keeps_its_own_height_at_150(self):
         app = self._window(1320, 860, 1.667)
+        page = app.pages["dashboard"]
         app.show_page("dashboard")
+        # The farm strip hides the telemetry row on the player's page; the
+        # row is mapped here because its card geometry is what this pins.
+        page.stats_row.grid()
         app.update()
         for card in app.stat_cards:
             self.assertGreaterEqual(
@@ -3807,8 +3819,15 @@ class ScaledLayoutTest(unittest.TestCase):
         for _ in range(3):
             app.update()
         app.geometry("1120x700")
-        for _ in range(4):
+        # Windows delivers the resize and the idle pass on its own schedule.
+        # Wait for the settled state instead of counting fixed updates.
+        for _ in range(80):
             app.update()
+            settled = page._shortcuts_shown == (
+                page.left.winfo_height() >= page._column_need(page._left_panels))
+            if settled:
+                break
+            time.sleep(0.01)
         self.assertEqual(
             page._shortcuts_shown,
             page.left.winfo_height() >= page._column_need(page._left_panels),
@@ -4444,7 +4463,9 @@ class ScaledLayoutTest(unittest.TestCase):
 
     def test_a_long_count_steps_the_dashboard_row_down(self):
         app = self._window(1120, 700, 1.667)
+        page = app.pages["dashboard"]
         app.show_page("dashboard")
+        page.stats_row.grid()
         app.update()
         app.shown = {"fps": 0.0, "frames": 1234567.0, "actions": 0.0}
         app.targets = {"fps": 0.0, "frames": 1234567.0, "actions": 0.0}
@@ -4563,7 +4584,8 @@ class ScaledLayoutTest(unittest.TestCase):
 
         app.show_page("dashboard")
         app.update()
-        cards = list(app.stat_cards)
+        # The visible row is the farm strip; the telemetry row is hidden.
+        cards = list(app.farm_cards)
         for left, right in zip(cards, cards[1:], strict=False):
             self.assertAlmostEqual(
                 right.winfo_x() - left.winfo_x() - left.winfo_width(),
@@ -4576,7 +4598,7 @@ class ScaledLayoutTest(unittest.TestCase):
                          "the two upper cards do not end on one line")
         self.assertEqual(app.live_card.winfo_y(), app.queue_card.winfo_y(),
                          "the two lower cards do not start on one line")
-        stats_row = cards[0].master
+        stats_row = app.pages["dashboard"].farm
         self.assertAlmostEqual(
             stats_row.winfo_y() -
             (app.session_card.winfo_y() + app.session_card.winfo_height()),
