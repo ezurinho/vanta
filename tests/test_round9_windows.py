@@ -8,8 +8,6 @@ if not hasattr(ctypes, "wintypes"):
 if not hasattr(ctypes, "WINFUNCTYPE"):
     ctypes.WINFUNCTYPE = ctypes.CFUNCTYPE
 
-import os
-import tempfile
 import unittest
 from unittest import mock
 

@@ -1,6 +1,5 @@
 """Cover the error and edge paths the Windows gate must count."""
 
-import json
 import os
 import tempfile
 import unittest
