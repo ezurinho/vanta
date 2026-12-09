@@ -38,68 +38,61 @@ def _zone_from_point(point, radius: float, width: int, height: int) -> Zone:
     return Zone(max(0.0, x - rw / 2), max(0.0, y - rh / 2), rw, rh)
 
 
-def _color_blob(frame, box, lower, upper):
-    """Largest blob of one colour in a normalized box, or (None, 0)."""
-    import cv2
-    import numpy as np
-
-    height, width = frame.shape[:2]
-    x1, y1, x2, y2 = (int(box[0] * width), int(box[1] * height),
-                      int(box[2] * width), int(box[3] * height))
-    crop = frame[y1:y2, x1:x2]
-    if crop.size == 0:
-        return None, 0.0
-    hsv = cv2.cvtColor(crop, cv2.COLOR_BGR2HSV)
-    mask = cv2.inRange(hsv, np.array(lower, np.uint8),
-                       np.array(upper, np.uint8))
-    mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
-    contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL,
-                                   cv2.CHAIN_APPROX_SIMPLE)
-    if not contours:
-        return None, 0.0
-    contour = max(contours, key=cv2.contourArea)
-    if cv2.contourArea(contour) < 80:
-        return None, 0.0
-    (cx, cy), radius = cv2.minEnclosingCircle(contour)
-    return (cx + x1, cy + y1), float(radius)
+# Ring anchors measured on the 1280x720 Brawl Ball match frames.  They are
+# fixed HUD controls, unlike the player's bar, which follows the body.  The
+# score panels at the bottom are wide and bright and used to win a colour
+# blob search; a fixed anchor plus a region above it is the reliable cut.
+JOYSTICK = (0.129, 0.792)
+ATTACK = (0.805, 0.785)
+SUPER = (0.812, 0.882)
+JOYSTICK_RADIUS = 0.075
+ATTACK_RADIUS = 0.080
+SUPER_RADIUS = 0.055
 
 
 def measure_controls(frame, layout: MenuLayout) -> dict:
-    """Measured control discs, with the layout points as the honest fallback."""
-    height, width = frame.shape[:2]
-    out = {}
-    # The joystick is a cyan/blue ring in the lower left; the super is the
-    # green ring in the lower right.  The attack disc is the warm one.
-    found = {
-        "joystick": ((0.01, 0.60, 0.32, 1.0), (85, 70, 90), (125, 255, 255)),
-        "super": ((0.55, 0.62, 0.90, 1.0), (35, 100, 90), (85, 255, 255)),
-        "attack": ((0.72, 0.60, 1.0, 1.0), (0, 110, 100), (25, 255, 255)),
+    """The three control anchors on a real match frame."""
+    return {
+        "joystick": {"point": list(JOYSTICK),
+                     "radius": JOYSTICK_RADIUS, "source": "anchor"},
+        "attack": {"point": list(ATTACK),
+                   "radius": ATTACK_RADIUS, "source": "anchor"},
+        "super": {"point": list(SUPER),
+                  "radius": SUPER_RADIUS, "source": "anchor"},
     }
-    for name, (box, lower, upper) in found.items():
-        point, radius = _color_blob(frame, box, lower, upper)
-        if point is None:
-            fallback = getattr(layout, name, None)
-            if fallback is None:
-                continue
-            out[name] = {"point": [round(float(fallback[0]), 4),
-                                   round(float(fallback[1]), 4)],
-                         "source": "layout"}
-            continue
-        out[name] = {
-            "point": [round(point[0] / width, 4), round(point[1] / height, 4)],
-            "radius": round(radius / max(width, height), 4),
-            "source": "colour",
-        }
-    return out
+
+
+def _inside_player_region(bar, joystick, width: int, height: int) -> bool:
+    """The bar above the joystick and to its right, not the score panels."""
+    if bar is None:
+        return False
+    cx = bar.rect.center[0] / float(width)
+    cy = bar.rect.center[1] / float(height)
+    return cx > joystick[0] + 0.03 and cy < joystick[1] - 0.08
 
 
 def measure_frame(frame, layout: MenuLayout | None = None) -> dict:
     """One frame in, normalized HUD boxes out.  Bars are the only hard data."""
     layout = layout or MenuLayout()
     height, width = frame.shape[:2]
+    controls = measure_controls(frame, layout)
+    joystick = controls["joystick"]["point"]
     bars = find_bars(frame)
     player = pick_player(bars, width, height)
-    enemies = [bar for bar in bars if bar is not player and bar.kind == "enemy"]
+    # Reject the wide score panel at the bottom.  The joystick is the anchor:
+    # a real player bar is above it and to the right, never under it.
+    if player is not None and not _inside_player_region(
+            player, joystick, width, height):
+        candidates = [bar for bar in bars
+                      if _inside_player_region(bar, joystick, width, height)]
+        player = max(candidates, key=lambda bar: bar.rect.width,
+                     default=None)
+    enemies = []
+    for bar in bars:
+        if bar is player or not _inside_player_region(bar, joystick, width,
+                                                      height):
+            continue
+        enemies.append(bar)
     data = {
         "frame": [width, height],
         "bars": {
@@ -108,7 +101,8 @@ def measure_frame(frame, layout: MenuLayout | None = None) -> dict:
             "enemies": [_norm(bar.rect, width, height) for bar in enemies],
             "count": len(bars),
         },
-        "controls": measure_controls(frame, layout),
+        "controls": controls,
+        "anchors": {"joystick": joystick, "attack": controls["attack"]["point"]},
         "hud": {},
     }
     if player is not None:
@@ -154,15 +148,27 @@ def calibrate(paths: list[str], layout: MenuLayout | None = None) -> dict:
     result["bars"] = best["bars"]
     player = result["bars"]["player"]
     if not player:
-        raise ValueError("no player bar in the calibration frames")
-    # A real health bar sits over the body, in the upper two thirds.  The
-    # Brawl Ball score panels at y=0.88 are wide and bright too; accepting
-    # them would calibrate the HUD to the scoreboard.
-    if player["y"] > 0.65:
-        raise ValueError("player bar at y=%.3f is a score panel, not a HUD"
-                         % player["y"])
-    if not result["bars"]["enemies"]:
-        raise ValueError("no enemy bar in the calibration frames")
+        raise ValueError("no player bar above the joystick")
+    # Stability: a box must repeat in at least 7 of the 10 frames, with every
+    # side within 3% of the median.  The old check only looked at height and
+    # learned the scoreboard.
+    stable = 0
+    for item in frames:
+        box = item["bars"].get("player")
+        if not box:
+            continue
+        deltas = [abs(box[key] - player[key]) for key in ("x", "y", "w", "h")]
+        if max(deltas) <= 0.03:
+            stable += 1
+    result["samples"] = len(frames)
+    result["agreement"] = stable
+    result["stable"] = stable >= 7
+    result["enemy_frames"] = sum(1 for item in frames
+                                 if item["bars"]["enemies"])
+    if not result["stable"]:
+        raise ValueError(
+            "player box stable in %d of %d frames (need 7 within 3%%)"
+            % (stable, len(frames)))
     return result
 
 

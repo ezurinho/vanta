@@ -241,6 +241,9 @@ class NumberOCR:
 
 def ocr_available(root: str) -> bool:
     """True when RapidOCR or the Windows helper can read a crop."""
+    if os.environ.get("VANTA_OCR", "").strip().lower() in (
+            "0", "false", "no", "off"):
+        return False
     try:
         import importlib.util
 

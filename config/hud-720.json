@@ -1,0 +1,113 @@
+{
+  "frame": [
+    1280,
+    720
+  ],
+  "bars": {
+    "player": {
+      "x": 0.55,
+      "y": 0.3833,
+      "w": 0.0578,
+      "h": 0.0083
+    },
+    "enemies": [
+      {
+        "x": 0.3141,
+        "y": 0.1417,
+        "w": 0.0492,
+        "h": 0.0083
+      }
+    ],
+    "count": 2,
+    "player_hp": 0.947
+  },
+  "controls": {
+    "joystick": {
+      "point": [
+        0.129,
+        0.792
+      ],
+      "radius": 0.075,
+      "source": "anchor"
+    },
+    "attack": {
+      "point": [
+        0.805,
+        0.785
+      ],
+      "radius": 0.08,
+      "source": "anchor"
+    },
+    "super": {
+      "point": [
+        0.812,
+        0.882
+      ],
+      "radius": 0.055,
+      "source": "anchor"
+    }
+  },
+  "anchors": {
+    "joystick": [
+      0.129,
+      0.792
+    ],
+    "attack": [
+      0.805,
+      0.785
+    ]
+  },
+  "hud": {
+    "ammo": [
+      {
+        "x": 0.55,
+        "y": 0.3916,
+        "w": 0.0193,
+        "h": 0.0133
+      },
+      {
+        "x": 0.5693,
+        "y": 0.3916,
+        "w": 0.0193,
+        "h": 0.0133
+      },
+      {
+        "x": 0.5885,
+        "y": 0.3916,
+        "w": 0.0193,
+        "h": 0.0133
+      }
+    ],
+    "ammo_reading": 1.0,
+    "clock": {
+      "x": 0.435,
+      "y": 0.022,
+      "w": 0.13,
+      "h": 0.055
+    },
+    "super": {
+      "point": [
+        0.812,
+        0.882
+      ],
+      "radius": 0.055,
+      "source": "anchor"
+    }
+  },
+  "samples": 10,
+  "paths": [
+    "captures/match/026-20261209-072944-048.png",
+    "captures/match/027-20261209-072944-559.png",
+    "captures/match/028-20261209-072945-058.png",
+    "captures/match/029-20261209-072945-549.png",
+    "captures/match/030-20261209-072946-056.png",
+    "captures/match/031-20261209-072946-552.png",
+    "captures/match/032-20261209-072947-060.png",
+    "captures/match/033-20261209-072947-548.png",
+    "captures/match/034-20261209-072948-053.png",
+    "captures/match/037-20261209-072949-543.png"
+  ],
+  "agreement": 10,
+  "stable": true,
+  "enemy_frames": 4
+}

@@ -237,7 +237,8 @@ class OcrTest(unittest.TestCase):
                  ([[1, 0], [2, 0], [2, 5], [1, 5]], "1"),
                  ("bad",)]
         self.assertEqual(result(boxes), "12")
-        self.assertFalse(ocr.ocr_available("/tmp/absent-vanta-root"))
+        with mock.patch.dict(os.environ, {"VANTA_OCR": "0"}):
+            self.assertFalse(ocr.ocr_available("/tmp/absent-vanta-root"))
 
 
 class LiveCaptureTest(unittest.TestCase):

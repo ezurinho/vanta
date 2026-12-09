@@ -83,7 +83,10 @@ class SupervisorTest(unittest.TestCase):
         system._dump_dirs = ["one", "two"]
         self.assertEqual(system.crashpad_dirs(), ["one", "two"])
         system._dump_dirs = None
-        self.assertEqual(system.crashpad_dirs(), [])
+        # This host has real MuMu Sentry folders.  The test is about the
+        # parser and the override, not about what is installed here.
+        with mock.patch.object(supervisor.glob, "glob", return_value=[]):
+            self.assertEqual(system.crashpad_dirs(), [])
 
     def test_dump_files_filter_and_targets(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -91,11 +94,15 @@ class SupervisorTest(unittest.TestCase):
                 open(os.path.join(folder, name), "w").close()
             open(os.path.join(folder, "MuMuNxDevice.exe"), "w").close()
             system = supervisor.System(dump_dirs=[folder])
-            with mock.patch.object(supervisor, "localdump_folder", return_value=folder):
-                found = system.dump_files(0.0, mumu_only=True)
-                self.assertEqual(len(found), 2)
-                self.assertTrue(found[0].endswith("MuMuNxDevice.1.dmp"))
-                self.assertEqual(len(system.dump_files(0.0)), 2)
+            with tempfile.TemporaryDirectory() as empty:
+                with mock.patch.dict(os.environ, {"LOCALAPPDATA": empty,
+                                                  "TEMP": empty}):
+                    with mock.patch.object(supervisor, "localdump_folder",
+                                           return_value=empty):
+                        found = system.dump_files(0.0, mumu_only=True)
+                        self.assertEqual(len(found), 2)
+                        self.assertTrue(found[0].endswith("MuMuNxDevice.1.dmp"))
+                        self.assertEqual(len(system.dump_files(0.0)), 2)
             self.assertTrue(supervisor.is_mumu_dump("MuMuPlayer.1.dmp"))
             self.assertFalse(supervisor.is_mumu_dump("other.1.dmp"))
             self.assertEqual(len(supervisor.dump_targets(folder)), 1)
