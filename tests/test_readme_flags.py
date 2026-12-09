@@ -10,6 +10,7 @@ reads ``add_argument`` calls, not quoted prose: a flag that only appears in a
 docstring or a message is not evidence that a parser accepts it.
 """
 
+import ast
 import re
 import sys
 import unittest
@@ -29,7 +30,6 @@ SOURCES = (
     "vanta/pyla.py",
     "vanta/gui.py",
 )
-REGISTERED = re.compile(r"add_argument\(\s*[\"'](--[a-z][a-z0-9-]*)")
 FLAG = re.compile(r"(?<![\w-])(--[a-z][a-z0-9-]*)")
 
 
@@ -39,7 +39,18 @@ def readme_flags():
 
 def registered_flags(text):
     """The flags a parser registers, not the flags its prose mentions."""
-    return set(REGISTERED.findall(text))
+    flags = set()
+    for node in ast.walk(ast.parse(text)):
+        if not (isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr == "add_argument"):
+            continue
+        for argument in node.args:
+            if (isinstance(argument, ast.Constant)
+                    and isinstance(argument.value, str)
+                    and argument.value.startswith("--")):
+                flags.add(argument.value)
+    return flags
 
 
 def accepted_flags():

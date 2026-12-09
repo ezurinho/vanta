@@ -18,7 +18,8 @@ for relative in FILES:
     if not path.exists():
         continue
     for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-        hits = sorted({word.lower() for word in WORDS.findall(line)} & STRONG)
+        prose = re.sub(r"--[a-z][a-z0-9-]*", "", line)
+        hits = sorted({word.lower() for word in WORDS.findall(prose)} & STRONG)
         if hits:
             failures.append(f"{relative}:{number}: Spanish {', '.join(hits)}: {line.strip()[:100]}")
 if failures:
