@@ -4,8 +4,10 @@
 ``--shot``, ``--live --arm --allow`` and ``--check --lang``. Those last flags
 live in ``vanta/core/live.py``, which the generated ``vanta.cmd`` reaches only
 because ``installer.boot_text()`` sends an unknown first argument to
-``vanta.live``. This module fails if the README names a flag no parser accepts,
-or if the shim stops routing to the live entry point.
+``vanta.live``. This module fails if the README names a flag no parser
+registers, or if the shim stops routing to the live entry point. The scanner
+reads ``add_argument`` calls, not quoted prose: a flag that only appears in a
+docstring or a message is not evidence that a parser accepts it.
 """
 
 import re
@@ -27,8 +29,7 @@ SOURCES = (
     "vanta/pyla.py",
     "vanta/gui.py",
 )
-QUOTED = re.compile(r'["\']([^"\']*--[^"\']*)["\']')
-ARGUMENT = re.compile(r"--[a-z][a-z0-9-]*")
+REGISTERED = re.compile(r"add_argument\(\s*[\"'](--[a-z][a-z0-9-]*)")
 FLAG = re.compile(r"(?<![\w-])(--[a-z][a-z0-9-]*)")
 
 
@@ -36,14 +37,15 @@ def readme_flags():
     return set(FLAG.findall(README.read_text(encoding="utf-8")))
 
 
+def registered_flags(text):
+    """The flags a parser registers, not the flags its prose mentions."""
+    return set(REGISTERED.findall(text))
+
+
 def accepted_flags():
-    """Only quoted strings made of flag characters, not prose or comments."""
     flags = {"--help"}
     for relative in SOURCES:
-        text = (ROOT / relative).read_text(encoding="utf-8")
-        for content in QUOTED.findall(text):
-            if re.fullmatch(r"[-a-z0-9_/]+", content):
-                flags.update(ARGUMENT.findall(content))
+        flags.update(registered_flags((ROOT / relative).read_text(encoding="utf-8")))
     return flags
 
 
@@ -52,6 +54,11 @@ class ReadmeFlags(unittest.TestCase):
         missing = sorted(readme_flags() - accepted_flags())
         self.assertEqual(
             [], missing, "README names flags no parser accepts: %s" % ", ".join(missing))
+
+    def test_the_scanner_ignores_a_flag_that_lives_only_in_prose(self):
+        text = '"""Runs --ghost-mode."""\nparser.add_argument("--real-flag")\n'
+        self.assertNotIn("--ghost-mode", registered_flags(text))
+        self.assertIn("--real-flag", registered_flags(text))
 
     def test_the_launcher_routes_the_live_flags_to_vanta_live(self):
         import installer
