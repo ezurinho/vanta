@@ -1,0 +1,99 @@
+"""The release pages against the version the tree ships.
+
+`docs/RELEASES.md` is the page a person opens before downloading an asset, and
+it drifted: it still called 0.5.3 current while the tree and the release page
+were at 0.5.8, and four released versions never reached the table. Nothing read
+it, so nothing noticed.
+
+The numbers here come from the files, not from a copy: `pyproject.toml`,
+`.github/version`, `vanta/__init__.py`, the release-notes heading and the
+history table have to state the same version, every row has to carry a commit,
+and the rows have to be newest first.
+"""
+from __future__ import annotations
+
+import os
+import re
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+# `version = "0.5.8"` under `[project]`, and the dunder the package exports.
+VERSION = re.compile(r"^version = \"(\d+\.\d+\.\d+)\"$", re.MULTILINE)
+DUNDER = re.compile(r"__version__ = \"(\d+\.\d+\.\d+)\"")
+# `Release [0.5.8](...) carries ...`
+README_RELEASE = re.compile(r"^Release \[(\d+\.\d+\.\d+)\]", re.MULTILINE)
+# `# VANTA 0.5.8`
+NOTES_HEADING = re.compile(r"^# VANTA (\d+\.\d+\.\d+)$", re.MULTILINE)
+# `The current release is **v0.5.8**.`, however the line wraps.
+CURRENT = re.compile(r"The current release\s+is \*\*v(\d+\.\d+\.\d+)\*\*")
+# `| v0.5.8 | `b8377a5d9ba0` | VANTA 0.5.8 |`
+ROW = re.compile(r"^\| (v\d+\.\d+\.\d+) \| `([0-9a-f]{12})` \| (.+?) \|$",
+                 re.MULTILINE)
+
+
+def _read(name):
+    with open(os.path.join(ROOT, name), encoding="utf-8") as handle:
+        return handle.read()
+
+
+def _version(name, pattern):
+    found = pattern.search(_read(name))
+    if not found:
+        raise AssertionError("%s states no version for %r" % (name, pattern.pattern))
+    return found.group(1)
+
+
+def _key(version):
+    return tuple(int(part) for part in version.lstrip("v").split("."))
+
+
+def _rows():
+    return ROW.findall(_read("docs/RELEASES.md"))
+
+
+class ReleaseDocTest(unittest.TestCase):
+    def test_every_page_states_the_version_the_tree_ships(self):
+        shipped = _version("pyproject.toml", VERSION)
+        stated = {
+            "pyproject.toml": shipped,
+            ".github/version": _read(".github/version").strip(),
+            "vanta/__init__.py": _version("vanta/__init__.py", DUNDER),
+            "README.md": _version("README.md", README_RELEASE),
+            "docs/RELEASE_NOTES.md": _version("docs/RELEASE_NOTES.md",
+                                              NOTES_HEADING),
+            "docs/RELEASES.md": _version("docs/RELEASES.md", CURRENT),
+        }
+        for name, version in stated.items():
+            with self.subTest(page=name):
+                self.assertEqual(version, shipped,
+                                 "%s says %s, the tree ships %s"
+                                 % (name, version, shipped))
+
+    def test_the_history_starts_with_the_current_version(self):
+        shipped = _version("pyproject.toml", VERSION)
+        rows = _rows()
+        self.assertTrue(rows, "docs/RELEASES.md has no tag table")
+        self.assertEqual(rows[0][0], "v" + shipped,
+                         "the first row is %s, the tree ships %s"
+                         % (rows[0][0], shipped))
+
+    def test_the_history_is_newest_first(self):
+        keys = [_key(tag) for tag, _commit, _release in _rows()]
+        self.assertEqual(keys, sorted(keys, reverse=True),
+                         "the tag table is not in descending order")
+
+    def test_every_row_names_the_release_it_points_at(self):
+        for tag, commit, release in _rows():
+            with self.subTest(tag=tag):
+                self.assertRegex(commit, r"^[0-9a-f]{12}$")
+                if release.startswith("none"):
+                    self.assertIn("source-only tag", release)
+                    continue
+                self.assertTrue(
+                    release.startswith("VANTA " + tag.lstrip("v")),
+                    "%s points at %r, a row for another version" % (tag, release))
+
+
+if __name__ == "__main__":
+    unittest.main()
