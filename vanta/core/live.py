@@ -54,7 +54,7 @@ from .adbports import mumu_ports as _mumu_ports
 from .classical import ClassicalProjectileDetector
 from .dpi import aware as _dpi_aware
 from .farm import FarmCycle
-from .framehealth import FrameGuard, black_reason
+from .framehealth import CAPTURE_MIN_SHORT_SIDE, FrameGuard, black_reason
 from .fullauto import (
     CycleState,
     MenuActions,
@@ -4273,7 +4273,7 @@ def _main(argv=None) -> int:
         # old 4-repeat rule on a perfectly good PICK screen and reloaded the
         # game.  Twenty repeats still catches a frozen scrcpy frame in under
         # a second at 30 fps, and gives a static menu 10 s at 2 fps.
-        frame_guard = FrameGuard(repeats=20)
+        frame_guard = FrameGuard(repeats=20, min_short_side=CAPTURE_MIN_SHORT_SIDE)
         if tools is not None and getattr(tools, "adb", None):
             def reload_brawl(reason: str = "bad frame") -> None:
                 print("  bad frame: %s; reloading Brawl Stars" % reason,

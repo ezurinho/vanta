@@ -11,6 +11,36 @@ from __future__ import annotations
 
 import hashlib
 
+# A phone capture is at least 1080 pixels on its short side. The two common
+# sizes here are 1920x1080 landscape and 1080x2400 portrait, so the short side
+# is the one that tells a real capture from a shrunken window or a thumbnail.
+CAPTURE_MIN_SHORT_SIDE = 1080
+
+
+def size_reason(frame, min_short_side: int = 0) -> str | None:
+    """`too_small` message when the frame cannot be a 1080-class capture.
+
+    The guard used to look only at brightness and repeat. A shrunken window
+    still has readable pixels, so the OCR ran on a thumbnail and read nothing.
+    """
+    if not min_short_side:
+        return None
+    try:
+        import numpy as np
+    except ImportError:
+        return None
+    data = np.asarray(frame)
+    if data.ndim != 3:
+        return None
+    height, width = int(data.shape[0]), int(data.shape[1])
+    short = min(height, width)
+    if short < int(min_short_side):
+        return (
+            f"frame {width}x{height} is below 1080-class: the short side is "
+            f"{short}, needs {min_short_side}"
+        )
+    return None
+
 
 def black_reason(frame, black_mean: float = 3.0, black_share: float = 0.96) -> str | None:
     """`black` when the frame is too dark to read, `no_frame` when unusable.
@@ -44,8 +74,9 @@ class FrameGuard:
     """Stateful frame check: black, empty and repeated frames are bad."""
 
     def __init__(self, repeats: int = 3, black_mean: float = 3.0,
-                 black_share: float = 0.96):
+                 black_share: float = 0.96, min_short_side: int = 0):
         self.repeats = max(1, int(repeats))
+        self.min_short_side = max(0, int(min_short_side))
         self.black_mean = float(black_mean)
         self.black_share = float(black_share)
         self.last_digest: str | None = None
@@ -65,6 +96,11 @@ class FrameGuard:
         except ImportError:
             self.last_reason = None
             return None
+        small = size_reason(frame, self.min_short_side)
+        if small is not None:
+            self.last_reason = small
+            self.bad += 1
+            return self.last_reason
         reason = black_reason(frame, self.black_mean, self.black_share)
         if reason is not None:
             self.last_reason = reason

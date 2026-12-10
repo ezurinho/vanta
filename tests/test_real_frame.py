@@ -119,6 +119,25 @@ class TheCaptures(unittest.TestCase):
     def test_the_two_captures_are_not_the_same_file(self):
         self.assertNotEqual(digest(DEFAULT_CAPTURE), digest(PORTRAIT_CAPTURE))
 
+    def test_a_small_frame_is_below_1080_class(self):
+        """The rule reads numpy only, so it also runs without OpenCV."""
+        from vanta.core.framehealth import CAPTURE_MIN_SHORT_SIDE, size_reason
+
+        small = np.full((240, 320, 3), 120, dtype=np.uint8)
+        self.assertEqual(
+            size_reason(small, CAPTURE_MIN_SHORT_SIDE),
+            "frame 320x240 is below 1080-class: the short side is 240, needs 1080",
+        )
+
+    def test_both_capture_sizes_are_1080_class(self):
+        """1920x1080 and 1080x2400 both carry 1080 on the short side."""
+        from vanta.core.framehealth import CAPTURE_MIN_SHORT_SIDE, size_reason
+
+        for width, height in (png_size(DEFAULT_CAPTURE), png_size(PORTRAIT_CAPTURE)):
+            with self.subTest(size=(width, height)):
+                frame = np.full((height, width, 3), 120, dtype=np.uint8)
+                self.assertIsNone(size_reason(frame, CAPTURE_MIN_SHORT_SIDE))
+
 
 @unittest.skipUnless(HAS_CV2, "opencv is missing: " + INSTALL)
 class RealFrame(unittest.TestCase):
@@ -163,6 +182,26 @@ class RealFrame(unittest.TestCase):
                 black = np.zeros_like(load_frame(path))
                 self.assertEqual(black_reason(black), "black")
                 self.assertEqual(FrameGuard().check(black), "black")
+
+    def test_the_guard_accepts_the_real_captures_as_1080_class(self):
+        from vanta.core.framehealth import CAPTURE_MIN_SHORT_SIDE, FrameGuard
+
+        for name, path, _shape in self.FIXTURES:
+            with self.subTest(frame=name):
+                guard = FrameGuard(min_short_side=CAPTURE_MIN_SHORT_SIDE)
+                self.assertIsNone(guard.check(load_frame(path)))
+
+    def test_the_guard_refuses_a_320x240_capture(self):
+        from vanta.core.framehealth import CAPTURE_MIN_SHORT_SIDE, FrameGuard
+
+        guard = FrameGuard(min_short_side=CAPTURE_MIN_SHORT_SIDE)
+        small = np.full((240, 320, 3), 120, dtype=np.uint8)
+        self.assertEqual(
+            guard.check(small),
+            "frame 320x240 is below 1080-class: the short side is 240, needs 1080",
+        )
+        self.assertEqual(guard.bad, 1)
+        self.assertEqual(guard.last_reason, guard.check(small))
 
     def test_the_same_frame_twice_is_frozen_after_three(self):
         from vanta.core.framehealth import FrameGuard
