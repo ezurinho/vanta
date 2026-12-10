@@ -320,6 +320,13 @@ WARNING = (55, 45, 145)       # BGR: red above 145, green/blue well below
 # old 1920x1080 box (0.30..0.40, 0.545..0.585) is flat black on the 720
 # frame and missed the modal.  Measured on logs/idle720.png.
 IDLE_LABEL = (0.26, 0.555, 0.44, 0.640)
+# The card's only control is that white RELOAD label.  Two real 1280x720
+# frames put its centre at (0.301, 0.606) and (0.324, 0.570); the old fixed
+# action (0.35, 0.600) sat right of and below the text, so three taps on
+# 2026-12-10 left the dialog open and the match died.  Read the label from
+# the frame; the second value is only a fallback.
+IDLE_RELOAD = (0.24, 0.550, 0.42, 0.640)
+IDLE_RELOAD_POINT = (0.312, 0.588)
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 RESULT_TEMPLATES = (os.path.join(ROOT, "assets", "ui", "result_victory.png"),
                     os.path.join(ROOT, "assets", "ui", "result_defeat.png"))
@@ -352,6 +359,35 @@ def _slice(frame, box, step: int = 2):
     x1, y1, x2, y2 = box
     return frame[int(y1 * height):int(y2 * height):step,
                  int(x1 * width):int(x2 * width):step]
+
+
+def _reload_point(frame) -> Point | None:
+    """Centre of the Idle Disconnect card's white RELOAD label.
+
+    The label is the only bright text in the card's lower band, so the mean
+    of its pixels is the control's own centre.  A frame without that label
+    returns None and the caller keeps its documented fallback.
+    """
+    try:
+        import cv2
+        import numpy as np
+
+        image = getattr(frame, "_numpy", frame)
+        height, width = image.shape[:2]
+        x0 = int(width * IDLE_RELOAD[0])
+        y0 = int(height * IDLE_RELOAD[1])
+        x1 = int(width * IDLE_RELOAD[2])
+        y1 = int(height * IDLE_RELOAD[3])
+        if x1 <= x0 or y1 <= y0:
+            return None
+        gray = cv2.cvtColor(image[y0:y1, x0:x1], cv2.COLOR_BGR2GRAY)
+        ys, xs = np.nonzero(gray >= 150)
+        if xs.size < max(24, width // 60):
+            return None
+        return ((x0 + float(xs.mean())) / width,
+                (y0 + float(ys.mean())) / height)
+    except Exception:
+        return None
 
 
 def _texture(image) -> float:
@@ -1284,12 +1320,12 @@ class ScreenVision:
             name, score = known
             if name == "idle":
                 # RELOAD is a small label inside the modal, not a wide
-                # button. Measured on the owner's 960x540 capture:
-                # x 305/960, y 307/540. The old 0.35 was past the label
-                # and every idle recovery tapped the modal border.
+                # button. Read its centre from this frame; a fixed point
+                # missed it on the 720p captures.
                 return ScreenObservation(Screen.DISCONNECT, score, False,
                                          {"template": name, "template_score": round(score, 3)},
-                                         action=(0.29, 0.61))
+                                         action=(_reload_point(frame)
+                                                 or IDLE_RELOAD_POINT))
             if name in ("brawlers", "battlecard"):
                 # This is the roster browser or the battle-card editor, not
                 # the pre-match picker. Its Back control is the safe exit;
@@ -1427,11 +1463,12 @@ class ScreenVision:
             # full signal set it had before the match fast path existed.
             signals.update(self._menu_pass(frame, centre_image)[0])
             self._last_select_digest = None
-            # The real Idle Disconnect button is left of centre. Use it when
-            # the frame proves it; other dialogs keep the documented centre
-            # fallback in MenuLayout.
+            # The real Idle Disconnect button is left of centre. Use the
+            # label this frame proves; other dialogs keep the documented
+            # centre fallback.
             return ScreenObservation(Screen.DISCONNECT, 0.90, player, signals,
-                                     action=(0.35, 0.600))
+                                     action=(_reload_point(frame)
+                                             or (0.35, 0.600)))
         if player:
             # MATCH deliberately carries only the player, centre and border
             # signals: the menu-only regions are not read on this path.
@@ -1840,7 +1877,11 @@ class MenuLayout:
     # centre is y=0.94 on the 960x540 and 1280x720 frames.
     result_again: Point = (0.67, 0.94)
     requeue: Point = (0.82, 0.84)
-    dialog_ok: Point = (0.29, 0.61)
+    # The white RELOAD label on the real 1280x720 Idle Disconnect card:
+    # 0.301, 0.606 on one frame and 0.324, 0.570 on the next; this is their
+    # centre.  The frame reader returns the exact point when it sees the
+    # label, and this value is the fallback.
+    dialog_ok: Point = (0.312, 0.588)
     # The game's own top-left arrow.  The old centre-bottom fallback tapped a
     # price card on a brawler offer and left the run there.
     back: Point = (0.048, 0.090)

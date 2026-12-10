@@ -101,7 +101,7 @@ class HomePage(tk.Frame):
         self._tagline_text = self.app.t("home.tagline")
         self.tagline = T.label(copy, self._tagline_text, size=T.BODY,
                                fg=T.MUTED, bg=T.STAGE)
-        self.tagline.pack(anchor="w", pady=(4, 0))
+        self.tagline.pack(anchor="w", pady=(T.GAP_ROW, 0))
         # The copy column is narrower at 150% than the tagline: hide the
         # secondary line rather than cut it, and restore it when it fits.
         self.after_idle(self._fit_tagline)
@@ -109,7 +109,7 @@ class HomePage(tk.Frame):
         # button that changes it, and the band is about the queue.
         self.status = T.Pill(copy, self.app.t("home.ready"), tone=T.MUTED,
                              bg=T.STAGE)
-        self.status.pack(anchor="w", pady=(16, 0))
+        self.status.pack(anchor="w", pady=(T.PAD_CARD, 0))
         # A column that changes size re-wraps the words once. A label alone
         # does not clip: it would push the stage, so the width is a promise.
         copy.bind("<Configure>", self._wrap_greeting, add="+")
@@ -120,7 +120,7 @@ class HomePage(tk.Frame):
         # button on the right. Every action is 56 px, so the two hands of
         # the page end on the same baseline at every scale.
         strip = tk.Frame(self.page, bg=T.STAGE)
-        strip.pack(fill="x", pady=(8, 0))
+        strip.pack(fill="x", pady=(T.GAP_CONTROL, 0))
         control = T.Panel(strip, fill=T.SURFACE,
                           border=T.mix(T.LINE, T.ACCENT, 0.26),
                           radius=T.RADIUS_CARD, pad=T.PAD_CARD, bg=T.STAGE)
@@ -132,15 +132,15 @@ class HomePage(tk.Frame):
         T.label(left, self.app.t("home.mode"), size=T.EYEBROW,
                 weight="bold", fg=T.DIM, bg=T.SURFACE).pack(anchor="w")
         switch = tk.Frame(left, bg=T.SURFACE)
-        switch.pack(anchor="w", pady=(8, 0))
+        switch.pack(anchor="w", pady=(T.GAP_CONTROL, 0))
         T.IconButton(switch, "chevron_left", lambda: self.step_mode(-1),
                      size=30, bg=T.SURFACE).pack(side="left")
         self.mode_icon = tk.Canvas(switch, width=30, height=30, bg=T.SURFACE,
                                   highlightthickness=0, bd=0)
-        self.mode_icon.pack(side="left", padx=(8, 0))
+        self.mode_icon.pack(side="left", padx=(T.GAP_CONTROL, 0))
         self.mode_lbl = T.label(switch, "", size=T.TITLE, weight="bold",
                                 fg=T.TEXT, bg=T.SURFACE)
-        self.mode_lbl.pack(side="left", padx=4)
+        self.mode_lbl.pack(side="left", padx=T.GAP_ROW)
         T.IconButton(switch, "chevron", lambda: self.step_mode(1),
                      size=30, bg=T.SURFACE).pack(side="left")
 
@@ -156,7 +156,7 @@ class HomePage(tk.Frame):
                                self.app.toggle_pause, variant="ghost",
                                width=96, height=56, icon_name="pause",
                                font_size=T.LABEL, bg=T.SURFACE)
-        self.pause.pack(side="left", padx=(0, 8))
+        self.pause.pack(side="left", padx=(0, T.GAP_CONTROL))
         self.button = T.Button(actions, self.app.t("home.start"), self._primary,
                                variant="primary", width=HOME_STAGE_W,
                                height=56, icon_name="play",
@@ -166,13 +166,13 @@ class HomePage(tk.Frame):
         # not an action, so the shield and the quiet ink keep the copper
         # for Start.
         sandbox = tk.Frame(right, bg=T.SURFACE)
-        sandbox.pack(pady=(8, 0))
+        sandbox.pack(pady=(T.GAP_CONTROL, 0))
         shield = T.IconSlot(sandbox, "safe", size=13, color=T.DIM,
                             bg=T.SURFACE)
         shield.pack(side="left", anchor="n")
         T.label(sandbox, self.app.t("home.sandbox"), size=T.EYEBROW,
                 fg=T.MUTED, wraplength=SANDBOX_WRAP, justify="left").pack(
-                    side="left", padx=(8, 0))
+                    side="left", padx=(T.GAP_CONTROL, 0))
         # A full-width card keeps the canvas' own 1 px height until it is
         # asked for its content's: without the fit the strip is a line.
         control.fit()
@@ -183,7 +183,7 @@ class HomePage(tk.Frame):
         # is the quiet one on the left and the key that starts a session is
         # the printed one on the right.
         hints = tk.Frame(self.page, bg=T.STAGE)
-        hints.pack(fill="x", pady=(8, 0))
+        hints.pack(fill="x", pady=(T.GAP_CONTROL, 0))
         advanced = tk.Frame(hints, bg=T.STAGE, cursor="hand2")
         advanced.pack(side="left")
         link = T.label(advanced, self.app.t("home.advanced"), size=T.BODY,
@@ -193,13 +193,13 @@ class HomePage(tk.Frame):
         keys.pack(side="right")
         self.space_key = T.Keycap(keys, self.app.t("key.space"),
                                   font_size=T.EYEBROW)
-        self.space_key.pack(side="left", anchor="n", pady=(4, 0))
+        self.space_key.pack(side="left", anchor="n", pady=(T.GAP_ROW, 0))
         self._space_key_shown = True
         self.space_hint = T.label(keys, self.app.t("home.space"), size=T.EYEBROW,
                                   fg=T.DIM, wraplength=HINT_WRAP,
                                   justify="left", bg=T.STAGE)
-        self.space_hint.pack(side="left", anchor="n", padx=(8, 0),
-                             pady=(4, 0))
+        self.space_hint.pack(side="left", anchor="n", padx=(T.GAP_CONTROL, 0),
+                             pady=(T.GAP_ROW, 0))
         self._bind_advanced(advanced, link)
 
     # -------------------------------------------------------------- band
@@ -218,14 +218,14 @@ class HomePage(tk.Frame):
             grid.columnconfigure(column, weight=1)
         pick_cell = self._cell(grid, 0, self.app.t("home.band.pick"), None)[0]
         avatar = tk.Frame(pick_cell, bg=T.SURFACE)
-        avatar.pack(anchor="w", pady=(8, 0))
+        avatar.pack(anchor="w", pady=(T.GAP_CONTROL, 0))
         self.pick_avatar = tk.Canvas(avatar, width=26, height=26,
                                      bg=T.SURFACE, highlightthickness=0,
                                      bd=0)
         self.pick_avatar.pack(side="left")
         self.pick_name = T.label(avatar, "", size=T.TITLE, weight="bold",
                                  fg=T.TEXT, bg=T.SURFACE)
-        self.pick_name.pack(side="left", padx=(8, 0))
+        self.pick_name.pack(side="left", padx=(T.GAP_CONTROL, 0))
         self._pick_photo = None
         self.band_queue = self._cell(grid, 1, self.app.t("home.band.queue"))[1]
         self.band_playstyle = self._cell(
@@ -277,14 +277,14 @@ class HomePage(tk.Frame):
         for no value at all.
         """
         cell = tk.Frame(grid, bg=T.SURFACE)
-        cell.grid(row=0, column=column, sticky="nw", padx=(0, 12))
+        cell.grid(row=0, column=column, sticky="nw", padx=(0, T.GAP_CARD))
         T.label(cell, caption, size=T.EYEBROW, weight="bold", fg=T.DIM,
                 bg=T.SURFACE).pack(anchor="w")
         if text is None:
             return cell, None
         value = T.label(cell, text, size=T.TITLE, weight="bold", fg=T.TEXT,
                         bg=T.SURFACE)
-        value.pack(anchor="w", pady=(8, 0))
+        value.pack(anchor="w", pady=(T.GAP_CONTROL, 0))
         return cell, value
 
     def _bind_advanced(self, advanced, link):
@@ -413,7 +413,7 @@ class HomePage(tk.Frame):
         if room < 520:
             self.tagline.pack_forget()
         elif not self.tagline.winfo_ismapped():
-            self.tagline.pack(anchor="w", pady=(4, 0))
+            self.tagline.pack(anchor="w", pady=(T.GAP_ROW, 0))
 
     # ----------------------------------------------------------- compact
     def _fit_layout(self, event=None):
@@ -545,7 +545,7 @@ class HomePage(tk.Frame):
             self.space_hint.configure(text=self.app.t("session.close_hint"))
         else:
             if not self._space_key_shown:
-                self.space_key.pack(side="left", anchor="n", pady=(4, 0),
+                self.space_key.pack(side="left", anchor="n", pady=(T.GAP_ROW, 0),
                                     before=self.space_hint)
                 self._space_key_shown = True
             # An idle shell has nothing to pause: the hint only promises

@@ -1441,6 +1441,21 @@ class FarmCycle:
             observation = ScreenObservation(
                 Screen.LOBBY, max(0.60, observation.confidence), False,
                 dict(observation.signals), reason="yellow play")
+        # The live stage machine read the lobby portrait and its name chip as
+        # a player bar and called the first frame MATCH (2026-12-10 14:40:58,
+        # confidence 0.95, clock false).  A bright yellow PLAY is proof of the
+        # lobby; before our own PLAY and before any match clock, it wins over
+        # that label.  Without this the anti-idle tapped PLAY every 3 s while
+        # the farm believed it was already playing.
+        if (observation.screen == Screen.MATCH
+                and not self._match_started and not self._play_owned
+                and not observation.signals.get("clock")
+                and max(float(observation.signals.get("play_yellow") or 0.0),
+                        _play_yellow_share(frame)) >= 0.30):
+            observation = ScreenObservation(
+                Screen.LOBBY, max(0.60, observation.confidence), False,
+                dict(observation.signals),
+                reason="yellow play over match")
         # The map and the lobby share the same painted background.  Once the
         # live stage machine has seen the player, a lobby template inside the
         # arena is stale; do not tap PLAY into the match.  A real result or
@@ -2874,10 +2889,15 @@ class FarmCycle:
             data["supers_fired"] = max(0, supers)
             data["moves_sent"] = max(0, moves)
             data["attacks_sent"] = max(0, attacks)
+            # Every attack through the gate is the playstyle's (or the
+            # bot's own fight tap); the anti-idle goes through the menu
+            # actions and never increments this counter.
+            data["play_attacks"] = max(0, attacks)
         if snap is not None and "idle" in snap:
-            # The menu actions' attacks are the anti-idle; the playstyle taps
-            # go through the input gate and stay outside this counter, so
-            # `play_attacks` is left absent (null) rather than copied.
+            # Two sources, two columns.  The menu actions' attacks are the
+            # anti-idle; the gate's `attack` kind counts every attack the
+            # playstyle (or the bot's own fight tap) sent.  The anti-idle
+            # never passes the gate, so this copy is the real split.
             data["idle_attacks"] = max(
                 0, int(self.idle_attacks) - int(snap["idle"]))
         if snap is None:

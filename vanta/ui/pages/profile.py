@@ -70,13 +70,13 @@ class ProfilePage(tk.Frame):
         # The form keeps the page's section gap above the foot: without it
         # the cards ended seven pixels lower than every other page.
         body.grid(row=3, column=0, sticky="nsew", padx=gx,
-                  pady=(8, T.GAP_SECTION))
+                  pady=(T.GAP_CONTROL, T.GAP_SECTION))
         body.grid_columnconfigure(0, weight=4, uniform="coach")
         body.grid_columnconfigure(1, weight=6, uniform="coach")
         body.grid_rowconfigure(0, weight=1)
 
         left_col = tk.Frame(body, bg=T.STAGE)
-        left_col.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
+        left_col.grid(row=0, column=0, sticky="nsew", padx=(0, T.GAP_CARD // 2))
         form = T.Panel(left_col, pad=T.PAD_TIGHT)
         form.pack(fill="x")
         card_title(form.body, app.t("profile.form"))
@@ -95,7 +95,7 @@ class ProfilePage(tk.Frame):
             dot.pack(side="left")
             T.rounded(dot, 1, 1, 7, 7, 2, fill=color, outline="")
             tk.Label(legend, text=text, bg=T.SURFACE, fg=T.DIM,
-                     font=T.font(T.EYEBROW)).pack(side="left", padx=(4, 8))
+                     font=T.font(T.EYEBROW)).pack(side="left", padx=(T.GAP_ROW, T.GAP_CONTROL))
         self.legend = legend
         self.legend_last = tk.Label(
             legend, text=app.t("profile.last") % 25, bg=T.SURFACE,
@@ -105,7 +105,7 @@ class ProfilePage(tk.Frame):
         legend.bind("<Configure>", self._fit_legend, add="+")
 
         best = T.Panel(left_col, pad=T.PAD_TIGHT)
-        best.pack(fill="x", pady=(8, 0))
+        best.pack(fill="x", pady=(T.GAP_CONTROL, 0))
         card_title(best.body, app.t("profile.best"))
         row = tk.Frame(best.body, bg=T.SURFACE)
         row.pack(fill="x", pady=(3, 0))
@@ -118,7 +118,7 @@ class ProfilePage(tk.Frame):
                                   fg=T.ACCENT,
                                   font=T.font(T.METRIC, "bold", face=T.MONO),
                                   anchor="e")
-        self.best_rate.pack(side="right", padx=(8, 0))
+        self.best_rate.pack(side="right", padx=(T.GAP_CONTROL, 0))
         names = tk.Frame(row, bg=T.SURFACE)
         names.pack(side="left", padx=(10, 0), fill="x", expand=True)
         self.best_name = tk.Label(names, text="\u2014", bg=T.SURFACE, fg=T.TEXT,
@@ -130,7 +130,7 @@ class ProfilePage(tk.Frame):
         self.best_role.pack(anchor="w")
 
         edge = self.edge_panel = T.Panel(left_col, pad=T.PAD_TIGHT)
-        edge.pack(fill="both", expand=True, pady=(8, 0))
+        edge.pack(fill="both", expand=True, pady=(T.GAP_CONTROL, 0))
         card_title(edge.body, app.t("profile.edge"))
         self.form_panel = form
         self.best_panel = best
@@ -139,7 +139,7 @@ class ProfilePage(tk.Frame):
         self.edge_copy = T.label(
             edge.body, app.t("profile.edge_copy"),
             T.SMALL, fg=T.MUTED, wraplength=280)
-        self.edge_copy.pack(anchor="w", pady=(1, 6))
+        self.edge_copy.pack(anchor="w", pady=(1, T.GAP_CARD // 2))
         self.edge_rows = []
         for label_text, value_text in (
                 (app.t("profile.sample"), app.t("profile.sample_value")),
@@ -153,12 +153,12 @@ class ProfilePage(tk.Frame):
             T.label(line, value_text, T.SMALL, fg=T.TEXT).pack(side="right")
 
         coach = T.Panel(body, pad=T.PAD_TIGHT)
-        coach.grid(row=0, column=1, sticky="nsew", padx=(6, 0))
+        coach.grid(row=0, column=1, sticky="nsew", padx=(T.GAP_CARD // 2, 0))
         card_title(coach.body, app.t("profile.learned"))
         self.coach_note = tk.Label(
             coach.body, text=app.t("profile.coach_note"),
             bg=T.SURFACE, fg=T.DIM, font=T.font(T.EYEBROW), anchor="w")
-        self.coach_note.pack(fill="x", pady=(0, 6))
+        self.coach_note.pack(fill="x", pady=(0, T.GAP_CARD // 2))
         # Wrapped to the panel: at 150% the sentence was 13 px too wide for
         # the coach column and Tk cut it mid-word.
         self.coach_note.bind("<Configure>", lambda e: self.coach_note.configure(
@@ -175,7 +175,7 @@ class ProfilePage(tk.Frame):
         self._rows_shown = False
         self.coach_foot = tk.Label(coach.body, text="", bg=T.SURFACE, fg=T.DIM,
                                    font=T.font(T.EYEBROW), anchor="w")
-        self.coach_foot.pack(side="bottom", fill="x", pady=(4, 0))
+        self.coach_foot.pack(side="bottom", fill="x", pady=(T.GAP_ROW, 0))
         # An empty foot is not a line: it was asking 38 px and being cut to
         # ten under the coach. It packs back when a session gives it words.
         self.coach_foot.pack_forget()
@@ -250,7 +250,7 @@ class ProfilePage(tk.Frame):
             self._form_shown = want_form
             if want_form:
                 self.form_panel.pack(fill="x", before=self.best_panel)
-                self.best_panel.pack_configure(pady=(8, 0))
+                self.best_panel.pack_configure(pady=(T.GAP_CONTROL, 0))
             else:
                 self.form_panel.pack_forget()
                 self.best_panel.pack_configure(pady=0)
@@ -270,12 +270,12 @@ class ProfilePage(tk.Frame):
                 self.edge_copy.pack_forget()
             return
         if not self.edge_panel.winfo_ismapped():
-            self.edge_panel.pack(fill="both", expand=True, pady=(8, 0))
+            self.edge_panel.pack(fill="both", expand=True, pady=(T.GAP_CONTROL, 0))
         want_copy = state == "full"
         if want_copy != self._edge_copy_shown:
             self._edge_copy_shown = want_copy
             if want_copy:
-                self.edge_copy.pack(anchor="w", pady=(1, 6),
+                self.edge_copy.pack(anchor="w", pady=(1, T.GAP_CARD // 2),
                                     before=self.edge_rows[0])
             else:
                 self.edge_copy.pack_forget()
@@ -287,7 +287,7 @@ class ProfilePage(tk.Frame):
         self._rows_shown = show
         for row_widget in self.rows:
             if show:
-                row_widget.pack(fill="x", pady=(0, 4))
+                row_widget.pack(fill="x", pady=(0, T.GAP_ROW))
             else:
                 row_widget.pack_forget()
 
@@ -385,7 +385,7 @@ class ProfilePage(tk.Frame):
             self.empty.pack_forget()
             self._show_rows(True)
             if not self.coach_foot.winfo_ismapped():
-                self.coach_foot.pack(side="bottom", fill="x", pady=(4, 0))
+                self.coach_foot.pack(side="bottom", fill="x", pady=(T.GAP_ROW, 0))
             self.coach_foot.configure(
                 text=self.app.t("profile.foot")
                      % (len(summary["brawlers"]),
@@ -397,7 +397,7 @@ class ProfilePage(tk.Frame):
             # No rows leave the coach card with room the empty block can
             # take: filling it centres the invitation in the panel rather
             # than leaving the card as one sentence over a blank half.
-            self.empty.pack(fill="both", expand=True, pady=(6, 0))
+            self.empty.pack(fill="both", expand=True, pady=(T.GAP_CARD // 2, 0))
             self.coach_foot.configure(text="")
             self.coach_foot.pack_forget()
 

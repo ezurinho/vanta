@@ -221,6 +221,30 @@ class FarmCycleTest(unittest.TestCase):
                          "an inherited MATCH screen must not warm the bot")
         self.assertNotIn("play", actions.calls)
 
+    def test_a_real_lobby_read_as_match_does_not_tap_the_arena(self):
+        """The first live frame of 2026-12-10 misread the lobby as a match.
+
+        The reader saw the portrait and its "Player" chip as a player bar
+        (confidence 0.95, clock false) and the farm entered MATCH.  The
+        anti-idle then tapped the attack point, which is PLAY, every three
+        seconds.  A bright yellow PLAY with no clock must win.
+        """
+        import cv2
+
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        frame = cv2.imread(os.path.join(root, "assets", "ui",
+                                        "screen_lobby_720.png"))
+        self.assertIsNotNone(frame, "the real lobby frame is missing")
+        auto, actions, vision = self.make()
+        vision.next = obs(Screen.MATCH, confidence=0.95, signals={
+            "player": True, "player_bar": [0.477], "clock": False,
+            "play_yellow": 0.628})
+        auto.observe(frame, now=0)
+        self.assertEqual(auto.phase, FarmPhase.LOBBY,
+                         "the yellow PLAY did not win over the false MATCH")
+        self.assertNotIn("attack", actions.calls)
+        self.assertNotIn("nudge", actions.calls)
+
     def test_the_result_phase_leaves_a_matchmaking_screen(self):
         auto, actions, vision = self.make()
         self.feed(auto, vision, Screen.LOBBY, 0)
@@ -772,3 +796,33 @@ class FarmCycleTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CounterSplitTest(unittest.TestCase):
+    def test_the_row_splits_playstyle_attacks_from_the_idle_ones(self):
+        class Device:
+            actions = 0
+            kinds = {}
+
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        actions = FakeActions()
+        vision = FakeVision()
+        auto = FarmCycle(actions, brawlers=("hank",), policy=FarmPolicy(),
+                         vision=vision, root=tmp.name,
+                         clock=lambda: 0.0, mode="Brawl Ball")
+        auto.ocr = FakeOCR()
+        device = Device()
+        actions.combat_device = device
+        vision.next = obs(Screen.LOBBY)
+        auto.observe(_FRAME, now=0.0)
+        vision.next = obs(Screen.MATCH)
+        auto.observe(_FRAME, now=1.0)
+        self.assertIsNotNone(auto.ledger.current)
+        device.actions = 9
+        device.kinds = {"attack": 3, "move": 5, "super": 1}
+        auto.idle_attacks = 2
+        counters = auto._match_counters()
+        self.assertEqual(counters["play_attacks"], 3)
+        self.assertEqual(counters["idle_attacks"], 2)
+        self.assertEqual(counters["attacks_sent"], 3)

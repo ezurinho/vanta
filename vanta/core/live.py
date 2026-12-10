@@ -4661,7 +4661,13 @@ def _main(argv=None) -> int:
         # old 4-repeat rule on a perfectly good PICK screen and reloaded the
         # game.  Twenty repeats still catches a frozen scrcpy frame in under
         # a second at 30 fps, and gives a static menu 10 s at 2 fps.
-        frame_guard = FrameGuard(repeats=20)
+        # The adb source returns a fresh capture, so a repeated digest is a
+        # real static screen, not a stale scrcpy cache.  The loading art
+        # stopped at 93% for more than 15 s and the guard reloaded the app
+        # before it could finish (2026-12-10 14:54, twice).  Three hundred
+        # repeats is minutes at the adb rate: black frames are still caught,
+        # and only a truly hung renderer reaches a reload.
+        frame_guard = FrameGuard(repeats=300)
         if tools is not None and getattr(tools, "adb", None):
             def reload_brawl(reason: str = "bad frame") -> None:
                 print("  bad frame: %s; reloading Brawl Stars" % reason,

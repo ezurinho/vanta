@@ -71,9 +71,9 @@ class DebugPage(tk.Frame):
         self.copy_note.pack(side="right", padx=(0, T.GAP_CONTROL))
 
         left = tk.Frame(self, bg=T.STAGE)
-        self.header.body_grid(left, column=0, padx=(gx, 6))
+        self.header.body_grid(left, column=0, padx=(gx, T.GAP_CARD // 2))
         right = tk.Frame(self, bg=T.STAGE)
-        self.header.body_grid(right, column=1, padx=(6, gx))
+        self.header.body_grid(right, column=1, padx=(T.GAP_CARD // 2, gx))
 
         runtime = T.Panel(left, pad=T.PAD_TIGHT)
         runtime.pack(fill="x")
@@ -117,7 +117,7 @@ class DebugPage(tk.Frame):
         self.engine_rows = self.engine.cards
         self.engine_note = T.label(self.engine.panel.body, "", T.EYEBROW,
                                     fg=T.DIM, wraplength=380, justify="left")
-        self.engine_note.pack(anchor="w", pady=(4, 0))
+        self.engine_note.pack(anchor="w", pady=(T.GAP_ROW, 0))
 
         field = self.field_panel = T.Panel(right, pad=10)
         field.pack(fill="x", pady=(T.GAP_TIGHT, 0))
@@ -145,7 +145,7 @@ class DebugPage(tk.Frame):
         self.field_note = T.label(field.body, app.t("debug.no_frame"),
                                   T.EYEBROW, fg=T.DIM, wraplength=380,
                                   justify="left")
-        self.field_note.pack(anchor="w", pady=(4, 0))
+        self.field_note.pack(anchor="w", pady=(T.GAP_ROW, 0))
         self._field_note_shown = True
         self.bind("<Configure>", self._fit_field_note, add="+")
 
@@ -184,7 +184,7 @@ class DebugPage(tk.Frame):
             return
         self._field_note_shown = want
         if want:
-            self.field_note.pack(anchor="w", pady=(4, 0))
+            self.field_note.pack(anchor="w", pady=(T.GAP_ROW, 0))
         else:
             self.field_note.pack_forget()
         self.field_panel.fit()
@@ -230,7 +230,7 @@ class DebugPage(tk.Frame):
                 self.files_rows[key].set(self.app.t("debug.unreadable"))
                 failures.append(type(exc).__name__)
         if failures:
-            self.files_note.pack(anchor="w", pady=(4, 0))
+            self.files_note.pack(anchor="w", pady=(T.GAP_ROW, 0))
             self._say(self.files_panel, self.files_note,
                       self.app.t("debug.files_unreadable",
                                  error=", ".join(sorted(set(failures)))))

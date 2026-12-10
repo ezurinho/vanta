@@ -8,9 +8,9 @@ from __future__ import annotations
 
 from .theme import ACCENT
 
-GOLD = ACCENT          # the app's own copper: one gold, not two
-INK = "#0B0C0E"
-BORDER = "#23272E"
+GOLD = ACCENT          # the app's one accent colour
+INK = "#0E0F11"
+BORDER = "#34383E"
 
 # Normalised to a 256 x 256 box.
 BODY = [
@@ -41,26 +41,20 @@ def rgb(color: str) -> tuple[int, int, int]:
 
 
 def render(size: int = 256):
-    """RGBA image: rounded dark tile, soft gold glow, hooded body, eye slits."""
-    from PIL import Image, ImageDraw, ImageFilter
+    """RGBA image: a flat dark tile, the hooded body and the eye slits."""
+    from PIL import Image, ImageDraw
 
-    # One gold, not two: the tile, the glow and the hood all paint from the
-    # constants above, so changing the mark's colour changes the .ico too.
+    # One accent, not two: the tile and the hood paint from the constants
+    # above, so changing the mark's colour changes the .ico too.
     s = size / 256.0
     ink, gold = rgb(INK), rgb(GOLD)
     img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    d.rounded_rectangle([0, 0, size - 1, size - 1], radius=int(56 * s),
+    d.rounded_rectangle([0, 0, size - 1, size - 1], radius=int(40 * s),
                         fill=ink + (255,), outline=rgb(BORDER) + (255,),
-                        width=max(1, int(3 * s)))
+                        width=max(1, int(2 * s)))
 
     body = [(x * s, y * s) for x, y in BODY]
-    glow = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    ImageDraw.Draw(glow).polygon(body, fill=gold + (95,))
-    glow = glow.filter(ImageFilter.GaussianBlur(max(1, size // 24)))
-    img = Image.alpha_composite(img, glow)
-
-    d = ImageDraw.Draw(img)
     d.polygon(body, fill=gold + (255,))
     for eye in EYES:
         d.polygon([(x * s, y * s) for x, y in eye], fill=ink + (255,))

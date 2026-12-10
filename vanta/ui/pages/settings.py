@@ -55,9 +55,9 @@ class SettingsPage(tk.Frame):
                          pady=(pad, T.GAP_ROW))
 
         left = self.left = tk.Frame(self, bg=T.STAGE)
-        self.header.body_grid(left, column=0, padx=(gx, 6))
+        self.header.body_grid(left, column=0, padx=(gx, T.GAP_CARD // 2))
         right = self.right = tk.Frame(self, bg=T.STAGE)
-        self.header.body_grid(right, column=1, padx=(6, gx))
+        self.header.body_grid(right, column=1, padx=(T.GAP_CARD // 2, gx))
 
         session = T.Panel(left, pad=T.PAD_TIGHT)
         session.pack(fill="x")
@@ -111,7 +111,7 @@ class SettingsPage(tk.Frame):
             playstyle.body, app.t("settings.sandbox"), T.EYEBROW, fg=T.DIM,
             wraplength=410,
             justify="left")
-        self.play_sandbox.pack(anchor="w", pady=(6, 0))
+        self.play_sandbox.pack(anchor="w", pady=(T.GAP_CARD // 2, 0))
         play_row = tk.Frame(playstyle.body, bg=T.SURFACE)
         play_row.pack(fill="x", pady=(10, 0))
         self.play_row = play_row
@@ -202,10 +202,10 @@ class SettingsPage(tk.Frame):
         self.persistence = T.label(data.body, app.t("settings.saved"),
                                    T.EYEBROW, fg=T.DIM, wraplength=380,
                                    justify="left")
-        self.persistence.pack(anchor="w", pady=(4, 0))
+        self.persistence.pack(anchor="w", pady=(T.GAP_ROW, 0))
         self._persistence_shown = True
         row = tk.Frame(data.body, bg=T.SURFACE)
-        row.pack(fill="x", pady=(8, 0))
+        row.pack(fill="x", pady=(T.GAP_CONTROL, 0))
         T.Button(row, app.t("settings.open_logs"), app.open_logs,
                  variant="ghost", width=96,
                  height=T.BUTTON_H_CARD, font_size=T.SMALL,
@@ -227,7 +227,7 @@ class SettingsPage(tk.Frame):
         self.about_note = T.label(
             about.body, app.t("settings.safety"),
             T.EYEBROW, fg=T.DIM, wraplength=400)
-        self.about_note.pack(anchor="w", pady=(4, 0))
+        self.about_note.pack(anchor="w", pady=(T.GAP_ROW, 0))
         # Wrapped to the panel body, not to the label: the label's own width
         # is its text's width, so it would only ever narrow and never expand
         # again after the window grows back.
@@ -237,7 +237,7 @@ class SettingsPage(tk.Frame):
 
         T.Button(about.body, "GitHub", app.open_repo, variant="quiet", width=84,
                  height=T.BUTTON_H_CARD, font_size=T.SMALL, icon_name="code",
-                 bg=T.SURFACE).pack(anchor="w", pady=(6, 0))
+                 bg=T.SURFACE).pack(anchor="w", pady=(T.GAP_CARD // 2, 0))
 
         for panel in (session, playstyle, shortcuts, lang, self.engine.panel,
                        data, about):
@@ -365,7 +365,7 @@ class SettingsPage(tk.Frame):
         if want_note != self._persistence_shown:
             self._persistence_shown = want_note
             if want_note:
-                self.persistence.pack(anchor="w", pady=(4, 0))
+                self.persistence.pack(anchor="w", pady=(T.GAP_ROW, 0))
             else:
                 self.persistence.pack_forget()
             data.fit()
@@ -481,7 +481,7 @@ class SettingsPage(tk.Frame):
             (self.app.settings.get("language") if self.app._persist else None)
             or self.app.language)
         for code in LANGUAGES:
-            T.Button(self.lang_buttons, code.upper(),
+            T.Button(self.lang_buttons, code,
                      lambda c=code: self.app.set_language(c),
                      variant="primary" if code == saved else "quiet",
                      width=44, height=T.BUTTON_H_CARD,

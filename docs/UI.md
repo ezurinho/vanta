@@ -1,0 +1,81 @@
+# The interface: one flat, quiet theme
+
+The window is one dark neutral ramp with a single orange accent. Cards are
+flat surfaces with a 1 px border. Nothing glows, nothing fades from one tone
+to another, and no page paints a gradient or a shadow. The type is one family
+at six fixed sizes, and every distance comes from one spacing scale.
+
+The redesign is in `vanta/ui/theme.py` (palette, type, spacing, widgets),
+`vanta/ui/shapes.py`, `vanta/ui/mark.py`, `vanta/ui/ui_hero.py`,
+`vanta/ui/ui_widgets.py` and the page copy in `vanta/ui/i18n.py`.
+
+## References
+
+The direction came from the three named bots and from public dashboard
+guidance, read before the change:
+
+| Source | What it gave |
+| --- | --- |
+| [VvokAI](https://gitlab.com/nyavke/VvokAI) | dark neutral ramp, one orange accent, flat bordered panels, 224 px rail |
+| [PylaAI](https://github.com/PylaAI/PylaAI) | near-black base, crimson as a single brand colour; its glass and glows are the part this design rejects |
+| [Alyp](https://github.com/sonREvenge/Alyp) | pure-black base, one blue accent per theme, 8 px control radius |
+| [Carbon tiles](https://www.carbondesignsystem.com/building-blocks/core/components/tile/guidelines) | tiles sit on one plane and take no drop shadow |
+| [Carbon spacing](https://www.carbondesignsystem.com/building-blocks/foundations/spacing) | the 4/8/12/16/24/32 scale |
+| [Material spacing](https://m3.material.io/styles/spacing) | 8 px base unit |
+| [Material elevation](https://m3.material.io/styles/elevation/overview) | tonal surface steps instead of shadows |
+| [Material contrast](https://m3.material.io/foundations/designing/color-contrast) | 4.5:1 for small text, 3:1 for controls |
+
+## Palette
+
+| Token | Value | Use |
+| --- | --- | --- |
+| `BG`, `STAGE` | `#0E0F11` | page and floor |
+| `RAIL` | `#111214` | sidebar |
+| `SURFACE` | `#15171A` | card |
+| `SURFACE2` | `#1B1E22` | raised control |
+| `SURFACE3` | `#24282D` | hover |
+| `LINE` | `#34383E` | 1 px row border |
+| `EDGE` | `#42474E` | card contour (2.05:1 on the page) |
+| `CONTROL` | `#6E747D` | control contour (3.15:1 on hover) |
+| `LINE_SOFT` | `#24272C` | row rule |
+| `TEXT` | `#ECEEF0` | primary text (16.5:1 on the page) |
+| `MUTED` | `#C0C6CC` | secondary (10.4:1 on a card) |
+| `DIM` | `#AEB4BB` | caption (8.6:1 on a card) |
+| `ACCENT` | `#FF6A3D` | the only action/focus colour |
+| `ACCENT_HI` | `#FF8158` | hover |
+| `ACCENT_INK` | `#1A0C06` | text on the accent |
+| `OK` / `BAD` | `#4FD08A` / `#FF6262` | status marks only |
+
+There is no purple, no second hue for information, and no tinted glow.
+
+## Type and spacing
+
+* One family: Segoe UI Variable, with Segoe UI as the Windows 10 fallback.
+  The old fixed-width keycap face is gone; the keycaps use the same family.
+* Six steps, and nothing between them: 8, 9, 10, 12, 18, 30 pt.
+  Roles: eyebrow 8, caption 9, body 10, control 12, title 18, greeting 30.
+* Spacing: page 16, side margin 24, card 16, tight 12; gaps 12, 8, 4.
+* Radii: badge 6, inset 8, card 12, hero 16.
+* Control heights stay on the existing ladder: 30, 28 and 24.
+
+## What the pages lost
+
+* The copper lit edge, the card foot, the contact shadow, the mark's glow and
+  the room's rings, horizon gradient and radial lights.
+* Every ALL-CAPS label (the badges, section words, meters and stat captions
+  are sentence case now; the product name keeps its own wordmark).
+* The owner handle in the interface: the About link and the Updates row say
+  "GitHub" and "repository", never a person's name.
+* Ad-hoc gaps in the page files were replaced by the shared spacing tokens.
+
+## Captures
+
+The same capture script writes both sets on a private Windows desktop, so no
+window reaches the monitor:
+
+* Before: `docs/ui-before/home.png`, `dashboard.png`, `settings.png`, `queue.png`
+* After: `docs/ui-after/home.png`, `dashboard.png`, `settings.png`, `queue.png`
+
+The eight README screens (`docs/home.webp`, `docs/dashboard.webp`, ...) are
+the after set; they are refreshed with
+`python scripts/screenshots.py`.

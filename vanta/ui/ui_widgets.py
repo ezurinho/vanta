@@ -90,14 +90,6 @@ class Pitch(tk.Canvas):
         oy = (self.h - FIELD_H * s) / 2
         return s, ox, oy
 
-    def _shadow(self, a, b, shade, ox, oy, w, h):
-        x1 = max(ox + 2, a[0] + 2)
-        y1 = max(oy + 2, a[1] + 2.5)
-        x2 = min(ox + w - 2, b[0] + 2)
-        y2 = min(oy + h - 2, b[1] + 2.5)
-        if x2 > x1 and y2 > y1:
-            self.create_rectangle(x1, y1, x2, y2, fill=shade, outline="")
-
     def _draw(self):
         self.delete("all")
         self._number_boxes = []
@@ -113,19 +105,7 @@ class Pitch(tk.Canvas):
                   fill=ARENA, outline=T.LINE)
         self.create_rectangle(ox, oy, ox + w, oy + h, outline="")
 
-        # The arena is a surface, not a flat fill: mowing bands run across
-        # it, full width (the side inset would read as a pinstripe) and clear
-        # of the rounded corners. The border is redrawn after them, because
-        # a band covers the 1 px edge it crosses.
-        band = T.mix(ARENA, T.LINE, 0.22)
-        for top in range(0, 720, 360):
-            y1 = max(oy + 12, oy + top * s)
-            y2 = min(oy + h - 12, oy + (top + 180) * s)
-            if y2 > y1:
-                self.create_rectangle(ox, y1, ox + w, y2,
-                                      fill=band, outline="")
-        T.rounded(self, ox, oy, ox + w, oy + h, 10, fill="",
-                  outline=T.LINE)
+        # The arena is one flat surface: the fill and its 1 px edge.
 
         # One line every three tiles, barely there.
         step = 108 * s
@@ -150,22 +130,14 @@ class Pitch(tk.Canvas):
         self.create_oval(cx - r, cy - r, cx + r, cy + r, outline="#171C22")
         self.create_oval(cx - 2, cy - 2, cx + 2, cy + 2, fill="#171C22",
                          outline="")
-        # The lit rim belongs to the whole top edge, so it is drawn after the
-        # goals: a goal box must not interrupt the arena's own light.
-        self.create_line(ox + 12, oy + 1.4, ox + w - 12, oy + 1.4,
-                         fill=T.mix(ARENA, T.TEXT, 0.05))
 
-        # Every block sits in its own contact shadow, clamped to the arena:
-        # a 2 px drop grounds the geometry without drawing a second outline.
-        shade = T.mix(ARENA, "#000000", 0.55)
+        # The blocks are flat: a 1 px outline, no contact shadow.
         for x1, y1, x2, y2 in BUSHES:
             a, b = pt((x1, y1)), pt((x2, y2))
-            self._shadow(a, b, shade, ox, oy, w, h)
             self.create_rectangle(a[0], a[1], b[0], b[1], fill="#101A14",
                                   outline="#1A261D")
         for x1, y1, x2, y2 in WALLS:
             a, b = pt((x1, y1)), pt((x2, y2))
-            self._shadow(a, b, shade, ox, oy, w, h)
             self.create_rectangle(a[0], a[1], b[0], b[1], fill="#1D232B",
                                   outline="#262D37")
 
@@ -211,7 +183,7 @@ class Pitch(tk.Canvas):
         for ex, ey, hp in snap.get("enemies", []):
             x, y = pt((ex, ey))
             self.create_oval(x - HALO_R, y - HALO_R, x + HALO_R, y + HALO_R,
-                             fill=T.mix("#0E1217", T.BAD, 0.16), outline="",
+                             fill="", outline=T.mix(ARENA, T.BAD, 0.45),
                              tags="enemy")
             self.create_oval(x - CORE_R, y - CORE_R, x + CORE_R, y + CORE_R,
                              fill=T.BAD, outline="", tags="enemy")
@@ -258,7 +230,7 @@ class Pitch(tk.Canvas):
 
         if self.goal_alpha > 0.01:
             self.create_text(self.w / 2, 26,
-                             text=self.app.t("live.goal") if self.app else "GOAL",
+                             text=self.app.t("live.goal") if self.app else "goal",
                              fill=T.mix("#0E1217", T.ACCENT, self.goal_alpha),
                              font=T.font(T.TITLE, "bold", face=T.MONO))
 
@@ -559,7 +531,7 @@ class SessionCard(T.Panel):
         # packed first, so the packer reserves its width instead of cutting
         # the last widget in the row.
         self.space_key = T.Keycap(
-            self.buttons, app.t("session.space").upper(),
+            self.buttons, app.t("session.space").lower(),
             font_size=T.EYEBROW, bg=T.SURFACE)
         self.space_key.pack(side="right", pady=(2, 0))
         self.space_hint.pack(side="right", padx=(0, 4), pady=(2, 0))
@@ -972,7 +944,7 @@ class SituationCard(T.Panel):
         mid.pack(fill="x", pady=(0, 0))
         left = tk.Frame(mid, bg=T.SURFACE)
         left.pack(side="left", fill="both", expand=True)
-        tk.Label(left, text=app.t("situation.objective").upper(), bg=T.SURFACE, fg=T.MUTED,
+        tk.Label(left, text=app.t("situation.objective"), bg=T.SURFACE, fg=T.MUTED,
                  font=T.font(T.SMALL), anchor="w").pack(anchor="w", pady=(3, 0))
         self.big = tk.Label(left, text="\u2014", bg=T.SURFACE, fg=T.TEXT,
                             font=T.font(T.METRIC, "bold"), anchor="w")
@@ -1770,7 +1742,7 @@ class HistoryRow(tk.Canvas, T.HoverMotion):
         if isinstance(when, (int, float)):
             when = time.localtime(when)
         day = "%02d %s" % (when.tm_mday,
-                           self.app.t("month.%d" % when.tm_mon).upper())
+                           self.app.t("month.%d" % when.tm_mon).lower())
         eyebrow_line = T.font(T.EYEBROW).metrics("linespace")
         name_line = T.font(T.LABEL, "bold").metrics("linespace")
         self.create_text(14, 2, text=day, anchor="nw", fill=T.DIM,
@@ -1816,7 +1788,7 @@ class HistoryRow(tk.Canvas, T.HoverMotion):
                          anchor="ne", fill=T.TEXT,
                          font=T.font(T.BODY, face=T.MONO))
         T.draw_ring(self, w, h, 9)
-        self.create_text(w - 16, 2, text="REC", anchor="ne", fill=T.DIM,
+        self.create_text(w - 16, 2, text="rec", anchor="ne", fill=T.DIM,
                          font=T.font(T.EYEBROW, "bold"))
         bar_y = h - 4
         T.rounded(self, w - 90, bar_y, w - 16, bar_y + 4, 2,

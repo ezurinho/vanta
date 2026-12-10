@@ -335,7 +335,7 @@ class ShellTest(unittest.TestCase):
             app.set_pinned("bull")
             self.assertTrue(app.pick.pinned)
             self.assertEqual(app.pick.id, "bull")
-            self.assertEqual(page.badge.text, "PINNED")
+            self.assertEqual(page.badge.text, "pinned")
             self.assertEqual(app.session_card.brawler.cget("text"), "Bull")
             self.assertEqual(resources.load_settings()["pinned"], "bull")
 
@@ -715,9 +715,9 @@ class ShellTest(unittest.TestCase):
         app = ui.App("bounty", persist=False, hidden=True, language="es")
         try:
             app.session_card.set_goals(1)
-            self.assertEqual(app.session_card.goal_word.cget("text"), "GOL")
+            self.assertEqual(app.session_card.goal_word.cget("text"), "gol")
             app.session_card.set_goals(2)
-            self.assertEqual(app.session_card.goal_word.cget("text"), "GOLES")
+            self.assertEqual(app.session_card.goal_word.cget("text"), "goles")
         finally:
             app.destroy()
 
@@ -904,7 +904,7 @@ class ShellTest(unittest.TestCase):
             self.assertEqual(app.session_card.clock_note.cget("text"),
                              "de 02:30")
             self.assertEqual(app.stat_cards[0].caption.cget("text"),
-                             "CUADROS POR SEGUNDO")
+                             "Cuadros por segundo")
         finally:
             app.stop()
             app.destroy()
@@ -943,7 +943,7 @@ class ShellTest(unittest.TestCase):
             row._draw()                     # a hidden window gets no Configure
             texts = [row.itemcget(item, "text") for item in row.find_all()
                      if row.type(item) == "text"]
-            self.assertIn("03 DIC", texts)
+            self.assertIn("03 dic", texts)
         finally:
             app.destroy()
 
@@ -983,10 +983,10 @@ class ShellTest(unittest.TestCase):
                          "failed": True, "error": "boom"})
             self.assertEqual(app.session_card.state.cget("text"),
                              "Reintentando")
-            self.assertEqual(app.session_card.badge.text, "REINTENTO")
+            self.assertEqual(app.session_card.badge.text, "reintento")
             app.stop()
             self.assertEqual(app.session_card.state.cget("text"), "Listo")
-            self.assertEqual(app.session_card.badge.text, "INACTIVO")
+            self.assertEqual(app.session_card.badge.text, "inactivo")
         finally:
             app.stop()
             app.destroy()
@@ -1016,27 +1016,19 @@ class ShellTest(unittest.TestCase):
         finally:
             app.destroy()
 
-    def test_the_mark_catches_the_light_once_a_pass(self):
-        """The mark is the one still thing: one pass of light, then still."""
+    def test_the_mark_is_painted_once_and_stays_still(self):
+        """No pass of light: the flat mark is drawn and left alone."""
         app = ui.App("brawl_ball", persist=False, hidden=True, language="en")
         try:
             stage = app.pages["home"].stage
-            core = stage._glint[-1]
-            stage.phase = 8.0                   # between passes: still, dark
+            self.assertFalse(hasattr(stage, "_glint"),
+                             "the stage still animates a glint")
+            before = (len(stage.find_all()),
+                      tuple(stage.find_all()))
             stage._draw()
-            self.assertEqual(stage.itemcget(core, "state"), "hidden")
-            stage.phase = 0.6                   # mid-pass: the crown's peak
-            stage._draw()
-            self.assertEqual(stage.itemcget(core, "state"), "normal")
-            left, top, right, bottom = stage.coords(core)
-            self.assertAlmostEqual((left + right) / 2.0,
-                                   stage._stage_w / 2.0, delta=2.0)
-            self.assertNotEqual(stage.itemcget(core, "fill"),
-                                theme.ACCENT.lower())
-            stage.phase = 0.0                   # a pass starts in the hood
-            stage._draw()
-            self.assertEqual(stage.itemcget(core, "fill"),
-                             theme.ACCENT.lower())
+            after = (len(stage.find_all()),
+                     tuple(stage.find_all()))
+            self.assertEqual(before, after)
         finally:
             app.destroy()
 
@@ -1233,7 +1225,7 @@ class ShellTest(unittest.TestCase):
             app._tick()
             self.assertEqual(app.status_pill.text, "Estancada")
             self.assertEqual(app.session_card.state.cget("text"), "Estancada")
-            self.assertEqual(app.session_card.badge.text, "PARADA")
+            self.assertEqual(app.session_card.badge.text, "parada")
             self.assertIsNone(app.controller._auto_job)
             self.assertFalse(app.session_card.start_btn._enabled)
             # The source cannot be joined: the way out is closing VANTA,
@@ -1452,7 +1444,7 @@ class ShellTest(unittest.TestCase):
                          "result": "open", "failed": True, "error": "boom"})
             self.assertEqual(app.status_pill.text, "Failed")
             self.assertEqual(app.session_card.state.cget("text"), "Failed")
-            self.assertEqual(app.session_card.badge.text, "FAIL")
+            self.assertEqual(app.session_card.badge.text, "fail")
             self.assertTrue(app.session_card.start_btn._enabled)
         finally:
             app.stop()
@@ -1473,7 +1465,7 @@ class ShellTest(unittest.TestCase):
             self.assertIsNone(app.controller._auto_job)
             self.assertEqual(app.status_pill.text, "Idle")
             self.assertEqual(app.session_card.state.cget("text"), "Ready")
-            self.assertEqual(app.session_card.badge.text, "IDLE")
+            self.assertEqual(app.session_card.badge.text, "idle")
         finally:
             app.stop()
             app.destroy()
@@ -1905,7 +1897,7 @@ class ShellTest(unittest.TestCase):
             self.assertEqual(home.button.text, app.t("home.stop"))
             self.assertEqual(home.pause.text, app.t("action.resume"),
                              "the Home's pause does not offer the resume")
-            self.assertFalse(app.live_card.badge.text == "LIVE")
+            self.assertFalse(app.live_card.badge.text == "live")
             # The button is the path a user takes, not the method: its own
             # press resumes the clock it holds.
             home.pause.invoke()
@@ -1981,7 +1973,7 @@ class ShellTest(unittest.TestCase):
             tags = {category for _label, category, _run
                     in app.palette.build_commands()}
             self.assertIn(app.t("palette.cat.mode"), tags)
-            self.assertNotIn("MODE", tags)
+            self.assertNotIn("mode", tags)
         finally:
             app.destroy()
 
@@ -2555,8 +2547,8 @@ class HistoryScanTest(unittest.TestCase):
                         texts += [row.itemcget(item, "text")
                                   for item in row.find_all()
                                   if row.type(item) == "text"]
-                    self.assertTrue(any("FALLA" in str(t) for t in texts), texts)
-                    self.assertFalse(any("VICTORIA" in str(t) for t in texts),
+                    self.assertTrue(any("falla" in str(t) for t in texts), texts)
+                    self.assertFalse(any("victoria" in str(t) for t in texts),
                                      texts)
                 finally:
                     app.destroy()
@@ -2590,7 +2582,7 @@ class HistoryScanTest(unittest.TestCase):
                         texts += [row.itemcget(item, "text")
                                   for item in row.find_all()
                                   if row.type(item) == "text"]
-                    self.assertTrue(any("VICTORIA" in str(t) for t in texts), texts)
+                    self.assertTrue(any("victoria" in str(t) for t in texts), texts)
                     self.assertTrue(any("3 bajas" in str(t) for t in texts), texts)
                     self.assertTrue(any("1 muerte" in str(t) for t in texts), texts)
                     self.assertTrue(any("1 200 de da\u00f1o" in str(t)
@@ -3189,47 +3181,39 @@ class PanelLookTest(unittest.TestCase):
         button._release(SimpleNamespace(x=-12, y=8))
         self.assertEqual(hits, [1])
 
-    def test_the_light_reaches_the_cards_corner(self):
+    def test_the_card_has_no_lit_edge(self):
         panel = self._panel()
         canvas = panel._canvas
         lines = [item for item in canvas.find_withtag("shape")
                  if canvas.type(item) == "line"]
-        left = min(min(canvas.coords(item)[0::2]) for item in lines)
-        self.assertLess(left, panel.radius,
-                        msg="the light begins at the tangent point")
+        self.assertEqual(lines, [], "the flat card still paints a light")
 
-    def test_the_light_reaches_the_buttons_corner(self):
+    def test_the_button_has_no_lit_edge(self):
         root = tk.Tk()
         root.withdraw()
         self.addCleanup(root.destroy)
         button = theme.Button(root, "Go")
         lines = [item for item in button.find_all()
                  if button.type(item) == "line"]
-        left = min(min(button.coords(item)[0::2]) for item in lines)
-        self.assertLess(left, button._radius,
-                        msg="the light begins at the tangent point")
+        self.assertEqual(lines, [], "the flat button still paints a light")
 
-    def test_the_card_has_a_foot_inside_its_box(self):
+    def test_the_card_is_one_flat_shape(self):
         panel = self._panel()
         canvas = panel._canvas
         order = canvas.find_all()
         shapes = canvas.find_withtag("shape")
+        self.assertEqual(len(shapes), 1, "a card is one fill and one border")
+        self.assertEqual(canvas.type(shapes[0]), "polygon")
         self.assertEqual(canvas.itemcget(shapes[0], "fill").lower(),
                          panel.fill.lower(),
                          msg="the card is drawn as its own shadow")
         self.assertLess(order.index(shapes[0]), order.index(panel._win),
                         msg="the body's window is under the card's surface")
-        h = panel._size[1]
-        feet = [item for item in shapes if canvas.type(item) == "line"
-                and canvas.coords(item)[1] == h - 2]
-        self.assertEqual(len(feet), 1, msg="the card stands on no foot")
-        self.assertNotEqual(
-            canvas.itemcget(feet[0], "fill").lower(), panel.fill.lower(),
-            msg="the card's foot is its own surface")
+
     def test_the_default_card_edge_is_defined(self):
         panel = self._panel()
         shape = panel._canvas.find_withtag("shape")
-        self.assertGreater(len(shape), 1, "the default card lost its lit edge")
+        self.assertEqual(len(shape), 1, "the flat card has one border")
         self.assertEqual(panel._canvas.itemcget(shape[0], "outline").lower(),
                          theme.EDGE.lower())
 
@@ -3506,7 +3490,7 @@ class HomeStageTest(unittest.TestCase):
     lights it vanished wherever a light was.
     """
 
-    def test_the_grid_is_lit_by_the_room_and_off_the_frame(self):
+    def test_the_room_is_a_flat_floor_with_one_grid(self):
         root = tk.Tk()
         root.withdraw()
         self.addCleanup(root.destroy)
@@ -3519,18 +3503,12 @@ class HomeStageTest(unittest.TestCase):
         root.update()
         room._build()
         kinds = [room.type(item) for item in room.find_all()]
-        self.assertGreater(kinds.index("line"), kinds.index("oval"),
-                           "the light paints over the grid and erases it")
+        self.assertNotIn("oval", kinds, "the room still paints a light")
         verticals = [item for item in room.find_all()
                      if room.type(item) == "line" and room.coords(item)[1] == 0]
+        self.assertTrue(verticals, "the room lost its grid")
         self.assertNotIn(0, [room.coords(item)[0] for item in verticals],
                          "a line on the edge doubles the frame")
-        first = next(item for item in verticals
-                     if room.coords(item)[0] == 64)
-        mid = (room.coords(first)[1] + room.coords(first)[3]) / 2.0
-        self.assertGreater(luminance(room.itemcget(first, "fill")),
-                           luminance(room._room(64, mid, 420, 360)),
-                           "a grid line in the light is darker than the floor")
 
 
 @unittest.skipUnless(TK, "needs a real Tk")
@@ -3658,7 +3636,7 @@ class StartFailureTest(unittest.TestCase):
             app.update()
             self.assertIsNone(app.runner)
             self.assertEqual(app.session_card.state.cget("text"), "Failed")
-            self.assertEqual(app.session_card.badge.text, "FAIL")
+            self.assertEqual(app.session_card.badge.text, "fail")
             self.assertTrue(app.session_card.start_btn._enabled)
             with mock.patch("vanta.ui.ui_session.Runner",
                             side_effect=RuntimeError("no capture")):

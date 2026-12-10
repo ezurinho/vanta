@@ -59,9 +59,9 @@ class UpdatesPage(tk.Frame):
         self.check_button.pack(side="right")
 
         left = tk.Frame(self, bg=T.STAGE)
-        self.header.body_grid(left, column=0, padx=(gx, 6))
+        self.header.body_grid(left, column=0, padx=(gx, T.GAP_CARD // 2))
         right = tk.Frame(self, bg=T.STAGE)
-        self.header.body_grid(right, column=1, padx=(6, gx))
+        self.header.body_grid(right, column=1, padx=(T.GAP_CARD // 2, gx))
 
         status = T.Panel(left, pad=T.PAD_TIGHT)
         status.pack(fill="x")
@@ -75,14 +75,14 @@ class UpdatesPage(tk.Frame):
         self.repo_row = ReadingRow(status.body, app.t("updates.repo"),
                                    "\u2014", cut=True)
         self.status_label = T.label(status.body, "", T.SMALL, fg=T.MUTED)
-        self.status_label.pack(anchor="w", pady=(8, 0))
+        self.status_label.pack(anchor="w", pady=(T.GAP_CONTROL, 0))
         self.progress = UpdateProgress(status.body, bg=T.SURFACE)
         self.progress.pack(fill="x", pady=(7, 0))
         self.action_button = T.Button(
             status.body, app.t("updates.check"), self._act,
             variant="primary", width=176, height=T.BUTTON_H,
             font_size=T.SMALL, bg=T.SURFACE)
-        self.action_button.pack(anchor="w", pady=(12, 0))
+        self.action_button.pack(anchor="w", pady=(T.GAP_CARD, 0))
         self.note = T.label(status.body, "", T.EYEBROW, fg=T.DIM,
                             wraplength=390, justify="left")
         self.note.pack(anchor="w", pady=(7, 0))
@@ -101,11 +101,11 @@ class UpdatesPage(tk.Frame):
             lambda: self._set_mode("stage"), variant="ghost",
             width=166, height=T.BUTTON_H_CARD, font_size=T.SMALL,
             bg=T.SURFACE)
-        self.mode_stage.pack(side="left", padx=(8, 0))
+        self.mode_stage.pack(side="left", padx=(T.GAP_CONTROL, 0))
         self.mode_hint = T.label(modes.body, app.t("updates.mode.hint"),
                                   T.EYEBROW, fg=T.DIM, wraplength=390,
                                   justify="left")
-        self.mode_hint.pack(anchor="w", pady=(8, 0))
+        self.mode_hint.pack(anchor="w", pady=(T.GAP_CONTROL, 0))
 
         changes = T.Panel(right, pad=T.PAD_TIGHT)
         changes.pack(fill="both", expand=True)
@@ -120,7 +120,7 @@ class UpdatesPage(tk.Frame):
             selectbackground=T.SURFACE3, selectforeground=T.TEXT,
             yscrollcommand=self.rail.set)
         self.changelog.pack(side="left", fill="both", expand=True,
-                            padx=(0, 4))
+                            padx=(0, T.GAP_ROW))
 
     def _scroll_text(self, *args):
         self.changelog.yview(*args)
@@ -155,7 +155,9 @@ class UpdatesPage(tk.Frame):
         self.current_row.set("v%s" % state.current)
         self.latest_row.set(state.latest or "\u2014")
         self.date_row.set((state.published or "\u2014")[:10])
-        self.repo_row.set(controller.repo or "\u2014")
+        # The repository row names the host, not the account behind it: the
+        # owner's handle is not part of the interface.
+        self.repo_row.set("github" if controller.repo else "\u2014")
         self.status_label.configure(text=self.app.t("updates.state." + state.phase))
         self.progress.set(state.progress if state.phase == "downloading" else
                           (1.0 if state.phase == "ready" else 0.0))

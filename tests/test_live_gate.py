@@ -204,8 +204,8 @@ class ResultExitTest(unittest.TestCase):
         # button: BGR 255,115,35.  The centre pixel is the white word's dark
         # outline, so sample the button's top-left face.
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        path = os.path.join(root, "captures", "states",
-                            "state-20261210-112604-015-result.png")
+        path = os.path.join(root, "assets", "ui",
+                            "result_proceed_720.png")
         frame = cv2.imread(path)
         self.assertIsNotNone(frame, path)
         observation = ScreenVision().read(frame)
@@ -234,3 +234,39 @@ class WarmupDisconnectTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class IdleReloadPointTest(unittest.TestCase):
+    """The Idle Disconnect card's only control is its white RELOAD label.
+
+    The fixed point (0.35, 0.600) sat right of and below the text on both
+    real 1280x720 frames, and three taps left the dialog open on 2026-12-10.
+    The reader now returns the label's own centre.
+    """
+
+    def check(self, name):
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        path = os.path.join(root, "assets", "ui", name)
+        frame = cv2.imread(path)
+        self.assertIsNotNone(frame, path)
+        observation = ScreenVision().read(frame)
+        self.assertEqual(observation.screen, Screen.DISCONNECT)
+        self.assertIsNotNone(observation.action)
+        x, y = observation.action
+        height, width = frame.shape[:2]
+        x0, y0 = int(width * 0.24), int(height * 0.55)
+        band = frame[y0:int(height * 0.64), x0:int(width * 0.42)]
+        gray = cv2.cvtColor(band, cv2.COLOR_BGR2GRAY)
+        ys, xs = (gray >= 150).nonzero()
+        self.assertGreater(xs.size, 30, name)
+        left = (x0 + xs.min()) / width
+        right = (x0 + xs.max()) / width
+        top = (y0 + ys.min()) / height
+        bottom = (y0 + ys.max()) / height
+        self.assertTrue(left <= x <= right, (name, x, left, right))
+        self.assertTrue(top <= y <= bottom, (name, y, top, bottom))
+        return x
+
+    def test_both_real_720_frames_target_the_reload_label(self):
+        self.assertLess(self.check("screen_idle_720.png"), 0.34)
+        self.assertLess(self.check("screen_idle_1256.png"), 0.34)

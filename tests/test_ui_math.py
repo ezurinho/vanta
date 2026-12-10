@@ -83,7 +83,7 @@ class LadderTest(unittest.TestCase):
         # The 12/14/16/20/28/40 ladder was 50% larger than the old one and
         # no page fit the 1120x700 minimum at 150%; the six steps stay, the
         # sizes return to the ladder the layout contracts were measured on.
-        self.assertEqual(T.TYPE_STEPS, (8, 9, 10, 12, 18, 34))
+        self.assertEqual(T.TYPE_STEPS, (8, 9, 10, 12, 18, 30))
         ladder = [T.EYEBROW, T.SMALL, T.BODY, T.LABEL, T.TITLE, T.DISPLAY,
                   T.METRIC, T.HERO, T.GREETING]
         self.assertEqual(ladder, sorted(ladder))
@@ -104,10 +104,12 @@ class LadderTest(unittest.TestCase):
 class FamilyTest(unittest.TestCase):
     """Without Tk the faces fall back to the ones Windows 10 has."""
 
-    def test_the_headless_has_no_display_face(self):
+    def test_one_family_carries_every_role(self):
         self.assertEqual(family(), "Segoe UI")
         self.assertEqual(text_family(), "Segoe UI")
-        self.assertEqual(mono(), "Consolas")
+        # One family in the whole window: the keycaps are no longer a second
+        # fixed-width face that only Windows 11 has.
+        self.assertEqual(mono(), "Segoe UI")
         # The split is a size rule, not only a pair of names: headless
         # Windows answers the same family for both, so this is what pins it.
         self.assertFalse(T.display_size(T.BODY))
@@ -136,22 +138,13 @@ class CrispTest(unittest.TestCase):
         self.assertAlmostEqual(xs[-1], 14.0)     # the top end, one in
         self.assertAlmostEqual(ys[-1], 1.0)
 
-    def test_the_light_clears_the_border_it_runs_over(self):
-        corner, spans = T.lit_edge_points(464, 14)
-        for x, y in zip(corner[0::2], corner[1::2], strict=True):
-            self.assertAlmostEqual(math.hypot(x - 14, y - 14), 12.0)
-        self.assertAlmostEqual(spans[0][0], 14.0)          # the tangent point
-        self.assertAlmostEqual(spans[-1][1], 464 - 14 + 0.6)
-
-    def test_the_light_ends_as_the_border(self):
-        end = T.lit_mix(T.EDGE, T.TEXT, T.ACCENT, 1.0)
-        self.assertEqual(end, T.EDGE.lower())
-        self.assertNotEqual(T.lit_mix(T.EDGE, T.TEXT, T.ACCENT, 0.0), end)
-
-    def test_a_card_takes_a_step_every_sixteen_pixels(self):
-        self.assertEqual(glow_steps(900), 57)
-        self.assertEqual(glow_steps(40), 14)    # a small card's floor
-        self.assertEqual(glow_steps(4000), 64)  # a big card's ceiling
+    def test_a_flat_card_has_one_border_and_no_light(self):
+        # The light helpers stay importable, but the paint is flat: every
+        # step of the old ramp now returns the one border colour.
+        for t in (0.0, 0.25, 0.5, 1.0):
+            self.assertEqual(T.lit_mix(T.EDGE, T.TEXT, T.ACCENT, t),
+                             T.EDGE)
+        self.assertGreater(glow_steps(900), 0)   # legacy geometry only
 
 
 class CrestTest(unittest.TestCase):

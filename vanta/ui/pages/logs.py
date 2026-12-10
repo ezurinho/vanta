@@ -40,9 +40,9 @@ class LogsPage(tk.Frame):
                                   bg=T.STAGE)
         self.rail.pack(side="right", fill="y")
         panel = T.Panel(wrap, pad=2)
-        panel.pack(side="left", fill="both", expand=True, padx=(0, 4))
+        panel.pack(side="left", fill="both", expand=True, padx=(0, T.GAP_ROW))
         self.text = tk.Text(panel.body, bg=T.SURFACE, fg=T.MUTED, bd=0, relief="flat",
-                            highlightthickness=0, font=T.font(T.BODY, face=T.MONO), padx=14, pady=12,
+                            highlightthickness=0, font=T.font(T.BODY, face=T.MONO), padx=T.PAD_TIGHT, pady=T.PAD_TIGHT,
                             wrap="word", insertbackground=T.BG, state="disabled",
                             selectbackground=T.SURFACE3,
                             selectforeground=T.TEXT,

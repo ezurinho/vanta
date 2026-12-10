@@ -1,8 +1,9 @@
-"""The shapes the app draws: the rounded outline and the card's shadow.
+"""The shapes the app draws: the rounded outline.
 
 Every card, button and ring is a rounded rectangle, and the outline here is
 the exact one: a corner is walked as the quarter circle it is, so an edge is
-a straight line and a corner keeps the radius it asked for.
+a straight line and a corner keeps the radius it asked for. The surface is
+flat, so nothing here draws a shadow or a lit edge.
 """
 import math
 
@@ -41,13 +42,10 @@ LIGHT_INSET = 2.0   # how far inside its outline a lit edge sits
 
 def lit_corner_points(x1, y1, radius: float, inset: float,
                       start: float = 180.0, steps: int = LIT_STEPS) -> list:
-    """A lit corner: the shape's own arc, drawn `inset` inside the outline.
+    """The geometry of a lit corner, kept for callers and tests.
 
-    A light that begins at the corner's tangent point leaves the corner's
-    own radius dark, which reads as a notch between the corner and the
-    edge. This walks the corner's quarter from `start`, on the line the
-    inset makes: an inset rounded rectangle keeps the centres of its
-    corners and loses the inset from their radii.
+    The flat design draws no lit edge; this returns the same arc it always
+    did so the helper stays importable, and no canvas paints it.
     """
     cx, cy = x1 + radius, y1 + radius
     inner = radius - inset
@@ -87,10 +85,10 @@ def stroke_for(size: float, width: float = 1.6) -> int:
 
 
 def glow_steps(span: float) -> int:
-    """The steps of a card's lit edge: one every 16 px, so no band shows.
+    """The step count a lit edge used to take, kept for callers and tests.
 
-    Fourteen steps banded a 1120 px card in eleven grey levels, which the
-    eye separates on a dark ramp; at 16 px a step it is about three.
+    The flat design draws no lit edge, so nothing calls this while a
+    window is open.
     """
     return max(14, min(64, int(span / 16.0) + 1))
 

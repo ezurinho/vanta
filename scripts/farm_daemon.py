@@ -176,9 +176,16 @@ def recover_screen() -> bool:
     observation = ScreenVision().read(frame)
     if observation.screen != Screen.DISCONNECT:
         return True
-    log("idle disconnect; tapping RELOAD")
-    for _ in range(3):
-        run([ADB, "-s", SERIAL, "shell", "input", "tap", "634", "626"],
+    # The card's only control is its white RELOAD label.  Use the centre the
+    # frame reader measured, never a fixed pixel: the old (634, 626) tap was
+    # 250 px right and 190 px below the label on the 1280x720 frame, so three
+    # taps left the dialog open on 2026-12-10.
+    point = observation.action or (0.312, 0.588)
+    height, width = frame.shape[:2]
+    x, y = int(point[0] * width), int(point[1] * height)
+    log("idle disconnect; tapping RELOAD at %d,%d" % (x, y))
+    for _ in range(2):
+        run([ADB, "-s", SERIAL, "shell", "input", "tap", str(x), str(y)],
             timeout=10)
         time.sleep(2)
         frame = screen()
@@ -186,7 +193,7 @@ def recover_screen() -> bool:
             continue
         if ScreenVision().read(frame).screen != Screen.DISCONNECT:
             return True
-    log("reload did not close; restarting Brawl Stars")
+    log("reload did not close in two taps; restarting Brawl Stars")
     run([ADB, "-s", SERIAL, "shell", "am", "force-stop", PACKAGE], timeout=15)
     time.sleep(2)
     return ensure_game()

@@ -799,6 +799,51 @@ and the separate counters are unit-tested too, not exercised in a real match.
 The ledger stays at 79 rows; none of its rows has result, trophies and
 playstyle actions together.
 
+## Tanda del 2026-12-10, 14:44-15:00
+
+Tres filas nuevas en `logs/farm-matches.jsonl` (129-131), y ninguna con panel.
+El detalle completo está en el JSONL; aquí va lo que cambió el resultado:
+
+| inicio | brawler | resultado | panel | paso de cierre | s | playstyle | anti-idle |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 14:44:50 | bull | desconocido | no | `reward_no_panel` | 73.8 | 0 | 10 |
+| 14:46:38 | bull | desconocido | no | `reward_no_panel` | 105.9 | 105 | 31 |
+| 14:58:57 | bull | desconocido | no | `disconnect` | 38.2 | 2 | 4 |
+
+La fila de 14:46:38 es una partida real jugada: 181 movimientos, 105 ataques
+del playstyle y 31 del anti-idle. El cerebro se armó y jugó; el panel no se
+detectó.
+
+La fila de 14:58:57 cortó a los 38 s por el aviso de desconexión. El ciclo
+entró en `recover`, hizo `dismiss_dialog` y `disconnect_reload`, y volvió a
+`match`; el aviso se cerró, pero la fila ya estaba cerrada como fallo.
+
+### Lo que se corrigió en esta tanda
+
+- `scripts/farm_daemon.py` tocaba `(634, 626)` fijo para cerrar el aviso. En
+  1280x720 el texto RELOAD está en `(0.301, 0.606)`: 250 px a la derecha y
+  190 px abajo. Ahora usa `observation.action` medido del frame, dos toques y
+  reinicio limpio si no cierra.
+- El primer frame vivo del lobby se leyó como MATCH (barra del retrato y chip
+  "Player", reloj ausente) y el anti-idle tocó el punto de ataque, que es
+  PLAY, cada 3 s. Un PLAY amarillo fuerte sin reloj gana sobre ese MATCH antes
+  del PLAY propio (`farm.py`). El frame real queda en
+  `assets/ui/screen_lobby_720.png` y lo cubre `test_farm_cycle`.
+- El emulador tenía `pointer_location=1`: la barra blanca de punteros tapaba
+  el reloj y viajaba en cada captura. Se apagó (`settings put system
+  pointer_location 0`); el HUD pasó a leer HP 59-100 % y la etapa del match.
+- `FrameGuard(repeats=40)` recargaba la app mientras cargaba al 93 % (dos
+  veces). El origen adb entrega un frame nuevo en cada captura; 300 repeticiones
+  dejan cargar y siguen cazando un frame negro.
+
+### Lo que sigue abierto
+
+- El panel de resultado se lee como OFFER/reward, así que `exit_action`,
+  `exit_seconds` y `trophies_after` siguen nulos y la fila se cierra como
+  `reward_no_panel`.
+- La sesión encadenada de 10 partidas no se completó. La última partida viva
+  seguía jugando cuando se detuvo el daemon.
+
 ## What this pass is fixing
 
 Three code paths, none of them proven by a new session yet:

@@ -57,7 +57,7 @@ class DashboardPage(tk.Frame):
         # place); the layout tests map it again to measure the real cards.
         self.stats_row = stats
         stats.grid(row=2, column=0, columnspan=2, sticky="nsew",
-                   padx=(gx, gx), pady=(8, 0))
+                   padx=(gx, gx), pady=(T.GAP_CONTROL, 0))
         for i in range(4):
             stats.grid_columnconfigure(i * 2, weight=1, uniform="stat")
         for i in range(3):
@@ -86,7 +86,7 @@ class DashboardPage(tk.Frame):
         # the real learning file and the current pick.
         self.farm = tk.Frame(self, bg=T.STAGE)
         self.farm.grid(row=2, column=0, columnspan=2, sticky="nsew",
-                       padx=(gx, gx), pady=(8, 0))
+                       padx=(gx, gx), pady=(T.GAP_CONTROL, 0))
         for i in range(5):
             self.farm.grid_columnconfigure(i * 2, weight=1, uniform="farm")
         for i in range(4):
@@ -109,12 +109,12 @@ class DashboardPage(tk.Frame):
         T.fit_stat_row(self.farm_cards)
 
         self.live = LiveCard(self, app)
-        self.live.grid(row=3, column=0, sticky="nsew", padx=(gx, T.GAP_CARD // 2), pady=(8, pad))
+        self.live.grid(row=3, column=0, sticky="nsew", padx=(gx, T.GAP_CARD // 2), pady=(T.GAP_CONTROL, pad))
         app.pitch = self.live.pitch
         app.live_card = self.live
 
         self.queue = QueueCard(self, app)
-        self.queue.grid(row=3, column=1, sticky="nsew", padx=(T.GAP_CARD // 2, gx), pady=(8, pad))
+        self.queue.grid(row=3, column=1, sticky="nsew", padx=(T.GAP_CARD // 2, gx), pady=(T.GAP_CONTROL, pad))
         app.queue_card = self.queue
         # The dashboard starts hidden: this strip and the session card take
         # their map renders on the first show, not while Home is opening.

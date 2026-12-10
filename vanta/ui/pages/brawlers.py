@@ -48,7 +48,7 @@ class BrawlersPage(tk.Frame):
                 fg=T.DIM).pack(side="left")
         self.toggle = T.Toggle(head, app.autopick, app.set_autopick)
         self.toggle.pack(side="right")
-        self.badge = T.Pill(head, "AUTO", tone=T.OK)
+        self.badge = T.Pill(head, "auto", tone=T.OK)
         self.badge.pack(side="right", padx=(0, 10))
         self.unpin = T.Button(head, app.t("brawlers.unpin"),
                               lambda: app.set_pinned(""),
@@ -62,7 +62,7 @@ class BrawlersPage(tk.Frame):
                               highlightthickness=0, bd=0)
         self.tile.pack(side="left")
         names = tk.Frame(row, bg=T.SURFACE)
-        names.pack(side="left", padx=(12, 0), fill="y")
+        names.pack(side="left", padx=(T.GAP_CARD, 0), fill="y")
         self.name = tk.Label(names, text="", bg=T.SURFACE, fg=T.TEXT,
                              font=T.font(T.METRIC, "bold"), anchor="w")
         self.name.pack(anchor="w")
@@ -86,7 +86,7 @@ class BrawlersPage(tk.Frame):
         self.hint.pack(fill="x", pady=(7, 0))
         self.reco = tk.Label(b, text="", bg=T.SURFACE, fg=T.MUTED,
                              font=T.font(T.EYEBROW), anchor="w")
-        self.reco.pack(fill="x", pady=(6, 0))
+        self.reco.pack(fill="x", pady=(T.GAP_CARD // 2, 0))
         # The card's foot pairs the note with the next pick: the left and
         # the right of the card end on one line, instead of leaving the
         # bottom-right corner empty under the score.
@@ -99,7 +99,7 @@ class BrawlersPage(tk.Frame):
         # The pick is a control's word and keeps its whole line; the note
         # is prose and takes what is left, then wraps inside it. Packing
         # the note first let it eat the pick down to a clipped half at 150%.
-        self.next.pack(side="right", padx=(8, 0))
+        self.next.pack(side="right", padx=(T.GAP_CONTROL, 0))
         self.note.pack(side="left", fill="x", expand=True)
         # A scaled font makes the note wider than its share of the foot:
         # wrap it instead of letting Tk cut the last words off, and let the
@@ -123,7 +123,7 @@ class BrawlersPage(tk.Frame):
                                       bd=0, height=1,
                                       yscrollcommand=self.roster_rail.set)
         self.roster_view.pack(side="left", fill="both", expand=True,
-                              padx=(gx, 4), pady=(T.GAP_ROW, pad))
+                              padx=(gx, T.GAP_ROW), pady=(T.GAP_ROW, pad))
         self.roster = tk.Frame(self.roster_view, bg=T.STAGE)
         self._roster_window = self.roster_view.create_window(
             0, 0, window=self.roster, anchor="nw")
@@ -289,7 +289,7 @@ class BrawlersPage(tk.Frame):
             self.header.pack_configure(padx=pad)
             self.hero.pack_configure(padx=pad)
             self.roster_rail.pack_configure(padx=(0, pad))
-            self.roster_view.pack_configure(padx=(pad, 4))
+            self.roster_view.pack_configure(padx=(pad, T.GAP_ROW))
         self._fit_rows()
 
     def _fit_hero_soon(self):
@@ -378,7 +378,7 @@ class BrawlersPage(tk.Frame):
         if pick.pinned:
             self.badge.set(self.app.t("brawlers.pinned"), tone=T.ACCENT,
                            fill=T.ACCENT_TINT, border=T.mix(T.LINE, T.ACCENT, 0.4))
-            self.unpin.pack(side="right", padx=(0, 8), before=self.badge)
+            self.unpin.pack(side="right", padx=(0, T.GAP_CONTROL), before=self.badge)
         elif pick.manual:
             self.badge.set(self.app.t("brawlers.manual"), tone=T.MUTED,
                            fill=T.SURFACE2, border=T.LINE)

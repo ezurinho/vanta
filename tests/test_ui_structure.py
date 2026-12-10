@@ -207,7 +207,12 @@ class PageStructureTest(unittest.TestCase):
                             "%s starts its body without the header" % module_name)
             manual = []
             for node in ast.walk(tree):
-                if not isinstance(node, ast.Call):
+                # Only the body's first row is the header's contract.  A
+                # footer or a note stacked under a card uses pack on purpose;
+                # flagging those made every page look like a copied body.
+                if (not isinstance(node, ast.Call)
+                        or not isinstance(node.func, ast.Attribute)
+                        or node.func.attr != "grid"):
                     continue
                 for keyword in node.keywords:
                     if keyword.arg != "pady" or not isinstance(

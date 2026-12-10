@@ -50,7 +50,7 @@ class PlaystylesPage(tk.Frame):
             command=app.open_playstyles)
         self.note = tk.Label(self, text="", bg=T.STAGE, fg=T.DIM, font=T.font(T.EYEBROW),
                              anchor="w", justify="left")
-        self.note.grid(row=2, column=0, sticky="ew", padx=gx, pady=(8, pad))
+        self.note.grid(row=2, column=0, sticky="ew", padx=gx, pady=(T.GAP_CONTROL, pad))
         self.note.bind("<Configure>", self._wrap_note)
         self.rows = []
         self.jobs = PageJobs(self)
@@ -90,7 +90,7 @@ class PlaystylesPage(tk.Frame):
         if self.rows:
             self.empty.pack_forget()
         else:
-            self.empty.pack(fill="x", pady=(6, 0))
+            self.empty.pack(fill="x", pady=(T.GAP_CARD // 2, 0))
         bundled = playstyles_dirs()[0]
         self.note.configure(
             text=self.app.t("playstyles.note") % (playstyles_dirs()[1], bundled))

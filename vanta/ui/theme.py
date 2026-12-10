@@ -23,48 +23,39 @@ from .shapes import (  # noqa: F401
 )
 
 # ---------------------------------------------------------------- palette
-BG = "#090A0C"          # page, warm black instead of blue-black
-STAGE = "#0B0C0F"       # the floor every page sits on, under its grid
-RAIL = "#0D0E12"        # sidebar
-SURFACE = "#131418"     # card
-SURFACE2 = "#1B1C21"    # raised: buttons, active rows
-SURFACE3 = "#282A33"    # hover on raised, and the static inset
-# A static inset inside a card or the rail (the Home mode switch, the
-# session pick row, the rail version card): one clear step above its
-# parent, no outline.
+# One dark neutral ramp and one accent. The page, the rail and the cards
+# are three steps of the same grey; the orange is only an action or a
+# focus. Green and red are status marks, never decoration.
+BG = "#0E0F11"          # page
+STAGE = "#0E0F11"       # the floor every page sits on, under its grid
+RAIL = "#111214"        # sidebar
+SURFACE = "#15171A"     # card
+SURFACE2 = "#1B1E22"    # raised: buttons, active rows
+SURFACE3 = "#24282D"    # hover on raised, and the static inset
 RAISED = SURFACE3
-LINE = "#3B3D45"
-LINE_SOFT = "#26282F"
-# The card edge: 2.2:1 against the card fill and 2.4:1 against the page,
-# so a 1 px contour reads as a shape instead of noise. Rows stay on
-# LINE_SOFT; controls stay on LINE.
-EDGE = "#4C4E57"
-# A control's own contour: 3.7:1 against its raised fill and 4.0:1
-# against a card, so a secondary button, a toggle and a pill read as
-# controls and not as another flat rectangle.
-CONTROL = "#73757F"
-TEXT = "#FAF7EF"
-MUTED = "#C6C0B6"
-DIM = "#BCB7AD"        # the 8 pt captions: 8.8:1 on a card, 7.2:1 on a raised surface
-ACCENT = "#FF966C"      # copper, the VvokAI warmth
-ACCENT_HI = "#FFC0A0"
-ACCENT_INK = "#1B0A05"
-ACCENT_TINT = "#332016"
-OK = "#78E3B2"
-BAD = "#FF9292"
-INFO = "#9FCBFF"
-# The keyboard's ring. Cool on purpose: copper already means "this is the
-# action", so the ring that says "the keyboard is here" cannot borrow it.
-FOCUS = "#9FC3FF"
+LINE = "#34383E"
+LINE_SOFT = "#24272C"
+EDGE = "#42474E"
+CONTROL = "#6E747D"
+TEXT = "#ECEEF0"
+MUTED = "#C0C6CC"
+DIM = "#AEB4BB"
+ACCENT = "#FF6A3D"
+ACCENT_HI = "#FF8158"
+ACCENT_INK = "#1A0C06"
+ACCENT_TINT = "#2A1A13"
+OK = "#4FD08A"
+BAD = "#FF6262"
+INFO = "#A4A9B0"         # a neutral, so the accent stays singular
+FOCUS = "#FF6A3D"
 
-# One UI family, two optical sizes: Display carries the title and up, Text
-# the body and every control. MONO is the keycap/metric utility; FALLBACK
-# is the Windows 10 substitute.
+# One family for the whole window: titles, body, controls and numbers.
+# FALLBACK is the Windows 10 substitute.
 FONT = "Segoe UI Variable"
 FONT_TEXT = FONT
 FALLBACK = "Segoe UI"                # Windows 10, or a missing face
-MONO = "Cascadia Mono"   # Windows 11's fixed-width face
-MONO_FALLBACK = "Consolas"  # Windows 10, or a missing face
+MONO = FONT                          # one family: no fixed-width face
+MONO_FALLBACK = FALLBACK
 
 # ---------------------------------------------------------------- rhythm
 # One scale, read by every page: the page margin, the inset inside a card,
@@ -75,7 +66,7 @@ MONO_FALLBACK = "Consolas"  # Windows 10, or a missing face
 # slack left (the situation footer fits by 2 px at the opening size), so the
 # air goes where it cannot hide a reading.
 PAD_PAGE = 16          # the page margin, one number for every page
-PAD_PAGE_X = 20        # the same margin on the sides, with a little more air
+PAD_PAGE_X = 24        # the same margin on the sides, with a little more air
 PAD_CARD = 16          # the inset inside a page-level card
 PAD_TIGHT = 12          # the inset inside a small card or a strip
 GAP_CARD = 12           # between two cards
@@ -100,7 +91,7 @@ BUTTON_H_TINY = 24
 # the fifth, and Home's greeting the sixth. The names below are roles; the
 # tuple is the ladder itself, so a new role has to reuse a step instead of
 # inventing a seventh.
-TYPE_STEPS = (8, 9, 10, 12, 18, 34)
+TYPE_STEPS = (8, 9, 10, 12, 18, 30)
 EYEBROW = TYPE_STEPS[0]  # the small label above a block
 SMALL = TYPE_STEPS[1]    # a caption, a timestamp, a quiet note
 BODY = TYPE_STEPS[2]     # reading copy and a control's ordinary word
@@ -130,10 +121,10 @@ def is_scaled(widget, floor=1.5):
 # page card or control, and the Home hero. A button's corner follows its
 # height; rows and avatars keep their own small radii; a pill is half its
 # height.
-RADIUS_BADGE = 8
-RADIUS_INSET = 12
-RADIUS_CARD = 16
-RADIUS_HERO = 24
+RADIUS_BADGE = 6
+RADIUS_INSET = 8
+RADIUS_CARD = 12
+RADIUS_HERO = 16
 
 _FONT_CACHE: dict = {}
 _FONT_ROOT = None
@@ -196,11 +187,10 @@ def mono() -> str:
 
 
 def display_size(size: int) -> bool:
-    """A title and up is set in Display; body and controls in Text.
+    """Whether a size is a title's; kept for callers that ask.
 
-    This is the split itself, named once and tested without a window: a
-    title's face is not a weight, and a control's face is not a title's
-    smaller copy.
+    The window has one family now, so this no longer picks a face. It
+    remains the one place the title boundary is named.
     """
     return size > LABEL
 
@@ -219,12 +209,11 @@ def font(size: int, weight: str = "normal", face: str | None = None):
     if root is not _FONT_ROOT:
         _FONT_ROOT = root
         _FONT_CACHE.clear()
-    if face is None:
-        picked = family() if display_size(size) else text_family()
-    elif face in (MONO, MONO_FALLBACK):
+    if face in (MONO, MONO_FALLBACK):
         picked = mono()
     else:
-        picked = face
+        # One family for every role: an explicit face no longer changes it.
+        picked = family()
     key = (picked, size, weight)
     if key not in _FONT_CACHE:
         _FONT_CACHE[key] = tkfont.Font(family=picked, size=size, weight=weight)
@@ -435,14 +424,12 @@ class ColorFade:
 
 
 def lit_mix(border, ink, accent, t: float) -> str:
-    """The light's own colour at `t`: the border at the end, lit at the start.
+    """Kept for the API: the flat design draws no lit edge.
 
-    The base fades out with the accent too, or the last span stayed at its
-    strength and ended the light in a step of twenty levels short of the
-    corner.
+    The surface is its own colour from corner to corner, so the only tone
+    a card edge can be is its border.
     """
-    base = mix(border, ink, 0.10 * (1.0 - t) ** 2)
-    return mix(base, accent, 0.34 * (1.0 - t) ** 2)
+    return border
 
 
 def divider(master, *, bg=None):
@@ -974,8 +961,8 @@ class Panel(tk.Frame):
     def _resize(self, event):
         w, h = event.width, event.height
         # A Configure also arrives when the card is only moved or re-ordered:
-        # the shape and its glow are the size's, so they are not redrawn
-        # until the size really changes.
+        # the shape is the size's, so it is not redrawn until the size
+        # really changes.
         if (w, h) == self._size:
             return
         self._size = (w, h)
@@ -984,36 +971,8 @@ class Panel(tk.Frame):
         self._shape = rounded(self._canvas, 0, 0, max(2, w - 1), max(2, h - 1),
                               self.radius, fill=self.fill,
                               outline=self.border or "", tags="shape")
-        # The card's foot: a step of shade along its own bottom edge, where
-        # it meets the page. Its shadow was a silhouette inside its own box,
-        # which the card then covered: it painted no pixel, so the card read
-        # flat, lifted by nothing.
-        if self.border and w > self.radius * 2 + 6:
-            foot = mix(self.fill, self.cget("bg"), 0.35)
-            self._canvas.create_line(
-                self.radius, h - 2, w - 1 - self.radius, h - 2,
-                fill=foot, tags="shape")
-        # A catch of light that fades from the copper edge into the border:
-        # the card reads lit from the left, not outlined by a uniform line.
-        # A borderless card has no edge to catch it, so it stays a clean fill.
-        if self.border and w > self.radius * 2 + 6:
-            # The light is one path: the corner's own quarter, then the
-            # top edge. It runs two pixels in, clear of the border under
-            # it, and its base fades out too, so it ends as the border.
-            corner, spans = lit_edge_points(w, self.radius)
-            steps = len(spans)
-            row = LIGHT_INSET
-            self._canvas.create_line(
-                *corner, fill=lit_mix(self.border, TEXT, ACCENT, 0.0),
-                tags="shape")
-            for i, (start, end) in enumerate(spans):
-                t = i / (steps - 1.0)
-                self._canvas.create_line(
-                    start, row, end, row, tags="shape",
-                    fill=lit_mix(self.border, TEXT, ACCENT, t))
-        # Below the body's window, above the shadow: lowering the shape to
-        # the bottom of the canvas left the shadow over the card's surface,
-        # so the card was drawn as its own shadow.
+        # The card is a flat plane: one fill and one 1 px border. No foot,
+        # no lit edge and no shadow: a card is a surface, not a raised tile.
         self._canvas.tag_lower("shape", self._win)
         self._canvas.coords(self._win, self.pad, self.pad)
         self._canvas.itemconfigure(self._win, width=max(1, w - 2 * self.pad),
@@ -1104,30 +1063,8 @@ class Button(tk.Canvas, DipMotion):
             outline = LINE_SOFT
         rounded(self, 0, 0, self.w - 1, self.h - 1, self._radius,
                 fill=fill, outline=outline)
-        # A lit edge, not a second border: the top of the fill catches the
-        # light and its foot falls into the card. Drawn on the straight spans
-        # only, so the corners keep the silhouette.
-        if (self._enabled and self.variant != "quiet"
-                and self.w - 1 > 2 * self._radius + 2):
-            if self.variant == "primary":
-                lit, foot = mix(fill, TEXT, 0.20), mix(fill, ACCENT_INK, 0.35)
-            else:
-                lit, foot = mix(fill, TEXT, 0.10), mix(fill, BG, 0.45)
-            if dip > 0.01:
-                lit = mix(lit, fill, 0.55 * dip)
-                foot = mix(foot, fill, 0.65 * dip)
-            # A bordered button keeps a pixel of fill between its LINE and
-            # the lit edge, so the two do not merge into one 2 px rim.
-            edge = 0.6 if self.variant == "primary" else 1.5
-            # The lit edge wraps its corner too: begun at the tangent
-            # point, the corner's radius stayed dark.
-            self.create_line(
-                *lit_corner_points(0, 0, self._radius, edge), fill=lit)
-            self.create_line(self._radius, edge, self.w - 1 - self._radius,
-                             edge, fill=lit)
-            self.create_line(self._radius, self.h - 1 - edge,
-                             self.w - 1 - self._radius, self.h - 1 - edge,
-                             fill=foot)
+        # Flat control: the fill and its 1 px contour carry the state, so
+        # there is no lit cap and no foot line.
         weight = "bold" if self.variant == "primary" else "normal"
         text_y = self.h / 2 + 0.5 + 0.9 * dip
         if self.icon_name:
@@ -1375,11 +1312,7 @@ class NavItem(tk.Canvas):
             # A warm tint, not a grey plate: the rail keeps the copper story.
             fill = mix(RAIL, SURFACE3, 0.82)
             fill = mix(fill, ACCENT, 0.07 * a)
-            rounded(self, 1, 2, w - 1, h - 2, 10, fill=fill, outline="")
-            # A lit top edge reads the active cell as a raised surface, not
-            # a darker row that happens to have copper in it.
-            self.create_line(14, 2.5, w - 14, 2.5, width=1,
-                             fill=mix(fill, TEXT, 0.10 * a))
+            rounded(self, 1, 2, w - 1, h - 2, 8, fill=fill, outline="")
             bar = 18.0 * a
             rounded(self, 0, h / 2 - bar / 2 - 1, 6.0, h / 2 + bar / 2 + 1,
                     4.0, fill=mix(fill, ACCENT, 0.22 * a), outline="")
@@ -1741,12 +1674,8 @@ class Sparkline(tk.Canvas):
 class StatCard(Panel):
     def __init__(self, master, label_text, value="0", *, spark=False, tone=TEXT,
                  icon_name=None):
-        # The caption and its mark share the card's width. At 150% a 12 px
-        # inset left 134 px for a 124 px caption plus its mark, so the
-        # caption wrapped and pushed the whole summary row down. Eight px
-        # gives the caption its line back without changing the 100% card.
-        inset = 8 if is_scaled(master) else 12
-        super().__init__(master, pad=inset)
+        # One inset for every summary card: 12 px, the shared tight step.
+        super().__init__(master, pad=PAD_TIGHT)
         row = tk.Frame(self.body, bg=SURFACE)
         row.pack(fill="both", expand=True)
         self.labels = tk.Frame(row, bg=SURFACE)
@@ -1761,7 +1690,7 @@ class StatCard(Panel):
             self.mark = IconSlot(head, icon_name, size=10, bg=SURFACE,
                                  color=MUTED, stroke=1.2)
             self.mark.pack(side="left", padx=(0, 4))
-        self._label_text = label_text.upper()
+        self._label_text = label_text
         self.caption = tk.Label(head, text=self._label_text, bg=SURFACE,
                                 fg=MUTED, font=font(SMALL, "bold"), anchor="w",
                                 justify="left", wraplength=0)
@@ -1823,7 +1752,7 @@ class StatCard(Panel):
             self.value.configure(fg=tone)
 
     def set_label(self, text):
-        self._label_text = text.upper()
+        self._label_text = text
         self.caption.configure(text=self._label_text)
         if self._caption_job is None:
             self._caption_job = self.after_idle(self._fit_caption)
@@ -1913,7 +1842,7 @@ def fit_stat_row(cards):
         return
     texts = [card.value_text() for card in cards]
     rooms = [card.value_room() for card in cards]
-    sizes = (HERO, METRIC, 18, 16, 14, 13, 12, 11, 10)
+    sizes = (HERO, METRIC, LABEL, BODY, SMALL, EYEBROW)
     size = sizes[-1]
     for candidate in sizes:
         if all(measure(text, candidate, "bold", MONO) + 2 <= room
