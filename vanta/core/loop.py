@@ -316,6 +316,15 @@ class Bot:
                 if hasattr(self.detector, key):
                     setattr(world, key, getattr(self.detector, key))
 
+        # The live bridge hands over the body under the proof's player bar.
+        # `BarDetector`'s stripe scan can miss a live 720p frame; the HUD and
+        # the playstyle must see the same player the proof saw, not a second
+        # detector's empty answer.
+        if world.player is None:
+            live_body = getattr(self, "live_player_body", None)
+            if live_body is not None:
+                world.player = live_body
+
         # A respawn is not a result: 7 s at most in Brawl Ball. Only an
         # absence longer than that, or a stopped match clock, is allowed
         # to arm a new match. The clock is still drawn during a respawn.

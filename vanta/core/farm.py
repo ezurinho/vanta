@@ -493,7 +493,8 @@ class FarmCycle:
                  ledger: MatchLedger | None = None, root: str | None = None,
                  mode: str = "auto", pick_point: tuple[float, float] | None = None,
                  on_pick_point=None, pick_capture_dir: str | None = None,
-                 capture_frame=None, cup_watcher: bool = False):
+                 capture_frame=None, cup_watcher: bool = False,
+                 combat_source=None):
         names = tuple(str(name).strip().lower() for name in brawlers
                       if str(name).strip())
         if not names:
@@ -538,6 +539,13 @@ class FarmCycle:
                                  or os.path.join(self.root, "captures", "pick"))
         self.capture_frame = capture_frame
         self.cup_watcher = bool(cup_watcher)
+        # The dodge report lives on the bot, not on this cycle.  The live
+        # route builds both side by side and passes the bot's capture method
+        # and its brawler callback; both close over the bot, so the report is
+        # reachable without a second wiring path.  `combat_source` is the
+        # explicit door for a caller that has the report itself.
+        self.combat_source = combat_source
+        self._bot_hint = self._discover_bot(capture_frame, on_brawler)
         self._cup_watcher_pid: int | None = None
         self.pick_button = None
         # The first real lobby read sets this, not an older row: rows written
@@ -2314,36 +2322,102 @@ class FarmCycle:
             record.mastery_after = self.mastery
             self._snap_counters()
 
+    @staticmethod
+    def _discover_bot(capture_frame, on_brawler):
+        """The live bot behind the callbacks the route already passes.
+
+        `live.py` builds the cycle next to the bot and hands over the bot's
+        capture method and the brawler callback.  Both close over the bot, so
+        its dodge report is reachable without a second wiring path.  A caller
+        that passes `combat_source` explicitly wins over this discovery.
+        """
+        candidates = []
+        owner = getattr(capture_frame, "__self__", None)
+        if owner is not None:
+            candidates.append(owner)
+        for cell in getattr(on_brawler, "__closure__", None) or ():
+            try:
+                candidates.append(cell.cell_contents)
+            except ValueError:
+                continue
+        for value in candidates:
+            if (getattr(value, "dodge_report", None) is not None
+                    or getattr(value, "combat_report", None) is not None):
+                return value
+        return None
+
+    def _combat_reports(self) -> list:
+        """The per-match source of dodges and avoidable deaths, if any."""
+        source = self.combat_source
+        if source is None:
+            source = getattr(self, "_bot_hint", None)
+        reports = []
+        if source is None:
+            return reports
+        for name in ("combat_report", "dodge_report"):
+            report = getattr(source, name, None)
+            if report is not None and hasattr(report, "summary"):
+                reports.append(report)
+        if not reports and hasattr(source, "summary"):
+            reports.append(source)
+        return reports
+
     def _snap_counters(self) -> None:
-        """Fix the device counters at the match start."""
+        """Fix the device and combat counters at the match start."""
         device = getattr(self.actions, "device", None)
-        if device is None:
-            self._counter_snap = None
-            return
-        kinds = getattr(device, "kinds", {}) or {}
-        self._counter_snap = {
-            "actions": int(getattr(device, "actions", 0) or 0),
-            "supers": int(kinds.get("super", 0) or 0),
-        }
+        snap: dict = {}
+        if device is not None:
+            kinds = getattr(device, "kinds", {}) or {}
+            snap["actions"] = int(getattr(device, "actions", 0) or 0)
+            snap["supers"] = int(kinds.get("super", 0) or 0)
+        for report in self._combat_reports():
+            try:
+                says = report.summary()
+            except Exception:
+                continue
+            for key, field in (("successful", "dodge_successful"),
+                               ("attempted", "dodge_attempted"),
+                               ("avoidable_deaths", "avoidable_deaths")):
+                value = says.get(key)
+                if isinstance(value, (int, float)) and not isinstance(value, bool):
+                    snap[field] = int(value)
+        self._counter_snap = snap or None
 
     def _match_counters(self) -> dict:
         """The deltas since the match started, for the ledger provider.
 
         `actions` is every touch the input gate let through; `super` is the
-        per-kind counter.  A route that owns the DodgeReport can add
-        `avoidable_deaths`, `dodges_good` and `dodges_total` to
-        `combat_counts`; without that they stay null, never zero.
+        per-kind counter.  The dodge totals and the avoidable deaths come
+        from the loop's report, diffed against the match-start snapshot so a
+        row never carries another match's numbers.  A missing source leaves
+        the field absent; the ledger writes null, not a made-up zero.
         """
         data = dict(getattr(self, "combat_counts", None) or {})
         device = getattr(self.actions, "device", None)
         snap = getattr(self, "_counter_snap", None)
-        if device is None or snap is None:
+        if device is not None and snap is not None and "actions" in snap:
+            actions = int(getattr(device, "actions", 0) or 0) - snap["actions"]
+            kinds = getattr(device, "kinds", {}) or {}
+            supers = int(kinds.get("super", 0) or 0) - snap["supers"]
+            data["actions_sent"] = max(0, actions)
+            data["supers_fired"] = max(0, supers)
+        if snap is None:
             return data
-        actions = int(getattr(device, "actions", 0) or 0) - snap["actions"]
-        kinds = getattr(device, "kinds", {}) or {}
-        supers = int(kinds.get("super", 0) or 0) - snap["supers"]
-        data["actions_sent"] = max(0, actions)
-        data["supers_fired"] = max(0, supers)
+        for report in self._combat_reports():
+            try:
+                says = report.summary()
+            except Exception:
+                continue
+            for snap_key, live_key, out in (
+                    ("dodge_successful", "successful", "dodges_good"),
+                    ("dodge_attempted", "attempted", "dodges_total"),
+                    ("avoidable_deaths", "avoidable_deaths",
+                     "avoidable_deaths")):
+                before = snap.get(snap_key)
+                after = says.get(live_key)
+                if before is None or after is None or out in data:
+                    continue
+                data[out] = max(0, int(after) - int(before))
         return data
 
     def _enter_result(self, observation, now: float) -> None:

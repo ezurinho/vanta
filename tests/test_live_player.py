@@ -1,0 +1,42 @@
+"""The live world must see the player the proof already sees.
+
+`BarDetector`'s incremental stripe scan can miss a live 720p frame while the
+match proof's full scan finds the bar.  That split made the brain mute: the
+HUD proved a match, the world had no player, and the playstyle proposed no
+move.  These tests pin one source of truth on real match frames.
+"""
+from __future__ import annotations
+
+import glob
+import os
+import unittest
+
+from tests.test_live import run_route
+from vanta.core.live import ImageSource
+from vanta.core.stage import Stage
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+LOW_PLAYER = os.path.join(ROOT, "captures", "match",
+                          "042-live-low-player.png")
+MATCH_FRAMES = sorted(glob.glob(os.path.join(ROOT, "captures", "match",
+                                             "*.png")))
+
+
+class LivePlayerTest(unittest.TestCase):
+    def test_the_low_player_live_frame_finds_the_player_and_moves(self):
+        if not os.path.exists(LOW_PLAYER):
+            self.skipTest("missing the live low-player frame")
+        bot, shadow, summary = run_route(ImageSource(LOW_PLAYER), seconds=0.8)
+        world = bot.api.world
+        self.assertIsNotNone(world.player, "the proof's bar is the player")
+        self.assertAlmostEqual(world.player_hp, 1.0, delta=0.03)
+        self.assertEqual(bot.stage.stage, Stage.MATCH)
+        self.assertGreater(shadow.moves, 0, "the brain proposes movement")
+
+    def test_every_saved_match_frame_finds_the_player(self):
+        if not MATCH_FRAMES:
+            self.skipTest("missing match frames")
+        for path in MATCH_FRAMES:
+            bot, _shadow, _summary = run_route(ImageSource(path), seconds=0.4)
+            self.assertIsNotNone(bot.api.world.player,
+                                 "no player on %s" % os.path.basename(path))

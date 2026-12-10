@@ -34,7 +34,7 @@ class LiveCommandTest(unittest.TestCase):
         # that delivers frames.  The short warmup keeps the idle timer alive.
         self.assertEqual(self.value("--source"), "adb")
         self.assertEqual(self.value("--max-size"), "1280")
-        self.assertEqual(self.value("--warmup"), "6")
+        self.assertEqual(self.value("--warmup"), "20")
 
     def test_the_engine_playstyle_is_universal(self):
         self.assertEqual(self.value("--playstyle"), "universal")

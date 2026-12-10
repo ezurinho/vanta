@@ -231,6 +231,33 @@ and 41.3 s). **0 completed matches**; no trophy changed (15668). The remaining
 blocker is the brain's player detector: the proof and the HUD see the bar, the
 playstyle gets no player and proposes no action.
 
+## Quinto intento, 02:20-03:00
+
+The brain now sees the player through the same bar the proof reads. The live
+frame's proof bar becomes `live_player_body` in `live.py`, and the loop uses
+that body when the incremental `BarDetector` has no player. Measured on every
+saved match frame: **11 of 11** find the player; the live low-player frame
+reads HP **1.00** and the brain proposes **31 moves** in 0.8 s; the wounded
+1080p frame reads HP **0.775**. That is the one source of truth the pass was
+missing.
+
+The attack is still conditional. On the saved frames the enemy is outside the
+playstyle's range or the scene walls block the shot, so `universal` proposes
+moves and **no attack**. In the live match the farm sent **4 attacks** (its
+own idle taps) and **0 moves from the playstyle**: the run ended at the
+post-match "COINS x200" reward screen, the farm stayed in `in_match`, and its
+recovery never reached the lobby. Rows **71 and 72** are disconnects
+(`panel: false`). **0 completed matches.**
+
+The prewarm passes now: `--warmup 20`, best streak **12** player+attack+enemy
+frames. The proof's clock pill is still not seen on the live frames
+(`proof_hits` 0), so the arm comes from the match gate, not the clock. The
+gate's full set, measured on all 2,214 `captures/states` frames: **184/340**
+match frames prove (54.1%), **191** with the 3-frame window (56.2%); **16/108**
+result and **9/628** brawler_select frames prove. The 3-frame OR alone pushes
+those false positives to 47 and 114, so the live hold also requires the player
+bar and rejects the named menus.
+
 ## What this pass is fixing
 
 Three code paths, none of them proven by a new session yet:

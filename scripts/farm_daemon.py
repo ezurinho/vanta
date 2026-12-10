@@ -200,7 +200,7 @@ def live_command() -> list[str]:
         # went stale and the fallback at 4 fps is enough for the arm gate.
         # A six-second match warmup keeps the idle timer alive; the old 30 s
         # of silent capture disconnected the match before the first input.
-        "--source", "adb", "--max-size", "1280", "--warmup", "6",
+        "--source", "adb", "--max-size", "1280", "--warmup", "20",
         "--serial", SERIAL,
         "--layout", os.path.join(ROOT, "config", "mumu-1920.json"),
         "--playstyle", "universal",

@@ -80,7 +80,7 @@ from .sandbox import load
 from .scene import SceneDetector
 from .scrcpy import scrcpy_argv
 from .scrcpy_control import ScrcpyControl, ScrcpyControlError
-from .screenvision import BarDetector, describe, find_enemy_bars, pick_player
+from .screenvision import Bar, BarDetector, describe, find_enemy_bars, pick_player
 from .session_lock import SessionLock
 from .sourcehealth import (
     WARMUP_MAX_BAD_PCT,
@@ -2553,11 +2553,14 @@ class LiveSession:
                 # fires it.  The frame proof (own bar, clock pill, lit attack
                 # ring) is the only way to MATCH in a live run.
                 proof = None
+                proof_bar = None
                 if frame_for_node is not None:
                     try:
-                        proof = bool(match_signals(
+                        signals = match_signals(
                             frame_for_node, frame_for_node.shape[1],
-                            frame_for_node.shape[0])["proven"])
+                            frame_for_node.shape[0])
+                        proof = bool(signals["proven"])
+                        proof_bar = signals.get("bar")
                     except Exception:
                         proof = None
                 # A result panel or a collection can carry a bar, a clock
@@ -2567,7 +2570,27 @@ class LiveSession:
                 menu = node in (Screen.LOBBY, Screen.RESULT,
                                 Screen.BRAWLER_SELECT, Screen.OFFER,
                                 Screen.EXIT_DIALOG, Screen.DISCONNECT)
-                self.bot.live_match = bool(proof) and not menu
+                # One source of truth for the player: the bar the proof just
+                # read.  `BarDetector`'s incremental stripe scan can miss a
+                # live 720p frame; the world then had no player and the
+                # playstyle stayed mute.  The body under that same bar is the
+                # player the HUD already trusts.
+                self.bot.live_player_body = (
+                    Bar(rect=proof_bar, ally=True).body
+                    if proof_bar is not None else None)
+                # The user's three-frame rule: one missing clock or attack
+                # ring must not stop a live match.  The bar must still be
+                # there (a result panel has none) and the named menu still
+                # wins, so a result or a collection cannot inherit the hold.
+                hold = getattr(self, "_proof_hold", 0)
+                if proof and not menu:
+                    hold = 3
+                elif hold > 0:
+                    hold -= 1
+                self._proof_hold = hold
+                held = (hold > 0 and proof_bar is not None
+                        and not menu)
+                self.bot.live_match = (bool(proof) and not menu) or held
                 self.bot.live_lobby = bool(proof is False
                                            and node == Screen.LOBBY)
                 gate.see(frame_for_node, node, seen_at=captured_at)
