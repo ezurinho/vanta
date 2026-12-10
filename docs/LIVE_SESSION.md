@@ -374,6 +374,27 @@ The ledger has 79 rows: four new, one `panel:true` (04:49:02) with result
 No row in this session has the result, trophies and playstyle actions the
 user asked for.
 
+## Vigésima cuarta tanda, 12:30-12:45
+
+The armed match happened.  The last link was the stage source: the HUD's
+stage reader stayed UNKNOWN for whole matches at ~6 fps while the screen
+reader named MATCH.  `stage_now` now also accepts `last_node == MATCH`, and
+the prewarm ran and **passed** (`fps: 3.83`, 77 frames, source `adb png`,
+twenty seconds, no bad frames).  The row 12:42:26-12:43:53 is a **victory
+with the panel read**: 56 moves, 28 attacks, `panel: true`, 26th panel row.
+`trophies_before` 15668 was read; `trophies_after` is null.  The panel then
+closed on the result ladder (primary at 12:43:21, retries at 3.4 s and
+7.5 s) and the farm reached the lobby at 12:43:53.
+
+FPS work: the 720p raw ADB capture runs at 5.96 fps (the prewarm source), and
+960x540 reaches 8.4 fps but the live refuses it: the saved profile is 720p
+and `screen_check` reports the resolution drift.  The minimum the gate and
+taps survive is the 720p 6 fps path; the 540p would need its own calibration
+profile.  A density change during debugging left the lobby at 0.29
+confidence and the game on an offer page, so the emulator was reset to
+`wm size 1280x720` / `wm density 240` and a fresh daemon found the lobby.
+The blind probe tap is gone; the farm's own PLAY opened every row.
+
 ## Vigésima segunda tanda, 12:05-12:15
 
 The PROCEED-every-second variant ran live on a fresh panel: taps at 0 s and

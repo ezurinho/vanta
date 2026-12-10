@@ -2586,6 +2586,12 @@ class LiveSession:
             if not self._warmup_done and capturer is not None:
                 stage_now = getattr(getattr(self.bot, "stage", None),
                                    "stage", None)
+                # The HUD stage reader can stay UNKNOWN for a whole match at
+                # ~6 fps while the screen reader names MATCH at 0.95.  The
+                # warmup must not skip the match for that disagreement.
+                if (stage_now != Stage.MATCH
+                        and getattr(self, "last_node", None) == Screen.MATCH):
+                    stage_now = Stage.MATCH
                 if stage_now == Stage.MATCH:
                     since = getattr(self, "_stage_match_since", None)
                     if since is None:
