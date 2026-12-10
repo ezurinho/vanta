@@ -361,6 +361,24 @@ class FarmCycleTest(unittest.TestCase):
         self.assertEqual(auto.state, CycleState.LOBBY)
         self.assertEqual(auto.disconnect_resolved, 1)
 
+    def test_a_disconnect_after_a_restart_dismisses_instead_of_failing(self):
+        auto, actions, vision = self.make(FarmPolicy(recover_timeout=90.0))
+        self.feed(auto, vision, Screen.LOBBY, 0)
+        self.feed(auto, vision, Screen.MATCH, 1)
+        self.feed(auto, vision, Screen.DISCONNECT, 2)
+        self.feed(auto, vision, Screen.DISCONNECT, 5.1)
+        self.feed(auto, vision, Screen.DISCONNECT, 8.2)
+        self.feed(auto, vision, Screen.DISCONNECT, 11.3)
+        self.assertIn("restart_app", actions.calls)
+        self.assertEqual(auto.disconnect_restarts, 1)
+        self.feed(auto, vision, Screen.LOBBY, 12.0)
+        self.assertEqual(auto.state, CycleState.LOBBY)
+        # The next match hits the dialog again: dismiss it, do not stop.
+        self.feed(auto, vision, Screen.MATCH, 20.0)
+        self.feed(auto, vision, Screen.DISCONNECT, 21.0)
+        self.assertNotEqual(auto.state, CycleState.ERROR)
+        self.assertEqual(actions.calls[-1], "dismiss_dialog")
+
     def test_unknown_screen_waits_then_back_once(self):
         auto, actions, vision = self.make()
         self.feed(auto, vision, Screen.UNKNOWN, 0)

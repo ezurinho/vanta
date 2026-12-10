@@ -374,6 +374,28 @@ The ledger has 79 rows: four new, one `panel:true` (04:49:02) with result
 No row in this session has the result, trophies and playstyle actions the
 user asked for.
 
+## Decimoséptima tanda, 09:45-10:10
+
+A disconnect no longer ends the session.  The restart budget is
+`max_disconnect_restarts = 3`, each restart resets the dismissal budget, and
+the relaunch wait is 90 s: the old 30 s guard stopped the run while a
+force-stopped Brawl Stars was still loading (log line `relaunch did not reach
+the lobby`, 29 s after the restart).  A new test feeds a second disconnect
+after a successful restart and expects a dismiss, not a stop.
+
+The run at 09:49 got a real panel row: **09:50:05 victory, 233 moves and 124
+attacks**, dodges 0/2.  The next match played (172/90) and ended in a
+disconnect; the farm restarted the app and the 30 s guard stopped it.  The
+run after the fix (10:00) exited with 0 actions: the app did not recover
+from the repeated force-stops, so there is no live proof of the 90 s wait
+yet.
+
+The ledger has 24 panel rows and **8/34 = 0.235** dodge against the harness's
+0.917.  Kills, trophies after and avoidable deaths stay null on these rows.
+The panel-less exits and the ten-match session are still open.
+
+Suite: 1695 tests, 4 skipped, OK.
+
 ## Decimosexta tanda, 09:00-09:20
 
 The result panel no longer presses the rematch button.  `_step_result` always

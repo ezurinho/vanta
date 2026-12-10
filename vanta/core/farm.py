@@ -234,6 +234,13 @@ class FarmPolicy:
     max_match_exits: int = 2
     max_panel_exits: int = 3
     max_disconnect_dismissals: int = 3
+    # One dialog after a restart used to stop the whole session.  A network
+    # drop or a stuck modal is common in the emulator; reconnect and go back
+    # to the lobby instead, up to this many restarts.
+    max_disconnect_restarts: int = 3
+    # A force-stop and relaunch of Brawl Stars takes longer than the old
+    # 30 s wait; the app was still loading when the guard stopped the run.
+    relaunch_timeout: float = 90.0
     # A real match moves cups by a few points, not by hundreds.  A sudden
     # jump means the frame was a menu or a reward page, not the lobby.
     # A new season or account can move the trophy total by thousands.  The
@@ -2462,7 +2469,7 @@ class FarmCycle:
             # The app was force-stopped and relaunched.  It needs one load,
             # not a stream of taps on the old dialog.  If it never reaches
             # the lobby, stop with the reason instead of looping forever.
-            if now - self._restart_wait >= 30.0:
+            if now - self._restart_wait >= self.policy.relaunch_timeout:
                 self._fail("relaunch did not reach the lobby", now,
                            "relaunch")
             return
@@ -2476,12 +2483,11 @@ class FarmCycle:
         if observation.screen == Screen.DISCONNECT:
             if self._awaiting is not None:
                 return
-            if self.disconnect_restarts >= 1:
-                # One reconnect only: a dialog that comes back after the
-                # restart means the session is broken.  Do not chain
-                # dismissals on a frozen match; stop and say why.
-                self._fail("disconnect came back after one restart", now,
-                           "disconnect")
+            if self.disconnect_restarts >= self.policy.max_disconnect_restarts:
+                # The cap is a real failure, after several reconnects.
+                self._fail(
+                    "disconnect came back after %d restarts"
+                    % self.disconnect_restarts, now, "disconnect")
                 return
             attempt = self.recovery_cases.get("disconnect", 0) + 1
             limit = self.policy.max_disconnect_dismissals
@@ -2506,6 +2512,9 @@ class FarmCycle:
                         self._emit("action_error", action="restart_app",
                                    error=str(error) or type(error).__name__)
                 self.disconnect_restarts += 1
+                # A new restart begins a new dismissal budget; the old
+                # count would hit the limit and stop the session.
+                self.recovery_cases["disconnect"] = 0
                 self._emit("action", action="restart_app", ok=ok)
                 self._emit("disconnect_restart",
                            count=self.disconnect_restarts,
