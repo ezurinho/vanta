@@ -196,14 +196,19 @@ def live_command() -> list[str]:
     return [
         os.path.join(ROOT, ".venv", "Scripts", "python.exe"), "-u", "-m",
         "vanta.live", "--live", "7200", "--keep-playing", "--arm",
-        "--source", "scrcpy", "--serial", SERIAL,
+        "--source", "scrcpy", "--max-size", "1280", "--serial", SERIAL,
         "--layout", os.path.join(ROOT, "config", "mumu-1920.json"),
+        "--playstyle", "universal",
         "--brawlers", "bull,brock", "--mode", "auto",
         # Super sits on the result panel's PROCEED button.  A super tap at
         # the wrong frame skips the panel and loses the match record; the
         # farm keeps normal attacks only.
         "--allow", "attack", "--max-actions", "5000",
-        "--auto-pick", "--auto-log", os.path.join(ROOT, "logs", "farm-auto.jsonl"),
+        # The lobby already holds a brawler and a mode; the collection grid
+        # picker stalled on this build.  No overlay: the owner must not see a
+        # card on the desktop.
+        "--auto-log", os.path.join(ROOT, "logs", "farm-auto.jsonl"),
+        "--no-overlay",
     ]
 
 

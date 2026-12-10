@@ -165,6 +165,98 @@ class EngineSuperTest(unittest.TestCase):
         self.assertEqual(len(rec.supers), 1, "the Pyla 1.1 gate still fires")
 
 
+BUNDLED = ((BALL, "brawl_ball"), (TRIO, "showdown"))
+BEST = {"x": 0.47, "y": 0.62, "hp": 1.0, "distance": 0.20,
+        "score": 1.0, "in_range": True, "threat": False}
+NO_SUPER = {"fire": False, "aim": None, "chance": 0.0, "reason": "no hit"}
+YES_SUPER = {"fire": True, "aim": [0.47, 0.62], "chance": 0.8,
+             "reason": "clean line"}
+
+
+class BundledEngineTargetTest(unittest.TestCase):
+    def frame(self, path, mode, best, super_shot):
+        w = world(enemies=[close_enemy()], enemy_hp=[1.0])
+        w.ammo = 3
+        w.super_charge = 1.0
+        rec = Rec(super_ready=True)
+        api = PlaystyleAPI(w, {"bull": dict(BULL)}, rec.actions(), mode=mode)
+        song = load(path)
+        song.run(view(api, best=best, super_shot=super_shot))
+        return song, rec
+
+    def test_ball_and_trio_aim_at_the_engine_target(self):
+        for path, mode in BUNDLED:
+            with self.subTest(path=os.path.basename(path)):
+                song, rec = self.frame(path, mode, BEST, NO_SUPER)
+                self.assertEqual(song.exceptions, 0, song.last_error)
+                self.assertTrue(rec.shots, "the engine target is in reach")
+                for shot in rec.shots:
+                    self.assertAlmostEqual(shot["x"], ENGINE_AIM[0], delta=0.5)
+                    self.assertAlmostEqual(shot["y"], ENGINE_AIM[1], delta=0.5)
+
+    def test_no_engine_target_means_no_shot(self):
+        for path, mode in BUNDLED:
+            with self.subTest(path=os.path.basename(path)):
+                song, rec = self.frame(path, mode, None, NO_SUPER)
+                self.assertEqual(song.exceptions, 0, song.last_error)
+                self.assertEqual(rec.shots, [], "one source of truth")
+
+
+class BundledEngineSuperTest(unittest.TestCase):
+    def frame(self, path, mode, best, super_shot):
+        w = world(enemies=[close_enemy()], enemy_hp=[1.0])
+        w.ammo = 3
+        w.super_charge = 1.0
+        rec = Rec(super_ready=True)
+        api = PlaystyleAPI(w, {"bull": dict(BULL)}, rec.actions(), mode=mode)
+        song = load(path)
+        song.run(view(api, best=best, super_shot=super_shot))
+        return song, rec
+
+    def test_ball_and_trio_never_super_on_a_no(self):
+        for path, mode in BUNDLED:
+            with self.subTest(path=os.path.basename(path)):
+                song, rec = self.frame(path, mode, BEST, NO_SUPER)
+                self.assertEqual(song.exceptions, 0, song.last_error)
+                self.assertEqual(rec.supers, [], "full charge is not a gate")
+
+    def test_ball_and_trio_super_at_the_engine_aim(self):
+        for path, mode in BUNDLED:
+            with self.subTest(path=os.path.basename(path)):
+                song, rec = self.frame(path, mode, BEST, YES_SUPER)
+                self.assertEqual(song.exceptions, 0, song.last_error)
+                self.assertEqual(len(rec.supers), 1)
+                args = rec.supers[0][0]
+                self.assertAlmostEqual(args[0], ENGINE_AIM[0], delta=0.5)
+                self.assertAlmostEqual(args[1], ENGINE_AIM[1], delta=0.5)
+                self.assertTrue(args[2], "the aim is a relative delta")
+
+    def test_without_the_keys_the_old_rules_still_run(self):
+        # A Pyla 1.1 engine has neither name: both files must still attack and
+        # super on their own rules. The old path calls attack() positionally,
+        # so this recorder accepts any signature.
+        for path, mode in BUNDLED:
+            with self.subTest(path=os.path.basename(path)):
+                w = world(enemies=[close_enemy()], enemy_hp=[1.0])
+                w.ammo = 3
+                w.super_charge = 1.0
+                shots, supers = [], []
+                actions = Rec(super_ready=True).actions()
+                actions["attack"] = lambda *a, _s=shots, **k: _s.append((a, k))
+                actions["super"] = lambda *a, _s=supers, **k: _s.append((a, k))
+                api = PlaystyleAPI(w, {"bull": dict(BULL)}, actions,
+                                   mode=mode)
+                globals_ = api.globals()
+                globals_.pop("best_target")
+                globals_.pop("super_shot")
+                song = load(path)
+                song.run(globals_)
+
+                self.assertEqual(song.exceptions, 0, song.last_error)
+                self.assertTrue(shots, "the legacy target rule still fires")
+                self.assertTrue(supers, "the legacy super gate still fires")
+
+
 class BundledHeaderTest(unittest.TestCase):
     def header(self, path):
         with open(path, encoding="utf-8") as handle:
