@@ -211,8 +211,14 @@ class FarmPolicy:
     # Result panel: EXIT (continue) first, then BACK, then the panel centre
     # and Android Back.  All four actions share two-second settle windows.
     result_primary_delay: float = 2.0
-    result_center_after: float = 6.0
-    result_back_after: float = 8.0
+    # The victory animation swallows a tap taken the instant the panel
+    # appears; the same PROCEED works once the animation ends (measured
+    # 11:40: an old panel closed at once, the 2 s tap did not).  Retry the
+    # same button before any other exit.
+    result_retry_after: float = 3.0
+    result_back_after: float = 5.5
+    result_center_after: float = 8.0
+    result_back2_after: float = 10.0
     # A result panel can fade its title before the first stable frame.  Poll
     # this many captured frames for the missing outcome; a known outcome acts
     # immediately, and an unread one still leaves after the poll.
@@ -2229,11 +2235,25 @@ class FarmCycle:
                 return
             elapsed = now - self._result_started_at
             if (self._result_stage < 2
-                    and elapsed >= self.policy.result_primary_delay):
-                # CONTINUE did not leave the panel in two seconds.  BACK is
-                # the safe second exit: it returns to the lobby without a
-                # rematch and without a blind retry of the same button.
+                    and elapsed >= self.policy.result_retry_after):
+                # The first tap can land during the victory animation and
+                # vanish.  Press the same PROCEED again before any other
+                # exit; an old panel closed at once when tapped by hand.
                 self._result_stage = 2
+                self._last_result_action = "continue_result"
+                self._result_actions += 1
+                self._act("continue_result_retry", self.actions.continue_result,
+                          (Screen.LOBBY, Screen.MATCHMAKING,
+                           Screen.LOADING, Screen.MATCH), now,
+                          timeout=self.policy.result_primary_delay)
+                self._emit("result_action", action="continue_result_retry",
+                           elapsed=round(elapsed, 2))
+            elif (self._result_stage < 3
+                  and elapsed >= self.policy.result_back_after):
+                # PROCEED did not leave the panel.  BACK is the safe next
+                # exit: it returns to the lobby without a rematch and
+                # without a blind retry of the same button.
+                self._result_stage = 3
                 self._last_result_action = "back_to_lobby"
                 self._result_actions += 1
                 self._act("back_to_lobby", self.actions.back_to_lobby,
@@ -2242,14 +2262,14 @@ class FarmCycle:
                           timeout=self.policy.result_primary_delay)
                 self._emit("result_action", action="back_to_lobby",
                            elapsed=round(elapsed, 2))
-            elif (self._result_stage < 3
+            elif (self._result_stage < 4
                   and elapsed >= self.policy.result_center_after):
                 # Neither button moved the panel: touch its centre once, then
                 # use Android Back on the next step.
                 center = getattr(self.actions, "result_center", None)
                 if center is None:
                     return
-                self._result_stage = 3
+                self._result_stage = 4
                 self._last_result_action = "result_center"
                 self._result_actions += 1
                 self._act("result_center", center,
@@ -2258,9 +2278,9 @@ class FarmCycle:
                           timeout=self.policy.result_primary_delay)
                 self._emit("result_action", action="result_center",
                            elapsed=round(elapsed, 2))
-            elif (self._result_stage < 4
-                  and elapsed >= self.policy.result_back_after):
-                self._result_stage = 4
+            elif (self._result_stage < 5
+                  and elapsed >= self.policy.result_back2_after):
+                self._result_stage = 5
                 self._last_result_action = "back_after_result"
                 self._result_actions += 1
                 self._act("back_after_result", self.actions.back_to_lobby,
@@ -2269,10 +2289,15 @@ class FarmCycle:
                           timeout=self.policy.result_primary_delay)
                 self._emit("result_action", action="back_after_result",
                            elapsed=round(elapsed, 2))
-            elif self._result_stage >= 4 and not self._result_stuck:
+            elif self._result_stage >= 5 and not self._result_stuck:
                 self._result_stuck = True
                 self._emit("result_panel_stuck", seconds=round(elapsed, 1),
                            exit=self._result_exit)
+                # No exit responded.  Close and relaunch the app to a clean
+                # lobby instead of polling a dead panel until the phase
+                # timeout; the next PLAY then owns the next match.
+                self._enter_recover(observation, now,
+                                    "result panel stuck after the exit ladder")
             return
         if observation.screen in (Screen.MATCHMAKING, Screen.LOADING,
                                   Screen.COUNTDOWN):

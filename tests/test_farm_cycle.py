@@ -502,18 +502,22 @@ class FarmCycleTest(unittest.TestCase):
         # match must come from the lobby PLAY.
         self.assertIn("continue_result", actions.calls)
         self.assertNotIn("result_again", actions.calls)
-        self.feed(auto, vision, Screen.RESULT, 4.1,
+        self.feed(auto, vision, Screen.RESULT, 5.1,
                   signals={"result_buttons": 1})
-        # The second exit is BACK, not a repeat of the same button: a dead
-        # stage must fail this assertion.
-        self.assertIn("back_to_lobby", actions.calls)
+        # The first tap can land during the victory animation and vanish.
+        # Press the same PROCEED again before any other exit; only then BACK.
+        self.assertEqual(actions.calls.count("continue_result"), 2)
+        self.assertNotIn("back_to_lobby", actions.calls)
         self.feed(auto, vision, Screen.RESULT, 8.1,
                   signals={"result_buttons": 1})
-        self.assertIn("result_center", actions.calls)
-        self.feed(auto, vision, Screen.RESULT, 10.1,
-                  signals={"result_buttons": 1})
         self.assertIn("back_to_lobby", actions.calls)
-        self.assertEqual(auto.summary()["result_actions"], 4)
+        self.feed(auto, vision, Screen.RESULT, 10.7,
+                  signals={"result_buttons": 1})
+        self.assertIn("result_center", actions.calls)
+        self.feed(auto, vision, Screen.RESULT, 12.7,
+                  signals={"result_buttons": 1})
+        self.assertGreaterEqual(actions.calls.count("back_to_lobby"), 2)
+        self.assertEqual(auto.summary()["result_actions"], 5)
 
     def test_metrics_count_a_lost_panel_and_the_worst_state(self):
         tmp = tempfile.TemporaryDirectory()

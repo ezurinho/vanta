@@ -374,6 +374,24 @@ The ledger has 79 rows: four new, one `panel:true` (04:49:02) with result
 No row in this session has the result, trophies and playstyle actions the
 user asked for.
 
+## Vigésima primera tanda, 11:35-11:50
+
+The result panel has a real exit.  On the victory capture the PROCEED button is
+the blue face at (1120, 640), BGR 255,115,35, and the layout point
+(0.87, 0.92) lands on it.  A tap on a settled panel closed it at once: RESULT
+became a transition frame and the farm reached the lobby.  A fresh panel is
+different: the primary at 0 s, a second PROCEED at 3.55 s and BACK at 6.05 s
+all left the panel on screen, and only the phase timeout's BACK at 45 s
+returned the lobby (11:46:55 recover, 11:47:05 lobby).  The intro animation
+swallows early taps, so the exit ladder now retries PROCEED at 3 s, then BACK
+at 5.5 s, the panel centre at 8 s, BACK again at 10 s, and hands the panel to
+the clean-restart recovery instead of polling it.
+
+The live match 11:37:58-11:43:18 won with the panel read: victory, 43 moves,
+24 attacks, 3 kills, 0 deaths, `panel: true`, the 25th panel row.  The row
+before it was a 3 s disconnect.  Trophies are still unread for the new rows
+(`trophies_before` null), so no trophy delta and no avoidable count yet.
+
 ## Vigésima tanda, 11:20-11:30
 
 The warmup no longer halts the live.  A failed prewarm returns the loop to

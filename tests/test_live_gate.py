@@ -12,7 +12,7 @@ from unittest import mock
 
 import cv2
 
-from vanta.core.fullauto import Screen, ScreenVision
+from vanta.core.fullauto import MenuLayout, Screen, ScreenVision
 from vanta.core.live import InputPolicy, Layout, LiveSession
 
 
@@ -161,6 +161,28 @@ class FightTapTest(unittest.TestCase):
         self.assertEqual(len(gate.abilities), 1)
         self.assertEqual(session.super_taps, 1)
         self.assertEqual(session.fight_taps, 0)
+
+
+class ResultExitTest(unittest.TestCase):
+    def test_the_real_victory_capture_has_a_blue_proceed(self):
+        # The exit must tap the PROCEED button, not the panel or PLAY AGAIN.
+        # The real victory capture proves the layout point sits on the blue
+        # button: BGR 255,115,35.  The centre pixel is the white word's dark
+        # outline, so sample the button's top-left face.
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        path = os.path.join(root, "captures", "states",
+                            "state-20261210-112604-015-result.png")
+        frame = cv2.imread(path)
+        self.assertIsNotNone(frame, path)
+        observation = ScreenVision().read(frame)
+        self.assertEqual(observation.screen, Screen.RESULT)
+        self.assertTrue(observation.signals.get("result_buttons"))
+        point = MenuLayout().result_continue
+        self.assertTrue(0.80 <= point[0] <= 0.95, point)
+        self.assertTrue(0.86 <= point[1] <= 0.96, point)
+        blue = frame[int(640), int(1120)]
+        self.assertGreater(int(blue[0]), 200, blue)
+        self.assertLess(int(blue[2]), 80, blue)
 
 
 class WarmupDisconnectTest(unittest.TestCase):
