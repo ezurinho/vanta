@@ -1643,16 +1643,16 @@ class ScreenVision:
         """
         import numpy as np
 
-        # The HUD evidence, not the quick geometry: a lobby with a bright
-        # bottom strip and a blue patch passed the three checks below and the
-        # warmup armed on the menu.  `match` needs the clock and a combat
-        # control (the player's bar or the attack ring).
-        from .hud import match_signals
+        # The HUD evidence, not the quick geometry: a brawler lobby with a
+        # bright bottom strip and a blue patch passed the three checks below
+        # and the warmup armed on the menu.  The clock pill is the match-only
+        # HUD, so ask it first.
+        from .hud import DEFAULT_LAYOUT, as_frame, clock_visible
         try:
-            signals = match_signals(frame, frame.shape[1], frame.shape[0])
+            wrapped = as_frame(frame, frame.shape[1], frame.shape[0])
+            if not clock_visible(wrapped, DEFAULT_LAYOUT.clock):
+                return False
         except Exception:
-            return False
-        if not signals.get("match"):
             return False
 
         top = _shares(_slice(frame, MATCH_HUD, step=2), self.thresholds)
