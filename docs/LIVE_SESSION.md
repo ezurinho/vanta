@@ -382,9 +382,14 @@ reader named MATCH.  `stage_now` now also accepts `last_node == MATCH`, and
 the prewarm ran and **passed** (`fps: 3.83`, 77 frames, source `adb png`,
 twenty seconds, no bad frames).  The row 12:42:26-12:43:53 is a **victory
 with the panel read**: 56 moves, 28 attacks, `panel: true`, 26th panel row.
-`trophies_before` 15668 was read; `trophies_after` is null.  The panel then
-closed on the result ladder (primary at 12:43:21, retries at 3.4 s and
-7.5 s) and the farm reached the lobby at 12:43:53.
+`trophies_before` 15668 was read; `trophies_after` is null.  The 28 ledger
+attacks include the anti-idle's taps; the live summary's own fight line says
+16 attacks, and that line is the playstyle's, not the row's.  The panel's
+exit fired the primary at 12:43:21 and retries at 3.4 s and 7.5 s; the lobby
+was reached at 12:43:53, a 24 s gap, so the exact closing step and time are
+**not proven** - the phase timeout or an `_act` timeout may have done it.  A
+row that splits idle taps from play attacks and records the closing step is
+the next measurement.
 
 FPS work: the 720p raw ADB capture runs at 5.96 fps (the prewarm source), and
 960x540 reaches 8.4 fps but the live refuses it: the saved profile is 720p
