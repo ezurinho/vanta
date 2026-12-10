@@ -432,6 +432,72 @@ class NumberOCR:
             for text in self._rapid_line(image):
                 if re.sub(r"[^0-9]", "", text) == target:
                     return True
+        if self._grid_split_confirm(frame, box, target):
+            return True
+        self.last_reason = "grid crop did not confirm %s" % target
+        return False
+
+    def _grid_split_confirm(self, frame, box, target: str) -> bool:
+        """Split the cup from the digits by their column gap, then confirm.
+
+        The trophy cup sits left of the count and can touch the first digit,
+        so a fixed crop either cuts the glyph or feeds the cup to the
+        recognizer (BEA's `115` read as `i5`).  The digits are the rightmost
+        group of bright columns; the crop starts a little before it and stops
+        at the number's own right edge, and the read must print the same
+        digits.  No gap, no digits, no value.
+        """
+        try:
+            import numpy as np
+            from PIL import Image, ImageOps
+        except ImportError:
+            return False
+        height, width = frame.shape[:2]
+        x1, y1, x2, y2 = box
+        pad_y = 0.15 * (y2 - y1)
+        top = int(max(0.0, y1 - pad_y) * height)
+        bottom = int(min(1.0, y2 + pad_y) * height)
+        left = int(max(0.0, x1 - 0.04) * width)
+        right = int(min(1.0, x2 + 0.02) * width)
+        if right - left < 8 or bottom - top < 6:
+            return False
+        pixels = np.asarray(frame[top:bottom, left:right], dtype=np.int32)
+        gray = (pixels[:, :, 0] * 114 + pixels[:, :, 1] * 587
+                + pixels[:, :, 2] * 299) // 1000
+        for level in (150, 120):
+            columns = (gray > level).sum(axis=0)
+            floor = max(2, int(0.10 * gray.shape[0]))
+            runs = []
+            start = None
+            for index, on in enumerate(columns >= floor):
+                if on and start is None:
+                    start = index
+                elif not on and start is not None:
+                    runs.append([start, index])
+                    start = None
+            if start is not None:
+                runs.append([start, len(columns)])
+            merged = []
+            for run in runs:
+                if merged and run[0] - merged[-1][1] < 3:
+                    merged[-1][1] = run[1]
+                else:
+                    merged.append(run)
+            if len(merged) < 2:
+                continue
+            start, end = merged[-1]
+            start = max(0, start - 2)
+            end = min(end, int(min(1.0, x2 + 0.01) * width) - left)
+            if end - start < 6:
+                continue
+            crop = Image.fromarray(frame[top:bottom, left + start:left + end]
+                                   [:, :, ::-1])
+            size = (crop.width * 3, crop.height * 3)
+            for image in (crop.resize(size),
+                          ImageOps.autocontrast(crop.convert("L")).resize(size)):
+                for text in self._rapid_line(image):
+                    if re.sub(r"[^0-9]", "", text) == target:
+                        return True
         return False
 
     def _rapid_line(self, image):

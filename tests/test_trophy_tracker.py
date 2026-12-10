@@ -57,11 +57,13 @@ class RealTrophyFrameTest(unittest.TestCase):
         if image is None:
             self.skipTest("needs OpenCV and the saved capture")
         found = self.ocr.read_brawler_grid(image)
-        self.assertEqual(found.get("bull"), 163)
-        self.assertEqual(found.get("8bit"), 201)
-        self.assertEqual(found.get("bolt"), 334)
-        self.assertEqual(found.get("barley"), 273)
-        self.assertNotIn("bea", found)
+        # BEA's cup touches its first digit: the fixed crop read `i5`, and
+        # the column split is what makes 115 readable.  A name with no
+        # confirmed count (ALLI) stays out: the map is exact, not filled in.
+        self.assertEqual(found, {"bull": 163, "8bit": 201, "bolt": 334,
+                                 "barley": 273, "berry": 203, "bo": 95,
+                                 "brock": 72, "bea": 115})
+        self.assertNotIn("alli", found)
 
     def test_a_pick_grid_keeps_the_picked_brawler(self):
         image = frame(

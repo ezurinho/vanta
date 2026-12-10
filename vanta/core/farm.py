@@ -146,6 +146,15 @@ class FarmPolicy:
     # immediately, and an unread one still leaves after the poll.
     result_probe_frames: int = 12
     max_recoveries: int = 80
+    # Each stall has its own exit and its own retry budget.  A branch that
+    # runs out stops the run with its case, so a stuck screen cannot keep
+    # the bot tapping for hours and cannot pass as a normal session.
+    loading_timeout: float = 45.0
+    max_loading_restarts: int = 1
+    max_lobby_retries: int = 2
+    max_match_exits: int = 2
+    max_panel_exits: int = 3
+    max_disconnect_dismissals: int = 5
     # A real match moves cups by a few points, not by hundreds.  A sudden
     # jump means the frame was a menu or a reward page, not the lobby.
     # A new season or account can move the trophy total by thousands.  The
@@ -488,6 +497,10 @@ class FarmCycle:
         self._unread_capture_limit = 120
         self._lobby_ok_at: float | None = None
         self._lobby_gate_at = 0.0
+        self._loading_since: float | None = None
+        # One counter per recovery case; the policy sets the limit and the
+        # summary prints what each branch tried.
+        self.recovery_cases: dict[str, int] = {}
         self._pick_confirm_at: float | None = None
         self._pick_step = "header"
         self._pick_step_at = 0.0
@@ -557,6 +570,7 @@ class FarmCycle:
             "state": self.state.value,
             "phase": self.phase.value,
             "recoveries": self.recoveries,
+            "recovery_cases": dict(self.recovery_cases),
             "bad_frames": self.bad_frames,
             "idle_disconnects": self.idle_disconnects,
             "disconnects_total": self.disconnects_total,
@@ -1194,6 +1208,15 @@ class FarmCycle:
         if observation is None:
             observation = self.vision.read(frame,
                                           bars=None if not bars else bars)
+        # A loading screen is not a phase: it has no node of its own and the
+        # old handler only nudged it.  Track how long it has been on screen
+        # so a hung load restarts once and then stops instead of waiting for
+        # a phase timeout that never comes.
+        if observation.screen == Screen.LOADING:
+            if self._loading_since is None:
+                self._loading_since = now
+        else:
+            self._loading_since = None
         if (observation.screen == Screen.LOBBY
                 and observation.confidence < 0.60
                 and float(observation.signals.get("play_yellow") or 0.0)
@@ -1307,6 +1330,17 @@ class FarmCycle:
                        action=self._awaiting.get("name"),
                        screen="result")
             self._awaiting = None
+        # A disconnect modal outranks a pending pick or play action: the
+        # game is gone, so waiting the 20 s confirmation would leave the
+        # dialog untouched while the run looks busy.  Clear the stale tap
+        # and let the recovery branch answer this same frame.
+        if (self._awaiting is not None
+                and observation.screen == Screen.DISCONNECT
+                and self._awaiting.get("name") != "dismiss_dialog"):
+            self._emit("confirm_cancelled",
+                       action=self._awaiting.get("name"),
+                       screen="disconnect")
+            self._awaiting = None
         # A pending action owns the next decision.  No second tap may leave
         # before a new frame confirms the expected screen or the wait expires.
         if self._awaiting is not None:
@@ -1387,6 +1421,17 @@ class FarmCycle:
 
         if observation.screen == Screen.LOADING:
             self._maybe_nudge(observation, now)
+            if (self._loading_since is not None
+                    and now - self._loading_since
+                    >= self.policy.loading_timeout):
+                reason = "loading screen stuck for %.0fs" % (
+                    now - self._loading_since)
+                restart = getattr(self.actions, "restart_app", None)
+                if restart is not None and self._recover_attempt(
+                        "loading", now, reason, "restart_app", restart,
+                        (Screen.LOBBY, Screen.MATCH, Screen.LOADING,
+                         Screen.BRAWLER_SELECT, Screen.UNKNOWN)):
+                    self._loading_since = now
             return self.state
 
         if (self._pick_since is not None
@@ -1929,6 +1974,16 @@ class FarmCycle:
         if observation.screen == Screen.DISCONNECT:
             if self._awaiting is not None:
                 return
+            attempt = self.recovery_cases.get("disconnect", 0) + 1
+            limit = self.policy.max_disconnect_dismissals
+            if attempt > limit:
+                self._fail("disconnect dialog did not clear", now,
+                           "disconnect")
+                return
+            self.recovery_cases["disconnect"] = attempt
+            self._emit("recover", case="disconnect", attempt=attempt,
+                       limit=limit, action="dismiss_dialog",
+                       reason="disconnect dialog")
             if self.idle_disconnects >= 2 or self.disconnect_reloads >= 2:
                 # Two appearances (or two unanswered RELOAD taps): the
                 # renderer will keep showing this modal.  Force-stop once,
@@ -2264,20 +2319,24 @@ class FarmCycle:
         }.get(self.phase)
         if limit is None or elapsed < limit:
             return
-        if self.phase == FarmPhase.MATCH:
-            self.ledger.finish(now, reason="match timeout",
-                               failure_state="match_timeout", panel=False)
-        elif self.phase == FarmPhase.RESULT:
-            self.ledger.finish(now, reason="result timeout",
-                               failure_state="result_timeout", panel=False)
-        elif self.phase == FarmPhase.PICK:
+        reason = "%s stuck for %.0fs" % (self.phase.value, elapsed)
+        # A stall gets one bounded exit per case before the run stops.  BACK
+        # is a menu action, never combat input, and it is the same safe exit
+        # the unknown path already uses.  The counters live for the session:
+        # a run that keeps stalling must stop, not reset its budget.
+        case = {FarmPhase.LOBBY: "lobby", FarmPhase.MATCH: "match",
+                FarmPhase.RESULT: "panel"}.get(self.phase)
+        if case is not None:
+            self._recover_attempt(
+                case, now, reason, "back_to_lobby",
+                self.actions.back_to_lobby,
+                (Screen.LOBBY, Screen.MATCH, Screen.RESULT,
+                 Screen.MATCHMAKING, Screen.LOADING, Screen.UNKNOWN))
+            return
+        if self.phase == FarmPhase.PICK:
             self.ledger.finish(now, reason="pick timeout",
                                failure_state="pick_timeout", panel=False)
-        elif self.phase == FarmPhase.LOBBY:
-            self.ledger.finish(now, reason="lobby timeout",
-                               failure_state="lobby_timeout", panel=False)
-        self._fail("%s stuck for %.0fs" % (self.phase.value, elapsed), now,
-                   self.phase.value)
+        self._fail(reason, now, self.phase.value)
 
     def _unknown_recovery(self, observation, now: float) -> None:
         """Unknown frame: wait, one BACK, then one exit-to-lobby, then stop."""
@@ -2295,6 +2354,15 @@ class FarmCycle:
             else:
                 return
         self._back_attempts += 1
+        if self._back_attempts in (1, 2):
+            attempts = self.recovery_cases.get("unknown", 0) + 1
+            self.recovery_cases["unknown"] = attempts
+            self._emit(
+                "recover", case="unknown", attempt=attempts, limit=2,
+                action=("back_once" if self._back_attempts == 1
+                        else "exit_to_lobby"),
+                reason="screen unknown for %.0fs" % (
+                    now - (self._unknown_since or now)))
         if self._back_attempts == 1:
             self._act("back_once", self.actions.back_to_lobby,
                       (Screen.LOBBY, Screen.MATCH, Screen.RESULT,
@@ -2306,6 +2374,36 @@ class FarmCycle:
         else:
             self._fail("screen unknown for %.0fs" % (now - (self._unknown_since or now)),
                        now, "unknown")
+
+    def _recovery_limit(self, case: str) -> int:
+        return {
+            "loading": self.policy.max_loading_restarts,
+            "lobby": self.policy.max_lobby_retries,
+            "match": self.policy.max_match_exits,
+            "panel": self.policy.max_panel_exits,
+            "disconnect": self.policy.max_disconnect_dismissals,
+        }.get(case, 0)
+
+    def _recover_attempt(self, case: str, now: float, reason: str,
+                         action_name: str, action, expected) -> bool:
+        """One named exit from a stall, or a clean stop when it is spent.
+
+        The event says the case, the attempt and the limit, so the log alone
+        answers which branch ran and why the run ended.  A pending action is
+        cleared first: the stall owns the frame, and a tap from a screen that
+        is already gone must not block the exit.
+        """
+        limit = self._recovery_limit(case)
+        attempts = self.recovery_cases.get(case, 0) + 1
+        if attempts > limit:
+            self._fail(reason, now, case)
+            return False
+        self.recovery_cases[case] = attempts
+        self._emit("recover", case=case, attempt=attempts, limit=limit,
+                   action=action_name, reason=reason)
+        self._awaiting = None
+        self._phase_since = now
+        return self._act(action_name, action, expected, now)
 
     def _fail(self, reason: str, now: float, failure_state: str) -> None:
         if self.phase == FarmPhase.ERROR:
@@ -2320,7 +2418,8 @@ class FarmCycle:
         self.stats.note_status("stopped")
         self.stats.write(now, force=True)
         self._emit("stop", reason=self.stop_reason,
-                   recoveries=self.recoveries, failure_state=failure_state)
+                   recoveries=self.recoveries, failure_state=failure_state,
+                   cases=dict(self.recovery_cases))
 
     def record(self, event: str, **fields) -> None:
         """Write one timestamped event to the cycle's log."""
