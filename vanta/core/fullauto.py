@@ -542,6 +542,31 @@ def _rank_title_width(frame) -> float:
     return float(columns[-1] - columns[0])
 
 
+def _daily_wins_banner(frame) -> float:
+    """The top-left DAILY WINS ribbon: white lettering on a black band.
+
+    Returns the black share when the crop also carries the white lettering;
+    zero otherwise.  The popups are the only screens measured with this
+    band (black 0.33, white 0.25 against 0.10/0.10 on a real match).
+    """
+    if frame is None or getattr(frame, "ndim", 0) < 2:
+        return 0.0
+    import numpy as np
+
+    height, width = frame.shape[:2]
+    crop = frame[0:int(0.10 * height), 0:int(0.32 * width)]
+    if crop.size == 0:
+        return 0.0
+    data = crop.astype(np.int16)
+    high = data.max(axis=2)
+    low = data.min(axis=2)
+    black = float((high < 60).mean())
+    white = float((low > 190).mean())
+    # A nearly all-black transition with one white strip is not the ribbon:
+    # the card's band is about a third black, the strip test 0.70.
+    return black if 0.28 <= black <= 0.55 and white >= 0.18 else 0.0
+
+
 def _result_title_best(frame) -> tuple[str, float] | None:
     """The best VICTORY/DEFEAT title match, with its name.
 
@@ -886,6 +911,17 @@ class ScreenVision:
         if width < 320 or height < 240:
             self._last_select_digest = None
             return ScreenObservation(Screen.UNKNOWN, reason=UNREADABLE)
+        # The daily-wins popups (MYTHIC, RARE, ...) are full-screen cards
+        # with a white DAILY WINS ribbon on a black band at the top-left.
+        # The green RARE card also carries a wide green run that the fine
+        # player pass reads as a player bar; naming the ribbon before the
+        # match rule keeps a reward popup out of MATCH.  Measured: the
+        # popup gives 0.33 black / 0.25 white in that crop, a real match
+        # 0.10 / 0.10 and a result panel 0.11 / 0.00.
+        if _daily_wins_banner(frame) >= 0.28:
+            return ScreenObservation(Screen.OFFER, 0.85, False,
+                                     {"daily_wins": True,
+                                      "offer_bright": 1.0})
         # A real match bar near the camera anchor outranks a menu template.
         # The lobby's profile strip and the Brawlers grid also pass the bar
         # scan, but their "player" sits at the far left. A centered piped bar

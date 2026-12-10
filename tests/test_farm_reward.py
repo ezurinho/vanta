@@ -139,7 +139,10 @@ class RewardOverlayTest(unittest.TestCase):
             os.path.join(REWARD, "daily-wins.png"))
         # The two labels the stuck run produced; neither is a result panel.
         self.assertEqual(coins.screen, Screen.MATCHMAKING, coins.signals)
-        self.assertEqual(daily.screen, Screen.UNKNOWN, daily.signals)
+        # The DAILY WINS card is now named OFFER by its top-left ribbon; it
+        # must never be a match, and the farm collects it with a centre tap.
+        self.assertEqual(daily.screen, Screen.OFFER, daily.signals)
+        self.assertTrue(daily.signals.get("daily_wins"), daily.signals)
         _frame, lobby = real_observation(LOBBY_FRAME)
         self.assertNotIn(lobby.screen,
                          (Screen.MATCHMAKING, Screen.OFFER,
@@ -175,7 +178,8 @@ class RewardOverlayTest(unittest.TestCase):
         auto, actions = self.make()
         self.start_match(auto)
         daily, daily_obs = real_observation(daily_path)
-        self.assertEqual(daily_obs.screen, Screen.UNKNOWN)
+        self.assertEqual(daily_obs.screen, Screen.OFFER)
+        self.assertTrue(daily_obs.signals.get("daily_wins"))
         auto.observe(daily, observation=daily_obs, now=1.0)
         auto.observe(daily, observation=daily_obs, now=7.5)   # BACK
         auto.observe(daily, observation=daily_obs, now=10.5)  # centre

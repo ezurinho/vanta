@@ -272,6 +272,8 @@ class MatchRecord:
     dodges_total: int | None = None
     supers_fired: int | None = None
     actions_sent: int | None = None
+    moves_sent: int | None = None
+    attacks_sent: int | None = None
 
     def row(self) -> list[str]:
         kd = "n/d"
@@ -300,6 +302,8 @@ class MatchRecord:
             "n/d" if self.dodges_total is None else str(self.dodges_total),
             "n/d" if self.supers_fired is None else str(self.supers_fired),
             "n/d" if self.actions_sent is None else str(self.actions_sent),
+            "n/d" if self.moves_sent is None else str(self.moves_sent),
+            "n/d" if self.attacks_sent is None else str(self.attacks_sent),
         ]
 
 
@@ -312,7 +316,7 @@ class MatchLedger:
         "copas_despues", "copas_netas", "duracion", "panel",
         "fuente_stats", "log", "maestria_antes", "maestria_despues",
         "muertes_evitables", "esquivas_buenas", "esquivas_total",
-        "supers", "acciones",
+        "supers", "acciones", "movimientos", "ataques",
     ]
 
     def __init__(self, root: str, csv_path: str | None = None,
@@ -1737,6 +1741,15 @@ class FarmCycle:
         elif observation.screen == Screen.COUNTDOWN:
             self._enter_match(now)
         elif observation.screen in (Screen.OFFER, Screen.EVENT_SELECT):
+            if observation.signals.get("daily_wins"):
+                # The daily-wins card is collected with one tap on its star;
+                # BACK never closes it and the route stays idle.
+                center = getattr(self.actions, "result_center", None)
+                if self._awaiting is None and center is not None:
+                    self._act("daily_wins_tap", center,
+                              (Screen.LOBBY, Screen.OFFER, Screen.MATCHMAKING,
+                               Screen.REWARD), now, timeout=2.0)
+                return
             if self._awaiting is None:
                 self._act("back_to_lobby", self.actions.back_to_lobby,
                           (Screen.LOBBY, Screen.MATCH, Screen.UNKNOWN), now)
@@ -1797,6 +1810,16 @@ class FarmCycle:
                 self._enter_match(now)
             self._maybe_nudge(observation, now, in_match=False)
         elif observation.screen in (Screen.OFFER, Screen.EVENT_SELECT):
+            if observation.signals.get("daily_wins"):
+                # The daily-wins card needs one tap on its star; BACK only
+                # bounces between the card and the lobby and the route never
+                # reaches PLAY.
+                center = getattr(self.actions, "result_center", None)
+                if self._awaiting is None and center is not None:
+                    self._act("daily_wins_tap", center,
+                              (Screen.LOBBY, Screen.OFFER, Screen.MATCHMAKING,
+                               Screen.REWARD), now, timeout=2.0)
+                return
             if self._awaiting is None:
                 self._act("back_to_lobby", self.actions.back_to_lobby,
                           (Screen.LOBBY, Screen.MATCH, Screen.UNKNOWN), now)
@@ -2164,6 +2187,10 @@ class FarmCycle:
                 self._result_stage = 1
                 self._last_result_action = name
                 self._result_actions += 1
+                if name == "result_again":
+                    # The requeue is the farm's own PLAY: the next match is
+                    # its match, and its prewarm may arm.
+                    self._play_owned = True
                 self._act(name, action,
                           (Screen.LOBBY, Screen.MATCHMAKING,
                            Screen.LOADING, Screen.MATCH), now,
@@ -2216,6 +2243,18 @@ class FarmCycle:
                 self._result_stuck = True
                 self._emit("result_panel_stuck", seconds=round(elapsed, 1),
                            exit=self._result_exit)
+            return
+        if observation.screen in (Screen.MATCHMAKING, Screen.LOADING,
+                                  Screen.COUNTDOWN):
+            # PLAY AGAIN moved the game past the panel into the queue.  The
+            # result phase must not keep probing a pre-match screen and miss
+            # the next real panel; hand it to the lobby and keep the requeue
+            # owned when the farm itself pressed PLAY AGAIN.
+            owned = bool(self._play_owned or (self._result_sent and
+                         self._last_result_action in ("result_again",
+                                                      "continue_result")))
+            self._enter_lobby(now)
+            self._play_owned = owned
             return
         if observation.screen in (Screen.LOBBY, Screen.OFFER,
                                   Screen.EVENT_SELECT):
@@ -2604,6 +2643,8 @@ class FarmCycle:
             kinds = getattr(device, "kinds", {}) or {}
             snap["actions"] = int(getattr(device, "actions", 0) or 0)
             snap["supers"] = int(kinds.get("super", 0) or 0)
+            snap["moves"] = int(kinds.get("move", 0) or 0)
+            snap["attacks"] = int(kinds.get("attack", 0) or 0)
         for report in self._combat_reports():
             try:
                 says = report.summary()
@@ -2633,8 +2674,14 @@ class FarmCycle:
             actions = int(getattr(device, "actions", 0) or 0) - snap["actions"]
             kinds = getattr(device, "kinds", {}) or {}
             supers = int(kinds.get("super", 0) or 0) - snap["supers"]
+            moves = (int(kinds.get("move", 0) or 0)
+                     - snap.get("moves", 0))
+            attacks = (int(kinds.get("attack", 0) or 0)
+                       - snap.get("attacks", 0))
             data["actions_sent"] = max(0, actions)
             data["supers_fired"] = max(0, supers)
+            data["moves_sent"] = max(0, moves)
+            data["attacks_sent"] = max(0, attacks)
         if snap is None:
             return data
         for report in self._combat_reports():

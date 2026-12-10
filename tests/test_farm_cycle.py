@@ -174,6 +174,20 @@ class FarmCycleTest(unittest.TestCase):
                          "an inherited MATCH screen must not warm the bot")
         self.assertNotIn("play", actions.calls)
 
+    def test_the_result_phase_leaves_a_matchmaking_screen(self):
+        auto, actions, vision = self.make()
+        self.feed(auto, vision, Screen.LOBBY, 0)
+        self.feed(auto, vision, Screen.MATCH, 1)
+        vision.next = obs(Screen.RESULT, outcome="victory",
+                          signals={"result_buttons": 1})
+        auto.observe(_FRAME, now=2)
+        self.assertEqual(auto.state, CycleState.RESULT)
+        self.feed(auto, vision, Screen.MATCHMAKING, 3)
+        self.assertEqual(auto.state, CycleState.LOBBY)
+        self.assertTrue(auto._play_owned,
+                        "the requeue PLAY AGAIN owns the next match")
+        self.assertNotIn("result_center", actions.calls)
+
     def test_pick_only_observes_ten_frames_then_match_confirms(self):
         auto, actions, vision = self.make()
         import numpy as np

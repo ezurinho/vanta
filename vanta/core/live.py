@@ -2662,17 +2662,18 @@ class LiveSession:
                     Bar(rect=proof_bar, ally=True).body
                     if proof_bar is not None and not menu else None)
                 # The user's three-frame rule: one missing clock or attack
-                # ring must not stop a live match.  The bar must still be
-                # there (a result panel has none) and the named menu still
-                # wins, so a result or a collection cannot inherit the hold.
+                # ring must not stop a live match, and one missing player bar
+                # must not close the combat gate for the rest of the match.
+                # The hold runs five frames after a proven frame; only a
+                # named menu cancels it, so a flicker of the reader drops and
+                # a result or a collection still cannot inherit the hold.
                 hold = getattr(self, "_proof_hold", 0)
                 if proven and not menu:
-                    hold = 3
+                    hold = 5
                 elif hold > 0:
                     hold -= 1
                 self._proof_hold = hold
-                held = (hold > 0 and proof_bar is not None
-                        and not menu)
+                held = hold > 0 and not menu
                 self.bot.live_match = (bool(proven) and not menu) or held
                 self.bot.live_lobby = bool(proof is False
                                            and node == Screen.LOBBY)

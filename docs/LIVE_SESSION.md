@@ -374,6 +374,30 @@ The ledger has 79 rows: four new, one `panel:true` (04:49:02) with result
 No row in this session has the result, trophies and playstyle actions the
 user asked for.
 
+## Novena tanda, 05:25-05:45
+
+The daily-wins cards are now named by their top-left ribbon: a white DAILY
+WINS band on black, measured at 0.33 black / 0.25 white on the card against
+0.10 / 0.10 on a real match and 0.11 / 0.00 on a result panel.  The green RARE
+card that used to pass the fine player bar as a false MATCH now reads OFFER
+with a `daily_wins` signal, and a real match frame still reads MATCH.  The
+farm collects the card with one centre tap instead of bouncing BACK off it.
+
+The combat gate no longer closes on one missing player bar: a proven frame
+sets a five-frame hold, only a named menu cancels it, and the gate reads the
+live proof instead of the flickering menu label.  The result phase now leaves
+a MATCHMAKING/LOADING/COUNTDOWN screen for the lobby, and a PLAY AGAIN marks
+the requeued match as the farm's own (`_play_owned`).  The ledger row carries
+`moves_sent` and `attacks_sent` next to `actions_sent`, diffed from the device
+kinds.
+
+The live attempt still produced **0 playstyle actions and 0 valid match rows**:
+the game cold-started into the daily-wins card, the first tap path landed after
+the running loops had already exited, and no match started.  The gate hold, the
+result exit and the separate counters are unit-tested, not exercised in a real
+match.  The ledger stays at 79 rows; none of its rows has result, trophies and
+playstyle actions together.
+
 ## What this pass is fixing
 
 Three code paths, none of them proven by a new session yet:
