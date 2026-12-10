@@ -1552,24 +1552,32 @@ class InputPolicy:
                 "rate_limited": self.rate_limited,
                 "peak_per_second": self.touch_peak}
 
-    def see(self, frame, screen=None, seen_at=None) -> None:
+    def see(self, frame, screen=None, seen_at=None, live=None) -> None:
         """Record the node that owns this frame, before any action.
 
         `seen_at` is the capture time, not the time the classifier finished.
         A slow classifier therefore cannot make an old frame look fresh.
+        `live` is the HUD proof from this same frame.  When the route passes
+        it, the proof owns the gate: the reader called seven of eleven real
+        match frames brawler_select, and the label rule closed combat for a
+        match the player was already in.  Without the proof the label rule
+        stays for menu taps and the older callers.
         """
         self._seen = True
         self.node = (getattr(screen, "value", screen) or "unknown")
         self.frame_at = (time.monotonic() if seen_at is None
                          else float(seen_at))
         self.frame_id += 1
-        self.combat_enabled = str(self.node).lower() == "match"
+        if live is None:
+            self.combat_enabled = str(self.node).lower() == "match"
+        else:
+            self.combat_enabled = bool(live)
 
     def fresh(self, max_age: float = 0.200) -> bool:
-        """True only for a live MATCH frame younger than `max_age`."""
+        """True only for a fresh frame with the combat gate open."""
         if not self._seen:
             return bool(self.combat_enabled)
-        if not self.combat_enabled or str(self.node).lower() != "match":
+        if not self.combat_enabled:
             return False
         return (time.monotonic() - self.frame_at) <= max_age
 
@@ -2599,12 +2607,14 @@ class LiveSession:
                 raw_bar = None
                 attack = False
                 enemy = False
+                match_hud = False
                 if frame_for_node is not None:
                     try:
                         signals = match_signals(
                             frame_for_node, frame_for_node.shape[1],
                             frame_for_node.shape[0])
                         proof = bool(signals["proven"])
+                        match_hud = bool(signals.get("match"))
                         proof_bar = signals.get("bar")
                         attack = bool(signals.get("attack"))
                     except Exception:
@@ -2644,22 +2654,21 @@ class LiveSession:
                 # signal the user allowed: with the own bar, a lit attack ring
                 # and an enemy bar the frame is a match even with the clock
                 # unread.  The named menus still reject it below.
-                proven = bool(proof) or bool(proof_bar is not None
+                proven = (bool(proof) or bool(proof_bar is not None
                                              and attack and enemy)
+                          or match_hud)
                 # A result panel or a collection can carry a bar, a clock
                 # shape and a bright button; the named menu wins over the
                 # pixel proof.  The auditor found result and brawler_select
                 # frames passing the proof; this closes that door.
                 menu = node in (Screen.LOBBY, Screen.RESULT, Screen.OFFER,
                                 Screen.EXIT_DIALOG, Screen.DISCONNECT)
-                if (node == Screen.BRAWLER_SELECT
-                        and not (proof_bar is not None and attack and enemy)):
-                    # A real pick page never shows the player bar, the lit
-                    # attack ring and an enemy bar together.  Without them it
-                    # stays a menu; with them the label is the reader's
-                    # mistake and the proof wins.  Seven of eleven real match
-                    # frames read brawler_select and closed the gate for the
-                    # whole match (0 device actions in two minutes).
+                if node == Screen.BRAWLER_SELECT and not match_hud:
+                    # A real pick page never shows the match clock, the score
+                    # band or the player bar.  The screen reader named
+                    # brawler_select on seven of eleven real match frames
+                    # (a respawn hides the bar), so a HUD match wins over the
+                    # label; without the HUD it stays a menu.
                     menu = True
                 # One source of truth for the player: the bar the proof just
                 # read.  `BarDetector`'s incremental stripe scan can miss a
@@ -2685,7 +2694,8 @@ class LiveSession:
                 self.bot.live_match = (bool(proven) and not menu) or held
                 self.bot.live_lobby = bool(proof is False
                                            and node == Screen.LOBBY)
-                gate.see(frame_for_node, node, seen_at=captured_at)
+                gate.see(frame_for_node, node, seen_at=captured_at,
+                         live=bool(self.bot.live_match))
                 if captured is not None:
                     self._fight_tap(captured, node)
             try:

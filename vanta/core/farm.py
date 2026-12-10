@@ -233,7 +233,7 @@ class FarmPolicy:
     max_lobby_retries: int = 2
     max_match_exits: int = 2
     max_panel_exits: int = 3
-    max_disconnect_dismissals: int = 5
+    max_disconnect_dismissals: int = 3
     # A real match moves cups by a few points, not by hundreds.  A sudden
     # jump means the frame was a menu or a reward page, not the lobby.
     # A new season or account can move the trophy total by thousands.  The
@@ -461,7 +461,8 @@ class MatchLedger:
         except Exception:
             return
         for key in ("avoidable_deaths", "dodges_good", "dodges_total",
-                    "supers_fired", "actions_sent"):
+                    "supers_fired", "actions_sent", "moves_sent",
+                    "attacks_sent"):
             value = data.get(key)
             if getattr(record, key) is None and value is not None:
                 try:
@@ -2444,6 +2445,13 @@ class FarmCycle:
         if observation.screen == Screen.DISCONNECT:
             if self._awaiting is not None:
                 return
+            if self.disconnect_restarts >= 1:
+                # One reconnect only: a dialog that comes back after the
+                # restart means the session is broken.  Do not chain
+                # dismissals on a frozen match; stop and say why.
+                self._fail("disconnect came back after one restart", now,
+                           "disconnect")
+                return
             attempt = self.recovery_cases.get("disconnect", 0) + 1
             limit = self.policy.max_disconnect_dismissals
             if attempt > limit:
@@ -2690,6 +2698,13 @@ class FarmCycle:
         data = dict(getattr(self, "combat_counts", None) or {})
         device = getattr(self.actions, "device", None)
         snap = getattr(self, "_counter_snap", None)
+        if device is not None and (snap is None or "actions" not in snap):
+            # A match that began before the cycle owned the phase never took
+            # the snapshot.  Take it now: with a device present the row then
+            # carries numbers (zero if nothing was sent since) instead of
+            # nulls that read as "not measured".
+            self._snap_counters()
+            snap = self._counter_snap
         if device is not None and snap is not None and "actions" in snap:
             actions = int(getattr(device, "actions", 0) or 0) - snap["actions"]
             kinds = getattr(device, "kinds", {}) or {}

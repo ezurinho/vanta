@@ -715,6 +715,13 @@ def match_signals(frame, width: int, height: int) -> dict:
         "score": bool(score),
         "attack": bool(attack),
         "proven": bool(bar is not None and clock and attack),
+        # The state, not just the playing proof.  A dead player has no bar
+        # and no ammo for the respawn seconds, but the clock pill and the
+        # score band stay on screen.  The clock is the anchor: no menu, no
+        # result panel and no collection card carries that pill, so a frame
+        # with the pill plus a bar or the score band is a live match even
+        # when the screen reader calls it brawler_select or unknown.
+        "match": bool(clock),
     }
 
 

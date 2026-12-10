@@ -31,9 +31,9 @@ class FakeReport:
 
 
 class FakeDevice:
-    def __init__(self, actions=0, supers=0):
+    def __init__(self, actions=0, supers=0, moves=0, attacks=0):
         self.actions = actions
-        self.kinds = {"super": supers}
+        self.kinds = {"super": supers, "move": moves, "attack": attacks}
 
 
 class FakeActions:
@@ -67,7 +67,7 @@ class CountersTest(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
 
     def test_the_row_gets_the_match_deltas(self):
-        device = FakeDevice(actions=10, supers=1)
+        device = FakeDevice(actions=10, supers=1, moves=20, attacks=30)
         report = FakeReport(successful=2, attempted=3)
         auto = make(self.tmp.name, actions=FakeActions(device),
                     combat_source=report)
@@ -77,12 +77,30 @@ class CountersTest(unittest.TestCase):
         report.attempted = 6
         device.actions = 14
         device.kinds["super"] = 2
+        device.kinds["move"] = 27
+        device.kinds["attack"] = 41
 
         data = auto._match_counters()
         self.assertEqual(data["dodges_good"], 3)
         self.assertEqual(data["dodges_total"], 3)
         self.assertEqual(data["actions_sent"], 4)
         self.assertEqual(data["supers_fired"], 1)
+        # The playstyle moves and attacks are their own counters, apart from
+        # the total the gate let through.
+        self.assertEqual(data["moves_sent"], 7)
+        self.assertEqual(data["attacks_sent"], 11)
+
+    def test_a_device_with_no_snapshot_still_fills_the_counters(self):
+        device = FakeDevice(actions=5, supers=1, moves=3, attacks=4)
+        auto = make(self.tmp.name, actions=FakeActions(device))
+        data = auto._match_counters()
+        self.assertIn("moves_sent", data)
+        self.assertIn("attacks_sent", data)
+        # Nothing was sent after the late snapshot point, so the row is a
+        # real zero, not a null that reads as "not measured".
+        self.assertEqual(data["moves_sent"], 0)
+        self.assertEqual(data["attacks_sent"], 0)
+        self.assertEqual(data["actions_sent"], 0)
 
     def test_a_counter_that_does_not_move_is_a_real_zero(self):
         device = FakeDevice(actions=10, supers=1)
@@ -158,7 +176,7 @@ class CountersTest(unittest.TestCase):
         self.assertIsNone(auto._bot_hint)
 
     def test_the_ledger_finish_fills_the_row_from_the_provider(self):
-        device = FakeDevice(actions=1, supers=0)
+        device = FakeDevice(actions=1, supers=0, moves=2, attacks=3)
         report = FakeReport(successful=1, attempted=2)
         auto = make(self.tmp.name, actions=FakeActions(device),
                     combat_source=report)
@@ -166,12 +184,18 @@ class CountersTest(unittest.TestCase):
         report.successful = 2
         report.attempted = 4
         device.actions = 6
+        device.kinds["move"] = 6
+        device.kinds["attack"] = 6
         record = auto.ledger.start("hank", "Brawl Ball", 0.0)
         auto.ledger.finish(1.0, reason="test", panel=False)
         self.assertEqual(record.dodges_good, 1)
         self.assertEqual(record.dodges_total, 2)
         self.assertEqual(record.actions_sent, 5)
         self.assertEqual(record.supers_fired, 0)
+        # The row carries the playstyle moves and attacks apart from the
+        # total; the ledger used to drop them before writing.
+        self.assertEqual(record.moves_sent, 4)
+        self.assertEqual(record.attacks_sent, 3)
         path = auto.ledger.jsonl_path
         self.assertTrue(os.path.exists(path))
         with open(path, encoding="utf-8") as handle:

@@ -374,6 +374,42 @@ The ledger has 79 rows: four new, one `panel:true` (04:49:02) with result
 No row in this session has the result, trophies and playstyle actions the
 user asked for.
 
+## Undécima tanda, 06:30-07:10
+
+The match state now comes from the HUD, not the label.  `match_signals`
+returns `match` when the match clock pill is on screen; the eleven saved
+match frames in `captures/match11/` all read as a match, and the screen
+reader named nine of them `unknown` or `brawler_select` before.  A dead
+player has no bar and no ammo for the respawn seconds, but the clock pill
+stays: that is the anchor.  `tests/test_match11_frames.py` pins the eleven.
+
+The input gate had a second label rule: `see()` set `combat_enabled` from the
+node and `fresh()` demanded `node == "match"` again, so the proof that opened
+the gate was overwritten on the same frame.  The route now passes the proof
+(`see(..., live=...)`) and `fresh()` checks only the gate and the frame age.
+A test sends a tap on a `brawler_select` frame with the proof and the tap
+counts; without the proof it stays a menu.
+
+The ledger dropped `moves_sent` and `attacks_sent` in `_fill_counters`, so
+every live row wrote null even with a device.  The provider now copies both,
+and a device with no snapshot fills zeros instead of nulls.  The live rows
+carry `0`/`0` now, not null.
+
+Stability: after a disconnect the farm dismisses once and restarts the app
+once; a dialog after that restart stops the run with
+`disconnect came back after one restart` instead of chaining dismissals on a
+frozen match.  The default dismissal limit is three.
+
+The live attempt started from a clean app launch: lobby, PLAY, match, and a
+prewarm that passed (125 frames, 20 s, 6.21 fps).  The armed route still sent
+no playstyle command this time: each match fell into a disconnect about two
+minutes in, and the run recorded three `panel:false` rows.  The device summary
+of one run shows 123 moves and 2 actions, but they came from the anti-idle
+joystick while no prewarm owned the match; they are not playstyle numbers.
+The ledger is at 86 rows and still only `06:03:26` has a real panel.
+
+Suite: 1690 tests, 4 skipped, OK.
+
 ## Décima tanda, 05:55-06:15
 
 The smoke passed.  The game resumed into a disconnect dialog over a live

@@ -46,6 +46,20 @@ class InputFreshnessTest(unittest.TestCase):
         self.assertEqual(policy.blocked, 3)
         self.assertFalse(policy.fresh())
 
+    def test_a_misnamed_frame_with_the_hud_proof_opens_the_gate(self):
+        policy, device = self.make()
+        policy.see(object(), Screen.BRAWLER_SELECT, live=True)
+        self.assertTrue(policy.fresh())
+        policy.tap(889, 373)
+        self.assertEqual(device.taps, 1)
+
+    def test_a_misnamed_frame_without_the_proof_stays_a_menu(self):
+        policy, device = self.make()
+        policy.see(object(), Screen.BRAWLER_SELECT, live=False)
+        self.assertFalse(policy.fresh())
+        policy.tap(889, 373)
+        self.assertEqual(device.taps, 0)
+
     def test_a_match_frame_older_than_two_hundred_milliseconds_is_stale(self):
         policy, device = self.make()
         policy.see(object(), Screen.MATCH)
