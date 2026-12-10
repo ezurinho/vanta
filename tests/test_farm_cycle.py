@@ -505,30 +505,31 @@ class FarmCycleTest(unittest.TestCase):
         # match must come from the lobby PLAY.
         self.assertIn("continue_result", actions.calls)
         self.assertNotIn("result_again", actions.calls)
-        self.feed(auto, vision, Screen.RESULT, 5.1,
-                  signals={"result_buttons": 1})
-        # The first tap can land during the victory animation and vanish.
-        # Press the same PROCEED again before any other exit; only then BACK.
-        self.assertEqual(actions.calls.count("continue_result"), 2)
+        # The victory animation swallows the first taps.  PROCEED must be
+        # pressed once a second through the intro: 0, 1, 2, 3, 4, 5 and 6 s.
+        for tick in (3.1, 4.1, 5.1, 6.1, 7.1, 8.1):
+            self.feed(auto, vision, Screen.RESULT, tick,
+                      signals={"result_buttons": 1})
+        self.assertEqual(actions.calls.count("continue_result"), 7)
         self.assertNotIn("back_to_lobby", actions.calls)
-        self.feed(auto, vision, Screen.RESULT, 8.1,
+        self.feed(auto, vision, Screen.RESULT, 9.6,
                   signals={"result_buttons": 1})
         self.assertIn("back_to_lobby", actions.calls)
-        self.feed(auto, vision, Screen.RESULT, 10.7,
+        self.feed(auto, vision, Screen.RESULT, 11.7,
                   signals={"result_buttons": 1})
         self.assertIn("result_center", actions.calls)
-        self.feed(auto, vision, Screen.RESULT, 12.7,
+        self.feed(auto, vision, Screen.RESULT, 13.7,
                   signals={"result_buttons": 1})
         # The arrow is not a system BACK on this panel: send Android BACK,
         # then a second one, and only then restart the app.
         self.assertIn("system_back", actions.calls)
-        self.feed(auto, vision, Screen.RESULT, 14.7,
+        self.feed(auto, vision, Screen.RESULT, 15.7,
                   signals={"result_buttons": 1})
         self.assertEqual(actions.calls.count("system_back"), 2)
-        self.feed(auto, vision, Screen.RESULT, 16.7,
+        self.feed(auto, vision, Screen.RESULT, 17.7,
                   signals={"result_buttons": 1})
         self.assertIn("restart_app", actions.calls)
-        self.assertEqual(auto.summary()["result_actions"], 6)
+        self.assertEqual(auto.summary()["result_actions"], 11)
 
     def test_metrics_count_a_lost_panel_and_the_worst_state(self):
         tmp = tempfile.TemporaryDirectory()

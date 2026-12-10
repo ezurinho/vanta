@@ -374,6 +374,21 @@ The ledger has 79 rows: four new, one `panel:true` (04:49:02) with result
 No row in this session has the result, trophies and playstyle actions the
 user asked for.
 
+## Vigésima segunda tanda, 12:05-12:15
+
+The PROCEED-every-second variant ran live on a fresh panel: taps at 0 s and
+retries at 2.05 s, 3.14 s and 18.33 s (`result_action`, `ok: true`).  The
+panel did not close and the game then raised the Idle Disconnect dialog at
+12:13:07.  The row 12:11:30-12:13:07 is `disconnect`, panel false, 67 moves
+and **0 attacks**: movement reached the game, the attack path did not.  The
+fresh panel still ignores PROCEED; only a panel about 2.5 minutes old closed
+on it by hand.  The ladder (PROCEED 0,1,2,3,4,5,6 s, arrow 7.5 s, centre 9 s,
+Android BACK 11 s and 13 s, force-stop and relaunch 15 s) is implemented and
+unit-tested, but its timer taps do not prove the exit live.  The session run
+started its own match from the farm's PLAY (row start 12:11:30), so the blind
+probe tap is not needed for the start; the attack path in a live match is the
+next thing to check.  Trophies stay null; the ledger stays at 25 panels.
+
 ## Vigésima primera tanda, 11:35-11:50
 
 The result panel has a real exit.  On the victory capture the PROCEED button is
