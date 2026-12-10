@@ -2166,7 +2166,8 @@ class LiveSession:
             getattr(self.bot, "last_frame", None),
             bars=getattr(self.detector, "bars", []) or [],
             now=time.perf_counter(),
-            stage=getattr(getattr(self.bot, "stage", None), "stage", None))
+            stage=getattr(getattr(self.bot, "stage", None), "stage", None),
+            live=bool(getattr(self.bot, "live_match", False)))
         confirmed = None
         captures = 0
         deadline = time.perf_counter() + max(
@@ -2523,10 +2524,9 @@ class LiveSession:
                 # match already running at startup never warms.
                 auto_ok = bool(
                     self.full_auto is None
-                    or (getattr(self.full_auto, "last_screen", None)
-                        == Screen.MATCH
-                        and getattr(self.full_auto, "_play_owned", False)
-                        and self.full_auto.state == CycleState.IN_MATCH))
+                    or (getattr(self.full_auto, "_play_owned", False)
+                        and self.full_auto.state == CycleState.IN_MATCH
+                        and getattr(self.bot, "live_match", False)))
                 if (stage_now == Stage.MATCH
                         and since is not None
                         and time.monotonic() - since >= 3.0

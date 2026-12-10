@@ -374,6 +374,34 @@ The ledger has 79 rows: four new, one `panel:true` (04:49:02) with result
 No row in this session has the result, trophies and playstyle actions the
 user asked for.
 
+## Décima tanda, 05:55-06:15
+
+The smoke passed.  The game resumed into a disconnect dialog over a live
+match; the farm dismissed the dialog, reached the lobby, and pressed PLAY at
+06:01:03, so `_play_owned` was true.  The prewarm passed (125 frames, 20 s,
+6.25 fps, 0 bad), the combat gate opened, and the anti-idle touched the
+joystick.  The playstyle itself sent **0 device moves and 0 attacks** and the
+match ended in a defeat.
+
+The result panel was read: row `06:03:26`, `panel:true`, result defeat,
+trophies before 15668 (after unread), dodges 2/4, actions 0, moves/attacks
+null.  The farm pressed PLAY AGAIN and the requeued match started, which proves
+`_play_owned` survives the requeue.  Two more rows are `panel:false`
+(`06:01:22` and `06:07:26`, the MuMu shutdown) and do not count.  The ledger is
+at 82 rows; only the one above has a real panel.
+
+The state now follows the live proof, not the flickering label: after the
+farm's own PLAY, a held proof enters the match phase even when the reader calls
+the frame `brawler_select` (7 of the 11 real match frames did).  The prewarm no
+longer demands `last_screen == MATCH`; it needs the 3 s stage MATCH, the live
+proof and `_play_owned`.  The dodge rate is 2/4 = 0.500 on one row against the
+harness's 0.917; one match is not a comparison.
+
+The old `logs/session-report.csv` had an 18-column header from an earlier
+session against 27-column rows and was retired; the code header and the row
+both carry 27 columns, and the JSONL is the source.  Suite: 1685 tests, 4
+skipped, OK.
+
 ## Novena tanda, 05:25-05:45
 
 The daily-wins cards are now named by their top-left ribbon: a white DAILY

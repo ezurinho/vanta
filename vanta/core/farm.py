@@ -913,15 +913,16 @@ class FarmCycle:
         return self._last_action
 
     def step(self, frame, bars=None, now: float | None = None,
-             stage: str | None = None) -> dict:
+             stage: str | None = None, live: bool = False) -> dict:
         """One menu step: read one frame, decide, and send at most one tap.
 
         The caller owns capture and confirmation.  This method writes one
         `step` line with a wall-clock timestamp, so a stopped chain names the
-        screen, the phase, the action and the action still pending.
+        screen, the phase, the action and the action still pending.  `live`
+        is the live proof from this frame (player bar, attack ring, enemy).
         """
         before = len(self.events)
-        self.observe(frame, bars=bars, now=now, stage=stage)
+        self.observe(frame, bars=bars, now=now, stage=stage, live=live)
         action = None
         ok = None
         for event in self.events[before:]:
@@ -1361,7 +1362,8 @@ class FarmCycle:
     # ------------------------------------------------------------- frame entry
     def observe(self, frame, bars=None, now: float | None = None,
                 stage: str | None = None,
-                observation: ScreenObservation | None = None) -> CycleState:
+                observation: ScreenObservation | None = None,
+                live: bool = False) -> CycleState:
         now = self.clock() if now is None else float(now)
         if self.done:
             return self.state
@@ -1443,6 +1445,22 @@ class FarmCycle:
                 observation = ScreenObservation(
                     Screen.MATCH, 0.95, True,
                     {"stage": "match", "screen": observation.screen.value})
+        # The stable-node filter can call a live match frame by its pre-match
+        # name for seconds (7 of the 11 real match frames read brawler_select).
+        # The live proof is the stronger evidence: after the farm's own PLAY,
+        # a held proof enters the match phase even when the label disagrees.
+        if (live and self._play_owned
+                and self.phase in (FarmPhase.IDLE, FarmPhase.LOBBY,
+                                   FarmPhase.PICK, FarmPhase.MATCH)
+                and observation.screen not in (
+                    Screen.RESULT, Screen.OFFER, Screen.MATCHMAKING,
+                    Screen.DISCONNECT, Screen.EXIT_DIALOG)
+                and not observation.signals.get("select_button")):
+            observation = ScreenObservation(
+                Screen.MATCH, 0.95, True,
+                {"stage": "match", "screen": observation.screen.value,
+                 "live_proof": True})
+            self._enter_match(now)
         self.last_observation = observation
         if (observation.screen == Screen.BRAWLER_SELECT
                 and observation.signals.get("select_button")):

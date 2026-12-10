@@ -167,6 +167,21 @@ class FarmCycleTest(unittest.TestCase):
         self.assertIn("play", actions.calls)
         self.assertTrue(auto._play_owned)
 
+    def test_every_screen_value_runs_a_handler(self):
+        auto, actions, vision = self.make()
+        for member in Screen:
+            vision.next = obs(member)
+            auto.observe(_FRAME, now=0)
+        self.assertIsNotNone(auto.phase)
+
+    def test_the_live_proof_enters_the_match_on_a_misnamed_frame(self):
+        auto, actions, vision = self.make()
+        self.feed(auto, vision, Screen.LOBBY, 0)
+        self.assertTrue(auto._play_owned)
+        vision.next = obs(Screen.BRAWLER_SELECT)
+        auto.observe(_FRAME, now=1, live=True)
+        self.assertEqual(auto.phase, FarmPhase.MATCH)
+
     def test_a_daily_wins_card_is_collected_with_a_centre_tap(self):
         auto, actions, vision = self.make()
         vision.next = obs(Screen.OFFER, signals={"daily_wins": True})
