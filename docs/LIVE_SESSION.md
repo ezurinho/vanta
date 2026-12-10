@@ -374,6 +374,25 @@ The ledger has 79 rows: four new, one `panel:true` (04:49:02) with result
 No row in this session has the result, trophies and playstyle actions the
 user asked for.
 
+## Vigésima tanda, 11:20-11:30
+
+The warmup no longer halts the live.  A failed prewarm returns the loop to
+the farm, sets a 60 s cooldown and records `warmup_deferred` with the reason;
+the farm dismisses the dialog, requeues and plays, and the next clean match
+retries.  The sampling also names the real Idle Disconnect image instead of
+waiting for a bar+clock+attack pattern the dialog hides: `_run_warmup` reads
+the last frame with the screen reader and sets `blocked_by: disconnect`.
+`captures/match11/menus/disconnect-0929.png` is the real fixture and
+`tests/test_live_gate.py` pins the detection.
+
+The run at 11:24 restarted Brawl Stars, started the live, and then sat in a
+result panel the farm could not leave: `result_center`, `back_after_result`
+and three `back_to_lobby` actions, 60 s apart, with the reader still in
+`result`.  No match, no row.  The game state after hours of restarts is the
+next blocker, not the warmup.
+
+The ledger stays at 24 panel rows and 8/34 = 0.235 dodge.
+
 ## Decimonovena tanda, 10:40-11:00
 
 Three session attempts, no real match.  The first started in a battle the

@@ -4,12 +4,15 @@ A frame owns the decision.  A menu frame, a stale frame and a frame without a
 match node must never send combat input, and a tap the gate refuses must not
 count as a fight action.
 """
+import os
 import time
 import unittest
 from types import SimpleNamespace
 from unittest import mock
 
-from vanta.core.fullauto import Screen
+import cv2
+
+from vanta.core.fullauto import Screen, ScreenVision
 from vanta.core.live import InputPolicy, Layout, LiveSession
 
 
@@ -158,6 +161,19 @@ class FightTapTest(unittest.TestCase):
         self.assertEqual(len(gate.abilities), 1)
         self.assertEqual(session.super_taps, 1)
         self.assertEqual(session.fight_taps, 0)
+
+
+class WarmupDisconnectTest(unittest.TestCase):
+    def test_the_real_idle_disconnect_capture_is_named(self):
+        # The warmup samples frames with a bar+clock+attack pattern; this
+        # dialog hides all three.  The real image must name the dialog so
+        # the loop hands control back to the farm instead of halting.
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        path = os.path.join(root, "captures", "match11", "menus",
+                            "disconnect-0929.png")
+        frame = cv2.imread(path)
+        self.assertIsNotNone(frame, path)
+        self.assertEqual(ScreenVision().read(frame).screen, Screen.DISCONNECT)
 
 
 if __name__ == "__main__":

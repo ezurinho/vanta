@@ -2415,6 +2415,17 @@ class LiveSession:
             gate["passed"] = True
             gate["proof_hits"] = proof_hits
         verdict["gate"] = gate
+        # The sampling pattern (bar+clock+attack) cannot pass on the Idle
+        # Disconnect dialog: the dialog hides the HUD.  Name the real image
+        # so the loop can hand control to the farm instead of halting.
+        try:
+            from .fullauto import Screen as _Screen
+            from .fullauto import ScreenVision as _Vision
+            if (last is not None
+                    and _Vision().read(last).screen == _Screen.DISCONNECT):
+                verdict["blocked_by"] = "disconnect"
+        except Exception:
+            pass
         verdict["proof_hits"] = proof_hits
         if not gate.get("passed"):
             verdict["passed"] = False
@@ -2605,22 +2616,31 @@ class LiveSession:
                 if (stage_now == Stage.MATCH
                         and since is not None
                         and time.monotonic() - since >= 3.0
+                        and time.monotonic() >= getattr(
+                            self, "_warmup_retry_at", 0.0)
                         and auto_ok):
                     # A colorful menu can pass the structural match rule at
                     # one frame per second.  The player bar is the proof that
                     # the warmup runs in a match, not in a brawler card.
                     report = self._run_warmup(capturer, captured)
                     if not report.get("passed"):
-                        # A slow source right after a restart can miss the
-                        # five-frame streak once; the keepalive holds the
-                        # player alive during the retry.
+                        # The warmup owns the loop while it samples.  On a
+                        # failure it gives the loop back: the farm dismisses
+                        # the dialog, requeues and plays, and the next clean
+                        # match retries after the cooldown.  No halt here.
                         self._warmup_fails = getattr(
                             self, "_warmup_fails", 0) + 1
-                        if self._warmup_fails <= 1:
-                            continue
-                        self._warmup_done = True
-                        self._halt(prewarm_reason(report))
-                        break
+                        self._warmup_retry_at = time.monotonic() + 60.0
+                        if self.full_auto is not None:
+                            try:
+                                self.full_auto.record(
+                                    "warmup_deferred",
+                                    fails=self._warmup_fails,
+                                    blocked_by=report.get("blocked_by"),
+                                    reason=prewarm_reason(report))
+                            except Exception:
+                                pass
+                        continue
                     self._warmup_done = True
                     self.armed = True
                     # The long run gets its full seconds after the warmup.
