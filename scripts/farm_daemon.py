@@ -198,8 +198,8 @@ def live_command() -> list[str]:
         "vanta.live", "--live", "7200", "--keep-playing", "--arm",
         # adb png is the source that delivers frames on this machine: scrcpy
         # went stale and the fallback at 4 fps is enough for the arm gate.
-        # A six-second match warmup keeps the idle timer alive; the old 30 s
-        # of silent capture disconnected the match before the first input.
+        # A twenty-second warmup covers the loading screen and the match HUD;
+        # the old 30 s of silent capture disconnected the match before it.
         "--source", "adb", "--max-size", "1280", "--warmup", "20",
         "--serial", SERIAL,
         "--layout", os.path.join(ROOT, "config", "mumu-1920.json"),

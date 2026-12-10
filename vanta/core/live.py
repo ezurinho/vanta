@@ -2554,6 +2554,8 @@ class LiveSession:
                 # ring) is the only way to MATCH in a live run.
                 proof = None
                 proof_bar = None
+                attack = False
+                enemy = False
                 if frame_for_node is not None:
                     try:
                         signals = match_signals(
@@ -2561,8 +2563,18 @@ class LiveSession:
                             frame_for_node.shape[0])
                         proof = bool(signals["proven"])
                         proof_bar = signals.get("bar")
+                        attack = bool(signals.get("attack"))
+                        enemy = bool(find_enemy_bars(frame_for_node))
                     except Exception:
                         proof = None
+                # The clock pill is not readable on every live frame (the
+                # prewarm measured proof_hits 0 while its player+attack+enemy
+                # gate held for 12 frames).  The enemy bar is the third live
+                # signal the user allowed: with the own bar, a lit attack ring
+                # and an enemy bar the frame is a match even with the clock
+                # unread.  The named menus still reject it below.
+                proven = bool(proof) or bool(proof_bar is not None
+                                             and attack and enemy)
                 # A result panel or a collection can carry a bar, a clock
                 # shape and a bright button; the named menu wins over the
                 # pixel proof.  The auditor found result and brawler_select
@@ -2577,20 +2589,20 @@ class LiveSession:
                 # player the HUD already trusts.
                 self.bot.live_player_body = (
                     Bar(rect=proof_bar, ally=True).body
-                    if proof_bar is not None else None)
+                    if proof_bar is not None and not menu else None)
                 # The user's three-frame rule: one missing clock or attack
                 # ring must not stop a live match.  The bar must still be
                 # there (a result panel has none) and the named menu still
                 # wins, so a result or a collection cannot inherit the hold.
                 hold = getattr(self, "_proof_hold", 0)
-                if proof and not menu:
+                if proven and not menu:
                     hold = 3
                 elif hold > 0:
                     hold -= 1
                 self._proof_hold = hold
                 held = (hold > 0 and proof_bar is not None
                         and not menu)
-                self.bot.live_match = (bool(proof) and not menu) or held
+                self.bot.live_match = (bool(proven) and not menu) or held
                 self.bot.live_lobby = bool(proof is False
                                            and node == Screen.LOBBY)
                 gate.see(frame_for_node, node, seen_at=captured_at)
@@ -4391,6 +4403,7 @@ def _main(argv=None) -> int:
                     on_brawler=use_brawler, mode=args.mode,
                     pick_point=saved_pick, on_pick_point=save_pick,
                     capture_frame=getattr(bot, "capture", None),
+                    combat_source=bot,
                     cup_watcher=live_route)
             except (OSError, ValueError):
                 auto_log.close()

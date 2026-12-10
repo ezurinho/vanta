@@ -243,8 +243,8 @@ missing.
 
 The attack is still conditional. On the saved frames the enemy is outside the
 playstyle's range or the scene walls block the shot, so `universal` proposes
-moves and **no attack**. In the live match the farm sent **4 attacks** (its
-own idle taps) and **0 moves from the playstyle**: the run ended at the
+moves and **no attack**. In the live match the farm's own idle taps sent **4
+attacks**; that run's report shows no playstyle move. The run ended at the
 post-match "COINS x200" reward screen, the farm stayed in `in_match`, and its
 recovery never reached the lobby. Rows **71 and 72** are disconnects
 (`panel: false`). **0 completed matches.**
@@ -252,7 +252,10 @@ recovery never reached the lobby. Rows **71 and 72** are disconnects
 The prewarm passes now: `--warmup 20`, best streak **12** player+attack+enemy
 frames. The proof's clock pill is still not seen on the live frames
 (`proof_hits` 0), so the arm comes from the match gate, not the clock. The
-gate's full set, measured on all 2,214 `captures/states` frames: **184/340**
+live stage now accepts that same gate: own bar, lit attack ring and an enemy
+bar, with the named menus rejected, so the playstyle can run when the clock
+is unreadable (not yet re-run live). The gate's full set, measured on all
+2,214 `captures/states` frames: **184/340**
 match frames prove (54.1%), **191** with the 3-frame window (56.2%); **16/108**
 result and **9/628** brawler_select frames prove. The 3-frame OR alone pushes
 those false positives to 47 and 114, so the live hold also requires the player
