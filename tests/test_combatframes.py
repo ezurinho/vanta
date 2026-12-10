@@ -84,7 +84,9 @@ class RealFramesTest(unittest.TestCase):
         self.assertTrue(os.path.isdir(REAL), "missing %s" % REAL)
         first = measure(REAL, fps=2.0)
         second = measure(REAL, fps=2.0)
-        self.assertEqual(first["frames"], 10)
+        # Eleven real match frames: the ten original ones plus the live
+        # low-player frame that proved the 0.56-of-height bar.
+        self.assertEqual(first["frames"], 11)
         self.assertGreaterEqual(first["detections"], 1)
         self.assertGreater(first["frames_with_shells"], 0)
         for key in ("detections", "frames_with_shells", "tracks",

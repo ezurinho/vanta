@@ -38,6 +38,31 @@ from vanta.ui.pages import PAGE_CLASSES
 from vanta.ui.pages import history as history_page
 from vanta.ui.pages import playstyles as playstyles_page
 
+# One Tk interpreter for the whole module.
+#
+# The 213 windowed checks belong to a windowed pass.  The daily suite must
+# show no window, so the file skips unless the caller asks for it.  Before
+# this guard the full suite hung here for tens of minutes while the app under
+# test kept a Toplevel alive.
+if os.environ.get("VANTA_TK") != "1":
+    raise unittest.SkipTest("set VANTA_TK=1 to run the Tk window tests")
+
+# One Tk interpreter for the whole module.  The app under test is itself a
+# tk.Tk, so the old _window created a second interpreter per test: 205 tests
+# kept hundreds of Tcl interpreters alive and the file slowed down until the
+# full suite looked hung.  The shared root only carries the scaling that Tk
+# keeps process-wide; the app keeps its own interpreter and is destroyed per
+# test.  A headless machine still skips at the import above.
+_SHARED_ROOT = None
+
+
+def shared_root():
+    global _SHARED_ROOT
+    if _SHARED_ROOT is None:
+        _SHARED_ROOT = tk.Tk()
+        _SHARED_ROOT.withdraw()
+    return _SHARED_ROOT
+
 
 def luminance(color: str) -> float:
     """WCAG relative luminance of a `#rrggbb` colour."""
@@ -3733,10 +3758,8 @@ class ScaledLayoutTest(unittest.TestCase):
         gc.collect()
 
     def _window(self, width, height, scaling, language="en"):
-        root = tk.Tk()
-        root.withdraw()
+        root = shared_root()
         old = float(root.tk.call("tk", "scaling"))
-        self.addCleanup(root.destroy)
         self.addCleanup(root.tk.call, "tk", "scaling", old)
         root.tk.call("tk", "scaling", scaling)
         app = ui.App(persist=False, hidden=True, language=language)

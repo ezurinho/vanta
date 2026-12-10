@@ -347,7 +347,10 @@ class Bot:
             # decision.
             if self.stage is not None:
                 before = stage_now
-                self.stage.observe(world.player is not None)
+                self.stage.observe(
+                    world.player is not None,
+                    lobby_seen=bool(getattr(self, "live_lobby", False)),
+                    match_seen=getattr(self, "live_match", None))
                 # The HUD read below must use the stage this frame produced,
                 # not the one the previous frame ended with: otherwise the
                 # first match frame (and the first one after a respawn) is

@@ -65,7 +65,7 @@ from .fullauto import (
     ScreenVision,
 )
 from .gate import GEOMETRY_MISMATCH, OK, is_match
-from .hud import HudReader
+from .hud import HudReader, match_signals
 from .input import AdbDevice, hidden_kwargs
 from .livebench import dump_bench, measure_input, parse_duration, run_live_bench
 from .loop import Bot, GeometryError
@@ -2268,6 +2268,7 @@ class LiveSession:
         last = trigger_frame
         error = None
         gate_shots = [trigger_frame] if trigger_frame is not None else []
+        proof_hits = 0
         gate_at = 0.0
         gate_every = max(1.0, self.warmup / 12.0)
         while time.monotonic() - started < self.warmup:
@@ -2289,6 +2290,16 @@ class LiveSession:
                     and last is not None):
                 gate_shots.append(last)
                 gate_at = since
+                # The proof the state gate already trusts: own bar, match
+                # clock and lit attack ring.  A match that shows it three
+                # times in the warmup is playable even if the spawn
+                # animation broke the five-frame gate streak.
+                try:
+                    if match_signals(last, last.shape[1],
+                                     last.shape[0]).get("proven"):
+                        proof_hits += 1
+                except Exception:
+                    pass
             reason = (self.frame_guard.check(last)
                       if self.frame_guard is not None else None)
             if reason:
@@ -2323,7 +2334,11 @@ class LiveSession:
         # consecutive frames.  The old three-bar rule waited for a layout the
         # game does not guarantee; this one is still strict about a live HUD.
         gate = gate_frames(gate_shots)
+        if proof_hits >= 3:
+            gate["passed"] = True
+            gate["proof_hits"] = proof_hits
         verdict["gate"] = gate
+        verdict["proof_hits"] = proof_hits
         if not gate.get("passed"):
             verdict["passed"] = False
             try:
@@ -2534,6 +2549,27 @@ class LiveSession:
                 else:
                     node = Screen.UNKNOWN
                 self.last_node = node
+                # The stage must not trust the player detector alone: menu art
+                # fires it.  The frame proof (own bar, clock pill, lit attack
+                # ring) is the only way to MATCH in a live run.
+                proof = None
+                if frame_for_node is not None:
+                    try:
+                        proof = bool(match_signals(
+                            frame_for_node, frame_for_node.shape[1],
+                            frame_for_node.shape[0])["proven"])
+                    except Exception:
+                        proof = None
+                # A result panel or a collection can carry a bar, a clock
+                # shape and a bright button; the named menu wins over the
+                # pixel proof.  The auditor found result and brawler_select
+                # frames passing the proof; this closes that door.
+                menu = node in (Screen.LOBBY, Screen.RESULT,
+                                Screen.BRAWLER_SELECT, Screen.OFFER,
+                                Screen.EXIT_DIALOG, Screen.DISCONNECT)
+                self.bot.live_match = bool(proof) and not menu
+                self.bot.live_lobby = bool(proof is False
+                                           and node == Screen.LOBBY)
                 gate.see(frame_for_node, node, seen_at=captured_at)
                 if captured is not None:
                     self._fight_tap(captured, node)

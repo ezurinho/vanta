@@ -96,6 +96,33 @@ def is_select_point(frame, point) -> bool:
         return False
 
 
+def _play_yellow_share(frame) -> float:
+    """Yellow share of the PLAY rectangle, from the frame alone.
+
+    `ScreenVision` stops early on an unknown frame, so its `play_yellow`
+    signal is absent exactly when an ad or a sheet covers the lobby.  The
+    button is still on screen; measuring it here gives the lobby proof the
+    menu cycle needs.
+    """
+    if frame is None:
+        return 0.0
+    array = getattr(frame, "_numpy", None)
+    if array is None:
+        array = frame
+    try:
+        height, width = array.shape[:2]
+        roi = array[int(height * 0.86):int(height * 0.97),
+                    int(width * 0.80):int(width * 0.97)]
+        blue = roi[:, :, 0].astype("int16")
+        green = roi[:, :, 1].astype("int16")
+        red = roi[:, :, 2].astype("int16")
+        yellow = ((red > 150) & (green > 120) & (blue < 110)
+                  & (red - blue > 60))
+        return float(yellow.mean())
+    except Exception:
+        return 0.0
+
+
 class FarmPhase(str, Enum):
     IDLE = "idle"
     LOBBY = "lobby"
@@ -195,6 +222,13 @@ class MatchRecord:
     damage: float | None = None
     mastery_before: int | None = None
     mastery_after: int | None = None
+    # Combat counters the engine keeps per match.  `None` is "not read",
+    # never a made-up zero: a missing counter is visible in the row.
+    avoidable_deaths: int | None = None
+    dodges_good: int | None = None
+    dodges_total: int | None = None
+    supers_fired: int | None = None
+    actions_sent: int | None = None
 
     def row(self) -> list[str]:
         kd = "n/d"
@@ -218,6 +252,11 @@ class MatchRecord:
             "logs/farm-live.out",
             "n/d" if self.mastery_before is None else str(self.mastery_before),
             "n/d" if self.mastery_after is None else str(self.mastery_after),
+            "n/d" if self.avoidable_deaths is None else str(self.avoidable_deaths),
+            "n/d" if self.dodges_good is None else str(self.dodges_good),
+            "n/d" if self.dodges_total is None else str(self.dodges_total),
+            "n/d" if self.supers_fired is None else str(self.supers_fired),
+            "n/d" if self.actions_sent is None else str(self.actions_sent),
         ]
 
 
@@ -229,10 +268,13 @@ class MatchLedger:
         "kd", "danio", "taps", "taps_aceptados", "copas_antes",
         "copas_despues", "copas_netas", "duracion", "panel",
         "fuente_stats", "log", "maestria_antes", "maestria_despues",
+        "muertes_evitables", "esquivas_buenas", "esquivas_total",
+        "supers", "acciones",
     ]
 
     def __init__(self, root: str, csv_path: str | None = None,
-                 jsonl_path: str | None = None, md_path: str | None = None):
+                 jsonl_path: str | None = None, md_path: str | None = None,
+                 counters=None):
         self.root = root
         self.csv_path = csv_path or os.path.join(root, "logs", "session-report.csv")
         self.jsonl_path = jsonl_path or os.path.join(root, "logs", "farm-matches.jsonl")
@@ -243,6 +285,10 @@ class MatchLedger:
         self.pending: MatchRecord | None = None
         self._started_at: float | None = None
         self._md_ready = False
+        # A per-match provider of the counters the cycle cannot read alone:
+        # actions and supers come from the live device; dodges and avoidable
+        # deaths must be supplied by the route that owns the DodgeReport.
+        self.counters = counters
         self._load_existing()
         self._load_pending()
 
@@ -338,6 +384,7 @@ class MatchLedger:
         record.seconds = max(0.0, now - started)
         record.reason = reason
         record.failure_state = failure_state if not panel else ""
+        self._fill_counters(record)
         if panel:
             record.panel = True
         else:
@@ -357,6 +404,23 @@ class MatchLedger:
         self._write(record)
         self._clear_pending()
         return record
+
+    def _fill_counters(self, record: MatchRecord) -> None:
+        """Ask the provider for the fields this cycle cannot see itself."""
+        if self.counters is None:
+            return
+        try:
+            data = self.counters() or {}
+        except Exception:
+            return
+        for key in ("avoidable_deaths", "dodges_good", "dodges_total",
+                    "supers_fired", "actions_sent"):
+            value = data.get(key)
+            if getattr(record, key) is None and value is not None:
+                try:
+                    setattr(record, key, int(value))
+                except (TypeError, ValueError):
+                    continue
 
     def _write(self, record: MatchRecord) -> None:
         try:
@@ -445,6 +509,13 @@ class FarmCycle:
         self.root = root or os.path.dirname(os.path.dirname(os.path.dirname(
             os.path.abspath(__file__))))
         self.ledger = ledger or MatchLedger(self.root)
+        # The combat counters live on the input policy; the cycle snapshots
+        # them at the match start and the ledger reads the deltas at the
+        # result, so one row carries this match's actions and supers.
+        self._counter_snap: dict | None = None
+        self.combat_counts: dict = {}
+        if getattr(self.ledger, "counters", None) is None:
+            self.ledger.counters = self._match_counters
         self.ocr = NumberOCR(self.root)
         # The overlay reads one file; this session owns its numbers.
         self.stats = FarmSession(self.root, self.ledger, self.clock())
@@ -1259,6 +1330,17 @@ class FarmCycle:
             observation = ScreenObservation(
                 Screen.UNKNOWN, 0.0, False, dict(observation.signals),
                 reason="weak lobby")
+        # A loud banner (an ad, an event sheet) covers the lobby art and the
+        # scene reader calls the frame UNKNOWN, but the yellow PLAY button is
+        # still there.  That button is the proof; without this the farm spent
+        # its UNKNOWN budget and stopped 13 s into a perfectly playable lobby.
+        if (observation.screen in (Screen.UNKNOWN, Screen.OFFER,
+                                   Screen.EVENT_SELECT)
+                and max(float(observation.signals.get("play_yellow") or 0.0),
+                        _play_yellow_share(frame)) >= 0.30):
+            observation = ScreenObservation(
+                Screen.LOBBY, max(0.60, observation.confidence), False,
+                dict(observation.signals), reason="yellow play")
         # The map and the lobby share the same painted background.  Once the
         # live stage machine has seen the player, a lobby template inside the
         # arena is stale; do not tap PLAY into the match.  A real result or
@@ -1512,6 +1594,25 @@ class FarmCycle:
         elif observation.screen == Screen.MATCHMAKING:
             self._enter(FarmPhase.LOBBY, "matchmaking", now)
         elif observation.screen == Screen.BRAWLER_SELECT:
+            # A brawler card page also has a SELECT button.  It is a pick only
+            # within the window that follows our own PLAY; before that it is
+            # the collection or the card the lobby nudge opened, and the farm
+            # must leave instead of confirming a brawler for no match.
+            if now - getattr(self, "_play_at", -1e9) > 25.0:
+                self._emit("pick_guard", reason="select without play")
+                if self._awaiting is None:
+                    self._pick_backs += 1
+                    if self._pick_backs <= 2:
+                        hard = getattr(self.actions, "back_hard", None)
+                        action = hard or self.actions.back_to_lobby
+                        self._act("back_to_lobby", action,
+                                  (Screen.LOBBY, Screen.MATCH,
+                                   Screen.UNKNOWN), now)
+                    else:
+                        self._pick_backs = 0
+                        self._enter(FarmPhase.IDLE,
+                                    "collection without play", now)
+                return
             # The unlock grid also scores as a picker (it has a wide bottom
             # strip and red cards).  Only a real SELECT button in the lower
             # right corner may open the pick phase; otherwise leave the page.
@@ -1574,11 +1675,22 @@ class FarmCycle:
             if (score is None or score < 0.80) and yellow < 0.10:
                 return
             if self._lobby_ok_at is None:
-                if now - self._lobby_gate_at >= 8.0:
+                # A yellow PLAY is proof of a real lobby.  Waiting for the
+                # trophy OCR kept the bot in `auto lobby` for minutes; the
+                # only screen it ever reached on its own was the collection.
+                # Give the cups a short grace, then play with null trophies
+                # instead of parking the route.
+                if self._lobby_gate_at == 0.0:
                     self._lobby_gate_at = now
-                    self._emit("blocked_play", reason="lobby cups not read",
-                               template_score=score)
-                return
+                waited = now - self._lobby_gate_at
+                if waited < 10.0:
+                    if waited >= 8.0 and yellow >= 0.30:
+                        self._emit("blocked_play",
+                                   reason="lobby cups not read",
+                                   template_score=score)
+                    return
+                self._emit("play_without_cups", template_score=score,
+                           play_yellow=yellow, seconds=round(waited, 1))
             verdict = mode_guard(self._lobby_mode_label(now))
             if verdict != "play":
                 # Ranked needs a level 11 brawler.  Pressing PLAY anyway costs
@@ -1590,6 +1702,7 @@ class FarmCycle:
                            now, "mode")
                 return
             if self._awaiting is None:
+                self._play_at = now
                 self._act("play", self.actions.play,
                           (Screen.LOADING, Screen.MATCHMAKING,
                            Screen.BRAWLER_SELECT, Screen.MATCH), now)
@@ -1853,6 +1966,7 @@ class FarmCycle:
                                            trophies_before=self.lobby_cups)
                 record.mastery_before = self.stats.mastery_start
                 record.mastery_after = self.mastery
+                self._snap_counters()
         elif observation.screen == Screen.RESULT:
             self._enter_result(observation, now)
             self._step_result(observation, now)
@@ -2198,6 +2312,39 @@ class FarmCycle:
                                        trophies_before=self.lobby_cups)
             record.mastery_before = self.stats.mastery_start
             record.mastery_after = self.mastery
+            self._snap_counters()
+
+    def _snap_counters(self) -> None:
+        """Fix the device counters at the match start."""
+        device = getattr(self.actions, "device", None)
+        if device is None:
+            self._counter_snap = None
+            return
+        kinds = getattr(device, "kinds", {}) or {}
+        self._counter_snap = {
+            "actions": int(getattr(device, "actions", 0) or 0),
+            "supers": int(kinds.get("super", 0) or 0),
+        }
+
+    def _match_counters(self) -> dict:
+        """The deltas since the match started, for the ledger provider.
+
+        `actions` is every touch the input gate let through; `super` is the
+        per-kind counter.  A route that owns the DodgeReport can add
+        `avoidable_deaths`, `dodges_good` and `dodges_total` to
+        `combat_counts`; without that they stay null, never zero.
+        """
+        data = dict(getattr(self, "combat_counts", None) or {})
+        device = getattr(self.actions, "device", None)
+        snap = getattr(self, "_counter_snap", None)
+        if device is None or snap is None:
+            return data
+        actions = int(getattr(device, "actions", 0) or 0) - snap["actions"]
+        kinds = getattr(device, "kinds", {}) or {}
+        supers = int(kinds.get("super", 0) or 0) - snap["supers"]
+        data["actions_sent"] = max(0, actions)
+        data["supers_fired"] = max(0, supers)
+        return data
 
     def _enter_result(self, observation, now: float) -> None:
         if self.phase != FarmPhase.RESULT:
@@ -2299,6 +2446,10 @@ class FarmCycle:
             return
         if in_match and observation.screen == Screen.MATCH:
             self._match_activity(now)
+            return
+        if not in_match:
+            # The lobby has no idle timeout; a nudge there only opens menus
+            # (it opened the Bull card, then the collection).
             return
         if now - self._last_nudge < self.policy.nudge_interval:
             return

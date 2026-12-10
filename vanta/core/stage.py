@@ -32,15 +32,35 @@ class StageManager:
         self._was_in_match = False
 
     def observe(self, has_player: bool, result_seen: bool = False,
-                lobby_seen: bool = False) -> Stage:
+                lobby_seen: bool = False,
+                match_seen: bool | None = None) -> Stage:
         # A lobby that is actually on screen wins over any frame counter.  A
         # live run at 1.4 fps counted 300 frames as ten seconds; it was 3.5
         # minutes, and the bot stayed "in a match" in the lobby.  The caller
         # that can name the lobby must pass it, not wait for a timeout.
-        if lobby_seen and not has_player:
+        # A named lobby wins when the caller also proved that this is not a
+        # match (match_seen is False).  With no proof argument this keeps the
+        # old rule: a player bar beats a lobby label, because a real match can
+        # read as the lobby at one frame.
+        if lobby_seen and (not has_player or match_seen is False):
             self._no_player = 0
             self._was_in_match = False
             self.stage = Stage.LOBBY
+            return self.stage
+        if match_seen is not None:
+            # The live route can prove a match from several frame signals.
+            # When it cannot, a player detector hit is not a match: menu art
+            # fires it, and the HUD then invents health from a menu bar.
+            if match_seen:
+                self._no_player = 0
+                self._was_in_match = True
+                self.stage = Stage.MATCH
+                return self.stage
+            self._no_player += 1
+            if result_seen and self._was_in_match:
+                self.stage = Stage.RESULT
+                return self.stage
+            self.stage = Stage.UNKNOWN
             return self.stage
         if has_player:
             self._no_player = 0

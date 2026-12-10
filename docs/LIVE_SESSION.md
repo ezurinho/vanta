@@ -58,7 +58,7 @@ A lobby or a match is left alone.
 
 ```
 .venv\Scripts\python.exe -u -m vanta.live --live 7200 --keep-playing --arm
-    --source scrcpy --max-size 1280 --serial 127.0.0.1:16384
+    --source adb --warmup 6 --max-size 1280 --serial 127.0.0.1:16384
     --layout config/mumu-1920.json --playstyle universal
     --brawlers bull,brock --mode auto
     --allow attack --max-actions 5000
@@ -190,6 +190,46 @@ in the collection ended with **0 attacks, 0 moves and 2130 actions blocked**.
 One real match reached DEFEAT without an idle disconnect, but its run summary
 was not captured. No 10-match session and no ledger row: the trophy total stays
 at 15668, and the dodge/super counts are not available.
+
+## Cuarto intento, 04:15-07:55
+
+The state gate is now a proof, not a label. `match_signals` in `hud.py` asks
+for three independent pictures of a match: the player's own bar, the dark clock
+pill with its glyphs at the top, and the lit attack ring. The stage is MATCH
+only with that proof. Measured on the curated probe: **11 of 11** match frames
+prove; **0 of 226** menu frames do (40 lobby, 40 brawler_select, 40 offer, 26
+loading, 40 disconnect, 40 matchmaking). The auditor then measured every frame
+in `captures/states`: **184 of 340** match frames prove (54%), and 16 result
+plus 9 brawler_select frames prove. Many labels in that 2,214-frame set are
+known to be wrong, but the gate is not solved: a match frame that loses the
+proof gets no input, and a menu that wins it could. Result and brawler_select
+nodes are now rejected before the proof can open the input gate. The exact
+seconds are still not decoded (the
+real rounded font does not match the 3x5 digit table); the clock pill is
+visible, its value is not. The Hot Zone red/blue score did not fire on the 11
+real frames, so it stays a diagnostic, not a requirement.
+
+The farm now presses PLAY on the yellow-button proof after a ten-second grace,
+not on the trophy OCR; the OCR keeps failing and that is what parked the bot in
+`auto lobby` for minutes. A frame the scene reader calls UNKNOWN but with a
+yellow PLAY is treated as the lobby: an ad sheet covered the lobby art and the
+farm stopped 13 s into a playable lobby. The lobby nudge is off (it opened the
+Bull card, then the collection), a brawler card is a pick only within 25 s of
+our own PLAY, and anything else in the collection leaves with Android BACK.
+
+Ledger rows now carry `brawler`, `mode`, `result`, `trophies_before`,
+`trophies_after`, `deaths`, `avoidable_deaths`, `dodges_good`, `dodges_total`,
+`supers_fired` and `actions_sent` (null when the engine cannot read it, never
+an invented zero). A row with `panel: false` is a disconnect, not a match; the
+soak counts only rows with a result panel.
+
+What happened in the live run: the farm reached the lobby and pressed PLAY on
+its own, then the proof said MATCH and the prewarm armed with three proof
+frames. The bot still sent **0 moves and 0 attacks** (0 blocked), so the match
+idled out. Two rows were written, both `panel: false` disconnect rows (10.7 s
+and 41.3 s). **0 completed matches**; no trophy changed (15668). The remaining
+blocker is the brain's player detector: the proof and the HUD see the bar, the
+playstyle gets no player and proposes no action.
 
 ## What this pass is fixing
 

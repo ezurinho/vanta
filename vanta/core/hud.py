@@ -308,6 +308,48 @@ def as_frame(data, width: int, height: int) -> Frame:
     return data if isinstance(data, Frame) else Frame(data, width, height)
 
 
+def white_row(frame: Frame, y: int, x1: int, x2: int,
+              min_brightness: int = 150, max_spread: int = 50) -> bytearray:
+    """One row as 0/1 samples for near-white ink only.
+
+    The match clock is white on a dark pill.  The map behind it is coloured
+    (pink snow, red jerseys), and `ink_row` counts any bright pixel, so its
+    column runs merged with the map and `read_clock` returned None on every
+    real match frame.  A white pixel has a high floor and a small channel
+    spread; coloured art fails both tests.
+    """
+    x1 = max(0, x1)
+    x2 = min(frame.width, x2)
+    if y < 0 or y >= frame.height or x2 <= x1:
+        return bytearray()
+    out = bytearray(x2 - x1)
+    data = frame.data
+    if frame._numpy:
+        row = data[y, x1:x2]
+        low = row.min(axis=1)
+        spread = row.max(axis=1).astype("int16") - low.astype("int16")
+        out[:] = ((low > min_brightness) & (spread < max_spread)).astype(
+            "uint8").tobytes()
+    elif frame._flat:
+        i = (y * frame.width + x1) * 3
+        for j in range(len(out)):
+            b = data[i]
+            g = data[i + 1]
+            r = data[i + 2]
+            low = min(b, g, r)
+            high = max(b, g, r)
+            out[j] = 1 if low > min_brightness and high - low < max_spread else 0
+            i += 3
+    else:
+        row = data[y]
+        for j, x in enumerate(range(x1, x2)):
+            b, g, r = row[x]
+            low = min(b, g, r)
+            high = max(b, g, r)
+            out[j] = 1 if low > min_brightness and high - low < max_spread else 0
+    return out
+
+
 # ---------------------------------------------------------------- health
 def read_hp(frame: Frame, box: Rect) -> float | None:
     """Fill of the bar above a brawler, as 0..1.
@@ -642,6 +684,32 @@ def locate_player_bar(frame, width: int, height: int) -> Rect | None:
     return bar.rect
 
 
+def match_signals(frame, width: int, height: int) -> dict:
+    """The live proof that the game is in a match, from the frame alone.
+
+    All three must hold: the player's own bar, the dark clock pill with its
+    white glyphs, and a lit attack ring.  Menus fail at least one: the
+    collection's card bar is not a clock, and its bottom-right corner has no
+    attack ring.  The exact seconds are not decoded; see `clock_visible`.
+    """
+    from .match_gate import ATTACK_LIT, attack_brightness
+
+    wrapped = as_frame(frame, width, height)
+    raw = wrapped.data
+    bar = locate_player_bar(raw, width, height)
+    clock = clock_visible(wrapped, DEFAULT_LAYOUT.clock)
+    score = score_visible(raw)
+    attack = attack_brightness(raw) >= ATTACK_LIT
+    return {
+        "bar": bar,
+        "clock": bool(clock),
+        "clock_value": read_clock(wrapped, DEFAULT_LAYOUT.clock),
+        "score": bool(score),
+        "attack": bool(attack),
+        "proven": bool(bar is not None and clock and attack),
+    }
+
+
 def read_overhead(frame: Frame, box: Rect) -> tuple[float | None, float | None]:
     """Health and ammo from the bar above the brawler's head.
 
@@ -935,6 +1003,114 @@ def _read_digit_mask(mask: list[bytearray], x1: int, x2: int,
     return best if best_distance <= 2 else None
 
 
+def _clock_pill(frame: Frame, x1: int, y1: int,
+                x2: int, y2: int) -> tuple[int, int, int, int] | None:
+    """The dark rounded box behind the clock, inside the layout zone.
+
+    The zone also holds map art: a white oval sat above the digits and merged
+    every white run, so the reader returned None on all 11 real match frames.
+    The clock is the only dark block there; its box clips the digits away from
+    the art.
+    """
+    rows = []
+    for y in range(y1, y2):
+        pixels = frame.row(y, x1, x2)
+        rows.append([1 if max(px) < 95 else 0 for px in pixels])
+    if not rows:
+        return None
+    need_row = max(6, (x2 - x1) // 8)
+    best = (0, 0)
+    start = None
+    for index, count in enumerate([sum(row) for row in rows] + [0]):
+        if count >= need_row:
+            if start is None:
+                start = index
+        elif start is not None:
+            if index - start > best[1] - best[0]:
+                best = (start, index)
+            start = None
+    top, bottom = best
+    if bottom - top < 8:
+        return None
+    band = rows[top:bottom]
+    columns = [sum(row[x] for row in band) for x in range(x2 - x1)]
+    need_col = max(3, (bottom - top) // 3)
+    dark = [x for x, count in enumerate(columns) if count >= need_col]
+    if len(dark) < 10:
+        return None
+    left, right = dark[0], dark[-1] + 1
+    if right - left < 24 or (right - left) > (x2 - x1):
+        return None
+    return (x1 + left, y1 + top, x1 + right, y1 + bottom)
+
+
+def clock_visible(frame: Frame, zone: Zone | None) -> bool:
+    """True when the match clock is on screen.
+
+    The exact digits are not needed for the match proof, and this font is not
+    the blocky 3x5 one the digit table was built for: the real `2` sampled as
+    a rounded eight.  The clock *is* the dark pill at the top centre with two
+    to four white glyphs and a colon inside it, and no menu has that shape.
+    """
+    if zone is None:
+        return False
+    x1, y1, x2, y2 = zone.pixels(frame.width, frame.height)
+    pill = _clock_pill(frame, x1, y1, x2, y2)
+    if pill is None:
+        return False
+    x1, y1, x2, y2 = pill
+    mask = [white_row(frame, y, x1, x2) for y in range(y1, y2)]
+    runs = _mask_runs(mask, x1)
+    glyphs = [b - a for a, b in runs if b - a >= 6]
+    small = [b - a for a, b in runs if 2 <= b - a < 6]
+    if not 2 <= len(glyphs) <= 4 or not small:
+        return False
+    left, right = runs[0][0], runs[-1][1]
+    top, bottom = y2, y1
+    for offset, row in enumerate(mask):
+        if any(row[left - x1:right - x1]):
+            top = min(top, y1 + offset)
+            bottom = max(bottom, y1 + offset)
+    return bottom - top >= 10
+
+
+def score_visible(frame) -> bool:
+    """A Hot Zone score strip: a red and a blue run at the top left.
+
+    Kept as evidence for the report, not as a required signal: on the 11 real
+    Hot Zone frames the strips are drawn in the mode's own palette and did not
+    match these thresholds.  The proof uses the clock and the attack ring.
+    """
+    try:
+        import numpy as np
+    except Exception:
+        return False
+    img = np.asarray(frame)
+    if img.ndim != 3 or img.shape[2] < 3:
+        return False
+    height, width = img.shape[:2]
+    band = img[int(0.02 * height):int(0.16 * height),
+               int(0.01 * width):int(0.20 * width)]
+    blue = band[..., 0].astype(int)
+    green = band[..., 1].astype(int)
+    red = band[..., 2].astype(int)
+    red_mask = (red > 140) & (green < 80) & (blue < 100)
+    blue_mask = (blue > 130) & (red < 110)
+
+    def strip(mask) -> bool:
+        rows = 0
+        for row in mask:
+            run = best = 0
+            for value in row:
+                run = run + 1 if value else 0
+                best = max(best, run)
+            if best >= 18:
+                rows += 1
+        return 3 <= rows <= 14
+
+    return bool(strip(red_mask) and strip(blue_mask))
+
+
 def read_clock(frame: Frame, zone: Zone | None) -> float | None:
     """Seconds left, from the match clock at the top of the screen."""
     if zone is None:
@@ -942,9 +1118,13 @@ def read_clock(frame: Frame, zone: Zone | None) -> float | None:
     x1, y1, x2, y2 = zone.pixels(frame.width, frame.height)
     if x2 - x1 < 12 or y2 - y1 < 7:
         return None
-    # One ink mask per zone: the column scan, the vertical span and all fifteen
-    # digit cells then share the same pixel reads instead of rescanning.
-    mask = [frame.ink_row(y, x1, x2) for y in range(y1, y2)]
+    pill = _clock_pill(frame, x1, y1, x2, y2)
+    if pill is None:
+        return None
+    x1, y1, x2, y2 = pill
+    # White-only ink inside the pill: the digits are white, the pill is dark,
+    # and the coloured map is outside the box.
+    mask = [white_row(frame, y, x1, x2) for y in range(y1, y2)]
     runs = _mask_runs(mask, x1)
     if not runs:
         return None
@@ -954,7 +1134,7 @@ def read_clock(frame: Frame, zone: Zone | None) -> float | None:
     if not 2 <= len(digits) <= 4:
         return None
 
-    # The zone has padding: the glyphs' own vertical span is the grid.
+    # The pill has padding: the glyphs' own vertical span is the grid.
     left, right = digits[0][0], digits[-1][1]
     lx, rx = left - x1, right - x1
     top, bottom = y2, y1
