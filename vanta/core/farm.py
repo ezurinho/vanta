@@ -2295,6 +2295,15 @@ class FarmCycle:
                 self._act("back_to_lobby", self.actions.back_to_lobby,
                           (Screen.LOBBY, Screen.MATCH, Screen.UNKNOWN), now)
         elif observation.screen == Screen.MATCH:
+            # A result panel's lookalike bar read as a player and opened a
+            # row 25 ms after the panel closed.  Only a frame with the match
+            # clock is the next match; otherwise re-read the panel.
+            # The live reader always attaches `clock`; an observation from
+            # an older caller without the key keeps the old behaviour.
+            if observation.signals.get("clock", True) is False:
+                self._emit("match_unproven", phase="result",
+                           player=bool(observation.signals.get("player")))
+                return
             # PLAY AGAIN skips the lobby.  There are no two reads to make,
             # so close the row honestly instead of losing it.
             self._mark_result_exit(Screen.MATCH)

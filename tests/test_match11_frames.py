@@ -41,6 +41,20 @@ class Match11FramesTest(unittest.TestCase):
         # The test is only meaningful while the reader still misnames them.
         self.assertGreaterEqual(misnamed, 7, "the reader learned the frames")
 
+    def test_a_false_bar_without_the_clock_is_not_a_match(self):
+        # The 09:29 capture has no clock pill and a 4 px bright band that the
+        # quick path took for a player bar; it opened a row right after the
+        # panel closed.
+        path = os.path.join(FRAMES, "menus", "false-match-0929.png")
+        frame = cv2.imread(path)
+        self.assertIsNotNone(frame, path)
+        signals = match_signals(frame, frame.shape[1], frame.shape[0])
+        self.assertFalse(signals["match"], signals)
+        observation = ScreenVision().read(frame)
+        # The label alone may still say match; the farm needs the clock in
+        # the signals before it opens a row, and this frame carries none.
+        self.assertFalse(observation.signals.get("clock"), observation.signals)
+
     def test_the_lobby_and_the_result_panel_are_not_matches(self):
         # lobby-0820.png is the real capture where the old rule armed the
         # prewarm on the brawler lobby: the clock pill alone said "match".

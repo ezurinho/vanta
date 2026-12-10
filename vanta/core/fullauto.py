@@ -1434,6 +1434,7 @@ class ScreenVision:
             # MATCH deliberately carries only the player, centre and border
             # signals: the menu-only regions are not read on this path.
             self._last_select_digest = None
+            signals["clock"] = self._clock_ok(frame)
             return ScreenObservation(Screen.MATCH, 0.95, True, signals)
 
         (menu_signals, bottom, grid, tile_cells, centre_texture,
@@ -1590,6 +1591,16 @@ class ScreenVision:
         return ScreenObservation(Screen.UNKNOWN, 0.0, False, signals,
                                  reason=BELOW_THRESHOLD if weak else NO_EVIDENCE)
 
+    def _clock_ok(self, frame) -> bool:
+        """The match clock pill, the one HUD that no menu carries."""
+        from .hud import DEFAULT_LAYOUT, as_frame, clock_visible
+        try:
+            return bool(clock_visible(
+                as_frame(frame, frame.shape[1], frame.shape[0]),
+                DEFAULT_LAYOUT.clock))
+        except Exception:
+            return False
+
     def read_quick(self, frame, bars, width: int | None = None,
                    height: int | None = None) -> ScreenObservation | None:
         """Cheap screen check for a stable MATCH frame.
@@ -1617,6 +1628,9 @@ class ScreenVision:
                 Screen.MATCH, 0.95, True,
                 {"player": True,
                  "player_bar": [round(own.rect.center[0] / width, 3)],
+                 # The farm may only open a row after a panel on a frame
+                 # with the clock; a result panel's lookalike bar has none.
+                 "clock": self._clock_ok(frame),
                  "enemy_bars": len(enemies), "quick": True})
         # No own bar: only a confirmed VICTORY/DEFEAT title can name RESULT.
         # Everything else waits for the full reader.

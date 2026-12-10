@@ -374,6 +374,23 @@ The ledger has 79 rows: four new, one `panel:true` (04:49:02) with result
 No row in this session has the result, trophies and playstyle actions the
 user asked for.
 
+## Decimoctava tanda, 10:40-11:10
+
+The false match right after the panel is closed.  The 09:29 frame
+(`captures/match11/menus/false-match-0929.png`) has no clock pill and a
+bright band that the bar finder took for a player bar: `find_bars` returned
+an 8 px strip and `locate_player_bar` a 4 px one.  The reader's MATCH signals
+now carry `clock`, and the farm's result-to-match branch opens a row only
+when that signal is true; otherwise it re-reads the panel.  A caller that
+sends an observation without the key keeps the old behaviour.
+
+Tests: the real 09:29 capture pins the missing clock, and a farm test feeds
+a result, then a MATCH observation without the clock (no row opens), then one
+with the clock (the row opens).  The 11 real match frames, the 08:20 lobby,
+the two menus and the two Defeated frames still classify right.
+
+Suite: 1698 tests, 4 skipped, OK.
+
 ## Decimoséptima tanda, 09:45-10:10
 
 A disconnect no longer ends the session.  The restart budget is

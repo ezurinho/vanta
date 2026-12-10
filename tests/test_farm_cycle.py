@@ -395,6 +395,24 @@ class FarmCycleTest(unittest.TestCase):
         self.feed(auto, vision, Screen.UNKNOWN, 102.0)
         self.assertEqual(auto.state, CycleState.ERROR)
 
+    def test_a_match_without_the_clock_after_a_result_opens_no_row(self):
+        auto, actions, vision = self.make()
+        self.feed(auto, vision, Screen.LOBBY, 0)
+        self.feed(auto, vision, Screen.MATCH, 1)
+        vision.next = obs(Screen.RESULT, "victory",
+                          signals={"result_buttons": 1})
+        auto.observe(_FRAME, now=2)
+        rows = len(auto.ledger.rows)
+        # The 09:29 frame: a bar lookalike, no clock.  It must not open a row.
+        vision.next = obs(Screen.MATCH,
+                          signals={"player": True, "clock": False})
+        auto.observe(_FRAME, now=3)
+        self.assertEqual(len(auto.ledger.rows), rows)
+        vision.next = obs(Screen.MATCH,
+                          signals={"player": True, "clock": True})
+        auto.observe(_FRAME, now=4)
+        self.assertEqual(len(auto.ledger.rows), rows + 1)
+
     def test_unknown_screen_waits_then_back_once(self):
         auto, actions, vision = self.make()
         self.feed(auto, vision, Screen.UNKNOWN, 0)
