@@ -2429,14 +2429,15 @@ class LiveSession:
                     self.bot.stage.observe(True)
             gate = getattr(self.bot, "device", None)
             if gate is not None and hasattr(gate, "combat_enabled"):
-                # The cycle state alone is not enough: a false match label on
-                # a shop or offer page once left the gate open for 22 moves.
-                # The *screen* that produced the state must still be MATCH.
+                # The farm owns the match state; the live proof owns the
+                # screen.  The old rule also demanded last_screen == MATCH,
+                # and a menu template flicker during a real match closed the
+                # gate for the whole match (0 actions in 87 s).  The proof
+                # already rejects the named menus and needs the player bar.
                 gate.combat_enabled = (
                     self.full_auto is None
                     or (self.full_auto.state == CycleState.IN_MATCH
-                        and getattr(self.full_auto, "last_screen", None)
-                        == Screen.MATCH))
+                        and bool(getattr(self.bot, "live_match", False))))
             captured = None
             captured_at = None
             if self.frame_guard is not None or worker is not None:
@@ -2516,12 +2517,20 @@ class LiveSession:
                 since = getattr(self, "_stage_match_since", None)
                 # A three-frame hold at the end of a match also reads MATCH;
                 # a warmup that starts there samples the result screen and
-                # fails.  Start only after the match has held MATCH for 3 s.
+                # fails.  Start only after the match has held MATCH for 3 s,
+                # the screen reader still names MATCH, and the farm started
+                # this match from its own lobby PLAY.  A reward popup or a
+                # match already running at startup never warms.
+                auto_ok = bool(
+                    self.full_auto is None
+                    or (getattr(self.full_auto, "last_screen", None)
+                        == Screen.MATCH
+                        and getattr(self.full_auto, "_match_started", False)
+                        and self.full_auto.state == CycleState.IN_MATCH))
                 if (stage_now == Stage.MATCH
                         and since is not None
                         and time.monotonic() - since >= 3.0
-                        and (self.full_auto is None
-                             or self.full_auto.state == CycleState.IN_MATCH)):
+                        and auto_ok):
                     # A colorful menu can pass the structural match rule at
                     # one frame per second.  The player bar is the proof that
                     # the warmup runs in a match, not in a brawler card.

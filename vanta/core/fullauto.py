@@ -340,6 +340,9 @@ KNOWN_SCREENS = (("lobby", os.path.join(ROOT, "assets", "ui", "screen_lobby.png"
 _RESULT_TEMPLATE_CACHE = None
 _RESULT_TEXT_ENGINE = None
 _RESULT_TEXT_CACHE: dict[tuple, str | None] = {}
+# The wider rank crop (title plus the trophy change line) is a different
+# reading from the title strip, so it keeps its own cache.
+_RESULT_RANK_CACHE: dict[tuple, str | None] = {}
 _KNOWN_SCREEN_CACHE = None
 _LOADING_LOGO_CACHE = None
 
@@ -573,13 +576,26 @@ def _result_title_best(frame) -> tuple[str, float] | None:
                 _RESULT_TEMPLATE_CACHE.append((name, image))
     if not _RESULT_TEMPLATE_CACHE:
         return None
-    edges = cv2.Canny(cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY), 80, 160)
+    gray = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)
+    edges = cv2.Canny(gray, 80, 160)
     best_name, best = "victory", 0.0
     for name, image in _RESULT_TEMPLATE_CACHE:
-        template = cv2.resize(image, (crop.shape[1], crop.shape[0]))
-        template = cv2.Canny(cv2.cvtColor(template, cv2.COLOR_BGR2GRAY), 80, 160)
+        scaled = cv2.resize(image, (crop.shape[1], crop.shape[0]))
+        t_gray = cv2.cvtColor(scaled, cv2.COLOR_BGR2GRAY)
+        template = cv2.Canny(t_gray, 80, 160)
         score = float(cv2.matchTemplate(edges, template,
                                        cv2.TM_CCOEFF_NORMED).max())
+        # A "YsoRich sent a request" card covers the right half of a real
+        # VICTORY title; the edge score falls to 0.42 while the left half
+        # still reads the word.  The grey left-half match survives the card
+        # (0.89) and a real DEFEAT stays at 0.96; a Showdown "Rank: 4"
+        # title only reaches 0.52, so it is not lifted by this patch and is
+        # read by the rank rule below instead.
+        cut = max(8, int(crop.shape[1] * 0.55))
+        left = float(cv2.matchTemplate(gray[:, :cut], t_gray[:, :cut],
+                                       cv2.TM_CCOEFF_NORMED).max())
+        if left >= 0.80:
+            score = max(score, left)
         if score > best:
             best_name, best = name, score
     return best_name, best
@@ -592,13 +608,22 @@ def _result_title_score(frame) -> float | None:
 
 
 def result_outcome_from_text(text: str | None) -> str | None:
-    """Name the one result word in an OCR title, never a substring guess."""
+    """Name the one result word in an OCR title, never a substring guess.
+
+    A real VICTORY title can be cut by a friend-request card ("VICTO" in the
+    saved captures) and OCR then reports the first five letters.  A five
+    letter prefix is accepted only when no other letter follows it: "VICTO"
+    and "DEFEA" name the word, "VICTOI" or "DRAWN" do not.
+    """
     if not text:
         return None
     upper = text.upper()
     for word in ("VICTORY", "DEFEAT", "DRAW"):
         if re.search(r"(?<![A-Z])%s(?![A-Z])" % word, upper):
             return word.lower()
+    for prefix, name in (("VICTO", "victory"), ("DEFEA", "defeat")):
+        if re.search(r"(?<![A-Z])%s(?![A-Z])" % prefix, upper):
+            return name
     return None
 
 
@@ -624,7 +649,16 @@ def _result_title_text(frame) -> str | None:
         crop.tobytes(), digest_size=8).hexdigest())
     if key in _RESULT_TEXT_CACHE:
         return _RESULT_TEXT_CACHE[key]
-    text = None
+    text = _rapid_title_text(crop)
+    _RESULT_TEXT_CACHE[key] = text
+    if len(_RESULT_TEXT_CACHE) > 32:
+        _RESULT_TEXT_CACHE.pop(next(iter(_RESULT_TEXT_CACHE)))
+    return text
+
+
+def _rapid_title_text(crop) -> str | None:
+    """OCR one title-sized crop; None when no engine reads it."""
+    global _RESULT_TEXT_ENGINE
     try:
         from PIL import Image
         from rapidocr_onnxruntime import RapidOCR
@@ -638,13 +672,49 @@ def _result_title_text(frame) -> str | None:
                 parts.append(str(item[1]))
             except (IndexError, TypeError):
                 continue
-        text = " ".join(parts)
+        return " ".join(parts)
     except Exception:
-        text = None
-    _RESULT_TEXT_CACHE[key] = text
-    if len(_RESULT_TEXT_CACHE) > 32:
-        _RESULT_TEXT_CACHE.pop(next(iter(_RESULT_TEXT_CACHE)))
-    return text
+        return None
+
+
+def _result_rank_delta(frame) -> tuple[int, int | None] | None:
+    """(rank, trophy change) from a Showdown rank panel, or None.
+
+    The Showdown post-match panel prints "Rank: 4" and the match's trophy
+    change next to the trophy icon ("-8"); it has no VICTORY/DEFEAT word.
+    The sign of that printed change is the only outcome evidence on the
+    panel.  A missing number stays None, never a guessed outcome.
+    """
+    if frame is None:
+        return None
+    height, width = frame.shape[:2]
+    y1, y2 = int(0.02 * height), int(0.30 * height)
+    x1, x2 = int(0.005 * width), int(0.30 * width)
+    crop = frame[y1:y2, x1:x2]
+    if crop.size == 0:
+        return None
+    key = (height, width, hashlib.blake2b(
+        crop.tobytes(), digest_size=8).hexdigest())
+    if key in _RESULT_RANK_CACHE:
+        text = _RESULT_RANK_CACHE[key]
+    else:
+        text = _rapid_title_text(crop)
+        _RESULT_RANK_CACHE[key] = text
+        if len(_RESULT_RANK_CACHE) > 16:
+            _RESULT_RANK_CACHE.pop(next(iter(_RESULT_RANK_CACHE)))
+    if not text:
+        return None
+    rank = re.search(r"RANK\s*[:\-]?\s*(\d{1,2})", text.upper())
+    if rank is None:
+        return None
+    delta = re.search(r"([+\-]\s*\d{1,3})", text)
+    change = None
+    if delta is not None:
+        try:
+            change = int(delta.group(1).replace(" ", ""))
+        except ValueError:
+            change = None
+    return int(rank.group(1)), change
 
 
 def _action_center(image, thresholds: ScreenThresholds) -> tuple[float, float] | None:
@@ -954,8 +1024,21 @@ class ScreenVision:
                        "bottom_dark": round(result_bar["dark"], 3),
                        "result_title": (round(early_title[1], 3)
                                         if early_title is not None else 0.0)}
+            rank = _result_rank_delta(frame) if outcome is None else None
             if outcome is not None:
                 signals["outcome"] = outcome
+            elif rank is not None:
+                # A Showdown rank panel has no VICTORY/DEFEAT word.  The
+                # printed trophy change is the panel's own verdict, but the
+                # live 1280 panels drop that number; the rank alone is
+                # unambiguous: rank 1 wins, any other rank loses.  A zero
+                # delta still keeps the rank verdict.
+                signals["outcome"] = "victory" if rank[0] == 1 else "defeat"
+                signals["outcome_reason"] = ("rank_delta" if rank[1]
+                                             else "rank_only")
+                signals["result_rank"] = rank[0]
+                if rank[1] is not None:
+                    signals["result_trophy_delta"] = rank[1]
             else:
                 # The panel is accepted by its buttons and its dark bar; why
                 # the winner is unread goes into the debug sidecar.

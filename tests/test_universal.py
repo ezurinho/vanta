@@ -191,11 +191,23 @@ class PerModeDecisionsTest(unittest.TestCase):
         self.assertEqual(rec.attacks, 0, "the wall is between them")
 
     def test_showdown_does_not_walk_into_the_enemy(self):
-        w = world(enemies=[Rect(620, 420, 700, 500)])
+        # 63 px up: inside the engage range even at the harness's 36 px tile,
+        # so the bot holds the survival point instead of touching the body.
+        w = world(enemies=[Rect(620, 540, 700, 620)])
         song, rec, moves = play(w, "showdown_solo", 30)
         self.assertEqual(song.exceptions, 0, song.last_error)
         # Enemy is straight up: survival means walking down, not up.
         self.assertGreater(sum(m[1] for m in moves), 0.0)
+
+    def test_showdown_walks_toward_a_far_enemy_instead_of_waiting(self):
+        # The survival point is a hiding place, and idling on it is what the
+        # game punishes. With the enemy out of range and health to spare, the
+        # policy closes to shooting distance instead of waiting.
+        w = world(enemies=[Rect(620, 200, 700, 280)])
+        song, rec, moves = play(w, "showdown_solo", 10)
+        self.assertEqual(song.exceptions, 0, song.last_error)
+        self.assertLess(sum(m[1] for m in moves), 0.0,
+                        "the enemy is far up: close the gap")
 
     def test_low_health_disengages(self):
         w = world(enemies=[Rect(620, 500, 700, 580)], player_hp=0.12)

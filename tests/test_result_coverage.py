@@ -110,7 +110,12 @@ class RealResultFrameTest(unittest.TestCase):
             if image is None:
                 self.skipTest("needs OpenCV and the saved capture")
             observation = vision.read(image, bars=[])
-            self.assertIsNone(observation.signals.get("outcome"), name)
+            outcome = observation.signals.get("outcome")
+            if outcome is not None:
+                # A winner is allowed only when the panel itself carries the
+                # evidence; a title template alone is not enough.
+                self.assertIn(observation.signals.get("outcome_reason"),
+                              ("rank_only", "rank_delta"), name)
 
     def test_the_saved_no_outcome_frames_still_have_no_winner(self):
         folder = os.path.join(ROOT, "captures", "debug", "unknown")
@@ -130,16 +135,63 @@ class RealResultFrameTest(unittest.TestCase):
                 # matchmaking screen as result_no_outcome.  Only real result
                 # panels are this test's data.
                 continue
-            self.assertIsNone(observation.signals.get("outcome"), name)
+            outcome = observation.signals.get("outcome")
+            if outcome is not None:
+                self.assertIn(observation.signals.get("outcome_reason"),
+                              ("rank_only", "rank_delta"), name)
 
     def test_a_draw_word_is_the_only_draw_evidence(self):
         self.assertEqual(result_outcome_from_text("DRAW"), "draw")
         self.assertEqual(result_outcome_from_text("VICTORY!"), "victory")
         self.assertEqual(result_outcome_from_text("DEFEAT"), "defeat")
+        # A friend-request card cuts the title after VICTO on the saved
+        # 1080p panels; the five letters are the word, not a substring guess.
+        self.assertEqual(result_outcome_from_text("VICTO YsoRich request"),
+                         "victory")
+        self.assertEqual(result_outcome_from_text("DEFEA"), "defeat")
+        self.assertIsNone(result_outcome_from_text("VICTOI"))
         self.assertIsNone(result_outcome_from_text("Most Damage"))
         self.assertIsNone(result_outcome_from_text("WITHDRAW"))
         self.assertIsNone(result_outcome_from_text("DRAWN"))
         self.assertIsNone(result_outcome_from_text(""))
+
+
+class RealPopupPanelTest(unittest.TestCase):
+    """The saved 1080p panels the plain edge match missed."""
+
+    def test_a_friend_request_card_does_not_hide_a_victory(self):
+        cases = ("captures/audit/tanda45/panels/result-03-early.png",
+                 "captures/audit/tanda46/panels/result-01-early.png")
+        for path in cases:
+            image = frame(path)
+            if image is None:
+                self.skipTest("needs OpenCV and the saved capture")
+            import cv2
+            for resized in (False, True):
+                sample = image
+                if resized:
+                    sample = cv2.resize(image, (1280, 720),
+                                        interpolation=cv2.INTER_AREA)
+                observation = ScreenVision().read(sample, bars=[])
+                label = "%s at %s" % (path,
+                                      "1280x720" if resized else "1920x1080")
+                self.assertEqual(observation.screen, Screen.RESULT, label)
+                self.assertEqual(observation.signals.get("outcome"),
+                                 "victory", label)
+
+    def test_a_showdown_rank_panel_reads_its_trophy_change(self):
+        if not ocr_available(ROOT):
+            self.skipTest("needs RapidOCR")
+        image = frame("captures/audit/tanda_bb/panels/result-01-final.png")
+        if image is None:
+            self.skipTest("needs OpenCV and the saved capture")
+        observation = ScreenVision().read(image, bars=[])
+        self.assertEqual(observation.screen, Screen.RESULT)
+        self.assertEqual(observation.signals.get("result_rank"), 4)
+        self.assertEqual(observation.signals.get("result_trophy_delta"), -8)
+        self.assertEqual(observation.signals.get("outcome"), "defeat")
+        self.assertEqual(observation.signals.get("outcome_reason"),
+                         "rank_delta")
 
 
 class RealResultCardTest(unittest.TestCase):
@@ -188,6 +240,17 @@ class RealResultCardTest(unittest.TestCase):
         if image is None:
             self.skipTest("needs OpenCV and the saved capture")
         self.assertIsNone(self.ocr.read_result_stats(image))
+
+    def test_a_showdown_rank_panel_without_delta_reads_defeat(self):
+        # A live 1280 rank panel: "Rank: 4" is printed, the trophy change is
+        # not readable.  Rank 1 is the only win; rank 4 is a defeat.
+        image = frame("captures/states/state-20261210-045249-018-result.png")
+        if image is None:
+            self.skipTest("needs OpenCV and the saved capture")
+        observation = ScreenVision().read(image, bars=[])
+        self.assertEqual(observation.screen, Screen.RESULT)
+        self.assertEqual(observation.signals.get("outcome"), "defeat")
+        self.assertEqual(observation.signals.get("result_rank"), 4)
 
 
 if __name__ == "__main__":

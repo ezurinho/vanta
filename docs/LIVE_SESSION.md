@@ -333,6 +333,44 @@ frame hold at the end of a match also reads MATCH. The ledger now has 75 rows:
 the 74 from the earlier sessions plus row 75, `panel:false`, written by the
 stuck-result restart.
 
+## Octavo intento, 04:41-05:05
+
+MuMu cold-started into the daily-wins popups (MYTHIC, RARE) and an Idle
+Disconnect.  The green RARE popup passed the fine player bar at x 0.485, the
+scene reader called it MATCH, and the farm entered a match and ran the prewarm
+on the popup: own bar 0, best streak 0.  The daemon's recovery could not close
+the disconnect and restarted the game; it came back into the leftover Showdown
+queue.
+
+The prewarm now starts only when the stage has held MATCH for 3 s, the screen
+reader still names MATCH, and the farm started this match itself.  In this
+session it passed twice (best streaks 6 and 9 over 20 s, 4.6-5.3 fps) and the
+bot armed; it failed once (the player bar read for two samples then vanished,
+best streak 2) and the loop halted instead of arming blind.
+
+The 87 s match that ran under the old combat gate sent **0 actions**: the gate
+required `last_screen == MATCH`, and that label flickered to brawler_select and
+unknown during the match.  The gate now uses the farm's own IN_MATCH plus the
+live proof (`live_match`), not the menu label.  This change has not run live
+yet.
+
+The result panel reads live now: the 1280 Showdown rank panel prints
+`Rank: N`, and rank 1 is the only win, so the panel's rank decides the outcome
+when the trophy delta is unreadable.  On the real live panels rank 10 and rank
+4 both read `defeat`; on the 162 saved audit panels 77/80 carry an outcome
+(three GAME HIGHLIGHT/statistics screens have no word and stay unknown).  No
+real DRAW capture exists; DRAW is unit-tested only.
+
+The playstyle moved to v1.4: an enemy outside the engage range is walked
+toward instead of waited on.  On the bench (20 seeds) showdown_solo goes from
+0/20 wins to 15/20 (kills 0.1 -> 1.7), gem_grab stays 19/20 and brawl_ball
+20/20.  It has not run in a live match yet.
+
+The ledger has 79 rows: four new, one `panel:true` (04:49:02) with result
+`unknown`, no trophies and 0 actions, two disconnects and one reward overlay.
+No row in this session has the result, trophies and playstyle actions the
+user asked for.
+
 ## What this pass is fixing
 
 Three code paths, none of them proven by a new session yet:
