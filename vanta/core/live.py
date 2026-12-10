@@ -2650,9 +2650,17 @@ class LiveSession:
                 # shape and a bright button; the named menu wins over the
                 # pixel proof.  The auditor found result and brawler_select
                 # frames passing the proof; this closes that door.
-                menu = node in (Screen.LOBBY, Screen.RESULT,
-                                Screen.BRAWLER_SELECT, Screen.OFFER,
+                menu = node in (Screen.LOBBY, Screen.RESULT, Screen.OFFER,
                                 Screen.EXIT_DIALOG, Screen.DISCONNECT)
+                if (node == Screen.BRAWLER_SELECT
+                        and not (proof_bar is not None and attack and enemy)):
+                    # A real pick page never shows the player bar, the lit
+                    # attack ring and an enemy bar together.  Without them it
+                    # stays a menu; with them the label is the reader's
+                    # mistake and the proof wins.  Seven of eleven real match
+                    # frames read brawler_select and closed the gate for the
+                    # whole match (0 device actions in two minutes).
+                    menu = True
                 # One source of truth for the player: the bar the proof just
                 # read.  `BarDetector`'s incremental stripe scan can miss a
                 # live 720p frame; the world then had no player and the

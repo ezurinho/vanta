@@ -397,6 +397,16 @@ longer demands `last_screen == MATCH`; it needs the 3 s stage MATCH, the live
 proof and `_play_owned`.  The dodge rate is 2/4 = 0.500 on one row against the
 harness's 0.917; one match is not a comparison.
 
+The gate still treated `brawler_select` as a menu and closed on exactly those
+frames, so the playstyle stayed mute with 0 device actions even after the
+prewarm passed.  The gate now calls a `brawler_select` frame a menu only when it
+lacks the player bar, the lit attack ring and the enemy bar; with all three the
+proof wins.  In a second attempt (06:20) the PLAY and the prewarm passed again
+(124 frames, 20 s, 6.15 fps), but the game entered a disconnect loop: the farm
+dismissed the dialog twice, the match behind it was frozen at 100% health, and
+the row `06:21:00` closed `panel:false`.  The gate fix has no live evidence yet;
+the game session itself broke after repeated shutdowns.
+
 The old `logs/session-report.csv` had an 18-column header from an earlier
 session against 27-column rows and was retired; the code header and the row
 both carry 27 columns, and the JSONL is the source.  Suite: 1685 tests, 4
