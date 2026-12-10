@@ -295,6 +295,36 @@ moves, 0 matches**. The ledger has **74 rows; 11 carry a result panel from
 earlier sessions**, none from this attempt. The live gate and
 the in-range shot are **not verified**.
 
+## Séptimo intento, 03:40-04:00
+
+The player bar is now found by a geometry-first pass (`find_player_bar`): a
+full-resolution green run 4-14 rows tall, at least five times wider than tall,
+36-110 px wide, in the camera band (x within 0.09 of the middle, y 0.34-0.60)
+and near the anchor (0.5, 0.41). Colour only gates the run. The old half-scale
+scan needed three rows and a 4-5 px Showdown bar had two. Measured: **11/11**
+saved match frames find the player bar; **10/11** negatives do not (one brawler
+card bar in an offer frame passes; the live stage rejects the named menu). The
+live Santa-Bull frame itself was not captured, so the live arena proof is still
+pending.
+
+The anchor owns the player: on the saved match frames the anchor and the raw
+pick agree **11/11**; on the 60-frame state sample 41 agree, 14 raw-only picks
+are bottom HUD bars the anchor rejects, and 5 find nothing. A disagreement now
+keeps the anchor and is logged with both centres.
+
+The full set (2,307 frames): the raw proof finds **192/359** match frames
+(53.5%), **204** with the three-frame window (56.8%); result 28.6%, brawler
+select 11.6%, lobby 0.7%. The fine pass also finds menu card bars, so the raw
+proof alone is weaker on menus; `live.py` rejects the named menus before the
+proof is used.
+
+The live attempt still produced **0 playstyle actions and 0 matches**. The
+prewarm ran when the match was ending (best streak 1). The game then showed
+"Players found 6/10" (a matchmaking screen with an Exit button), the scene
+reader called it RESULT, and the farm's result phase sent result actions at it
+for 166 s before the session was stopped. The result and reward paths are still
+unproven live.
+
 ## What this pass is fixing
 
 Three code paths, none of them proven by a new session yet:

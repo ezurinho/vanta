@@ -663,9 +663,17 @@ def locate_player_bar(frame, width: int, height: int) -> Rect | None:
     lobby's power strip) from passing as the player.
     """
     try:
-        from .screenvision import find_bars, pick_player
+        from .screenvision import find_bars, find_player_bar, pick_player
     except Exception:
         return None
+    # The dedicated full-resolution pass first: the generic scan samples
+    # every second pixel and drops a 4-6 px Showdown bar below its row floor.
+    try:
+        thin = find_player_bar(frame, int(width), int(height))
+    except Exception:
+        thin = None
+    if thin is not None:
+        return thin.rect
     try:
         bar = pick_player(find_bars(frame), int(width), int(height))
     except Exception:

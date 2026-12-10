@@ -2048,6 +2048,12 @@ class FarmCycle:
             # named menu ends it.
             return
         if observation.screen == Screen.BRAWLER_SELECT:
+            # The pre-match select ("Match starts in 3") follows our PLAY
+            # inside the 25 s pick window.  It is not the collection: a tile
+            # tap there abandons the match, and the old loop bounced between
+            # this screen and MATCH for 15 minutes.  Wait for the countdown.
+            if now - getattr(self, "_play_at", -1e9) <= 25.0:
+                return
             # The match ended without a result panel, or the router dropped
             # us into the collection grid.  Leave MATCH at once: combat input
             # must stop on this frame, not after the blind grace.

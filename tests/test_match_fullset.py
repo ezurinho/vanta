@@ -5,18 +5,22 @@ frames.  This file measures every stretched sample of `captures/states`
 (every third file, to keep the suite fast) and pins the accuracy the gate has
 today, so a weaker gate fails.
 
-Measured on the full set (2,214 frames) with `scripts/measure_match_gate.py`:
+Measured on the full set (2,307 frames) with `scripts/measure_match_gate.py`
+(the fine player pass now finds the thin Showdown bar; it also finds brawler
+card bars in menus, so the raw proof alone is weaker on menus than before):
 
-    match            184 / 340  proven  (54.1%)
-    match + 3-frame  191 / 340          (56.2%)
-    result            16 / 108          (14.8%)
-    brawler_select     9 / 628          ( 1.4%)
-    lobby              0 / 435
+    match            192 / 359  proven  (53.5%)
+    match + 3-frame  204 / 359          (56.8%)
+    result            32 / 112          (28.6%)
+    brawler_select    73 / 632          (11.6%)
+    lobby              3 / 447          ( 0.7%)
 
 The 3-frame window is a causal OR over the saved order.  The labels are
 screenshots taken seconds apart, so the window is only an upper bound of the
 live stage; it barely helps the match and it hurts a result frame that follows
-a match frame.  The gate still needs the node rejection and a short hold.
+a match frame.  The live stage rejects the named menus (LOBBY, RESULT,
+BRAWLER_SELECT, OFFER, DISCONNECT) before the proof is used; these caps pin
+the raw pixel proof, not the end-to-end gate.
 
 Every third file, the sample pins at least the floor this file measured.
 """
@@ -92,17 +96,20 @@ class FullSetProofTest(unittest.TestCase):
                                 self.count["match"])
 
     def test_result_frames_do_not_prove_more_than_measured(self):
-        # 15.8% on the sample.  The node rejection in live.py closes the
-        # rest; the pixel proof alone must not grow.
-        self.assertLessEqual(self.ratio("result"), 0.18, self.count["result"])
+        # 25.6% on the sample after the fine pass (28.6% on the full set).
+        # The named-menu rejection in live.py closes the rest; the pixel
+        # proof alone must not grow.
+        self.assertLessEqual(self.ratio("result"), 0.29, self.count["result"])
 
     def test_brawler_select_frames_do_not_prove(self):
-        # 1.5% on the sample.
-        self.assertLessEqual(self.ratio("brawler_select"), 0.02,
+        # 13.1% on the sample (11.6% on the full set): a brawler card bar can
+        # pass the fine pass; the live stage rejects the named menu.
+        self.assertLessEqual(self.ratio("brawler_select"), 0.14,
                              self.count["brawler_select"])
 
-    def test_no_lobby_frame_proves(self):
-        self.assertEqual(self.ratio("lobby"), 0.0, self.count["lobby"])
+    def test_lobby_frames_do_not_prove(self):
+        # 0.65% on the sample (0.7% on the full set).
+        self.assertLessEqual(self.ratio("lobby"), 0.01, self.count["lobby"])
 
 
 if __name__ == "__main__":

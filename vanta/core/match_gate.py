@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from .screenvision import find_bars, find_enemy_bars, pick_player
+from .screenvision import find_enemy_bars, find_player_bar
 
 # The same normalized anchor the 720p calibration uses.  The gate reads the
 # ring, not a tap point; a missing or grey button fails the frame.
@@ -56,8 +56,10 @@ def attack_brightness(frame, point=ATTACK, radius=ATTACK_RADIUS) -> float:
 def read_frame(frame) -> GateFrame:
     """One frame: own bar, ready attack ring and at least one enemy bar."""
     height, width = frame.shape[:2]
-    bars = find_bars(frame)
-    player = pick_player(bars, width, height)
+    # The prewarm must use the same fine player pass the live stage uses;
+    # the old half-scale pick missed the thin Showdown bar and the gate
+    # refused a real match.
+    player = find_player_bar(frame, width, height)
     # One owner for the gate's enemy evidence: the wider red pass.  Merging
     # it with the legacy enemy list counted the same body twice and let the
     # scoreboard pips reach the gate (11 enemies on a 3v3 frame).

@@ -108,6 +108,27 @@ LIVE_MODE = "auto"
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_PLAYSTYLE = os.path.join(HERE, "..", "..", "playstyles", "universal.pyla")
 
+# Two player candidates within this many pixels are the same object.
+ANCHOR_TOLERANCE = 20.0
+
+
+def anchor_choice(anchor, raw):
+    """The camera anchor always wins; the raw pick is only a witness.
+
+    `anchor` is the bar the camera-band check accepted (a Rect) and `raw` is
+    `pick_player` on the unfiltered bar list (a Bar, often a bottom HUD
+    button).  Returns `(winner, disagreed)`: the winner is the anchor or
+    None, never the raw pick.  A raw pick the anchor rejected counts as a
+    disagreement, because the two candidates are different objects.
+    """
+    if anchor is None:
+        return None, raw is not None
+    if raw is None:
+        return anchor, False
+    dx = abs(anchor.center[0] - raw.rect.center[0])
+    dy = abs(anchor.center[1] - raw.rect.center[1])
+    return anchor, bool(dx > ANCHOR_TOLERANCE or dy > ANCHOR_TOLERANCE)
+
 # One `find_tools` result per manager, kept for a moment (see `find_tools`).
 _TOOLS_CACHE: dict = {}
 _TOOLS_TTL = 2.0
@@ -2554,7 +2575,7 @@ class LiveSession:
                 # ring) is the only way to MATCH in a live run.
                 proof = None
                 proof_bar = None
-                live_bar = None
+                raw_bar = None
                 attack = False
                 enemy = False
                 if frame_for_node is not None:
@@ -2570,23 +2591,32 @@ class LiveSession:
                     try:
                         # The raw picker is the gate's own detector, but the
                         # bottom HUD has green bars too (the joystick and the
-                        # super button).  Keep the same camera anchor as
-                        # `locate_player_bar`, or a HUD button becomes the
-                        # playstyle's player.
+                        # super button).  It is only a witness: the camera
+                        # anchor, computed by `match_signals`, always wins.
                         fw = frame_for_node.shape[1]
                         fh = frame_for_node.shape[0]
                         bars = find_bars(frame_for_node)
-                        anchored = [
-                            b for b in bars
-                            if abs(b.rect.center[0] - fw / 2.0) <= fw * 0.10
-                            and abs(b.rect.center[1] - fh * 0.41) <= fh * 0.22]
-                        live_bar = (pick_player(anchored, fw, fh)
-                                    if anchored else None)
+                        raw_bar = pick_player(bars, fw, fh) if bars else None
                         enemy = any(not b.ally and not b.mate for b in bars)
                     except Exception:
-                        live_bar = None
-                if live_bar is not None:
-                    proof_bar = live_bar.rect
+                        raw_bar = None
+                proof_bar, disagreed = anchor_choice(proof_bar, raw_bar)
+                if disagreed:
+                    self._anchor_disagreements = (
+                        getattr(self, "_anchor_disagreements", 0) + 1)
+                    moment = time.monotonic()
+                    if moment - getattr(self, "_anchor_log_at", 0.0) >= 5.0:
+                        self._anchor_log_at = moment
+                        try:
+                            if self.full_auto is not None:
+                                self.full_auto.record(
+                                    "anchor_disagreement",
+                                    anchor=(list(proof_bar.center)
+                                            if proof_bar is not None else None),
+                                    raw=(list(raw_bar.rect.center)
+                                         if raw_bar is not None else None))
+                        except Exception:
+                            pass
                 # The clock pill is not readable on every live frame (the
                 # prewarm measured proof_hits 0 while its player+attack+enemy
                 # gate held for 12 frames).  The enemy bar is the third live

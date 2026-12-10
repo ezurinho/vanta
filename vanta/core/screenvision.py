@@ -927,6 +927,126 @@ def find_bars(frame) -> list[Bar]:
     return [bar for bar, _candidate in _scan_bars(frame)]
 
 
+# The player's bar is the one the camera keeps in a narrow band: the bar sits
+# above the head at about 0.38-0.56 of the height and its centre stays within
+# a fifth of the frame of the middle.  The bottom HUD buttons are green too,
+# but they sit below 0.8 of the height and away from the centre.  A menu card
+# bar is on the right or at the top.  Measured on the real captures: a Hot
+# Zone player bar is 74x6 at (704..778, 276..282), the live low-player bar
+# 76x8 at (500..576, 400..408), the joystick button 73x12 at (486..559,
+# 590..602) and the super button 43x8 at (808..851, 608..616).
+PLAYER_BAND_X = 0.09          # half-width of the camera band, frame width
+PLAYER_BAND_Y = (0.34, 0.60)
+PLAYER_FILL_MIN_WIDTH = 0.020  # a 20% fill of a 76 px bar is 15 px
+PLAYER_BAR_MIN_ASPECT = 4.0
+PLAYER_BAR_MAX_ROWS = 14
+# The generic scan samples every second pixel; a 4-6 px Showdown bar becomes
+# two rows and `MIN_ROWS` drops it.  This pass reads full rows in one band.
+
+def _player_runs(frame, width, height) -> list[dict]:
+    """Green row runs inside the camera band, grouped into thin strips."""
+    import numpy as np
+
+    image = np.asarray(frame)
+    if image.ndim < 2:
+        return []
+    h, w = image.shape[:2]
+    y0 = int(h * PLAYER_BAND_Y[0])
+    y1 = int(h * PLAYER_BAND_Y[1])
+    cx = w / 2.0
+    half = w * PLAYER_BAND_X
+    x0 = max(0, int(cx - half))
+    x1 = min(w, int(cx + half))
+    crop = image[y0:y1, x0:x1].astype(np.int16)
+    if crop.size == 0:
+        return []
+    blue, green, red = crop[:, :, 0], crop[:, :, 1], crop[:, :, 2]
+    mask = _bar_lit("ally", blue, green, red, strict=False)
+    minimum = max(6, int(h * PLAYER_FILL_MIN_WIDTH))
+    groups: list[dict] = []
+    for row in range(mask.shape[0]):
+        for start, end in _runs(mask[row], minimum):
+            found = None
+            for group in groups:
+                if (row - group["y2"] <= 1
+                        and abs(group["x1"] - start) <= 5
+                        and abs(group["x2"] - end) <= 5):
+                    found = group
+                    break
+            if found is None:
+                groups.append({"y1": row, "y2": row, "x1": int(start),
+                               "x2": int(end), "rows": 1,
+                               "left": int(start), "right": int(end)})
+            else:
+                found["y2"] = row
+                found["rows"] += 1
+                found["left"] = min(found["left"], int(start))
+                found["right"] = max(found["right"], int(end))
+    return [dict(group, frame_x0=x0, frame_y0=y0, width=w, height=h)
+            for group in groups]
+
+
+def find_player_bar(frame, width: int | None = None,
+                    height: int | None = None) -> Bar | None:
+    """The player's thin bar in the camera band, at full resolution.
+
+    Position and shape decide first: a full-resolution green run, 4..14 rows
+    tall, at least five times wider than tall, 36..110 px wide, in the camera
+    band (x within 0.09 of the middle, y 0.34..0.60) and near the anchor
+    (0.5, 0.41).  Colour only gates the run; it never picks the winner.  The
+    bottom HUD buttons are below 0.8 and fail the band; a menu card bar at
+    the centre can still pass (a known limit; the live stage rejects the
+    named menus before the proof is used).  This pass reads full rows because
+    the half-scale scan needs three rows and a 4-5 px Showdown bar has two.
+    """
+    import numpy as np
+
+    image = np.asarray(frame)
+    if image.ndim < 2:
+        return None
+    h, w = image.shape[:2]
+    if width and height and (int(width), int(height)) == (w, h):
+        pass
+    best = None
+    min_width = max(6, int(h * PLAYER_FILL_MIN_WIDTH))
+    max_width = int(h * 0.17)
+    for group in _player_runs(frame, width or w, height or h):
+        rows = int(group["rows"])
+        if not (4 <= rows <= PLAYER_BAR_MAX_ROWS):
+            continue
+        if rows != int(group["y2"]) - int(group["y1"]) + 1:
+            continue                       # a gap: two runs, not a bar
+        left = int(group["left"])
+        right = int(group["right"])
+        span = right - left + 1
+        if span < max(36, min_width) or span > min(110, max_width):
+            continue
+        if span / float(rows) < 5.0:
+            continue
+        fx0 = int(group["frame_x0"])
+        fy0 = int(group["frame_y0"])
+        centre_x = fx0 + (left + right) / 2.0
+        centre_y = fy0 + (group["y1"] + group["y2"]) / 2.0
+        if abs(centre_x - w / 2.0) > w * PLAYER_BAND_X:
+            continue
+        fy = centre_y / float(h)
+        if not (PLAYER_BAND_Y[0] <= fy <= PLAYER_BAND_Y[1]):
+            continue
+        # The anchor: the camera keeps the player's bar at (0.5, 0.41).  The
+        # closest bar wins, so a teammate's bar in the band does not steal it.
+        dist = ((centre_x - w / 2.0) / float(w)) ** 2
+        dist += ((centre_y - h * PLAYER_ANCHOR_Y) / float(h)) ** 2
+        score = -dist + span / float(w) * 0.05
+        rect = Rect(float(fx0 + left), float(fy0 + group["y1"]),
+                    float(fx0 + right + 1), float(fy0 + group["y2"] + 1))
+        if best is None or score > best[0]:
+            best = (score, rect, 1.0)
+    if best is None:
+        return None
+    return Bar(best[1], True, fill=best[2])
+
+
+
 def find_enemy_bars(frame) -> list[Bar]:
     """The wider enemy pass, used by the match gate.
 
@@ -1140,6 +1260,16 @@ class BarDetector:
         self.bars = bars
         self.frames += 1
         player = pick_player(bars, width, height)
+        if player is None:
+            # The stripe scan samples every second pixel; a thin Showdown
+            # bar can fall under its row floor.  The full-resolution band
+            # pass reads the same bar the proof does, so the playstyle's
+            # world gets the player the HUD already trusts.
+            found = find_player_bar(frame, width, height)
+            if found is not None:
+                bars = list(bars) + [found]
+                self.bars = bars
+                player = found
         out: list[Detection] = []
         if player is not None:
             # No `fill` here: the player's health comes from `read_overhead`,
