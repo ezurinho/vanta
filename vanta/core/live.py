@@ -54,7 +54,7 @@ from .adbports import mumu_ports as _mumu_ports
 from .classical import ClassicalProjectileDetector
 from .dpi import aware as _dpi_aware
 from .farm import FarmCycle
-from .framehealth import FrameGuard
+from .framehealth import FrameGuard, black_reason
 from .fullauto import (
     CycleState,
     MenuActions,
@@ -754,13 +754,10 @@ class AdbPngSource:
             self.last_error = "screencap -p did not decode"
             raise OSError(self.last_error)
         self.frames += 1
-        try:
-            import cv2
-            gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-            if float(gray.mean()) < 3.0 or float((gray < 8).mean()) >= 0.96:
-                self.bad += 1
-        except Exception:
-            pass
+        # One rule for every caller: a four-channel frame used to raise here and
+        # the error was swallowed, so a black frame went uncounted.
+        if black_reason(frame) is not None:
+            self.bad += 1
         return frame
 
     def stats(self) -> dict:

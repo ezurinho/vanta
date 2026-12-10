@@ -12,6 +12,34 @@ from __future__ import annotations
 import hashlib
 
 
+def black_reason(frame, black_mean: float = 3.0, black_share: float = 0.96) -> str | None:
+    """`black` when the frame is too dark to read, `no_frame` when unusable.
+
+    One rule for every caller: the live capture source used to keep its own
+    copy that only handled three channels and swallowed the error.
+    """
+    try:
+        import cv2
+        import numpy as np
+    except ImportError:
+        return None
+    data = np.asarray(frame)
+    if data.ndim != 3 or data.shape[0] < 8 or data.shape[1] < 8:
+        return "no_frame"
+    channels = int(data.shape[2])
+    if channels == 3:
+        gray = cv2.cvtColor(data, cv2.COLOR_BGR2GRAY)
+    elif channels == 4:
+        gray = cv2.cvtColor(data, cv2.COLOR_BGRA2GRAY)
+    else:
+        return "no_frame"
+    if float(gray.mean()) < black_mean:
+        return "black"
+    if float((gray < 8).mean()) >= black_share:
+        return "black"
+    return None
+
+
 class FrameGuard:
     """Stateful frame check: black, empty and repeated frames are bad."""
 
@@ -32,38 +60,19 @@ class FrameGuard:
             self.bad += 1
             return self.last_reason
         try:
-            import cv2
+            import cv2  # noqa: F401
             import numpy as np
         except ImportError:
             self.last_reason = None
             return None
+        reason = black_reason(frame, self.black_mean, self.black_share)
+        if reason is not None:
+            self.last_reason = reason
+            self.bad += 1
+            return self.last_reason
         data = np.asarray(frame)
-        if data.ndim != 3 or data.shape[0] < 8 or data.shape[1] < 8:
-            self.last_reason = "no_frame"
-            self.bad += 1
-            return self.last_reason
-        # MuMu can hand back BGRA while scrcpy hands back BGR. Asking OpenCV to
-        # read a four-channel frame as BGR raises, and that exception used to
-        # leave the guard with no verdict instead of a bad frame.
-        channels = int(data.shape[2])
-        if channels == 3:
-            code = cv2.COLOR_BGR2GRAY
-        elif channels == 4:
-            code = cv2.COLOR_BGRA2GRAY
-        else:
-            self.last_reason = "no_frame"
-            self.bad += 1
-            return self.last_reason
+        code = cv2.COLOR_BGR2GRAY if data.shape[2] == 3 else cv2.COLOR_BGRA2GRAY
         gray = cv2.cvtColor(data, code)
-        if float(gray.mean()) < self.black_mean:
-            self.last_reason = "black"
-            self.bad += 1
-            return self.last_reason
-        dark = float((gray < 8).mean())
-        if dark >= self.black_share:
-            self.last_reason = "black"
-            self.bad += 1
-            return self.last_reason
         digest = hashlib.blake2b(gray[::8, ::8].tobytes(),
                                  digest_size=8).hexdigest()
         if digest == self.last_digest:

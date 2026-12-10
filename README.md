@@ -17,6 +17,8 @@ The helper commands are `python -m vanta setup`, `python -m vanta doctor`, `pyth
 
 The live route needs a source checkout and an emulator or phone with USB debugging.
 
+**This route is not proven yet.** No session has run on an emulator or a phone. The lobby, brawler, result and disconnect rules are tested on drawn frames, not real captures. Treat the live route as unfinished. Run it with `--dry-run` first, and read the log.
+
 1. Download the repository ZIP, extract it and run `install.cmd`. It creates a private Python runtime and leaves `vanta.cmd` in the folder.
 2. Run `vanta.cmd setup --lang en` to find the device, then `vanta.cmd doctor --lang en` for the environment report.
 3. Run `vanta.cmd --check --lang en` until it says `READY`.

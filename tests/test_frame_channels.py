@@ -6,7 +6,7 @@ import unittest
 
 import numpy as np
 
-from vanta.core.framehealth import FrameGuard
+from vanta.core.framehealth import FrameGuard, black_reason
 
 CODES = {"BGR": 6, "BGRA": 10, "GRAY": 0}
 
@@ -50,6 +50,12 @@ class FrameChannels(unittest.TestCase):
         guard = FrameGuard()
         self.assertEqual(guard.check(frame), "no_frame")
         self.assertEqual(guard.bad, 1)
+
+    def test_the_shared_rule_reads_both_frame_shapes(self):
+        self.assertIsNone(black_reason(np.full((32, 32, 3), 120, dtype=np.uint8)))
+        self.assertIsNone(black_reason(np.full((32, 32, 4), 120, dtype=np.uint8)))
+        self.assertEqual(black_reason(np.zeros((32, 32, 4), dtype=np.uint8)), "black")
+        self.assertEqual(black_reason(np.full((32, 32, 5), 120, dtype=np.uint8)), "no_frame")
 
 
 if __name__ == "__main__":
