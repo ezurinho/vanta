@@ -163,6 +163,19 @@ class FightTapTest(unittest.TestCase):
         self.assertEqual(session.fight_taps, 0)
 
 
+class MatchStageTest(unittest.TestCase):
+    def test_a_match_screen_upgrades_an_unknown_stage(self):
+        # The HUD stage stays UNKNOWN for whole matches at ~6 fps; a MATCH
+        # from the screen reader must open the warmup, and nothing else may.
+        from vanta.core.live import match_stage
+        from vanta.core.stage import Stage
+        self.assertEqual(match_stage(Stage.UNKNOWN, Screen.MATCH), Stage.MATCH)
+        self.assertEqual(match_stage(Stage.LOBBY, Screen.LOBBY), Stage.LOBBY)
+        self.assertEqual(match_stage(Stage.UNKNOWN, Screen.UNKNOWN),
+                         Stage.UNKNOWN)
+        self.assertEqual(match_stage(Stage.MATCH, Screen.LOBBY), Stage.MATCH)
+
+
 class ClockWindowTest(unittest.TestCase):
     def test_the_clock_names_every_match_frame_and_no_menu(self):
         # The prewarm's gate window: the clock pill is match-only.  All 11

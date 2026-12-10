@@ -549,6 +549,18 @@ class Adb:
 
 
 # ---------------------------------------------------------------- capture
+def match_stage(stage, node):
+    """The HUD stage, or MATCH when the screen reader saw a live match.
+
+    The HUD stage stays UNKNOWN for a whole match at ~6 fps while the screen
+    reader names MATCH at 0.95.  The warmup must not skip the match for that
+    disagreement; a non-match screen never upgrades the stage.
+    """
+    if stage == Stage.MATCH or node == Screen.MATCH:
+        return Stage.MATCH
+    return stage
+
+
 def decode_png(data: bytes):
     """PNG bytes to a BGR numpy frame, with OpenCV or Pillow."""
     if not data:
@@ -2584,14 +2596,9 @@ class LiveSession:
                 self._bad_grace = False
             self._drain_source_events()
             if not self._warmup_done and capturer is not None:
-                stage_now = getattr(getattr(self.bot, "stage", None),
-                                   "stage", None)
-                # The HUD stage reader can stay UNKNOWN for a whole match at
-                # ~6 fps while the screen reader names MATCH at 0.95.  The
-                # warmup must not skip the match for that disagreement.
-                if (stage_now != Stage.MATCH
-                        and getattr(self, "last_node", None) == Screen.MATCH):
-                    stage_now = Stage.MATCH
+                stage_now = match_stage(
+                    getattr(getattr(self.bot, "stage", None), "stage", None),
+                    getattr(self, "last_node", None))
                 if stage_now == Stage.MATCH:
                     since = getattr(self, "_stage_match_since", None)
                     if since is None:

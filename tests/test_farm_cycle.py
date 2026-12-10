@@ -494,6 +494,21 @@ class FarmCycleTest(unittest.TestCase):
         self.assertEqual(auto.summary()["idle_touches"], 1)
         self.assertEqual(auto.summary()["idle_attacks"], 1)
 
+    def test_the_row_keeps_the_step_that_closed_the_panel(self):
+        auto, actions, vision = self.make()
+        self.feed(auto, vision, Screen.LOBBY, 0)
+        self.feed(auto, vision, Screen.MATCH, 1)
+        vision.next = obs(Screen.RESULT, outcome="victory",
+                          signals={"result_buttons": 1})
+        auto.observe(_FRAME, now=2)
+        self.feed(auto, vision, Screen.LOBBY, 4.5)
+        row = auto.ledger.current
+        if row is None and auto.ledger.rows:
+            row = auto.ledger.rows[-1]
+        self.assertIsNotNone(row)
+        self.assertEqual(row.exit_action, "continue_result")
+        self.assertAlmostEqual(row.exit_seconds, 2.5, places=1)
+
     def test_result_panel_leaves_through_the_lobby_then_center_then_back(self):
         auto, actions, vision = self.make()
         self.feed(auto, vision, Screen.LOBBY, 0)

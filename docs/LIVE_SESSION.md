@@ -374,6 +374,25 @@ The ledger has 79 rows: four new, one `panel:true` (04:49:02) with result
 No row in this session has the result, trophies and playstyle actions the
 user asked for.
 
+## Vigésima quinta tanda, 12:50-13:00
+
+The row now carries the panel exit and the attack split: `exit_action`,
+`exit_seconds`, `play_attacks`, `idle_attacks`, with the matching CSV columns
+and a `result_exit` event.  The 12:42 victory's event answers the open
+question: `method: continue_result`, `screen: match`, at 12:43:53.  The
+**primary PROCEED closed that panel** - the game went straight into a match,
+which is why the row says "result confirmed, no lobby" and the 24 s gap was
+the wait for the MATCH screen, not a timeout.  The ladder's retries were
+unnecessary in that run.
+
+The anti-idle split is live: the 12:56 row records `idle_attacks: 2`.  The
+playstyle's own attacks are still the live summary's counter (`fight 16` in
+the 12:42 run) and are not yet written into the row, so `play_attacks` stays
+null.  The run's only new row was a 26 s disconnect with no panel; the 10
+chained matches were not reached.  The stage fallback now has a unit test
+(`MatchStageTest`) and the exit row has one
+(`test_the_row_keeps_the_step_that_closed_the_panel`).
+
 ## Vigésima cuarta tanda, 12:30-12:45
 
 The armed match happened.  The last link was the stage source: the HUD's

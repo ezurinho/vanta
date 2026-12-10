@@ -292,6 +292,15 @@ class MatchRecord:
     actions_sent: int | None = None
     moves_sent: int | None = None
     attacks_sent: int | None = None
+    # The result panel's exit: which step closed it and after how many
+    # seconds of the panel.  `None` means the panel was never closed by a
+    # named step (a timeout or a restart took it).
+    exit_action: str | None = None
+    exit_seconds: float | None = None
+    # Attacks split: the anti-idle's taps and the playstyle's own.  A
+    # missing value is unread, never a made-up zero.
+    idle_attacks: int | None = None
+    play_attacks: int | None = None
 
     def row(self) -> list[str]:
         kd = "n/d"
@@ -322,6 +331,10 @@ class MatchRecord:
             "n/d" if self.actions_sent is None else str(self.actions_sent),
             "n/d" if self.moves_sent is None else str(self.moves_sent),
             "n/d" if self.attacks_sent is None else str(self.attacks_sent),
+            self.exit_action or "n/d",
+            "n/d" if self.exit_seconds is None else "%.1f" % self.exit_seconds,
+            "n/d" if self.play_attacks is None else str(self.play_attacks),
+            "n/d" if self.idle_attacks is None else str(self.idle_attacks),
         ]
 
 
@@ -335,6 +348,7 @@ class MatchLedger:
         "fuente_stats", "log", "maestria_antes", "maestria_despues",
         "muertes_evitables", "esquivas_buenas", "esquivas_total",
         "supers", "acciones", "movimientos", "ataques",
+        "salida_panel", "salida_segundos", "ataques_play", "ataques_idle",
     ]
 
     def __init__(self, root: str, csv_path: str | None = None,
@@ -480,7 +494,7 @@ class MatchLedger:
             return
         for key in ("avoidable_deaths", "dodges_good", "dodges_total",
                     "supers_fired", "actions_sent", "moves_sent",
-                    "attacks_sent"):
+                    "attacks_sent", "idle_attacks", "play_attacks"):
             value = data.get(key)
             if getattr(record, key) is None and value is not None:
                 try:
@@ -687,6 +701,7 @@ class FarmCycle:
         self._result_probe_frames = 0
         self._last_result_action: str | None = None
         self._result_exit: str | None = None
+        self._result_exit_seconds: float | None = None
         self._result_stuck = False
         self._result_actions = 0
         self._last_joystick_at = 0.0
@@ -2165,12 +2180,19 @@ class FarmCycle:
         else:
             self._maybe_nudge(observation, now, in_match=True)
 
-    def _mark_result_exit(self, screen: Screen) -> None:
+    def _mark_result_exit(self, screen: Screen, now: float | None = None) -> None:
         if self._result_exit is not None or self._last_result_action is None:
             return
         self._result_exit = self._last_result_action
+        self._result_exit_seconds = (
+            None if now is None or not self._result_started_at
+            else round(now - self._result_started_at, 2))
+        current = self.ledger.current
+        if current is not None:
+            current.exit_action = self._result_exit
+            current.exit_seconds = self._result_exit_seconds
         self._emit("result_exit", method=self._result_exit,
-                   screen=screen.value)
+                   seconds=self._result_exit_seconds, screen=screen.value)
 
     def _step_result(self, observation, now: float) -> None:
         if observation.screen == Screen.RESULT:
@@ -2349,7 +2371,7 @@ class FarmCycle:
         if observation.screen in (Screen.LOBBY, Screen.OFFER,
                                   Screen.EVENT_SELECT):
             if observation.screen == Screen.LOBBY:
-                self._mark_result_exit(Screen.LOBBY)
+                self._mark_result_exit(Screen.LOBBY, now)
                 # A lobby reached from RESULT starts both reads here, not
                 # only when the 10-minute window closes.
                 self._start_cup_sampling(now)
@@ -2369,7 +2391,7 @@ class FarmCycle:
                 return
             # PLAY AGAIN skips the lobby.  There are no two reads to make,
             # so close the row honestly instead of losing it.
-            self._mark_result_exit(Screen.MATCH)
+            self._mark_result_exit(Screen.MATCH, now)
             if self.ledger.current is not None:
                 self.ledger.finish(now, reason="result confirmed, no lobby",
                                    panel=True, trophies_after=None)
@@ -2795,6 +2817,7 @@ class FarmCycle:
             snap["supers"] = int(kinds.get("super", 0) or 0)
             snap["moves"] = int(kinds.get("move", 0) or 0)
             snap["attacks"] = int(kinds.get("attack", 0) or 0)
+        snap["idle"] = int(getattr(self, "idle_attacks", 0) or 0)
         for report in self._combat_reports():
             try:
                 says = report.summary()
@@ -2839,6 +2862,12 @@ class FarmCycle:
             data["supers_fired"] = max(0, supers)
             data["moves_sent"] = max(0, moves)
             data["attacks_sent"] = max(0, attacks)
+        if snap is not None and "idle" in snap:
+            # The menu actions' attacks are the anti-idle; the playstyle taps
+            # go through the input gate and stay outside this counter, so
+            # `play_attacks` is left absent (null) rather than copied.
+            data["idle_attacks"] = max(
+                0, int(self.idle_attacks) - int(snap["idle"]))
         if snap is None:
             return data
         for report in self._combat_reports():
