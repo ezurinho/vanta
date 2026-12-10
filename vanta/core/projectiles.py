@@ -52,6 +52,14 @@ def _positive(value, default: float, name: str) -> float:
     return number
 
 
+def _fraction(value, default: float, name: str) -> float:
+    number = _number(value, default, name)
+    if not 0.0 <= number <= 1.0:
+        raise ValueError("projectiles: %s must be 0..1, got %r"
+                         % (name, value))
+    return number
+
+
 def _priority(value, default: str, name: str) -> str:
     chosen = str(default if value is None else value).strip().lower()
     if chosen not in DodgeConfig.PRIORITIES:
@@ -112,6 +120,15 @@ class ClassicalConfig:
     ball_max_saturation: int = 40
     ball_dark_min: float = 0.02
     ball_dark_max: float = 0.25
+    # A shell in one frame must be near its point in the previous frame for
+    # the speed gate to mean anything.  One global "last point" made the
+    # detector keep a single shell per frame; the match is per contour now.
+    match_radius: float = 0.120
+    history_ms: float = 500.0
+    # The arena, in frame fractions.  The top bar and the bottom joystick
+    # are saturated UI, not shells; a blob there is not a projectile.
+    arena_top: float = 0.0
+    arena_bottom: float = 1.0
 
     @classmethod
     def from_table(cls, table: dict | None) -> "ClassicalConfig":
@@ -158,6 +175,18 @@ class ClassicalConfig:
             ball_dark_max=_number(
                 table.get("ball_dark_max", cls.ball_dark_max),
                 cls.ball_dark_max, "classical.ball_dark_max"),
+            match_radius=_positive(
+                table.get("match_radius", cls.match_radius),
+                cls.match_radius, "classical.match_radius"),
+            history_ms=_positive(
+                table.get("history_ms", cls.history_ms),
+                cls.history_ms, "classical.history_ms"),
+            arena_top=_fraction(
+                table.get("arena_top", cls.arena_top),
+                cls.arena_top, "classical.arena_top"),
+            arena_bottom=_fraction(
+                table.get("arena_bottom", cls.arena_bottom),
+                cls.arena_bottom, "classical.arena_bottom"),
         )
 
 

@@ -33,7 +33,10 @@ class ClassicalProjectileDetector:
     last_error: str | None = None
 
     def __post_init__(self):
-        self._previous: dict[str, tuple[float, float, float]] = {}
+        # One history per kind, not one point: a frame can draw several
+        # shells.  Each previous point is consumed by at most one contour so
+        # two blobs in one frame cannot both claim the same old shell.
+        self._previous: dict[str, list[tuple[float, float, float]]] = {}
 
     def detect(self, frame, now: float | None = None) -> list[Detection]:
         """Projectile and ball boxes in frame pixels.
@@ -93,6 +96,11 @@ class ClassicalProjectileDetector:
                 continue
             if not (0.0 <= cx < width and 0.0 <= cy < height):
                 continue
+            if not (self.config.arena_top <= cy / height
+                    <= self.config.arena_bottom):
+                # A saturated blob in the top bar or the joystick strip is
+                # UI, not a shell.  The bounds live in the config.
+                continue
             if not self._moving(PROJECTILE, cx, cy, width, height, now):
                 continue
             score = min(0.99, 0.35 + 0.50 * circularity
@@ -149,15 +157,41 @@ class ClassicalProjectileDetector:
 
     def _moving(self, kind: str, x: float, y: float, width: int,
                 height: int, now: float) -> bool:
-        """Keep the first sighting; afterwards require the configured speed."""
-        previous = self._previous.get(kind)
-        self._previous[kind] = (float(x), float(y), now)
-        if previous is None:
-            return True
-        previous_x, previous_y, previous_at = previous
-        dt = now - previous_at
-        if dt <= 1e-6:
-            return False
-        speed = (math.hypot(x - previous_x, y - previous_y)
-                 / min(width, height) / dt)
-        return speed >= self.config.min_speed
+        """Keep the first sighting; afterwards require the configured speed.
+
+        The history is per contour point: the nearest point from an earlier
+        frame within `match_radius` is this shell, and it is removed so a
+        second shell in the same frame gets its own partner.  A static blob
+        matches itself with zero speed and is rejected; a new blob is kept.
+        """
+        history = self._previous.setdefault(kind, [])
+        window = self.config.history_ms / 1000.0
+        # Only earlier frames can be a partner: a point added by this frame
+        # is the next frame's business, not this contour's.
+        history[:] = [point for point in history
+                      if 0.0 <= now - point[2] <= window]
+        radius = self.config.match_radius * min(width, height)
+        best = None
+        for index, (previous_x, previous_y, previous_at) in enumerate(history):
+            if previous_at >= now - 1e-6:
+                # A point from this frame is another contour, not the
+                # previous position of this one.  Keep it for the next
+                # frame, never match it here.
+                continue
+            gap = math.hypot(x - previous_x, y - previous_y)
+            if gap <= radius and (best is None or gap < best[0]):
+                best = (gap, index)
+        moving = True
+        if best is not None:
+            gap, index = best
+            previous_x, previous_y, previous_at = history.pop(index)
+            dt = now - previous_at
+            if dt <= 1e-6:
+                moving = False
+            else:
+                speed = gap / min(width, height) / dt
+                moving = speed >= self.config.min_speed
+        history.append((float(x), float(y), float(now)))
+        if len(history) > 32:
+            del history[:-32]
+        return moving

@@ -40,9 +40,10 @@ worth. "Today" means this commit, not the roadmap.
 | **Live preflight** | — | every check carries a next step; input round-trip measured | `--check` names the knob, not just the failure |
 | **Real match pixels** | — | two live Duo Showdown frames pinned in the tests | Green player, cyan teammate, pink band rejected, wounded bar at 77% |
 | **Unattended loop** | none | named lobby, pick, match, result and requeue chain with one log line per change; shadow replay over saved frames (`docs/FARM_LOOP.md`) | Every stall has its own exit and retry limit; a spent limit stops with its case |
+| **Combat brain** | dodge by a fixed vector | target ranked by range, health and threat; super gated on sampled hit chance; dodge keeps the target direction (`docs/COMBAT.md`) | Measured on 240 real match frames: 37 dodge decisions, 18 clear, 18 late, 1 blocked |
 | **Coach confidence** | — | edge shrunk by sample, decayed by age, with its evidence on the card | Two lucky wins are not knowledge |
 | **Field detail** | — | green player ring, red enemy numbers, blue super halo, ammo pips under the body | The rings are the HUD's numbers, drawn where the eye already is, in shades derived from the palette; the numbers stay legible and move clear of the bar at the arena's edge, unknown health or super draws no gauge (zero draws an empty one), a held reading is dashed, dimmed and named by the card beside it even at zero, and an enemy never wears the player's green; the mark key takes whichever side (below or beside) leaves the bigger arena for the card's shape |
-| **Offline test suite** | none public | 1703 tests: 1490 headless checks green in this pass; the 213 Tk-window checks were not opened for the zero-window rule; runs a real playstyle and three real captures | The point of this repo |
+| **Offline test suite** | none public | 1746 tests: 1533 headless checks green in this pass; the 213 Tk-window checks were not opened for the zero-window rule; runs a real playstyle and three real captures | The point of this repo |
 | **Lint gate** | — | `ruff` (`E4,E7,E9,F,I,B`) inside the suite | Imports, unused names, exception chaining and bugbear, in `pyproject.toml` |
 | **Simulation harness** | no | yes (`--selftest`, `--bench-aim`) | Develop without the game; shots have real flight time, so the lead can be scored |
 

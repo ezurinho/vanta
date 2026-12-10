@@ -24,6 +24,12 @@ ball_min_value = 170
 ball_max_saturation = 40
 ball_dark_min = 0.02
 ball_dark_max = 0.25
+# One previous point per contour, not one per frame.
+match_radius = 0.120
+history_ms = 500.0
+# Arena bands: the top bar and the bottom joystick are UI, not shells.
+arena_top = 0.09
+arena_bottom = 0.88
 
 [dodge]
 body_radius = 0.024
@@ -36,3 +42,25 @@ max_reaction_ms = 0.0
 distance_margin = 0.0
 threat_priority = "worst"
 cooldown_ms = 0.0
+
+# Combat policy: who to shoot, whether the super is worth it, when to back
+# off. Every distance is a fraction of the frame, like the dodge above.
+[combat]
+max_range = 0.45
+low_hp = 0.40
+close_range = 0.20
+retreat_hp = 0.25
+super_range = 0.40
+super_min_chance = 0.60
+lead_ms = 180.0
+shell_radius = 0.020
+samples = 8
+threat_owner_radius = 0.12
+threat_margin = 0.05
+
+[combat.weights]
+range = 1.0
+hp = 1.0
+distance = 1.0
+threat = 1.2
+line_of_sight = 1.0
