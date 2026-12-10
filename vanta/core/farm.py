@@ -672,6 +672,9 @@ class FarmCycle:
         self.idle_touches = 0
         self.idle_attacks = 0
         self._match_started = False
+        # True only after this farm pressed PLAY itself; an inherited MATCH
+        # screen never sets it (live.py gates the prewarm on it).
+        self._play_owned = False
         self._reward_stage = 0
         self._reward_started_at = 0.0
         self._reward_actions = 0
@@ -1783,6 +1786,7 @@ class FarmCycle:
                 return
             if self._awaiting is None:
                 self._play_at = now
+                self._play_owned = True
                 self._act("play", self.actions.play,
                           (Screen.LOADING, Screen.MATCHMAKING,
                            Screen.BRAWLER_SELECT, Screen.MATCH), now)
@@ -2489,6 +2493,7 @@ class FarmCycle:
              Screen.LOADING, Screen.OFFER))
 
     def _enter_lobby(self, now: float) -> None:
+        self._play_owned = False
         self._pick_step = "header"
         self._pick_step_at = now
         self._enter(FarmPhase.LOBBY, "lobby screen", now)
@@ -2650,6 +2655,7 @@ class FarmCycle:
         return data
 
     def _enter_result(self, observation, now: float) -> None:
+        self._play_owned = False
         if self.phase != FarmPhase.RESULT:
             self._enter(FarmPhase.RESULT, "result panel", now)
             self._result_sent = False

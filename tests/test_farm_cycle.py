@@ -161,6 +161,19 @@ class FarmCycleTest(unittest.TestCase):
         self.assertTrue(os.path.exists(os.path.join(self.tmp.name, "logs",
                                                     "farm-matches.jsonl")))
 
+    def test_a_lobby_play_owns_the_match(self):
+        auto, actions, vision = self.make()
+        self.feed(auto, vision, Screen.LOBBY, 0)
+        self.assertIn("play", actions.calls)
+        self.assertTrue(auto._play_owned)
+
+    def test_a_match_inherited_at_startup_is_not_owned(self):
+        auto, actions, vision = self.make()
+        self.feed(auto, vision, Screen.MATCH, 0)
+        self.assertFalse(auto._play_owned,
+                         "an inherited MATCH screen must not warm the bot")
+        self.assertNotIn("play", actions.calls)
+
     def test_pick_only_observes_ten_frames_then_match_confirms(self):
         auto, actions, vision = self.make()
         import numpy as np

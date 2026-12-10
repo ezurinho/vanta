@@ -244,7 +244,8 @@ class RealResultCardTest(unittest.TestCase):
     def test_a_showdown_rank_panel_without_delta_reads_defeat(self):
         # A live 1280 rank panel: "Rank: 4" is printed, the trophy change is
         # not readable.  Rank 1 is the only win; rank 4 is a defeat.
-        image = frame("captures/states/state-20261210-045249-018-result.png")
+        image = frame("captures/session-20261210/"
+                      "state-20261210-045249-018-result.png")
         if image is None:
             self.skipTest("needs OpenCV and the saved capture")
         observation = ScreenVision().read(image, bars=[])

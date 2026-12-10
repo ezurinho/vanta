@@ -343,10 +343,13 @@ the disconnect and restarted the game; it came back into the leftover Showdown
 queue.
 
 The prewarm now starts only when the stage has held MATCH for 3 s, the screen
-reader still names MATCH, and the farm started this match itself.  In this
+reader still names MATCH, and the farm's own PLAY owns the match.  In this
 session it passed twice (best streaks 6 and 9 over 20 s, 4.6-5.3 fps) and the
 bot armed; it failed once (the player bar read for two samples then vanished,
-best streak 2) and the loop halted instead of arming blind.
+best streak 2) and the loop halted instead of arming blind.  Both passes were
+on the Showdown inherited from the earlier queue, so the ownership rule did not
+exist yet: it landed after the session, as `_play_owned`, set only when the farm
+presses PLAY and cleared at the result or the lobby.
 
 The 87 s match that ran under the old combat gate sent **0 actions**: the gate
 required `last_screen == MATCH`, and that label flickered to brawler_select and
@@ -357,9 +360,9 @@ yet.
 The result panel reads live now: the 1280 Showdown rank panel prints
 `Rank: N`, and rank 1 is the only win, so the panel's rank decides the outcome
 when the trophy delta is unreadable.  On the real live panels rank 10 and rank
-4 both read `defeat`; on the 162 saved audit panels 77/80 carry an outcome
-(three GAME HIGHLIGHT/statistics screens have no word and stay unknown).  No
-real DRAW capture exists; DRAW is unit-tested only.
+4 both read `defeat`; on the 140 saved panel captures 72 read as RESULT and 71
+carry an outcome (the one without is a statistics screen and stays unknown).
+No real DRAW capture exists; DRAW is unit-tested only.
 
 The playstyle moved to v1.4: an enemy outside the engage range is walked
 toward instead of waited on.  On the bench (20 seeds) showdown_solo goes from

@@ -2525,7 +2525,7 @@ class LiveSession:
                     self.full_auto is None
                     or (getattr(self.full_auto, "last_screen", None)
                         == Screen.MATCH
-                        and getattr(self.full_auto, "_match_started", False)
+                        and getattr(self.full_auto, "_play_owned", False)
                         and self.full_auto.state == CycleState.IN_MATCH))
                 if (stage_now == Stage.MATCH
                         and since is not None
