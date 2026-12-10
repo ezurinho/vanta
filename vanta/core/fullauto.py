@@ -1643,6 +1643,18 @@ class ScreenVision:
         """
         import numpy as np
 
+        # The HUD evidence, not the quick geometry: a lobby with a bright
+        # bottom strip and a blue patch passed the three checks below and the
+        # warmup armed on the menu.  `match` needs the clock and a combat
+        # control (the player's bar or the attack ring).
+        from .hud import match_signals
+        try:
+            signals = match_signals(frame, frame.shape[1], frame.shape[0])
+        except Exception:
+            return False
+        if not signals.get("match"):
+            return False
+
         top = _shares(_slice(frame, MATCH_HUD, step=2), self.thresholds)
         if top["bright"] < 0.15 or top["dark"] < 0.04:
             return False

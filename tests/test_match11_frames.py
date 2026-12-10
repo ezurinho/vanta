@@ -42,7 +42,9 @@ class Match11FramesTest(unittest.TestCase):
         self.assertGreaterEqual(misnamed, 7, "the reader learned the frames")
 
     def test_the_lobby_and_the_result_panel_are_not_matches(self):
-        for name in ("lobby.png", "result.png"):
+        # lobby-0820.png is the real capture where the old rule armed the
+        # prewarm on the brawler lobby: the clock pill alone said "match".
+        for name in ("lobby.png", "lobby-0820.png", "result.png"):
             path = os.path.join(FRAMES, "menus", name)
             frame = cv2.imread(path)
             self.assertIsNotNone(frame, name)

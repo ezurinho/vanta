@@ -45,7 +45,13 @@ class RewardPopupTest(unittest.TestCase):
         if not seen:
             self.skipTest("needs the saved live popup frames")
 
-    def test_a_real_match_frame_still_reads_match(self):
+    def test_a_real_defeat_frame_does_not_read_as_a_menu(self):
+        """The Defeated screen has no clock pill: it must not arm a match.
+
+        The old quick path called it MATCH from geometry alone, and the
+        prewarm armed on an end screen.  It is neither a live match nor a
+        menu; the result panel follows it.
+        """
         from vanta.core.fullauto import Screen, ScreenVision
 
         seen = 0
@@ -55,7 +61,9 @@ class RewardPopupTest(unittest.TestCase):
                 continue
             seen += 1
             observation = ScreenVision().read(image, bars=[])
-            self.assertEqual(observation.screen, Screen.MATCH, relative)
+            self.assertNotIn(observation.screen,
+                             (Screen.MATCH, Screen.LOBBY, Screen.OFFER),
+                             relative)
         if not seen:
             self.skipTest("needs the saved live match frames")
 

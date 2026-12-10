@@ -374,6 +374,32 @@ The ledger has 79 rows: four new, one `panel:true` (04:49:02) with result
 No row in this session has the result, trophies and playstyle actions the
 user asked for.
 
+## Decimoquinta tanda, 08:30-08:45
+
+The match state now answers to the HUD evidence and nothing else.
+`match_signals` keeps `match: clock`, and the 08:20 lobby that armed the
+prewarm fails it because the lobby has no clock pill.  The quick path in
+`ScreenVision._match_hud` asks `match_signals` first, so the prewarm can no
+longer arm on a menu.  The eleven real match frames pass, including the four
+death screens: a dead player shows no bar, no ammo and no joystick, so a
+control requirement would drop real matches; the clock is the only common
+signal.  `tests/test_match11_frames.py` now runs the real 08:20 lobby capture
+(`captures/match11/menus/lobby-0820.png`) with the eleven frames and the two
+menu captures: 14 frames, all classified right.  The two saved "Defeated"
+frames (`logs/act-a.png`, `logs/act-b.png`) have no clock either; the old
+quick path called them MATCH and armed the prewarm on an end screen.  They
+are no longer read as a live match or as a menu.
+
+The first run under the fix produced a real panel row at **08:39:46**:
+defeat, **175 moves and 63 attacks**, kills 2, deaths 6, dodges 0/4,
+trophies after unread.  The kill and death columns came from the panel OCR at
+1280; trophies after and avoidable deaths stayed null.  Two disconnects
+followed (08:41:40 and 08:44:25) and the daemon exited after them.
+
+The dodge count is now 1/9 on the day's valid rows (0.111) against the
+harness's 0.917: the new match added 0/4.  The ten-match session was not
+reached: three rows this run, one with a panel.
+
 ## Decimocuarta tanda, 08:05-08:20
 
 Two changes landed on the live route.
