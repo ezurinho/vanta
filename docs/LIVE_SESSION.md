@@ -383,15 +383,21 @@ so the live halted.  The clock-gated keepalive cannot push while the dialog
 covers the HUD.  The second run returned to the lobby, pressed PLAY, got a
 reward overlay and no panel; the live ended with 0 playstyle actions.  The
 third started from a full MuMu shutdown, pressed PLAY twice and ended with 12
-device moves, no fight and no row.  The game is in a reward/offer loop and
-refuses to start a match.
+device moves, no fight and no row.  Both late runs stopped on the farm's own
+30 s lobby watchdog right after `matchmaking -> lobby`: the queue aborted and
+the lobby went quiet before the next PLAY.  The watchdog is now 90 s and the
+lobby keeps pressing PLAY inside that window.
 
 The run did add one behaviour: a battle inherited at startup arms the brain
 as soon as the clock pill proves a live match for three seconds, without the
 farm's own PLAY.  The prewarm now waits only for the farm's matches.  This
 path is unit-tested with the gate, not seen in a live match this turn.
 
-No new panel rows; the ledger stays at 24 panels and 8/34 = 0.235 dodge.
+A fourth run at 11:11 pressed PLAY and then halted on the prewarm: 125
+frames, 6.22 fps, **0 proof hits** and `passed: false` twice.  The prewarm
+samples the same Idle Disconnect dialog, and the farm cannot dismiss it while
+the warmup owns the loop.  No new panel rows; the ledger stays at 24 panels
+and 8/34 = 0.235 dodge.
 
 ## Decimoctava tanda, 10:40-11:10
 

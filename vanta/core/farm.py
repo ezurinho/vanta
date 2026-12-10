@@ -180,7 +180,11 @@ PHASE_STATE = {
 class FarmPolicy:
     """Timeouts and the anti-idle period, in seconds."""
 
-    lobby_timeout: float = 30.0
+    # A queue that aborts and returns to the lobby is normal; the old 30 s
+    # watchdog failed the session right after `matchmaking -> lobby`
+    # (10:48 and 10:52 runs).  The lobby keeps pressing PLAY within this
+    # window.
+    lobby_timeout: float = 90.0
     pick_timeout: float = 45.0
     pick_step_timeout: float = 8.0
     # Two short restarts are enough to prove the pick will not confirm.  The
