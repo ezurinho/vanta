@@ -82,7 +82,13 @@ from .scrcpy import scrcpy_argv
 from .scrcpy_control import ScrcpyControl, ScrcpyControlError
 from .screenvision import BarDetector, describe, find_enemy_bars, pick_player
 from .session_lock import SessionLock
-from .sourcehealth import SwitchingSource, WatchdogSource, warmup_verdict
+from .sourcehealth import (
+    WARMUP_MAX_BAD_PCT,
+    WARMUP_MIN_FPS,
+    SwitchingSource,
+    WatchdogSource,
+    warmup_verdict,
+)
 from .stage import Stage, StageManager
 from .vision import LIVE_CLASSES
 from .vision_pipeline import VisionPipeline
@@ -1889,6 +1895,56 @@ class _CaptureWorker:
         return self._count / seconds if seconds > 0 else 0.0
 
 
+# The warmup rate a capture must hold before the route is allowed to fight.
+# scrcpy can hold the fast threshold; a 1280x720 ADB PNG pump measures about
+# 4.2 fps on this machine, so a fixed 8 fps refused every run on the only
+# working source.  The ADB threshold is the measured floor, not a promise.
+ADB_WARMUP_MIN_FPS = 3.0
+
+
+def warmup_min_fps(sources) -> float:
+    """The rate the active source can honestly hold."""
+    names = " ".join(str(name).lower() for name in (sources or {}))
+    return ADB_WARMUP_MIN_FPS if "adb" in names else WARMUP_MIN_FPS
+
+
+def dominant_source(sources) -> str:
+    """The source that delivered the most seconds in the warmup."""
+    if not sources:
+        return "unknown"
+    return max(sources, key=lambda name: float(
+        (sources.get(name) or {}).get("seconds", 0.0) or 0.0))
+
+
+def prewarm_reason(report) -> str:
+    """A halt message that names the source and the failed half.
+
+    The old message printed the fps need and the bad percentage even when the
+    gate had failed with a healthy rate; the operator could not tell a slow
+    capture from a HUD that never showed a player bar.
+    """
+    source = report.get("source") or "capture"
+    if report.get("error"):
+        return "prewarm failed on %s: %s" % (source, report["error"])
+    fps = float(report.get("fps", 0.0) or 0.0)
+    need = float(report.get("min_fps", WARMUP_MIN_FPS) or 0.0)
+    if fps < need:
+        return "prewarm failed on %s: %.1f fps, need %.1f" % (source, fps, need)
+    bad_pct = float(report.get("bad_pct", 0.0) or 0.0)
+    if bad_pct >= WARMUP_MAX_BAD_PCT:
+        return "prewarm failed on %s: %.1f%% bad frames, need under %.0f" % (
+            source, bad_pct, WARMUP_MAX_BAD_PCT)
+    gate = report.get("gate") or {}
+    readings = gate.get("readings") or []
+    player = sum(1 for row in readings if row.get("player"))
+    attack = sum(1 for row in readings if row.get("attack"))
+    enemy = sum(1 for row in readings if row.get("enemy"))
+    return ("prewarm failed on %s: match gate best streak %s of %s frames "
+            "(own bar %d, attack %d, enemy %d)"
+            % (source, gate.get("best_streak", 0), gate.get("need", 5),
+               player, attack, enemy))
+
+
 class LiveSession:
     """One live run: frames through the brain, with every guard in one place."""
 
@@ -1940,6 +1996,9 @@ class LiveSession:
         self.warmup = max(0.0, float(warmup or 0.0))
         self.tap_guard = tap_guard
         self.warmup_report: dict | None = None
+        # Without a warmup there is no gate to pass; the explicit `--arm` is
+        # the consent.  With one, fighting stays closed until it passes.
+        self.armed = self.warmup <= 0.0
         self._warmup_done = self.warmup <= 0.0
         self.source_switches: list[dict] = []
         self.bad_frames = 0
@@ -1980,6 +2039,8 @@ class LiveSession:
         """
         gate = getattr(self.bot, "device", None)
         if gate is None or node != Screen.MATCH or not gate.fresh():
+            return
+        if not self.armed:
             return
         now = time.monotonic()
         if now - self._last_fight_at < 0.40:
@@ -2206,7 +2267,9 @@ class LiveSession:
         bad = 0
         last = trigger_frame
         error = None
-        gate_shots = []
+        gate_shots = [trigger_frame] if trigger_frame is not None else []
+        gate_at = 0.0
+        gate_every = max(1.0, self.warmup / 12.0)
         while time.monotonic() - started < self.warmup:
             if self.stop is not None and self.stop.is_set():
                 break
@@ -2217,8 +2280,15 @@ class LiveSession:
                 break
             frames += 1
             self.frames += 1
-            if len(gate_shots) < 5:
+            # Sample the warmup instead of keeping its first five frames:
+            # a spawn animation can own those, and the gate then failed on
+            # the only frames it saw.  Twelve samples spread over the run
+            # give `consecutive` a real five-frame streak to find.
+            since = time.monotonic() - started
+            if (len(gate_shots) < 12 and since - gate_at >= gate_every
+                    and last is not None):
                 gate_shots.append(last)
+                gate_at = since
             reason = (self.frame_guard.check(last)
                       if self.frame_guard is not None else None)
             if reason:
@@ -2236,7 +2306,9 @@ class LiveSession:
         sources = self._stats_delta(before_stats, after_stats)
         source_bad = sum(int(row.get("bad", 0)) for row in sources.values())
         bad_total = bad + source_bad
-        verdict = warmup_verdict(frames, elapsed, bad_total)
+        min_fps = warmup_min_fps(sources)
+        verdict = warmup_verdict(frames, elapsed, bad_total, min_fps=min_fps)
+        verdict["source"] = dominant_source(sources)
         if error:
             verdict["error"] = error
             verdict["passed"] = False
@@ -2408,11 +2480,9 @@ class LiveSession:
                     report = self._run_warmup(capturer, captured)
                     self._warmup_done = True
                     if not report.get("passed"):
-                        self._halt(
-                            "prewarm: %.1f fps (need 8) · %.1f%% bad "
-                            "(need <5)" % (report.get("fps", 0.0),
-                                           report.get("bad_pct", 100.0)))
+                        self._halt(prewarm_reason(report))
                         break
+                    self.armed = True
                     # The long run gets its full seconds after the warmup.
                     deadline += self.warmup
                     if self.frame_guard is not None:
@@ -2622,6 +2692,7 @@ class LiveSession:
             "result_shots": self.result_shots,
             "fight_taps": self.fight_taps, "super_taps": self.super_taps,
             "bad_frames": self.bad_frames,
+            "armed": self.armed,
             "warmup": self.warmup_report,
             "sources": self._source_stats(),
             "source_switches": len(self.source_switches),
@@ -4135,8 +4206,13 @@ def _main(argv=None) -> int:
         checks = preflight(tools, window=args.window, source_kind=args.source,
                            layout=layout, model=args.model,
                            classes=model_classes_arg(args.model_classes),
+                           # adb png is the only source that delivers frames
+                           # on this machine; 5 fps is its honest ceiling and
+                           # the arm gate already accepts 3. scrcpy and the
+                           # window keep the stricter budget.
                            min_fps=(1.0 if (args.step or args.slow_capture)
-                                    else 5.0),
+                                    else (3.0 if str(args.source).startswith("adb")
+                                          else 5.0)),
                            max_size=args.max_size, max_fps=args.max_fps,
                            bit_rate=args.bit_rate)
         report.print_checks(checks)

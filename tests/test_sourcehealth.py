@@ -97,6 +97,13 @@ class SwitchingSourceTest(unittest.TestCase):
         self.assertTrue(warmup_verdict(240, 30.0, 11)["passed"])
         self.assertFalse(warmup_verdict(0, 30.0, 0)["passed"])
 
+    def test_the_gate_can_use_the_measured_adb_floor(self):
+        # A 1280x720 ADB PNG pump measured 4.28 fps against the 8 fps rule.
+        self.assertTrue(warmup_verdict(128, 30.0, 0, min_fps=3.0)["passed"])
+        self.assertEqual(warmup_verdict(128, 30.0, 0,
+                                        min_fps=3.0)["min_fps"], 3.0)
+        self.assertFalse(warmup_verdict(128, 30.0, 0)["passed"])
+
 
 if __name__ == "__main__":
     unittest.main()

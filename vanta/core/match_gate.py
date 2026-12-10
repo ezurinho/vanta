@@ -5,12 +5,13 @@ hide behind walls, bushes and their own health numbers, so a real match rarely
 shows three bars at once even when the bot can fight.  The gate is now:
 
 * the player's own bar is read;
-* the attack button is ready (its ring is lit);
-* at least one enemy bar is found.
+* the attack button is ready (its ring is lit).
 
-It must hold for five consecutive frames.  That is enough evidence that the
-HUD is live and that there is a target, without making the run wait for an
-enemy layout that the game does not guarantee.
+Both must hold for five consecutive frames.  An enemy bar is evidence that a
+target is visible, but it is not required by default: a real spawn can show
+the player bar and a lit attack ring with no enemy bar for the whole warmup,
+and the old rule then refused to arm a route the input could already play.
+`require_enemy=True` keeps the strict rule for callers that want it.
 """
 from __future__ import annotations
 
@@ -66,22 +67,34 @@ def read_frame(frame) -> GateFrame:
                      bool(enemies), len(enemies), round(brightness, 1))
 
 
-def consecutive(frames, need: int = NEED) -> dict:
-    """Gate a sequence; return the best streak and the first five readings."""
+def consecutive(frames, need: int = NEED,
+                require_enemy: bool = False) -> dict:
+    """Gate a sequence; return the best streak and the first five readings.
+
+    A frame passes with the own bar and the lit attack ring.  The enemy bar is
+    a requirement only when `require_enemy` is true.
+    """
     readings = [read_frame(frame) for frame in frames]
+
+    def ok(item) -> bool:
+        return bool(item.player and item.attack
+                    and (item.enemy or not require_enemy))
+
     best = streak = 0
     for reading in readings:
-        streak = streak + 1 if reading.passed else 0
+        streak = streak + 1 if ok(reading) else 0
         best = max(best, streak)
     passed = best >= need
     start = 0
     for index in range(0, max(0, len(readings) - need + 1)):
-        if all(item.passed for item in readings[index:index + need]):
+        if all(ok(item) for item in readings[index:index + need]):
             start = index
             break
     return {
         "passed": passed,
         "need": need,
+        "require_enemy": bool(require_enemy),
+        "enemy_seen": any(item.enemy for item in readings),
         "best_streak": best,
         "frames": len(readings),
         "window": [

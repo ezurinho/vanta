@@ -155,6 +155,42 @@ super count. The 10-match goal was not met.
 but not in a live match: the live route never delivered a frame with a bar to
 the reader.
 
+## Tercer intento, 00:00-03:00
+
+First the input was tested alone, before any match. With MuMu off-screen and
+the game in the lobby:
+
+- a tap at (50, 355) opened the Brawlers collection from the lobby, and a tap
+  at (61, 65) closed it back to the lobby. Both changes are saved in
+  `logs/live-input/` (before/after PNG and the changed-pixel share). The tap
+  reaches the game.
+- in a live match, a 300 ms swipe from (190, 555) to (330, 500) moved the Bull:
+  `locate_player_bar` returned (500, 400)-(576, 408) before and
+  (530, 390)-(606, 398) after, so the player moved right and up. The swipe
+  moves the brawler.
+
+The first live result: `bars 0`. `pick_player` did find the bar at 0.56 of the
+frame height, but `locate_player_bar` rejected anything outside
+0.41 +/- 0.12. A player low in the arena is normal. The band is now
+0.41 +/- 0.22; the saved live frame is `captures/match/042-live-low-player.png`
+and the HUD read HP 96-100% on live frames. The lobby's power strip is still
+rejected by the same test.
+
+The arm was the second blocker. The prewarm demanded 8 fps; adb png delivers
+3-5, so the route armed in false and sent 0 moves. The warmup threshold is now
+per source (3.0 for adb), the run carries an `armed` flag, and a failed warmup
+halts with the reason and the gate counts instead of running. The preflight had
+the same 5 fps wall; for `--source adb` it now uses 3.0. The daemon runs
+`--source adb --warmup 6`: six seconds of match warmup instead of thirty, which
+was long enough to idle-disconnect the match before the first input.
+
+What still blocks the session: the stage says MATCH in the collection (a menu
+bar passes the HUD read), so the bot never fought there; a controlled 280 s run
+in the collection ended with **0 attacks, 0 moves and 2130 actions blocked**.
+One real match reached DEFEAT without an idle disconnect, but its run summary
+was not captured. No 10-match session and no ledger row: the trophy total stays
+at 15668, and the dodge/super counts are not available.
+
 ## What this pass is fixing
 
 Three code paths, none of them proven by a new session yet:

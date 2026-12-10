@@ -1,4 +1,4 @@
-"""The daemon's live command: armed, headless scrcpy, attack-only."""
+"""The daemon's live command: armed, adb png, attack-only."""
 import importlib.util
 import os
 import unittest
@@ -29,9 +29,12 @@ class LiveCommandTest(unittest.TestCase):
         self.assertIn("--arm", self.command)
         self.assertIn("--keep-playing", self.command)
 
-    def test_the_capture_is_headless_scrcpy_at_1280(self):
-        self.assertEqual(self.value("--source"), "scrcpy")
+    def test_the_capture_is_adb_png_at_1280(self):
+        # scrcpy went stale on this machine and the adb fallback is the source
+        # that delivers frames.  The short warmup keeps the idle timer alive.
+        self.assertEqual(self.value("--source"), "adb")
         self.assertEqual(self.value("--max-size"), "1280")
+        self.assertEqual(self.value("--warmup"), "6")
 
     def test_the_engine_playstyle_is_universal(self):
         self.assertEqual(self.value("--playstyle"), "universal")
@@ -49,7 +52,7 @@ class LiveCommandTest(unittest.TestCase):
     def test_no_window_flag_or_window_source(self):
         self.assertNotIn("--window", self.command)
         self.assertNotIn("window", self.command)
-        self.assertEqual(self.value("--source"), "scrcpy")
+        self.assertEqual(self.value("--source"), "adb")
 
     def test_the_entry_point_is_the_live_module(self):
         self.assertIn("vanta.live", self.command)

@@ -196,7 +196,12 @@ def live_command() -> list[str]:
     return [
         os.path.join(ROOT, ".venv", "Scripts", "python.exe"), "-u", "-m",
         "vanta.live", "--live", "7200", "--keep-playing", "--arm",
-        "--source", "scrcpy", "--max-size", "1280", "--serial", SERIAL,
+        # adb png is the source that delivers frames on this machine: scrcpy
+        # went stale and the fallback at 4 fps is enough for the arm gate.
+        # A six-second match warmup keeps the idle timer alive; the old 30 s
+        # of silent capture disconnected the match before the first input.
+        "--source", "adb", "--max-size", "1280", "--warmup", "6",
+        "--serial", SERIAL,
         "--layout", os.path.join(ROOT, "config", "mumu-1920.json"),
         "--playstyle", "universal",
         "--brawlers", "bull,brock", "--mode", "auto",

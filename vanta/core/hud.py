@@ -633,7 +633,11 @@ def locate_player_bar(frame, width: int, height: int) -> Rect | None:
     cx, cy = bar.rect.center
     if abs(cx - width / 2.0) > width * 0.10:
         return None
-    if abs(cy - height * 0.41) > height * 0.12:
+    # The camera keeps the player near the middle, but a player at the bottom
+    # of the arena has the bar at 0.56 of the frame height; the old 0.12 band
+    # rejected a real bar and the live route armed with HP unknown. The lobby
+    # power strip sits at the very bottom, outside this wider band.
+    if abs(cy - height * 0.41) > height * 0.22:
         return None
     return bar.rect
 

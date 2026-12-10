@@ -100,6 +100,7 @@ class FightTapTest(unittest.TestCase):
         session.bot.last_world = SimpleNamespace(player_pos=(100, 100),
                                                  width=1000)
         session.layout = Layout()
+        session.armed = True
         session._last_fight_at = 0.0
         session.fight_taps = 0
         session.super_taps = 0

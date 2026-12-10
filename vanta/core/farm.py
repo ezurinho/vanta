@@ -131,6 +131,10 @@ class FarmPolicy:
     result_timeout: float = 45.0
     recover_timeout: float = 60.0
     unknown_grace: float = 4.0
+    # One doubtful label must not spend the recovery budget.  The grace alone
+    # was not enough: a single slow frame could set the clock and a later
+    # frame spend the BACK.  Three consecutive UNKNOWN reads are the proof.
+    unknown_confirm_frames: int = 3
     # A respawn hides the player bar for several seconds.  The stage machine
     # drops to LOBBY after 30 frames; hold the match for this long before a
     # lobby label is accepted as the end of the match.
@@ -524,6 +528,7 @@ class FarmCycle:
         self.events: list[dict] = []
         self._awaiting: dict | None = None
         self._unknown_since: float | None = None
+        self._unknown_streak = 0
         self._dialog_tried = False
         self._match_blind_since: float | None = None
         self._phase_since = self.entered_at
@@ -1323,8 +1328,10 @@ class FarmCycle:
         if observation.screen == Screen.UNKNOWN:
             if self._unknown_since is None:
                 self._unknown_since = now
+            self._unknown_streak += 1
         else:
             self._unknown_since = None
+            self._unknown_streak = 0
         # The result row is finalized only after the two scheduled lobby
         # reads.  Starting here (not in the result handler) also covers a
         # match adopted from the previous process.
@@ -1439,10 +1446,14 @@ class FarmCycle:
             return self.state
 
         if (self._unknown_since is not None
+                and self._unknown_streak >= self.policy.unknown_confirm_frames
                 and now - self._unknown_since >= self.policy.unknown_grace
-                and self.phase not in (FarmPhase.MATCH, FarmPhase.RESULT)):
+                and self.phase not in (FarmPhase.MATCH, FarmPhase.RESULT,
+                                       FarmPhase.LOBBY)):
             # During a match or a result fade, BACK is what dismisses the
-            # panel.  Those phases have their own longer grace below.
+            # panel.  A LOBBY that reads UNKNOWN is a menu re-render, not a
+            # lost route: its own timeout and retry budget decide, so the
+            # unknown budget is not spent there.
             self._unknown_recovery(observation, now)
             return self.state
 
@@ -2395,8 +2406,9 @@ class FarmCycle:
                 "recover", case="unknown", attempt=attempts, limit=2,
                 action=("back_once" if self._back_attempts == 1
                         else "exit_to_lobby"),
-                reason="screen unknown for %.0fs" % (
-                    now - (self._unknown_since or now)))
+                frames=self._unknown_streak,
+                reason="screen unknown for %.0fs in %d frames" % (
+                    now - (self._unknown_since or now), self._unknown_streak))
         if self._back_attempts == 1:
             self._act("back_once", self.actions.back_to_lobby,
                       (Screen.LOBBY, Screen.MATCH, Screen.RESULT,

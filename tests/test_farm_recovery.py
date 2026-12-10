@@ -15,7 +15,7 @@ import unittest
 import numpy as np
 
 from tests.test_farm_cycle import FakeActions, FakeOCR, FakeVision
-from vanta.core.farm import FarmCycle, FarmPolicy
+from vanta.core.farm import FarmCycle, FarmPhase, FarmPolicy
 from vanta.core.fullauto import Screen, ScreenObservation, ScreenVision
 
 FRAME = np.zeros((180, 320, 3), dtype=np.uint8)
@@ -203,6 +203,33 @@ class RecoveryTest(RecoveryBase):
         self.assertEqual(cycle.recovery_cases.get("disconnect"), 2)
         self.assertEqual(actions.calls.count("dismiss_dialog"), 2)
         self.assert_clean_stop(cycle, "disconnect")
+
+    def test_one_doubtful_frame_does_not_spend_the_unknown_budget(self):
+        cycle, actions, vision = self.make(
+            unknown_grace=0.0, unknown_confirm_frames=3)
+        for now in (0.0, 1.0):
+            self.feed(cycle, vision, Screen.UNKNOWN, now)
+        self.assertFalse(self.of(cycle, "recover"),
+                         "two UNKNOWN frames are not proof")
+        self.feed(cycle, vision, Screen.UNKNOWN, 2.0)
+        self.assertTrue(self.of(cycle, "recover"))
+        self.assertTrue(self.of(cycle, "recover")[-1].get("frames") >= 3)
+
+    def test_an_unknown_lobby_spends_the_lobby_budget_not_the_unknown_one(self):
+        # The live run stopped with "screen unknown for 25s" while its auto
+        # state was lobby.  A menu re-render in the lobby is a lobby stall;
+        # its own timeout and retry budget decide, not the unknown branch.
+        cycle, actions, vision = self.make(
+            lobby_timeout=2.0, max_lobby_retries=1, confirm_timeout=1.0)
+        cycle.phase = FarmPhase.LOBBY
+        cycle._phase_since = 0.0
+        for now in (0.0, 1.0, 2.0, 3.0, 4.0):
+            self.feed(cycle, vision, Screen.UNKNOWN, now)
+            if cycle.done:
+                break
+        cases = {event["case"] for event in self.of(cycle, "recover")}
+        self.assertNotIn("unknown", cases)
+        self.assertIn("lobby", cases)
 
     def test_an_unknown_screen_still_stops_with_its_reason(self):
         cycle, actions, vision = self.make(

@@ -16,20 +16,28 @@ WARMUP_MIN_FPS = 8.0
 WARMUP_MAX_BAD_PCT = 5.0
 
 
-def warmup_verdict(frames: int, seconds: float, bad: int) -> dict:
-    """The hard gate before a long farm run."""
+def warmup_verdict(frames: int, seconds: float, bad: int,
+                   min_fps: float = WARMUP_MIN_FPS) -> dict:
+    """The hard gate before a long farm run.
+
+    `min_fps` is the rate the active capture can honestly reach.  A scrcpy
+    stream must hold the fast threshold; an ADB PNG pump at 1280x720 cannot,
+    so the caller passes its own measured ceiling instead of failing forever.
+    """
     seconds = max(1e-6, float(seconds))
     frames = max(0, int(frames))
     bad = max(0, int(bad))
+    min_fps = max(0.0, float(min_fps))
     fps = frames / seconds
     bad_pct = 100.0 * bad / frames if frames else 100.0
     return {
         "frames": frames,
         "seconds": round(seconds, 3),
         "fps": round(fps, 2),
+        "min_fps": round(min_fps, 2),
         "bad": bad,
         "bad_pct": round(bad_pct, 2),
-        "passed": bool(frames and fps >= WARMUP_MIN_FPS
+        "passed": bool(frames and fps >= min_fps
                        and bad_pct < WARMUP_MAX_BAD_PCT),
     }
 
