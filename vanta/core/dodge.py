@@ -141,8 +141,8 @@ def dodge_threats(origin, projectiles, *, body_radius: float = 0.024,
 
     This is the same filter `dodge_direction` uses. Sharing it keeps the
     report from counting a shell the decision never considered, or missing one
-    it did. A shell already inside `reaction_ms` is included and flagged: the
-    decision answers `(0, 0)` for it, and the report needs to know why.
+    it did. A shell already inside `reaction_ms` is included and flagged: it
+    still decides the step, and `too_late` is only the report label.
     """
     if origin is None:
         return []

@@ -23,7 +23,7 @@ from .combat_report import CombatReportConfig, CombatReporter
 from .dodge import dodge_threats
 from .hud import HudReader
 from .live import build_detector
-from .projectiles import ProjectileTracker, load_config
+from .projectiles import ProjectileTracker, load_config, shells_now
 from .shadowfarm import load_frames
 from .stage import Stage
 from .vision import PROJECTILE, build_world
@@ -184,19 +184,13 @@ def measure(folder: str, *, fps: float = 2.0, limit: int | None = None,
         predicted = tracker.predict(now, walls=state["walls"], fresh=True)
         summary["predicted"] += len(predicted)
         # The tracker's prediction is 180 ms ahead: an aim lead, not a clock.
-        # A dodge must judge where the shell is now, or a shell 100 ms away
-        # is already "past" the body in the prediction and stops being a
-        # threat.  Undo the lead, keeping the track's own velocity.
-        lead_s = config.tracker.predict_ms / 1000.0
-        shots_now = []
-        for item in predicted:
-            x = item.x - item.vx * lead_s
-            y = item.y - item.vy * lead_s
-            if not (0.0 <= x <= 1.0 and 0.0 <= y <= 1.0):
-                continue
-            shots_now.append({"x": x, "y": y, "vx": item.vx,
-                              "vy": item.vy, "radius": item.radius,
-                              "id": item.track_id})
+        # Undo it once, in the shared helper, so the live route and this
+        # harness judge the same point.
+        shots_now = shells_now(
+            [{"x": item.x, "y": item.y, "vx": item.vx, "vy": item.vy,
+              "radius": item.radius, "id": item.track_id}
+             for item in predicted],
+            config.tracker.predict_ms)
         summary["shots_now"] += len(shots_now)
         origin = state["origin"]
         walls = list(state["walls"])

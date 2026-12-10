@@ -28,6 +28,22 @@ class EnemyHealthTest(unittest.TestCase):
         self.assertEqual(len(g["enemy_data"]), 2)
 
 
+class LiveDodgeLeadTest(unittest.TestCase):
+    def test_a_shell_led_by_the_predictor_is_a_threat_at_its_real_point(self):
+        w = World(width=1280, height=720)
+        w.player = Rect(600, 500, 680, 580)      # centre (640, 540)
+        api = api_for(w)
+        # 180 ms ahead of a shell 95 px above the body, falling at 648 px/s:
+        # at the predicted point it is below the body and moving away, so only
+        # an API that undoes the lead sees the threat.
+        api.actions["predicted_shots"] = [{"x": 640.0, "y": 561.6,
+                                           "vx": 0.0, "vy": 648.0,
+                                           "radius": 6.0}]
+        move = api._dodge_vector(w)
+        self.assertIsNotNone(move)
+        self.assertGreater((move[0] ** 2 + move[1] ** 2) ** 0.5, 0.5)
+
+
 class CombatViewTest(unittest.TestCase):
     def test_best_target_and_super_are_exposed(self):
         w = World(width=1280, height=720)

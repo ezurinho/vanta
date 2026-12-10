@@ -439,6 +439,34 @@ def _dedupe(points, distance: float):
     return kept
 
 
+def shells_now(shots, predict_ms: float) -> list[dict]:
+    """Undo the tracker's aim lead: each shell at its current point.
+
+    `predicted_shots` are `predict_ms` ahead of the real body. A dodge does
+    its own future projection, so a second lead marks a live shell as already
+    past and it stops being a threat. Shots that leave the frame after the
+    undo are gone, not a threat.
+    """
+    lead_s = max(0.0, float(predict_ms)) / 1000.0
+    out = []
+    for shot in shots or ():
+        try:
+            x = float(shot["x"])
+            y = float(shot["y"])
+            vx = float(shot.get("vx", 0.0))
+            vy = float(shot.get("vy", 0.0))
+        except (KeyError, TypeError, ValueError):
+            continue
+        x -= vx * lead_s
+        y -= vy * lead_s
+        if not (0.0 <= x <= 1.0 and 0.0 <= y <= 1.0):
+            continue
+        item = dict(shot)
+        item.update({"x": x, "y": y, "vx": vx, "vy": vy})
+        out.append(item)
+    return out
+
+
 class ProjectileTracker:
     """Distance-and-heading association with a finite track lifetime."""
 

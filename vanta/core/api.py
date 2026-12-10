@@ -17,7 +17,7 @@ from .modes import DEFAULT_MODE, ObjectiveTracker
 from .modes import get as get_mode
 from .nav import _blocked_grid, astar, path_length_tiles
 from .nav import is_path_blocked as _blocked_nav
-from .projectiles import load_config
+from .projectiles import load_config, shells_now
 from .threats import dodge, escape_area
 from .tracking import nearest
 from .world import World
@@ -317,8 +317,9 @@ class PlaystyleAPI:
             reporter.record_decision(None, now, suppressed=True,
                                      wall_now=time.perf_counter())
             return None
-        shots = (self.actions.get("predicted_shots")
-                 or self.actions.get("incoming_shots") or [])
+        predicted = self.actions.get("predicted_shots")
+        shots = predicted or self.actions.get("incoming_shots") or []
+        config = self.projectile_config
         normalized = []
         for shot in shots:
             try:
@@ -331,10 +332,14 @@ class PlaystyleAPI:
                 })
             except (KeyError, TypeError, ValueError):
                 continue
+        if predicted:
+            # The live tracker also leads by predict_ms; the dodge does its
+            # own projection, so undo the lead here exactly as the harness
+            # does.  One helper, one point for both routes.
+            normalized = shells_now(normalized, config.tracker.predict_ms)
         walls = [(rect.x1 / world.width, rect.y1 / world.height,
                   rect.x2 / world.width, rect.y2 / world.height)
                  for rect in world.walls]
-        config = self.projectile_config
         origin = (world.player_pos[0] / world.width,
                   world.player_pos[1] / world.height)
         # The dodge keeps the chosen target in front of the body: between two
@@ -394,6 +399,7 @@ class PlaystyleAPI:
                   rect.x2 / world.width, rect.y2 / world.height)
                  for rect in world.walls]
         config = combat_config()
+        shots = shells_now(shots, self.projectile_config.tracker.predict_ms)
         ranked = rank_targets(origin, enemies, shots=shots, walls=walls,
                               config=config)
         # A body behind a wall is not a target: the playstyle must not aim at

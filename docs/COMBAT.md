@@ -124,8 +124,10 @@ value. The bundled `universal.pyla`, `ball_hawk.pyla` and
 `trio_showdown_v4.pyla` now read them: they aim at the engine target and
 press the super only when the engine says `fire`, and keep their own scoring
 gates only as the fallback for a Pyla 1.1 engine without the keys. `dodge_vector`
-uses the chosen target as its tie-break. A body behind a wall is not offered
-as `best_target`, so a playstyle cannot aim through cover.
+uses the chosen target as its tie-break. The live API undoes the tracker lead
+with the same `shells_now` helper as this harness, so the dodge measured here
+is the one that plays. A body behind a wall is not offered as `best_target`,
+so a playstyle cannot aim through cover.
 
 ## Tests
 
