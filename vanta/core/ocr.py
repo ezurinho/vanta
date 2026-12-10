@@ -164,16 +164,24 @@ class NumberOCR:
                 found.setdefault(unit, value)
         return found
 
-    def read_brawler_trophies(self, frame, brawler=None):
-        """One brawler's trophy count from the grid, or the whole map."""
-        found = self.read_brawler_grid(frame)
-        if brawler is None:
-            return found
-        key = brawler_key(brawler)
-        for name, value in found.items():
-            if name == key or brawler_key(name) == key:
-                return value
-        return None
+    def read_pick_brawler(self, frame) -> str | None:
+        """The picked brawler's id, from the name on its detail card.
+
+        The card prints the name in large type on the left; the biography
+        below it is small and is not a single name.  The grid has many
+        names, so this is only called on the card page, and one clean name
+        is the only accepted answer.
+        """
+        if frame is None or not hasattr(frame, "shape"):
+            return None
+        names = []
+        for _x1, y1, x2, _y2, text in self._frame_items(frame):
+            if y1 < 0.12 or x2 > 0.35:
+                continue
+            unit = _brawler_keys().get(brawler_key(text))
+            if unit is not None:
+                names.append(unit)
+        return names[0] if len(set(names)) == 1 else None
 
     def read_result_delta(self, frame) -> int | None:
         last = None

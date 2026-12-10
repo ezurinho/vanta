@@ -61,8 +61,7 @@ class RealTrophyFrameTest(unittest.TestCase):
         self.assertEqual(found.get("8bit"), 201)
         self.assertEqual(found.get("bolt"), 334)
         self.assertEqual(found.get("barley"), 273)
-        self.assertEqual(self.ocr.read_brawler_trophies(image, "bull"), 163)
-        self.assertIsNone(self.ocr.read_brawler_trophies(image, "bea"))
+        self.assertNotIn("bea", found)
 
     def test_a_pick_grid_keeps_the_picked_brawler(self):
         image = frame(
@@ -79,6 +78,13 @@ class RealTrophyFrameTest(unittest.TestCase):
         if image is None:
             self.skipTest("needs OpenCV and the saved capture")
         self.assertEqual(self.ocr.read_brawler_grid(image), {})
+
+    def test_the_detail_card_names_the_picked_brawler(self):
+        image = frame(
+            "captures/states/state-20261209-093519-010-brawler_select.png")
+        if image is None:
+            self.skipTest("needs OpenCV and the saved capture")
+        self.assertEqual(self.ocr.read_pick_brawler(image), "bull")
 
 
 class SessionTrophyTest(unittest.TestCase):

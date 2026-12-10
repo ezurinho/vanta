@@ -521,6 +521,20 @@ class FarmCycleTest(unittest.TestCase):
         self.assertEqual(ledger.rows[0].result, "draw")
         self.assertTrue(ledger.rows[0].panel)
 
+    def test_the_pick_card_names_the_brawler(self):
+        class CardOCR(FakeOCR):
+            def read_pick_brawler(self, frame):
+                return "hank"
+
+        auto, _, vision = self.make()
+        auto.ocr = CardOCR()
+        vision.next = obs(Screen.BRAWLER_SELECT,
+                          signals={"select_button": {"center": [0.2, 0.9]}},
+                          action=(0.2, 0.9))
+        auto.observe(_FRAME, now=0)
+        self.assertEqual(auto._last_brawler, "hank")
+        self.assertEqual(auto.stats.brawler, "Hank")
+
     def test_the_grid_counts_reach_the_overlay_file(self):
         class GridOCR(FakeOCR):
             def read_brawler_grid(self, frame):

@@ -196,6 +196,8 @@ class FarmSession:
             "trophies_total_start": self.cups_start,
             "brawler_trophies": brawler_trophies,
             "brawler_trophies_map": dict(self.grid_trophies),
+            # `cups` is the older name for the same account total; both
+            # keys carry one value, never a second reading.
             "cups": self.cups,
             "cups_start": self.cups_start,
             "elapsed": round(max(0.0, now - self.started), 3),

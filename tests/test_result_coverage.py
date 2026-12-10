@@ -1,4 +1,5 @@
 """Real saved result frames: outcome, no-title panels and combat cards."""
+import glob
 import os
 import tempfile
 import unittest
@@ -96,6 +97,35 @@ class RealResultFrameTest(unittest.TestCase):
         for now in range(1, 5):
             self.assertEqual(hold.update(result, now).screen, Screen.MATCH)
         self.assertEqual(hold.update(result, 5).screen, Screen.RESULT)
+
+    def test_the_saved_debug_frames_never_invent_a_winner(self):
+        folder = os.path.join(ROOT, "captures", "debug", "unknown")
+        names = sorted(glob.glob(os.path.join(folder, "*.png")))
+        if not names:
+            self.skipTest("needs the saved debug frames")
+        vision = ScreenVision()
+        for name in names:
+            image = frame(os.path.join("captures", "debug", "unknown",
+                                       os.path.basename(name)))
+            if image is None:
+                self.skipTest("needs OpenCV and the saved capture")
+            observation = vision.read(image, bars=[])
+            self.assertIsNone(observation.signals.get("outcome"), name)
+
+    def test_the_saved_no_outcome_frames_still_have_no_winner(self):
+        folder = os.path.join(ROOT, "captures", "debug", "unknown")
+        names = sorted(glob.glob(os.path.join(
+            folder, "*-result_no_outcome.png")))
+        if not names:
+            self.skipTest("needs the saved debug frames")
+        for name in names:
+            image = frame(os.path.join("captures", "debug", "unknown",
+                                       os.path.basename(name)))
+            if image is None:
+                self.skipTest("needs OpenCV and the saved capture")
+            observation = ScreenVision().read(image, bars=[])
+            self.assertEqual(observation.screen, Screen.RESULT, name)
+            self.assertIsNone(observation.signals.get("outcome"), name)
 
     def test_a_draw_word_is_the_only_draw_evidence(self):
         self.assertEqual(result_outcome_from_text("DRAW"), "draw")

@@ -79,8 +79,9 @@ On the eight saved result panels, 6/8 cards read:
 | `tanda38/results/result-match2.png` | 4 | 0 | 12573 |
 
 The 720p real result `result-live-20261209-150436-02.png` reads `(2, 4, 8612)`.
-Seven of the nine result frames with a fight now read the row.  The two misses
-are honest: `tanda23/results/result-match2.png` and `result-match3.png` are
+Nine result frames were measured.  Seven of them have a combat row and all
+seven now read it.  The other two are honest misses:
+`tanda23/results/result-match2.png` and `result-match3.png` are
 waiting-for-others panels with no combat row to read.
 
 ## Brawler trophies and mastery
@@ -108,11 +109,18 @@ that the tight read does not confirm stays out of the map; BEA's `115` is
 one: the cup glyph touches the first digit.  The brawler detail card
 (`state-20261209-093519-010-brawler_select.png`) yields no map.
 
+`NumberOCR.read_pick_brawler` names the brawler on its detail card (the
+large name at the left; measured `bull` on
+`state-20261209-093519-010-brawler_select.png`).  The cycle sets the pick's
+brawler from that name, so a fresh run no longer keeps an empty name and a
+restart does not lend a count to the wrong brawler.
+
 `FarmSession` writes the map to `logs/farm-stats.json` as
 `brawler_trophies_map` and the current brawler's count as `brawler_trophies`.
 The overlay shows `Brawler Trophies` when that count exists, and
 `Starting Mastery` / `Mastery` only when it does not.  The two fields are
-never mixed.
+never mixed.  A map entry stays until a later grid read confirms a new value
+for that brawler; it is a real reading, not an estimate.
 
 The selected brawler's mastery is on the pick card, not on the result panel.
 `NumberOCR.read_mastery` reads the printed `N / 1000` there.

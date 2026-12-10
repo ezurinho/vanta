@@ -440,6 +440,8 @@ class FarmCycle:
         self._grid_at = -1e9
         self._grid_tries = 0
         self._grid_failures = 0
+        self._pick_named = False
+        self._pick_name_at = -1e9
         self.pick_point = (pick_point
                            if is_select_center(pick_point) else None)
         self.on_pick_point = on_pick_point
@@ -617,6 +619,26 @@ class FarmCycle:
             current.mastery_after = self.mastery
         self._emit("mastery", value=self.mastery,
                    start=self.stats.mastery_start)
+
+    def _read_pick_brawler(self, now: float) -> None:
+        """Name the brawler on its card, so its trophy count has an owner."""
+        reader = getattr(self.ocr, "read_pick_brawler", None)
+        if (reader is None or self._last_frame is None
+                or self._pick_named or now - self._pick_name_at < 2.0):
+            return
+        self._pick_name_at = now
+        try:
+            name = reader(self._last_frame)
+        except Exception as error:
+            self._emit("pick_brawler_error",
+                       error=str(error) or type(error).__name__)
+            return
+        if not name:
+            return
+        self._pick_named = True
+        self._last_brawler = name
+        self.stats.note_brawler(name)
+        self._emit("pick_brawler", brawler=name)
 
     def _read_grid_trophies(self, now: float) -> None:
         """Read each visible brawler's trophy count from the collection grid.
@@ -1210,6 +1232,12 @@ class FarmCycle:
                     Screen.MATCH, 0.95, True,
                     {"stage": "match", "screen": observation.screen.value})
         self.last_observation = observation
+        if (observation.screen == Screen.BRAWLER_SELECT
+                and observation.signals.get("select_button")):
+            # The card page names the brawler before the pick; reading it
+            # from the screen stops a fresh run from keeping an empty name
+            # and a restart from lending the count to the wrong brawler.
+            self._read_pick_brawler(now)
         if (observation.screen == Screen.BRAWLER_SELECT
                 and self._last_brawler):
             self._read_mastery(now)
@@ -2026,6 +2054,8 @@ class FarmCycle:
             self._grid_at = -1e9
             self._grid_tries = 0
             self._grid_failures = 0
+            self._pick_named = False
+            self._pick_name_at = -1e9
         self._enter(FarmPhase.PICK, "brawler grid", now)
 
     def _enter_match(self, now: float) -> None:
