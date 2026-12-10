@@ -42,7 +42,19 @@ class FrameGuard:
             self.last_reason = "no_frame"
             self.bad += 1
             return self.last_reason
-        gray = cv2.cvtColor(data, cv2.COLOR_BGR2GRAY)
+        # MuMu can hand back BGRA while scrcpy hands back BGR. Asking OpenCV to
+        # read a four-channel frame as BGR raises, and that exception used to
+        # leave the guard with no verdict instead of a bad frame.
+        channels = int(data.shape[2])
+        if channels == 3:
+            code = cv2.COLOR_BGR2GRAY
+        elif channels == 4:
+            code = cv2.COLOR_BGRA2GRAY
+        else:
+            self.last_reason = "no_frame"
+            self.bad += 1
+            return self.last_reason
+        gray = cv2.cvtColor(data, code)
         if float(gray.mean()) < self.black_mean:
             self.last_reason = "black"
             self.bad += 1
