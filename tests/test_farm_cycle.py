@@ -431,6 +431,96 @@ class FarmCycleTest(unittest.TestCase):
         self.feed(auto, vision, Screen.LOBBY, 6.0)
         self.assertIn("back_to_lobby", actions.calls)
 
+    def test_a_result_without_outcome_polls_then_leaves(self):
+        auto, actions, vision = self.make(
+            FarmPolicy(result_probe_frames=3))
+        self.feed(auto, vision, Screen.LOBBY, 0)
+        self.feed(auto, vision, Screen.MATCH, 1)
+        vision.next = obs(Screen.RESULT, outcome=None,
+                          signals={"result_buttons": 1, "result_title": 0.0})
+        auto.observe(_FRAME, now=2)
+        self.assertNotIn("continue_result", actions.calls)
+        self.assertNotIn("result_again", actions.calls)
+        auto.observe(_FRAME, now=3)
+        self.assertNotIn("continue_result", actions.calls)
+        auto.observe(_FRAME, now=4)
+        self.assertIn("result_again", actions.calls)
+        self.assertEqual(auto.ledger.current.result, "unknown")
+
+    def test_an_unclassified_match_frame_is_saved_with_its_timestamp(self):
+        auto, _, vision = self.make()
+        try:
+            import numpy as np
+        except ImportError:
+            self.skipTest("needs numpy")
+        image = np.zeros((64, 64, 3), dtype=np.uint8)
+        auto.phase = FarmPhase.MATCH
+        vision.next = obs(Screen.UNKNOWN)
+        auto.observe(image, now=1, stage="match")
+        folder = os.path.join(auto.root, "captures", "debug", "unknown")
+        files = [name for name in os.listdir(folder) if name.endswith(".png")]
+        self.assertEqual(len(files), 1)
+        stem = files[0][:-4]
+        with open(os.path.join(folder, stem + ".json"), encoding="utf-8") as handle:
+            sidecar = json.load(handle)
+        self.assertEqual(sidecar["reason"], "unknown")
+        self.assertEqual(sidecar["screen"], "unknown")
+        self.assertIn("timestamp", sidecar)
+
+    def test_a_bad_combat_reading_does_not_stop_the_next_match(self):
+        class BadOCR(FakeOCR):
+            def read_result_stats(self, frame):
+                return ("bad", "tuple")
+
+        auto, actions, vision = self.make()
+        try:
+            import numpy as np
+        except ImportError:
+            self.skipTest("needs numpy")
+        image = np.zeros((64, 64, 3), dtype=np.uint8)
+        auto.phase = FarmPhase.MATCH
+        auto.last_screen = Screen.MATCH
+        auto.ledger.start("hank", "Brawl Ball", 0.0)
+        auto.ocr = BadOCR()
+        auto.phase = FarmPhase.RESULT
+        auto.last_screen = Screen.RESULT
+        auto.read_result_stats(image, now=0)
+        self.assertIn("result_stats_error", [e.get("event") for e in auto.events])
+        self.assertIsNone(auto.ledger.current.kills)
+        vision.next = obs(Screen.MATCH, outcome="victory")
+        auto.phase = FarmPhase.LOBBY
+        auto.observe(image, now=2, stage="match")
+        self.assertEqual(auto.phase, FarmPhase.MATCH)
+
+    def test_combat_ocr_is_not_run_outside_the_result(self):
+        calls = []
+
+        class CountingOCR(FakeOCR):
+            def read_result_stats(self, frame):
+                calls.append(1)
+                return (1, 2, 3)
+
+        auto, _, _ = self.make()
+        try:
+            import numpy as np
+        except ImportError:
+            self.skipTest("needs numpy")
+        auto.ocr = CountingOCR()
+        auto.phase = FarmPhase.MATCH
+        auto.ledger.start("hank", "Brawl Ball", 0.0)
+        auto.read_result_stats(np.zeros((8, 8, 3), np.uint8), now=0)
+        self.assertEqual(calls, [])
+
+    def test_ledger_accepts_a_draw_without_counting_it_as_a_win(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        ledger = MatchLedger(tmp.name)
+        ledger.start("hank", "Brawl Ball", 0.0)
+        ledger.panel(ScreenObservation(Screen.RESULT, signals={"outcome": "draw"}))
+        ledger.finish(10.0, reason="draw", panel=True)
+        self.assertEqual(ledger.rows[0].result, "draw")
+        self.assertTrue(ledger.rows[0].panel)
+
     def test_ledger_writes_jsonl_without_inventing_cups(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

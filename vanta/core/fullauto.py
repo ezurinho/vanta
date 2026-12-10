@@ -27,6 +27,7 @@ import hashlib
 import json
 import os
 import random
+import re
 import subprocess
 import time
 from collections import deque
@@ -123,11 +124,15 @@ class NodeHysteresis:
         signals = observation.signals or {}
         title = float(signals.get("result_title") or 0.0)
         head = float(signals.get("result_head") or 0.0)
+        buttons = bool(signals.get("result_buttons"))
         # A bare `defeat`/`victory` label is not proof: the live HUD can
         # label a normal score overlay that way (the real false positive had
-        # result_head 0.288).  The panel head or its title must be strong.
+        # result_head 0.288).  The panel head, its title, or the measured
+        # PLAY AGAIN/PROCEED row must be strong.  The button row is needed:
+        # a 720p panel can lose its title before the first saved frame, and
+        # without this it never left MATCH and the row stayed unknown.
         return (float(observation.confidence or 0.0) >= 0.80
-                and (title >= 0.45 or head >= 0.50))
+                and (title >= 0.45 or head >= 0.50 or buttons))
 
     def _proof(self, observation: ScreenObservation) -> bool:
         screen = observation.screen
@@ -333,6 +338,8 @@ KNOWN_SCREENS = (("lobby", os.path.join(ROOT, "assets", "ui", "screen_lobby.png"
                  ("loading", os.path.join(ROOT, "assets", "ui", "screen_loading.png")),
                  ("idle", os.path.join(ROOT, "assets", "ui", "screen_idle.png")))
 _RESULT_TEMPLATE_CACHE = None
+_RESULT_TEXT_ENGINE = None
+_RESULT_TEXT_CACHE: dict[tuple, str | None] = {}
 _KNOWN_SCREEN_CACHE = None
 _LOADING_LOGO_CACHE = None
 
@@ -582,6 +589,62 @@ def _result_title_score(frame) -> float | None:
     """How much the top-left title looks like a real VICTORY/DEFEAT panel."""
     best = _result_title_best(frame)
     return None if best is None else best[1]
+
+
+def result_outcome_from_text(text: str | None) -> str | None:
+    """Name the one result word in an OCR title, never a substring guess."""
+    if not text:
+        return None
+    upper = text.upper()
+    for word in ("VICTORY", "DEFEAT", "DRAW"):
+        if re.search(r"(?<![A-Z])%s(?![A-Z])" % word, upper):
+            return word.lower()
+    return None
+
+
+def _result_title_text(frame) -> str | None:
+    """OCR the title strip for DRAW, which has no shipped template.
+
+    VICTORY and DEFEAT stay on the cheaper template path.  This fallback is
+    only called for a result button panel whose title template is weak; a
+    missing RapidOCR means no reading, never a guessed outcome.  The crop
+    digest cache stops a static 720p panel from paying for OCR on every
+    polling frame.
+    """
+    global _RESULT_TEXT_ENGINE
+    if frame is None:
+        return None
+    height, width = frame.shape[:2]
+    y1, y2 = int(0.02 * height), int(0.20 * height)
+    x1, x2 = int(0.01 * width), int(0.38 * width)
+    crop = frame[y1:y2, x1:x2]
+    if crop.size == 0:
+        return None
+    key = (height, width, hashlib.blake2b(
+        crop.tobytes(), digest_size=8).hexdigest())
+    if key in _RESULT_TEXT_CACHE:
+        return _RESULT_TEXT_CACHE[key]
+    text = None
+    try:
+        from PIL import Image
+        from rapidocr_onnxruntime import RapidOCR
+        if _RESULT_TEXT_ENGINE is None:
+            _RESULT_TEXT_ENGINE = RapidOCR()
+        result, _elapsed = _RESULT_TEXT_ENGINE(
+            Image.fromarray(crop[:, :, ::-1]))
+        parts = []
+        for item in result or []:
+            try:
+                parts.append(str(item[1]))
+            except (IndexError, TypeError):
+                continue
+        text = " ".join(parts)
+    except Exception:
+        text = None
+    _RESULT_TEXT_CACHE[key] = text
+    if len(_RESULT_TEXT_CACHE) > 32:
+        _RESULT_TEXT_CACHE.pop(next(iter(_RESULT_TEXT_CACHE)))
+    return text
 
 
 def _action_center(image, thresholds: ScreenThresholds) -> tuple[float, float] | None:
@@ -839,18 +902,53 @@ class ScreenVision:
                                      step=2), self.thresholds)
         result_buttons = (result_play >= 0.38
                           and result_right["bright"] >= 0.70)
+        if early_title is not None and early_title[1] >= 0.45:
+            # The title is the strongest result evidence.  This branch used
+            # to sit after OFFER and the button row, so a real 1080p panel
+            # won as OFFER or lost its outcome on the way out.  Check the
+            # title first and carry both the name and the button evidence.
+            overlay_centre = _shares(_slice(frame, CENTRE, step=2),
+                                     self.thresholds)
+            overlay_border = [_shares(_slice(frame, box), self.thresholds)
+                              for box in BORDER]
+            overlay_dark = (sum(part["dark"] for part in overlay_border)
+                            / len(overlay_border))
+            if (overlay_centre["dark"] >= 0.40
+                    and overlay_centre["bright"] <= 0.05
+                    and overlay_centre["colour"] >= 0.10
+                    and overlay_dark >= 0.15):
+                return ScreenObservation(
+                    Screen.DISCONNECT, 0.85, False,
+                    {"idle_overlay": 1,
+                     "result_title": round(early_title[1], 3),
+                     "centre_dark": round(overlay_centre["dark"], 3),
+                     "border_dark": round(overlay_dark, 3)},
+                    action=(0.29, 0.61))
+            return ScreenObservation(
+                Screen.RESULT, 0.95, False,
+                {"result_title": round(early_title[1], 3),
+                 "result_title_name": early_title[0],
+                 "outcome": early_title[0],
+                 "result_buttons": int(result_buttons)},
+                action=(0.87, 0.92))
         if result_buttons:
             # PROCEED/PLAY AGAIN is a two-button bottom row.  Matchmaking has
             # a red EXIT on the left and no yellow PLAY AGAIN, but the old
             # top-bright/exit-left test named the result panel MATCHMAKING and
-            # the farm waited on it until `lobby stuck for 30s`.
-            return ScreenObservation(
-                Screen.RESULT, 0.90, False,
-                {"result_buttons": 1, "play_yellow": round(result_play, 3),
-                 "right_bright": round(result_right["bright"], 3),
-                 "result_title": (round(early_title[1], 3)
-                                  if early_title is not None else 0.0)},
-                action=(0.87, 0.92))
+            # the farm waited on it until `lobby stuck for 30s`.  A 720p
+            # panel can draw its buttons after the title has faded.  It is
+            # still a result, but its outcome stays unread unless the title
+            # strip actually prints one.
+            outcome = result_outcome_from_text(_result_title_text(frame))
+            signals = {"result_buttons": 1,
+                       "play_yellow": round(result_play, 3),
+                       "right_bright": round(result_right["bright"], 3),
+                       "result_title": (round(early_title[1], 3)
+                                        if early_title is not None else 0.0)}
+            if outcome is not None:
+                signals["outcome"] = outcome
+            return ScreenObservation(Screen.RESULT, 0.90, False, signals,
+                                     action=(0.87, 0.92))
         if (top_mid["bright"] >= 0.95
                 and (exit_left["warning"] >= 0.25
                      or exit_left["bright"] >= 0.35)
@@ -905,42 +1003,6 @@ class ScreenVision:
                     {"rank_bright": round(rank_top["bright"], 3),
                      "action": list(action) if action else None},
                     action=action)
-        # The VICTORY/DEFEAT title is the strongest result evidence.  Check
-        # it before the match HUD: a result panel has a bright top-left title
-        # and a blue corner, so the HUD rule called it a match and the cycle
-        # never saved the panel.
-        title = _result_title_best(frame)
-        # The shipped DEFEAT template scores 0.47 on the measured 1280x720
-        # panel; the older 0.55 gate never named the real result and the
-        # cycle treated PROCEED as an offer. The title area is fixed, so 0.45
-        # still rejects a live HUD without a VICTORY/DEFEAT composition.
-        if title is not None and title[1] >= 0.45:
-            # An Idle Disconnect modal can sit over a finished match: the
-            # VICTORY title is still visible behind it, so the result rule
-            # won and PROCEED got a touch the modal ate.  Only test this
-            # inside the result branch: a live match also has a dark centre,
-            # and the loose rule tapped RELOAD points during matches.
-            overlay_centre = _shares(_slice(frame, CENTRE, step=2),
-                                     self.thresholds)
-            overlay_border = [_shares(_slice(frame, box), self.thresholds)
-                              for box in BORDER]
-            overlay_dark = (sum(part["dark"] for part in overlay_border)
-                            / len(overlay_border))
-            if (overlay_centre["dark"] >= 0.40
-                    and overlay_centre["bright"] <= 0.05
-                    and overlay_centre["colour"] >= 0.10
-                    and overlay_dark >= 0.15):
-                return ScreenObservation(
-                    Screen.DISCONNECT, 0.85, False,
-                    {"idle_overlay": 1,
-                     "result_title": round(title[1], 3),
-                     "centre_dark": round(overlay_centre["dark"], 3),
-                     "border_dark": round(overlay_dark, 3)},
-                    action=(0.29, 0.61))
-            return ScreenObservation(
-                Screen.RESULT, 0.95, False,
-                {"result_title": round(title[1], 3), "outcome": title[0]},
-                action=(0.87, 0.92))
         # A match frame can score as the lobby template on BlueStacks because
         # the two share the same painted background. The HUD is the tie-break;
         # the roster browser also has a blue corner, so a known brawler screen

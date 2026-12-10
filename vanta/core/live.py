@@ -2685,7 +2685,7 @@ class LiveSession:
                 mode, brawler, 0, max(0.0, now - self._match_started),
                 frames=max(0, self.frames - self._match_frames),
                 actions=max(0, actions - self._match_actions),
-                finished=outcome in ("victory", "defeat"),
+                finished=outcome in ("victory", "defeat", "draw"),
                 won=outcome == "victory")
         except (AttributeError, TypeError, ValueError):
             pass

@@ -141,6 +141,10 @@ class FarmPolicy:
     result_primary_delay: float = 2.0
     result_center_after: float = 6.0
     result_back_after: float = 8.0
+    # A result panel can fade its title before the first stable frame.  Poll
+    # this many captured frames for the missing outcome; a known outcome acts
+    # immediately, and an unread one still leaves after the poll.
+    result_probe_frames: int = 12
     max_recoveries: int = 80
     # A real match moves cups by a few points, not by hundreds.  A sudden
     # jump means the frame was a menu or a reward page, not the lobby.
@@ -294,7 +298,8 @@ class MatchLedger:
         if self.current is None:
             return None
         outcome = str(observation.signals.get("outcome") or "unknown")
-        self.current.result = outcome if outcome in ("victory", "defeat") else "unknown"
+        self.current.result = (outcome if outcome in ("victory", "defeat",
+                                                       "draw") else "unknown")
         self.current.panel = self.current.result != "unknown"
         if self.current.trophies_before is not None and trophies_after is not None:
             self.current.trophies_after = trophies_after
@@ -319,7 +324,7 @@ class MatchLedger:
             record.panel = True
         else:
             record.panel = False
-            if record.result not in ("victory", "defeat"):
+            if record.result not in ("victory", "defeat", "draw"):
                 record.result = "unknown"
         if record.trophies_before is not None and trophies_after is not None:
             record.trophies_after = trophies_after
@@ -472,6 +477,9 @@ class FarmCycle:
         self._last_frame = None
         self._last_ocr_at = -1e9
         self._result_delta: int | None = None
+        self._unread_capture_at = -1e9
+        self._unread_captures = 0
+        self._unread_capture_limit = 120
         self._lobby_ok_at: float | None = None
         self._lobby_gate_at = 0.0
         self._pick_confirm_at: float | None = None
@@ -500,6 +508,7 @@ class FarmCycle:
         self._result_sent = False
         self._result_started_at = 0.0
         self._result_stage = 0
+        self._result_probe_frames = 0
         self._last_result_action: str | None = None
         self._result_exit: str | None = None
         self._result_stuck = False
@@ -606,13 +615,18 @@ class FarmCycle:
                    start=self.stats.mastery_start)
 
     def read_result_stats(self, frame, now: float | None = None) -> None:
-        """Read kills, deaths and damage from our row of the result panel.
+        """Read kills, deaths and damage from the result panel.
 
-        Called after the result action has been sent, never before it: the
-        OCR takes longer than the two-second button window.  Three attempts
-        are enough for the panel to finish fading in; a miss stays `None`.
+        Only a frame in the result phase may start this OCR.  The live loop
+        calls the method after every capture, so without the phase guard a
+        menu or HUD frame could spend three OCR passes and fill the combat
+        fields from a false positive.  A failure stays `None` and never stops
+        the next match.
         """
         if self._result_stats_read or self._result_stats_tries >= 3:
+            return
+        if (self.phase != FarmPhase.RESULT
+                and self.last_screen != Screen.RESULT):
             return
         if self.ledger.current is None or frame is None:
             return
@@ -626,26 +640,29 @@ class FarmCycle:
         self._result_stats_tries += 1
         try:
             reading = reader(frame)
+            if reading is None:
+                return
+            kills, deaths, damage = reading
+            kills, deaths = int(kills), int(deaths)
+            damage = float(damage)
+            if kills < 0 or deaths < 0 or damage < 0:
+                raise ValueError("negative combat value")
+            record = self.ledger.current
+            if record is None:
+                return
+            self._result_stats_read = True
+            record.kills = kills
+            record.deaths = deaths
+            record.damage = damage
+            if record.mastery_before is None:
+                record.mastery_before = self.stats.mastery_start
+            record.mastery_after = self.mastery
+            self.stats.write(now, force=True)
+            self._emit("result_stats", kills=record.kills,
+                       deaths=record.deaths, damage=round(record.damage))
         except Exception as error:
             self._emit("result_stats_error",
                        error=str(error) or type(error).__name__)
-            return
-        if reading is None:
-            return
-        kills, deaths, damage = reading
-        self._result_stats_read = True
-        record = self.ledger.current
-        if record is None:
-            return
-        record.kills = int(kills)
-        record.deaths = int(deaths)
-        record.damage = float(damage)
-        if record.mastery_before is None:
-            record.mastery_before = self.stats.mastery_start
-        record.mastery_after = self.mastery
-        self.stats.write(now, force=True)
-        self._emit("result_stats", kills=record.kills,
-                   deaths=record.deaths, damage=round(record.damage))
 
     @property
     def pending_action(self) -> str | None:
@@ -730,6 +747,67 @@ class FarmCycle:
             self._awaiting = None
             return False
         return None
+
+    def _capture_unread(self, frame, observation, now: float) -> str | None:
+        """Keep a raw frame the reader could not classify or finish.
+
+        One PNG per second at most, with a JSON sidecar naming the phase,
+        screen, reason and timestamp.  A live MATCH can be UNKNOWN while a
+        bar is hidden, so the cap and throttle keep that noise bounded; a
+        RESULT without an outcome is the case this tanda exists to explain.
+        """
+        if frame is None or not hasattr(frame, "shape"):
+            return None
+        outcome = observation.signals.get("outcome") if observation else None
+        screen = getattr(observation, "screen", Screen.UNKNOWN)
+        reason = None
+        if screen == Screen.UNKNOWN and self.phase in (FarmPhase.MATCH,
+                                                       FarmPhase.RESULT):
+            reason = "unknown"
+        elif screen == Screen.RESULT and outcome not in ("victory", "defeat",
+                                                          "draw"):
+            reason = "result_no_outcome"
+        elif (self.phase == FarmPhase.RESULT
+              and screen != Screen.RESULT):
+            reason = "result_not_visible"
+        if reason is None or now - self._unread_capture_at < 1.0:
+            return None
+        if self._unread_captures >= self._unread_capture_limit:
+            return None
+        self._unread_capture_at = now
+        try:
+            import cv2
+
+            folder = os.path.join(self.root, "captures", "debug", "unknown")
+            os.makedirs(folder, exist_ok=True)
+            self._unread_captures += 1
+            stamp = time.strftime("%Y%m%d-%H%M%S")
+            stem = "%s-%03d-%s" % (stamp, self._unread_captures, reason)
+            path = os.path.join(folder, stem + ".png")
+            ok, data = cv2.imencode(".png", frame)
+            if not ok:
+                return None
+            with open(path, "wb") as handle:
+                handle.write(data.tobytes())
+            sidecar = os.path.join(folder, stem + ".json")
+            with open(sidecar, "w", encoding="utf-8") as handle:
+                json.dump({
+                    "timestamp": round(time.time(), 3),
+                    "phase": self.phase.value,
+                    "screen": screen.value,
+                    "reason": reason,
+                    "confidence": round(float(getattr(observation,
+                                                      "confidence", 0.0)), 3),
+                    "signals": observation.signals if observation else {},
+                    "frame": self.frame_count,
+                }, handle, ensure_ascii=False, default=str)
+            self._emit("unclassified", reason=reason, screen=screen.value,
+                       path=path)
+            return path
+        except Exception as error:
+            self._emit("unclassified_error",
+                       error=str(error) or type(error).__name__)
+            return None
 
     def _save_state_frame(self, screen: Screen) -> str | None:
         """Keep the pixels behind one node change, beside its `state` line."""
@@ -1061,6 +1139,10 @@ class FarmCycle:
         # dialog keeps its own label and wins over this override.
         if observation.screen == Screen.MATCH and observation.player:
             self._match_blind_since = None
+        # Keep the raw label before the MATCH hold below.  A live stage can
+        # turn a real UNKNOWN into MATCH for respawn tolerance; saving after
+        # that hold would hide the very frame the debug folder is for.
+        self._capture_unread(frame, observation, now)
         stage_name = str(getattr(stage, "value", stage) or "").lower()
         if observation.screen in (Screen.LOBBY, Screen.UNKNOWN):
             if self.phase == FarmPhase.MATCH:
@@ -1627,6 +1709,21 @@ class FarmCycle:
             if not self._result_sent:
                 self.ledger.panel(observation,
                                   trophies_after=self._result_after())
+                outcome = observation.signals.get("outcome")
+                self._result_probe_frames += 1
+                if (outcome not in ("victory", "defeat", "draw")
+                        and self._result_probe_frames
+                        < self.policy.result_probe_frames):
+                    # Active pixel polling: each captured frame gets another
+                    # chance to expose the title.  No fixed sleep and no
+                    # guessed outcome; after the probe window the row stays
+                    # unknown and the panel is still dismissed.
+                    self._emit("result_probe",
+                               frame=self._result_probe_frames,
+                               title=observation.signals.get("result_title"),
+                               buttons=bool(observation.signals.get(
+                                   "result_buttons")))
+                    return
                 buttons = bool(observation.signals.get("result_buttons"))
                 name = "result_again" if buttons else "continue_result"
                 action = (self.actions.result_again if buttons
@@ -1895,6 +1992,7 @@ class FarmCycle:
             self._result_stats_read = False
             self._result_stats_tries = 0
             self._result_stats_at = -1e9
+            self._result_probe_frames = 0
             self._cup_active = False
             self._cup_done = False
             self._match_activity_since = now
@@ -1931,6 +2029,7 @@ class FarmCycle:
             self._result_stats_read = False
             self._result_stats_tries = 0
             self._result_stats_at = -1e9
+            self._result_probe_frames = 0
             # Do not OCR the panel before the first button.  A slow OCR pass
             # once held PLAY AGAIN for 6.6 s, and the result sequence then
             # collapsed into one burst.  The lobby reads own the cup value.

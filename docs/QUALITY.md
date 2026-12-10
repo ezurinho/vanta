@@ -8,9 +8,9 @@ on 2026-12-07.
 ## The number
 
 **8.2 / 10 overall.** The structure is the useful part: code structure **8.1**,
-testing **9.4** (this pass ran ruff and the 1425 headless tests green; the 213
+testing **9.4** (this pass ran ruff and the 1436 headless tests green; the 213
 Tk-window checks were not opened because the pass must show no window; the
-tree counts 1638 tests), UX **9.7**, docs **9.4**, CI **9.3** (the headless
+tree counts 1649 tests), UX **9.7**, docs **9.4**, CI **9.3** (the headless
 suite is the gate),
 startup **8.8** (the Tk app builds in about 400 ms with all eleven pages, and
 a map render decodes only on the page that shows it),
@@ -37,7 +37,7 @@ judgment built on them.
 ## What was measured
 
 - Last windowed pass before this change: all green. The tree now counts
-  1638 tests; the headless slice is 1425 tests, all green in this pass. The Tk
+  1649 tests; the headless slice is 1436 tests, all green in this pass. The Tk
   checks were not run in this pass (zero visible windows). The full count also includes
   the Tk-window checks, including the page alignment contract, the three
   map-face contracts, the two input-recovery tests and the four precision
@@ -117,7 +117,7 @@ judgment built on them.
   0.990, the damaged player 0.7748 and the damaged enemy 0.404, where the
   half-scale scan said 0.964 for a full bar, a width-only cap said 1.0 for
   96%, and the HUD/detector disagreed on the enemy). Four headless tests
-  pin those numbers; the headless slice is now 1425.
+  pin those numbers; the headless slice is now 1436.
 - The input channel no longer hides a dead shell: a command that never
   echoes kills the shell after 3 s (longer than the 1.2 s hold), and the
   device reopens one within a 2 s budget, and immediately once per budget
@@ -138,9 +138,9 @@ judgment built on them.
   is 380-433 ms, so its 19 rows add about 20 ms), and a map render now
   decodes only on the page that shows it, not inside that build. numpy and
   Pillow are not on the UI import path.
-- CI: Windows and Ubuntu, Python 3.12, lint, the headless suite (1425 tests
+- CI: Windows and Ubuntu, Python 3.12, lint, the headless suite (1436 tests
   in this tree) and the documentation checks; a separate Windows job runs the
-  full 1638-test suite, Tk windows included.
+  full 1649-test suite, Tk windows included.
 - Persistence: a failed settings or learning write now returns False, records
   the error and shows it on Settings instead of disappearing.
 
@@ -163,7 +163,7 @@ judgment built on them.
 | The dashboard's rows and the queue's rows now fit the app's own minimum: `Pitch` requests 420x160 and grows into its row, the dashboard's floors are 224 + 84, the queue's rows are 48 px under the header, and `ModeRow`/`ModeMini`/`WeightsStrip` ask for 1 px wide so the grid decides (the queue asked 1002 px in an 882 px slot before) | Every page, the dashboard and the queue included, now requests at most its 1120x700 slot at 100% and 150%, in height and in width; `test_every_page_fits_the_minimum_window` pins both |
 | The brawlers' hero re-fits after its note re-wraps (the canvas stayed 253 px against a 38 px note), the session's pick inset is 54 px (52 cut 3 px of the play file's descenders at 100%), and the data folder's path is cut to its column instead of claiming a 400 px wrap (a path has no spaces to wrap at) | Every mapped label keeps its own text at 1120x700 at 100% and 150%; the page test walks the labels as well as the page's edges |
 | The stat card re-fits its caption and grows its canvas to keep the value under it; the session packs its keycap before its sentence, fits its optional lines to the real body, and the radar draws for the box it is given | At 1120x700/150 % in Spanish the number no longer loses its mark to a wrapped caption, `ESPACIO` keeps its 11 px, the session's three buttons keep their 30 px edge and the clock sentence goes before them, and the radar is no longer drawn 64 px wide in a 51 px column; the page walk measures English and Spanish and a new test pins the three parts |
-| CI runs lint, the headless slice (1425 tests) and the docs checks on Windows and Ubuntu, plus the full 1638-test suite on a Windows job | The fast gate needs no device or visible window; the full job is the one that opens Tk windows |
+| CI runs lint, the headless slice (1436 tests) and the docs checks on Windows and Ubuntu, plus the full 1649-test suite on a Windows job | The fast gate needs no device or visible window; the full job is the one that opens Tk windows |
 | `scripts/headless_suite.py` names the headless slice and `tests/test_headless_suite.py` pins it | The fast gate cannot silently list nothing or run a window module |
 | One header per page: the page's `PageHeader` is its one sentence (from `i18n.py`) and the top bar keeps the icon, the title and a static rule; the `SheenBar`, the `Button`'s ambient halo and the backdrop's dust are gone, and the mode switch steps with `chevron_left`/`chevron` | A Spanish screen is no longer half English (the bar was translated, the page under it was not), a page no longer repeats its own name, the title's rule stops looking like a loading bar, and the shell keeps its motion for what changes |
 | The pick inset sizes from its two fonts (a fixed 54 px box cut the file's line at 150%), the settings' sandbox sentence wraps to its panel, the data path fills its column and re-cuts itself on its own width (using the label's box, not the body's border-inclusive width), and `_fit_playstyle` asks for the file's whole line, not three quarters of it | Every mapped label keeps its own text at 1120x700 at 100% and 150%, now including the ones the type's own height provision had to guess before; the `fit()` cut walks back to a word when the words keep 60% of the room |
@@ -177,7 +177,7 @@ judgment built on them.
 | The dashboard's words, the palette's categories and the top status read from `i18n.py` (the four card eyebrows, the state and badge words, the meter names, the footer, `+N modos`, `espacio · empezar / parar`), and the first paint does too (the top bar and the rail's status, the card badges and `Ready`, the `simulator` hint, the four stat cards, the weight strip's four labels, the `SPACE` key and the field's `GOL` flash); the shell tests that assert the copy open the app in English | A Spanish screen is Spanish past its header on the screen a user looks at most, at launch and after a session: the card under `SESIÓN` no longer says `IDLE`/`Ready`/`match clock`, and the window opens on `Inactivo`, not `Idle` |
 | The window remembers its size and place (`window` in settings, clamped to the virtual desktop, saved on close and restart, negative x/y serialized with `%+d`) | The save/restore path is covered by a fake window (negative place, monitor above, corrupt place) with no Tk root, and by a mapped run that closes a real window at a place it set, reopens and finds it (`test_the_place_survives_a_mapped_close_and_a_hidden_reopen`, the window mapped at zero alpha) |
 | The session's Pause and Stop share one 100 px width, the buttons' height ladder (30/28/24) lives once in `theme.BUTTON_H*`, and Home's hero Start keeps its own 56 | Two ghost actions read as peers, the same kind of button cannot pick two heights on two pages, and the hero's one 56 is not a card button pretending to be one |
-| The Brawlers auto-pick card's foot pairs the note with the next pick (the note fills the left, `Next …` sits beside it behind an 8 px gap), and the engine state is cut to the room its row leaves ("En vivo · 127.0.0.1:16384 · Brawl Stars en marcha" asked for more width than its row at 150%) | The card's last line is one row again, and Settings no longer cuts the state a player reads: `test_every_page_fits_the_minimum_window` caught the cut at 1120x700@1.667 in Spanish, and the exe rebuilt with that fix passed its own selftest |
+| The Brawlers auto-pick card's foot pairs the note with the next pick (the note fills the left, `Next …` sits beside it behind an 8 px gap), and the engine state is cut to the room its row leaves ("En vivo · 127.0.0.1:16494 · Brawl Stars en marcha" asked for more width than its row at 150%) | The card's last line is one row again, and Settings no longer cuts the state a player reads: `test_every_page_fits_the_minimum_window` caught the cut at 1120x700@1.667 in Spanish, and the exe rebuilt with that fix passed its own selftest |
 | The Logs console follows the engine only from the end of the page being read (on Logs, `see("end")` runs again only when the view is already at its tail; away from the page, it keeps the newest line for the next visit), and it scrolls with the roster's own `ScrollRail` on the page's stage: one thin copper thumb, one pixel wide while the session fits, instead of a native trough inside the card | Reading the first error of a match is possible while the engine writes, and the console's rail is the roster's rail instead of a piece of another application; Tk holds a scrolled-up view across the append and the bounded trim, and Clear takes the rail with the session, pinned by `test_the_console_follows_the_end_only_from_the_end` and `test_the_console_wears_the_roster_rail` |
 | The Home's foot is the queue's own rail: the five modes after the one now, as the dashboard's queue card in one row (`ModeRow(compact=True)`: 30 px map, the name and the objective's bar, which draws nothing below a 3 px weight; the five cards share one width and one card gap), and Pause joins Start on the strip's line (the dashboard's second action, switched off until a session exists) | The Home no longer counts the queue and hides it: pressing a card is the same press as a row on the queue page, a mode change paints the rail only for the page in front (`current_page`) and never for a page a person cannot see, the rail's cards and the band's cells end on one margin, and the strip keeps its one height because the pause sits on Start's line; `App.set_mode` mirrors the Home and `test_the_home_arrows_step_through_the_modes` presses a real card, the contract's home block changes the mode on Settings and finds the rail unpainted until the Home is shown, and the rest pins the order, the place, the widths, the gap and Start's right edge |
 | The sandbox's own **Debug page** (the tenth rail page, `pages/debug.py`): ENTORNO, ARCHIVOS, MOTOR and ÚLTIMO CUADRO, with **Copiar** putting the same lines on the clipboard; the follow job reads the last frame twice a second, one `EngineCard` owns the four engine rows on both pages, one `ReadingRow` keeps every name beside its reading, and the platform query plus the folders wait for the first show | The app can say what it is doing (runtime, engine, folders, the last frame) without the game, a screenshot or one credential; the page fits the 1120x700 minimum at 100% and 150%, the report keeps the page's four headings with a blank line between them, and it carries the sentence beside each card's rows instead of seven silent dashes |
@@ -187,7 +187,7 @@ judgment built on them.
 | | VANTA 0.4.1 (historical) | PylaAI | VvokAI |
 |---|---|---|---|
 | Licence | MIT | CC BY-NC 4.0 public; v0.9+ closed paid | no public product |
-| Tests / CI | 1638 tests (headless 1425, plus 213 Tk-window checks), 84% full-suite coverage, ruff, headless CI | no public suite; docs thin | n/a |
+| Tests / CI | 1649 tests (headless 1436, plus 213 Tk-window checks), 84% full-suite coverage, ruff, headless CI | no public suite; docs thin | n/a |
 | Automation | sandbox; live = health bars only, shadow/arm gate, **no armed run** | full auto-play, four models, lobby/queue/result | local copy with six models (`docs/FORKS.md`) |
 | UX | Tk, eleven pages, one sentence per page in ES/EN/PT, command palette, focus rings | Flask dashboard | local panel |
 | Price | free / local | free v0.8; paid one-off roughly 3–50€ | n/a |
@@ -213,7 +213,7 @@ that copy's URL or build.
 
 ## Verdict
 
-VANTA is the better **engineering** product: MIT, 1638 tests, 84% coverage, a
+VANTA is the better **engineering** product: MIT, 1649 tests, 84% coverage, a
 real CI gate, docs, no account, no telemetry, local-first, and a UI a person can
 use. PylaAI is the more complete **live farmer** (models, lobby, queue) but has
 no public test suite, thin docs, closed paid builds, and self-published numbers

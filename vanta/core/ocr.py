@@ -32,6 +32,11 @@ MASTERY_BAND = (0.10, 0.40, 0.32, 0.49)
 RESULT_KILLS = (0.050, 0.795, 0.095, 0.855)
 RESULT_DEATHS = (0.125, 0.795, 0.175, 0.855)
 RESULT_DAMAGE = (0.085, 0.860, 0.175, 0.930)
+# The first player card, not three tight digit boxes.  The 1080p and 720p
+# panels put the same card at different heights; the whole card lets the OCR
+# keep the kills/deaths row together and the damage below it.
+RESULT_CARD_1080 = (0.015, 0.735, 0.190, 0.900)
+RESULT_CARD_720 = (0.010, 0.750, 0.190, 0.925)
 
 
 class NumberOCR:
@@ -48,6 +53,7 @@ class NumberOCR:
         self.last_reason: str | None = None
         self.last_crops: list[str] = []
         self._cache: dict[tuple[str, tuple, str], int | None] = {}
+        self._card_cache: dict[tuple, tuple[int, int, int] | None] = {}
 
     def read_lobby(self, frame) -> int | None:
         return self._read(frame, LOBBY_CUPS, "lobby")
@@ -91,12 +97,70 @@ class NumberOCR:
         return None
 
     def read_result_stats(self, frame):
-        """(kills, deaths, damage) from our row of the result panel.
+        """(kills, deaths, damage) from the first player card.
 
-        All three must read.  A single miss leaves the row `n/d` instead of
-        mixing two real numbers with one guess; the overlay then shows a dash
-        for the whole combat block.
+        The card is read as one crop, twice (colour and contrast), and both
+        passes must produce the same three numbers.  That is more robust than
+        three tight digit boxes: the old boxes were measured only for 720p and
+        read nothing on the 1080p panels.  A missing zero or a waiting-for-
+        others panel stays `None`; the caller then keeps the whole combat
+        block `n/d` instead of filling it with a guess.
         """
+        if frame is None or not hasattr(frame, "shape"):
+            return None
+        height = int(frame.shape[0])
+        if self.runner is None and not self._rapid_available():
+            # The old 720p digit boxes still work through Tesseract/Windows
+            # OCR.  Keep that path when RapidOCR is absent; without either
+            # engine the result stays None.
+            return self._result_stats_regions(frame)
+        box = RESULT_CARD_1080 if height >= 900 else RESULT_CARD_720
+        crop = self._crop(frame, box)
+        if crop is None:
+            self.last_reason = "empty result card"
+            return None
+        digest = hashlib.blake2b(crop.tobytes(), digest_size=8).hexdigest()
+        key = (height >= 900, digest)
+        if key in self._card_cache:
+            return self._card_cache[key]
+        self.last_error = None
+        self.last_reason = None
+        self.last_crops = []
+        candidates = []
+        for index, image in enumerate(self._card_images(crop)):
+            path = self._save(image, "result_card", index)
+            if path is None:
+                candidates.append(None)
+                continue
+            self.last_crops.append(path)
+            if self.runner is not None:
+                text = self.runner(path)
+                values = [(int(value), 0.0, 0.0)
+                          for value in re.findall(r"\d+", text or "")]
+            else:
+                values = self._rapid_card_values(path)
+            candidates.append(self._result_card_tuple(values))
+        if (candidates[0] is not None
+                and candidates[0] == candidates[1]):
+            self._card_cache[key] = candidates[0]
+            return candidates[0]
+        self.last_reason = "result card did not agree: %s" % candidates
+        self._card_cache[key] = None
+        return None
+
+    # --------------------------------------------------------------- internals
+    @staticmethod
+    def _rapid_available() -> bool:
+        try:
+            import importlib.util
+
+            return importlib.util.find_spec("rapidocr_onnxruntime") is not None
+        except Exception:
+            return False
+
+    def _result_stats_regions(self, frame):
+        if int(frame.shape[0]) >= 900:
+            return None
         readings = []
         for region, kind in ((RESULT_KILLS, "result_kills"),
                              (RESULT_DEATHS, "result_deaths"),
@@ -107,7 +171,45 @@ class NumberOCR:
             readings.append(value)
         return tuple(readings)
 
-    # --------------------------------------------------------------- internals
+    def _card_images(self, crop):
+        from PIL import ImageOps
+
+        raw = crop.convert("RGB")
+        gray = ImageOps.autocontrast(crop.convert("L"))
+        size = (crop.width * 3, crop.height * 3)
+        return [raw.resize(size), gray.resize(size)]
+
+    def _rapid_card_values(self, path: str):
+        result = self._rapid(path)
+        values = []
+        for item in result or []:
+            try:
+                box, text = item[0], str(item[1])
+            except (IndexError, TypeError, ValueError):
+                continue
+            digits = re.findall(r"\d+", text)
+            if not digits:
+                continue
+            left = min(float(point[0]) for point in box)
+            top = min(float(point[1]) for point in box)
+            values.append((int("".join(digits)), left, top))
+        return values
+
+    @staticmethod
+    def _result_card_tuple(values):
+        """Order the two top numbers by x, then the lower damage number."""
+        if len(values) != 3:
+            return None
+        ordered = sorted(values, key=lambda item: item[2])
+        top = sorted(ordered[:2], key=lambda item: item[1])
+        bottom = ordered[2]
+        kills, deaths, damage = top[0][0], top[1][0], bottom[0]
+        if not 0 <= kills <= 99 or not 0 <= deaths <= 99:
+            return None
+        if not 0 <= damage <= 2_000_000:
+            return None
+        return (kills, deaths, damage)
+
     def _read(self, frame, region, kind: str) -> int | None:
         self.last_error = None
         self.last_reason = None
