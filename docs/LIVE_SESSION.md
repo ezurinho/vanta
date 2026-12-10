@@ -81,7 +81,7 @@ What each part does:
 - `--keep-playing` watches for the player bar after a match and plays the next
   one instead of exiting.
 - `--no-overlay` keeps the click-through farm card off the desktop. The card
-  was visible for part of the 22:04 run; the flag was added after that.
+  was visible during the 22:05-22:35 run; the flag was added after that.
 - `--auto-log` writes the full-auto event log under `logs/`.
 - `--auto-pick` is **not** passed: on this build the collection picker does not
   find a SELECT button, and the lobby is classified as `brawler_select`. The
@@ -117,14 +117,15 @@ runs; it does not interrupt a running match.
   `brawler_select` in 8 of 10.
 - **0 completed matches.** One match started at 22:47 (Hot Zone) and the game
   disconnected it for idling about 11 s later: the route read `hp n/a` and its
-  auto state stayed `lobby`, so it sent no joystick or attack input.
-- The picker failed 85 times with `pick_step_timeout` and 82 with
-  `pick_no_button`: the lobby is classified as `brawler_select`, the route
-  opens the Brawlers collection, and no SELECT button exists there.
+  auto state stayed `lobby`. The log shows 1 attack and 1 move before the stop,
+  not a fight.
+- The picker logged `pick_step_timeout` and `pick_no_button` dozens of times:
+  the lobby is classified as `brawler_select`, the route opens the Brawlers
+  collection, and no SELECT button exists there.
 - Ranked rejected the account's brawlers (level 11 required); the mode was
   switched to Hot Zone by hand once. The route did not switch it.
-- The overlay was visible for part of the 22:04 run until the session was
-  stopped; `--no-overlay` is now in the daemon command.
+- The overlay was visible for about 30 minutes of the 22:05-22:35 run until
+  the session was stopped; `--no-overlay` is now in the daemon command.
 - No super was sent: `--allow attack` blocks it, and the engine's proposal was
   not logged per match.
 

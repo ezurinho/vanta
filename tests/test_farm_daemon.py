@@ -38,6 +38,12 @@ class LiveCommandTest(unittest.TestCase):
 
     def test_the_allow_list_is_attack_only(self):
         self.assertEqual(self.value("--allow"), "attack")
+
+    def test_the_overlay_stays_off_the_desktop(self):
+        self.assertIn("--no-overlay", self.command)
+
+    def test_the_stuck_collection_picker_is_not_enabled(self):
+        self.assertNotIn("--auto-pick", self.command)
         self.assertNotIn("super", self.value("--allow"))
 
     def test_no_window_flag_or_window_source(self):
