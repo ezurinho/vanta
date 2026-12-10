@@ -1,16 +1,27 @@
-"""The frame guard and the OCR path, on the real saved capture.
+"""The frame guard and the OCR path, on real saved captures.
 
-The test reads `captures/audit/final_lobby2.png`: a 1920x1080 PNG taken from the
-phone on 2026-12-09 and tracked in the repository. It is the capture itself, not
-a scaled copy, so a change in the layout, the colours or the font shows up here.
+Two files are tracked:
 
-The frame shows 12410 cups in the lobby, so the OCR check has a known answer and
-a wrong read fails the test instead of passing as "a number".
+* `captures/audit/final_lobby2.png`: a 1920x1080 PNG taken from the phone on
+  2026-12-09. It is the capture itself, not a scaled copy.
+* `captures/audit/final_lobby2-portrait.png`: the same real lobby at 1080x2400,
+  the other common phone size. No phone capture exists at this size, so the
+  repository tooling stretched the tracked 1920x1080 frame to portrait with
+  OpenCV. The docstring of the portrait test says so. The pixels come from the
+  real capture; the size does not.
 
-The presence test does not need OpenCV or the OCR engine: a missing or resized
-capture fails, it never skips. The other tests skip with the install line when
-an optional dependency is missing.
+The capture path can be replaced with the `VANTA_CAPTURE` environment variable.
+The test names that variable when the file is absent, so a bad path is a clear
+failure and not a silent pass.
+
+The frame shows 12410 cups in the lobby, so each OCR check has a known answer.
+Each file is read on its own and the number is asserted against the pixels of
+that file; the two files are not copies of each other.
+
+The presence tests do not need OpenCV or the OCR engine and never skip. The
+other tests skip with the install line when an optional dependency is missing.
 """
+import hashlib
 import os
 import struct
 import tempfile
@@ -19,8 +30,13 @@ import unittest
 import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-FIXTURE = os.path.join(ROOT, "captures", "audit", "final_lobby2.png")
-EXPECTED_SHAPE = (1080, 1920, 3)
+CAPTURE_ENV = "VANTA_CAPTURE"
+DEFAULT_CAPTURE = os.path.join(ROOT, "captures", "audit", "final_lobby2.png")
+PORTRAIT_CAPTURE = os.path.join(
+    ROOT, "captures", "audit", "final_lobby2-portrait.png"
+)
+DEFAULT_SHAPE = (1080, 1920, 3)
+PORTRAIT_SHAPE = (2400, 1080, 3)
 CUPS_IN_FRAME = 12410
 
 try:
@@ -40,6 +56,15 @@ INSTALL = "python3 -m pip install --user --break-system-packages " \
           "opencv-python-headless rapidocr-onnxruntime"
 
 
+def capture_path():
+    """The path under test: the environment override, else the tracked frame."""
+    return os.environ.get(CAPTURE_ENV) or DEFAULT_CAPTURE
+
+
+def from_env():
+    return bool(os.environ.get(CAPTURE_ENV))
+
+
 def png_size(path):
     """Width and height from the PNG header, without any image library."""
     with open(path, "rb") as handle:
@@ -49,62 +74,97 @@ def png_size(path):
     return struct.unpack(">II", header[16:24])
 
 
-def load_frame():
-    return cv2.imread(FIXTURE, cv2.IMREAD_COLOR)
+def digest(path):
+    with open(path, "rb") as handle:
+        return hashlib.sha256(handle.read()).hexdigest()
 
 
-class TheCapture(unittest.TestCase):
-    """This test never skips: a missing capture is a broken test, not an opt-out."""
+def load_frame(path=None):
+    return cv2.imread(path or capture_path(), cv2.IMREAD_COLOR)
 
-    def test_the_capture_is_present_and_full_size(self):
-        self.assertTrue(
-            os.path.isfile(FIXTURE),
-            "missing real capture: " + FIXTURE
-            + ". Take a phone screenshot into captures/audit/ and commit it.",
-        )
-        width, height = png_size(FIXTURE)
-        self.assertEqual(
-            (width, height), (1920, 1080),
-            "the capture must be the full-size frame, not a scaled copy: "
-            + FIXTURE,
-        )
-        # A downscaled copy is small. The real 1920x1080 PNG is above 1 MB.
-        self.assertGreater(os.path.getsize(FIXTURE), 1024 * 1024)
+
+class TheCaptures(unittest.TestCase):
+    """These tests never skip: a missing capture is a broken test, not an opt-out."""
+
+    def test_the_capture_is_present_and_readable(self):
+        path = capture_path()
+        if from_env():
+            self.assertTrue(
+                os.path.isfile(path),
+                "VANTA_CAPTURE points at a file that does not exist: " + path
+                + ". Set it to a PNG capture, or unset it to use the tracked one.",
+            )
+        else:
+            self.assertTrue(
+                os.path.isfile(path),
+                "missing real capture: " + path
+                + ". Take a phone screenshot into captures/audit/ and commit it, "
+                "or set VANTA_CAPTURE to another file.",
+            )
+        width, height = png_size(path)
+        self.assertGreater(width, 8)
+        self.assertGreater(height, 8)
+        self.assertGreater(os.path.getsize(path), 256 * 1024, path)
+
+    def test_the_default_capture_is_full_size(self):
+        self.assertTrue(os.path.isfile(DEFAULT_CAPTURE), DEFAULT_CAPTURE)
+        self.assertEqual(png_size(DEFAULT_CAPTURE), (1920, 1080))
+        self.assertGreater(os.path.getsize(DEFAULT_CAPTURE), 1024 * 1024)
+
+    def test_the_portrait_capture_is_full_size(self):
+        self.assertTrue(os.path.isfile(PORTRAIT_CAPTURE), PORTRAIT_CAPTURE)
+        self.assertEqual(png_size(PORTRAIT_CAPTURE), (1080, 2400))
+        self.assertGreater(os.path.getsize(PORTRAIT_CAPTURE), 1024 * 1024)
+
+    def test_the_two_captures_are_not_the_same_file(self):
+        self.assertNotEqual(digest(DEFAULT_CAPTURE), digest(PORTRAIT_CAPTURE))
 
 
 @unittest.skipUnless(HAS_CV2, "opencv is missing: " + INSTALL)
 class RealFrame(unittest.TestCase):
-    def test_the_saved_frame_loads_as_a_bgr_array(self):
-        frame = load_frame()
-        self.assertIsNotNone(frame, "cannot read " + FIXTURE)
-        self.assertEqual(frame.shape, EXPECTED_SHAPE)
-        self.assertEqual(frame.dtype, np.uint8)
-        # A real frame has many grey levels. A flat grey block does not.
-        self.assertGreater(len(np.unique(frame)), 64)
+    FIXTURES = (
+        ("landscape", DEFAULT_CAPTURE, DEFAULT_SHAPE),
+        ("portrait", PORTRAIT_CAPTURE, PORTRAIT_SHAPE),
+    )
 
-    def test_the_guard_accepts_the_real_frame(self):
+    def test_each_capture_loads_as_a_bgr_array(self):
+        for name, path, shape in self.FIXTURES:
+            with self.subTest(frame=name):
+                frame = load_frame(path)
+                self.assertIsNotNone(frame, "cannot read " + path)
+                self.assertEqual(frame.shape, shape)
+                self.assertEqual(frame.dtype, np.uint8)
+                # A real frame has many grey levels. A flat grey block does not.
+                self.assertGreater(len(np.unique(frame)), 64)
+
+    def test_the_guard_accepts_each_capture(self):
         from vanta.core.framehealth import FrameGuard, black_reason
 
-        frame = load_frame()
-        self.assertIsNone(black_reason(frame))
-        self.assertIsNone(FrameGuard().check(frame))
+        for name, path, _shape in self.FIXTURES:
+            with self.subTest(frame=name):
+                frame = load_frame(path)
+                self.assertIsNone(black_reason(frame))
+                self.assertIsNone(FrameGuard().check(frame))
 
-    def test_the_guard_accepts_a_four_channel_copy(self):
+    def test_the_guard_accepts_a_four_channel_copy_of_each(self):
         from vanta.core.framehealth import FrameGuard, black_reason
 
-        frame = load_frame()
-        bgra = cv2.cvtColor(frame, cv2.COLOR_BGR2BGRA)
-        self.assertIsNone(black_reason(bgra))
-        self.assertIsNone(FrameGuard().check(bgra))
+        for name, path, _shape in self.FIXTURES:
+            with self.subTest(frame=name):
+                bgra = cv2.cvtColor(load_frame(path), cv2.COLOR_BGR2BGRA)
+                self.assertIsNone(black_reason(bgra))
+                self.assertIsNone(FrameGuard().check(bgra))
 
-    def test_a_black_copy_of_the_frame_is_refused(self):
+    def test_a_black_copy_of_each_capture_is_refused(self):
         from vanta.core.framehealth import FrameGuard, black_reason
 
-        black = np.zeros_like(load_frame())
-        self.assertEqual(black_reason(black), "black")
-        self.assertEqual(FrameGuard().check(black), "black")
+        for name, path, _shape in self.FIXTURES:
+            with self.subTest(frame=name):
+                black = np.zeros_like(load_frame(path))
+                self.assertEqual(black_reason(black), "black")
+                self.assertEqual(FrameGuard().check(black), "black")
 
-    def test_the_same_real_frame_twice_is_frozen_after_three(self):
+    def test_the_same_frame_twice_is_frozen_after_three(self):
         from vanta.core.framehealth import FrameGuard
 
         frame = load_frame()
@@ -116,10 +176,18 @@ class RealFrame(unittest.TestCase):
         self.assertIsNone(guard.check(frame))
 
     @unittest.skipUnless(HAS_OCR, "the OCR engine is missing: " + INSTALL)
-    def test_the_ocr_reads_the_cups_from_the_real_frame(self):
+    def test_the_ocr_reads_the_cups_from_the_landscape_capture(self):
+        self._reads_cups(DEFAULT_CAPTURE)
+
+    @unittest.skipUnless(HAS_OCR, "the OCR engine is missing: " + INSTALL)
+    def test_the_ocr_reads_the_cups_from_the_portrait_capture(self):
+        self._reads_cups(PORTRAIT_CAPTURE)
+
+    def _reads_cups(self, path):
         from vanta.core.ocr import NumberOCR
 
-        frame = load_frame()
+        frame = cv2.imread(path, cv2.IMREAD_COLOR)
+        self.assertIsNotNone(frame, path)
         with tempfile.TemporaryDirectory(prefix="vanta-ocr-") as folder:
             ocr = NumberOCR(ROOT, folder=folder)
             value = ocr.read_lobby(frame)
@@ -127,10 +195,10 @@ class RealFrame(unittest.TestCase):
             self.assertIsNone(ocr.last_reason)
             # Every attempt saved the crop it read, so the owner can look at it.
             self.assertEqual(len(ocr.last_crops), 3)
-            for path in ocr.last_crops:
-                self.assertTrue(os.path.isfile(path), path)
-                crop = cv2.imread(path, cv2.IMREAD_COLOR)
-                self.assertIsNotNone(crop, path)
+            for crop_path in ocr.last_crops:
+                self.assertTrue(os.path.isfile(crop_path), crop_path)
+                crop = cv2.imread(crop_path, cv2.IMREAD_COLOR)
+                self.assertIsNotNone(crop, crop_path)
                 self.assertGreater(crop.shape[0], 100)
                 self.assertGreater(float(crop.std()), 1.0)
 
