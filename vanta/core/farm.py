@@ -2324,17 +2324,15 @@ class FarmCycle:
         return _reward_banner_share(frame) >= REWARD_BANNER_WHITE
 
     def _enter_reward(self, observation, now: float, reason: str) -> None:
-        """Name a post-match reward overlay and close its ledger row.
+        """Name a post-match reward overlay and keep its ledger row open.
 
         The overlay has no outcome rows and no PLAY AGAIN, so it is not a
-        result panel: the row closes as `panel: false`.  The close sequence
-        only aims at leaving the overlay, never at a price or reward button.
+        result panel.  The row stays open: the real panel often appears after
+        the reward sequence, and closing here lost those panels.  The row
+        closes with `panel: false` only when the overlay leads to the lobby or
+        a new match without a panel, or on the stuck path.
         """
         if self.phase != FarmPhase.REWARD:
-            if self.ledger.current is not None:
-                self.ledger.finish(
-                    now, reason="reward overlay without a result panel",
-                    failure_state="reward_no_panel", panel=False)
             self._enter(FarmPhase.REWARD, reason, now)
             self._reward_stage = 0
             self._reward_started_at = now
@@ -2345,6 +2343,18 @@ class FarmCycle:
                        reason=reason, signals=dict(observation.signals))
         else:
             self._reward_screen = observation.screen
+
+    def _close_reward_row(self, now: float) -> None:
+        """Finish a row that ended in a reward overlay without a result panel.
+
+        Only called when the overlay leaves to the lobby, starts a new match,
+        or gets stuck: a real panel gets its own close with `panel: true`.
+        """
+        if self.ledger.current is None:
+            return
+        self.ledger.finish(
+            now, reason="reward overlay without a result panel",
+            failure_state="reward_no_panel", panel=False)
 
     def _step_reward(self, observation, now: float) -> None:
         """Close one reward overlay and go back to the lobby.
@@ -2358,9 +2368,11 @@ class FarmCycle:
                        actions=self._reward_actions,
                        screen=(self._reward_screen.value
                                if self._reward_screen is not None else None))
+            self._close_reward_row(now)
             self._enter_lobby(now)
             return
         if observation.screen in (Screen.MATCH, Screen.COUNTDOWN):
+            self._close_reward_row(now)
             self._enter_match(now)
             return
         if observation.screen == Screen.RESULT:
@@ -2373,6 +2385,7 @@ class FarmCycle:
             self._emit("reward_stuck", seconds=round(elapsed, 1),
                        actions=self._reward_actions,
                        screen=observation.screen.value)
+            self._close_reward_row(now)
             self._enter_recover(observation, now,
                                 "reward overlay did not close")
             return

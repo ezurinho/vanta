@@ -161,13 +161,16 @@ class RewardOverlayTest(unittest.TestCase):
         auto.observe(coins, observation=coins_obs, now=7.5)
         self.assertIs(auto.phase, FarmPhase.REWARD)
         self.assertIn("back_to_lobby", actions.calls)
+        # The row stays open: the real result panel often follows the
+        # reward sequence, and the old close here lost it.
+        self.assertFalse(self.rows(auto))
+        lobby, lobby_obs = real_observation(LOBBY_FRAME)
+        auto.observe(lobby, observation=lobby_obs, now=8.5)
+        self.assertIs(auto.phase, FarmPhase.LOBBY)
         rows = self.rows(auto)
         self.assertTrue(rows)
         self.assertFalse(rows[-1]["panel"])
         self.assertIn("reward", rows[-1]["reason"])
-        lobby, lobby_obs = real_observation(LOBBY_FRAME)
-        auto.observe(lobby, observation=lobby_obs, now=8.5)
-        self.assertIs(auto.phase, FarmPhase.LOBBY)
         self.assertTrue(any(event.get("event") == "reward_exit"
                             for event in auto.events))
 

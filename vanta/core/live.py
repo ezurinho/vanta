@@ -1509,6 +1509,10 @@ class InputPolicy:
         self.moves = 0
         self.actions = 0
         self.blocked = 0
+        # Warmup keepalives: small joystick pushes sent while the route
+        # samples frames.  They keep the game from kicking an idle player
+        # before the playstyle is armed.  They are not playstyle moves.
+        self.keepalives = 0
         self.sent: list[str] = []
         # The live loop turns this off outside MATCH.  Menu taps use their
         # own bypass, so PLAY and Continue still work while combat is off.
@@ -1656,6 +1660,22 @@ class InputPolicy:
         # read as zero even when the playstyle walked the whole match.
         self.kinds["move"] = self.kinds.get("move", 0) + 1
         self.device.move(origin, movement, radius)
+
+    def keepalive_move(self, origin, movement, radius: float = 100.0) -> bool:
+        """A small joystick push while the warmup samples, counted apart.
+
+        The twenty-second prewarm blocks the brain, and the game kicked an
+        idle player before the first armed frame.  This goes through the same
+        device but never touches `moves` or `kinds`: it is not a playstyle
+        move and the ledger must not see it as one.
+        """
+        self._check_channel()
+        if not self._allow_touch():
+            self.blocked += 1
+            return False
+        self.keepalives += 1
+        self.device.move(origin, movement, radius)
+        return True
 
     def release(self):
         """Release a held joystick through the same gate."""
@@ -2303,6 +2323,7 @@ class LiveSession:
         gate_shots = [trigger_frame] if trigger_frame is not None else []
         proof_hits = 0
         gate_at = 0.0
+        keep_at = 0.0
         gate_every = max(1.0, self.warmup / 12.0)
         while time.monotonic() - started < self.warmup:
             if self.stop is not None and self.stop.is_set():
@@ -2342,6 +2363,20 @@ class LiveSession:
                     note = getattr(self.full_auto, "note_bad_frame", None)
                     if note is not None:
                         note()
+            # Keep the player alive while the route samples frames: the
+            # game kicks an idle player in about half a minute, and the
+            # warmup owns the input for its whole window.
+            since = time.monotonic() - started
+            if last is not None and since - keep_at >= 3.0:
+                keep_at = since
+                driver = getattr(getattr(self, "bot", None), "device", None)
+                keep = getattr(driver, "keepalive_move", None)
+                origin = getattr(getattr(self, "bot", None), "origin", None)
+                if keep is not None and origin is not None:
+                    try:
+                        keep(origin, (12.0, 0.0))
+                    except Exception:
+                        pass
             self._drain_source_events()
             if self.stop is not None and self.stop.is_set():
                 break
@@ -2841,6 +2876,10 @@ class LiveSession:
             "seen_match": self.seen_player,
             "stage": getattr(getattr(self.bot, "stage", None), "stage", None),
             "actions": int(getattr(self.bot, "stats", None).actions) if self.bot.stats else 0,
+            # Warmup-only pushes, kept out of `moves` and the ledger on
+            # purpose: they are not playstyle moves.
+            "keepalives": int(getattr(getattr(self.bot, "device", None),
+                                     "keepalives", 0) or 0),
             # Identity, from the detector the run actually used: two enemies
             # for a whole match should be a handful of ids, and a handful per
             # frame is a detector that is not tracking anything.

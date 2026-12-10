@@ -374,6 +374,36 @@ The ledger has 79 rows: four new, one `panel:true` (04:49:02) with result
 No row in this session has the result, trophies and playstyle actions the
 user asked for.
 
+## Decimocuarta tanda, 08:05-08:20
+
+Two changes landed on the live route.
+
+**Warmup keepalive.**  The prewarm sampled frames for twenty seconds with no
+touch, and the game kicked an idle player in that window.  `InputPolicy`
+now has `keepalive_move`: a small joystick push through the same device,
+counted in `keepalives` and never in `moves` or `kinds`.  The warmup calls it
+every three seconds.  Both prewarms of this run passed at 6.1 fps and no row
+during a warmup closed as a disconnect; the test
+`test_a_warmup_keepalive_pushes_but_is_not_a_playstyle_move` pins the
+separation.
+
+**Reward rows stay open.**  A row was written the moment a reward overlay
+appeared, and the real result panel often came two minutes later, so the
+panel was lost.  `_enter_reward` no longer finishes the row; it closes as
+`reward_no_panel` only when the overlay leads to the lobby, starts a new
+match, or gets stuck, and a real panel now takes the row with `panel: true`.
+The last old-close row is `08:08:58` (33 moves, 21 attacks, reward).
+
+The run after the change was not a match: the state machine read the brawler
+lobby as a live match (the capture at 08:20 shows the lobby with PLAY), so
+the warmup armed on the menu and the row never opened.  The keepalive and
+the reward rule are unit-tested but were not exercised in a real match.
+
+Panel statistics stayed null, the dodge comparison stays at 1/5 = 0.200 on
+the day's two valid rows, and the ten-match session was not reached.
+
+Suite: 1694 tests, 4 skipped, OK.
+
 ## Decimotercera tanda, 07:45-08:05
 
 The playstyle numbers held: the valid row `07:51:00` (defeat, real panel)

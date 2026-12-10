@@ -60,6 +60,14 @@ class InputFreshnessTest(unittest.TestCase):
         policy.tap(889, 373)
         self.assertEqual(device.taps, 0)
 
+    def test_a_warmup_keepalive_pushes_but_is_not_a_playstyle_move(self):
+        policy, device = self.make()
+        self.assertTrue(policy.keepalive_move((85, 390), (12.0, 0.0)))
+        self.assertEqual(device.moves, 1)
+        self.assertEqual(policy.keepalives, 1)
+        self.assertEqual(policy.moves, 0)
+        self.assertEqual(policy.kinds, {})
+
     def test_a_sent_move_counts_its_kind(self):
         policy, device = self.make()
         policy.see(object(), Screen.MATCH)
