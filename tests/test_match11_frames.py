@@ -52,8 +52,9 @@ class Match11FramesTest(unittest.TestCase):
         self.assertFalse(signals["match"], signals)
         observation = ScreenVision().read(frame)
         # The label alone may still say match; the farm needs the clock in
-        # the signals before it opens a row, and this frame carries none.
-        self.assertFalse(observation.signals.get("clock"), observation.signals)
+        # the signals before it opens a row, and this frame carries it false.
+        self.assertIn("clock", observation.signals, observation.signals)
+        self.assertFalse(observation.signals["clock"], observation.signals)
 
     def test_the_lobby_and_the_result_panel_are_not_matches(self):
         # lobby-0820.png is the real capture where the old rule armed the

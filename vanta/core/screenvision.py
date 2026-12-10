@@ -1057,12 +1057,6 @@ def find_enemy_bars(frame) -> list[Bar]:
 
 
 def pick_player(bars: list[Bar], width: int, height: int) -> Bar | None:
-    # A 4 px bright band in a result or lobby frame is not a player bar.  The
-    # real overhead bar is 7 px at 720p; a thinner strip opened a false match
-    # row 25 ms after the panel closed (capture
-    # captures/match11/menus/false-match-0929.png).
-    bars = [bar for bar in bars
-            if getattr(getattr(bar, "rect", None), "height", 0) >= 5.0]
     """The player's bar: pips first, then the bar at the camera's anchor.
 
     The camera follows the player, so the player's *bar* sits at a fixed spot
@@ -1075,6 +1069,12 @@ def pick_player(bars: list[Bar], width: int, height: int) -> Bar | None:
     MATCH and send input while the real player is dead or off screen. The
     fallback is therefore tight, and no match at all is a valid answer.
     """
+    # A 4 px bright band in a result or lobby frame is not a player bar.  The
+    # real overhead bar is 7 px at 720p; a thinner strip opened a false match
+    # row 25 ms after the panel closed (capture
+    # captures/match11/menus/false-match-0929.png).
+    bars = [bar for bar in bars
+            if getattr(getattr(bar, "rect", None), "height", 0) >= 5.0]
     anchor_x, anchor_y = width * 0.5, height * PLAYER_ANCHOR_Y
     piped = [bar for bar in bars if bar.pips]
     if piped:

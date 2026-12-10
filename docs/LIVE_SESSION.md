@@ -410,8 +410,9 @@ once before it halts, so a slow frame source after a restart does not end the
 session by itself.
 
 The ledger has 24 panel rows and **8/34 = 0.235** dodge against the harness's
-0.917.  Kills, trophies after and avoidable deaths stay null on these rows.
-The panel-less exits and the ten-match session are still open.
+0.917.  The 09:50 victory row carries 15668, the same as before the match:
+that is the old value, not a real read.  Kills and avoidable deaths are null
+on these rows.  The panel-less exits and the ten-match session are open.
 
 Suite: 1695 tests, 4 skipped, OK.
 
@@ -445,9 +446,9 @@ appears at 09:13:47, before that first match.
 | 09:26:41 | defeat | yes | 312 / 185 | 1/7 |
 
 The run closed 4 of 10 panels, then a disconnect ended it at 09:29:29.  The
-dodge is 3/16 in this run (0.188); the whole ledger has 23 panel rows and
-**8/32 = 0.250** against the harness's 0.917.  Kills, deaths, trophies after and avoidable deaths stayed
-null on these rows.  The panel-less exits, the trophy delta, the bench and
+dodge is 3/16 in this run (0.188); the ledger had 23 panel rows and
+**8/32 = 0.250** at that point against the harness's 0.917.  Kills, deaths,
+trophies after and avoidable deaths stayed null on these rows.  The panel-less exits, the trophy delta, the bench and
 the full ten matches are still open.
 
 ## Decimoquinta tanda, 08:30-08:45

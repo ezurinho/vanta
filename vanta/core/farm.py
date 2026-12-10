@@ -2298,9 +2298,7 @@ class FarmCycle:
             # A result panel's lookalike bar read as a player and opened a
             # row 25 ms after the panel closed.  Only a frame with the match
             # clock is the next match; otherwise re-read the panel.
-            # The live reader always attaches `clock`; an observation from
-            # an older caller without the key keeps the old behaviour.
-            if observation.signals.get("clock", True) is False:
+            if not observation.signals.get("clock"):
                 self._emit("match_unproven", phase="result",
                            player=bool(observation.signals.get("player")))
                 return

@@ -89,6 +89,10 @@ def obs(screen, outcome=None, selection_changed=None, signals=None,
     data = dict(signals or {})
     if screen == Screen.LOBBY:
         data.setdefault("template_score", 0.95)
+    if screen == Screen.MATCH:
+        # The live reader attaches the clock; the farm now needs it to open
+        # a row after a result panel.
+        data.setdefault("clock", True)
     if outcome:
         data["outcome"] = outcome
     return ScreenObservation(screen, confidence, screen == Screen.MATCH, data,
@@ -394,6 +398,29 @@ class FarmCycleTest(unittest.TestCase):
         self.assertNotEqual(auto.state, CycleState.ERROR)
         self.feed(auto, vision, Screen.UNKNOWN, 102.0)
         self.assertEqual(auto.state, CycleState.ERROR)
+
+    def test_the_real_false_match_capture_opens_no_row(self):
+        import cv2
+
+        from vanta.core.fullauto import ScreenVision
+
+        auto, actions, vision = self.make()
+        self.feed(auto, vision, Screen.LOBBY, 0)
+        self.feed(auto, vision, Screen.MATCH, 1)
+        vision.next = obs(Screen.RESULT, "victory",
+                          signals={"result_buttons": 1})
+        auto.observe(_FRAME, now=2)
+        rows = len(auto.ledger.rows)
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        path = os.path.join(root, "captures", "match11", "menus",
+                            "false-match-0929.png")
+        frame = cv2.imread(path)
+        self.assertIsNotNone(frame, path)
+        observation = ScreenVision().read(frame)
+        self.assertIn("clock", observation.signals)
+        self.assertFalse(observation.signals["clock"])
+        auto.observe(frame, observation=observation, now=3)
+        self.assertEqual(len(auto.ledger.rows), rows)
 
     def test_a_match_without_the_clock_after_a_result_opens_no_row(self):
         auto, actions, vision = self.make()

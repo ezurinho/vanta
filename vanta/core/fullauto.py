@@ -1158,7 +1158,8 @@ class ScreenVision:
                 return ScreenObservation(Screen.BRAWLER_SELECT, 0.70,
                                          False, signals)
             return ScreenObservation(Screen.MATCH, 0.90, True,
-                                     {"match_hud": True})
+                                     {"match_hud": True,
+                                      "clock": self._clock_ok(frame)})
         # The lobby's own profile strip can pass `find_bars` as a centred
         # player bar. A known lobby without the match HUD is a menu, not a
         # match: trusting the bar here made the bot attack the lobby and open
@@ -1265,7 +1266,8 @@ class ScreenVision:
                                                  False, signals)
                 return ScreenObservation(Screen.MATCH, 0.95, True,
                                          {"player": True,
-                                          "player_bar": [round(cx, 3)]})
+                                          "player_bar": [round(cx, 3)],
+                                          "clock": self._clock_ok(frame)})
         # A shop or Brawl Pass page can carry a wide bright strip that
         # `find_bars` reads as a player bar.  The top-right header is the
         # cheap separator: a match keeps small icons there, while the pass
