@@ -374,6 +374,27 @@ The ledger has 79 rows: four new, one `panel:true` (04:49:02) with result
 No row in this session has the result, trophies and playstyle actions the
 user asked for.
 
+## Decimotercera tanda, 07:45-08:05
+
+The playstyle numbers held: the valid row `07:51:00` (defeat, real panel)
+carries **85 moves and 47 attacks**, next to `571/202` and `47/25` from the
+previous runs.  The anti-idle stays out of those counts.
+
+The ten-match session did not hold.  Six rows were written and only one
+reached the panel.  Three matches fell into **Idle Disconnect** between 3 and
+20 s after PLAY: the twenty-second prewarm samples frames without combat
+input, and the game kicks a player that does not move.  The remaining rows
+closed as `reward_no_panel` or `lobby_without_panel` before the result panel
+was read, so the new reward guard was not exercised live.
+
+Trophies after, kills, deaths and avoidable deaths stayed null: the result
+phase was skipped on the rows without a panel, and the panel OCR never ran.
+The dodge comparison stays at 1/5 = 0.200 on the two valid rows with dodge
+data (0/2 and 1/3) against the harness's 0.917.  The playstyle benchmark was
+not touched this turn.
+
+Suite: 1693 tests, 4 skipped, OK.
+
 ## Duodécima tanda, 07:10-07:40
 
 The playstyle now plays in the live match and the counters see it.  Row
