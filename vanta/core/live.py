@@ -2507,7 +2507,19 @@ class LiveSession:
             if not self._warmup_done and capturer is not None:
                 stage_now = getattr(getattr(self.bot, "stage", None),
                                    "stage", None)
+                if stage_now == Stage.MATCH:
+                    since = getattr(self, "_stage_match_since", None)
+                    if since is None:
+                        self._stage_match_since = time.monotonic()
+                else:
+                    self._stage_match_since = None
+                since = getattr(self, "_stage_match_since", None)
+                # A three-frame hold at the end of a match also reads MATCH;
+                # a warmup that starts there samples the result screen and
+                # fails.  Start only after the match has held MATCH for 3 s.
                 if (stage_now == Stage.MATCH
+                        and since is not None
+                        and time.monotonic() - since >= 3.0
                         and (self.full_auto is None
                              or self.full_auto.state == CycleState.IN_MATCH)):
                     # A colorful menu can pass the structural match rule at

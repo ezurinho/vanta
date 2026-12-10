@@ -325,6 +325,14 @@ reader called it RESULT, and the farm's result phase sent result actions at it
 for 166 s before the session was stopped. The result and reward paths are still
 unproven live.
 
+Two follow-ups from that frame are in this pass. The farm's result branch now
+requires result evidence (an outcome, a title or a result button) and waits for
+the match instead of tapping the matchmaking screen, recovering after 30 s. The
+prewarm starts only after the stage has held MATCH for 3 s, because a three
+frame hold at the end of a match also reads MATCH. The ledger now has 75 rows:
+the 74 from the earlier sessions plus row 75, `panel:false`, written by the
+stuck-result restart.
+
 ## What this pass is fixing
 
 Three code paths, none of them proven by a new session yet:

@@ -938,7 +938,7 @@ def find_bars(frame) -> list[Bar]:
 PLAYER_BAND_X = 0.09          # half-width of the camera band, frame width
 PLAYER_BAND_Y = (0.34, 0.60)
 PLAYER_FILL_MIN_WIDTH = 0.020  # a 20% fill of a 76 px bar is 15 px
-PLAYER_BAR_MIN_ASPECT = 4.0
+PLAYER_BAR_MIN_ASPECT = 5.0
 PLAYER_BAR_MAX_ROWS = 14
 # The generic scan samples every second pixel; a 4-6 px Showdown bar becomes
 # two rows and `MIN_ROWS` drops it.  This pass reads full rows in one band.
@@ -1005,8 +1005,6 @@ def find_player_bar(frame, width: int | None = None,
     if image.ndim < 2:
         return None
     h, w = image.shape[:2]
-    if width and height and (int(width), int(height)) == (w, h):
-        pass
     best = None
     min_width = max(6, int(h * PLAYER_FILL_MIN_WIDTH))
     max_width = int(h * 0.17)

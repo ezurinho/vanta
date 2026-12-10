@@ -108,8 +108,8 @@ class FarmCycleTest(unittest.TestCase):
         return auto, actions, vision
 
     def feed(self, auto, vision, screen, now, outcome=None,
-             selection_changed=None):
-        vision.next = obs(screen, outcome, selection_changed)
+             selection_changed=None, signals=None):
+        vision.next = obs(screen, outcome, selection_changed, signals)
         return auto.observe(_FRAME, now=now)
 
     def test_a_state_change_writes_the_frame_beside_the_log(self):
@@ -354,11 +354,14 @@ class FarmCycleTest(unittest.TestCase):
         auto.observe(_FRAME, now=2)
         self.assertIn("result_again", actions.calls)
         self.assertNotIn("continue_result", actions.calls)
-        self.feed(auto, vision, Screen.RESULT, 4.1)
+        self.feed(auto, vision, Screen.RESULT, 4.1,
+                  signals={"result_buttons": 1})
         self.assertIn("continue_result", actions.calls)
-        self.feed(auto, vision, Screen.RESULT, 8.1)
+        self.feed(auto, vision, Screen.RESULT, 8.1,
+                  signals={"result_buttons": 1})
         self.assertIn("result_center", actions.calls)
-        self.feed(auto, vision, Screen.RESULT, 10.1)
+        self.feed(auto, vision, Screen.RESULT, 10.1,
+                  signals={"result_buttons": 1})
         self.assertIn("back_to_lobby", actions.calls)
         self.assertEqual(auto.summary()["result_actions"], 4)
 

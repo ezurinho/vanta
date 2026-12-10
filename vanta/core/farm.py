@@ -2110,6 +2110,25 @@ class FarmCycle:
 
     def _step_result(self, observation, now: float) -> None:
         if observation.screen == Screen.RESULT:
+            outcome = observation.signals.get("outcome")
+            title = observation.signals.get("result_title")
+            buttons = bool(observation.signals.get("result_buttons"))
+            if outcome is None and not title and not buttons:
+                # "Players found 6/10" is a matchmaking screen with a big
+                # brawler, not a result panel: no title, no outcome and no
+                # result button.  Result actions here close nothing and the
+                # match never starts.  Wait for the match; recover only
+                # after a longer grace.
+                since = getattr(self, "_result_wait_since", None)
+                if since is None:
+                    self._result_wait_since = now
+                    return
+                if now - since >= 30.0:
+                    self._result_wait_since = None
+                    self._enter_recover(observation, now,
+                                        "result label without evidence")
+                return
+            self._result_wait_since = None
             self._maybe_nudge(observation, now, in_match=False)
             if self._awaiting is not None:
                 return
@@ -2132,7 +2151,8 @@ class FarmCycle:
                                    "result_buttons")))
                     return
                 buttons = bool(observation.signals.get("result_buttons"))
-                name = "result_again" if buttons else "continue_result"
+                name = "result_again" if observation.signals.get(
+                    "result_buttons") else "continue_result"
                 action = (self.actions.result_again if buttons
                           else self.actions.continue_result)
                 self._result_sent = True
@@ -2648,6 +2668,7 @@ class FarmCycle:
             self._result_stats_tries = 0
             self._result_stats_at = -1e9
             self._result_probe_frames = 0
+            self._result_wait_since = None
             # Do not OCR the panel before the first button.  A slow OCR pass
             # once held PLAY AGAIN for 6.6 s, and the result sequence then
             # collapsed into one burst.  The lobby reads own the cup value.
