@@ -507,7 +507,8 @@ class FarmCycleTest(unittest.TestCase):
             row = auto.ledger.rows[-1]
         self.assertIsNotNone(row)
         self.assertEqual(row.exit_action, "continue_result")
-        self.assertAlmostEqual(row.exit_seconds, 2.5, places=1)
+        # exit_seconds is the tap's own elapsed, not the wait for the lobby.
+        self.assertAlmostEqual(row.exit_seconds, 0.0, places=1)
 
     def test_result_panel_leaves_through_the_lobby_then_center_then_back(self):
         auto, actions, vision = self.make()

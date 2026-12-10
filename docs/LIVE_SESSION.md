@@ -378,12 +378,14 @@ user asked for.
 
 The row now carries the panel exit and the attack split: `exit_action`,
 `exit_seconds`, `play_attacks`, `idle_attacks`, with the matching CSV columns
-and a `result_exit` event.  The 12:42 victory's event answers the open
-question: `method: continue_result`, `screen: match`, at 12:43:53.  The
-**primary PROCEED closed that panel** - the game went straight into a match,
-which is why the row says "result confirmed, no lobby" and the 24 s gap was
-the wait for the MATCH screen, not a timeout.  The ladder's retries were
-unnecessary in that run.
+and a `result_exit` event.  The 12:42 victory's event says `method: continue_result`,
+`screen: match`, at 12:43:53, but that name was shared by the primary and
+every retry: the last press before the MATCH screen was the 7.48 s retry,
+and the game may also have advanced on its own.  The step is therefore
+**still unproven**.  Each press now carries its own name
+(`continue_result_1s` .. `_6s`), `exit_seconds` is the tap's own elapsed and
+not the wait for the next screen, and the ladder no longer taps on a frame
+that has already left the panel.
 
 The anti-idle split is live: the 12:56 row records `idle_attacks: 2`.  The
 playstyle's own attacks are still the live summary's counter (`fight 16` in
