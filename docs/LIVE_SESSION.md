@@ -401,12 +401,15 @@ once; a dialog after that restart stops the run with
 frozen match.  The default dismissal limit is three.
 
 The live attempt started from a clean app launch: lobby, PLAY, match, and a
-prewarm that passed (125 frames, 20 s, 6.21 fps).  The armed route still sent
-no playstyle command this time: each match fell into a disconnect about two
-minutes in, and the run recorded three `panel:false` rows.  The device summary
-of one run shows 123 moves and 2 actions, but they came from the anti-idle
-joystick while no prewarm owned the match; they are not playstyle numbers.
-The ledger is at 86 rows and still only `06:03:26` has a real panel.
+prewarm that passed (125 frames, 20 s, 6.21 fps).  Two matches ended with a
+real result panel, both defeats: `06:55:02` and `06:58:28`.  The second row
+carries `moves_sent: 0` and `attacks_sent: 0` — numbers now, not nulls — so
+the playstyle sent nothing that the counters saw even with the gate open.
+Other attempts fell into a disconnect about two minutes in and wrote
+`panel:false` rows.  The device summary of one run shows 123 moves and 2
+actions, but they came from the anti-idle joystick while no prewarm owned the
+match; they are not playstyle numbers.  The ledger is at 92 rows; three rows
+of today carry a real panel (`06:03:26`, `06:55:02`, `06:58:28`).
 
 Suite: 1690 tests, 4 skipped, OK.
 
