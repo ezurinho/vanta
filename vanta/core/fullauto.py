@@ -2154,6 +2154,19 @@ class MenuActions:
                 self.last_error = str(error) or type(error).__name__
         return False
 
+    def system_back(self) -> bool:
+        """Android BACK through the device, never the on-screen arrow."""
+        key = getattr(self.device, "keyevent", None)
+        if key is None:
+            return False
+        try:
+            key(4)
+            self.sent += 1
+            return True
+        except Exception as error:
+            self.last_error = str(error) or type(error).__name__
+            return False
+
     def choose_brawler(self, name: str, point: Point | None = None) -> bool:
         if point is None:
             point = self.layout.brawler_tiles[

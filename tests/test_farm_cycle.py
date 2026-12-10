@@ -65,6 +65,9 @@ class FakeActions:
     def back_to_lobby(self):
         return self._call("back_to_lobby")
 
+    def system_back(self):
+        return self._call("system_back")
+
     def restart_app(self):
         return self._call("restart_app")
 
@@ -516,8 +519,16 @@ class FarmCycleTest(unittest.TestCase):
         self.assertIn("result_center", actions.calls)
         self.feed(auto, vision, Screen.RESULT, 12.7,
                   signals={"result_buttons": 1})
-        self.assertGreaterEqual(actions.calls.count("back_to_lobby"), 2)
-        self.assertEqual(auto.summary()["result_actions"], 5)
+        # The arrow is not a system BACK on this panel: send Android BACK,
+        # then a second one, and only then restart the app.
+        self.assertIn("system_back", actions.calls)
+        self.feed(auto, vision, Screen.RESULT, 14.7,
+                  signals={"result_buttons": 1})
+        self.assertEqual(actions.calls.count("system_back"), 2)
+        self.feed(auto, vision, Screen.RESULT, 16.7,
+                  signals={"result_buttons": 1})
+        self.assertIn("restart_app", actions.calls)
+        self.assertEqual(auto.summary()["result_actions"], 6)
 
     def test_metrics_count_a_lost_panel_and_the_worst_state(self):
         tmp = tempfile.TemporaryDirectory()

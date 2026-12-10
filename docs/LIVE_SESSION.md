@@ -380,12 +380,17 @@ The result panel has a real exit.  On the victory capture the PROCEED button is
 the blue face at (1120, 640), BGR 255,115,35, and the layout point
 (0.87, 0.92) lands on it.  A tap on a settled panel closed it at once: RESULT
 became a transition frame and the farm reached the lobby.  A fresh panel is
-different: the primary at 0 s, a second PROCEED at 3.55 s and BACK at 6.05 s
-all left the panel on screen, and only the phase timeout's BACK at 45 s
-returned the lobby (11:46:55 recover, 11:47:05 lobby).  The intro animation
-swallows early taps, so the exit ladder now retries PROCEED at 3 s, then BACK
-at 5.5 s, the panel centre at 8 s, BACK again at 10 s, and hands the panel to
-the clean-restart recovery instead of polling it.
+different: the primary at 0 s and a second PROCEED at 3.55 s left it on
+screen, and the log shows the screen changed right after the 6.05 s
+`back_to_lobby` (11:46:18 below threshold, 11:46:19 UNKNOWN, lobby 11:46:56).
+So the arrow/BACK, not the 45 s timeout, is the action that coincides with the
+change; the timeout BACK is unproven.  The intro animation swallows the early
+buttons.  The exit ladder now is: PROCEED at 0 s, PROCEED again at 3 s, the
+arrow BACK at 5.5 s, the panel centre at 8 s, Android BACK at 10 s, Android
+BACK again at 12 s, and at 14 s a real force-stop and relaunch through
+`restart_app` with the recover phase waiting for the lobby (it fails only
+after `relaunch_timeout`).  The old `_enter_recover` on RESULT did not
+restart anything and repeated the ladder every 12 s; that loop is gone.
 
 The live match 11:37:58-11:43:18 won with the panel read: victory, 43 moves,
 24 attacks, 3 kills, 0 deaths, `panel: true`, the 25th panel row.  The row

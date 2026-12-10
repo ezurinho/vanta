@@ -219,6 +219,8 @@ class FarmPolicy:
     result_back_after: float = 5.5
     result_center_after: float = 8.0
     result_back2_after: float = 10.0
+    result_double_back_after: float = 12.0
+    result_stuck_after: float = 14.0
     # A result panel can fade its title before the first stable frame.  Poll
     # this many captured frames for the missing outcome; a known outcome acts
     # immediately, and an unread one still leaves after the poll.
@@ -2280,24 +2282,59 @@ class FarmCycle:
                            elapsed=round(elapsed, 2))
             elif (self._result_stage < 5
                   and elapsed >= self.policy.result_back2_after):
+                # The on-screen arrow is not a system BACK: on the victory
+                # panel it sits on the banner.  Send Android BACK here.
+                back = getattr(self.actions, "system_back", None)
+                if back is None:
+                    return
                 self._result_stage = 5
-                self._last_result_action = "back_after_result"
+                self._last_result_action = "system_back"
                 self._result_actions += 1
-                self._act("back_after_result", self.actions.back_to_lobby,
+                self._act("system_back", back,
                           (Screen.LOBBY, Screen.MATCHMAKING,
                            Screen.LOADING, Screen.UNKNOWN), now,
                           timeout=self.policy.result_primary_delay)
-                self._emit("result_action", action="back_after_result",
+                self._emit("result_action", action="system_back",
                            elapsed=round(elapsed, 2))
-            elif self._result_stage >= 5 and not self._result_stuck:
+            elif (self._result_stage < 6
+                  and elapsed >= self.policy.result_double_back_after):
+                back = getattr(self.actions, "system_back", None)
+                if back is None:
+                    return
+                self._result_stage = 6
+                self._last_result_action = "system_back"
+                self._result_actions += 1
+                self._act("system_back_again", back,
+                          (Screen.LOBBY, Screen.MATCHMAKING,
+                           Screen.LOADING, Screen.UNKNOWN), now,
+                          timeout=self.policy.result_primary_delay)
+                self._emit("result_action", action="system_back_again",
+                           elapsed=round(elapsed, 2))
+            elif (self._result_stage >= 6 and not self._result_stuck
+                  and elapsed >= self.policy.result_stuck_after):
                 self._result_stuck = True
                 self._emit("result_panel_stuck", seconds=round(elapsed, 1),
                            exit=self._result_exit)
                 # No exit responded.  Close and relaunch the app to a clean
-                # lobby instead of polling a dead panel until the phase
-                # timeout; the next PLAY then owns the next match.
-                self._enter_recover(observation, now,
-                                    "result panel stuck after the exit ladder")
+                # lobby; the recover phase waits for the lobby and fails
+                # only after relaunch_timeout.
+                restart = getattr(self.actions, "restart_app", None)
+                ok = False
+                if restart is not None:
+                    try:
+                        ok = bool(restart())
+                    except Exception as error:
+                        self._emit("action_error", action="restart_app",
+                                   error=str(error) or type(error).__name__)
+                self._emit("recover", case="panel", attempt=1, limit=1,
+                           action="restart_app", ok=ok,
+                           reason="result panel stuck after the exit ladder")
+                if not ok:
+                    self._fail("result panel stuck and no restart", now,
+                               "panel")
+                    return
+                self._restart_wait = now
+                self._enter(FarmPhase.RECOVER, "result panel stuck", now)
             return
         if observation.screen in (Screen.MATCHMAKING, Screen.LOADING,
                                   Screen.COUNTDOWN):
