@@ -41,6 +41,14 @@ class Match11FramesTest(unittest.TestCase):
         # The test is only meaningful while the reader still misnames them.
         self.assertGreaterEqual(misnamed, 7, "the reader learned the frames")
 
+    def test_the_lobby_and_the_result_panel_are_not_matches(self):
+        for name in ("lobby.png", "result.png"):
+            path = os.path.join(FRAMES, "menus", name)
+            frame = cv2.imread(path)
+            self.assertIsNotNone(frame, name)
+            signals = match_signals(frame, frame.shape[1], frame.shape[0])
+            self.assertFalse(signals["match"], "%s: %s" % (name, signals))
+
 
 if __name__ == "__main__":
     unittest.main()
