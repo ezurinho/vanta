@@ -374,6 +374,25 @@ The ledger has 79 rows: four new, one `panel:true` (04:49:02) with result
 No row in this session has the result, trophies and playstyle actions the
 user asked for.
 
+## Decimonovena tanda, 10:40-11:00
+
+Three session attempts, no real match.  The first started in a battle the
+app had inherited; the prewarm sampled the **Idle Disconnect** dialog
+(`logs/gate-fail-last.png` shows it over the battle) and both retries failed,
+so the live halted.  The clock-gated keepalive cannot push while the dialog
+covers the HUD.  The second run returned to the lobby, pressed PLAY, got a
+reward overlay and no panel; the live ended with 0 playstyle actions.  The
+third started from a full MuMu shutdown, pressed PLAY twice and ended with 12
+device moves, no fight and no row.  The game is in a reward/offer loop and
+refuses to start a match.
+
+The run did add one behaviour: a battle inherited at startup arms the brain
+as soon as the clock pill proves a live match for three seconds, without the
+farm's own PLAY.  The prewarm now waits only for the farm's matches.  This
+path is unit-tested with the gate, not seen in a live match this turn.
+
+No new panel rows; the ledger stays at 24 panels and 8/34 = 0.235 dodge.
+
 ## Decimoctava tanda, 10:40-11:10
 
 The false match right after the panel is closed.  The 09:29 frame

@@ -2585,6 +2585,26 @@ class LiveSession:
                 if (stage_now == Stage.MATCH
                         and since is not None
                         and time.monotonic() - since >= 3.0
+                        and not auto_ok
+                        and not self._warmup_done
+                        and getattr(self.bot, "live_match", False)):
+                    # A battle inherited at startup cannot wait for the
+                    # farm's own PLAY: the game kicks an idle player while
+                    # the warmup waits.  The clock pill proves it is a live
+                    # match, so the brain takes the fight now.
+                    try:
+                        proven = bool(match_signals(
+                            captured, captured.shape[1],
+                            captured.shape[0]).get("match"))
+                    except Exception:
+                        proven = False
+                    if proven:
+                        self.armed = True
+                        self._warmup_done = True
+                        continue
+                if (stage_now == Stage.MATCH
+                        and since is not None
+                        and time.monotonic() - since >= 3.0
                         and auto_ok):
                     # A colorful menu can pass the structural match rule at
                     # one frame per second.  The player bar is the proof that
