@@ -83,9 +83,10 @@ What each part does:
 - `--no-overlay` keeps the click-through farm card off the desktop. The card
   was visible during the 22:05-22:35 run; the flag was added after that.
 - `--auto-log` writes the full-auto event log under `logs/`.
-- `--auto-pick` is **not** passed: on this build the collection picker does not
-  find a SELECT button, and the lobby is classified as `brawler_select`. The
-  session relies on the brawler already selected in the lobby.
+- `--auto-pick` is **not** passed: on this build the collection picker did not
+  find a SELECT button and the route entered `brawler_select` repeatedly. The
+  session relies on the brawler already selected in the lobby. The picker fix
+  is one of the three paths this pass is working on.
 
 The environment for the child process is fixed in the daemon: `VANTA_ADB`,
 `VANTA_ADB_SERIAL`, `VANTA_SCRCPY`, `VANTA_INPUT=adb` and
@@ -119,9 +120,11 @@ runs; it does not interrupt a running match.
   disconnected it for idling about 11 s later: the route read `hp n/a` and its
   auto state stayed `lobby`. The log shows 1 attack and 1 move before the stop,
   not a fight.
-- The picker logged `pick_step_timeout` and `pick_no_button` dozens of times:
-  the lobby is classified as `brawler_select`, the route opens the Brawlers
-  collection, and no SELECT button exists there.
+- The picker logged `pick_step_timeout` and `pick_no_button` dozens of times
+  and the route entered `brawler_select`; the Brawlers collection was open in
+  the later samples, where no SELECT button exists. The exact trigger is not
+  proven: a probe of the labeled lobby captures reads them as `LOBBY`, so the
+  classification alone does not explain the loop.
 - Ranked rejected the account's brawlers (level 11 required); the mode was
   switched to Hot Zone by hand once. The route did not switch it.
 - The overlay was visible for about 30 minutes of the 22:05-22:35 run until
@@ -129,11 +132,70 @@ runs; it does not interrupt a running match.
 - No super was sent: `--allow attack` blocks it, and the engine's proposal was
   not logged per match.
 
+## Segundo intento, 23:16-23:34
+
+After the fixes landed, the game was force-stopped and started again so it
+booted in the lobby instead of the Brawlers collection it had saved. The
+lobby showed **HOT ZONE / Open Business** and the PLAY button.
+
+- The soak runner started, but the farm opened the Brawlers collection from
+the lobby and entered PICK: a pick tap on the lobby's big brawler opens the
+brawler page and then the collection. A guard was added in `_step_pick`: a
+LOBBY frame in the pick phase now returns to the lobby phase and never taps a
+tile. The picker tests and ruff stayed green.
+- PLAY was pressed by hand twice. Both times the game found a match ("Players
+found 3/6") and the match went live (2:15 left, both teams scoring). The armed
+live loop sent **0 moves and 0 attacks**: it started on scrcpy, the source was
+stale, it switched to adb png, the prewarm did not pass and the HUD reported
+`bars 0`. The game idle-disconnected both matches. A third run with
+`--source adb` stopped the farm after "screen unknown for 25s".
+- **0 completed matches again.** No ledger row, no trophy change, no dodge or
+super count. The 10-match goal was not met.
+- The HP recovery is proven on the 10 stored match frames (HP 1.00, ammo 0.67)
+but not in a live match: the live route never delivered a frame with a bar to
+the reader.
+
+## What this pass is fixing
+
+Three code paths, none of them proven by a new session yet:
+
+1. the scene classifier (`ScreenVision`): lobby, `brawler_select`, match and
+   result must be told apart by more than one template;
+2. the player bar: a visible bar must give real HP, and "not visible" must be
+   unknown with a retry, never lobby;
+3. mode and picker: choose a mode the account can play (not Ranked with
+   level-11 brawlers), and leave the collection instead of retrying a SELECT
+   button that is not there.
+
+A probe of the labeled captures before the fix: every lobby, match, loading,
+`disconnect` and `offer` frame was read correctly; 2 of 3 result frames were
+read as `MATCH` and 1 as `UNKNOWN`, and 4 of 9 `brawler_select` frames as
+`UNKNOWN`. That is the gap the next run has to close.
+
+## What the next session must prove
+
+- 10 or more completed matches, each with a real result panel row in
+  `logs/farm-matches.jsonl`.
+- The player bar gives real HP in every match frame where it is visible. A
+  frame without a visible bar is `unknown`, not lobby and not a match.
+- The classifier is correct on every labeled frame in `captures/states/`
+  (lobby, `brawler_select`, match, result) and on the live samples in
+  `logs/live-ocr/`.
+- No visible window at any sample: MuMu stays at `-30000,-30000`, no overlay,
+  no VANTA UI, no console.
+- No idle disconnect. One is a failure, not a match row.
+- The per-match report comes from `scripts/live_match_report.py`, with brawler,
+  mode, result, trophies, deaths, dodges and supers.
+
 ## What this page cannot claim
 
 - No match count, trophy delta, dodge rate or super count. Those come from the
   logs above and are measured after the session.
 - The 1280 capture is a flag and a guard result, not a promise of a frame
   rate. The live log prints the measured rate for the run.
-- The lobby/match classifier is not fixed. A session with real matches needs
-  that fix first.
+- The 22:05-22:35 session produced no match. Nothing in this page turns that
+  into a success.
+
+Test totals live in `docs/QUALITY.md`, `docs/FEATURES.md` and
+`docs/ARCHITECTURE.md`; refresh them from the final suite before shipping this
+page.

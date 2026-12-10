@@ -611,6 +611,33 @@ def _pips_numpy(frame: Frame, bar_y: int, x1: int, x2: int,
     return int(counts[int(np.argmax(counts))])   # ties keep the first row
 
 
+def locate_player_bar(frame, width: int, height: int) -> Rect | None:
+    """The player's bar from the frame alone, or None.
+
+    The live world normally hands over the player box. When it does not (a
+    bush, a respawn, a model that skipped one frame) the bar is still on
+    screen, and "no box" was being read as "no match". The scan is the scene
+    reader's, not a second copy, and the camera anchor stops a menu bar (the
+    lobby's power strip) from passing as the player.
+    """
+    try:
+        from .screenvision import find_bars, pick_player
+    except Exception:
+        return None
+    try:
+        bar = pick_player(find_bars(frame), int(width), int(height))
+    except Exception:
+        return None
+    if bar is None:
+        return None
+    cx, cy = bar.rect.center
+    if abs(cx - width / 2.0) > width * 0.10:
+        return None
+    if abs(cy - height * 0.41) > height * 0.12:
+        return None
+    return bar.rect
+
+
 def read_overhead(frame: Frame, box: Rect) -> tuple[float | None, float | None]:
     """Health and ammo from the bar above the brawler's head.
 
@@ -1122,6 +1149,11 @@ class HudReader:
             self._clock = read_clock(frame, self.layout.clock)
         self._clock_wait -= 1
         hp = ammo = None
+        if player_box is None and is_match(stage):
+            # The bar can be on screen while the player sprite is not. A
+            # match frame with a visible bar must not read as "no hp"; a
+            # menu bar is rejected by the anchor inside the helper.
+            player_box = locate_player_bar(data, int(width), int(height))
         if player_box is None:
             # No bar over a brawler is not a stale bar: the stage manager
             # decides the match is over from the player box, not from hp, so

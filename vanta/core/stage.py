@@ -31,7 +31,17 @@ class StageManager:
         self._no_player = 0
         self._was_in_match = False
 
-    def observe(self, has_player: bool, result_seen: bool = False) -> Stage:
+    def observe(self, has_player: bool, result_seen: bool = False,
+                lobby_seen: bool = False) -> Stage:
+        # A lobby that is actually on screen wins over any frame counter.  A
+        # live run at 1.4 fps counted 300 frames as ten seconds; it was 3.5
+        # minutes, and the bot stayed "in a match" in the lobby.  The caller
+        # that can name the lobby must pass it, not wait for a timeout.
+        if lobby_seen and not has_player:
+            self._no_player = 0
+            self._was_in_match = False
+            self.stage = Stage.LOBBY
+            return self.stage
         if has_player:
             self._no_player = 0
             self._was_in_match = True

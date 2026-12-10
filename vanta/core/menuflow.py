@@ -72,3 +72,24 @@ def next_screen(screen: Screen) -> Screen | None:
 def evidence(screen: Screen) -> str:
     node = node_for(screen)
     return "" if node is None else node.evidence
+
+
+RANKED_REQUIRED_LEVEL = 11
+
+
+def mode_guard(text: str, brawler_level: int | None = None,
+               required: int = RANKED_REQUIRED_LEVEL) -> str:
+    """Whether the lobby mode can be played with this account.
+
+    Ranked needs a level 11 brawler.  The lobby does not show the chosen
+    brawler's level, so an unknown level must not be trusted for Ranked: the
+    cycle would otherwise press PLAY and loop through a draft it cannot
+    finish.  Any mode whose label is not Ranked passes; an empty label passes,
+    because a failed OCR must not stop a normal match.
+    """
+    lowered = (text or "").lower()
+    if "ranked" not in lowered:
+        return "play"
+    if brawler_level is not None and brawler_level >= required:
+        return "play"
+    return "blocked"

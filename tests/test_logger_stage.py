@@ -101,6 +101,20 @@ class StageTest(unittest.TestCase):
         self.assertEqual(sm.observe(False), Stage.MATCH)
         self.assertEqual(sm.observe(True), Stage.MATCH)
 
+    def test_a_seen_lobby_wins_over_the_frame_counter(self):
+        # At 1.4 fps the old leave_after was 3.5 minutes, so a lobby that was
+        # on screen stayed "in a match".  The screen evidence must win.
+        sm = StageManager(lobby_after=30, leave_after=300)
+        sm.observe(True)
+        for _ in range(5):
+            self.assertEqual(sm.observe(False), Stage.MATCH)
+        self.assertEqual(sm.observe(False, lobby_seen=True), Stage.LOBBY)
+        self.assertEqual(sm.command(), "queue")
+
+    def test_a_lobby_signal_does_not_beat_a_player_bar(self):
+        sm = StageManager()
+        self.assertEqual(sm.observe(True, lobby_seen=True), Stage.MATCH)
+
     def test_reset(self):
         sm = StageManager()
         sm.observe(True)

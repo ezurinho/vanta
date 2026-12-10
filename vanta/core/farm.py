@@ -33,8 +33,10 @@ from .fullauto import (
     ScreenObservation,
     ScreenVision,
 )
+from .menuflow import mode_guard
 from .ocr import NumberOCR
 from .pickbutton import annotate_pick, find_pick_button
+from .purchaseguard import read_text
 
 
 def is_select_center(point) -> bool:
@@ -122,6 +124,9 @@ class FarmPolicy:
     lobby_timeout: float = 30.0
     pick_timeout: float = 45.0
     pick_step_timeout: float = 8.0
+    # Two short restarts are enough to prove the pick will not confirm.  The
+    # old budget of four turned one stuck draft into a minute of taps.
+    pick_restarts_max: int = 2
     match_timeout: float = 900.0
     result_timeout: float = 45.0
     recover_timeout: float = 60.0
@@ -505,6 +510,8 @@ class FarmCycle:
         self._pick_step = "header"
         self._pick_step_at = 0.0
         self._pick_backs = 0
+        self._mode_label = ""
+        self._mode_label_at = -1e9
         self._pick_give_up_at: float | None = None
         self._pick_lobby_since: float | None = None
         self.phase = FarmPhase.IDLE
@@ -653,6 +660,26 @@ class FarmCycle:
         self._last_brawler = name
         self.stats.note_brawler(name)
         self._emit("pick_brawler", brawler=name)
+
+    def _lobby_mode_label(self, now: float) -> str:
+        """The lobby's mode label, read at most every 8 s.
+
+        Ranked rejects a brawler below level 11; the mode card is the only
+        proof of the mode before PLAY.  A failed OCR keeps the last label and
+        must not stop a normal lobby.
+        """
+        if now - self._mode_label_at < 8.0:
+            return self._mode_label
+        self._mode_label_at = now
+        if self._last_frame is None:
+            return self._mode_label
+        try:
+            text = read_text(self._last_frame)
+        except Exception:
+            return self._mode_label
+        if text and text.strip():
+            self._mode_label = text
+        return self._mode_label
 
     def _read_grid_trophies(self, now: float) -> None:
         """Read each visible brawler's trophy count from the collection grid.
@@ -1541,6 +1568,16 @@ class FarmCycle:
                     self._emit("blocked_play", reason="lobby cups not read",
                                template_score=score)
                 return
+            verdict = mode_guard(self._lobby_mode_label(now))
+            if verdict != "play":
+                # Ranked needs a level 11 brawler.  Pressing PLAY anyway costs
+                # the whole draft and, on this account, the match.  Stop with
+                # a named case instead of looping.
+                self._emit("mode_blocked", mode=self._mode_label.strip()[:80],
+                           reason="ranked needs a level 11 brawler")
+                self._fail("ranked lobby: a level 11 brawler is required",
+                           now, "mode")
+                return
             if self._awaiting is None:
                 self._act("play", self.actions.play,
                           (Screen.LOADING, Screen.MATCHMAKING,
@@ -1567,6 +1604,13 @@ class FarmCycle:
             self._maybe_nudge(observation, now, in_match=False)
 
     def _step_pick(self, observation, now: float) -> None:
+        # A pick tap on the lobby is not a pick.  The lobby's big brawler sits
+        # exactly where the grid tiles are, so a tap there opens the brawler
+        # page and then the Brawlers collection; the route then spent minutes
+        # moving on that grid.  Hand the frame back to the lobby phase.
+        if observation.screen == Screen.LOBBY and self.phase == FarmPhase.PICK:
+            self._enter_lobby(now)
+            return
         # The step clock is not limited to the brawler grid.  A tap that left
         # the grid for an unknown or matchmaking frame must also restart
         # within 8 s; the old global 45 s timeout let the pick sit there.
@@ -1587,9 +1631,9 @@ class FarmCycle:
                 self._enter_lobby(now)
                 return
             self._pick_backs += 1
-            if self._pick_backs > 4:
-                self._fail("pick did not confirm in four restarts", now,
-                           "pick_exit")
+            if self._pick_backs > self.policy.pick_restarts_max:
+                self._fail("pick did not confirm in %d restarts"
+                           % self.policy.pick_restarts_max, now, "pick_exit")
                 return
             self._act("pick_restart", self.actions.back_to_lobby,
                       (Screen.LOBBY, Screen.MATCH, Screen.BRAWLER_SELECT,
@@ -1611,8 +1655,9 @@ class FarmCycle:
                 self._pick_phase = "choose"
                 self._pick_try = 0
                 self._pick_backs += 1
-                if self._pick_backs > 4:
-                    self._fail("pick did not confirm in four restarts", now,
+                if self._pick_backs > self.policy.pick_restarts_max:
+                    self._fail("pick did not confirm in %d restarts"
+                               % self.policy.pick_restarts_max, now,
                                "pick_exit")
                     return
                 self._act("pick_restart", self.actions.back_to_lobby,
