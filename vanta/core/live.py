@@ -1652,6 +1652,9 @@ class InputPolicy:
         if self.moves == 0 and self.actions == 0:
             self._note("move %s" % (tuple(round(v, 1) for v in movement),))
         self.moves += 1
+        # The ledger reads per-kind deltas; a move that never counts its kind
+        # read as zero even when the playstyle walked the whole match.
+        self.kinds["move"] = self.kinds.get("move", 0) + 1
         self.device.move(origin, movement, radius)
 
     def release(self):
@@ -4488,7 +4491,8 @@ def _main(argv=None) -> int:
             try:
                 full_auto = FarmCycle(
                     MenuActions(menu_device, menu_layout, width, height,
-                                humanize=True, tap_guard=tap_guard),
+                                humanize=True, tap_guard=tap_guard,
+                                combat_device=getattr(bot, "device", None)),
                     brawlers=brawler_names, log=auto_log,
                     on_brawler=use_brawler, mode=args.mode,
                     pick_point=saved_pick, on_pick_point=save_pick,

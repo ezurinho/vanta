@@ -37,8 +37,9 @@ class FakeDevice:
 
 
 class FakeActions:
-    def __init__(self, device=None):
+    def __init__(self, device=None, combat_device=None):
         self.device = device
+        self.combat_device = combat_device
 
 
 class FakeBot:
@@ -90,17 +91,19 @@ class CountersTest(unittest.TestCase):
         self.assertEqual(data["moves_sent"], 7)
         self.assertEqual(data["attacks_sent"], 11)
 
-    def test_a_device_with_no_snapshot_still_fills_the_counters(self):
-        device = FakeDevice(actions=5, supers=1, moves=3, attacks=4)
-        auto = make(self.tmp.name, actions=FakeActions(device))
+    def test_the_combat_device_is_the_one_that_counts(self):
+        menu = FakeDevice(actions=99, moves=99)
+        combat = FakeDevice(actions=1, supers=0, moves=5, attacks=6)
+        auto = make(self.tmp.name,
+                    actions=FakeActions(menu, combat_device=combat))
+        auto._snap_counters()
+        combat.actions = 4
+        combat.kinds["move"] = 9
+        combat.kinds["attack"] = 10
         data = auto._match_counters()
-        self.assertIn("moves_sent", data)
-        self.assertIn("attacks_sent", data)
-        # Nothing was sent after the late snapshot point, so the row is a
-        # real zero, not a null that reads as "not measured".
-        self.assertEqual(data["moves_sent"], 0)
-        self.assertEqual(data["attacks_sent"], 0)
-        self.assertEqual(data["actions_sent"], 0)
+        self.assertEqual(data["actions_sent"], 3)
+        self.assertEqual(data["moves_sent"], 4)
+        self.assertEqual(data["attacks_sent"], 4)
 
     def test_a_counter_that_does_not_move_is_a_real_zero(self):
         device = FakeDevice(actions=10, supers=1)

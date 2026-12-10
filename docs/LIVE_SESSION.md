@@ -391,9 +391,12 @@ A test sends a tap on a `brawler_select` frame with the proof and the tap
 counts; without the proof it stays a menu.
 
 The ledger dropped `moves_sent` and `attacks_sent` in `_fill_counters`, so
-every live row wrote null even with a device.  The provider now copies both,
-and a device with no snapshot fills zeros instead of nulls.  The live rows
-carry `0`/`0` now, not null.
+every live row wrote null even with a device.  The provider now copies both.
+The `0`/`0` row was not a measurement: the cycle read the menu device, and
+the playstyle writes through the input policy, whose `move()` never counted
+its kind.  The adapter now carries the combat device and `move()` adds
+`kinds["move"]`; a test pins the preference and the kind.  No live row has
+used that path yet.
 
 Stability: after a disconnect the farm dismisses once and restarts the app
 once; a dialog after that restart stops the run with

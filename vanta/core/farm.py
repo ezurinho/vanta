@@ -2663,9 +2663,19 @@ class FarmCycle:
             reports.append(source)
         return reports
 
+    @property
+    def _counter_device(self):
+        """The device the playstyle writes to, when the adapter names it.
+
+        `MenuActions.device` is the raw menu device; the combat gate is a
+        different object and owns the live per-kind counters.
+        """
+        return (getattr(self.actions, "combat_device", None)
+                or getattr(self.actions, "device", None))
+
     def _snap_counters(self) -> None:
         """Fix the device and combat counters at the match start."""
-        device = getattr(self.actions, "device", None)
+        device = self._counter_device
         snap: dict = {}
         if device is not None:
             kinds = getattr(device, "kinds", {}) or {}
@@ -2696,15 +2706,11 @@ class FarmCycle:
         the field absent; the ledger writes null, not a made-up zero.
         """
         data = dict(getattr(self, "combat_counts", None) or {})
-        device = getattr(self.actions, "device", None)
+        device = self._counter_device
         snap = getattr(self, "_counter_snap", None)
-        if device is not None and (snap is None or "actions" not in snap):
-            # A match that began before the cycle owned the phase never took
-            # the snapshot.  Take it now: with a device present the row then
-            # carries numbers (zero if nothing was sent since) instead of
-            # nulls that read as "not measured".
-            self._snap_counters()
-            snap = self._counter_snap
+        # No late snapshot: a row closed from another process never measured
+        # the start, and a made-up zero would read as "the playstyle sent
+        # nothing" when it really means "not measured".  Null is honest here.
         if device is not None and snap is not None and "actions" in snap:
             actions = int(getattr(device, "actions", 0) or 0) - snap["actions"]
             kinds = getattr(device, "kinds", {}) or {}

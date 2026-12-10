@@ -1878,8 +1878,12 @@ class MenuActions:
     """
 
     def __init__(self, device, layout: MenuLayout, width: int, height: int,
-                 humanize: bool = False, tap_guard=None):
+                 humanize: bool = False, tap_guard=None,
+                 combat_device=None):
         self.device = device
+        # The playstyle writes through the combat gate, not the menu device.
+        # The cycle reads its per-kind counters from here when it exists.
+        self.combat_device = combat_device
         self.layout = layout
         self.width = int(width)
         self.height = int(height)

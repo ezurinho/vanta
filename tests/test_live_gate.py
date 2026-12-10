@@ -60,6 +60,13 @@ class InputFreshnessTest(unittest.TestCase):
         policy.tap(889, 373)
         self.assertEqual(device.taps, 0)
 
+    def test_a_sent_move_counts_its_kind(self):
+        policy, device = self.make()
+        policy.see(object(), Screen.MATCH)
+        policy.move((85, 390), (10.0, 0.0))
+        self.assertEqual(device.moves, 1)
+        self.assertEqual(policy.kinds.get("move"), 1)
+
     def test_a_match_frame_older_than_two_hundred_milliseconds_is_stale(self):
         policy, device = self.make()
         policy.see(object(), Screen.MATCH)
