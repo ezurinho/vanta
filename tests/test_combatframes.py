@@ -61,13 +61,10 @@ class FrameStateTest(unittest.TestCase):
                           projectile_detector=projector, now=0.0, hud=False)
         two = frame_state(moved, detector=NoBodies(),
                           projectile_detector=projector, now=0.5, hud=False)
-        # The fallback admits one contour per frame: `_moving` keeps a
-        # single previous point for the whole kind, so the second contour in
-        # the same frame sees dt=0 and is dropped.  The harness reports every
-        # shell it receives; the per-contour fix belongs in classical.py.
-        self.assertGreaterEqual(len(one["shots"]), 1)
-        self.assertLessEqual(len(one["shots"]), 3)
-        self.assertGreaterEqual(len(two["shots"]), 1)
+        # The fallback keeps one history entry per contour: all three discs
+        # in one frame are shells, and each gets its own partner next frame.
+        self.assertEqual(len(one["shots"]), 3)
+        self.assertEqual(len(two["shots"]), 3)
         for shot in one["shots"] + two["shots"]:
             self.assertGreaterEqual(shot["x"], 0.0)
             self.assertLessEqual(shot["x"], 1.0)

@@ -58,6 +58,9 @@ class CombatReporter:
         self._last_threat_at: float | None = None
         self._last_dodge_clear = False
         self._last_hp: float | None = None
+        self._dodge_at: float | None = None
+        self._awaiting_hp = False
+        self.dodges_impact = 0
         self._now = 0.0
         self._index = 0
         self._finished = False
@@ -96,6 +99,8 @@ class CombatReporter:
                 # outcome for the report: the body did not clear the line.
                 self.dodges_blocked += 1
             self._last_dodge_clear = False
+        self._dodge_at = self._now
+        self._awaiting_hp = True
         self._event(
             "dodge", cleared=bool(cleared), blocked=bool(blocked),
             late=bool(late),
@@ -130,6 +135,19 @@ class CombatReporter:
         if not 0.0 <= value <= 1.0:
             self._last_hp = None
             return
+        if (self._awaiting_hp and self._last_hp is not None
+                and self._dodge_at is not None
+                and self._now - self._dodge_at <= self.config.grace_ms / 1000.0):
+            # The geometric dodge says the step left the line; the HP says
+            # whether the body still lost health in the window.  This is the
+            # outcome count, separate from the search result.
+            if value < self._last_hp - 1e-6:
+                self.dodges_impact += 1
+                self._event("impact", hp_before=self._last_hp, hp_after=value)
+            self._awaiting_hp = False
+        elif (self._awaiting_hp and self._dodge_at is not None
+              and self._now - self._dodge_at > self.config.grace_ms / 1000.0):
+            self._awaiting_hp = False
         if self._last_hp is not None and self._last_hp > 0.0 and value <= 0.0:
             avoidable = (self._last_threat_at is not None
                          and self._now - self._last_threat_at
@@ -157,7 +175,10 @@ class CombatReporter:
             "dodges_clear": self.dodges_clear,
             "dodges_blocked": self.dodges_blocked,
             "dodges_late": self.dodges_late,
+            "dodges_impact": self.dodges_impact,
             "dodge_good_rate": round(self.dodges_clear / self.decisions, 3)
+            if self.decisions else 0.0,
+            "dodge_impact_rate": round(self.dodges_impact / self.decisions, 3)
             if self.decisions else 0.0,
             "supers_ready_frames": self.supers_ready_frames,
             "supers_fired": self.supers_fired,

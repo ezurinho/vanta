@@ -26,6 +26,19 @@ class EmptyReportTest(unittest.TestCase):
 
 
 class DodgeTest(unittest.TestCase):
+    def test_a_hp_drop_after_a_clear_dodge_is_an_impact(self):
+        reporter = CombatReporter()
+        frame(reporter, now=0.0, threats=1)
+        reporter.observe_hp(1.0)
+        reporter.record_dodge((1.0, 0.0), cleared=True)
+        frame(reporter, now=0.2, index=1, threats=0)
+        reporter.observe_hp(0.8)
+
+        summary = reporter.summary()
+        self.assertEqual(summary["dodges_clear"], 1)
+        self.assertEqual(summary["dodges_impact"], 1)
+        self.assertEqual(summary["dodge_impact_rate"], 1.0)
+
     def test_a_cleared_step_is_a_good_dodge(self):
         reporter = CombatReporter()
         frame(reporter, threats=1)

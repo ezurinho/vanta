@@ -28,6 +28,25 @@ class EnemyHealthTest(unittest.TestCase):
         self.assertEqual(len(g["enemy_data"]), 2)
 
 
+class CombatViewTest(unittest.TestCase):
+    def test_best_target_and_super_are_exposed(self):
+        w = World(width=1280, height=720)
+        w.player = Rect(600, 500, 680, 580)
+        w.enemies = [Rect(700, 400, 744, 444), Rect(1000, 400, 1044, 444)]
+        w.enemy_hp = [0.3, 0.9]
+        api = api_for(w)
+        view = api.globals()
+        self.assertIsNotNone(view["best_target"])
+        self.assertLess(view["best_target"]["distance"], 0.30)
+        self.assertFalse(view["super_shot"]["fire"])
+        self.assertEqual(view["super_shot"]["reason"], "super not ready")
+
+        api.actions["super_ready"] = True
+        view = api.globals()
+        self.assertTrue(view["super_shot"]["fire"])
+        self.assertGreaterEqual(view["super_shot"]["chance"], 0.6)
+
+
 class BallVelocityTest(unittest.TestCase):
     def test_velocity_comes_from_two_samples(self):
         w = World(width=1280, height=720)

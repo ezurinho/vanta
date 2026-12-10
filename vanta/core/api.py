@@ -23,6 +23,16 @@ from .tracking import nearest
 from .world import World
 
 MAX_JOY = 75.0
+_COMBAT_CONFIG = None
+
+
+def combat_config():
+    """The [combat] table, read once per process, not once per frame."""
+    global _COMBAT_CONFIG
+    if _COMBAT_CONFIG is None:
+        from .combat import load_combat_config
+        _COMBAT_CONFIG = load_combat_config()
+    return _COMBAT_CONFIG
 # The pixel size of one tile in the config files, not in the captured frame.
 CONFIG_TILE = 60.0
 # Reference height (720p): one tile is 36 px. A normal brawler moves 2.4
@@ -325,24 +335,88 @@ class PlaystyleAPI:
                   rect.x2 / world.width, rect.y2 / world.height)
                  for rect in world.walls]
         config = self.projectile_config
+        origin = (world.player_pos[0] / world.width,
+                  world.player_pos[1] / world.height)
+        # The dodge keeps the chosen target in front of the body: between two
+        # safe steps, the one closest to the target wins.  The combat view
+        # owns the choice, so the live dodge and the emitted target agree.
+        view = self._combat_view(world)
         preferred = None
+        if view["best"] is not None:
+            preferred = (view["best"]["x"] - origin[0],
+                         view["best"]["y"] - origin[1])
         if closing and normalized:
             # A short-range body steps through the shell instead of backing
             # away from it. The safe search still vetoes any direction on a
             # line; this only breaks ties in favour of closing distance.
-            origin = (world.player_pos[0] / world.width,
-                      world.player_pos[1] / world.height)
             nearest = min(normalized, key=lambda item: math.hypot(
                 item["x"] - origin[0], item["y"] - origin[1]))
             preferred = (nearest["x"] - origin[0], nearest["y"] - origin[1])
         direction = dodge_from_config(
-            (world.player_pos[0] / world.width,
-             world.player_pos[1] / world.height),
-            normalized, walls, config=config.dodge,
+            origin, normalized, walls, config=config.dodge,
             reaction_ms=config.tracker.reaction_ms, preferred=preferred)
         if reporter is not None:
             reporter.record_decision(direction, now, wall_now=time.perf_counter())
         return direction
+
+    def _combat_view(self, world) -> dict:
+        """Best target and super answer for this frame, in frame fractions."""
+        from .combat import SuperDecision, rank_targets, super_shot
+
+        if world.player_pos is None or world.width <= 0 or world.height <= 0:
+            return {"best": None, "super": {"fire": False, "aim": None,
+                                             "chance": 0.0,
+                                             "reason": "no origin"}}
+        origin = (world.player_pos[0] / world.width,
+                  world.player_pos[1] / world.height)
+        health = list(getattr(world, "enemy_hp", []) or [])
+        enemies = []
+        for index, box in enumerate(world.enemies):
+            row = {"x": box.center[0] / world.width,
+                   "y": box.center[1] / world.height}
+            if index < len(health):
+                row["hp"] = health[index]
+            enemies.append(row)
+        shots = []
+        for shot in self.actions.get("predicted_shots") or []:
+            try:
+                shots.append({
+                    "x": float(shot["x"]) / world.width,
+                    "y": float(shot["y"]) / world.height,
+                    "vx": float(shot["vx"]) / world.width,
+                    "vy": float(shot["vy"]) / world.height,
+                    "radius": (float(shot.get("radius", 0.0))
+                               / min(world.width, world.height)),
+                })
+            except (KeyError, TypeError, ValueError):
+                continue
+        walls = [(rect.x1 / world.width, rect.y1 / world.height,
+                  rect.x2 / world.width, rect.y2 / world.height)
+                 for rect in world.walls]
+        config = combat_config()
+        ranked = rank_targets(origin, enemies, shots=shots, walls=walls,
+                              config=config)
+        best = ranked[0] if ranked else None
+        ready = bool(self.actions.get("super_ready"))
+        decision = (super_shot(origin, best, walls=walls, config=config)
+                    if ready else SuperDecision(False, None, 0.0,
+                                                "super not ready"))
+        return {
+            "best": None if best is None else {
+                "x": round(best.x, 4), "y": round(best.y, 4),
+                "hp": best.hp, "distance": round(best.distance, 4),
+                "score": best.score, "in_range": best.in_range,
+                "threat": best.threat,
+            },
+            "super": {
+                "fire": bool(decision.fire),
+                "aim": (None if decision.aim is None
+                        else [round(decision.aim[0], 4),
+                              round(decision.aim[1], 4)]),
+                "chance": round(float(decision.chance), 3),
+                "reason": decision.reason,
+            },
+        }
 
     # ---------- globals ----------
     def globals(self) -> dict:
@@ -351,6 +425,7 @@ class PlaystyleAPI:
         player = w.player
         rng = random.Random()
         now = self.game_time if self.game_time is not None else time.time()
+        view = self._combat_view(w)
 
         def joystick_to(target):
             if target is None or w.player_pos is None:
@@ -735,6 +810,10 @@ class PlaystyleAPI:
             # Aligned with enemy_data. The paid client never shows enemy
             # health to a playstyle, so it had no way to finish a kill.
             "enemy_health": list(getattr(w, "enemy_hp", []) or []),
+            # The engine's chosen target and its super answer.  A playstyle
+            # can read them instead of guessing from the bar list.
+            "best_target": view["best"],
+            "super_shot": view["super"],
             "time_left": self.time_left,
             # --- shells in the air, and the enemy's firing rhythm ---
             # A shot is not a body: it is already committed to a line, and the

@@ -77,21 +77,41 @@ match-20261208-080143.mp4`, 45.79 fps, 5.2 s), extracted to PNG:
 | late dodges | 18 |
 | blocked dodges | 1 |
 | good rate | 0.486 |
+| dodges with an HP drop in the window | 7 |
+| impact rate | 0.189 |
 | targets seen | 3 |
 | super ready frames | 0 |
 | super proposals | 0 |
 | deaths | 0 |
 | avoidable deaths | 0 |
 
-These are real pixels from one saved match, not a synthetic bench. They also
-show the limit: about ten candidate contours per frame, and the fallback
-cannot tell a shell from a moving effect. The threat filter cuts most of
-them, but precision is the open problem. The tape has no charged super and no
-death, so the super gate and the avoidable-death count are proven by tests,
-not by this run.
+These are real pixels from one saved match, not a synthetic bench. The HP
+column is the outcome check: 7 of the 37 dodges still saw health drop inside
+the 800 ms window. That is the number the geometric step cannot give, and it
+is kept apart from the search result. The tape also shows the limit: about
+ten candidate contours per frame, and the fallback cannot tell a shell from a
+a moving effect. The threat filter cuts most of them, but precision is the
+open problem. The tape has no charged super and no death, so the super gate
+and the avoidable-death count are proven by tests, not by this run.
+
+To reproduce the segment from the recorded match:
+
+```
+python -c "import cv2, os; c=cv2.VideoCapture('captures/video/tanda30/match-20261208-080143.mp4'); c.set(cv2.CAP_PROP_POS_FRAMES, int(30*c.get(cv2.CAP_PROP_FPS))); os.makedirs('logs/combat-frames/tanda30-30s', exist_ok=True); [cv2.imwrite('logs/combat-frames/tanda30-30s/f%04d.png' % i, c.read()[1]) for i in range(240)]"
+```
 
 The report is local JSON (`<out>.combat.json`): decisions, good and bad
 dodges, supers used, targets, HP samples and avoidable deaths. No telemetry.
+
+## In the live engine
+
+`PlaystyleAPI` exposes `best_target` and `super_shot` (`fire`, `aim`,
+`chance`, `reason`) from the same policy, normalized like every other API
+value. `dodge_vector` now uses the chosen target as its tie-break, so the
+step it takes does not turn away from the fight. The bundled
+`universal.pyla` still chooses its own target and super; it does not read the
+new keys yet, so its aim is unchanged. The engine data and the dodge
+preference are live; the playstyle rules are not.
 
 ## Tests
 
@@ -99,8 +119,10 @@ dodges, supers used, targets, HP samples and avoidable deaths. No telemetry.
   retreat, config parse.
 - `tests/test_combatframes.py`: blank frame, several shells, border shell,
   the real `captures/match` folder, deterministic counts.
-- `tests/test_combat_report.py`: good, late and blocked dodges, wasted supers,
-  avoidable and non-avoidable deaths, the JSON report.
+- `tests/test_combat_report.py`: good, late and blocked dodges, the HP
+  impact count, wasted supers, avoidable and non-avoidable deaths, the JSON
+  report.
+- `tests/test_api.py`: `best_target` and `super_shot` in the live API.
 - `tests/test_classical.py`, `tests/test_projectiles.py`, `tests/test_dodge.py`:
   the detector, tracker and dodge contracts.
 

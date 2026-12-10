@@ -20,7 +20,7 @@ import sys
 from .classical import ClassicalProjectileDetector
 from .combat import combat_decision, load_combat_config
 from .combat_report import CombatReportConfig, CombatReporter
-from .dodge import dodge_from_config, dodge_threats
+from .dodge import dodge_threats
 from .hud import HudReader
 from .live import build_detector
 from .projectiles import ProjectileTracker, load_config
@@ -185,7 +185,6 @@ def measure(folder: str, *, fps: float = 2.0, limit: int | None = None,
         origin = state["origin"]
         walls = state["walls"]
         threats = []
-        direction = None
         if origin is not None:
             threats = dodge_threats(
                 origin, predicted,
@@ -196,15 +195,6 @@ def measure(folder: str, *, fps: float = 2.0, limit: int | None = None,
                 clearance=config.dodge.clearance,
                 margin=config.dodge.distance_margin,
                 priority=config.dodge.threat_priority)
-            preferred = None
-            if state["enemies"]:
-                nearest = min(state["enemies"], key=lambda row: (
-                    (row["x"] - origin[0]) ** 2 + (row["y"] - origin[1]) ** 2))
-                preferred = _unit(nearest["x"] - origin[0],
-                                  nearest["y"] - origin[1])
-            direction = dodge_from_config(
-                origin, predicted, walls, config=config.dodge,
-                reaction_ms=config.tracker.reaction_ms, preferred=preferred)
         summary["threats"] += len(threats)
         # The brain decides the step and the super; the dodge above is kept
         # as the raw policy reading.  A dodge is good when the chosen step
@@ -217,7 +207,7 @@ def measure(folder: str, *, fps: float = 2.0, limit: int | None = None,
                 super_ready=bool(state["super_charge"] is not None
                                  and state["super_charge"] >= 0.95),
                 config=combat_config)
-        move = brain.move if brain is not None else direction
+        move = brain.move if brain is not None else None
         is_dodge = bool(brain is not None and brain.dodge)
         cleared = False
         if is_dodge and move is not None and tuple(move) != (0.0, 0.0):
@@ -267,7 +257,8 @@ def measure(folder: str, *, fps: float = 2.0, limit: int | None = None,
                 **state,
                 "predicted": [item.as_dict() for item in predicted],
                 "threat_count": len(threats),
-                "dodge": None if direction is None else list(direction),
+                "dodge": (list(brain.move)
+                          if brain is not None and brain.dodge else None),
                 "frame": index,
                 "name": name,
             })
@@ -278,13 +269,17 @@ def measure(folder: str, *, fps: float = 2.0, limit: int | None = None,
             print("frame %3d %-14s shells=%2d tracks=%2d threats=%d dodge=%s"
                   % (index, name[:14], len(state["shots"]),
                      len(tracker.tracks), len(threats),
-                     "none" if direction is None
-                     else "(%.2f, %.2f)" % direction))
+                     "none" if move is None
+                     else "(%.2f, %.2f)" % move))
     summary["tracks"] = max(0, int(getattr(tracker, "_next_id", 1)) - 1)
     summary["targets_seen"] = len(targets)
     reporter.finish(now)
     summary["combat"] = reporter.summary()
-    summary["decisions"] = summary["combat"]["decisions"]
+    # One truth in the JSON: the per-frame counters above are the raw
+    # reading, but the report owns the final dodge and super numbers.
+    for key in ("decisions", "dodges_clear", "dodges_blocked",
+                "dodges_late", "supers_proposed"):
+        summary[key] = summary["combat"].get(key, summary[key])
     if out:
         _write(out, summary)
         _write(out + ".combat.json", reporter.summary())
