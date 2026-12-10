@@ -1,22 +1,26 @@
-"""The frame guard and the OCR path, on one saved frame from a real session.
+"""The frame guard and the OCR path, on the real saved capture.
 
-`tests/fixtures/real-lobby-640.png` is a 640x360 copy of
-`captures/audit/final_lobby2.png`, a 1920x1080 capture taken from the phone.
-It is saved as an 8-bit palette PNG so the file stays at 70 KB. The lobby in
-the frame shows 12410 cups, so the OCR check has a known answer and a wrong
-read fails the test instead of passing as "a number".
+The test reads `captures/audit/final_lobby2.png`: a 1920x1080 PNG taken from the
+phone on 2026-12-09 and tracked in the repository. It is the capture itself, not
+a scaled copy, so a change in the layout, the colours or the font shows up here.
 
-These tests need OpenCV and the RapidOCR engine. Both are optional for the
-product, so each test skips with the install line when one is missing.
+The frame shows 12410 cups in the lobby, so the OCR check has a known answer and
+a wrong read fails the test instead of passing as "a number".
+
+The presence test does not need OpenCV or the OCR engine: a missing or resized
+capture fails, it never skips. The other tests skip with the install line when
+an optional dependency is missing.
 """
 import os
+import struct
 import tempfile
 import unittest
 
 import numpy as np
 
-FIXTURE = os.path.join(os.path.dirname(__file__), "fixtures",
-                       "real-lobby-640.png")
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+FIXTURE = os.path.join(ROOT, "captures", "audit", "final_lobby2.png")
+EXPECTED_SHAPE = (1080, 1920, 3)
 CUPS_IN_FRAME = 12410
 
 try:
@@ -36,8 +40,36 @@ INSTALL = "python3 -m pip install --user --break-system-packages " \
           "opencv-python-headless rapidocr-onnxruntime"
 
 
+def png_size(path):
+    """Width and height from the PNG header, without any image library."""
+    with open(path, "rb") as handle:
+        header = handle.read(24)
+    if header[:8] != b"\x89PNG\r\n\x1a\n":
+        raise AssertionError(path + " is not a PNG")
+    return struct.unpack(">II", header[16:24])
+
+
 def load_frame():
     return cv2.imread(FIXTURE, cv2.IMREAD_COLOR)
+
+
+class TheCapture(unittest.TestCase):
+    """This test never skips: a missing capture is a broken test, not an opt-out."""
+
+    def test_the_capture_is_present_and_full_size(self):
+        self.assertTrue(
+            os.path.isfile(FIXTURE),
+            "missing real capture: " + FIXTURE
+            + ". Take a phone screenshot into captures/audit/ and commit it.",
+        )
+        width, height = png_size(FIXTURE)
+        self.assertEqual(
+            (width, height), (1920, 1080),
+            "the capture must be the full-size frame, not a scaled copy: "
+            + FIXTURE,
+        )
+        # A downscaled copy is small. The real 1920x1080 PNG is above 1 MB.
+        self.assertGreater(os.path.getsize(FIXTURE), 1024 * 1024)
 
 
 @unittest.skipUnless(HAS_CV2, "opencv is missing: " + INSTALL)
@@ -45,11 +77,10 @@ class RealFrame(unittest.TestCase):
     def test_the_saved_frame_loads_as_a_bgr_array(self):
         frame = load_frame()
         self.assertIsNotNone(frame, "cannot read " + FIXTURE)
-        self.assertEqual(frame.shape, (360, 640, 3))
+        self.assertEqual(frame.shape, EXPECTED_SHAPE)
         self.assertEqual(frame.dtype, np.uint8)
         # A real frame has many grey levels. A flat grey block does not.
         self.assertGreater(len(np.unique(frame)), 64)
-        self.assertLess(os.path.getsize(FIXTURE), 200 * 1024)
 
     def test_the_guard_accepts_the_real_frame(self):
         from vanta.core.framehealth import FrameGuard, black_reason
@@ -90,8 +121,7 @@ class RealFrame(unittest.TestCase):
 
         frame = load_frame()
         with tempfile.TemporaryDirectory(prefix="vanta-ocr-") as folder:
-            ocr = NumberOCR(os.path.dirname(os.path.dirname(__file__)),
-                            folder=folder)
+            ocr = NumberOCR(ROOT, folder=folder)
             value = ocr.read_lobby(frame)
             self.assertEqual(value, CUPS_IN_FRAME, ocr.last_reason)
             self.assertIsNone(ocr.last_reason)
@@ -110,8 +140,7 @@ class RealFrame(unittest.TestCase):
 
         frame = np.zeros_like(load_frame())
         with tempfile.TemporaryDirectory(prefix="vanta-ocr-") as folder:
-            ocr = NumberOCR(os.path.dirname(os.path.dirname(__file__)),
-                            folder=folder)
+            ocr = NumberOCR(ROOT, folder=folder)
             self.assertIsNone(ocr.read_lobby(frame))
 
 
