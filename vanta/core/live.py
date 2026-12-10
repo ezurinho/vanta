@@ -2369,10 +2369,19 @@ class LiveSession:
             since = time.monotonic() - started
             if last is not None and since - keep_at >= 3.0:
                 keep_at = since
+                # Only a proven live frame may get the push.  Without this
+                # the keepalive fired on a brawler lobby the gate misread as
+                # a match and touched a menu.
+                try:
+                    proof = bool(match_signals(
+                        last, last.shape[1],
+                        last.shape[0]).get("proven"))
+                except Exception:
+                    proof = False
                 driver = getattr(getattr(self, "bot", None), "device", None)
                 keep = getattr(driver, "keepalive_move", None)
                 origin = getattr(getattr(self, "bot", None), "origin", None)
-                if keep is not None and origin is not None:
+                if proof and keep is not None and origin is not None:
                     try:
                         keep(origin, (12.0, 0.0))
                     except Exception:

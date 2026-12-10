@@ -382,7 +382,8 @@ Two changes landed on the live route.
 touch, and the game kicked an idle player in that window.  `InputPolicy`
 now has `keepalive_move`: a small joystick push through the same device,
 counted in `keepalives` and never in `moves` or `kinds`.  The warmup calls it
-every three seconds.  Both prewarms of this run passed at 6.1 fps and no row
+every three seconds, and only on a frame where `match_signals` reports
+`proven`: the first build fired on a lobby the gate misread as a match.  Both prewarms of this run passed at 6.1 fps and no row
 during a warmup closed as a disconnect; the test
 `test_a_warmup_keepalive_pushes_but_is_not_a_playstyle_move` pins the
 separation.
