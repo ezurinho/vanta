@@ -94,7 +94,11 @@ class GlobalsTest(unittest.TestCase):
         self.assertEqual(len(g["calculate_intercept_point"]((0, 0), (10, 0), (0, 0))), 2)
         self.assertTrue(g["is_enemy_hittable"]((0, 0), (10, 0), []))
         self.assertIsNotNone(g["get_hittable_aim_point"]((0, 0), (10, 0), []))
-        self.assertTrue(g["can_escape_auto_aim"]((700, 700), (0, 0), []))
+        # A clear line means the enemy can auto-aim at me; only a wall that
+        # crosses the shot's own radius stops it.
+        self.assertFalse(g["can_escape_auto_aim"]((700, 700), (0, 0), []))
+        self.assertTrue(g["can_escape_auto_aim"](
+            (700, 700), (0, 0), [(330, 0, 370, 720)]))
         self.assertEqual(len(g["find_closest_enemy"](
             [(700, 700, 740, 740)], (0, 0), [], "attack")), 2)
         self.assertEqual(g["attack"](), None)

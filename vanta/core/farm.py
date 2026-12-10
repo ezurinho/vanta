@@ -96,6 +96,35 @@ def is_select_point(frame, point) -> bool:
         return False
 
 
+REWARD_BANNER_WHITE = 0.045
+
+
+def _reward_banner_share(frame) -> float:
+    """White banner text in the top band: the reward overlays' tell.
+
+    Measured on the real 720p captures: DAILY WINS 0.056, COINS 0.035, the
+    lobby 0.028, a live match 0.033, a result panel 0.001.  The share only
+    ends the respawn hold for an UNKNOWN frame after a started match; it
+    never names a reward by itself.
+    """
+    try:
+        import numpy as np
+
+        image = np.asarray(frame)
+        if image.ndim < 2 or image.shape[0] < 40:
+            return 0.0
+        height = image.shape[0]
+        band = image[int(0.02 * height):int(0.24 * height)].astype("int16")
+        if band.ndim < 3 or band.shape[2] < 3:
+            return 0.0
+        spread = band.max(axis=2) - band.min(axis=2)
+        white = ((band[:, :, 0] > 185) & (band[:, :, 1] > 185)
+                 & (band[:, :, 2] > 185) & (spread < 40))
+        return float(white.mean())
+    except Exception:
+        return 0.0
+
+
 def _play_yellow_share(frame) -> float:
     """Yellow share of the PLAY rectangle, from the frame alone.
 
@@ -129,6 +158,7 @@ class FarmPhase(str, Enum):
     PICK = "pick"
     MATCH = "match"
     RESULT = "result"
+    REWARD = "reward"
     RECOVER = "recover"
     ERROR = "error"
 
@@ -139,6 +169,7 @@ PHASE_STATE = {
     FarmPhase.PICK: CycleState.BRAWLER_SELECT,
     FarmPhase.MATCH: CycleState.IN_MATCH,
     FarmPhase.RESULT: CycleState.RESULT,
+    FarmPhase.REWARD: CycleState.RESULT,
     FarmPhase.RECOVER: CycleState.STUCK,
     FarmPhase.ERROR: CycleState.ERROR,
 }
@@ -181,6 +212,17 @@ class FarmPolicy:
     # this many captured frames for the missing outcome; a known outcome acts
     # immediately, and an unread one still leaves after the poll.
     result_probe_frames: int = 12
+    # A full-screen reward overlay (COINS x200, DAILY WINS, a star drop, a
+    # trophy or level page) is not a result panel: it has no outcome rows and
+    # no PLAY AGAIN.  The cycle names it from the match phase instead of
+    # waiting for a lobby that the overlay covers, and closes it with a
+    # bounded BACK / centre / continue sequence.
+    reward_grace: float = 6.0
+    reward_center_after: float = 2.5
+    reward_continue_after: float = 5.0
+    reward_back_after: float = 7.5
+    reward_center2_after: float = 10.0
+    reward_timeout: float = 16.0
     max_recoveries: int = 80
     # Each stall has its own exit and its own retry budget.  A branch that
     # runs out stops the run with its case, so a stuck screen cannot keep
@@ -629,6 +671,11 @@ class FarmCycle:
         self.idle_touches = 0
         self.idle_attacks = 0
         self._match_started = False
+        self._reward_stage = 0
+        self._reward_started_at = 0.0
+        self._reward_actions = 0
+        self._reward_stuck = False
+        self._reward_screen = None
         self._last_brawler: str | None = None
         self._failed_actions = 0
         self._back_attempts = 0
@@ -1360,14 +1407,26 @@ class FarmCycle:
         # that hold would hide the very frame the debug folder is for.
         self._capture_unread(frame, observation, now)
         stage_name = str(getattr(stage, "value", stage) or "").lower()
-        if observation.screen in (Screen.LOBBY, Screen.UNKNOWN):
+        if observation.screen in (Screen.LOBBY, Screen.UNKNOWN,
+                                  Screen.MATCHMAKING, Screen.OFFER,
+                                  Screen.EVENT_SELECT):
             if self.phase == FarmPhase.MATCH:
                 if self._match_blind_since is None:
                     self._match_blind_since = now
             # A LOBBY label can be a respawn or a fade; hold it for the blind
             # grace.  A named BRAWLER_SELECT is never held: that is how the
             # bot spent 605 s moving on the collection grid.
-            hold = (self.phase == FarmPhase.MATCH
+            # The hold is for a respawn or a fade, both of which hide the
+            # match art for a moment.  A named menu (MATCHMAKING/OFFER) is
+            # never held as the match.  An UNKNOWN frame with the white
+            # banner of a reward overlay ends the hold early, so the reward
+            # phase can close it instead of waiting the 20 s respawn window.
+            hold_screen = observation.screen in (Screen.LOBBY, Screen.UNKNOWN)
+            if (hold_screen and observation.screen == Screen.UNKNOWN
+                    and self._match_started
+                    and _reward_banner_share(frame) >= REWARD_BANNER_WHITE):
+                hold_screen = False
+            hold = (hold_screen and self.phase == FarmPhase.MATCH
                     and (stage_name == "match"
                          or (self._match_blind_since is not None
                              and now - self._match_blind_since
@@ -1496,6 +1555,17 @@ class FarmCycle:
                            action=self._awaiting["name"],
                            seconds=round(now - self._awaiting["at"], 2))
                 self._awaiting = None
+            elif (self._awaiting.get("timeout") is not None
+                  and self._awaiting["name"].startswith("reward_")
+                  and now - self._awaiting["at"]
+                  >= self._awaiting["timeout"]):
+                # A reward overlay is often UNKNOWN: it cannot confirm a tap
+                # by naming the next screen.  Each reward action owns a short
+                # window so the BACK/centre/continue chain keeps moving.
+                self._emit("reward_action_timeout",
+                           action=self._awaiting["name"],
+                           seconds=round(now - self._awaiting["at"], 2))
+                self._awaiting = None
             elif now - self._awaiting["at"] >= self.policy.confirm_timeout:
                 self._emit("confirm_timeout", action=self._awaiting["name"],
                            expected=[screen.value for screen in self._awaiting["expected"]],
@@ -1539,7 +1609,7 @@ class FarmCycle:
                 and self._unknown_streak >= self.policy.unknown_confirm_frames
                 and now - self._unknown_since >= self.policy.unknown_grace
                 and self.phase not in (FarmPhase.MATCH, FarmPhase.RESULT,
-                                       FarmPhase.LOBBY)):
+                                       FarmPhase.LOBBY, FarmPhase.REWARD)):
             # During a match or a result fade, BACK is what dismisses the
             # panel.  A LOBBY that reads UNKNOWN is a menu re-render, not a
             # lost route: its own timeout and retry budget decide, so the
@@ -1580,6 +1650,7 @@ class FarmCycle:
             FarmPhase.PICK: self._step_pick,
             FarmPhase.MATCH: self._step_match,
             FarmPhase.RESULT: self._step_result,
+            FarmPhase.REWARD: self._step_reward,
             FarmPhase.RECOVER: self._step_recover,
         }
         handler = handlers.get(self.phase)
@@ -1945,6 +2016,21 @@ class FarmCycle:
             self._maybe_nudge(observation, now, in_match=False)
 
     def _step_match(self, observation, now: float) -> None:
+        # A full-screen reward overlay is not a match and not a result panel.
+        # COINS x200 is named MATCHMAKING and DAILY WINS is UNKNOWN by the
+        # scene reader; both arrive after the match HUD stopped.  The named
+        # menus (LOBBY, RESULT, MATCH, COUNTDOWN) never take this branch.
+        if (self._match_started
+                and observation.screen in (Screen.MATCHMAKING, Screen.OFFER,
+                                           Screen.EVENT_SELECT,
+                                           Screen.UNKNOWN)):
+            blind = self._match_blind_since
+            if blind is not None and now - blind >= self.policy.reward_grace:
+                self._enter_reward(observation, now,
+                                   "post-match overlay: %s"
+                                   % observation.screen.value)
+                self._step_reward(observation, now)
+                return
         if observation.screen in (Screen.OFFER, Screen.EVENT_SELECT) \
                 and self._match_started:
             # A live scoreboard can pass the offer rule on a frame where the
@@ -2118,6 +2204,114 @@ class FarmCycle:
             self._enter_match(now)
         else:
             self._maybe_nudge(observation, now, in_match=False)
+
+    def _enter_reward(self, observation, now: float, reason: str) -> None:
+        """Name a post-match reward overlay and close its ledger row.
+
+        The overlay has no outcome rows and no PLAY AGAIN, so it is not a
+        result panel: the row closes as `panel: false`.  The close sequence
+        only aims at leaving the overlay, never at a price or reward button.
+        """
+        if self.phase != FarmPhase.REWARD:
+            if self.ledger.current is not None:
+                self.ledger.finish(
+                    now, reason="reward overlay without a result panel",
+                    failure_state="reward_no_panel", panel=False)
+            self._enter(FarmPhase.REWARD, reason, now)
+            self._reward_stage = 0
+            self._reward_started_at = now
+            self._reward_actions = 0
+            self._reward_stuck = False
+            self._reward_screen = observation.screen
+            self._emit("reward_enter", screen=observation.screen.value,
+                       reason=reason, signals=dict(observation.signals))
+        else:
+            self._reward_screen = observation.screen
+
+    def _step_reward(self, observation, now: float) -> None:
+        """Close one reward overlay and go back to the lobby.
+
+        BACK first (safe on a shop or a pass page), then the centre tap, then
+        the measured continue zone, then BACK again.  Every action has a
+        settle window and the whole step has a hard timeout with a reason.
+        """
+        if observation.screen == Screen.LOBBY:
+            self._emit("reward_exit", method="lobby",
+                       actions=self._reward_actions,
+                       screen=(self._reward_screen.value
+                               if self._reward_screen is not None else None))
+            self._enter_lobby(now)
+            return
+        if observation.screen in (Screen.MATCH, Screen.COUNTDOWN):
+            self._enter_match(now)
+            return
+        if observation.screen == Screen.RESULT:
+            self._enter_result(observation, now)
+            self._step_result(observation, now)
+            return
+        elapsed = now - self._reward_started_at
+        if elapsed >= self.policy.reward_timeout and not self._reward_stuck:
+            self._reward_stuck = True
+            self._emit("reward_stuck", seconds=round(elapsed, 1),
+                       actions=self._reward_actions,
+                       screen=observation.screen.value)
+            self._enter_recover(observation, now,
+                                "reward overlay did not close")
+            return
+        if self._awaiting is not None:
+            return
+        expected = (Screen.LOBBY, Screen.MATCH, Screen.COUNTDOWN,
+                    Screen.RESULT, Screen.MATCHMAKING, Screen.OFFER,
+                    Screen.EVENT_SELECT, Screen.UNKNOWN)
+        if self._reward_stage == 0:
+            self._reward_stage = 1
+            self._reward_actions += 1
+            self._act("reward_back", self.actions.back_to_lobby,
+                      expected, now, same_ok=True,
+                      timeout=self.policy.reward_center_after)
+            self._emit("reward_action", action="back_to_lobby", stage=1)
+        elif (self._reward_stage == 1
+              and elapsed >= self.policy.reward_center_after):
+            self._reward_stage = 2
+            self._reward_actions += 1
+            center = getattr(self.actions, "result_center", None)
+            if center is not None:
+                self._act("reward_center", center, expected, now,
+                          same_ok=True,
+                          timeout=(self.policy.reward_continue_after
+                                   - self.policy.reward_center_after))
+                self._emit("reward_action", action="result_center", stage=2)
+            else:
+                self._reward_stage = 3
+        elif (self._reward_stage == 2
+              and elapsed >= self.policy.reward_continue_after):
+            self._reward_stage = 3
+            self._reward_actions += 1
+            self._act("reward_continue", self.actions.continue_result,
+                      expected, now, same_ok=True,
+                      timeout=(self.policy.reward_back_after
+                               - self.policy.reward_continue_after))
+            self._emit("reward_action", action="continue_result", stage=3)
+        elif (self._reward_stage == 3
+              and elapsed >= self.policy.reward_back_after):
+            self._reward_stage = 4
+            self._reward_actions += 1
+            self._act("reward_back", self.actions.back_to_lobby,
+                      expected, now, same_ok=True,
+                      timeout=(self.policy.reward_center2_after
+                               - self.policy.reward_back_after))
+            self._emit("reward_action", action="back_to_lobby", stage=4)
+        elif (self._reward_stage == 4
+              and elapsed >= self.policy.reward_center2_after):
+            self._reward_stage = 5
+            self._reward_actions += 1
+            center = getattr(self.actions, "result_center", None)
+            if center is not None:
+                self._act("reward_center", center, expected, now,
+                          same_ok=True,
+                          timeout=(self.policy.reward_timeout
+                                   - self.policy.reward_center2_after))
+                self._emit("reward_action", action="result_center", stage=5)
 
     def _step_recover(self, observation, now: float) -> None:
         if observation.screen == Screen.LOBBY:

@@ -261,6 +261,39 @@ result and **9/628** brawler_select frames prove. The 3-frame OR alone pushes
 those false positives to 47 and 114, so the live hold also requires the player
 bar and rejects the named menus.
 
+## Sexto intento, 03:00-03:30
+
+Two blockers were fixed and tested, and the live attempt failed on a third.
+
+**Reward screens.** `farm.py` has a `REWARD` phase: a started match whose
+screen is not MATCH (MATCHMAKING, UNKNOWN, OFFER, EVENT_SELECT) for six
+seconds, or a frame whose top banner is white text, enters a close sequence
+BACK, centre tap, continue zone, BACK, centre, with 2.5 s windows; after 16 s
+it goes to RECOVER with `reward_stuck` and a reason. The ledger row closes
+`panel: false` (`reward overlay without a result panel`). Real captures:
+`captures/reward/coins-200.png` and `daily-wins.png`; five tests in
+`tests/test_farm_reward.py`.
+
+**Range and line of fire.** On `042-live-low-player.png` the enemy is 577 px
+away and Bull's range is 204 px (the real tile is 36 px), and nine of the
+eleven saved frames have no enemy: no shot there is the correct decision, and
+the playstyle moves toward the enemy. The real bug was the line of sight: it
+inflated every wall by `body_radius * 0.35` (~12 px), so a wall sliver a few
+pixels off the line discarded a visible enemy. It now uses the shot's
+projectile radius (Bull 0, default 2 px). A sliver 8 px off the line passes;
+a wall across it blocks; `tests/test_attack_range.py` pins both and the real
+`universal` fires past the sliver at a close enemy.
+
+**The live attempt.** The prewarm passed (best streak 12) on a solo Showdown
+with the Santa Bull. The frame showed the green player bar above the Bull, but
+`find_bars` returned only two bottom HUD green buttons (fill 0.26 and 0.53 at
+y 0.82-0.85) and not that bar; `locate_player_bar`'s camera anchor rejected the
+buttons, so the proof had no bar, the alt gate had no player, and the stage
+stayed UNKNOWN. The farm's tap guard also stopped on a "price symbol" on a
+lobby offer and relaunched Brawl Stars. The match idled out; **0 playstyle
+moves, 0 matches**, ledger **74 rows, all `panel: false`**. The live gate and
+the in-range shot are **not verified**.
+
 ## What this pass is fixing
 
 Three code paths, none of them proven by a new session yet:

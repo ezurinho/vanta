@@ -601,7 +601,20 @@ class PlaystyleAPI:
             return _intercept(origin, target, velocity, speed)
 
         def hittable(player_pos, enemy_pos, walls, skill="attack"):
-            return line_of_sight(player_pos, enemy_pos, walls or w.walls, w.body_radius * 0.35)
+            """The line of fire for a shot, with the projectile's radius.
+
+            The old line used `w.body_radius * 0.35` (~12 px on a 68 px body),
+            so every wall was inflated by the brawler's body and a visible
+            enemy was discarded when a wall sliver sat a few pixels off the
+            line.  A shot only needs its own projectile radius: Bull's is 0.
+            A wall that crosses the line still blocks; one that grazes it
+            does not.
+            """
+            info = self.info.get(self._key(self.actions.get("brawler") or "")) or {}
+            shot = info.get("attack_projectile_radius")
+            radius = float(shot) if shot is not None else 2.0
+            return line_of_sight(player_pos, enemy_pos, walls or w.walls,
+                                 max(0.0, radius))
 
         def closest_enemy(enemies, origin, walls, skill):
             return self._closest(enemies, origin, to_tiles=not self.legacy)

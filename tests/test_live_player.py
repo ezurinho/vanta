@@ -8,6 +8,7 @@ move.  These tests pin one source of truth on real match frames.
 from __future__ import annotations
 
 import glob
+import math
 import os
 import unittest
 
@@ -32,6 +33,21 @@ class LivePlayerTest(unittest.TestCase):
         self.assertAlmostEqual(world.player_hp, 1.0, delta=0.03)
         self.assertEqual(bot.stage.stage, Stage.MATCH)
         self.assertGreater(shadow.moves, 0, "the brain proposes movement")
+
+    def test_the_far_enemy_is_approached_without_firing(self):
+        if not os.path.exists(LOW_PLAYER):
+            self.skipTest("missing the live low-player frame")
+        bot, shadow, _summary = run_route(ImageSource(LOW_PLAYER), seconds=0.6)
+        world = bot.api.world
+        self.assertTrue(world.enemies, "the frame has an enemy bar")
+        me = world.player_pos
+        enemy = world.enemies[0].center
+        gap = math.hypot(enemy[0] - me[0], enemy[1] - me[1])
+        self.assertGreater(gap, 5.68 * world.tile_px,
+                           "the enemy starts out of the Bull's range")
+        self.assertGreater(shadow.moves, 0, "it approaches, not stands still")
+        abilities = [c for c in shadow.commands if c.startswith("ability")]
+        self.assertEqual(abilities, [], "no shot from out of range")
 
     def test_every_saved_match_frame_finds_the_player(self):
         if not MATCH_FRAMES:

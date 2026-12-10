@@ -80,7 +80,7 @@ from .sandbox import load
 from .scene import SceneDetector
 from .scrcpy import scrcpy_argv
 from .scrcpy_control import ScrcpyControl, ScrcpyControlError
-from .screenvision import Bar, BarDetector, describe, find_enemy_bars, pick_player
+from .screenvision import Bar, BarDetector, describe, find_bars, find_enemy_bars, pick_player
 from .session_lock import SessionLock
 from .sourcehealth import (
     WARMUP_MAX_BAD_PCT,
@@ -2554,6 +2554,7 @@ class LiveSession:
                 # ring) is the only way to MATCH in a live run.
                 proof = None
                 proof_bar = None
+                live_bar = None
                 attack = False
                 enemy = False
                 if frame_for_node is not None:
@@ -2564,9 +2565,21 @@ class LiveSession:
                         proof = bool(signals["proven"])
                         proof_bar = signals.get("bar")
                         attack = bool(signals.get("attack"))
-                        enemy = bool(find_enemy_bars(frame_for_node))
                     except Exception:
                         proof = None
+                    try:
+                        # The prewarm's gate found this bar on 12 live frames
+                        # while `locate_player_bar`'s camera-anchor band was
+                        # rejecting it.  The raw picker is the gate's own
+                        # detector; the named menus still reject the frame.
+                        bars = find_bars(frame_for_node)
+                        live_bar = pick_player(bars, frame_for_node.shape[1],
+                                               frame_for_node.shape[0])
+                        enemy = any(not b.ally and not b.mate for b in bars)
+                    except Exception:
+                        live_bar = None
+                if live_bar is not None:
+                    proof_bar = live_bar.rect
                 # The clock pill is not readable on every live frame (the
                 # prewarm measured proof_hits 0 while its player+attack+enemy
                 # gate held for 12 frames).  The enemy bar is the third live
