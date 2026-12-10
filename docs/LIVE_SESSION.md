@@ -374,6 +374,38 @@ The ledger has 79 rows: four new, one `panel:true` (04:49:02) with result
 No row in this session has the result, trophies and playstyle actions the
 user asked for.
 
+## Decimosexta tanda, 09:00-09:20
+
+The result panel no longer presses the rematch button.  `_step_result` always
+leaves through the lobby (`continue_result`), and the next match starts from
+the farm's own lobby PLAY.  The two idle kicks after the 08:39:46 panel row
+(08:41:40 and 08:44:25) came from a rematch: PLAY AGAIN starts a battle the
+live prewarm does not own, so the brain never takes the fight and the game
+kicks the idle player.  The tests now pin that rule; the old ones pinned the
+rematch button and were updated with it.
+
+There are no state captures for 08:41 or 08:44 (the farm did not save one at
+those times); the auto log shows the lobby PLAY, `state in_match`, then only
+`idle_touch` and `idle_attack` with 0 playstyle moves, and that is the
+rematch signature.
+
+Seen live at 09:14-09:30.  The panel at 09:16:56 was followed by
+`continue_result`, the lobby and the farm's PLAY, and the next match started
+without a disconnect: the chain held four times in a row.
+
+| Started | Result | Panel | Moves / attacks | Dodge |
+|---|---|---|---|---|
+| 09:14:05 | defeat | yes | 372 / 190 | 0/1 |
+| 09:16:56 | defeat | yes | 877 / 475 | 2/8 |
+| 09:25:18 | victory | yes | 166 / 81 | 0/0 |
+| 09:26:41 | defeat | yes | 312 / 185 | 1/7 |
+
+The run closed 4 of 10 panels, then a disconnect ended it at 09:29:29.  The
+dodge is 3/16 in this run (0.188); the day is 4/27 (0.148) against the
+harness's 0.917.  Kills, deaths, trophies after and avoidable deaths stayed
+null on these rows.  The panel-less exits, the trophy delta, the bench and
+the full ten matches are still open.
+
 ## Decimoquinta tanda, 08:30-08:45
 
 The match state now answers to the HUD evidence and nothing else.

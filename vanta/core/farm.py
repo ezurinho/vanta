@@ -2197,19 +2197,18 @@ class FarmCycle:
                                    "result_buttons")))
                     return
                 buttons = bool(observation.signals.get("result_buttons"))
-                name = "result_again" if observation.signals.get(
-                    "result_buttons") else "continue_result"
-                action = (self.actions.result_again if buttons
-                          else self.actions.continue_result)
+                # Leave through the lobby, never the rematch.  PLAY AGAIN
+                # starts a battle the live prewarm does not own: the farm's
+                # lobby PLAY never runs, the brain stays half-gated and the
+                # game kicked an idle player twice in a row (08:41:40 and
+                # 08:44:25).  The lobby PLAY then owns the next match.
+                name = "continue_result"
+                action = self.actions.continue_result
                 self._result_sent = True
                 self._result_started_at = now
                 self._result_stage = 1
                 self._last_result_action = name
                 self._result_actions += 1
-                if name == "result_again":
-                    # The requeue is the farm's own PLAY: the next match is
-                    # its match, and its prewarm may arm.
-                    self._play_owned = True
                 self._act(name, action,
                           (Screen.LOBBY, Screen.MATCHMAKING,
                            Screen.LOADING, Screen.MATCH), now,
@@ -2220,7 +2219,7 @@ class FarmCycle:
             elapsed = now - self._result_started_at
             if (self._result_stage < 2
                     and elapsed >= self.policy.result_primary_delay):
-                # PLAY AGAIN did not leave the panel in two seconds.  PROCEED
+                # CONTINUE did not leave the panel in two seconds.  PROCEED
                 # is the second real button, not a blind retry of PLAY AGAIN.
                 self._result_stage = 2
                 self._last_result_action = "continue_result"

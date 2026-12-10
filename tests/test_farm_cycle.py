@@ -412,15 +412,17 @@ class FarmCycleTest(unittest.TestCase):
         self.assertEqual(auto.summary()["idle_touches"], 1)
         self.assertEqual(auto.summary()["idle_attacks"], 1)
 
-    def test_result_panel_tries_play_again_then_proceed_then_center_then_back(self):
+    def test_result_panel_leaves_through_the_lobby_then_center_then_back(self):
         auto, actions, vision = self.make()
         self.feed(auto, vision, Screen.LOBBY, 0)
         self.feed(auto, vision, Screen.MATCH, 1)
         vision.next = obs(Screen.RESULT, outcome="victory",
                           signals={"result_buttons": 1})
         auto.observe(_FRAME, now=2)
-        self.assertIn("result_again", actions.calls)
-        self.assertNotIn("continue_result", actions.calls)
+        # The rematch button starts a battle the prewarm never owns; the next
+        # match must come from the lobby PLAY.
+        self.assertIn("continue_result", actions.calls)
+        self.assertNotIn("result_again", actions.calls)
         self.feed(auto, vision, Screen.RESULT, 4.1,
                   signals={"result_buttons": 1})
         self.assertIn("continue_result", actions.calls)
@@ -514,7 +516,8 @@ class FarmCycleTest(unittest.TestCase):
         auto.observe(_FRAME, now=3)
         self.assertNotIn("continue_result", actions.calls)
         auto.observe(_FRAME, now=4)
-        self.assertIn("result_again", actions.calls)
+        self.assertIn("continue_result", actions.calls)
+        self.assertNotIn("result_again", actions.calls)
         self.assertEqual(auto.ledger.current.result, "unknown")
 
     def test_an_unclassified_match_frame_is_saved_with_its_timestamp(self):
