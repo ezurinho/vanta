@@ -14,6 +14,7 @@ the reader falls back to the Windows engine, and without either it returns
 """
 from __future__ import annotations
 
+import functools
 import hashlib
 import os
 import re
@@ -23,6 +24,18 @@ import time
 from datetime import datetime
 
 LOBBY_CUPS = (0.610, 0.018, 0.720, 0.060)
+# The account trophy total is the pill next to the trophy icon at the top
+# left.  The old lobby crop above is the power-point counter: on the real
+# 1280x720 lobby it reads 12410 while the account has 15661.  This band is
+# the same place on the 960x540, 1280x720 and 1920x1080 layouts.
+TOTAL_BAND = (0.130, 0.010, 0.300, 0.100)
+# A brawler card prints its trophy count just left of its name plate.  The
+# offsets are fractions of the frame, measured from the name's OCR box.
+GRID_PLATE_LEFT = 0.19
+GRID_PLATE_GAP = 0.004
+# A zero is drawn as a ring.  The OCR sometimes returns only the ring
+# (`。`) or nothing at all; a token made of these glyphs is a real zero.
+ZERO_GLYPHS = frozenset("oO0。〇°º")
 # The trophy delta sits at a different height on each result layout.
 RESULT_BANDS = ((0.064, 0.162, 0.133, 0.236),)
 # The pick screen prints the selected brawler's mastery as `157 / 1000`.
@@ -37,6 +50,31 @@ RESULT_DAMAGE = (0.085, 0.860, 0.175, 0.930)
 # keep the kills/deaths row together and the damage below it.
 RESULT_CARD_1080 = (0.015, 0.735, 0.190, 0.900)
 RESULT_CARD_720 = (0.010, 0.750, 0.190, 0.925)
+# Cells inside the first player card, as fractions of that card.  They are
+# the fallback when the whole card loses one glyph: the kills sit at the
+# left of the weapon row, the deaths at the right, the damage below.
+RESULT_CARD_CELLS = (
+    ("kills", (0.30, 0.20, 0.55, 0.65)),
+    ("deaths", (0.72, 0.20, 0.98, 0.65)),
+    ("damage", (0.35, 0.62, 0.95, 0.98)),
+)
+
+
+def brawler_key(text) -> str:
+    """The roster id behind an OCR name: letters and digits only."""
+    return re.sub(r"[^a-z0-9]", "", str(text or "").lower())
+
+
+@functools.lru_cache(maxsize=1)
+def _brawler_keys() -> dict:
+    """Every roster id and display name, keyed by `brawler_key`."""
+    from .brawlers import ROSTER
+
+    keys: dict = {}
+    for unit in ROSTER:
+        keys[brawler_key(unit.id)] = unit.id
+        keys[brawler_key(unit.name)] = unit.id
+    return keys
 
 
 class NumberOCR:
@@ -54,9 +92,88 @@ class NumberOCR:
         self.last_crops: list[str] = []
         self._cache: dict[tuple[str, tuple, str], int | None] = {}
         self._card_cache: dict[tuple, tuple[int, int, int] | None] = {}
+        self._grid_cache: dict[tuple, dict] = {}
 
     def read_lobby(self, frame) -> int | None:
         return self._read(frame, LOBBY_CUPS, "lobby")
+
+    def read_total(self, frame) -> int | None:
+        """The account trophy total, from the lobby's top-left pill.
+
+        Two different images of the same pill must give the same number.
+        A reading with a letter, a sign or a decimal point is not a trophy
+        total; the frame's own debug overlay (`dX: 0.0`) was read as a number
+        by the old loose parser.
+        """
+        crop = self._crop(frame, TOTAL_BAND)
+        if crop is None:
+            self.last_reason = "empty trophy crop"
+            return None
+        digest = hashlib.blake2b(crop.tobytes(), digest_size=8).hexdigest()
+        key = ("total", TOTAL_BAND, digest)
+        if key in self._cache:
+            return self._cache[key]
+        self.last_error = None
+        self.last_reason = None
+        self.last_crops = []
+        values = []
+        for index, image in enumerate(self._total_images(crop)):
+            path = self._save(image, "total", index)
+            if path is None:
+                values.append(None)
+                continue
+            self.last_crops.append(path)
+            values.append(self._total_value(path))
+        value = (values[0] if values[0] is not None and values[0] == values[1]
+                 else None)
+        if value is None:
+            self.last_reason = "no total agreement: %s" % values
+        self._cache[key] = value
+        return value
+
+    def read_brawler_grid(self, frame) -> dict:
+        """Every visible brawler's trophy count, `{id: count}`.
+
+        The grid prints each count on a dark plate left of the brawler's
+        name.  The frame pass finds the pair; a tight second read of that
+        number's own box must print the same digits.  A styled digit that
+        one read drops is a missing entry, never a guessed count.
+        """
+        if frame is None or not hasattr(frame, "shape"):
+            return {}
+        names, numbers = [], []
+        for x1, y1, x2, y2, text in self._frame_items(frame):
+            unit = _brawler_keys().get(brawler_key(text))
+            if unit is not None:
+                names.append((x1, y1, x2, y2, unit))
+                continue
+            if re.fullmatch(r"\d{1,5}", text):
+                value = int(text)
+                if 0 <= value <= 100000:
+                    numbers.append((x1, y1, x2, y2, value))
+        found: dict = {}
+        for x1, y1, _x2, y2, unit in names:
+            hits = [item for item in numbers
+                    if y1 - 0.01 <= item[1] <= y2 + 0.045
+                    and item[2] <= x1 - GRID_PLATE_GAP
+                    and x1 - item[0] <= GRID_PLATE_LEFT]
+            if len(hits) != 1:
+                continue
+            nx1, ny1, nx2, ny2, value = hits[0]
+            if self._grid_confirm(frame, (nx1, ny1, nx2, ny2), value):
+                found.setdefault(unit, value)
+        return found
+
+    def read_brawler_trophies(self, frame, brawler=None):
+        """One brawler's trophy count from the grid, or the whole map."""
+        found = self.read_brawler_grid(frame)
+        if brawler is None:
+            return found
+        key = brawler_key(brawler)
+        for name, value in found.items():
+            if name == key or brawler_key(name) == key:
+                return value
+        return None
 
     def read_result_delta(self, frame) -> int | None:
         last = None
@@ -144,6 +261,12 @@ class NumberOCR:
                 and candidates[0] == candidates[1]):
             self._card_cache[key] = candidates[0]
             return candidates[0]
+        # One dropped glyph must not cost the whole row.  The three cells are
+        # read alone, and a ring-only token is the zero the card printed.
+        cells = self._result_stats_cells(frame, box)
+        if cells is not None:
+            self._card_cache[key] = cells
+            return cells
         self.last_reason = "result card did not agree: %s" % candidates
         self._card_cache[key] = None
         return None
@@ -170,6 +293,157 @@ class NumberOCR:
                 return None
             readings.append(value)
         return tuple(readings)
+
+    def _total_images(self, crop):
+        from PIL import ImageOps
+
+        raw = crop.convert("RGB")
+        gray = ImageOps.autocontrast(crop.convert("L"))
+        size = (crop.width * 3, crop.height * 3)
+        return [raw.resize(size), gray.resize(size)]
+
+    def _total_value(self, path: str) -> int | None:
+        """The one pure number in the pill; the trophy icon reads as `O`."""
+        result = self._rapid(path)
+        if result is None:
+            return self._parse_total(self._windows_ocr(path))
+        values = set()
+        for item in result:
+            try:
+                value = self._parse_total(item[1])
+            except (IndexError, TypeError, ValueError):
+                continue
+            if value is not None:
+                values.add(value)
+        return values.pop() if len(values) == 1 else None
+
+    @staticmethod
+    def _parse_total(text) -> int | None:
+        """A trophy total is digits only, with at most a thousands comma."""
+        clean = re.sub(r"[\s,.]", "", str(text or ""))
+        if not re.fullmatch(r"\d{1,6}", clean):
+            return None
+        value = int(clean)
+        return value if 0 < value <= 100000 else None
+
+    @staticmethod
+    def _cell_value(text) -> int | None:
+        """One cell's number; a ring glyph alone is the zero it prints."""
+        clean = str(text or "").strip()
+        if not clean:
+            return None
+        digits = re.sub(r"[^0-9]", "", clean)
+        if digits:
+            if re.search(r"[A-Za-z]", clean):
+                return None
+            value = int(digits)
+            return value if 0 <= value <= 2_000_000 else None
+        if set(clean) <= ZERO_GLYPHS:
+            return 0
+        return None
+
+    def _result_stats_cells(self, frame, box):
+        """The three numbers read from their own cells, not the card."""
+        readings = []
+        for kind, cell in RESULT_CARD_CELLS:
+            region = (box[0] + cell[0] * (box[2] - box[0]),
+                      box[1] + cell[1] * (box[3] - box[1]),
+                      box[0] + cell[2] * (box[2] - box[0]),
+                      box[1] + cell[3] * (box[3] - box[1]))
+            crop = self._crop(frame, region)
+            if crop is None:
+                return None
+            values = []
+            for index, image in enumerate(self._card_images(crop)):
+                path = self._save(image, "result_%s" % kind, index)
+                if path is None:
+                    values.append(None)
+                    continue
+                values.append(self._cell_value(
+                    self._recognize(path, "result_" + kind)))
+            if values[0] is None or values[0] != values[1]:
+                return None
+            readings.append(values[0])
+        kills, deaths, damage = readings
+        if not 0 <= kills <= 99 or not 0 <= deaths <= 99:
+            return None
+        if not 0 <= damage <= 2_000_000:
+            return None
+        return (kills, deaths, damage)
+
+    def _frame_items(self, frame):
+        """Every OCR box of a frame, in frame fractions."""
+        try:
+            from PIL import Image
+        except ImportError:
+            return []
+        height, width = frame.shape[:2]
+        digest = hashlib.blake2b(frame.tobytes(), digest_size=8).hexdigest()
+        key = ("items", digest)
+        if key in self._grid_cache:
+            return self._grid_cache[key]
+        path = self._save(Image.fromarray(frame[:, :, ::-1]), "grid", 0)
+        items = []
+        if path is not None:
+            for item in self._rapid(path) or []:
+                try:
+                    box, text = item[0], str(item[1]).strip()
+                except (IndexError, TypeError, ValueError):
+                    continue
+                try:
+                    xs = [float(point[0]) for point in box]
+                    ys = [float(point[1]) for point in box]
+                except (TypeError, ValueError):
+                    continue
+                items.append((min(xs) / width, min(ys) / height,
+                              max(xs) / width, max(ys) / height, text))
+        self._grid_cache[key] = items
+        if len(self._grid_cache) > 16:
+            self._grid_cache.pop(next(iter(self._grid_cache)))
+        return items
+
+    def _grid_confirm(self, frame, box, value: int) -> bool:
+        """A tight read of the number's own box must print the same digits."""
+        try:
+            from PIL import Image, ImageOps
+        except ImportError:
+            return False
+        height, width = frame.shape[:2]
+        x1, y1, x2, y2 = box
+        pad_x = 0.05 * (x2 - x1)
+        pad_y = 0.15 * (y2 - y1)
+        left = int(max(0.0, x1) * width)
+        top = int(max(0.0, y1 - pad_y) * height)
+        right = int(min(1.0, x2 + pad_x) * width)
+        bottom = int(min(1.0, y2 + pad_y) * height)
+        if right <= left or bottom <= top:
+            return False
+        crop = Image.fromarray(frame[top:bottom, left:right][:, :, ::-1])
+        target = str(int(value))
+        for image in (crop, ImageOps.autocontrast(crop.convert("L"))):
+            for text in self._rapid_line(image):
+                if re.sub(r"[^0-9]", "", text) == target:
+                    return True
+        return False
+
+    def _rapid_line(self, image):
+        """Recognizer-only text for one line; no detector, no guessing."""
+        try:
+            from rapidocr_onnxruntime import RapidOCR
+            if NumberOCR._engine is None:
+                NumberOCR._engine = RapidOCR()
+            result, _score = NumberOCR._engine(
+                image, use_det=False, use_cls=False, use_rec=True)
+        except Exception as error:
+            self.last_error = str(error) or type(error).__name__
+            return []
+        texts = []
+        for item in result or []:
+            try:
+                texts.append(str(item[0]))
+            except (IndexError, TypeError, ValueError):
+                continue
+        return texts
 
     def _card_images(self, crop):
         from PIL import ImageOps

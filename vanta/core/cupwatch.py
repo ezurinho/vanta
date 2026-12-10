@@ -49,7 +49,9 @@ def read_once(root: str, adb_path: str, serial: str | None, index: int) -> dict:
             handle.write(data.tobytes())
     ocr = NumberOCR(root)
     try:
-        value = ocr.read_lobby(frame)
+        # The lobby's account total, not the power-point counter the old
+        # lobby crop read.
+        value = ocr.read_total(frame)
         error = None if value is not None else (
             ocr.last_reason or ocr.last_error or "ocr returned no number")
     except Exception as exc:

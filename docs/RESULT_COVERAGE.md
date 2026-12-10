@@ -28,8 +28,20 @@ set: the old button rule could save a frame from the next screen while the
 cycle still called it a result.
 
 `NodeHysteresis` accepts a result panel with the measured PLAY AGAIN/PROCEED
-row even when its title is gone. That lets a live match end on a titleless
-panel; it does not invent an outcome.
+row even when its title is gone.  The row must sit on the panel's dark bar:
+the live respawn frame `result-live-20261209-010245-01.png` scored bright
+0.966 and dark 0.001 at the bottom, and only its yellow goal passed the old
+two-part test.  That frame shares the Showdown rank-panel geometry, so the
+raw label is `result`, but its panel is not confirmed (no title, no head, no
+buttons) and the cycle holds `MATCH`.
+
+The titleless panels carry the reason in their JSON sidecar:
+
+| frame | what it is | outcome | `outcome_reason` |
+| --- | --- | --- | --- |
+| `result-live-20261209-150436-02.png` | merged result panel | none | `title_missing` |
+| `result-live-20261209-150056-01.png` | Game Highlight panel | none | `title_missing` |
+| `result-live-20261209-010245-01.png` | live respawn (`Back in: 5`) | none | panel not confirmed |
 
 `FarmCycle` polls the captured frames for up to `result_probe_frames` (12)
 when the outcome is not readable. It sends the result action immediately when
@@ -49,7 +61,13 @@ scales. Both passes must return the same three numbers. The 1080p layout uses
 the card at `(0.015, 0.735, 0.190, 0.900)`; the 720p layout uses
 `(0.010, 0.750, 0.190, 0.925)`.
 
-On the eight saved result panels, 5/8 cards read:
+The whole-card read is the first path.  When it drops one glyph, the three
+cells inside the card are read on their own; a token made only of ring glyphs
+(`。`, `o`, `O`) is the zero the card printed.  The 1080p panel
+`tanda38/results/result-match2.png` used to stay `n/d` on a deaths `0` and now
+reads `(4, 0, 12573)`.
+
+On the eight saved result panels, 6/8 cards read:
 
 | capture | kills | deaths | damage |
 | --- | ---: | ---: | ---: |
@@ -58,27 +76,46 @@ On the eight saved result panels, 5/8 cards read:
 | `tanda37/results/result-match1.png` | 1 | 3 | 13125 |
 | `panel-01-victory.png` | 6 | 1 | 53156 |
 | `panel-02-defeat.png` | 2 | 1 | 31017 |
+| `tanda38/results/result-match2.png` | 4 | 0 | 12573 |
 
 The 720p real result `result-live-20261209-150436-02.png` reads `(2, 4, 8612)`.
-The three misses are honest: `tanda23/results/result-match2.png` and
-`result-match3.png` are waiting-for-others panels without a combat row, and
-`tanda38/results/result-match2.png` has a deaths `0` that OCR reads as the
-letter `o`; it stays `n/d` rather than becoming a guessed zero.
+Seven of the nine result frames with a fight now read the row.  The two misses
+are honest: `tanda23/results/result-match2.png` and `result-match3.png` are
+waiting-for-others panels with no combat row to read.
 
 ## Brawler trophies and mastery
 
-`captures/audit/brawler_grid.png` is a real brawler collection screen. Each
-brawler card prints its individual trophy count under the portrait (for
-example `816`, `848`, `1,003`). `profile*.png` and `troph3.png` print the
-account total (for example `12610`, `12410`), not the selected brawler.
+The account total is the pill next to the trophy icon at the top left of the
+lobby.  `NumberOCR.read_total` reads it at `(0.130, 0.010, 0.300, 0.100)`,
+with two images that must agree: 15,710 on `profile3.png`, 15,661 on
+`_lobby2.jpg` and 15,661 on `tanda38/trophies/trophy-before-manual.png`.  The
+old lobby crop at `(0.610, 0.018, 0.720, 0.060)` read 12,410 on the same
+frame: that is the power-point counter, not the trophy total.  The result
+panel only prints the change (`+10`, `-6`).
 
-The selected brawler's mastery is on the pick screen, not on the result
-panel. `NumberOCR.read_mastery` already reads the printed `N / 1000` there.
-No captured brawler-detail page shows a separate mastery screen. The result
-panel itself only prints the trophy change (`+10`, `-6`), never a brawler
-total. The farm does not open the collection page or write a brawler-trophy
-field; those per-brawler numbers are inspectable, not part of the live
-session record.
+The session's trophy count is one subtraction: the total at the start of the
+process and the total now.  A fall prints as a negative number.  Per-match
+deltas are not added up for this field.
+
+The brawler grid (`brawler_grid.png`, and the pick grid at
+`captures/states/state-20261209-092726-001-brawler_select.png`) prints each
+card's count on the plate left of its name.  `NumberOCR.read_brawler_grid`
+pairs the name box with that number and confirms it with a tight recognizer
+read of the same box.  Measured on the 1920 grid: 7 of 12 visible cards read
+(BULL 163, 8-BIT 201, BOLT 334, BARLEY 273, BERRY 203, BO 95, BROCK 72).  On
+the 1280 pick grid: 8 of 12 (BULL 119, CARL 170, BROCK 198, ...).  A brawler
+that the tight read does not confirm stays out of the map; BEA's `115` is
+one: the cup glyph touches the first digit.  The brawler detail card
+(`state-20261209-093519-010-brawler_select.png`) yields no map.
+
+`FarmSession` writes the map to `logs/farm-stats.json` as
+`brawler_trophies_map` and the current brawler's count as `brawler_trophies`.
+The overlay shows `Brawler Trophies` when that count exists, and
+`Starting Mastery` / `Mastery` only when it does not.  The two fields are
+never mixed.
+
+The selected brawler's mastery is on the pick card, not on the result panel.
+`NumberOCR.read_mastery` reads the printed `N / 1000` there.
 
 ## Draw
 

@@ -436,6 +436,10 @@ class FarmCycle:
         self._result_stats_read = False
         self._result_stats_at = -1e9
         self._result_stats_tries = 0
+        # The collection grid's trophy counts, read once or twice per pick.
+        self._grid_at = -1e9
+        self._grid_tries = 0
+        self._grid_failures = 0
         self.pick_point = (pick_point
                            if is_select_center(pick_point) else None)
         self.on_pick_point = on_pick_point
@@ -445,10 +449,10 @@ class FarmCycle:
         self.cup_watcher = bool(cup_watcher)
         self._cup_watcher_pid: int | None = None
         self.pick_button = None
+        # The first real lobby read sets this, not an older row: rows written
+        # before this change hold the power-point counter, and one of those
+        # would turn the new total into a fake session jump.
         self.lobby_cups: int | None = None
-        if self.ledger.rows:
-            last = self.ledger.rows[-1]
-            self.lobby_cups = last.trophies_after or last.trophies_before
         # The result row waits for two lobby reads.  If the process stops in
         # between, `farm-pending.json` keeps the match and the next process
         # adopts it at the first lobby.
@@ -613,6 +617,39 @@ class FarmCycle:
             current.mastery_after = self.mastery
         self._emit("mastery", value=self.mastery,
                    start=self.stats.mastery_start)
+
+    def _read_grid_trophies(self, now: float) -> None:
+        """Read each visible brawler's trophy count from the collection grid.
+
+        The grid prints every card's count, so the map covers brawlers the
+        bot did not pick.  Each number is confirmed by a tight read of its
+        own box; a brawler that the read does not confirm stays out of the
+        map and the overlay keeps the mastery labels for it.  The read is
+        capped at two per pick so a slow OCR cannot hold the pick clock.
+        """
+        reader = getattr(self.ocr, "read_brawler_grid", None)
+        if (reader is None or self._last_frame is None
+                or self._grid_tries >= 2 or self._grid_failures >= 3):
+            return
+        if now - self._grid_at < 4.0:
+            return
+        self._grid_at = now
+        self._grid_tries += 1
+        try:
+            found = reader(self._last_frame)
+        except Exception as error:
+            self._grid_failures += 1
+            self._emit("brawler_trophies_error",
+                       error=str(error) or type(error).__name__)
+            return
+        if not found:
+            self._grid_failures += 1
+            return
+        self._grid_failures = 0
+        self.stats.note_grid_trophies(found)
+        self._emit("brawler_trophies",
+                   brawlers={name: int(value)
+                             for name, value in found.items()})
 
     def read_result_stats(self, frame, now: float | None = None) -> None:
         """Read kills, deaths and damage from the result panel.
@@ -796,6 +833,8 @@ class FarmCycle:
                     "phase": self.phase.value,
                     "screen": screen.value,
                     "reason": reason,
+                    "outcome_reason": (observation.signals.get(
+                        "outcome_reason") if observation else None),
                     "confidence": round(float(getattr(observation,
                                                       "confidence", 0.0)), 3),
                     "signals": observation.signals if observation else {},
@@ -952,13 +991,21 @@ class FarmCycle:
             self.ledger.current.bad_frames += 1
         self._emit("bad_frame", total=self.bad_frames)
 
+    def _trophy_reader(self):
+        """The account-total reader; the old crop read power points."""
+        return (getattr(self.ocr, "read_total", None)
+                or getattr(self.ocr, "read_lobby", None))
+
     def _read_lobby_cups(self, now: float, force: bool = False) -> None:
         if self._last_frame is None:
             return
         if not force and now - self._last_ocr_at < 8.0:
             return
+        reader = self._trophy_reader()
+        if reader is None:
+            return
         self._last_ocr_at = now
-        value = self.ocr.read_lobby(self._last_frame)
+        value = reader(self._last_frame)
         if (value is not None and self.lobby_cups is not None
                 and abs(value - self.lobby_cups) > self.policy.cups_jump_limit):
             self._emit("ocr_reject", kind="lobby", value=value,
@@ -1064,9 +1111,11 @@ class FarmCycle:
         # an operator can inspect.
         path = self._save_cup_frame(index)
         error = None
+        reader = self._trophy_reader()
         try:
-            value = (self.ocr.read_lobby(self._last_frame)
-                     if self._last_frame is not None else None)
+            value = (reader(self._last_frame)
+                     if reader is not None and self._last_frame is not None
+                     else None)
         except Exception as exc:
             value = None
             error = str(exc) or type(exc).__name__
@@ -1164,6 +1213,12 @@ class FarmCycle:
         if (observation.screen == Screen.BRAWLER_SELECT
                 and self._last_brawler):
             self._read_mastery(now)
+        if (observation.screen == Screen.BRAWLER_SELECT
+                and observation.signals.get("menu_grid")
+                and not observation.signals.get("select_button")):
+            # The card page has no portrait grid; only the real grid prints
+            # the per-brawler counts beside every name.
+            self._read_grid_trophies(now)
         # The one gate shared by menu taps and combat input sees this frame
         # before any action can leave.
         see = getattr(self.actions, "see", None)
@@ -1968,6 +2023,9 @@ class FarmCycle:
             # panel must not leave the bar empty for the rest of the run.
             self._mastery_failures = 0
             self._mastery_at = -1e9
+            self._grid_at = -1e9
+            self._grid_tries = 0
+            self._grid_failures = 0
         self._enter(FarmPhase.PICK, "brawler grid", now)
 
     def _enter_match(self, now: float) -> None:

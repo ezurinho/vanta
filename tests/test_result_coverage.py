@@ -57,6 +57,29 @@ class RealResultFrameTest(unittest.TestCase):
         self.assertEqual(observation.screen, Screen.RESULT)
         self.assertIsNone(observation.signals.get("outcome"))
         self.assertEqual(observation.signals.get("result_buttons"), 1)
+        self.assertEqual(observation.signals.get("outcome_reason"),
+                         "title_missing")
+
+    def test_a_highlight_panel_is_result_by_its_buttons(self):
+        image = frame("captures/audit/result-live-20261209-150056-01.png")
+        if image is None:
+            self.skipTest("needs OpenCV and the saved capture")
+        observation = ScreenVision().read(image, bars=[])
+        self.assertEqual(observation.screen, Screen.RESULT)
+        self.assertIsNone(observation.signals.get("outcome"))
+        self.assertEqual(observation.signals.get("outcome_reason"),
+                         "title_missing")
+
+    def test_a_live_respawn_frame_never_leaves_the_match(self):
+        image = frame("captures/audit/result-live-20261209-010245-01.png")
+        if image is None:
+            self.skipTest("needs OpenCV and the saved capture")
+        observation = ScreenVision().read(image, bars=[])
+        hold = NodeHysteresis(frames=3, result_frames=5)
+        hold.update(ScreenObservation(Screen.MATCH, 0.95, True,
+                                      {"stage": "match"}), 0)
+        for now in range(1, 8):
+            self.assertEqual(hold.update(observation, now).screen, Screen.MATCH)
 
     def test_result_buttons_are_enough_to_leave_a_live_match(self):
         image = frame("captures/audit/result-live-20261209-150436-02.png")
@@ -111,8 +134,22 @@ class RealResultCardTest(unittest.TestCase):
                 self.skipTest("needs OpenCV and the saved capture")
             self.assertEqual(self.ocr.read_result_stats(image), expected, path)
 
-    def test_a_missed_zero_stays_unread(self):
+    def test_a_zero_death_is_read_as_a_zero(self):
         image = frame("captures/audit/tanda38/results/result-match2.png")
+        if image is None:
+            self.skipTest("needs OpenCV and the saved capture")
+        self.assertEqual(self.ocr.read_result_stats(image), (4, 0, 12573))
+
+    def test_a_ring_glyph_is_the_zero_the_card_printed(self):
+        self.assertEqual(NumberOCR._cell_value("。"), 0)
+        self.assertEqual(NumberOCR._cell_value("o"), 0)
+        self.assertEqual(NumberOCR._cell_value("0"), 0)
+        self.assertEqual(NumberOCR._cell_value("12573"), 12573)
+        self.assertIsNone(NumberOCR._cell_value("Unbeafable"))
+        self.assertIsNone(NumberOCR._cell_value(""))
+
+    def test_an_empty_card_stays_unread(self):
+        image = frame("captures/audit/tanda23/results/result-match2.png")
         if image is None:
             self.skipTest("needs OpenCV and the saved capture")
         self.assertIsNone(self.ocr.read_result_stats(image))

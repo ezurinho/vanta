@@ -900,8 +900,15 @@ class ScreenVision:
             frame, (0.55, 0.86, 0.75, 0.99), step=1))
         result_right = _shares(_slice(frame, (0.80, 0.84, 0.98, 0.99),
                                      step=2), self.thresholds)
+        # A result panel draws its PLAY AGAIN/PROCEED row on a dark bar.  The
+        # bottom of a live frame is the arena floor: the respawn capture
+        # scored bright 0.966 and dark 0.001, and only its yellow goal passed
+        # the old two tests.  The bar is the third piece of structure.
+        result_bar = _shares(_slice(frame, (0.0, 0.855, 1.0, 1.0),
+                                    step=2), self.thresholds)
         result_buttons = (result_play >= 0.38
-                          and result_right["bright"] >= 0.70)
+                          and result_right["bright"] >= 0.70
+                          and result_bar["dark"] >= 0.03)
         if early_title is not None and early_title[1] >= 0.45:
             # The title is the strongest result evidence.  This branch used
             # to sit after OFFER and the button row, so a real 1080p panel
@@ -929,6 +936,7 @@ class ScreenVision:
                 {"result_title": round(early_title[1], 3),
                  "result_title_name": early_title[0],
                  "outcome": early_title[0],
+                 "outcome_reason": "title",
                  "result_buttons": int(result_buttons)},
                 action=(0.87, 0.92))
         if result_buttons:
@@ -943,10 +951,18 @@ class ScreenVision:
             signals = {"result_buttons": 1,
                        "play_yellow": round(result_play, 3),
                        "right_bright": round(result_right["bright"], 3),
+                       "bottom_dark": round(result_bar["dark"], 3),
                        "result_title": (round(early_title[1], 3)
                                         if early_title is not None else 0.0)}
             if outcome is not None:
                 signals["outcome"] = outcome
+            else:
+                # The panel is accepted by its buttons and its dark bar; why
+                # the winner is unread goes into the debug sidecar.
+                signals["outcome_reason"] = (
+                    "title_missing"
+                    if early_title is None or early_title[1] < 0.25
+                    else "title_unread")
             return ScreenObservation(Screen.RESULT, 0.90, False, signals,
                                      action=(0.87, 0.92))
         if (top_mid["bright"] >= 0.95

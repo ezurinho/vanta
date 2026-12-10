@@ -126,6 +126,49 @@ def _stat_value(stats: dict, key: str, default=0):
     return default if value is None else value
 
 
+def stat_rows(stats: dict) -> list[tuple]:
+    """The card's rows, text first: tests and the renderer read the same list.
+
+    The brawler row is a trophy count only when the grid gave one.  Mastery is
+    a different scale from a different screen; it never fills the trophy
+    labels, and a missing trophy count never becomes a zero.
+    """
+    stats = stats or {}
+    wins = _stat_value(stats, "wins", 0)
+    losses = _stat_value(stats, "losses", 0)
+    decided = wins + losses
+    rate = stats.get("win_rate")
+    if rate is None:
+        rate = round(100.0 * wins / decided) if decided else 0
+    trophies = stats.get("trophies")
+    kills = stats.get("kills")
+    damage = stats.get("damage")
+    mastery = stats.get("mastery")
+    mastery_start = stats.get("mastery_start")
+    brawler_trophies = stats.get("brawler_trophies")
+    if brawler_trophies is not None:
+        brawler_row = ("trophy", "Brawler Trophies",
+                       fmt_int(brawler_trophies), AMBER,
+                       None, "", "", TEXT)
+    else:
+        brawler_row = ("trophy", "Starting Mastery", fmt_int(mastery_start),
+                       TEXT, "trophy", "Mastery", fmt_int(mastery),
+                       AMBER if mastery is not None else DIM)
+    return [
+        ("medal", "Wins", fmt_int(wins), TEXT,
+         "x", "Losses", fmt_int(losses), TEXT),
+        ("percent", "Win Rate %", ("%d%%" % rate) if decided else "—", TEXT,
+         "trophy", "Trophies This Session", fmt_signed(trophies),
+         AMBER if (trophies or 0) > 0 else (RED if (trophies or 0) < 0 else TEXT)),
+        ("skull", "Kills", fmt_int(kills), TEXT,
+         "bomb", "Damage",
+         fmt_int(damage), TEXT),
+        brawler_row,
+        ("clock", "Time", fmt_elapsed(stats.get("elapsed")), TEXT,
+         None, "", "", TEXT),
+    ]
+
+
 def _draw_icon(draw, name: str, x: float, y: float, size: float, color):
     """A small vector mark; no emoji and no font dependency."""
     cx, cy = x + size / 2.0, y + size / 2.0
@@ -275,35 +318,11 @@ def render_surface(stats: dict, scale: int = 2) -> "object":
         draw.text(((ox + CARD_W - 20) * s, (oy + 50) * s), coverage,
                   font=coverage_font, fill=DIM, anchor="rt")
 
-    wins = _stat_value(stats, "wins", 0)
-    losses = _stat_value(stats, "losses", 0)
-    decided = wins + losses
-    rate = stats.get("win_rate")
-    if rate is None:
-        rate = round(100.0 * wins / decided) if decided else 0
-    trophies = stats.get("trophies")
-    kills = stats.get("kills")
-    damage = stats.get("damage")
+    rows = stat_rows(stats)
     mastery = stats.get("mastery")
-    mastery_start = stats.get("mastery_start")
+    brawler_trophies = stats.get("brawler_trophies")
     brawler = str(stats.get("brawler") or "Brawler")
     target = int(stats.get("mastery_target") or TARGET)
-
-    rows = [
-        ("medal", "Wins", fmt_int(wins), TEXT,
-         "x", "Losses", fmt_int(losses), TEXT),
-        ("percent", "Win Rate %", ("%d%%" % rate) if decided else "—", TEXT,
-         "trophy", "Trophies This Session", fmt_signed(trophies),
-         AMBER if (trophies or 0) > 0 else (RED if (trophies or 0) < 0 else TEXT)),
-        ("skull", "Kills", fmt_int(kills), TEXT,
-         "bomb", "Damage",
-         fmt_int(damage), TEXT),
-        ("trophy", "Starting Mastery", fmt_int(mastery_start), TEXT,
-         "trophy", "Mastery", fmt_int(mastery),
-         AMBER if mastery is not None else DIM),
-        ("clock", "Time", fmt_elapsed(stats.get("elapsed")), TEXT,
-         None, "", "", TEXT),
-    ]
 
     top = oy + 74
     row_h = 49
@@ -328,11 +347,18 @@ def render_surface(stats: dict, scale: int = 2) -> "object":
             draw.text(((x + 27) * s, (y + 13) * s), value, font=value_font,
                       fill=color, anchor="lt")
 
-    # The bar is the last row: brawler + mastery over a thin amber track.
+    # The last line names the brawler and its own number.  The track is the
+    # mastery scale; a trophy count has no 1,000-point target, so it is not
+    # drawn over that bar.
     bar_top = oy + CARD_H - 30
     bar_x = ox + 20
     bar_w = CARD_W - 40
-    if mastery is None:
+    if brawler_trophies is not None:
+        # The trophy count is not a mastery bar; draw the name and the number
+        # without a track that would imply progress toward 1,000.
+        bar_text = "%s · %s trophies" % (brawler, fmt_int(brawler_trophies))
+        fill = None
+    elif mastery is None:
         bar_text = "%s · mastery not read" % brawler
         fill = 0.0
     else:
@@ -340,14 +366,15 @@ def render_surface(stats: dict, scale: int = 2) -> "object":
         fill = max(0.0, min(1.0, float(mastery) / max(1, target)))
     draw.text((bar_x * s, (bar_top - 17) * s), bar_text,
               font=small_font, fill=TEXT, anchor="lt")
-    draw.rounded_rectangle((bar_x * s, bar_top * s,
-                            (bar_x + bar_w) * s, (bar_top + 4) * s),
-                           radius=2 * s, fill=TRACK)
-    if fill > 0:
+    if fill is not None:
         draw.rounded_rectangle((bar_x * s, bar_top * s,
-                                (bar_x + max(3, int(bar_w * fill))) * s,
-                                (bar_top + 4) * s),
-                               radius=2 * s, fill=AMBER)
+                                (bar_x + bar_w) * s, (bar_top + 4) * s),
+                               radius=2 * s, fill=TRACK)
+        if fill > 0:
+            draw.rounded_rectangle((bar_x * s, bar_top * s,
+                                    (bar_x + max(3, int(bar_w * fill))) * s,
+                                    (bar_top + 4) * s),
+                                   radius=2 * s, fill=AMBER)
     return surface
 
 

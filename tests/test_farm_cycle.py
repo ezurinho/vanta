@@ -521,6 +521,41 @@ class FarmCycleTest(unittest.TestCase):
         self.assertEqual(ledger.rows[0].result, "draw")
         self.assertTrue(ledger.rows[0].panel)
 
+    def test_the_grid_counts_reach_the_overlay_file(self):
+        class GridOCR(FakeOCR):
+            def read_brawler_grid(self, frame):
+                return {"hank": 42}
+
+        auto, _, vision = self.make()
+        auto.ocr = GridOCR()
+        auto._last_brawler = "hank"
+        vision.next = obs(Screen.BRAWLER_SELECT, signals={"menu_grid": True})
+        auto.observe(_FRAME, now=0)
+        data = auto.stats.snapshot(0.0)
+        self.assertEqual(data["brawler_trophies"], 42)
+        self.assertEqual(data["brawler_trophies_map"], {"hank": 42})
+        self.assertIn("brawler_trophies",
+                      [event.get("event") for event in auto.events])
+
+    def test_a_result_sidecar_names_the_missing_title(self):
+        auto, _, vision = self.make()
+        try:
+            import numpy as np
+        except ImportError:
+            self.skipTest("needs numpy")
+        image = np.zeros((64, 64, 3), dtype=np.uint8)
+        auto.phase = FarmPhase.RESULT
+        vision.next = obs(Screen.RESULT, signals={
+            "result_buttons": 1, "outcome_reason": "title_missing"})
+        auto.observe(image, now=1)
+        folder = os.path.join(auto.root, "captures", "debug", "unknown")
+        files = [name for name in os.listdir(folder) if name.endswith(".json")]
+        self.assertTrue(files)
+        with open(os.path.join(folder, files[0]), encoding="utf-8") as handle:
+            sidecar = json.load(handle)
+        self.assertEqual(sidecar["reason"], "result_no_outcome")
+        self.assertEqual(sidecar["outcome_reason"], "title_missing")
+
     def test_ledger_writes_jsonl_without_inventing_cups(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

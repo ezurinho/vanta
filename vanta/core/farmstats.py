@@ -6,17 +6,21 @@ publishes it atomically under `logs/farm-stats.json`.  Nothing is estimated:
 a number that the farm did not read is `None` in the snapshot, and the overlay
 draws a dash for it.
 
-The tracker also owns the two live values the picker and the HUD read between
-matches: the brawler's mastery points and the lobby trophy counter.
+The tracker also owns the live values the picker and the HUD read between
+matches: the account's trophy total, each brawler's trophy count and the
+picked brawler's mastery points.  The trophy total and the brawler counts are
+separate fields on purpose: they come from different screens and neither may
+stand in for the other.
 """
 from __future__ import annotations
 
 import json
 import os
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from .brawlers import BY_ID
+from .ocr import brawler_key
 
 MASTERY_TARGET = 1000
 
@@ -44,6 +48,8 @@ class FarmSession:
     cups: int | None = None
     cups_start: int | None = None
     cups_read: bool = False
+    # The collection grid's per-brawler counts, `{roster id: trophies}`.
+    grid_trophies: dict = field(default_factory=dict)
     status: str = "playing"
     path: str | None = None
     _last_write: float = -1e9
@@ -57,12 +63,10 @@ class FarmSession:
             # may already hold an overnight run's rows.
             self.start_rows = len(rows)
         if rows:
-            last = rows[-1]
-            self.cups = getattr(last, "trophies_after", None)
-            if self.cups is None:
-                self.cups = getattr(last, "trophies_before", None)
-            self.cups_start = self.cups
-            self.brawler = brawler_name(getattr(last, "brawler", ""))
+            # The name is safe to carry over; the cups are not.  Older rows
+            # stored the power-point counter in that column, so seeding the
+            # session start from them would print one fake jump.
+            self.brawler = brawler_name(getattr(rows[-1], "brawler", ""))
 
     # ------------------------------------------------------------- live values
     def note_brawler(self, value: str | None) -> None:
@@ -98,6 +102,22 @@ class FarmSession:
         self.cups = number
         self.cups_read = True
 
+    def note_grid_trophies(self, values) -> None:
+        """Keep the grid counts that a full pass agreed on."""
+        if not isinstance(values, dict):
+            return
+        clean = {}
+        for name, value in values.items():
+            try:
+                number = int(value)
+            except (TypeError, ValueError):
+                continue
+            key = brawler_key(name)
+            if key and 0 <= number <= 100000:
+                clean[key] = number
+        if clean:
+            self.grid_trophies.update(clean)
+
     def note_status(self, status: str) -> None:
         if status in ("playing", "paused", "stopped"):
             self.status = status
@@ -113,8 +133,6 @@ class FarmSession:
         wins = sum(1 for row in rows if getattr(row, "result", "") == "victory")
         losses = sum(1 for row in rows if getattr(row, "result", "") == "defeat")
         decided = wins + losses
-        trophies = sum(int(getattr(row, "trophy_delta", 0) or 0)
-                       for row in rows)
         kill_rows = [row for row in rows
                      if getattr(row, "kills", None) is not None]
         death_rows = [row for row in rows
@@ -147,14 +165,17 @@ class FarmSession:
         cup_reads = sum(1 for row in rows
                         if getattr(row, "trophy_delta", None) is not None)
         matches = len(rows) + (1 if current is not None else 0)
+        # The session's trophies are one subtraction, not a sum of per-match
+        # readings: the total at the start and the total now.  A fall of the
+        # account total is a negative number and the card shows it that way.
         session_trophies = None
-        if cup_reads:
-            session_trophies = trophies
-        elif (self.cups_read and self.cups is not None
-              and self.cups_start is not None):
-            # No completed row carries a delta yet: the lobby counter is the
-            # only honest source, and it describes the same session.
+        if (self.cups_read and self.cups is not None
+                and self.cups_start is not None):
             session_trophies = self.cups - self.cups_start
+        brawler_trophies = None
+        if self.grid_trophies and self.brawler:
+            brawler_trophies = self.grid_trophies.get(
+                brawler_key(self.brawler))
         return {
             "source": "vanta-farm",
             "updated": round(time.time(), 3),
@@ -171,6 +192,10 @@ class FarmSession:
             "mastery": self.mastery,
             "mastery_start": self.mastery_start,
             "mastery_target": MASTERY_TARGET,
+            "trophies_total": self.cups,
+            "trophies_total_start": self.cups_start,
+            "brawler_trophies": brawler_trophies,
+            "brawler_trophies_map": dict(self.grid_trophies),
             "cups": self.cups,
             "cups_start": self.cups_start,
             "elapsed": round(max(0.0, now - self.started), 3),
