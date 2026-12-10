@@ -167,6 +167,13 @@ class FarmCycleTest(unittest.TestCase):
         self.assertIn("play", actions.calls)
         self.assertTrue(auto._play_owned)
 
+    def test_a_daily_wins_card_is_collected_with_a_centre_tap(self):
+        auto, actions, vision = self.make()
+        vision.next = obs(Screen.OFFER, signals={"daily_wins": True})
+        auto.observe(_FRAME, now=0)
+        self.assertIn("result_center", actions.calls)
+        self.assertNotIn("back_to_lobby", actions.calls)
+
     def test_a_match_inherited_at_startup_is_not_owned(self):
         auto, actions, vision = self.make()
         self.feed(auto, vision, Screen.MATCH, 0)

@@ -392,10 +392,13 @@ the requeued match as the farm's own (`_play_owned`).  The ledger row carries
 kinds.
 
 The live attempt still produced **0 playstyle actions and 0 valid match rows**:
-the game cold-started into the daily-wins card, the first tap path landed after
-the running loops had already exited, and no match started.  The gate hold, the
-result exit and the separate counters are unit-tested, not exercised in a real
-match.  The ledger stays at 79 rows; none of its rows has result, trophies and
+the game cold-started into the daily-wins card, and the first tap path named
+`Screen.REWARD`, an enum member that does not exist, so the loop died with
+`AttributeError` in under a second.  The fix (one `_collect_daily_wins` helper
+with the real expected screens) and its unit test landed after the session; the
+card tap is exercised by that test, not live.  The gate hold, the result exit
+and the separate counters are unit-tested too, not exercised in a real match.
+The ledger stays at 79 rows; none of its rows has result, trophies and
 playstyle actions together.
 
 ## What this pass is fixing

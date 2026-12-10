@@ -1741,20 +1741,30 @@ class FarmCycle:
         elif observation.screen == Screen.COUNTDOWN:
             self._enter_match(now)
         elif observation.screen in (Screen.OFFER, Screen.EVENT_SELECT):
-            if observation.signals.get("daily_wins"):
-                # The daily-wins card is collected with one tap on its star;
-                # BACK never closes it and the route stays idle.
-                center = getattr(self.actions, "result_center", None)
-                if self._awaiting is None and center is not None:
-                    self._act("daily_wins_tap", center,
-                              (Screen.LOBBY, Screen.OFFER, Screen.MATCHMAKING,
-                               Screen.REWARD), now, timeout=2.0)
+            if self._collect_daily_wins(observation, now):
                 return
             if self._awaiting is None:
                 self._act("back_to_lobby", self.actions.back_to_lobby,
                           (Screen.LOBBY, Screen.MATCH, Screen.UNKNOWN), now)
         else:
             self._maybe_nudge(observation, now)
+
+    def _collect_daily_wins(self, observation, now: float) -> bool:
+        """Tap the daily-wins star once; True when the frame is that card.
+
+        The card is collected with one centre tap.  BACK never closes it and
+        the route stays idle.  The expected screens are the ones the tap can
+        land on; the enum has no REWARD member, and naming one crashed the
+        live loop with AttributeError before this helper existed.
+        """
+        if not observation.signals.get("daily_wins"):
+            return False
+        center = getattr(self.actions, "result_center", None)
+        if self._awaiting is None and center is not None:
+            self._act("daily_wins_tap", center,
+                      (Screen.LOBBY, Screen.OFFER, Screen.MATCHMAKING,
+                       Screen.MATCH, Screen.UNKNOWN), now, timeout=2.0)
+        return True
 
     def _step_lobby(self, observation, now: float) -> None:
         if observation.screen == Screen.LOBBY:
@@ -1810,15 +1820,7 @@ class FarmCycle:
                 self._enter_match(now)
             self._maybe_nudge(observation, now, in_match=False)
         elif observation.screen in (Screen.OFFER, Screen.EVENT_SELECT):
-            if observation.signals.get("daily_wins"):
-                # The daily-wins card needs one tap on its star; BACK only
-                # bounces between the card and the lobby and the route never
-                # reaches PLAY.
-                center = getattr(self.actions, "result_center", None)
-                if self._awaiting is None and center is not None:
-                    self._act("daily_wins_tap", center,
-                              (Screen.LOBBY, Screen.OFFER, Screen.MATCHMAKING,
-                               Screen.REWARD), now, timeout=2.0)
+            if self._collect_daily_wins(observation, now):
                 return
             if self._awaiting is None:
                 self._act("back_to_lobby", self.actions.back_to_lobby,
