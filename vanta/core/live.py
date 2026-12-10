@@ -2322,6 +2322,7 @@ class LiveSession:
         error = None
         gate_shots = [trigger_frame] if trigger_frame is not None else []
         proof_hits = 0
+        clock_hits = 0
         gate_at = 0.0
         keep_at = 0.0
         gate_every = max(1.0, self.warmup / 12.0)
@@ -2349,9 +2350,15 @@ class LiveSession:
                 # times in the warmup is playable even if the spawn
                 # animation broke the five-frame gate streak.
                 try:
-                    if match_signals(last, last.shape[1],
-                                     last.shape[0]).get("proven"):
+                    signals = match_signals(last, last.shape[1],
+                                            last.shape[0])
+                    if signals.get("proven"):
                         proof_hits += 1
+                    # The clock pill is match-only; menus and the result
+                    # panel never carry it.  A window of it is the proof
+                    # when the intro breaks the five-frame streak.
+                    if signals.get("match"):
+                        clock_hits += 1
                 except Exception:
                     pass
             reason = (self.frame_guard.check(last)
@@ -2411,9 +2418,13 @@ class LiveSession:
         # consecutive frames.  The old three-bar rule waited for a layout the
         # game does not guarantee; this one is still strict about a live HUD.
         gate = gate_frames(gate_shots)
-        if proof_hits >= 3:
+        if proof_hits >= 3 or clock_hits >= 8:
+            # The spawn animation at ~6 fps leaves the strict five-frame
+            # streak at 3; the clock pill over the window is the same
+            # match-only proof without demanding consecutive frames.
             gate["passed"] = True
             gate["proof_hits"] = proof_hits
+            gate["clock_hits"] = clock_hits
         verdict["gate"] = gate
         # The sampling pattern (bar+clock+attack) cannot pass on the Idle
         # Disconnect dialog: the dialog hides the HUD.  Name the real image

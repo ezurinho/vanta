@@ -163,6 +163,27 @@ class FightTapTest(unittest.TestCase):
         self.assertEqual(session.fight_taps, 0)
 
 
+class ClockWindowTest(unittest.TestCase):
+    def test_the_clock_names_every_match_frame_and_no_menu(self):
+        # The prewarm's gate window: the clock pill is match-only.  All 11
+        # real match frames carry it; the lobby, the result panel and the
+        # false match frame do not, so the window cannot arm on a menu.
+        from vanta.core.hud import match_signals
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        frames = [name for name in sorted(os.listdir(
+            os.path.join(root, "captures", "match11"))) if name.endswith(".png")]
+        self.assertEqual(len(frames), 11)
+        for name in frames:
+            frame = cv2.imread(os.path.join(root, "captures", "match11", name))
+            signals = match_signals(frame, frame.shape[1], frame.shape[0])
+            self.assertTrue(signals.get("match"), name)
+        menus = os.path.join(root, "captures", "match11", "menus")
+        for name in ("lobby-0820.png", "result.png", "false-match-0929.png"):
+            frame = cv2.imread(os.path.join(menus, name))
+            signals = match_signals(frame, frame.shape[1], frame.shape[0])
+            self.assertFalse(signals.get("match"), name)
+
+
 class ResultExitTest(unittest.TestCase):
     def test_the_real_victory_capture_has_a_blue_proceed(self):
         # The exit must tap the PROCEED button, not the panel or PLAY AGAIN.

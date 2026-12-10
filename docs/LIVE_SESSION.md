@@ -386,8 +386,16 @@ on it by hand.  The ladder (PROCEED 0,1,2,3,4,5,6 s, arrow 7.5 s, centre 9 s,
 Android BACK 11 s and 13 s, force-stop and relaunch 15 s) is implemented and
 unit-tested, but its timer taps do not prove the exit live.  The session run
 started its own match from the farm's PLAY (row start 12:11:30), so the blind
-probe tap is not needed for the start; the attack path in a live match is the
-next thing to check.  Trophies stay null; the ledger stays at 25 panels.
+probe tap is not needed for the start; the attack path in a live match is the next thing to check.  Trophies stay null; the ledger stays at 25 panels.
+
+Root cause of the dud match: the prewarm gate needed five consecutive
+proven frames.  At ~6 fps the spawn animation left the best streak at 3 of
+5 (`match gate best streak 3 of 5 frames`), the brain never armed, and the
+67 moves were the anti-idle.  The gate now also accepts the match clock over
+the window: the clock pill is match-only, all 11 real match frames carry it,
+and the lobby, the result panel and the false 09:29 frame carry none
+(`tests/test_live_gate.py` ClockWindowTest).  This is the next thing to
+prove live: one armed match with real attacks and a panel read.
 
 ## Vigésima primera tanda, 11:35-11:50
 
