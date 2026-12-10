@@ -84,7 +84,7 @@ class CountersTest(unittest.TestCase):
         data = auto._match_counters()
         self.assertEqual(data["dodges_good"], 3)
         self.assertEqual(data["dodges_total"], 3)
-        self.assertEqual(data["actions_sent"], 4)
+        self.assertEqual(data["actions_sent"], 11)
         self.assertEqual(data["supers_fired"], 1)
         # The playstyle moves and attacks are their own counters, apart from
         # the total the gate let through.
@@ -101,7 +101,7 @@ class CountersTest(unittest.TestCase):
         combat.kinds["move"] = 9
         combat.kinds["attack"] = 10
         data = auto._match_counters()
-        self.assertEqual(data["actions_sent"], 3)
+        self.assertEqual(data["actions_sent"], 7)
         self.assertEqual(data["moves_sent"], 4)
         self.assertEqual(data["attacks_sent"], 4)
 
@@ -193,7 +193,7 @@ class CountersTest(unittest.TestCase):
         auto.ledger.finish(1.0, reason="test", panel=False)
         self.assertEqual(record.dodges_good, 1)
         self.assertEqual(record.dodges_total, 2)
-        self.assertEqual(record.actions_sent, 5)
+        self.assertEqual(record.actions_sent, 9)
         self.assertEqual(record.supers_fired, 0)
         # The row carries the playstyle moves and attacks apart from the
         # total; the ledger used to drop them before writing.

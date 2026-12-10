@@ -2738,7 +2738,11 @@ class FarmCycle:
                      - snap.get("moves", 0))
             attacks = (int(kinds.get("attack", 0) or 0)
                        - snap.get("attacks", 0))
-            data["actions_sent"] = max(0, actions)
+            # Every input the gate let through: the taps (attacks and
+            # supers, counted in `actions`) plus the joystick moves.  Before
+            # this the "actions" column only counted taps and matched the
+            # attack column exactly.
+            data["actions_sent"] = max(0, actions) + max(0, moves)
             data["supers_fired"] = max(0, supers)
             data["moves_sent"] = max(0, moves)
             data["attacks_sent"] = max(0, attacks)
