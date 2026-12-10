@@ -204,7 +204,7 @@ class FarmPolicy:
     # match at least every two seconds, and an attack every three seconds.
     joystick_interval: float = 2.0
     attack_interval: float = 3.0
-    # Result panel: PLAY AGAIN first, then PROCEED, then the panel centre
+    # Result panel: EXIT (continue) first, then BACK, then the panel centre
     # and Android Back.  All four actions share two-second settle windows.
     result_primary_delay: float = 2.0
     result_center_after: float = 6.0
@@ -2219,16 +2219,17 @@ class FarmCycle:
             elapsed = now - self._result_started_at
             if (self._result_stage < 2
                     and elapsed >= self.policy.result_primary_delay):
-                # CONTINUE did not leave the panel in two seconds.  PROCEED
-                # is the second real button, not a blind retry of PLAY AGAIN.
+                # CONTINUE did not leave the panel in two seconds.  BACK is
+                # the safe second exit: it returns to the lobby without a
+                # rematch and without a blind retry of the same button.
                 self._result_stage = 2
-                self._last_result_action = "continue_result"
+                self._last_result_action = "back_to_lobby"
                 self._result_actions += 1
-                self._act("continue_result", self.actions.continue_result,
+                self._act("back_to_lobby", self.actions.back_to_lobby,
                           (Screen.LOBBY, Screen.MATCHMAKING,
                            Screen.LOADING, Screen.MATCH), now,
                           timeout=self.policy.result_primary_delay)
-                self._emit("result_action", action="continue_result",
+                self._emit("result_action", action="back_to_lobby",
                            elapsed=round(elapsed, 2))
             elif (self._result_stage < 3
                   and elapsed >= self.policy.result_center_after):
@@ -2264,10 +2265,9 @@ class FarmCycle:
             return
         if observation.screen in (Screen.MATCHMAKING, Screen.LOADING,
                                   Screen.COUNTDOWN):
-            # PLAY AGAIN moved the game past the panel into the queue.  The
+            # The continue moved the game past the panel into the queue.  The
             # result phase must not keep probing a pre-match screen and miss
-            # the next real panel; hand it to the lobby and keep the requeue
-            # owned when the farm itself pressed PLAY AGAIN.
+            # the next real panel; hand it to the lobby.
             owned = bool(self._play_owned or (self._result_sent and
                          self._last_result_action in ("result_again",
                                                       "continue_result")))

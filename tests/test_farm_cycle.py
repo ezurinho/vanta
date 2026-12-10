@@ -425,7 +425,9 @@ class FarmCycleTest(unittest.TestCase):
         self.assertNotIn("result_again", actions.calls)
         self.feed(auto, vision, Screen.RESULT, 4.1,
                   signals={"result_buttons": 1})
-        self.assertIn("continue_result", actions.calls)
+        # The second exit is BACK, not a repeat of the same button: a dead
+        # stage must fail this assertion.
+        self.assertIn("back_to_lobby", actions.calls)
         self.feed(auto, vision, Screen.RESULT, 8.1,
                   signals={"result_buttons": 1})
         self.assertIn("result_center", actions.calls)
