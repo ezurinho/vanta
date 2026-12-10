@@ -2568,13 +2568,20 @@ class LiveSession:
                     except Exception:
                         proof = None
                     try:
-                        # The prewarm's gate found this bar on 12 live frames
-                        # while `locate_player_bar`'s camera-anchor band was
-                        # rejecting it.  The raw picker is the gate's own
-                        # detector; the named menus still reject the frame.
+                        # The raw picker is the gate's own detector, but the
+                        # bottom HUD has green bars too (the joystick and the
+                        # super button).  Keep the same camera anchor as
+                        # `locate_player_bar`, or a HUD button becomes the
+                        # playstyle's player.
+                        fw = frame_for_node.shape[1]
+                        fh = frame_for_node.shape[0]
                         bars = find_bars(frame_for_node)
-                        live_bar = pick_player(bars, frame_for_node.shape[1],
-                                               frame_for_node.shape[0])
+                        anchored = [
+                            b for b in bars
+                            if abs(b.rect.center[0] - fw / 2.0) <= fw * 0.10
+                            and abs(b.rect.center[1] - fh * 0.41) <= fh * 0.22]
+                        live_bar = (pick_player(anchored, fw, fh)
+                                    if anchored else None)
                         enemy = any(not b.ally and not b.mate for b in bars)
                     except Exception:
                         live_bar = None

@@ -96,16 +96,17 @@ def is_select_point(frame, point) -> bool:
         return False
 
 
-REWARD_BANNER_WHITE = 0.045
+REWARD_BANNER_WHITE = 0.034
 
 
 def _reward_banner_share(frame) -> float:
     """White banner text in the top band: the reward overlays' tell.
 
     Measured on the real 720p captures: DAILY WINS 0.056, COINS 0.035, the
-    lobby 0.028, a live match 0.033, a result panel 0.001.  The share only
-    ends the respawn hold for an UNKNOWN frame after a started match; it
-    never names a reward by itself.
+    lobby 0.028, a live match 0.033, a result panel 0.001.  Above 0.034 it
+    also lets a reward entry with no seen result panel; 0.034 sits between
+    COINS (0.035) and the live-match HUD (0.033), a two-point margin that the
+    measured captures support.
     """
     try:
         import numpy as np
@@ -2026,11 +2027,19 @@ class FarmCycle:
                                            Screen.UNKNOWN)):
             blind = self._match_blind_since
             if blind is not None and now - blind >= self.policy.reward_grace:
-                self._enter_reward(observation, now,
-                                   "post-match overlay: %s"
-                                   % observation.screen.value)
-                self._step_reward(observation, now)
-                return
+                # The adb source can go black for 20-25 s mid-match; a blind
+                # spell alone is not a reward.  Enter only when the result
+                # panel was already seen or the frame carries the reward
+                # banner (COINS 0.035, daily wins 0.056, live match 0.033).
+                banner = (self._last_frame is not None
+                          and _reward_banner_share(self._last_frame)
+                          >= REWARD_BANNER_WHITE)
+                if self._result_reached or banner:
+                    self._enter_reward(observation, now,
+                                       "post-match overlay: %s"
+                                       % observation.screen.value)
+                    self._step_reward(observation, now)
+                    return
         if observation.screen in (Screen.OFFER, Screen.EVENT_SELECT) \
                 and self._match_started:
             # A live scoreboard can pass the offer rule on a frame where the

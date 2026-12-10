@@ -291,7 +291,8 @@ y 0.82-0.85) and not that bar; `locate_player_bar`'s camera anchor rejected the
 buttons, so the proof had no bar, the alt gate had no player, and the stage
 stayed UNKNOWN. The farm's tap guard also stopped on a "price symbol" on a
 lobby offer and relaunched Brawl Stars. The match idled out; **0 playstyle
-moves, 0 matches**, ledger **74 rows, all `panel: false`**. The live gate and
+moves, 0 matches**. The ledger has **74 rows; 11 carry a result panel from
+earlier sessions**, none from this attempt. The live gate and
 the in-range shot are **not verified**.
 
 ## What this pass is fixing
