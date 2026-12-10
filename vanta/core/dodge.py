@@ -219,13 +219,14 @@ def dodge_direction(origin, projectiles, walls=(), *, body_radius: float = 0.024
         (ox, oy), projectiles, body_radius=body_radius,
         horizon_ms=horizon_ms, reaction_ms=reaction_ms,
         clearance=clearance, margin=margin, priority=priority)
-    # A shell already inside the reaction window cannot be outrun by a step
-    # this frame. It is still a threat, not an empty sky: the caller gets
-    # `(0, 0)` below rather than `None`.
-    too_late = any(threat.too_late for threat in threats)
-    shots = [threat.as_shot() for threat in threats if not threat.too_late]
-    if not shots:
-        return (0.0, 0.0) if too_late else None
+    # A shell inside the reaction window is still a threat.  It is the worst
+    # one, so the search has to judge the step against it too: dropping it
+    # from the judge set let a step clear the far shells and stay on the line
+    # of the one that was about to hit.  `too_late` stays as a label for the
+    # report; only geometry decides the step.
+    if not threats:
+        return None
+    shots = [threat.as_shot() for threat in threats]
     horizon_s = max(0.0, float(horizon_ms) / 1000.0)
     samples = max(4, min(128, int(samples)))
     step = max(1e-6, float(step))

@@ -4,8 +4,7 @@ The dashboard answers every question at once, which is what an operator
 wants and what a new user cannot read. This page answers the only question
 that matters first: what does pressing this do, and what is it doing now.
 
-The shape is one hero, one strip, one band and the queue under it. The
-hero says who is here and how the session stands; the strip holds the
+The shape is one hero, one strip, one band and the queue under it. The hero says how the session stands, without a name; the strip holds the
 mode, the one button and the pause beside it, which an idle shell has
 nothing to hold and starts switched off; the band says what it will play
 and with which playstyle; the rail says which modes those are, the five
@@ -33,11 +32,6 @@ WORDS_W = 240         # below this the words, not the stage, give way
 SANDBOX_WRAP = HOME_STAGE_W - 24
 HINT_WRAP = HOME_STAGE_W - 86
 RAIL_CARDS = 5   # the five modes the session plays after the one now
-
-
-def account_name() -> str:
-    """The account the hero greets: the Windows user, or "" on a system one."""
-    return os.environ.get("USERNAME") or os.environ.get("USER") or ""
 
 
 class HomePage(tk.Frame):
@@ -315,10 +309,7 @@ class HomePage(tk.Frame):
 
     # ------------------------------------------------------------ state
     def _greeting(self) -> str:
-        # The compact hero has one line and no stage: the account is the
-        # part that gives way so the greeting never clips at 150%.
-        return greet(self.app, time.localtime().tm_hour,
-                     "" if self._compact else account_name())
+        return greet(self.app, time.localtime().tm_hour)
 
     def _primary(self):
         """Start, stop, or leave a source Python cannot kill.

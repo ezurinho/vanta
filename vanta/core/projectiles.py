@@ -114,7 +114,21 @@ class ClassicalConfig:
     min_speed: float = 0.020
     min_saturation: int = 110
     min_value: int = 120
-    circularity: float = 0.45
+    circularity: float = 0.55
+    # A shell is a filled disc; a ring or an arc fills little of its own
+    # disc.  Measured on the saved match: a fill gate of 0.55 removes the
+    # player ring, the zone circles and most damage effects.
+    min_fill: float = 0.55
+    # A blob with no partner is either a shell's first frame or a one-frame
+    # effect.  Only a clean disc is trusted on one sighting; a ragged blob
+    # must be seen again and at shell speed.
+    first_fill: float = 0.70
+    max_speed: float = 4.0
+    # A shell changes the pixels at its new position; a barrel top does not.
+    # Motion is the fraction of the disc with a change above the intensity
+    # threshold, against the previous frame.
+    min_motion: float = 0.20
+    motion_threshold: int = 18
     hue_ranges: tuple[tuple[int, int], ...] = ((0, 12), (168, 180), (80, 100))
     ball_min_value: int = 170
     ball_max_saturation: int = 40
@@ -162,6 +176,17 @@ class ClassicalConfig:
             circularity=min(1.0, max(0.0, _number(
                 table.get("circularity", cls.circularity), cls.circularity,
                 "classical.circularity"))),
+            min_fill=_fraction(table.get("min_fill", cls.min_fill),
+                               cls.min_fill, "classical.min_fill"),
+            first_fill=_fraction(table.get("first_fill", cls.first_fill),
+                                 cls.first_fill, "classical.first_fill"),
+            max_speed=_positive(table.get("max_speed", cls.max_speed),
+                                cls.max_speed, "classical.max_speed"),
+            min_motion=_fraction(table.get("min_motion", cls.min_motion),
+                                 cls.min_motion, "classical.min_motion"),
+            motion_threshold=max(0, min(255, int(_number(
+                table.get("motion_threshold", cls.motion_threshold),
+                cls.motion_threshold, "classical.motion_threshold")))),
             hue_ranges=tuple(parsed),
             ball_min_value=int(_number(
                 table.get("ball_min_value", cls.ball_min_value),

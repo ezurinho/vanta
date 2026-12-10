@@ -114,50 +114,6 @@ def fit(text: str, width: int, size: int = T.BODY, weight: str = "normal") -> st
         cut = head
     return cut + "\u2026"
 
-SYSTEM_ACCOUNTS = frozenset({
-    "administrator", "administrador", "administrateur", "admin", "user",
-    "usuario", "utilizador", "usuário", "default", "system", "root",
-    "owner", "guest", "convidado",
-})
-
-NAME_CHARS = 24
-
-def _shorten(text: str) -> str:
-    """A name the hero can say: cut at a word boundary, then an ellipsis.
-
-    The greeting is the page's one loud line; an account is not a
-    paragraph. A name longer than ``NAME_CHARS`` is cut at its last whole
-    word, and a word longer than that is cut at the character, so the
-    greeting keeps one line instead of three and the state pill stays
-    inside the hero.
-    """
-    if len(text) <= NAME_CHARS:
-        return text
-    head = text[:NAME_CHARS + 1]
-    cut = head.rsplit(" ", 1)[0] if " " in head else text[:NAME_CHARS - 1]
-    return cut.rstrip(" -,._") + "\u2026"
-
-def display_name(raw) -> str:
-    """The Windows account as a name, or "" when it is a machine account.
-
-    The hero greets a person, so a system account (Administrator, Default,
-    SYSTEM) is no name at all: the greeting stays a plain "Buenas noches"
-    instead of addressing a role. A domain or an e-mail is cut down to the
-    account, `_`, `-` and `.` become spaces, the case is kept as written
-    (`ezur` is `ezur`, not `Ezur`), and a name longer than a greeting can
-    cut at a word (`equipo de soporte…`).
-    """
-    text = str(raw or "").strip()
-    if "\\" in text:
-        text = text.rsplit("\\", 1)[-1]
-    if "@" in text:
-        text = text.split("@", 1)[0]
-    text = " ".join(text.replace("_", " ").replace("-", " ")
-                     .replace(".", " ").split())
-    if not text or text.casefold() in SYSTEM_ACCOUNTS:
-        return ""
-    return _shorten(text)
-
 def greeting_key(hour) -> str:
     """The part of the day at an hour: night, morning, afternoon, evening."""
     try:
@@ -172,12 +128,13 @@ def greeting_key(hour) -> str:
         return "afternoon"
     return "evening"
 
-def greet(app, hour, raw="") -> str:
-    """The hero's greeting: the part of the day and, if there is one, a name."""
-    greeting = app.t("home.greeting." + greeting_key(hour))
-    name = display_name(raw)
-    return app.t("home.greeting.named", greeting=greeting,
-                 name=name) if name else greeting
+def greet(app, hour) -> str:
+    """The hero's greeting: the part of the day, and no account name.
+
+    The app is public and the greeting is not a place to address the
+    machine's owner: the same words greet every user.
+    """
+    return app.t("home.greeting." + greeting_key(hour))
 
 def fmt_pct(value) -> str:
     return "\u2014" if value is None else "%d%%" % round(value * 100)

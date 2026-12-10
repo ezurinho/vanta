@@ -200,8 +200,8 @@ included, live under `vanta/ui/`. The names below are basenames.
   pages and the idle shell). It builds the real shell and runs a real
   session, so it is what runs when nobody can open a window.
 - `ui_tokens.py` — the numbers the widgets share: the sizes (the rail gutter,
-  the bars, the hero stage), the tones, the timing constants and the
-  formatters, so a height cannot drift between two widgets.
+  the bars, the hero stage), the tones, the timing constants, the neutral
+  greeting and the formatters, so a height cannot drift between two widgets.
 - `ui_widgets.py` — the cards, the rows (also, compact, the Home rail's five
   mode cards) and the pitch: every reading the app draws. `ReadingRow` is the
   one name-and-reading line the Debug cards and the engine card share, so a
@@ -256,7 +256,7 @@ tests on any machine with `ruff` installed (it skips otherwise, and the skip is
 itself tested). `.github/workflows/quality.yml` runs the same `ruff` gate plus
 `scripts/headless_suite.py` and the documentation checks on Windows and
 Ubuntu. It does not build Tk windows and does not need an emulator, a phone or
-a visible window. The full 1748-test suite remains a local/manual check.
+a visible window. The full 1763-test suite remains a local/manual check.
 
 Line coverage of `vanta/` measured with the full suite and `coverage.py` is
 85% (the counts move with any edit, so the percentage is the durable number).

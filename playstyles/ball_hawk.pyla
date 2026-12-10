@@ -1,4 +1,4 @@
-{"name": "BALL HAWK v2.29", "description": "Native Brawl Ball for Pyla 1.1: keeps the ball at its feet - it only kicks at the goal within 8 tiles or under pressure, and the 2 s escape checks the whole lane (bodies plus an exact wall test) and prefers a pass, then a reset backwards, before kicking at all, takes a free ball even when the walk around walls is long (a mate's lane no longer wins over possession), smarter shooting - never fires through a wall (Liang-Barsky with projectile margin, throwers exempt), never through a teammate (clearance matches the 53px hit circle), never at the far edge of a shotgun's reach (12.7% fewer wasted attacks on 51k replayed frames), never with no target; keeper recovers a dead ball on its own half, last-command fail-safe survives the whole frame, goal probes cached per frame, dribbles instead of kicking the ball away every second, possession fallback, movement validated before it leaves the frame, sidestep off a blocking teammate and map-free edge guard.", "brawlers": ["all"], "gamemodes": ["brawl ball"], "author": "ezur", "date": "2026-11-29", "options": [{"key": "aimbot", "type": "toggle", "label": "Predictive aimbot", "default": true, "help": "Aims at the intercept point when the target moves instead of auto-aim."}, {"key": "pass_first", "type": "toggle", "label": "Forced pass", "default": false, "help": "With the ball, pass to a teammate ahead with a clear line before shooting at the goal."}, {"key": "chase_ball", "type": "toggle", "label": "Chase free ball", "default": true, "help": "Goes for the ball when it is close and not clearly lost."}, {"key": "defend_tiles", "type": "number", "label": "Defence radius", "default": 3, "min": 1, "max": 8, "step": 0.5, "unit": "tiles"}]}
+{"name": "BALL HAWK v2.29", "description": "Native Brawl Ball for Pyla 1.1: keeps the ball at its feet - it only kicks at the goal within 8 tiles or under pressure, and the 2 s escape checks the whole lane (bodies plus an exact wall test) and prefers a pass, then a reset backwards, before kicking at all, takes a free ball even when the walk around walls is long (a mate's lane no longer wins over possession), smarter shooting - never fires through a wall (Liang-Barsky with projectile margin, throwers exempt), never through a teammate (clearance matches the 53px hit circle), never at the far edge of a shotgun's reach (12.7% fewer wasted attacks on 51k replayed frames), never with no target; keeper recovers a dead ball on its own half, last-command fail-safe survives the whole frame, goal probes cached per frame, dribbles instead of kicking the ball away every second, possession fallback, movement validated before it leaves the frame, sidestep off a blocking teammate and map-free edge guard.", "brawlers": ["all"], "gamemodes": ["brawl ball"], "author": "VANTA", "date": "2026-11-29", "options": [{"key": "aimbot", "type": "toggle", "label": "Predictive aimbot", "default": true, "help": "Aims at the intercept point when the target moves instead of auto-aim."}, {"key": "pass_first", "type": "toggle", "label": "Forced pass", "default": false, "help": "With the ball, pass to a teammate ahead with a clear line before shooting at the goal."}, {"key": "chase_ball", "type": "toggle", "label": "Chase free ball", "default": true, "help": "Goes for the ball when it is close and not clearly lost."}, {"key": "defend_tiles", "type": "number", "label": "Defence radius", "default": 3, "min": 1, "max": 8, "step": 0.5, "unit": "tiles"}]}
 
 # ======================================================================
 #  BALL HAWK - BRAWL BALL  (Pyla 1.1 native API: every distance in TILES)
@@ -152,6 +152,26 @@ try:
     _hyper_ready = is_hypercharge_ready
 except:
     _hyper_ready = False
+
+# The engine's combat view: chosen target and the super answer. When it is
+# present this file stops choosing a target and stops gating the super, so
+# there is one decision and not two. A Pyla engine has neither name.
+try:
+    BEST_TARGET = best_target
+    ENGINE_TARGET = True
+except:
+    BEST_TARGET = None
+    ENGINE_TARGET = False
+try:
+    SUPER_SHOT = super_shot
+except:
+    SUPER_SHOT = None
+try:
+    FRAME_W = float(width)
+    FRAME_H = float(height)
+except:
+    FRAME_W = None
+    FRAME_H = None
 
 # ---------- ARCHETYPE ----------
 def detect_role():
@@ -453,6 +473,18 @@ def fire_at(coords, gap):
     Nothing is fired through a teammate, through a wall (unless this brawler
     shoots over walls) or with no target at all: a wasted shot is a reload you
     do not have when the ball comes back."""
+    if ENGINE_TARGET:
+        # The engine already picked the point; do not score it again.
+        if BEST_TARGET is None or FRAME_W is None or FRAME_H is None:
+            return
+        _bt = (float(BEST_TARGET["x"]) * FRAME_W,
+               float(BEST_TARGET["y"]) * FRAME_H)
+        try:
+            attack(x=_bt[0] - player_pos[0], y=_bt[1] - player_pos[1],
+                   relative=True)
+        except:
+            attack()
+        return
     if coords is None:
         return
     if ally_blocks(coords):
@@ -1388,6 +1420,32 @@ else:
         in_range = enemy_dist <= attack_range * EFFECTIVE_PCT
 
         # --- super ---
+        if SUPER_SHOT is not None:
+            # One gate, the engine's: fire only on its answer, at its point.
+            if (SUPER_SHOT.get("fire") and not ball_in_hand
+                    and persistent_data["time_since_holding_attack"] is None
+                    and now - persistent_data["bb_last_super"] >= SUPER_COOLDOWN):
+                _aim = SUPER_SHOT.get("aim")
+                if _aim is not None and FRAME_W is not None and FRAME_H is not None:
+                    _px = (float(_aim[0]) * FRAME_W, float(_aim[1]) * FRAME_H)
+                    try:
+                        use_super(x=_px[0] - player_pos[0],
+                                  y=_px[1] - player_pos[1], relative=True)
+                    except:
+                        try:
+                            use_super()
+                        except:
+                            pass
+                else:
+                    try:
+                        use_super()
+                    except:
+                        pass
+                persistent_data["bb_last_super"] = now
+            persistent_data["super_reason"] = SUPER_SHOT.get("reason")
+            # The legacy gate and the dash below must not fire a second super
+            # in the same frame, or a second one the engine did not propose.
+            _super_ready = False
         st = info.get("super_type", "damage")
         if _super_ready and persistent_data["time_since_holding_attack"] is None and not target_spawnable \
                 and not ball_in_hand:

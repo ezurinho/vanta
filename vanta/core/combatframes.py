@@ -130,6 +130,7 @@ def measure(folder: str, *, fps: float = 2.0, limit: int | None = None,
         "frames_with_shells": 0,
         "tracks": 0,
         "predicted": 0,
+        "shots_now": 0,
         "threats": 0,
         "dodges_clear": 0,
         "dodges_blocked": 0,
@@ -182,12 +183,36 @@ def measure(folder: str, *, fps: float = 2.0, limit: int | None = None,
         tracker.update(points, now, walls=state["walls"])
         predicted = tracker.predict(now, walls=state["walls"], fresh=True)
         summary["predicted"] += len(predicted)
+        # The tracker's prediction is 180 ms ahead: an aim lead, not a clock.
+        # A dodge must judge where the shell is now, or a shell 100 ms away
+        # is already "past" the body in the prediction and stops being a
+        # threat.  Undo the lead, keeping the track's own velocity.
+        lead_s = config.tracker.predict_ms / 1000.0
+        shots_now = []
+        for item in predicted:
+            x = item.x - item.vx * lead_s
+            y = item.y - item.vy * lead_s
+            if not (0.0 <= x <= 1.0 and 0.0 <= y <= 1.0):
+                continue
+            shots_now.append({"x": x, "y": y, "vx": item.vx,
+                              "vy": item.vy, "radius": item.radius,
+                              "id": item.track_id})
+        summary["shots_now"] += len(shots_now)
         origin = state["origin"]
-        walls = state["walls"]
+        walls = list(state["walls"])
+        if origin is not None:
+            # The HUD bands are out of the play area.  A step that enters
+            # them leaves the arena, so they count as walls for the dodge.
+            # A body already inside a band is not boxed in by that band.
+            arena = config.classical
+            if origin[1] - config.dodge.body_radius > arena.arena_top:
+                walls.append((0.0, 0.0, 1.0, arena.arena_top))
+            if origin[1] + config.dodge.body_radius < arena.arena_bottom:
+                walls.append((0.0, arena.arena_bottom, 1.0, 1.0))
         threats = []
         if origin is not None:
             threats = dodge_threats(
-                origin, predicted,
+                origin, shots_now,
                 body_radius=config.dodge.body_radius,
                 horizon_ms=min(config.dodge.horizon_ms,
                                config.dodge.reaction_window_ms),
@@ -202,7 +227,7 @@ def measure(folder: str, *, fps: float = 2.0, limit: int | None = None,
         brain = None
         if origin is not None:
             brain = combat_decision(
-                origin, state["enemies"], predicted, walls,
+                origin, state["enemies"], shots_now, walls,
                 hp=state["hp"] if state["hp"] is not None else 1.0,
                 super_ready=bool(state["super_charge"] is not None
                                  and state["super_charge"] >= 0.95),
@@ -215,7 +240,7 @@ def measure(folder: str, *, fps: float = 2.0, limit: int | None = None,
             target_point = (origin[0] + move[0] * step,
                             origin[1] + move[1] * step)
             cleared = not dodge_threats(
-                target_point, predicted,
+                target_point, shots_now,
                 body_radius=config.dodge.body_radius,
                 horizon_ms=min(config.dodge.horizon_ms,
                                config.dodge.reaction_window_ms),

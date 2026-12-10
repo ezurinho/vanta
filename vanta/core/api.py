@@ -396,7 +396,10 @@ class PlaystyleAPI:
         config = combat_config()
         ranked = rank_targets(origin, enemies, shots=shots, walls=walls,
                               config=config)
-        best = ranked[0] if ranked else None
+        # A body behind a wall is not a target: the playstyle must not aim at
+        # it, and the super would only break the wall.  Keep the first visible
+        # one from the ranked order.
+        best = next((row for row in ranked if row.line_of_sight), None)
         ready = bool(self.actions.get("super_ready"))
         decision = (super_shot(origin, best, walls=walls, config=config)
                     if ready else SuperDecision(False, None, 0.0,

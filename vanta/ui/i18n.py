@@ -190,8 +190,8 @@ STRINGS = {
         "es": "Brawl Stars \u00b7 granja de copas",
         "en": "Brawl Stars \u00b7 trophy farm",
         "pt": "Brawl Stars \u00b7 farm de trof\u00e9us"},
-    # ---- the greeting: the part of the day, then the account if it has
-    # one. Four names and not three: 22 h is night, not evening.
+    # ---- the greeting: the part of the day, with no account name. Four
+    # parts and not three: 22 h is night, not evening.
     "home.greeting.morning": {"es": "Buenos días", "en": "Good morning",
                               "pt": "Bom dia"},
     "home.greeting.afternoon": {"es": "Buenas tardes",
@@ -200,9 +200,6 @@ STRINGS = {
                               "pt": "Boa noite"},
     "home.greeting.night": {"es": "Buenas noches", "en": "Good night",
                             "pt": "Boa noite"},
-    "home.greeting.named": {"es": "{greeting}, {name}",
-                            "en": "{greeting}, {name}",
-                            "pt": "{greeting}, {name}"},
     # ---- the band: what the next press will play, in four readings
     "home.mode": {"es": "MODO", "en": "MODE", "pt": "MODO"},
     "home.band.pick": {"es": "ELEGIDO", "en": "PICK", "pt": "ESCOLHIDO"},

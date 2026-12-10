@@ -37,7 +37,21 @@ class DodgeTest(unittest.TestCase):
         summary = reporter.summary()
         self.assertEqual(summary["dodges_clear"], 1)
         self.assertEqual(summary["dodges_impact"], 1)
+        self.assertEqual(summary["dodges_clear_impact"], 1)
         self.assertEqual(summary["dodge_impact_rate"], 1.0)
+        self.assertEqual(summary["dodge_clear_impact_rate"], 1.0)
+
+    def test_an_impact_after_a_blocked_step_is_not_a_clear_impact(self):
+        reporter = CombatReporter()
+        frame(reporter, now=0.0, threats=1)
+        reporter.observe_hp(1.0)
+        reporter.record_dodge((0.0, 0.0), cleared=False, blocked=True)
+        frame(reporter, now=0.2, index=1, threats=0)
+        reporter.observe_hp(0.8)
+
+        summary = reporter.summary()
+        self.assertEqual(summary["dodges_impact"], 1)
+        self.assertEqual(summary["dodges_clear_impact"], 0)
 
     def test_a_cleared_step_is_a_good_dodge(self):
         reporter = CombatReporter()

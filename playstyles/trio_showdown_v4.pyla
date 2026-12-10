@@ -1,4 +1,4 @@
-{"name": "Trio Showdown v4 - tiles + native nav", "description": "Community v3.2 base fixed for Pyla 1.1: ground-tile distances, native pathfinding and gas escape, a dive gate for charge brawlers, teammate regrouping, and a cube harvester that will not walk into the poison gas for a power cube.", "brawlers": ["all"], "gamemodes": ["trio showdown"], "author": "ezur (base: Luigi11Pro & Community)", "date": "2026-11-30"}
+{"name": "Trio Showdown v4 - tiles + native nav", "description": "Community v3.2 base fixed for Pyla 1.1: ground-tile distances, native pathfinding and gas escape, a dive gate for charge brawlers, teammate regrouping, and a cube harvester that will not walk into the poison gas for a power cube.", "brawlers": ["all"], "gamemodes": ["trio showdown"], "author": "VANTA (base: Luigi11Pro & Community)", "date": "2026-11-30"}
 true = True; false = False; null = None
 
 # ══════════════════════════════════════════════════════════════════════
@@ -43,6 +43,26 @@ try:
     _hypercharge_ready = is_hypercharge_ready
 except:
     _hypercharge_ready = False
+
+# One combat decision: the engine's. When `best_target` and `super_shot`
+# exist this file stops choosing a target and stops gating the super. On a
+# Pyla engine neither name exists and the rules below stay the fallback.
+try:
+    BEST_TARGET = best_target
+    ENGINE_TARGET = True
+except:
+    BEST_TARGET = None
+    ENGINE_TARGET = False
+try:
+    SUPER_SHOT = super_shot
+except:
+    SUPER_SHOT = None
+try:
+    FRAME_W = float(width)
+    FRAME_H = float(height)
+except:
+    FRAME_W = None
+    FRAME_H = None
 
 
 curr_enemy_count = len(enemy_data) if enemy_data else 0
@@ -253,6 +273,19 @@ is_melee = (archetype in ["TANK", "ASSASSIN"] or PROJECTILE_SPEED <= 0.0 or atta
 # ══════════════════════════════════════════════════════════════════════
 
 def fire_attack(target_x, target_y, player_shooting_pos, should_auto_aim):
+    if ENGINE_TARGET:
+        # The engine already picked the point; do not score it again.
+        if BEST_TARGET is None or FRAME_W is None or FRAME_H is None:
+            return
+        _bt = (float(BEST_TARGET["x"]) * FRAME_W,
+               float(BEST_TARGET["y"]) * FRAME_H)
+        _rel = (_bt[0] - player_pos[0], _bt[1] - player_pos[1])
+        try:
+            attack(touch_up=True, touch_down=True, x=_rel[0], y=_rel[1],
+                   relative=True)
+        except:
+            attack()
+        return
     if not must_hold:
         # Melee brawlers always auto-aim; Nani must always manual aim with relative screen delta for laser convergence
         if (should_auto_aim or is_melee) and _brawler_name != "nani":
@@ -272,6 +305,29 @@ def fire_attack(target_x, target_y, player_shooting_pos, should_auto_aim):
         persistent_data["time_since_holding_attack"] = None
 
 def try_execute_super(enemy_coords, enemy_distance, player_pos_shooting, enemy_future_pos, target_x, target_y, is_spawnable_target=False):
+    if SUPER_SHOT is not None:
+        # The engine owns the gate and the point. This function only presses
+        # the button; a False answer fires nothing, even at full charge.
+        if SUPER_SHOT.get("fire"):
+            _aim = SUPER_SHOT.get("aim")
+            if _aim is not None and FRAME_W is not None and FRAME_H is not None:
+                _px = (float(_aim[0]) * FRAME_W, float(_aim[1]) * FRAME_H)
+                try:
+                    use_super(x=_px[0] - player_pos[0],
+                              y=_px[1] - player_pos[1], relative=True)
+                except:
+                    try:
+                        use_super()
+                    except:
+                        pass
+            else:
+                try:
+                    use_super()
+                except:
+                    pass
+            persistent_data["last_super_use"] = now
+            persistent_data["super_reason"] = SUPER_SHOT.get("reason")
+        return bool(SUPER_SHOT.get("fire"))
     if is_spawnable_target:
         # Never waste Super or Hypercharge on enemy spawnables (turrets, bears, porters)
         return False

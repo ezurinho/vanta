@@ -1,4 +1,4 @@
-"""The Home hero's words: the part of the day, the account and the greeting.
+"""The Home hero's words: the part of the day and a neutral greeting.
 
 These tests are headless: they call the pure helpers with a stand-in for the
 app, so the greeting can fail without a display and without a saved profile.
@@ -12,7 +12,10 @@ try:
 except ImportError as exc:  # headless: vanta.theme imports Tk
     raise unittest.SkipTest("Tk is unavailable") from exc
 
-from vanta.ui.ui_tokens import display_name, greet, greeting_key
+from vanta.ui.i18n import STRINGS
+from vanta.ui.ui_tokens import greet, greeting_key
+
+OWNER_NAMES = ("ezur", "ezur746", "ezurinho")
 
 
 class GreetingKeyTest(unittest.TestCase):
@@ -36,32 +39,6 @@ class GreetingKeyTest(unittest.TestCase):
         self.assertEqual(greeting_key("nine"), "evening")
 
 
-class DisplayNameTest(unittest.TestCase):
-    def test_a_person_is_kept_as_written(self):
-        self.assertEqual(display_name("ezur"), "ezur")
-        self.assertEqual(display_name("  ezur  "), "ezur")
-        self.assertEqual(display_name("ezur_yt"), "ezur yt")
-        self.assertEqual(display_name("DESKTOP-KAGKOOO\\ezur"), "ezur")
-        self.assertEqual(display_name("ezur@example.com"), "ezur")
-
-    def test_a_long_account_is_cut_at_a_word(self):
-        # The greeting is bounded: a three-line account would push the
-        # state pill out of the hero's fixed height.
-        self.assertEqual(display_name("equipo-de-soporte-tecnico-de-la-empresa"),
-                         "equipo de soporte\u2026")
-        self.assertEqual(display_name("x" * 40), "x" * 23 + "\u2026")
-        self.assertEqual(display_name("a" * 24), "a" * 24, "a name at the cap")
-
-    def test_a_system_account_is_no_name(self):
-        for account in ("Administrator", "administrador", "SYSTEM", "Default",
-                        "admin", "root", "guest", "Utilizador", ""):
-            self.assertEqual(display_name(account), "", account)
-
-    def test_a_missing_account_is_no_name(self):
-        self.assertEqual(display_name(None), "")
-        self.assertEqual(display_name("   "), "")
-
-
 class _App:
     """The two words of the shell the greeting needs, and nothing else."""
 
@@ -70,7 +47,6 @@ class _App:
         "home.greeting.afternoon": "Buenas tardes",
         "home.greeting.evening": "Buenas noches",
         "home.greeting.night": "Buenas noches",
-        "home.greeting.named": "{greeting}, {name}",
     }
 
     def t(self, key, **fmt):
@@ -80,14 +56,27 @@ class _App:
 class GreetTest(unittest.TestCase):
     def test_the_greeting_names_the_part_of_the_day(self):
         app = _App()
-        self.assertEqual(greet(app, 9, ""), "Buenos días")
-        self.assertEqual(greet(app, 14, "Administrator"), "Buenas tardes")
-        self.assertEqual(greet(app, 21, ""), "Buenas noches")
+        self.assertEqual(greet(app, 9), "Buenos días")
+        self.assertEqual(greet(app, 14), "Buenas tardes")
+        self.assertEqual(greet(app, 21), "Buenas noches")
 
-    def test_the_greeting_names_the_account_when_there_is_one(self):
+    def test_every_hour_greets_without_a_person_name(self):
         app = _App()
-        self.assertEqual(greet(app, 21, "ezur"), "Buenas noches, ezur")
-        self.assertEqual(greet(app, 9, "ezur"), "Buenos días, ezur")
+        for hour in range(24):
+            text = greet(app, hour)
+            for name in OWNER_NAMES:
+                self.assertNotIn(name, text.casefold(), "hour %d" % hour)
+
+
+class NoOwnerNameTest(unittest.TestCase):
+    def test_no_visible_word_carries_the_owner_name(self):
+        # The scan walks the words the UI can show, not the source file: a
+        # repository URL in a constant is a link, not a label.
+        for key, langs in STRINGS.items():
+            for lang, text in langs.items():
+                folded = str(text).casefold()
+                for name in OWNER_NAMES:
+                    self.assertNotIn(name, folded, "%s/%s" % (key, lang))
 
 
 if __name__ == "__main__":

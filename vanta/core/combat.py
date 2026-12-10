@@ -238,19 +238,46 @@ def _wall(item) -> tuple[float, float, float, float] | None:
 
 
 def _segment_clear(start, end, walls) -> bool:
-    """Sample the open segment; a body at either end is not a wall hit."""
+    """True when no wall crosses the segment (Liang-Barsky clip).
+
+    Sampling a fixed number of points missed walls thinner than the step: a
+    16 px wall sat between two samples and a shot went through it.  The clip
+    test is exact for any width.
+    """
     if not walls:
         return True
-    for index in range(1, 8):
-        fraction = index / 8.0
-        x = start[0] + (end[0] - start[0]) * fraction
-        y = start[1] + (end[1] - start[1]) * fraction
-        for item in walls or ():
-            wall = _wall(item)
-            if wall is None:
+    x0, y0 = start
+    x1, y1 = end
+    dx, dy = x1 - x0, y1 - y0
+    for item in walls or ():
+        wall = _wall(item)
+        if wall is None:
+            continue
+        wx1, wy1, wx2, wy2 = wall
+        t0, t1 = 0.0, 1.0
+        clear = True
+        for p, q in ((-dx, x0 - wx1), (dx, wx2 - x0),
+                     (-dy, y0 - wy1), (dy, wy2 - y0)):
+            if abs(p) < 1e-12:
+                if q < 0.0:
+                    clear = False
+                    break
                 continue
-            x1, y1, x2, y2 = wall
-            if x1 <= x <= x2 and y1 <= y <= y2:
+            ratio = q / p
+            if p < 0.0:
+                if ratio > t1:
+                    clear = False
+                    break
+                t0 = max(t0, ratio)
+            else:
+                if ratio < t0:
+                    clear = False
+                    break
+                t1 = min(t1, ratio)
+        if clear and t0 < t1:
+            # A graze at the first or last 2% is a body at an end, not a
+            # wall between the two.
+            if t1 > 0.02 and t0 < 0.98:
                 return False
     return True
 

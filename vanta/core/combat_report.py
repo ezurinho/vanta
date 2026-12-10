@@ -61,6 +61,7 @@ class CombatReporter:
         self._dodge_at: float | None = None
         self._awaiting_hp = False
         self.dodges_impact = 0
+        self.dodges_clear_impact = 0
         self._now = 0.0
         self._index = 0
         self._finished = False
@@ -143,7 +144,12 @@ class CombatReporter:
             # outcome count, separate from the search result.
             if value < self._last_hp - 1e-6:
                 self.dodges_impact += 1
-                self._event("impact", hp_before=self._last_hp, hp_after=value)
+                if self._last_dodge_clear:
+                    # The step left the line and the body still lost health:
+                    # the outcome check for a "good" geometric dodge.
+                    self.dodges_clear_impact += 1
+                self._event("impact", clear=self._last_dodge_clear,
+                            hp_before=self._last_hp, hp_after=value)
             self._awaiting_hp = False
         elif (self._awaiting_hp and self._dodge_at is not None
               and self._now - self._dodge_at > self.config.grace_ms / 1000.0):
@@ -176,10 +182,14 @@ class CombatReporter:
             "dodges_blocked": self.dodges_blocked,
             "dodges_late": self.dodges_late,
             "dodges_impact": self.dodges_impact,
+            "dodges_clear_impact": self.dodges_clear_impact,
             "dodge_good_rate": round(self.dodges_clear / self.decisions, 3)
             if self.decisions else 0.0,
             "dodge_impact_rate": round(self.dodges_impact / self.decisions, 3)
             if self.decisions else 0.0,
+            "dodge_clear_impact_rate": round(
+                self.dodges_clear_impact / self.dodges_clear, 3)
+            if self.dodges_clear else 0.0,
             "supers_ready_frames": self.supers_ready_frames,
             "supers_fired": self.supers_fired,
             "supers_wasted": self.supers_wasted,

@@ -17,6 +17,10 @@ class ConfigTest(unittest.TestCase):
         self.assertEqual(config.dodge.threat_priority, "worst")
         self.assertEqual(config.dodge.cooldown_ms, 0.0)
         self.assertEqual(config.classical.hue_ranges[0], (0, 12))
+        self.assertEqual(config.classical.min_fill, 0.46)
+        self.assertEqual(config.classical.first_fill, 0.58)
+        self.assertEqual(config.classical.max_speed, 4.0)
+        self.assertEqual(config.classical.min_motion, 0.10)
 
     def test_an_explicit_toml_is_read(self):
         text = """

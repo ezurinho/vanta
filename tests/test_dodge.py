@@ -47,9 +47,45 @@ class DodgeTest(unittest.TestCase):
         self.assertIsNone(dodge_direction(
             (0.5, 0.5), [shot(0.6, 0.5, 1.0, 0.0)]))
 
-    def test_a_shell_inside_the_reaction_window_is_not_reported_as_empty(self):
-        self.assertEqual(dodge_direction(
-            (0.5, 0.5), [shot(0.49, 0.5, 1.0, 0.0)]), (0.0, 0.0))
+    def test_a_shell_inside_the_reaction_window_is_still_judged(self):
+        # The near shell used to be dropped from the judge set, so the search
+        # only cleared the far ones.  It must judge this one too.
+        direction = dodge_direction(
+            (0.5, 0.5), [shot(0.49, 0.5, 1.0, 0.0)])
+        self.assertIsNotNone(direction)
+        self.assertGreater(abs(direction[1]), 0.7)
+
+    def test_the_farther_shell_vetoes_a_step_that_clears_the_near_one(self):
+        near = shot(0.35, 0.5, 1.0, 0.0)      # line y = 0.5
+        far = shot(0.5, 0.9, 0.0, -1.0)       # line x = 0.5
+        blind = dodge_direction((0.5, 0.5), [near, far], priority="closest")
+        worst = dodge_direction((0.5, 0.5), [near, far])
+        self.assertLess(abs(blind[0]), 0.2, "the near-only rule steps onto the far line")
+        self.assertGreater(abs(worst[0]), 0.5, "the worst shell vetoes the axis step")
+        self.assertGreater(abs(worst[1]), 0.5)
+
+    def test_a_shell_inside_the_horizon_is_dodged_before_it_is_close(self):
+        # 0.6 s away is outside the 450 ms horizon; 0.44 s is inside it and
+        # must produce a step in this same frame, not when it is near.
+        self.assertIsNone(dodge_direction(
+            (0.5, 0.5), [shot(0.02, 0.5, 0.8, 0.0)]))
+        direction = dodge_direction((0.5, 0.5), [shot(0.06, 0.5, 1.0, 0.0)])
+        self.assertIsNotNone(direction)
+        self.assertGreater(abs(direction[1]), 0.7)
+
+    def test_a_step_cannot_enter_the_bottom_band(self):
+        direction = dodge_direction(
+            (0.5, 0.85), [shot(0.5, 0.45, 0.0, 1.0)],
+            walls=[(0.0, 0.88, 1.0, 1.0)])
+        self.assertIsNotNone(direction)
+        point = (0.5 + direction[0] * 0.070, 0.85 + direction[1] * 0.070)
+        self.assertLess(point[1], 0.88, "the step entered the HUD band")
+        self.assertNotEqual(direction, (0.0, 0.0))
+
+    def test_the_frame_edge_rejects_a_step_out(self):
+        direction = dodge_direction((0.5, 0.99), [shot(0.5, 0.55, 0.0, 1.0)])
+        self.assertIsNotNone(direction)
+        self.assertLessEqual(0.99 + direction[1] * 0.070, 1.0)
 
     def test_a_wide_shell_inside_the_reaction_window_is_not_a_threat(self):
         self.assertIsNone(dodge_direction(

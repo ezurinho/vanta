@@ -13,12 +13,28 @@ predict_ms = 180.0
 max_speed = 6.0
 
 [classical]
-min_radius = 0.004
+# Shell shape and motion. The HSV pass alone sees about 150 saturated
+# contours per frame: rings, zone circles, flowers. Shape, fill and the
+# frame difference cut that to 1.22 per frame on the saved match (292 in
+# 240 frames), down from 10.13. There is no label set, so this is a count,
+# not a precision score.
+min_radius = 0.006
 max_radius = 0.035
 min_speed = 0.020
 min_saturation = 110
 min_value = 120
-circularity = 0.45
+circularity = 0.52
+# area / (pi * radius^2): a filled disc is near 1.0, a thin ring is low.
+min_fill = 0.46
+# A blob seen only once needs this fill to count as a shell; a ragged one
+# must appear again and move at shell speed.
+first_fill = 0.58
+max_speed = 4.0
+# Against the previous frame: a shell changes the pixels at its new
+# position; a barrel top or a painted mark does not.  Fraction of the disc
+# with a change above the intensity threshold (0..255).
+min_motion = 0.10
+motion_threshold = 12
 hue_ranges = [[0, 12], [168, 180], [80, 100]]
 ball_min_value = 170
 ball_max_saturation = 40

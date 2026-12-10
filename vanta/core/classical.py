@@ -37,6 +37,9 @@ class ClassicalProjectileDetector:
         # shells.  Each previous point is consumed by at most one contour so
         # two blobs in one frame cannot both claim the same old shell.
         self._previous: dict[str, list[tuple[float, float, float]]] = {}
+        # A grey copy of the last frame: a static barrel top and a shell have
+        # the same shape, but only one of them changes pixels.
+        self._previous_gray = None
 
     def detect(self, frame, now: float | None = None) -> list[Detection]:
         """Projectile and ball boxes in frame pixels.
@@ -61,14 +64,23 @@ class ClassicalProjectileDetector:
             return []
         moment = time.monotonic() if now is None else float(now)
         hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
+        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+        previous = self._previous_gray
+        if previous is not None and previous.shape != gray.shape:
+            previous = None
         out: list[Detection] = []
-        out.extend(self._projectiles(cv2, np, hsv, width, height, moment))
+        out.extend(self._projectiles(cv2, np, hsv, width, height, moment,
+                                     gray, previous))
         out.extend(self._ball(cv2, np, hsv, width, height))
+        self._previous_gray = gray
         self.frames += 1
         return out
 
     def _projectiles(self, cv2, np, hsv, width: int, height: int,
-                     now: float) -> list[Detection]:
+                     now: float, gray=None, previous=None) -> list[Detection]:
+        difference = None
+        if previous is not None:
+            difference = cv2.absdiff(gray, previous)
         mask = np.zeros(hsv.shape[:2], dtype=np.uint8)
         for low, high in self.config.hue_ranges:
             mask = cv2.bitwise_or(
@@ -94,6 +106,13 @@ class ClassicalProjectileDetector:
             circularity = 4.0 * math.pi * area / (perimeter * perimeter)
             if circularity < self.config.circularity:
                 continue
+            # A ring, an arc and a thin slash all have a high circularity
+            # and a low fill: the contour occupies little of its own disc.
+            # A shell is a filled disc, so fill separates it from the
+            # player ring and the zone circles.
+            fill = area / (math.pi * radius * radius)
+            if fill < self.config.min_fill:
+                continue
             if not (0.0 <= cx < width and 0.0 <= cy < height):
                 continue
             if not (self.config.arena_top <= cy / height
@@ -101,10 +120,15 @@ class ClassicalProjectileDetector:
                 # A saturated blob in the top bar or the joystick strip is
                 # UI, not a shell.  The bounds live in the config.
                 continue
-            if not self._moving(PROJECTILE, cx, cy, width, height, now):
+            if not self._moving(PROJECTILE, cx, cy, width, height, now, fill):
                 continue
-            score = min(0.99, 0.35 + 0.50 * circularity
-                        + 0.14 * min(1.0, area / (math.pi * radius * radius)))
+            if difference is not None and not self._moved_pixels(
+                    np, difference, cx, cy, radius):
+                # A static barrel top can hop between its neighbours and
+                # look like a shell for one frame.  The pixels of a shell
+                # change; the pixels of a barrel do not.
+                continue
+            score = min(0.99, 0.35 + 0.50 * circularity + 0.14 * fill)
             found.append(Detection(
                 PROJECTILE, Rect(cx - radius, cy - radius,
                                  cx + radius, cy + radius), score))
@@ -155,14 +179,33 @@ class ClassicalProjectileDetector:
                 score))
         return found
 
+    def _moved_pixels(self, np, difference, x: float, y: float,
+                      radius: float) -> bool:
+        """Whether the disc showed enough change against the last frame."""
+        height, width = difference.shape[:2]
+        pad = int(radius) + 1
+        x1, x2 = max(0, int(x) - pad), min(width, int(x) + pad + 1)
+        y1, y2 = max(0, int(y) - pad), min(height, int(y) + pad + 1)
+        if x2 <= x1 or y2 <= y1:
+            return False
+        yy, xx = np.ogrid[y1:y2, x1:x2]
+        inside = ((xx - x) ** 2 + (yy - y) ** 2) <= radius * radius
+        if not inside.any():
+            return False
+        changed = difference[y1:y2, x1:x2] > self.config.motion_threshold
+        return float(changed[inside].mean()) >= self.config.min_motion
+
     def _moving(self, kind: str, x: float, y: float, width: int,
-                height: int, now: float) -> bool:
-        """Keep the first sighting; afterwards require the configured speed.
+                height: int, now: float, fill: float = 1.0) -> bool:
+        """Require a shell speed, and two sightings for a ragged blob.
 
         The history is per contour point: the nearest point from an earlier
         frame within `match_radius` is this shell, and it is removed so a
         second shell in the same frame gets its own partner.  A static blob
-        matches itself with zero speed and is rejected; a new blob is kept.
+        matches itself with zero speed and is rejected.  A blob that jumps
+        faster than `max_speed` is a cut effect, not a shell.  With no
+        partner, only a clean disc (`fill >= first_fill`) is trusted on one
+        sighting; a ragged one waits for the next frame to prove it moves.
         """
         history = self._previous.setdefault(kind, [])
         window = self.config.history_ms / 1000.0
@@ -190,7 +233,10 @@ class ClassicalProjectileDetector:
                 moving = False
             else:
                 speed = gap / min(width, height) / dt
-                moving = speed >= self.config.min_speed
+                moving = (self.config.min_speed <= speed
+                          <= self.config.max_speed)
+        else:
+            moving = fill >= self.config.first_fill
         history.append((float(x), float(y), float(now)))
         if len(history) > 32:
             del history[:-32]
