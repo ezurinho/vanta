@@ -2590,10 +2590,18 @@ class LiveSession:
                     # one frame per second.  The player bar is the proof that
                     # the warmup runs in a match, not in a brawler card.
                     report = self._run_warmup(capturer, captured)
-                    self._warmup_done = True
                     if not report.get("passed"):
+                        # A slow source right after a restart can miss the
+                        # five-frame streak once; the keepalive holds the
+                        # player alive during the retry.
+                        self._warmup_fails = getattr(
+                            self, "_warmup_fails", 0) + 1
+                        if self._warmup_fails <= 1:
+                            continue
+                        self._warmup_done = True
                         self._halt(prewarm_reason(report))
                         break
+                    self._warmup_done = True
                     self.armed = True
                     # The long run gets its full seconds after the warmup.
                     deadline += self.warmup

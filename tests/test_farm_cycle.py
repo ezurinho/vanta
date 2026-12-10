@@ -379,6 +379,22 @@ class FarmCycleTest(unittest.TestCase):
         self.assertNotEqual(auto.state, CycleState.ERROR)
         self.assertEqual(actions.calls[-1], "dismiss_dialog")
 
+    def test_a_slow_relaunch_gets_ninety_seconds(self):
+        auto, actions, vision = self.make(FarmPolicy(recover_timeout=400.0))
+        self.feed(auto, vision, Screen.LOBBY, 0)
+        self.feed(auto, vision, Screen.MATCH, 1)
+        self.feed(auto, vision, Screen.DISCONNECT, 2)
+        self.feed(auto, vision, Screen.DISCONNECT, 5.1)
+        self.feed(auto, vision, Screen.DISCONNECT, 8.2)
+        self.feed(auto, vision, Screen.DISCONNECT, 11.3)
+        self.assertIn("restart_app", actions.calls)
+        # 31 s after the restart the old 30 s guard failed here; it must
+        # keep waiting for the lobby.
+        self.feed(auto, vision, Screen.UNKNOWN, 42.5)
+        self.assertNotEqual(auto.state, CycleState.ERROR)
+        self.feed(auto, vision, Screen.UNKNOWN, 102.0)
+        self.assertEqual(auto.state, CycleState.ERROR)
+
     def test_unknown_screen_waits_then_back_once(self):
         auto, actions, vision = self.make()
         self.feed(auto, vision, Screen.UNKNOWN, 0)

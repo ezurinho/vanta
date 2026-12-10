@@ -385,10 +385,12 @@ after a successful restart and expects a dismiss, not a stop.
 
 The run at 09:49 got a real panel row: **09:50:05 victory, 233 moves and 124
 attacks**, dodges 0/2.  The next match played (172/90) and ended in a
-disconnect; the farm restarted the app and the 30 s guard stopped it.  The
-run after the fix (10:00) exited with 0 actions: the app did not recover
-from the repeated force-stops, so there is no live proof of the 90 s wait
-yet.
+disconnect; the farm restarted the app and the old 30 s guard stopped it.
+That stop happened before this fix, so the 90 s wait has no live proof yet.
+A later run at 10:03 failed for a different reason: the prewarm gate found no
+five-frame streak (3.9 fps) and the live halted.  The prewarm now retries
+once before it halts, so a slow frame source after a restart does not end the
+session by itself.
 
 The ledger has 24 panel rows and **8/34 = 0.235** dodge against the harness's
 0.917.  Kills, trophies after and avoidable deaths stay null on these rows.
