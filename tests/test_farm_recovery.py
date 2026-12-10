@@ -137,6 +137,19 @@ class RecoveryTest(RecoveryBase):
         self.assert_clean_stop(cycle, "loading")
         self.assertIn("loading", cycle.stop_reason)
 
+    def test_a_weak_lobby_stops_within_the_budget_and_never_restarts(self):
+        # The 120 s probe from the audit: a lobby that never earns PLAY used
+        # to restart the app every 24 s and never stop.
+        cycle, actions, vision = self.make()
+        now = 0.0
+        while not cycle.done and now <= 120.0:
+            self.feed(cycle, vision, Screen.LOBBY, now, score=0.55)
+            now += 1.0
+        self.assertTrue(cycle.done, "a weak lobby must stop, not restart")
+        self.assert_clean_stop(cycle, "lobby")
+        self.assertNotIn("restart_app", actions.calls)
+        self.assertLessEqual(cycle.recovery_cases.get("lobby", 0), 2)
+
     def test_a_lobby_that_never_starts_backs_out_then_stops(self):
         cycle, actions, vision = self.make(
             lobby_timeout=2.0, max_lobby_retries=2, confirm_timeout=1.0)

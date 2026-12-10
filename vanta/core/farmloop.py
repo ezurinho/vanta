@@ -22,9 +22,6 @@ from .shadowfarm import ShadowActions, ShadowClock, load_frames, replay
 
 # The loop's own names.  `requeue` is the step out of the result panel: the
 # next screen can be the lobby or the next match when PLAY AGAIN was used.
-LOOP_STATES = ("idle", "lobby", "pick", "match", "result", "requeue",
-               "recover", "stopped")
-
 PHASE_LOOP = {
     FarmPhase.IDLE: "idle",
     FarmPhase.LOBBY: "lobby",
@@ -134,7 +131,11 @@ class FarmLoop:
     # ---------------------------------------------------------------- a run
     def run(self, frames, *, step: float = 0.5, events_path: str | None = None):
         """Replay `(name, frame)` pairs through this loop with a fake clock."""
-        clock = ShadowClock()
+        # The replay must advance the clock the cycle itself reads; a second
+        # clock would leave the ledger and the stats on a stale time.
+        clock = getattr(self.cycle, "clock", None)
+        if not hasattr(clock, "advance"):
+            clock = ShadowClock()
         summary = replay(frames, self.observe, step=step, clock=clock,
                          events_path=events_path)
         summary["loop"] = self.summary()

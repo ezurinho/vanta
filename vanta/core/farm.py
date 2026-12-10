@@ -2063,34 +2063,23 @@ class FarmCycle:
                    path=path)
 
     def _menu_stall(self, screen: Screen, now: float) -> None:
-        """Eight seconds on one node: back once, then restart on the third."""
+        """Eight seconds on one node: a bounded BACK, then a clean stop.
+
+        This used to restart the app every third stall and jump to IDLE,
+        which reset the lobby phase timer: a weak lobby could restart for
+        ever without ever reaching `lobby_timeout`.  The stall is now one
+        named `lobby` recovery, so the same budget that guards the lobby
+        timeout also guards the menu that never moves.
+        """
         self._screen_stamp = now
         self._screen_stalls += 1
         self._emit("menu_stall", screen=screen.value,
                    count=self._screen_stalls)
-        if self._screen_stalls < 3:
-            self._act("menu_back", self.actions.back_to_lobby,
-                      (Screen.LOBBY, Screen.MATCH, Screen.UNKNOWN,
-                       Screen.LOADING, Screen.OFFER), now)
-            return
-        self._screen_stalls = 0
-        self._emit("menu_restart", screen=screen.value)
-        home = getattr(self.actions, "home", None)
-        restart = getattr(self.actions, "restart_app", None)
-        if home is not None:
-            try:
-                home()
-            except Exception as error:
-                self._emit("home_error",
-                           error=str(error) or type(error).__name__)
-        if restart is not None:
-            try:
-                ok = bool(restart())
-                self._emit("action", action="restart_app", ok=ok)
-            except Exception as error:
-                self._emit("action_error", action="restart_app",
-                           error=str(error) or type(error).__name__)
-        self._enter(FarmPhase.IDLE, "app restarted after menu stall", now)
+        self._recover_attempt(
+            "lobby", now, "menu stalled on %s" % screen.value,
+            "back_to_lobby", self.actions.back_to_lobby,
+            (Screen.LOBBY, Screen.MATCH, Screen.UNKNOWN,
+             Screen.LOADING, Screen.OFFER))
 
     def _enter_lobby(self, now: float) -> None:
         self._pick_step = "header"
@@ -2403,6 +2392,8 @@ class FarmCycle:
                    action=action_name, reason=reason)
         self._awaiting = None
         self._phase_since = now
+        self._screen_stamp = now
+        self._screen_stalls = 0
         return self._act(action_name, action, expected, now)
 
     def _fail(self, reason: str, now: float, failure_state: str) -> None:

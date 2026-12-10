@@ -39,17 +39,23 @@ stop. A branch never sleeps and never retries without a new frame.
 | Case | Trigger | Action | Limit | Stop reason |
 |---|---|---|---|---|
 | `loading` | LOADING for `loading_timeout` (45 s) | `restart_app` | 1 | `loading` |
-| `lobby` | LOBBY for `lobby_timeout` (30 s) without progress | `back_to_lobby` | 2 | `lobby` |
+| `lobby` | LOBBY for `lobby_timeout` (30 s) without progress, or 8 s on one menu node | `back_to_lobby` | 2 | `lobby` |
 | `match` | MATCH for `match_timeout` (900 s) | `back_to_lobby` | 2 | `match` |
 | `panel` | RESULT for `result_timeout` (45 s) | `back_to_lobby` | 3 | `panel` |
 | `disconnect` | a disconnect dialog | `dismiss_dialog` | 5 | `disconnect` |
 | `unknown` | UNKNOWN for `unknown_grace` (4 s) | BACK, BACK again | 2 | `unknown` |
-| `recover` | RECOVER for `recover_timeout` (60 s) | — | 1 | `recover` |
 
-Each attempt appends one `recover` event with `case`, `attempt`, `limit`,
-`action` and `reason`, and increments `recovery_cases[case]`. A disconnect
-dialog also cancels a pending menu tap: the game is gone, so waiting the
-20 s confirmation would leave the dialog untouched.
+Each exit that runs appends one `recover` event with `case`, `attempt`,
+`limit`, `action` and `reason`, and increments `recovery_cases[case]`. The
+timeout after the budget appends the `stop` line instead of another exit. A
+disconnect dialog also cancels a pending menu tap: the game is gone, so
+waiting the 20 s confirmation would leave the dialog untouched. A RECOVER
+that outlives `recover_timeout` (60 s) stops with the case `recover` and has
+no retry of its own.
+
+A match that ends without a result panel is not a panel stall: the next
+lobby closes the row with `lobby_without_panel` and the loop requeues. The
+`panel` case is a panel that appears and does not close.
 
 The lobby, match and panel stalls are proven with chosen observations and
 short policies. The disconnect and loading branches are also proven on saved
@@ -75,9 +81,12 @@ Measured in this pass, 76 frames from one saved session:
 - 0 stops, 0 errors, 0 skipped frames.
 
 The tape is a slice: it starts on a match and has no 45 s load and no 900 s
-match, so those two limits are proven by the tests, not by this run. The raw
-reader also relabels a few recorded nodes (a `brawler_select` frame that the
-saved node called otherwise); the log shows the label the bot used.
+match, so those two limits are proven by the tests, not by this run. The log
+shows the label the bot used for each frame.
+
+This named log is emitted by the shadow harness. The live session drives the
+same `FarmCycle` through `step`/`confirm`, and its own `state` lines name the
+phases, but it does not write the `requeue` pair.
 
 ## What is not measured
 
