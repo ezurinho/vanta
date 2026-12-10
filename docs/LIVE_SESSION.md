@@ -381,11 +381,13 @@ carries **85 moves and 47 attacks**, next to `571/202` and `47/25` from the
 previous runs.  The anti-idle stays out of those counts.
 
 The ten-match session did not hold.  Six rows were written and only one
-reached the panel.  Three matches fell into **Idle Disconnect** between 3 and
-20 s after PLAY: the twenty-second prewarm samples frames without combat
-input, and the game kicks a player that does not move.  The remaining rows
-closed as `reward_no_panel` or `lobby_without_panel` before the result panel
-was read, so the new reward guard was not exercised live.
+reached the panel.  Three rows closed as a **disconnect** between 3 and 48 s
+after PLAY, and the captured dialog names it: **Idle Disconnect** (idling or
+bad network).  The exact idle window is not pinned by the logs: two of those
+rows had no prewarm at all, and one dialog came before the prewarm started.
+The remaining rows closed as `reward_no_panel` or `lobby_without_panel`
+before the result panel was read, so the new reward guard was not exercised
+live.
 
 Trophies after, kills, deaths and avoidable deaths stayed null: the result
 phase was skipped on the rows without a panel, and the panel OCR never ran.
