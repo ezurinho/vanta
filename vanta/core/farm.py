@@ -2077,11 +2077,9 @@ class FarmCycle:
             if blind is not None and now - blind >= self.policy.reward_grace:
                 # The adb source can go black for 20-25 s mid-match; a blind
                 # spell alone is not a reward.  Enter only when the result
-                # panel was already seen or the frame carries the reward
-                # banner (COINS 0.035, daily wins 0.056, live match 0.033).
-                banner = (self._last_frame is not None
-                          and _reward_banner_share(self._last_frame)
-                          >= REWARD_BANNER_WHITE)
+                # panel was already seen or the frame proves a reward card
+                # (a bright kill effect can pass the banner share alone).
+                banner = self._reward_overlay_proven()
                 if self._result_reached or banner:
                     self._enter_reward(observation, now,
                                        "post-match overlay: %s"
@@ -2303,6 +2301,27 @@ class FarmCycle:
             self._enter_match(now)
         else:
             self._maybe_nudge(observation, now, in_match=False)
+
+    def _reward_overlay_proven(self) -> bool:
+        """A reward card, never a live match with a bright effect.
+
+        The banner share alone fired on a live frame at 07:28:06 (a kill
+        effect) and closed the row while the match clock still read 1:37.
+        The clock is the stronger evidence: a live match is never a
+        post-match reward, whatever the banner says.
+        """
+        frame = self._last_frame
+        if frame is None:
+            return False
+        try:
+            from .hud import match_signals
+            live = bool(match_signals(
+                frame, frame.shape[1], frame.shape[0])["match"])
+        except Exception:
+            live = False
+        if live:
+            return False
+        return _reward_banner_share(frame) >= REWARD_BANNER_WHITE
 
     def _enter_reward(self, observation, now: float, reason: str) -> None:
         """Name a post-match reward overlay and close its ledger row.

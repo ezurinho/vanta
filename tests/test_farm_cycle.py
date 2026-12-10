@@ -189,6 +189,24 @@ class FarmCycleTest(unittest.TestCase):
         self.assertIn("result_center", actions.calls)
         self.assertNotIn("back_to_lobby", actions.calls)
 
+    def test_a_bright_live_match_frame_is_not_a_reward_overlay(self):
+        import cv2
+
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        auto, _actions, _vision = self.make()
+        frame = cv2.imread(os.path.join(root, "captures", "match11",
+                                        "05.png"))
+        self.assertIsNotNone(frame)
+        auto._last_frame = frame.copy()
+        # A kill effect paints the top-left band white on a real frame
+        # (07:28:06 closed a row while the clock still read 1:37).
+        auto._last_frame[0:70, 0:400] = 255
+        self.assertFalse(auto._reward_overlay_proven())
+        reward = cv2.imread(os.path.join(root, "captures", "reward",
+                                         "coins-200.png"))
+        auto._last_frame = reward
+        self.assertTrue(auto._reward_overlay_proven())
+
     def test_a_match_inherited_at_startup_is_not_owned(self):
         auto, actions, vision = self.make()
         self.feed(auto, vision, Screen.MATCH, 0)

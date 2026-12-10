@@ -374,6 +374,30 @@ The ledger has 79 rows: four new, one `panel:true` (04:49:02) with result
 No row in this session has the result, trophies and playstyle actions the
 user asked for.
 
+## Duodécima tanda, 07:10-07:40
+
+The playstyle now plays in the live match and the counters see it.  Row
+`07:23:05` (draw, real panel) carries **571 moves and 202 attacks** from the
+playstyle, and row `07:16:56` (defeat, real panel) carries 47 and 25.  The
+anti-idle touches are a different path and never enter `moves_sent`.
+
+The disconnect has a name: the game shows **Idle Disconnect — you were
+disconnected from the battle because of idling or bad network** with a
+RELOAD button.  It is the game kicking an inactive player, not the network.
+With the playstyle moving and shooting, a match lasted four minutes and
+reached its panel (the draw).
+
+One bug closed rows early: the reward-banner share alone fired on a live
+frame at 07:28:06 and closed the row while the match clock still read 1:37.
+A reward overlay now needs the banner **and no match clock**; a test paints a
+white kill effect on a saved match frame and the cycle still says "not a
+reward".
+
+Six rows were recorded in the session: two reached the result panel with
+numbers, one is a disconnect, three closed as `reward_no_panel` (two of them
+with the guard not yet in place).  The dodge comparison is 1/5 = 0.200 on
+the two valid rows (0/2 and 1/3) against the harness's 0.917.
+
 ## Undécima tanda, 06:30-07:10
 
 The match state now comes from the HUD, not the label.  `match_signals`
