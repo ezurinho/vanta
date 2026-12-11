@@ -95,6 +95,8 @@ class LivePanelTest(unittest.TestCase):
             self.assertEqual(card._values["result"].cget("text"), "\u2014")
             self.assertEqual([pill.text for pill in card._pills],
                              ["shot", "dodge", "super", "\u2014"])
+            self.assertEqual(card._pills[3].winfo_manager(), "",
+                             "an empty action slot was still drawn")
         finally:
             app.destroy()
 
@@ -108,13 +110,54 @@ class LivePanelTest(unittest.TestCase):
             app.update_idletasks()
             self.assertEqual(card._values["result"].cget("text"), "victory")
             self.assertEqual(card._values["result"].cget("fg"), T.OK)
+            self.assertEqual(card._reason.cget("text"),
+                             "reason \u00b7 result screen")
+            self.assertTrue(card._reason.winfo_ismapped())
             card.set_finished({"fps": 0.0, "match_s": 2.0, "outcome": None,
                                "actions": []}, stopped=True)
             app.update_idletasks()
             self.assertEqual(card._values["result"].cget("text"), "stopped")
+            self.assertFalse(card._reason.winfo_ismapped(),
+                             "a reason appeared without the child writing one")
+            card.set_finished({"fps": 0.0, "match_s": 90.0, "outcome": None,
+                               "reason": "time", "actions": []})
+            app.update_idletasks()
+            self.assertEqual(card._values["result"].cget("text"), "ended")
+            self.assertEqual(card._reason.cget("text"), "reason \u00b7 time up")
             card.set_idle()
             self.assertEqual(card._values["result"].cget("fg"), T.TEXT,
                              "the next run inherited the old result colour")
+            self.assertFalse(card._reason.winfo_ismapped())
+            self.assertEqual(card._reason.cget("text"), "")
+        finally:
+            app.destroy()
+
+    def test_an_unknown_reason_is_short_lowercase_and_not_invented(self):
+        app = self._window((1280, 720))
+        try:
+            card = app.live_stats
+            card.set_telemetry({"reason": "Mystery Fault"})
+            app.update_idletasks()
+            self.assertEqual(card._reason.cget("text"),
+                             "reason \u00b7 mystery fault")
+            card.set_telemetry({"reason": "x" * 40})
+            app.update_idletasks()
+            text = card._reason.cget("text").split(" \u00b7 ")[1]
+            self.assertEqual(len(text), card.REASON_LIMIT)
+            self.assertTrue(text.endswith("\u2026"))
+            card.set_telemetry({"reason": "failed at C:\\Users\\Administrator\\x"})
+            app.update_idletasks()
+            text = card._reason.cget("text")
+            self.assertNotIn("administrator", text.lower())
+            self.assertIn("c:\\users\\\u2026", text.lower())
+            card.set_telemetry({"reason": "capture: C:\\Users\\Administrator\\adb.exe timed out"})
+            app.update_idletasks()
+            self.assertEqual(card._reason.cget("text"),
+                             "reason \u00b7 connection error")
+            card.set_telemetry({"reason": ""})
+            app.update_idletasks()
+            self.assertEqual(card._reason.cget("text"), "")
+            self.assertFalse(card._reason.winfo_ismapped())
         finally:
             app.destroy()
 
@@ -124,10 +167,13 @@ class LivePanelTest(unittest.TestCase):
             try:
                 card = app.live_stats
                 live = app.live_card
-                card.set_telemetry(self._sample())
+                sample = self._sample()
+                sample.update({"outcome": "ended", "reason": "time"})
+                card.set_telemetry(sample)
                 app.update_idletasks()
                 app.update()
                 self.assertTrue(inside(card, app), size)
+                self.assertTrue(inside(card._reason, card), size)
                 self.assertFalse(overlaps(card, live), size)
                 for value in card._values.values():
                     self.assertTrue(inside(value, card), size)
@@ -161,10 +207,14 @@ class LivePanelTest(unittest.TestCase):
 
     def test_the_labels_are_lowercase_and_one_font(self):
         keys = ("live.stats.fps", "live.stats.time", "live.stats.objective",
-                "live.stats.result", "live.action.shot", "live.action.dodge",
+                "live.stats.result", "live.stats.reason",
+                "live.action.shot", "live.action.dodge",
                 "live.action.super", "live.action.objective",
                 "live.result.victory", "live.result.defeat",
-                "live.result.draw", "live.result.ended", "live.result.stopped")
+                "live.result.draw", "live.result.ended", "live.result.stopped",
+                "live.reason.time", "live.reason.stopped",
+                "live.reason.result", "live.reason.lost",
+                "live.reason.frame")
         for key in keys:
             text = i18n.tr("en", key)
             self.assertEqual(text, text.lower(), key)

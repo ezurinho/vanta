@@ -11,6 +11,7 @@ functions, and the tests use the same functions with a fake response.
 """
 from __future__ import annotations
 
+import errno
 import hashlib
 import json
 import os
@@ -40,7 +41,16 @@ MAX_CHANGELOG = 6000
 # even if a release was built wrongly and put them in the archive. Bundled
 # `playstyles` are program files; the user's own live in the data folder and
 # are skipped by the data-dir rule below.
-PROTECTED_TOP = ("settings.json", "learning.json", "profiles", "logs")
+PROTECTED_TOP = ("settings.json", "learning.json", "profiles", "logs",
+                 "vanta-launcher.exe")
+
+# The launcher is the stable entry point: it starts the app and waits for it
+# before it swaps the payload. A release carries the same file twice so the
+# app can restore a missing launcher without a new download.
+LAUNCHER_NAME = "VANTA-Launcher.exe"
+LAUNCHER_COPY = os.path.join("launcher", LAUNCHER_NAME)
+LAUNCHED_ENV = "VANTA_LAUNCHED"
+RETRY_WINERRORS = (5, 32, 33)
 
 # Exit codes for `vanta --update --check`. They are part of the command's
 # contract, so a script can tell "up to date" from "new release" without
@@ -204,6 +214,17 @@ class SwapResult:
     ok: bool
     target: str = ""
     exe: str = ""
+    error: str = ""
+
+
+@dataclass(frozen=True)
+class RepairResult:
+    """What the startup repair found and did."""
+
+    ok: bool
+    target: str = ""
+    exe: str = ""
+    action: str = ""
     error: str = ""
 
 
@@ -624,11 +645,71 @@ def pending_update(data_dir: str | None = None) -> dict | None:
     return payload
 
 
+def exe_looks_valid(path: str) -> bool:
+    """A real program starts with `MZ`; an empty or truncated copy does not."""
+    try:
+        if not os.path.isfile(path) or os.path.getsize(path) < 1024:
+            return False
+        with open(path, "rb") as handle:
+            return handle.read(2) == b"MZ"
+    except OSError:
+        return False
+
+
+def log_update(message: str, data_dir: str | None = None) -> None:
+    """One line in the same apply log the helper and the launcher write."""
+    try:
+        with open(os.path.join(update_dir(data_dir), "apply.log"), "a",
+                  encoding="utf-8") as handle:
+            handle.write("%s update: %s\n"
+                         % (time.strftime("%Y-%m-%d %H:%M:%S"), message))
+    except OSError:
+        pass
+
+
+def installed_version(data_dir: str | None = None) -> str:
+    """The version the last successful apply left on disk.
+
+    A staged download is not proof of what is installed: it can outlive the
+    build that staged it. This marker is the launcher's forward-only rule.
+    """
+    path = os.path.join(update_dir(data_dir), "installed.json")
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            payload = json.load(handle)
+    except (OSError, ValueError, TypeError):
+        return ""
+    version = str(payload.get("version") or "")
+    return version if parse_version(version) is not None else ""
+
+
+def mark_installed(version: object, *, exe_sha256: str = "",
+                   data_dir: str | None = None) -> bool:
+    """Record the version and hash that now run from the install folder."""
+    text = str(version or "")
+    if parse_version(text) is None:
+        return False
+    path = os.path.join(update_dir(data_dir), "installed.json")
+    temporary = path + ".tmp"
+    try:
+        with open(temporary, "w", encoding="utf-8") as handle:
+            json.dump({"version": text, "exe_sha256": exe_sha256,
+                       "at": time.time()}, handle, ensure_ascii=False)
+        os.replace(temporary, path)
+        return True
+    except OSError as exc:
+        log_update("could not record the installed version: %s" % exc,
+                   data_dir)
+        return False
+
+
 def stage_update(downloaded: Downloaded, *, data_dir: str | None = None,
                  target: str | None = None) -> dict:
     """Keep a verified extraction for the next start of the app."""
     root = _data_dir(data_dir)
     updates = update_dir(root)
+    if not installed_version(root) and downloaded.check.current:
+        mark_installed(downloaded.check.current, data_dir=root)
     pending = os.path.join(updates, "pending")
     old = os.path.join(updates, "pending-old")
     if os.path.isdir(old):
@@ -649,6 +730,15 @@ def stage_update(downloaded: Downloaded, *, data_dir: str | None = None,
             "release_url": downloaded.check.release_url,
             "created": time.time(),
         }
+        # A release is flat, but a hand-made zip may keep one top folder.
+        # Hash the exe where the applier will actually find it.
+        payload_root_dir = payload_root(os.path.join(pending, "payload"))
+        exe = os.path.join(payload_root_dir, "VANTA.exe")
+        if os.path.isfile(exe):
+            manifest["exe_sha256"] = sha256_file(exe)
+        launcher = os.path.join(payload_root_dir, LAUNCHER_COPY)
+        if os.path.isfile(launcher):
+            manifest["launcher_sha256"] = sha256_file(launcher)
         with open(os.path.join(pending, "pending.json"), "w",
                   encoding="utf-8") as handle:
             json.dump(manifest, handle, ensure_ascii=False, indent=2)
@@ -782,8 +872,21 @@ def apply_pending_update(*, data_dir: str | None = None,
                         os.path.join(payload_root(payload_dir), "VANTA.exe"))):
                 raise UpdateError(
                     "the update payload has no VANTA.exe for this install")
+            expected = str(payload.get("exe_sha256") or "")
+            payload_exe = os.path.join(payload_root(payload_dir), "VANTA.exe")
+            if (expected and os.path.isfile(payload_exe)
+                    and sha256_file(payload_exe) != expected):
+                raise ReleaseError(
+                    "the staged VANTA.exe does not match its SHA-256")
             copied = apply_extracted(payload_dir,
                                      destination, data_dir=room)
+            installed = os.path.join(destination, "VANTA.exe")
+            if (expected and os.path.isfile(installed)
+                    and sha256_file(installed) != expected):
+                raise UpdateError(
+                    "the installed VANTA.exe does not match its SHA-256")
+            mark_installed(str(payload["version"]), exe_sha256=expected,
+                           data_dir=room)
             result = ApplyResult(version=str(payload["version"]),
                                  target=destination, copied=tuple(copied))
             shutil.rmtree(folder, ignore_errors=True)
@@ -796,13 +899,7 @@ def apply_pending_update(*, data_dir: str | None = None,
 
 def _swap_log(message: str, data_dir: str | None = None) -> None:
     """One line in the same apply log the helper writes."""
-    try:
-        with open(os.path.join(update_dir(data_dir), "apply.log"), "a",
-                  encoding="utf-8") as handle:
-            handle.write("%s swap: %s\n"
-                         % (time.strftime("%Y-%m-%d %H:%M:%S"), message))
-    except OSError:
-        pass
+    log_update("swap: %s" % message, data_dir)
 
 
 def _swap_error(exc: BaseException) -> str:
@@ -816,6 +913,238 @@ def _swap_error(exc: BaseException) -> str:
 def _swap_names(target: str) -> tuple[str, str, str]:
     exe = os.path.join(os.path.abspath(target), "VANTA.exe")
     return exe, exe + ".old", exe + ".new"
+
+
+def _retry_io(action, *, data_dir: str | None = None, what: str = "file",
+              attempts: int = 4, base: float = 0.05):
+    """Run one file operation again when Windows says it is busy.
+
+    Antivirus scanners and the indexer hold short locks after a write. Only
+    those transient codes are retried; a real permission error is reported.
+    """
+    last: OSError | None = None
+    for attempt in range(attempts):
+        try:
+            return action()
+        except OSError as exc:
+            last = exc
+            winerror = getattr(exc, "winerror", None)
+            transient = (winerror in RETRY_WINERRORS
+                         or exc.errno in (errno.EACCES, errno.EBUSY,
+                                          errno.EPERM))
+            if not transient or attempt == attempts - 1:
+                raise
+            delay = base * (2 ** attempt)
+            log_update("retrying %s in %.2fs: %s" % (what, delay, exc),
+                       data_dir)
+            time.sleep(delay)
+    if last is not None:
+        raise last
+    raise UpdateError("could not %s" % what)
+
+
+def install_launcher(target: str | None = None, *,
+                     data_dir: str | None = None) -> str:
+    """Put the stable launcher back if it is missing.
+
+    The root launcher is never part of an update, but a release carries a
+    second copy under `launcher/`. That copy is only a repair source; the
+    running launcher stays where it is.
+    """
+    root = os.path.abspath(target or install_root())
+    destination = os.path.join(root, LAUNCHER_NAME)
+    if exe_looks_valid(destination):
+        return ""
+    candidates: list[tuple[str, str]] = []
+    local = os.path.join(root, LAUNCHER_COPY)
+    if exe_looks_valid(local):
+        candidates.append((local, ""))
+    payload = pending_update(data_dir)
+    if payload is not None:
+        payload_root_dir = payload_root(os.path.join(payload["folder"],
+                                                     "payload"))
+        expected = str(payload.get("launcher_sha256") or "")
+        for path in (os.path.join(payload_root_dir, LAUNCHER_COPY),
+                     os.path.join(payload_root_dir, LAUNCHER_NAME)):
+            if exe_looks_valid(path):
+                candidates.append((path, expected))
+    for source, expected in candidates:
+        if expected and sha256_file(source) != expected:
+            log_update("ignored a launcher copy with a wrong SHA-256: %s"
+                       % source, data_dir)
+            continue
+        temporary = destination + ".repair"
+        try:
+            _retry_io(lambda source=source, temporary=temporary:
+                      shutil.copy2(source, temporary),
+                      data_dir=data_dir, what="copy the launcher")
+            if not exe_looks_valid(temporary):
+                raise UpdateError("the launcher copy is not a program")
+            _retry_io(lambda temporary=temporary, destination=destination:
+                      os.replace(temporary, destination),
+                      data_dir=data_dir, what="replace the launcher")
+            if not exe_looks_valid(destination):
+                raise UpdateError("the restored launcher is not a program")
+            log_update("restored %s from %s" % (LAUNCHER_NAME, source),
+                       data_dir)
+            return "restored %s" % LAUNCHER_NAME
+        except (OSError, UpdateError) as exc:
+            try:
+                if os.path.exists(temporary):
+                    os.remove(temporary)
+            except OSError:
+                pass
+            log_update("could not restore %s: %s" % (LAUNCHER_NAME, exc),
+                       data_dir)
+    return ""
+
+
+def _install_exe(source: str, exe: str, expected: str = "", *,
+                 data_dir: str | None = None) -> None:
+    """Copy one candidate to `VANTA.exe`, verify it, and only then trust it."""
+    temporary = exe + ".repair"
+    try:
+        _retry_io(lambda: shutil.copy2(source, temporary),
+                  data_dir=data_dir, what="copy VANTA.exe")
+        if not exe_looks_valid(temporary):
+            raise UpdateError("the candidate is not a Windows program")
+        if expected and sha256_file(temporary) != expected:
+            raise UpdateError("the candidate does not match the staged SHA-256")
+        if os.path.isfile(exe):
+            try:
+                os.replace(exe, exe + ".bad")
+            except OSError:
+                pass
+        _retry_io(lambda: os.replace(temporary, exe),
+                  data_dir=data_dir, what="replace VANTA.exe")
+        if not exe_looks_valid(exe):
+            raise UpdateError("the installed VANTA.exe is not a program")
+        if expected and sha256_file(exe) != expected:
+            raise UpdateError("the installed VANTA.exe does not match its SHA-256")
+    finally:
+        try:
+            if os.path.exists(temporary):
+                os.remove(temporary)
+        except OSError:
+            pass
+
+
+def repair_install(target: str | None = None, *,
+                   data_dir: str | None = None) -> RepairResult:
+    """Finish a half-applied install without asking the user anything.
+
+    Only an incomplete state is touched: a missing or invalid `VANTA.exe`, a
+    leftover `.old`/`.new`, a pending payload, or a missing launcher. A
+    healthy install is left exactly as it is. The staged payload is checked
+    against the SHA-256 from its manifest before it can replace the program.
+    """
+    root = os.path.abspath(target or install_root())
+    exe, old, new = _swap_names(root)
+    app_ok = exe_looks_valid(exe)
+    launcher_ok = exe_looks_valid(os.path.join(root, LAUNCHER_NAME))
+    pending = None
+    launcher = ""
+    if not app_ok or not launcher_ok:
+        pending = pending_update(data_dir)
+        if not launcher_ok:
+            launcher = install_launcher(root, data_dir=data_dir)
+    if app_ok:
+        cleaned = cleanup_swap(root, data_dir=data_dir) if (
+            os.path.isfile(old) or os.path.isfile(new)) else []
+        action = "; ".join(["healthy"] + cleaned + ([launcher] if launcher else []))
+        return RepairResult(True, root, exe, action)
+    if pending is not None:
+        baseline = installed_version(data_dir) or str(
+            pending.get("current") or "")
+        try:
+            newer = (not baseline
+                     or compare_versions(pending["version"], baseline) > 0)
+        except UpdateError:
+            newer = False
+        if not newer:
+            log_update("discarded a staged update that is not newer: %s"
+                       % pending.get("version"), data_dir)
+            clear_pending(data_dir)
+            pending = None
+    candidates: list[tuple[str, str, str]] = []
+    if pending is not None:
+        source = os.path.join(payload_root(os.path.join(pending["folder"],
+                                                        "payload")),
+                              "VANTA.exe")
+        candidates.append((source, str(pending.get("exe_sha256") or ""),
+                           "installed " + str(pending.get("version"))))
+    expected = str(pending.get("exe_sha256") or "") if pending else ""
+    # A `.new` is only trusted with the hash from the manifest that produced
+    # it. Without that hash it may be a copy that a crash left half-written.
+    if pending is not None and expected:
+        candidates.append((new, expected, "used VANTA.exe.new"))
+    candidates.append((old, "", "restored VANTA.exe.old"))
+    errors = []
+    for source, digest, label in candidates:
+        if not exe_looks_valid(source):
+            continue
+        if digest and sha256_file(source) != digest:
+            errors.append("%s has a wrong SHA-256" % os.path.basename(source))
+            log_update(errors[-1], data_dir)
+            continue
+        try:
+            _install_exe(source, exe, digest, data_dir=data_dir)
+        except (OSError, UpdateError) as exc:
+            errors.append("%s: %s" % (os.path.basename(source), exc))
+            log_update("could not use %s: %s" % (source, exc), data_dir)
+            continue
+        if pending is not None and source != old and digest:
+            mark_installed(str(pending["version"]), exe_sha256=digest,
+                           data_dir=data_dir)
+        if source == new:
+            try:
+                os.remove(new)
+            except OSError:
+                pass
+        elif pending is not None and source.startswith(pending["folder"]):
+            clear_pending(data_dir)
+        if os.path.isfile(exe + ".bad"):
+            try:
+                os.remove(exe + ".bad")
+            except OSError:
+                pass
+        action = "; ".join([label] + ([launcher] if launcher else []))
+        log_update("repaired %s: %s" % (root, action), data_dir)
+        return RepairResult(True, root, exe, action)
+    error = "; ".join(errors) or "no usable VANTA.exe was found"
+    log_update("could not repair %s: %s" % (root, error), data_dir)
+    return RepairResult(False, root, exe, "failed", error)
+
+
+def mark_pending(*, approved: bool | None = None,
+                 relaunch: bool | None = None,
+                 data_dir: str | None = None) -> bool:
+    """Write the launcher's instructions into the staged manifest.
+
+    Only an approved update is applied when the app closes; a downloaded zip
+    in notify mode stays staged until the user asks for it.
+    """
+    payload = pending_update(data_dir)
+    if payload is None:
+        return False
+    manifest = os.path.join(payload["folder"], "pending.json")
+    try:
+        with open(manifest, "r", encoding="utf-8") as handle:
+            data = json.load(handle)
+        if not isinstance(data, dict):
+            return False
+        if approved is not None:
+            data["approved"] = bool(approved)
+        if relaunch is not None:
+            data["relaunch"] = bool(relaunch)
+        temporary = manifest + ".tmp"
+        with open(temporary, "w", encoding="utf-8") as handle:
+            json.dump(data, handle, ensure_ascii=False, indent=2)
+        os.replace(temporary, manifest)
+    except (OSError, ValueError) as exc:
+        log_update("could not mark the staged update: %s" % exc, data_dir)
+        return False
+    return True
 
 
 def cleanup_swap(target: str | None = None, *,
@@ -922,12 +1251,23 @@ def swap_in_place(payload_folder: str, target: str | None = None, *,
         source_path = os.path.join(payload, name)
         if name == "VANTA.exe" or not os.path.isfile(source_path):
             continue
-        if name.lower() in ("settings.json", "learning.json"):
+        if name.lower() in ("settings.json", "learning.json",
+                            LAUNCHER_NAME.lower()):
             continue
         try:
             shutil.copy2(source_path, os.path.join(destination, name))
         except OSError as exc:
             _swap_log("kept the old %s: %s" % (name, _swap_error(exc)),
+                      data_dir)
+    # The repair copy may move forward with the app; the root launcher stays.
+    repair = os.path.join(payload, LAUNCHER_COPY)
+    if os.path.isfile(repair):
+        try:
+            folder = os.path.join(destination, "launcher")
+            os.makedirs(folder, exist_ok=True)
+            shutil.copy2(repair, os.path.join(destination, LAUNCHER_COPY))
+        except OSError as exc:
+            _swap_log("kept the old launcher copy: %s" % _swap_error(exc),
                       data_dir)
     if clear:
         clear_pending(data_dir)
@@ -939,6 +1279,17 @@ def swap_in_place(payload_folder: str, target: str | None = None, *,
 def clear_pending(data_dir: str | None = None) -> None:
     folder = os.path.join(update_dir(data_dir), "pending")
     shutil.rmtree(folder, ignore_errors=True)
+
+
+def launched_by_launcher() -> bool:
+    """True only when a stable launcher owns this process.
+
+    A copied environment variable is not enough: the launcher must exist
+    beside the app, or the fallback path is still the safe one.
+    """
+    return (os.environ.get(LAUNCHED_ENV) == "1"
+            and bool(getattr(sys, "frozen", False))
+            and os.path.isfile(os.path.join(install_root(), LAUNCHER_NAME)))
 
 
 __all__ = [
@@ -969,14 +1320,24 @@ __all__ = [
     "expected_sha256",
     "extract_zip",
     "format_check",
+    "install_launcher",
     "install_root",
     "is_newer",
+    "LAUNCHED_ENV",
+    "LAUNCHER_COPY",
+    "LAUNCHER_NAME",
+    "launched_by_launcher",
+    "log_update",
+    "mark_pending",
     "normalise_repo",
     "PROTECTED_TOP",
+    "RepairResult",
+    "exe_looks_valid",
     "parse_release",
     "parse_version",
     "payload_root",
     "pending_update",
+    "repair_install",
     "sha256_file",
     "stage_update",
     "swap_in_place",

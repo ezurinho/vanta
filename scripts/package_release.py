@@ -4,9 +4,10 @@ Run after ``scripts/build_exe.py``:
 
     python scripts/package_release.py
 
-Writes ``dist/VANTA-<version>-win64.zip`` (the exe, README, LICENSE and
-a SHA256SUMS.txt for those three) and ``dist/SHA256SUMS.txt`` for the exe, the
-zip and the published licence. The GitHub workflow runs the same script, so a local package and the
+Writes ``dist/VANTA-<version>-win64.zip`` (the app, the stable launcher, the
+launcher repair copy, README, LICENSE and a SHA256SUMS.txt for them) and
+``dist/SHA256SUMS.txt`` for the app, the launcher, the zip and the published
+licence. The GitHub workflow runs the same script, so a local package and the
 published one are made by one owner.
 """
 from __future__ import annotations
@@ -22,6 +23,7 @@ sys.path.insert(0, ROOT)
 from vanta import __version__  # noqa: E402
 
 NAME = "VANTA"
+LAUNCHER = "VANTA-Launcher.exe"
 
 
 def digest(path: str) -> str:
@@ -32,9 +34,12 @@ def digest(path: str) -> str:
 def main() -> int:
     dist = os.path.join(ROOT, "dist")
     exe = os.path.join(dist, NAME + ".exe")
+    launcher = os.path.join(dist, LAUNCHER)
+    repair = os.path.join(dist, "launcher", LAUNCHER)
     docs = [("README.md", os.path.join(ROOT, "README.md")),
             ("LICENSE", os.path.join(ROOT, "LICENSE"))]
-    for name, path in [("the executable", exe)] + docs:
+    for name, path in [("the executable", exe), ("the launcher", launcher),
+                       ("the launcher repair copy", repair)] + docs:
         if not os.path.isfile(path):
             print("FAIL: missing %s: %s" % (name, path))
             return 1
@@ -42,19 +47,24 @@ def main() -> int:
     bundle = "%s-%s-win64" % (NAME, __version__)
     zip_path = os.path.join(dist, bundle + ".zip")
     inner = "\n".join(
-        ["%s  %s" % (digest(exe), NAME + ".exe")]
+        ["%s  %s" % (digest(exe), NAME + ".exe"),
+         "%s  %s" % (digest(launcher), LAUNCHER),
+         "%s  launcher/%s" % (digest(repair), LAUNCHER)]
         + ["%s  %s" % (digest(path), name) for name, path in docs]
     ) + "\n"
 
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED,
                          compresslevel=9) as archive:
         archive.write(exe, NAME + ".exe")
+        archive.write(launcher, LAUNCHER)
+        archive.write(repair, "launcher/" + LAUNCHER)
         for name, path in docs:
             archive.write(path, name)
         archive.writestr("SHA256SUMS.txt", inner)
 
     sums = "\n".join([
         "%s  %s" % (digest(exe), NAME + ".exe"),
+        "%s  %s" % (digest(launcher), LAUNCHER),
         "%s  %s" % (digest(zip_path), os.path.basename(zip_path)),
         "%s  LICENSE" % digest(os.path.join(ROOT, "LICENSE")),
     ]) + "\n"

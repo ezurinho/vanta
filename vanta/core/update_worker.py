@@ -255,6 +255,18 @@ class UpdateController:
         try again.
         """
         from .update_handoff import Handoff, launch_helper_result
+        from .updates import launched_by_launcher, mark_pending, pending_update
+        if launched_by_launcher():
+            # The stable launcher started this window and waits for it. It
+            # will apply the files once this process is gone, so there is no
+            # reason to try the helper or rename a running exe in place.
+            if pending_update(self.data_dir) is None:
+                return self._failed("there is no staged update")
+            if not mark_pending(approved=True, relaunch=relaunch,
+                                data_dir=self.data_dir):
+                return self._failed(
+                    "could not mark the update for the launcher")
+            return Handoff(True, helper="launcher", deferred=True)
         helper_error = "the helper did not start"
         for _attempt in range(2):
             result = launch_helper_result(parent_pid=parent_pid,

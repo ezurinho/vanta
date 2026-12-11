@@ -13,6 +13,7 @@ opens the Tk window.
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -23,6 +24,7 @@ sys.path.insert(0, ROOT)
 from vanta import __version__  # noqa: E402
 
 NAME = "VANTA"
+LAUNCHER = "VANTA-Launcher"
 
 VERSION_INFO = """VSVersionInfo(
   ffi=FixedFileInfo(
@@ -39,7 +41,7 @@ VERSION_INFO = """VSVersionInfo(
         StringStruct('FileVersion', '{version}'),
         StringStruct('InternalName', 'VANTA'),
         StringStruct('LegalCopyright', 'MIT'),
-        StringStruct('OriginalFilename', 'VANTA.exe'),
+        StringStruct('OriginalFilename', '{original}'),
         StringStruct('ProductName', 'VANTA'),
         StringStruct('ProductVersion', '{version}')
       ])
@@ -50,14 +52,15 @@ VERSION_INFO = """VSVersionInfo(
 """
 
 
-def write_version_file() -> str:
+def write_version_file(original: str = "VANTA.exe",
+                       name: str = "version_info.txt") -> str:
     major, minor, patch = (list(map(int, __version__.split("."))) + [0, 0, 0])[:3]
     folder = os.path.join(ROOT, "build")
     os.makedirs(folder, exist_ok=True)
-    path = os.path.join(folder, "version_info.txt")
+    path = os.path.join(folder, name)
     with open(path, "w", encoding="utf-8") as fh:
         fh.write(VERSION_INFO.format(major=major, minor=minor, patch=patch,
-                                     version=__version__))
+                                     version=__version__, original=original))
     return path
 
 
@@ -130,8 +133,44 @@ def main(argv=None) -> int:
         print("smoke skipped (--no-smoke): the exe was not launched")
     elif not smoke(exe):
         return 1
+    launcher = build_launcher()
+    if launcher is None:
+        return 1
     print("OK: %s (%.1f MB)" % (exe, size))
+    print("OK: %s (%.1f MB)" % (launcher,
+                                os.path.getsize(launcher) / (1024 * 1024)))
     return 0
+
+
+def build_launcher() -> str | None:
+    """Build the stable entry point and its repair copy.
+
+    The launcher is a separate one-file, windowed program. It is never
+    updated by the app; the release carries the same file under `launcher/`
+    only so a missing root launcher can be restored.
+    """
+    args = [
+        sys.executable, "-m", "PyInstaller",
+        "--noconfirm", "--clean", "--onefile", "--windowed",
+        "--name", LAUNCHER,
+        "--exclude-module", "PIL",
+        "--version-file", write_version_file(
+            "VANTA-Launcher.exe", "launcher_version_info.txt"),
+    ]
+    icon = os.path.join(ROOT, "assets", "icon.ico")
+    if os.path.exists(icon):
+        args += ["--icon", icon]
+    args.append(os.path.join(ROOT, "run_launcher.py"))
+    print("building %s %s..." % (LAUNCHER, __version__))
+    subprocess.run(args, cwd=ROOT, check=True, **hidden())
+    exe = os.path.join(ROOT, "dist", LAUNCHER + ".exe")
+    if not os.path.exists(exe):
+        print("FAIL: %s was not produced" % exe)
+        return None
+    repair = os.path.join(ROOT, "dist", "launcher")
+    os.makedirs(repair, exist_ok=True)
+    shutil.copy2(exe, os.path.join(repair, LAUNCHER + ".exe"))
+    return exe
 
 
 if __name__ == "__main__":

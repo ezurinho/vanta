@@ -168,6 +168,12 @@ included, live under `vanta/ui/`. The names below are basenames.
   frames for minutes, relaunches the app when it is gone, and caps itself at
   eight restarts an hour with a 150 s cooldown. The rules are pure functions and
   live in `tests/test_pyla_guard.py`.
+- `launcher.py` / `run_launcher.py` — the stable entry that owns a swap. It
+  repairs a half-applied install from the verified payload, starts `VANTA.exe`
+  and waits, then applies an approved update with retries and restores the
+  previous exe if the new one does not verify. The root `VANTA-Launcher.exe` is
+  never replaced by an update; a second copy under `launcher/` only restores it
+  when it is missing. A healthy install is not written.
 - `runner.py` — the session worker: builds one pipeline, steps it, writes the
   log and emits frames plus one terminal summary. No Tk import, so it can run
   headless. The app discards messages whose session number is old. `_summary()`
@@ -256,7 +262,7 @@ tests on any machine with `ruff` installed (it skips otherwise, and the skip is
 itself tested). `.github/workflows/quality.yml` runs the same `ruff` gate plus
 `scripts/headless_suite.py` and the documentation checks on Windows and
 Ubuntu. It does not build Tk windows and does not need an emulator, a phone or
-a visible window. The full 2062-test suite remains a local/manual check.
+a visible window. The full 2089-test suite remains a local/manual check.
 
 Line coverage of `vanta/` measured with the full suite and `coverage.py` is
 85% (the counts move with any edit, so the percentage is the durable number).

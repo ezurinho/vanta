@@ -53,6 +53,9 @@ class Handoff:
     # True when the app replaced its own executable instead of starting a
     # helper. The caller must then start the new exe and close this process.
     in_place: bool = False
+    # True when the stable launcher owns the apply: this process only has to
+    # close, and the launcher swaps the files and starts the new version.
+    deferred: bool = False
 
 
 def _parent_alive(pid: int) -> bool:

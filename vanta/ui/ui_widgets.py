@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import math
 import os
+import re
 import time
 import tkinter as tk
 import tkinter.font as tkfont
@@ -1171,6 +1172,10 @@ class LiveStatsCard(T.Panel):
                           bg=T.SURFACE)
             pill.pack(side="left", padx=(0, T.GAP_CONTROL))
             self._pills.append(pill)
+        # The child names why the run ended. The line exists only when it
+        # wrote a reason; a result without one shows no motive, not a guess.
+        self._reason = T.label(root, "", size=T.EYEBROW, fg=T.MUTED,
+                               bg=T.SURFACE, anchor="w")
         self._divider = T.divider(root)
         self._divider.pack(fill="x", pady=(T.GAP_ROW, 0))
         self._compact = None
@@ -1202,6 +1207,55 @@ class LiveStatsCard(T.Panel):
         text = self.app.t(key)
         return text if text != key else str(kind)
 
+    # The child's own words. These are the exact codes LiveSession writes;
+    # an unknown code is shown as it came, lowercased and short.
+    REASON_CODES = {
+        "time": "time",
+        "stopped": "stopped",
+        "result screen": "result",
+        "esc pressed": "stopped",
+        "player lost": "lost",
+        "frame size changed": "frame",
+    }
+    REASON_LIMIT = 28
+
+    def _reason_text(self, reason):
+        """The short motive the child wrote, in the window's language."""
+        raw = " ".join(str(reason or "").split()).lower()
+        if not raw:
+            return ""
+        for prefix, code in (("capture:", "connection"),
+                             ("device:", "connection"),
+                             ("engine:", "engine")):
+            if raw.startswith(prefix):
+                return self.app.t("live.reason." + code)
+        code = self.REASON_CODES.get(raw)
+        if code is not None:
+            key = "live.reason.%s" % code
+            text = self.app.t(key)
+            if text != key:
+                return text
+        # The child may append a path to an error. Never put an account name
+        # in the window; the rest of the sentence is still the child's.
+        raw = re.sub(r"((?:[a-z]:)?[\\/]users[\\/])[^\\/\s]+", "\\1…", raw)
+        raw = re.sub(r"(/home/)[^/\s]+", "\\1…", raw)
+        if len(raw) > self.REASON_LIMIT:
+            return raw[:self.REASON_LIMIT - 1].rstrip() + "\u2026"
+        return raw
+
+    def _set_reason(self, reason):
+        text = self._reason_text(reason)
+        if not text:
+            self._reason.configure(text="")
+            if self._reason.winfo_manager():
+                self._reason.pack_forget()
+            return
+        self._reason.configure(text="%s \u00b7 %s"
+                              % (self.app.t("live.stats.reason"), text))
+        if not self._reason.winfo_manager():
+            self._reason.pack(anchor="w", pady=(2, 0),
+                              before=self._divider)
+
     def set_idle(self, objective=""):
         self._set("fps", "\u2014")
         self._set("time", "00:00")
@@ -1209,6 +1263,7 @@ class LiveStatsCard(T.Panel):
         self._set("result", "\u2014")
         # A new run must not inherit the green or red of the last result.
         self._values["result"].configure(fg=T.TEXT)
+        self._set_reason("")
         for pill in self._pills:
             pill.set("\u2014", tone=T.DIM, fill=T.SURFACE2, border=T.LINE,
                      dot=False)
@@ -1225,15 +1280,19 @@ class LiveStatsCard(T.Panel):
                 "draw": T.ACCENT}.get(str(outcome), T.MUTED
                 if outcome else T.TEXT)
         self._values["result"].configure(fg=tone)
+        self._set_reason(data.get("reason"))
         actions = list(data.get("actions") or [])
         for index, pill in enumerate(self._pills):
             if index < len(actions):
                 kind = str(actions[index].get("kind") or "")
                 pill.set(self._action_text(kind), tone=T.TEXT,
                          fill=T.SURFACE3, border=T.CONTROL, dot=False)
+                if not pill.winfo_manager():
+                    pill.pack(side="left", padx=(0, T.GAP_CONTROL))
             else:
-                pill.set("\u2014", tone=T.DIM, fill=T.SURFACE2,
-                         border=T.LINE, dot=False)
+                # One pill per action sent: an empty slot would look like a
+                # fifth kind the child never reported.
+                pill.pack_forget()
 
     def set_finished(self, data, *, stopped=False):
         data = dict(data or {})

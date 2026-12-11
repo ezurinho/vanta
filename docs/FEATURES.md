@@ -29,7 +29,7 @@ worth. "Today" means this commit, not the roadmap.
 | Lobby automation | yes | partial | `stage.py` gates the playstyle to MATCH; no menu navigation |
 | Match logging | yes | yes | `logger.py` writes JSONL per session, replayable |
 | Web UI | yes | no | Roadmap |
-| Auto update | yes | yes | Public GitHub release check, semver compare, SHA-256-verified zip, explicit notify/download policy, and application at the next start; only program files are replaced |
+| Auto update | yes | yes | Public GitHub release check, semver compare, SHA-256-verified zip, explicit notify/download policy, and application at the next start; a stable launcher owns the swap after the app closes, with retries and rollback, and repairs a half-applied install from the verified payload at startup; only program files are replaced |
 | **Health in the API** | **no** | **yes** (`player_hp`) | The paid client detects bars but never passes them |
 | **Ammo in the API** | **no** | **yes** (`ammo`) | Same |
 | **Ball velocity** | inferred from frames only | exposed | Interception gets a better input |
@@ -44,7 +44,8 @@ worth. "Today" means this commit, not the roadmap.
 | **Combat brain** | dodge by a fixed vector | target ranked by range, health and threat; super gated on sampled hit chance; dodge keeps the target direction (`docs/COMBAT.md`) | Measured on 240 real match frames: 37 dodge decisions, 18 clear, 18 late, 1 blocked |
 | **Coach confidence** | — | edge shrunk by sample, decayed by age, with its evidence on the card | Two lucky wins are not knowledge |
 | **Field detail** | — | green player ring, red enemy numbers, blue super halo, ammo pips under the body | The rings are the HUD's numbers, drawn where the eye already is, in shades derived from the palette; the numbers stay legible and move clear of the bar at the arena's edge, unknown health or super draws no gauge (zero draws an empty one), a held reading is dashed, dimmed and named by the card beside it even at zero, and an enemy never wears the player's green; the mark key takes whichever side (below or beside) leaves the bigger arena for the card's shape |
-| **Offline test suite** | none public | 2062 tests: 1849 headless checks, 311 across the touched modules green in this pass; the 213 Tk-window checks were not opened for the zero-window rule; runs a real playstyle and three real captures | The point of this repo |
+| **Close reason** | — | the live strip reads the child's own `reason` after victory, defeat, draw, ended or stopped | Known codes are translated (`tiempo agotado`, `salida manual`, `pantalla de resultado`); an unknown code is shown lowercased and short, never replaced by a guess |
+| **Offline test suite** | none public | 2089 tests: 1875 headless checks, 267 across the touched modules green in this pass; the 214 Tk-window checks were not opened for the zero-window rule; runs a real playstyle and three real captures | The point of this repo |
 | **Lint gate** | — | `ruff` (`E4,E7,E9,F,I,B`) inside the suite | Imports, unused names, exception chaining and bugbear, in `pyproject.toml` |
 | **Simulation harness** | no | yes (`--selftest`, `--bench-aim`) | Develop without the game; shots have real flight time, so the lead can be scored |
 

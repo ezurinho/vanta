@@ -402,7 +402,13 @@ class App(tk.Tk):
             if page is not None:
                 page.render()
             return False
-        if result.in_place:
+        if result.deferred:
+            # The stable launcher started this window and is waiting for it.
+            # It applies the files after the process is gone and starts the
+            # new version; nothing here touches the running exe.
+            self._log("update: the launcher applies it when this window closes",
+                      "dim")
+        elif result.in_place:
             # The helper failed, but the new exe is already on disk. This
             # window still runs the old image, so the caller must start it.
             self._log("update: helper failed, swapped the executable in place",
@@ -993,9 +999,10 @@ class App(tk.Tk):
             if frozen:
                 if in_place and not self._start_new_exe():
                     return
-                # A working helper applies the files and relaunches; starting
-                # a second exe here would race it. A fallback swap has no
-                # helper, so this window starts the new exe itself.
+                # A working helper or the stable launcher applies the files
+                # and relaunches; starting a second exe here would race it.
+                # A fallback swap has no helper, so this window starts the
+                # new exe itself.
                 self.destroy()
                 return
             self._log(self.t("settings.restart_dev"), "dim")
@@ -1007,9 +1014,17 @@ class App(tk.Tk):
         if not frozen:
             self._log(self.t("settings.restart_dev"), "dim")
             return
+        command = [sys.executable]
         try:
-            subprocess.Popen([sys.executable])
-        except OSError as exc:
+            from ..core.input import hidden_kwargs
+            from ..core.launcher import launcher_exe
+            from ..core.updates import exe_looks_valid
+            if exe_looks_valid(launcher_exe()):
+                # A plain restart must go back through the stable entry, or
+                # the new window would have no launcher to apply an update.
+                command = [launcher_exe()]
+            subprocess.Popen(command, close_fds=True, **hidden_kwargs())
+        except (OSError, ImportError) as exc:
             self._log(self.t("log.restart_failed", error=exc), "err")
             return
         self.destroy()

@@ -157,6 +157,7 @@ class ReaderTest(unittest.TestCase):
             self.assertEqual([a["kind"] for a in snap["actions"]],
                              ["shot", "dodge"])
             self.assertEqual(snap["outcome"], "victory")
+            self.assertEqual(snap["reason"], "result screen")
 
     def test_an_incomplete_last_line_waits_for_its_newline(self):
         with tempfile.TemporaryDirectory() as folder:

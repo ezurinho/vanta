@@ -449,7 +449,27 @@ class ShellTest(unittest.TestCase):
                     mock.patch.object(ui.subprocess, "Popen") as popen, \
                     mock.patch.object(app, "destroy") as destroy:
                 app.restart_app()
-            popen.assert_called_once_with(["VANTA.exe"])
+            popen.assert_called_once()
+            self.assertEqual(popen.call_args.args[0], ["VANTA.exe"])
+            destroy.assert_called_once()
+        finally:
+            app.destroy()
+
+    def test_restart_goes_through_the_launcher_when_it_exists(self):
+        app = ui.App("bounty", persist=False, hidden=True)
+        try:
+            with mock.patch("sys.frozen", True, create=True), \
+                    mock.patch.object(ui.sys, "executable", "VANTA.exe"), \
+                    mock.patch("vanta.core.launcher.launcher_exe",
+                               return_value="VANTA-Launcher.exe"), \
+                    mock.patch("vanta.ui.app.os.path.isfile",
+                               return_value=True), \
+                    mock.patch("vanta.core.updates.exe_looks_valid",
+                               return_value=True), \
+                    mock.patch.object(ui.subprocess, "Popen") as popen, \
+                    mock.patch.object(app, "destroy") as destroy:
+                app.restart_app()
+            self.assertEqual(popen.call_args.args[0], ["VANTA-Launcher.exe"])
             destroy.assert_called_once()
         finally:
             app.destroy()
