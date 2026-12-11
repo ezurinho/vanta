@@ -43,6 +43,11 @@ Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 
+[InstallDelete]
+; A 0.5.0 copy carried this program file; the new build lists its hashes in
+; the release instead, so the stale file must not stay in {app}.
+Type: files; Name: "{app}\SHA256SUMS.txt"
+
 [Files]
 Source: "..\dist\VANTA.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\dist\VANTA-Launcher.exe"; DestDir: "{app}"; Flags: ignoreversion
