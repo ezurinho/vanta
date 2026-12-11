@@ -41,7 +41,7 @@ from .ui_app_actions import ActionsMixin
 from .ui_app_lifecycle import LifecycleMixin
 from .ui_app_navigation import NavigationMixin
 from .ui_app_updates import UpdateFlowMixin
-from .ui_hero import HeroStage, HomeBackdrop
+from .ui_hero import HeroStage, HomeBackdrop, PageBackdrop
 from .ui_selftest import run as run_selftest
 from .ui_session import SessionController
 from .ui_shell import (
@@ -399,6 +399,7 @@ __all__ = [
     "HeroStage",
     "HistoryRow",
     "HomeBackdrop",
+    "PageBackdrop",
     "LOG_LINES",
     "LOG_TRIM",
     "Learning",
