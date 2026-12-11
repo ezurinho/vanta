@@ -205,9 +205,11 @@ class RealHandoffTest(unittest.TestCase):
             with open(os.path.join(target, "VANTA.exe"), "w",
                       encoding="utf-8") as handle:
                 handle.write("old")
-            # Newer than this checkout, or the helper is right to refuse it
-            # as a downgrade before it touches the install.
-            staged(data, target, version="0.5.13")
+            # Newer than any checkout, or the helper is right to refuse it
+            # as a downgrade before it touches the install. A fixed number
+            # here broke every release that reached it.
+            new_version = "9.9.9"
+            staged(data, target, version=new_version)
             root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
             env = dict(os.environ, LOCALAPPDATA=local)
             done = subprocess.run(
@@ -220,7 +222,7 @@ class RealHandoffTest(unittest.TestCase):
                 self.assertEqual(handle.read(), "new")
             with open(os.path.join(data, "updates", "apply.log"),
                       encoding="utf-8") as handle:
-                self.assertIn("applied 0.5.13", handle.read())
+                self.assertIn("applied %s" % new_version, handle.read())
 
 
 if __name__ == "__main__":
