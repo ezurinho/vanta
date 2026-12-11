@@ -518,10 +518,16 @@ def run_case(frame, size: tuple[int, int], fixture: Fixture, *,
                            bar_extras, bar_mismatches[0]["expected"],
                            bar_mismatches[0]["seen"]))
     world = getattr(bot, "last_world", None)
+    path = fixture.path
+    if os.path.isabs(path):
+        try:
+            path = os.path.relpath(path, ROOT)
+        except ValueError:
+            # A fixture on another Windows drive has no relative path.
+            path = fixture.path
     return {
         "fixture": fixture.name,
-        "path": os.path.relpath(fixture.path, ROOT) if os.path.isabs(
-            fixture.path) else fixture.path,
+        "path": path,
         "note": fixture.note,
         "size": [width, height],
         "frames": len(profiler.frames),

@@ -286,6 +286,7 @@ class OverlayHelpersTest(unittest.TestCase):
             self.assertEqual(data["status"], "stopped")
             self.assertEqual(data["source"], "vanta-farm-preview")
 
+    @unittest.skipIf(os.name == "nt", "user32 exists on Windows")
     def test_windows_guards_are_safe_off_windows(self):
         self.assertIsNone(overlay._win32())
         self.assertTrue(overlay._foreground_is(1))
