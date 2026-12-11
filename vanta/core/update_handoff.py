@@ -7,6 +7,10 @@ the staged files, and exits. The child is created with no console and no
 focus. It never runs anything downloaded: the zip has already been verified
 and extracted by `updates.py`.
 
+A copied executable is only useful when its runtime files travel with it.
+A PyInstaller one-file build is one file; a one-folder build needs its
+``_internal`` folder beside the copy, so that folder is copied too.
+
 This module is deliberately free of Tk and of the app's page code.
 """
 from __future__ import annotations
@@ -17,9 +21,34 @@ import subprocess
 import sys
 import tempfile
 import time
+from dataclasses import dataclass
 
 from .input import hidden_kwargs
-from .updates import REQUEST_TIMEOUT, UpdateError, apply_pending_update, pending_update, update_dir
+from .updates import (
+    REQUEST_TIMEOUT,
+    UpdateError,
+    apply_pending_update,
+    pending_update,
+    update_dir,
+)
+
+# How long the parent is given to leave before the helper gives up. An update
+# waits in the data folder; it is never lost, only left for the next start.
+PARENT_TIMEOUT = REQUEST_TIMEOUT * 8
+# A helper that dies this soon did not wait for the parent: the copy is not
+# runnable (a missing runtime folder or a blocked executable). The launch then
+# fails with a sentence instead of leaving the user with a window that closes
+# and an app that stays on the old version.
+STARTUP_GRACE = 0.4
+
+
+@dataclass(frozen=True)
+class Handoff:
+    """The result of asking a helper to apply a staged update."""
+
+    ok: bool
+    helper: str = ""
+    error: str = ""
 
 
 def _parent_alive(pid: int) -> bool:
@@ -52,7 +81,7 @@ def _parent_alive(pid: int) -> bool:
     return True
 
 
-def wait_for_parent(pid: int, timeout: float = 60.0) -> bool:
+def wait_for_parent(pid: int, timeout: float = PARENT_TIMEOUT) -> bool:
     """Wait until the parent is gone; False means it outlived the timeout."""
     if not pid or pid <= 0:
         return True
@@ -64,10 +93,10 @@ def wait_for_parent(pid: int, timeout: float = 60.0) -> bool:
     return False
 
 
-def _log(message: str) -> None:
+def _log(message: str, data_dir: str | None = None) -> None:
     """The helper's only voice: a line in the data folder, never a console."""
     try:
-        folder = update_dir()
+        folder = update_dir(data_dir)
         with open(os.path.join(folder, "apply.log"), "a",
                   encoding="utf-8") as handle:
             handle.write("%s %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S"),
@@ -76,80 +105,195 @@ def _log(message: str) -> None:
         pass
 
 
-def launch_helper(*, parent_pid: int | None = None,
-                  relaunch: bool = False) -> bool:
-    """Start the hidden copy that will apply a staged update.
+def _error_text(exc: BaseException) -> str:
+    """Every field a Windows process error carries, for the log and the UI."""
+    parts = [type(exc).__name__, str(exc)]
+    winerror = getattr(exc, "winerror", None)
+    if winerror is not None:
+        parts.append("winerror=%s" % winerror)
+    errno = getattr(exc, "errno", None)
+    if errno is not None:
+        parts.append("errno=%s" % errno)
+    return " | ".join(part for part in parts if part)
 
-    In a frozen build the helper is copied out of the install folder first:
-    otherwise it would hold the same `VANTA.exe` lock the parent is holding.
-    A source checkout runs the current interpreter, so no copy is needed.
-    """
-    if pending_update() is None:
-        return False
-    pid = int(parent_pid if parent_pid is not None else os.getpid())
-    if getattr(sys, "frozen", False):
-        helper = os.path.join(tempfile.gettempdir(),
-                              "VANTA-update-%d.exe" % os.getpid())
+
+def _forget_old_helpers() -> None:
+    """Remove copies from launches whose process is gone (about 90 MB each)."""
+    base = tempfile.gettempdir()
+    try:
+        names = os.listdir(base)
+    except OSError:
+        return
+    for name in names:
+        if not name.startswith("VANTA-update-"):
+            continue
+        tail = name[len("VANTA-update-"):]
+        if tail.lower().endswith(".exe"):
+            # Older builds copied the executable itself, not a folder.
+            tail = tail[:-4]
         try:
-            shutil.copy2(sys.executable, helper)
-        except OSError as exc:
-            _log("could not copy the update helper: %s" % exc)
-            return False
+            pid = int(tail)
+        except ValueError:
+            continue
+        if pid == os.getpid() or _parent_alive(pid):
+            continue
+        path = os.path.join(base, name)
+        try:
+            if os.path.isdir(path):
+                shutil.rmtree(path, ignore_errors=True)
+            else:
+                os.remove(path)
+        except OSError:
+            pass
+
+
+def _helper_folders(data_dir: str | None = None) -> list[str]:
+    """Where a copy can run: the temp folder first, then the data folder."""
+    return [os.path.join(tempfile.gettempdir(), "VANTA-update-%d" % os.getpid()),
+            os.path.join(update_dir(data_dir), "helper")]
+
+
+def _copy_helper(folder: str) -> str:
+    """Copy this executable (and a one-folder runtime) out of the install."""
+    os.makedirs(folder, exist_ok=True)
+    helper = os.path.join(folder, "VANTA.exe")
+    shutil.copy2(sys.executable, helper)
+    beside = os.path.join(os.path.dirname(os.path.abspath(sys.executable)),
+                          "_internal")
+    if os.path.isdir(beside):
+        target = os.path.join(folder, "_internal")
+        shutil.rmtree(target, ignore_errors=True)
+        shutil.copytree(beside, target)
+    return helper
+
+
+def _command(helper: str, pid: int, relaunch: bool) -> list[str]:
+    # A checkout has no frozen entry point: the interpreter needs `-m vanta`
+    # before the flag, or Python exits at once with "unknown option".
+    if getattr(sys, "frozen", False):
         command = [helper, "--apply-update", "--parent-pid", str(pid)]
     else:
         command = [sys.executable, "-m", "vanta", "--apply-update",
                    "--parent-pid", str(pid)]
     if relaunch:
         command.append("--relaunch")
-    try:
+    return command
+
+
+def _spawn(command: list[str], hidden: bool) -> subprocess.Popen:
+    kwargs = hidden_kwargs() if hidden else {}
+    cwd = None
+    if not getattr(sys, "frozen", False):
         # A checkout's helper has to find the package; a frozen copy already
         # carries it. `cwd` is not a window and does not change the parent.
-        cwd = (None if getattr(sys, "frozen", False)
-               else os.path.dirname(os.path.dirname(os.path.dirname(
-                   os.path.abspath(__file__)))))
-        subprocess.Popen(command, close_fds=True, cwd=cwd,
-                         **hidden_kwargs())
-    except OSError as exc:
-        _log("could not start the update helper: %s" % exc)
-        return False
-    return True
+        cwd = os.path.dirname(os.path.dirname(os.path.dirname(
+            os.path.abspath(__file__))))
+    return subprocess.Popen(command, close_fds=True, cwd=cwd,
+                            **kwargs)
 
 
-def apply_after_parent(parent_pid: int = 0, *, relaunch: bool = False) -> int:
+def launch_helper_result(*, parent_pid: int | None = None,
+                         relaunch: bool = False,
+                         data_dir: str | None = None,
+                         grace: float = STARTUP_GRACE) -> Handoff:
+    """Start the hidden copy that will apply a staged update.
+
+    Two launch shapes are tried: the quiet one (no console, no focus) and a
+    plain one if that call fails. Each failure is written with its type and
+    Windows error code. A helper that stops immediately is reported too: a
+    window that closes over an app that never changed is the failure this
+    function exists to prevent.
+    """
+    if pending_update(data_dir) is None:
+        return Handoff(False, error="there is no staged update to apply")
+    pid = int(parent_pid if parent_pid is not None else os.getpid())
+    if getattr(sys, "frozen", False):
+        _forget_old_helpers()
+        folders: list[str | None] = list(_helper_folders(data_dir))
+    else:
+        folders = [None]
+    last = ""
+    for folder in folders:
+        if folder is None:
+            helper = sys.executable
+        else:
+            try:
+                helper = _copy_helper(folder)
+            except OSError as exc:
+                _log("could not copy the update helper to %s: %s"
+                     % (folder, _error_text(exc)), data_dir)
+                continue
+        command = _command(helper, pid, relaunch)
+        for hidden in (True, False):
+            try:
+                process = _spawn(command, hidden)
+            except OSError as exc:
+                last = _error_text(exc)
+                _log("could not start the update helper%s: %s"
+                     % ("" if hidden else " without hidden flags", last),
+                     data_dir)
+                continue
+            if grace > 0 and isinstance(process.poll(), int) and process.poll():
+                last = "the update helper stopped at once (exit code %s)" \
+                    % process.returncode
+                _log(last + "; helper=%s" % helper, data_dir)
+                continue
+            return Handoff(True, helper=helper)
+    return Handoff(False, error="could not start the update helper: %s" % last)
+
+
+def launch_helper(*, parent_pid: int | None = None,
+                  relaunch: bool = False,
+                  data_dir: str | None = None) -> bool:
+    """Boolean form kept for existing callers; the detail is in apply.log."""
+    return launch_helper_result(parent_pid=parent_pid, relaunch=relaunch,
+                                data_dir=data_dir).ok
+
+
+def apply_after_parent(parent_pid: int = 0, *, relaunch: bool = False,
+                       data_dir: str | None = None) -> int:
     """The helper entry point: wait, apply once, optionally relaunch."""
-    if not wait_for_parent(int(parent_pid), timeout=REQUEST_TIMEOUT * 8):
-        _log("parent still running; update left staged")
+    if not wait_for_parent(int(parent_pid), timeout=PARENT_TIMEOUT):
+        _log("parent still running; update left staged", data_dir)
         return 4
     try:
         from .session_lock import active_session
-        if active_session() is not None:
-            _log("a live session is still running; update left staged")
+        if active_session(data_dir) is not None:
+            _log("a live session is still running; update left staged",
+                 data_dir)
             return 4
         from .. import __version__
-        result = apply_pending_update(installed=__version__)
+        result = apply_pending_update(installed=__version__, data_dir=data_dir)
     except (UpdateError, OSError) as exc:
         # The data folder or the apply lock can fail too. A windowed helper
         # must leave a line and an exit code, never die on a traceback.
-        _log("update failed: %s" % exc)
+        _log("update failed: %s" % _error_text(exc), data_dir)
         return 4
     if result is None:
-        _log("no staged update")
+        _log("no staged update", data_dir)
         return 0
-    _log("applied %s to %s" % (result.version, result.target))
+    _log("applied %s to %s" % (result.version, result.target), data_dir)
     if relaunch:
         target = result.target
         candidates = [os.path.join(target, "VANTA.exe"),
                       os.path.join(target, "VANTA")]
         exe = next((path for path in candidates if os.path.isfile(path)), "")
         if not exe:
-            _log("no executable to relaunch in %s" % target)
+            _log("no executable to relaunch in %s" % target, data_dir)
             return 4
         try:
             subprocess.Popen([exe], close_fds=True)
         except OSError as exc:
-            _log("could not relaunch: %s" % exc)
+            _log("could not relaunch: %s" % _error_text(exc), data_dir)
             return 4
     return 0
 
 
-__all__ = ["apply_after_parent", "launch_helper", "wait_for_parent"]
+__all__ = [
+    "Handoff",
+    "PARENT_TIMEOUT",
+    "apply_after_parent",
+    "launch_helper",
+    "launch_helper_result",
+    "wait_for_parent",
+]

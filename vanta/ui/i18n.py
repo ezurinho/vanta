@@ -114,23 +114,20 @@ STRINGS = {
                       "pt": "reposit\u00f3rio"},
     "updates.status": {"es": "estado", "en": "status", "pt": "estado"},
     "updates.changes": {"es": "cambios", "en": "changelog", "pt": "mudan\u00e7as"},
-    "updates.mode": {"es": "actualizaciones", "en": "updates",
-                      "pt": "atualiza\u00e7\u00f5es"},
+    "updates.mode": {"es": "pol\u00edtica", "en": "policy",
+                      "pt": "pol\u00edtica"},
     "updates.mode.notify": {"es": "solo avisar", "en": "notify only",
                              "pt": "apenas avisar"},
     "updates.mode.stage": {"es": "descargar al reiniciar",
                             "en": "download for restart",
                             "pt": "baixar para reiniciar"},
     "updates.mode.hint": {
-        "es": "Solo avisar comprueba. Descargar al reiniciar verifica el zip "
-              "y lo guarda hasta el pr\u00f3ximo arranque; nada se aplica con una "
-              "partida en curso o el bot armado.",
-        "en": "Notify only checks. Download for restart verifies the zip and "
-              "keeps it until the next start; nothing is applied during a "
-              "session or while the bot is armed.",
-        "pt": "Apenas avisar verifica. Baixar para reiniciar valida o zip e "
-              "o guarda at\u00e9 a pr\u00f3xima abertura; nada \u00e9 aplicado com uma "
-              "partida em curso ou o bot armado."},
+        "es": "solo avisar comprueba; descargar al reiniciar verifica el zip "
+              "y lo guarda para el pr\u00f3ximo arranque.",
+        "en": "notify only checks the release; download for restart verifies "
+              "it and keeps it for the next start.",
+        "pt": "apenas avisar verifica a vers\u00e3o; baixar para reiniciar "
+              "valida o zip e o guarda para a pr\u00f3xima abertura."},
     "updates.check": {"es": "comprobar", "en": "check now",
                        "pt": "verificar"},
     "updates.check_again": {"es": "comprobar de nuevo", "en": "check again",
@@ -145,20 +142,20 @@ STRINGS = {
     "updates.restart": {"es": "reiniciar VANTA", "en": "restart VANTA",
                          "pt": "reiniciar VANTA"},
     "updates.downloading_note": {
-        "es": "Descargando y comprobando el SHA-256. Todav\u00eda no se aplica nada.",
-        "en": "Downloading and checking the SHA-256. Nothing is applied yet.",
-        "pt": "Baixando e conferindo o SHA-256. Nada foi aplicado ainda."},
+        "es": "descargando y comprobando el SHA-256. todav\u00eda no se aplica nada.",
+        "en": "downloading and checking the SHA-256. nothing is applied yet.",
+        "pt": "baixando e conferindo o SHA-256. nada foi aplicado ainda."},
     "updates.ready_note": {
-        "es": "Descargada y verificada. Se aplica en el pr\u00f3ximo arranque.",
-        "en": "Downloaded and verified. It is applied the next time VANTA "
+        "es": "descargada y verificada. se aplica en el pr\u00f3ximo arranque.",
+        "en": "downloaded and verified. it is applied the next time VANTA "
               "starts.",
-        "pt": "Baixada e verificada. Ser\u00e1 aplicada na pr\u00f3xima abertura."},
+        "pt": "baixada e verificada. ser\u00e1 aplicada na pr\u00f3xima abertura."},
     "updates.error": {"es": "error de actualizaci\u00f3n", "en": "update error",
                        "pt": "erro de atualiza\u00e7\u00e3o"},
     "updates.no_changelog": {
-        "es": "La release no publica cambios.",
-        "en": "The release does not publish a changelog.",
-        "pt": "A release n\u00e3o publica mudan\u00e7as."},
+        "es": "la release no publica cambios.",
+        "en": "the release does not publish a changelog.",
+        "pt": "a release n\u00e3o publica mudan\u00e7as."},
     "updates.notice_available": {"es": "actualizaci\u00f3n {version}",
                                  "en": "update {version}",
                                  "pt": "atualiza\u00e7\u00e3o {version}"},
@@ -176,7 +173,7 @@ STRINGS = {
     "updates.state.uptodate": {"es": "al d\u00eda", "en": "up to date",
                                 "pt": "atualizado"},
     "updates.state.available": {"es": "hay una versi\u00f3n nueva",
-                                 "en": "A new version is available",
+                                 "en": "a new version is available",
                                  "pt": "h\u00e1 uma vers\u00e3o nova"},
     "updates.state.downloading": {"es": "descargando", "en": "downloading",
                                    "pt": "baixando"},
@@ -852,9 +849,6 @@ STRINGS = {
         "es": "empezar / parar \u00b7 P para pausar",
         "en": "start / stop \u00b7 P to pause",
         "pt": "iniciar / parar \u00b7 P para pausar"},
-        "home.sandbox": {"es": "local \u00b7 vista previa en este equipo",
-                       "en": "local \u00b7 preview on this machine",
-                       "pt": "local \u00b7 pr\u00e9via nesta m\u00e1quina"},
 
     # ---- brawlers hero
     # ---- brawler roles, reach and reasons

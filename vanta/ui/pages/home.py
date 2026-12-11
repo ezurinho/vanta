@@ -29,7 +29,6 @@ GREETING_MS = 16      # one of those frames
 HERO_BAND_H = 200     # the hero's own height, so the strip cannot ride up
 GREETING_WRAP = HOME_STAGE_W + 160   # the first guess: the copy column
 WORDS_W = 240         # below this the words, not the stage, give way
-SANDBOX_WRAP = HOME_STAGE_W - 24
 HINT_WRAP = HOME_STAGE_W - 86
 RAIL_CARDS = 5   # the five modes the session plays after the one now
 
@@ -162,17 +161,6 @@ class HomePage(tk.Frame):
                                height=56, icon_name="play",
                                font_size=T.TITLE, bg=T.SURFACE)
         self.button.pack(side="left")
-        # The one promise a new user must read before pressing it: a limit,
-        # not an action, so the shield and the quiet ink keep the copper
-        # for Start.
-        sandbox = tk.Frame(right, bg=T.SURFACE)
-        sandbox.pack(pady=(T.GAP_CONTROL, 0))
-        shield = T.IconSlot(sandbox, "safe", size=13, color=T.DIM,
-                            bg=T.SURFACE)
-        shield.pack(side="left", anchor="n")
-        T.label(sandbox, self.app.t("home.sandbox"), size=T.EYEBROW,
-                fg=T.MUTED, wraplength=SANDBOX_WRAP, justify="left").pack(
-                    side="left", padx=(T.GAP_CONTROL, 0))
         # A full-width card keeps the canvas' own 1 px height until it is
         # asked for its content's: without the fit the strip is a line.
         control.fit()
@@ -420,9 +408,10 @@ class HomePage(tk.Frame):
         """Drop the theatre and the rail when the scaled page cannot hold them.
 
         At 150% on the 1120x700 minimum the six bands ask for 676 px in a
-        588 px page. The greeting is the page's one loud line and keeps its
-        34 pt step; the stage and the five-mode rail are the parts that give
-        way. The mode strip, Start and the band stay. At 100% both are back.
+        588 px page, and below 600 px at any scale they cannot fit either.
+        The greeting is the page's one loud line and keeps its 34 pt step;
+        the stage and the five-mode rail are the parts that give way. The
+        mode strip, Start and the band stay. At 1280x720 both are back.
         """
         if event is not None and event.widget is not self:
             return
@@ -434,7 +423,10 @@ class HomePage(tk.Frame):
         self._layout_job = None
         if not self.winfo_exists():
             return
-        compact = T.is_scaled(self) and self.winfo_height() < 660
+        # A hidden test window is 1 px tall before it is mapped: compacting
+        # there would hide the queue the test is about to press. Only a
+        # window that is really on screen gives up its theatre and rail.
+        compact = self.winfo_ismapped() and self.winfo_height() < 600
         if compact != self._compact:
             self._compact = compact
             self.greeting.configure(text=self._greeting())

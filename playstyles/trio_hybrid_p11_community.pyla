@@ -1,0 +1,2590 @@
+{"name": "Trio Hybrid Pro v3.5 (Pyla 1.1) - COMMUNITY", "version": "3.5 (for Pyla 1.1.x)", "description": "Dedicated lightweight Pyla 1.1.x Edition of Trio Showdown Hybrid Pro v3.5: zero 1.2.0 overhead, tile-accurate terrain pathfinding, Wall-Breaker Supers, Hank dynamic bubble pop, water detours, Endgame Alpha Strike & 1000+ toggle.", "brawlers": ["all"], "gamemodes": ["trio showdown"], "author": "Luigi11Pro & Community", "date": "2026-12-01", "options": [{"key": "aimbot", "type": "toggle", "label": "Predictive Aim", "default": true, "help": "Predicts enemy movement to intercept shots accurately instead of relying on auto-aim."}, {"key": "collect_cubes", "type": "toggle", "label": "Collect Power Cubes", "default": true, "help": "Aggressively scoops up energy cubes from kills and fallen teammates."}, {"key": "special_rush", "type": "toggle", "label": "Special Skills Rush", "default": true, "help": "Aggressively press forward during Hypercharge and offensive area Supers."}, {"key": "extreme_1000plus", "type": "toggle", "label": "1000+ Extreme Ladder Mode", "default": false, "help": "High-trophy survival mode: +0.8 tile safe spacing, conservative super usage, anti-pinch repulsion, and top-3 placement focus."}, {"key": "anti_isolation", "type": "toggle", "label": "Anti-Isolation Leash", "default": true, "help": "Maintains close formation with alive teammates to prevent getting pinched alone."}, {"key": "bush_camper", "type": "toggle", "label": "Bush Camouflage", "default": true, "help": "Takes cover in nearby bushes and holds position when waiting or resetting."}, {"key": "dodge_skills", "type": "toggle", "label": "Micro-Dodge Skillshots", "default": true, "help": "Evasive weaving fallback when Projectile Detection is Off."}]}
+
+_brawler_name = brawler or current_brawler
+brawler_info = brawlers_info.get(_brawler_name)
+if not brawler_info:
+    brawler_info = {"attack_range": 7.0, "safe_range": 5.0, "super_range": 8.0, "speed": 720.0}
+
+now = time.time()
+persistent_data.setdefault("time_since_holding_attack", None)
+persistent_data.setdefault("last_hold_release_time", 0.0)
+persistent_data.setdefault("last_gadget_use", 0.0)
+persistent_data.setdefault("last_hypercharge_use", 0.0)
+persistent_data.setdefault("last_super_use", 0.0)
+persistent_data.setdefault("super_active_until", 0.0)
+persistent_data.setdefault("stealth_until", 0.0)
+persistent_data.setdefault("combat_accum", 0.0)
+persistent_data.setdefault("close_danger_accum", 0.0)
+persistent_data.setdefault("last_combat_seen", 0.0)
+persistent_data.setdefault("ally_combat_accum", 0.0)
+persistent_data.setdefault("last_ally_combat_seen", 0.0)
+persistent_data.setdefault("last_frame_time", now)
+persistent_data.setdefault("in_engage", False)
+persistent_data.setdefault("gas_escape_move", None)
+persistent_data.setdefault("gas_escape_until", 0.0)
+persistent_data.setdefault("tm_anchor_world", None)
+persistent_data.setdefault("tm_anchor_since", None)
+persistent_data.setdefault("tm_last_world", None)
+persistent_data.setdefault("afk_zone_world", None)
+persistent_data.setdefault("ignore_afk_until", 0.0)
+persistent_data.setdefault("leash_returning", False)
+persistent_data.setdefault("hold_enemy_world", None)
+persistent_data.setdefault("hold_enemy_until", 0.0)
+persistent_data.setdefault("safe_move_vec", None)
+persistent_data.setdefault("safe_move_until", 0.0)
+persistent_data.setdefault("bush_step_vec", None)
+persistent_data.setdefault("bush_step_until", 0.0)
+persistent_data.setdefault("holding_bush_pos", False)
+persistent_data.setdefault("fidget_state", None)
+persistent_data.setdefault("wall_step_vec", None)
+persistent_data.setdefault("wall_step_until", 0.0)
+persistent_data.setdefault("explore_angle", random.uniform(0.0, 6.28))
+persistent_data.setdefault("explore_until", 0.0)
+persistent_data.setdefault("wander", None)
+persistent_data.setdefault("no_tm_accum", 0.0)
+persistent_data.setdefault("prev_enemy_count", 0)
+persistent_data.setdefault("prev_teammate_count", 0)
+persistent_data.setdefault("cube_rush_until", 0.0)
+persistent_data.setdefault("water_detour_dir", None)
+persistent_data.setdefault("water_detour_until", 0.0)
+persistent_data.setdefault("pos_hist", [])
+persistent_data.setdefault("stuck_escape_until", 0.0)
+persistent_data.setdefault("blocked_dirs", [])
+persistent_data.setdefault("sent", [])
+persistent_data.setdefault("trail", [])
+persistent_data.setdefault("shot_dirs", {})
+persistent_data.setdefault("dodge_until", 0.0)
+persistent_data.setdefault("dodge_dir", None)
+persistent_data.setdefault("dodge_shots", {})
+persistent_data.setdefault("strafe_state", None)
+persistent_data.setdefault("retreating", False)
+persistent_data.setdefault("last_wallbreak_super", 0.0)
+persistent_data.setdefault("bush_still_since", None)
+
+try:
+    _options = options
+except:
+    _options = {}
+
+AIMBOT_ENABLED = _options.get("aimbot", True)
+HEALTH_TACTICS_ENABLED = False
+RETREAT_HP_PCT = float(_options.get("retreat_hp", 38)) / 100.0
+RECOVER_HP_PCT = min(0.95, max(0.78, RETREAT_HP_PCT + 0.32))
+PROJECTILE_DODGE_ENABLED = False
+COLLECT_CUBES = _options.get("collect_cubes", True)
+SPECIAL_RUSH_ENABLED = _options.get("special_rush", True)
+EXTREME_1000PLUS_ENABLED = _options.get("extreme_1000plus", False)
+if EXTREME_1000PLUS_ENABLED:
+    RETREAT_HP_PCT = max(RETREAT_HP_PCT, 0.45)
+    RECOVER_HP_PCT = min(0.95, max(0.78, RETREAT_HP_PCT + 0.32))
+ANTI_ISOLATION_ENABLED = _options.get("anti_isolation", True)
+BUSH_CAMPER_ENABLED = _options.get("bush_camper", True)
+DODGE_SKILLS_ENABLED = _options.get("dodge_skills", True)
+
+# Pyla 1.1.x mode: neutral defaults (zero per-frame exception overhead)
+_hud = None
+_super_charge = None
+_hyper_charge = None
+_gadget_cd = None
+_player_badge = None
+_enemy_badges = []
+_teammate_badges = []
+_enemy_brawlers = []
+_teammate_brawlers = []
+_enemy_track_ids = []
+
+# Adaptive AI Meta-Tuner: zero-import dynamic parameters from brawler_info
+adaptive_safe_offset = float(brawler_info.get("adaptive_safe_offset", 0.0))
+adaptive_leash_offset = float(brawler_info.get("adaptive_leash_offset", 0.0))
+adaptive_gas_offset = float(brawler_info.get("adaptive_gas_offset", 0.0))
+
+frame_dt = min(max(0.0, now - persistent_data["last_frame_time"]), 0.30)
+persistent_data["last_frame_time"] = now
+persistent_data["holding_bush_pos"] = False
+
+must_hold = must_brawler_hold_attack(_brawler_name, brawlers_info)
+safe_range, attack_range, super_range = get_brawler_range(_brawler_name)
+
+if _brawler_name == "janet":
+    safe_range = max(safe_range or 0.0, 5.2)
+    attack_range = max(attack_range or 0.0, 8.2)
+    must_hold = True
+player_pos = get_entity_pos(player_data)
+
+curr_enemy_count = len(enemy_data) if enemy_data else 0
+curr_teammate_count = len(teammate_data) if teammate_data else 0
+if curr_enemy_count < persistent_data["prev_enemy_count"]:
+    persistent_data["cube_rush_until"] = now + 3.0
+if curr_teammate_count < persistent_data["prev_teammate_count"]:
+    persistent_data["cube_rush_until"] = now + 3.5
+persistent_data["prev_enemy_count"] = curr_enemy_count
+persistent_data["prev_teammate_count"] = curr_teammate_count
+is_cube_rushing = (now < persistent_data.get("cube_rush_until", 0.0)) and COLLECT_CUBES
+movement = (0.0, 0.0)
+planned_moves = []
+
+try:
+    _raw_players = entity_points.get("player", []) if entity_points else []
+    _raw_enemies = entity_points.get("enemy", []) if entity_points else []
+except:
+    _raw_players = []
+    _raw_enemies = []
+
+_is_tracking_enemy_as_player = False
+if not _raw_players and player_pos != (0.0, 0.0):
+    for _e in _raw_enemies:
+        _ebox = _e.get("box", [])
+        if len(_ebox) >= 4 and len(player_data) >= 4:
+            if abs(_ebox[0] - player_data[0]) < 35 and abs(_ebox[1] - player_data[1]) < 35:
+                _is_tracking_enemy_as_player = True
+                break
+    if not _is_tracking_enemy_as_player and not is_in_bush(player_pos):
+        _is_tracking_enemy_as_player = True
+
+tm_indicator_pt = teammate_indicator_point()
+_has_alive_teammates = (len(teammate_data) > 0 or tm_indicator_pt is not None)
+if len(teammate_data) == 0 and tm_indicator_pt is None:
+    persistent_data["no_tm_accum"] = persistent_data["no_tm_accum"] + frame_dt
+else:
+    persistent_data["no_tm_accum"] = 0.0
+
+# Global Lone Survivor state: defined early so all Super, Attack, and Movement logic can read it safely
+is_lone_survivor = (len(teammate_data) == 0 and tm_indicator_pt is None and persistent_data["no_tm_accum"] >= 0.35)
+
+is_player_missing = (sum(player_data) == 0.0 or player_pos == (0.0, 0.0) or _is_tracking_enemy_as_player)
+is_spectator_defeat = is_player_missing and not _has_alive_teammates
+
+spectator_exit_active = False
+if is_spectator_defeat:
+    player_missing_since = persistent_data.get("player_missing_since")
+    if player_missing_since is None:
+        persistent_data["player_missing_since"] = now
+    elif now - player_missing_since >= 1.5:
+        spectator_exit_active = True
+        movement = (0.0, 0.0)
+        if now - persistent_data.get("last_spectator_signal", 0.0) >= 0.8:
+            persistent_data["last_spectator_signal"] = now
+            save_screenshot("spectator_exit.png")
+else:
+    persistent_data["player_missing_since"] = None
+
+SUPPORT_BRAWLERS = ["berry", "byron", "poco", "pam", "gus", "jaeyong", "gene", "max", "sandy", "ruffs"]
+TANK_BRAWLERS = ["ash", "bibi", "bolt", "bull", "buster", "darryl", "doug", "draco", "elprimo", "frank", "gigi", "hank", "jacky", "meg", "ollie", "rosa", "sam", "trunk"]
+ASSASSIN_BRAWLERS = ["alli", "buzz", "cordelius", "damian", "edgar", "fang", "kaze", "kenji", "kit", "leon", "lily", "melodie", "mico", "mortis", "shade"]
+POKE_HYBRID_BRAWLERS = ["leon", "fang", "melodie", "meg", "stu"]
+DEFENSIVE_SUPER_BRAWLERS = ["gray", "piper", "janet", "crow", "bonnie"]
+INSTANT_SELF_SUPERS = ["leon", "max", "rosa", "jacky", "meg", "doug", "gus", "carl", "draco", "jaeyong"]
+DEFENSIVE_STATION_SUPERS = ["pam", "penny", "mrp", "8bit", "sandy", "angelo"]
+ALLY_HEAL_SUPERS = ["poco"]
+OFFENSIVE_TURRET_BRAWLERS = ["jessie", "nita", "lola"]
+WALL_JUMP_OR_LOB_SUPERS = ["dynamike", "barley", "tick", "sprout", "juju", "larrylawrie", "edgar", "kit", "mico", "elprimo", "eve", "thunderfrogs"]
+DIVE_THREAT_BRAWLERS = ["edgar", "buzz", "fang", "kit", "lily", "mortis", "shelly", "bull", "darryl", "elprimo", "mico", "kenji", "alli", "cordelius", "shade"]
+WALL_BREAK_SUPERS = ["colt", "brock", "shelly", "griff", "frank"]
+THROWER_SET = ["dynamike", "barley", "tick", "sprout", "grom", "larrylawrie", "juju", "willow", "berry", "ziggy", "sirius", "thunderfrogs"]
+JUMP_SUPER_BRAWLERS = ["edgar", "kit", "mico", "elprimo", "eve", "thunderfrogs"]
+
+_gas = is_there_poison_gas(player_data, area_from_player_checked=2.8)
+if not _gas:
+    _gas = {"up": 0, "down": 0, "left": 0, "right": 0}
+else:
+    _gas = {"up": _gas.get("up", 0), "down": _gas.get("down", 0), "left": _gas.get("left", 0), "right": _gas.get("right", 0)}
+
+# Native 1.2.0 Terrain Gas Mask fusion: catches continuous gas zones between visual puffs
+try:
+    _pg_info = poison_gas_info(player_pos, search_tiles=6.0)
+    if _pg_info and _pg_info.get("distances"):
+        _pg_dists = _pg_info["distances"]
+        for _gside in ("up", "down", "left", "right"):
+            _gd = _pg_dists.get(_gside)
+            if _gd is not None and _gd <= 2.6:
+                _gas[_gside] = max(_gas.get(_gside, 0), 1)
+except:
+    pass
+
+_gx = float(_gas.get("right", 0) - _gas.get("left", 0))
+_gy = float(_gas.get("down", 0) - _gas.get("up", 0))
+_glen = math.hypot(_gx, _gy)
+gas_vec = (_gx / _glen, _gy / _glen) if _glen > 1e-6 else None
+is_endgame = (_gas and sum(_gas.values()) >= 1 and (curr_enemy_count <= 3 or sum(_gas.values()) >= 2))
+
+PLAYER_TILE_SPEED = (float(brawler_info.get("speed") or 720.0) / 300.0) * 0.82
+V120_LATENCY = 0.22
+
+
+def _angle_between_deg(a, b):
+    return abs((a - b + 180.0) % 360.0 - 180.0)
+
+
+def _unit_vec(x, y):
+    l = math.hypot(x, y)
+    return (x / l, y / l) if l > 1e-6 else None
+
+
+def update_blocked_dirs():
+    """Directional stuck memory (1.2.0 wall-slide aware): marks a held direction blocked for 1.0s
+    if real world travel over 0.35s is < 28% of expected brawler speed."""
+    if player_pos == (0.0, 0.0) or is_player_missing:
+        return
+    if (now - persistent_data.get("last_super_use", 0.0)) < 0.85:
+        return
+    if _brawler_name == "frank" and persistent_data.get("combat_accum", 0.0) > 0.0:
+        return
+    wpos = world_point(player_pos)
+    trail = [e for e in persistent_data.get("trail", []) if e[0] >= now - V120_LATENCY - 0.45]
+    trail.append((now, wpos))
+    persistent_data["trail"] = trail
+    persistent_data["blocked_dirs"] = [e for e in persistent_data.get("blocked_dirs", []) if now < e[1]]
+    sent = [e for e in persistent_data.get("sent", []) if e[0] >= now - V120_LATENCY - 0.35]
+    if not trail or not sent or (now - sent[0][0]) < (V120_LATENCY + 0.30) or sent[-1][1] is None:
+        return
+    held = math.degrees(math.atan2(sent[-1][1][1], sent[-1][1][0]))
+    for _when, d in sent:
+        if d is None or _angle_between_deg(math.degrees(math.atan2(d[1], d[0])), held) > 22.0:
+            return
+    then = [e for e in trail if e[0] <= now - 0.32]
+    if not then:
+        return
+    moved = math.hypot(wpos[0] - then[-1][1][0], wpos[1] - then[-1][1][1])
+    if moved < 0.28 * PLAYER_TILE_SPEED * 0.32:
+        persistent_data["blocked_dirs"].append((held, now + 1.0))
+
+
+update_blocked_dirs()
+
+
+def is_dir_recently_stuck(move):
+    u = _unit_vec(move[0], move[1])
+    if u is None:
+        return False
+    hdg = math.degrees(math.atan2(u[1], u[0]))
+    for b_dir, until in persistent_data.get("blocked_dirs", []):
+        if now < until and _angle_between_deg(b_dir, hdg) < 30.0:
+            return True
+    return False
+
+
+def is_wall_blocked(move, check_tiles=0.9):
+    if move is None or (abs(move[0]) < 1e-3 and abs(move[1]) < 1e-3):
+        return True
+    if is_dir_recently_stuck(move):
+        return True
+    return is_path_blocked(player_data, move, walls, check_tiles)
+
+
+def is_gas_direction(move, custom_gas_dict=None):
+    g_dict = custom_gas_dict if custom_gas_dict is not None else _gas
+    if move is None or not g_dict or sum(g_dict.values()) == 0:
+        return False
+    mx, my = float(move[0]), float(move[1])
+    mlen = math.hypot(mx, my)
+    if mlen < 1e-6:
+        return False
+    nx, ny = mx / mlen, my / mlen
+    if nx > 0.35 and g_dict.get("right", 0) > 0:
+        return True
+    if nx < -0.35 and g_dict.get("left", 0) > 0:
+        return True
+    if ny > 0.35 and g_dict.get("down", 0) > 0:
+        return True
+    if ny < -0.35 and g_dict.get("up", 0) > 0:
+        return True
+    return False
+
+
+def is_blocked(move, check_tiles=1.0):
+    if is_wall_blocked(move, check_tiles):
+        return True
+    if is_gas_direction(move):
+        return True
+    return False
+
+
+def first_unblocked(moves, fallback=None):
+    for move in moves:
+        if move is not None and (abs(move[0]) >= 1.0 or abs(move[1]) >= 1.0) and not is_blocked(move):
+            return move
+    for move in moves:
+        if move is not None and (abs(move[0]) >= 1.0 or abs(move[1]) >= 1.0) and not is_wall_blocked(move):
+            return move
+    if fallback is not None and (abs(fallback[0]) >= 1.0 or abs(fallback[1]) >= 1.0) and not is_blocked(fallback):
+        return fallback
+    best_radial = None
+    center_pt = map_center_point()
+    for i in range(8):
+        ang = i * (PI / 4.0)
+        rx = math.cos(ang) * JOYSTICK_RADIUS
+        ry = math.sin(ang) * JOYSTICK_RADIUS
+        cand = (rx, ry)
+        if not is_blocked(cand, 0.6):
+            if center_pt is not None:
+                landing = point_at_tiles(player_pos, math.cos(ang) * 1.2, math.sin(ang) * 1.2)
+                score = tiles_between(landing, center_pt)
+            else:
+                score = random.uniform(0.0, 1.0)
+            if best_radial is None or score < best_radial[0]:
+                best_radial = (score, cand)
+    if best_radial is not None:
+        return best_radial[1]
+    return fallback if fallback is not None else (0.0, 0.0)
+
+
+
+def route_around_water_obstacle(target_pos=None):
+    dx = (target_pos[0] - player_pos[0]) if target_pos is not None else 0.0
+    dy = (target_pos[1] - player_pos[1]) if target_pos is not None else 0.0
+    x_sign = 1.0 if dx > 0 else (-1.0 if dx < 0 else 0.0)
+    x_comp = x_sign * float(JOYSTICK_RADIUS) * 0.35
+
+    cand_north = (x_comp, -float(JOYSTICK_RADIUS) * 0.93)
+    cand_south = (x_comp, float(JOYSTICK_RADIUS) * 0.93)
+    pure_north = (0.0, -float(JOYSTICK_RADIUS))
+    pure_south = (0.0, float(JOYSTICK_RADIUS))
+
+    north_ok = (not is_path_blocked(player_data, cand_north, walls, 0.7) and not is_gas_direction(cand_north)) or                (not is_path_blocked(player_data, pure_north, walls, 0.7) and not is_gas_direction(pure_north))
+    south_ok = (not is_path_blocked(player_data, cand_south, walls, 0.7) and not is_gas_direction(cand_south)) or                (not is_path_blocked(player_data, pure_south, walls, 0.7) and not is_gas_direction(pure_south))
+
+    locked = persistent_data.get("water_detour_dir")
+    if locked == "north" and north_ok:
+        chosen = cand_north if not is_path_blocked(player_data, cand_north, walls, 0.7) and not is_gas_direction(cand_north) else pure_north
+        persistent_data["water_detour_until"] = now + 1.1
+        return chosen
+    elif locked == "south" and south_ok:
+        chosen = cand_south if not is_path_blocked(player_data, cand_south, walls, 0.7) and not is_gas_direction(cand_south) else pure_south
+        persistent_data["water_detour_until"] = now + 1.1
+        return chosen
+
+    pref = ["north", "south"] if dy <= 0 else ["south", "north"]
+    for p in pref:
+        if p == "north" and north_ok:
+            chosen = cand_north if not is_path_blocked(player_data, cand_north, walls, 0.7) and not is_gas_direction(cand_north) else pure_north
+            persistent_data["water_detour_dir"] = "north"
+            persistent_data["water_detour_until"] = now + 1.2
+            return chosen
+        elif p == "south" and south_ok:
+            chosen = cand_south if not is_path_blocked(player_data, cand_south, walls, 0.7) and not is_gas_direction(cand_south) else pure_south
+            persistent_data["water_detour_dir"] = "south"
+            persistent_data["water_detour_until"] = now + 1.2
+            return chosen
+
+    for lat in [(float(JOYSTICK_RADIUS), 0.0), (-float(JOYSTICK_RADIUS), 0.0)]:
+        if not is_path_blocked(player_data, lat, walls, 0.6) and not is_gas_direction(lat):
+            return lat
+    return (0.0, 0.0)
+
+
+def get_locked_detour_move(target_pos=None):
+    d_dir = persistent_data.get("water_detour_dir")
+    if not d_dir:
+        return None
+    dx = (target_pos[0] - player_pos[0]) if target_pos is not None else 0.0
+    x_sign = 1.0 if dx > 0 else (-1.0 if dx < 0 else 0.0)
+    x_comp = x_sign * float(JOYSTICK_RADIUS) * 0.35
+
+    if d_dir == "north":
+        cand = (x_comp, -float(JOYSTICK_RADIUS) * 0.93)
+        pure = (0.0, -float(JOYSTICK_RADIUS))
+        if not is_path_blocked(player_data, cand, walls, 0.7) and not is_gas_direction(cand):
+            return cand
+        if not is_path_blocked(player_data, pure, walls, 0.7) and not is_gas_direction(pure):
+            return pure
+    elif d_dir == "south":
+        cand = (x_comp, float(JOYSTICK_RADIUS) * 0.93)
+        pure = (0.0, float(JOYSTICK_RADIUS))
+        if not is_path_blocked(player_data, cand, walls, 0.7) and not is_gas_direction(cand):
+            return cand
+        if not is_path_blocked(player_data, pure, walls, 0.7) and not is_gas_direction(pure):
+            return pure
+    persistent_data["water_detour_dir"] = None
+    persistent_data["water_detour_until"] = 0.0
+    return None
+
+
+def is_teammate_across_water(tm_coords):
+    if tm_coords is None:
+        return False
+    cached = persistent_data.get("cached_tm_across_water")
+    if cached is not None and now < persistent_data.get("cached_tm_water_until", 0.0):
+        return cached
+
+    dx, dy = screen_to_joystick(player_pos, tm_coords)
+    dist = math.hypot(dx, dy)
+    if dist < 1e-3:
+        return False
+    dir_v = ((dx / dist) * float(JOYSTICK_RADIUS), (dy / dist) * float(JOYSTICK_RADIUS))
+    check_dist = min(max(tiles_between(player_pos, tm_coords) * 0.75, 0.6), 2.8)
+    res = False
+    if is_path_blocked(player_data, dir_v, walls, check_dist):
+        try:
+            path = find_path(tm_coords, gas_margin_tiles=1.0)
+            if path is None or len(path) > 22:
+                res = True
+        except:
+            res = True
+    persistent_data["cached_tm_across_water"] = res
+    persistent_data["cached_tm_water_until"] = now + 0.35
+    return res
+
+
+def get_safe_center_anchor():
+    cached_w = persistent_data.get("cached_safe_center_world")
+    if cached_w is not None and now < persistent_data.get("cached_safe_center_until", 0.0):
+        return screen_point(cached_w)
+
+    center = map_center_point()
+    if center is None:
+        return None
+    try:
+        c_path = find_path(center, gas_margin_tiles=1.2)
+        if c_path is not None:
+            persistent_data["cached_safe_center_world"] = world_point(center)
+            persistent_data["cached_safe_center_until"] = now + 3.5
+            return center
+    except:
+        pass
+    candidates = [
+        point_at_tiles(center, 0.0, -5.5),
+        point_at_tiles(center, 0.0, 5.5),
+        point_at_tiles(center, -5.5, 0.0),
+        point_at_tiles(center, 5.5, 0.0),
+    ]
+    # Sort closest first so we stop after the first valid path (saves CPU on low-FPS GPUs)
+    candidates.sort(key=lambda pt: tiles_between(player_pos, pt))
+    chosen = center
+    for cand in candidates:
+        if not is_gas_direction(screen_to_joystick(player_pos, cand)):
+            try:
+                p = find_path(cand, gas_margin_tiles=1.2)
+                if p is not None:
+                    chosen = cand
+                    break
+            except:
+                pass
+    persistent_data["cached_safe_center_world"] = world_point(chosen)
+    persistent_data["cached_safe_center_until"] = now + 3.5
+    return chosen
+
+def move_toward(target_pos):
+    if target_pos is None:
+        return (0.0, 0.0)
+    if persistent_data.get("water_detour_dir") and now < persistent_data.get("water_detour_until", 0.0):
+        d_move = get_locked_detour_move(target_pos)
+        if d_move is not None:
+            planned_moves.append(d_move)
+            return d_move
+
+    move = move_towards(target_pos, gas_margin_tiles=1.4) or (0.0, 0.0)
+    if move != (0.0, 0.0) and not is_path_blocked(player_data, move, walls, 0.6) and not is_gas_direction(move):
+        planned_moves.append(move)
+        persistent_data["water_detour_dir"] = None
+        persistent_data["water_detour_until"] = 0.0
+        return move
+
+    detour = route_around_water_obstacle(target_pos)
+    if detour != (0.0, 0.0):
+        planned_moves.append(detour)
+        return detour
+    return (0.0, 0.0)
+
+
+def find_nearby_bush_patch(ref_pos, min_area=0.5, max_dist_tiles=2.2):
+    best_pt = None
+    best_d = None
+    for bush in find_bushes(min_area):
+        b_pt = bush["point"]
+        d = tiles_between(ref_pos, b_pt)
+        if d <= max_dist_tiles and (best_d is None or d < best_d):
+            best_d = d
+            best_pt = b_pt
+    return best_pt, best_d
+
+
+UNITS_PER_TILE = 300.0
+
+def tile_offset(a, b):
+    dx, dy = screen_to_joystick(a, b)
+    return dx / UNITS_PER_TILE, dy / UNITS_PER_TILE
+
+
+def move_away_from(target_pos, ally_pos=None):
+    all_enemies = [get_entity_pos(e) for e in enemy_data if not is_enemy_spawnable(e)] if is_there_enemy(enemy_data) else []
+    if len(all_enemies) > 1:
+        rx = sum(tile_offset(e, player_pos)[0] for e in all_enemies)
+        ry = sum(tile_offset(e, player_pos)[1] for e in all_enemies)
+        rlen = math.hypot(rx, ry)
+        if rlen > 1e-6:
+            dx, dy = (rx / rlen) * float(JOYSTICK_RADIUS), (ry / rlen) * float(JOYSTICK_RADIUS)
+        else:
+            dx, dy = screen_to_joystick(target_pos, player_pos)
+    else:
+        dx, dy = screen_to_joystick(target_pos, player_pos)
+    dist = math.hypot(dx, dy)
+    if dist > 1e-6:
+        ux, uy = dx / dist, dy / dist
+        anchor = ally_pos if ally_pos is not None else map_center_point()
+        if anchor is not None:
+            ax, ay = screen_to_joystick(player_pos, anchor)
+            adist = math.hypot(ax, ay)
+            if adist > 1e-6:
+                aux, auy = ax / adist, ay / adist
+                tm_pull = 0.65 if (ally_pos is not None) else 0.40
+                ux, uy = ux + tm_pull * aux, uy + tm_pull * auy
+                ulen = math.hypot(ux, uy) or 1.0
+                ux, uy = ux / ulen, uy / ulen
+        for step_tiles in (2.8, 1.6):
+            retreat_pt = point_at_tiles(player_pos, ux * step_tiles, uy * step_tiles)
+            path_move = move_towards(retreat_pt, gas_margin_tiles=1.4)
+            if path_move is not None and path_move != (0.0, 0.0) and not is_wall_blocked(path_move, 0.8):
+                planned_moves.append(path_move)
+                return path_move
+    if target_pos is None or player_pos is None:
+        return (0.0, 0.0)
+    raw_dx = float(player_pos[0] - target_pos[0])
+    raw_dy = float(player_pos[1] - target_pos[1])
+    return first_unblocked([(raw_dx, raw_dy), (raw_dx, 0), (0, raw_dy)], (raw_dx, raw_dy))
+
+
+def strafe_around(target_pos, tm_coords=None, tm_dist=None, leash_limit=3.8, keep_wall_cover=False, stay_in_bush=False, bush_anchor=None, enemy_dist=None):
+    if target_pos is None or player_pos is None:
+        return (0.0, 0.0)
+    try:
+        s_res = screen_to_joystick(player_pos, target_pos)
+        if s_res is None or len(s_res) != 2 or s_res[0] is None or s_res[1] is None:
+            dx, dy = float(JOYSTICK_RADIUS), 0.0
+        else:
+            dx, dy = s_res
+    except:
+        dx, dy = float(JOYSTICK_RADIUS), 0.0
+
+    vlen = math.hypot(dx, dy)
+    if vlen < 1e-3:
+        dx, dy = float(JOYSTICK_RADIUS), 0.0
+    else:
+        dx, dy = (dx / vlen) * JOYSTICK_RADIUS, (dy / vlen) * JOYSTICK_RADIUS
+
+    # Randomized strafe flip (0.40s-0.95s) so enemy human/AI lead shots cannot time our direction reversal
+    st = persistent_data.get("strafe_state")
+    if st is None or now >= st[1]:
+        next_side = -(st[0] if st is not None else 1)
+        lo_t = 0.35 if keep_wall_cover else 0.45
+        hi_t = 0.65 if keep_wall_cover else 0.98
+        st = (next_side, now + random.uniform(lo_t, hi_t))
+        persistent_data["strafe_state"] = st
+    side = st[0]
+    if tm_coords is not None and tm_dist is not None and player_pos is not None and tm_dist > leash_limit * 0.85:
+        try:
+            tm_res = screen_to_joystick(player_pos, tm_coords)
+            if tm_res is not None and len(tm_res) == 2 and tm_res[0] is not None and tm_res[1] is not None:
+                tx, ty = tm_res
+                if (-dy * tx + dx * ty) < 0:
+                    side = -1
+                else:
+                    side = 1
+        except:
+            pass
+
+    sx = -dy * side
+    sy = dx * side
+    candidates = [(sx, sy), (-sx, -sy), (sx, 0), (0, sy)]
+
+    if stay_in_bush:
+        if bush_anchor is None or not is_in_bush(bush_anchor):
+            nb_pt, nb_d = nearest_bush(player_pos)
+            if nb_pt is not None and nb_d is not None and nb_d <= 2.2 and is_in_bush(nb_pt):
+                bush_anchor = nb_pt
+        anchor_pt = bush_anchor if (bush_anchor is not None and is_in_bush(bush_anchor)) else player_pos
+
+        saved_bvec = persistent_data.get("bush_step_vec")
+        if saved_bvec is not None and now < persistent_data.get("bush_step_until", 0.0):
+            blen = math.hypot(saved_bvec[0], saved_bvec[1])
+            if blen >= 1.0 and not is_blocked(saved_bvec, 0.22):
+                ahead_pt = point_at_tiles(player_pos, (saved_bvec[0] / blen) * 0.22, (saved_bvec[1] / blen) * 0.22)
+                mid_pt = point_at_tiles(player_pos, (saved_bvec[0] / blen) * 0.11, (saved_bvec[1] / blen) * 0.11)
+                if is_in_bush(ahead_pt) and is_in_bush(mid_pt):
+                    planned_moves.append(saved_bvec)
+                    return saved_bvec
+
+        for step_dist in (0.65, 0.45, 0.25):
+            for cand in candidates:
+                clen = math.hypot(cand[0], cand[1])
+                if clen < 1.0 or is_blocked(cand, step_dist):
+                    continue
+                step_pt = point_at_tiles(player_pos, (cand[0] / clen) * step_dist, (cand[1] / clen) * step_dist)
+                if not is_in_bush(step_pt):
+                    continue
+                planned_moves.append(cand)
+                persistent_data["bush_step_vec"] = cand
+                persistent_data["bush_step_until"] = now + 0.50
+                return cand
+
+        best_bush_move = None
+        dir_sign = 1.0 if int(now / 1.2) % 2 == 0 else -1.0
+        for step_dist in (0.55, 0.35, 0.22):
+            for i in range(8):
+                ang = i * (PI / 4.0)
+                landing = point_at_tiles(player_pos, math.cos(ang) * step_dist, math.sin(ang) * step_dist)
+                cand_move = screen_to_joystick(player_pos, landing)
+                if is_in_bush(landing) and not is_blocked(cand_move, step_dist):
+                    score = dir_sign * tiles_between(landing, anchor_pt) + random.uniform(0.0, 0.25)
+                    if best_bush_move is None or score < best_bush_move[0]:
+                        best_bush_move = (score, cand_move)
+            if best_bush_move is not None:
+                chosen_bmove = best_bush_move[1]
+                persistent_data["bush_step_vec"] = chosen_bmove
+                persistent_data["bush_step_until"] = now + 0.45
+                planned_moves.append(chosen_bmove)
+                return chosen_bmove
+
+        if bush_anchor is not None and is_in_bush(bush_anchor) and tiles_between(player_pos, bush_anchor) >= 0.22:
+            anc_move = screen_to_joystick(player_pos, bush_anchor)
+            alen = math.hypot(anc_move[0], anc_move[1])
+            if alen >= 1.0 and not is_blocked(anc_move, 0.22):
+                step_check = point_at_tiles(player_pos, (anc_move[0] / alen) * 0.22, (anc_move[1] / alen) * 0.22)
+                if is_in_bush(step_check):
+                    planned_moves.append(anc_move)
+                    return anc_move
+
+        persistent_data["bush_step_vec"] = None
+        persistent_data["holding_bush_pos"] = True
+        return (0.0, 0.0)
+
+    if keep_wall_cover:
+        cur_edist = float(enemy_dist) if enemy_dist is not None else float(attack_range * 0.90)
+        max_keep_range = attack_range * 0.985
+        saved_wvec = persistent_data.get("wall_step_vec")
+        if saved_wvec is not None and now < persistent_data.get("wall_step_until", 0.0):
+            wlen = math.hypot(saved_wvec[0], saved_wvec[1])
+            if wlen >= 1.0 and not is_blocked(saved_wvec, 0.20):
+                ahead_pt = point_at_tiles(player_pos, (saved_wvec[0] / wlen) * 0.20, (saved_wvec[1] / wlen) * 0.20)
+                if not is_enemy_hittable(ahead_pt, target_pos, walls, "attack") and tiles_between(ahead_pt, target_pos) <= attack_range * 1.00:
+                    planned_moves.append(saved_wvec)
+                    return saved_wvec
+
+        for step_dist in (0.6, 0.3, 0.2):
+            for cand in candidates:
+                clen = math.hypot(cand[0], cand[1])
+                if clen < 1.0 or is_blocked(cand, step_dist):
+                    continue
+                step_pt = point_at_tiles(player_pos, (cand[0] / clen) * step_dist, (cand[1] / clen) * step_dist)
+                if is_enemy_hittable(step_pt, target_pos, walls, "attack") or tiles_between(step_pt, target_pos) > max_keep_range:
+                    continue
+                planned_moves.append(cand)
+                persistent_data["wall_step_vec"] = cand
+                persistent_data["wall_step_until"] = now + 0.50
+                return cand
+
+        if archetype == "LOBS" and cur_edist < attack_range * 0.76:
+            return move_away_from(target_pos, tm_coords)
+
+        best_wall_move = None
+        ideal_dist = (attack_range * 0.85) if archetype == "LOBS" else (attack_range * 0.55)
+        for i in range(8):
+            ang = i * (PI / 4.0)
+            landing = point_at_tiles(player_pos, math.cos(ang) * 0.25, math.sin(ang) * 0.25)
+            cand_move = screen_to_joystick(player_pos, landing)
+            l_dist = tiles_between(landing, target_pos)
+            if (not is_blocked(cand_move, 0.25)
+                    and not is_enemy_hittable(landing, target_pos, walls, "attack")
+                    and l_dist <= max_keep_range):
+                score = abs(l_dist - ideal_dist) + random.uniform(0.0, 0.15)
+                if best_wall_move is None or score < best_wall_move[0]:
+                    best_wall_move = (score, cand_move)
+        if best_wall_move is not None:
+            chosen_wmove = best_wall_move[1]
+            persistent_data["wall_step_vec"] = chosen_wmove
+            persistent_data["wall_step_until"] = now + 0.50
+            planned_moves.append(chosen_wmove)
+            return chosen_wmove
+
+        best_seal_w = None
+        for i in range(8):
+            ang = i * (PI / 4.0)
+            landing = point_at_tiles(player_pos, math.cos(ang) * 0.20, math.sin(ang) * 0.20)
+            cand_move = screen_to_joystick(player_pos, landing)
+            if not is_blocked(cand_move, 0.20) and not is_enemy_hittable(landing, target_pos, walls, "attack"):
+                l_dist = tiles_between(landing, target_pos)
+                if l_dist <= max_keep_range:
+                    score = abs(l_dist - ideal_dist)
+                    if best_seal_w is None or score < best_seal_w[0]:
+                        best_seal_w = (score, cand_move)
+        if best_seal_w is not None:
+            persistent_data["wall_step_vec"] = best_seal_w[1]
+            persistent_data["wall_step_until"] = now + 0.35
+            planned_moves.append(best_seal_w[1])
+            return best_seal_w[1]
+        persistent_data["holding_bush_pos"] = True
+        return (0.0, 0.0)
+
+    return first_unblocked(candidates, (sx, sy))
+
+
+def random_safe_movement():
+    saved_vec = persistent_data.get("safe_move_vec")
+    if saved_vec is not None and now < persistent_data.get("safe_move_until", 0.0) and not is_blocked(saved_vec):
+        return saved_vec
+    # Deterministic safe positioning: prioritize map center anchor over blind random twitching
+    c_anchor = get_safe_center_anchor()
+    if c_anchor is not None:
+        c_move = move_toward(c_anchor)
+        if c_move != (0.0, 0.0) and not is_blocked(c_move):
+            persistent_data["safe_move_vec"] = c_move
+            persistent_data["safe_move_until"] = now + 0.35
+            return c_move
+    options = [
+        (0, -JOYSTICK_RADIUS),
+        (0, JOYSTICK_RADIUS),
+        (-JOYSTICK_RADIUS, 0),
+        (JOYSTICK_RADIUS, 0),
+        (JOYSTICK_RADIUS, -JOYSTICK_RADIUS),
+        (-JOYSTICK_RADIUS, -JOYSTICK_RADIUS),
+        (JOYSTICK_RADIUS, JOYSTICK_RADIUS),
+        (-JOYSTICK_RADIUS, JOYSTICK_RADIUS),
+    ]
+    random.shuffle(options)
+    chosen = first_unblocked(options, (0.0, 0.0))
+    persistent_data["safe_move_vec"] = chosen
+    persistent_data["safe_move_until"] = now + 0.30
+    return chosen
+
+
+def fidget_in_bush():
+    state = persistent_data.get("fidget_state")
+    if state is not None and now - state[0] < 0.12:
+        u = _unit_vec(state[1][0], state[1][1])
+        if u is None:
+            return (0.0, 0.0)
+        ahead = point_at_tiles(player_pos, u[0] * 0.25, u[1] * 0.25)
+        return state[1] if is_in_bush(ahead) else (0.0, 0.0)
+    if state is not None and now - state[0] < 6.8:
+        return (0.0, 0.0)
+    for ang in (0.0, 0.78, 1.57, 2.35, 3.14, 3.92, 4.71, 5.49):
+        step_pt = point_at_tiles(player_pos, math.cos(ang) * 0.35, math.sin(ang) * 0.35)
+        if is_in_bush(step_pt):
+            move = screen_to_joystick(player_pos, step_pt)
+            if not is_wall_blocked(move, 0.3):
+                persistent_data["fidget_state"] = (now, move)
+                return move
+    persistent_data["fidget_state"] = (now, (0.0, 0.0))
+    return (0.0, 0.0)
+
+
+def detect_archetype():
+    wall_ignore = brawler_info.get("ignore_walls_for_attacks", False)
+    if _brawler_name in TANK_BRAWLERS:
+        return "TANK"
+    if _brawler_name in ASSASSIN_BRAWLERS:
+        return "ASSASSIN"
+    if _brawler_name in SUPPORT_BRAWLERS and not wall_ignore:
+        return "SUPPORT"
+    if wall_ignore:
+        return "LOBS"
+    # Native 1.2.0 brawlers_info["class"] future-proof classification
+    b_cls = (brawler_info.get("class") or "").lower()
+    if b_cls == "tank":
+        return "TANK"
+    if b_cls == "assassin":
+        return "ASSASSIN"
+    if b_cls == "artillery":
+        return "LOBS"
+    if b_cls == "support":
+        return "SUPPORT"
+    if b_cls == "marksman":
+        return "SNIPER"
+    ar = float(attack_range or 5.0)
+    sr = float(safe_range or 2.5)
+    if ar <= 3.2:
+        return "ASSASSIN"
+    if ar <= 4.3 and sr <= 1.5:
+        return "TANK"
+    if ar >= 7.5:
+        return "SNIPER"
+    return "RANGED"
+
+
+archetype = detect_archetype()
+allow_wall_attack = (
+    archetype == "LOBS"
+    or brawler_info.get("ignore_walls_for_attacks", False)
+    or _brawler_name in ["shade", "hank", "jacky", "doug", "mico"]
+)
+base_safe_range = min(safe_range, attack_range * 0.30) if archetype in ["TANK", "ASSASSIN"] else safe_range
+
+
+def get_aim_vector(origin_pos, target_screen_pt, max_range_tiles=None, is_lob=False):
+    if origin_pos is None or target_screen_pt is None:
+        return None, None
+    # Dynamic range / converging brawlers (Nani and throwers):
+    # Pyla's attack(x, y, relative=True) maps pixel offset directly to aiming stick drag distance.
+    # Passing fixed JOYSTICK_RADIUS=100 causes Nani's three orbs to converge at ~1.5 tiles (point-blank)!
+    # Returning raw screen pixel delta lets Nani's orbs converge exactly on the target.
+    if _brawler_name == "nani" or brawler_info.get("attack_dynamic_range", False):
+        dx = float(target_screen_pt[0] - origin_pos[0])
+        dy = float(target_screen_pt[1] - origin_pos[1])
+        return dx, dy
+
+    jx, jy = screen_to_joystick(origin_pos, target_screen_pt)
+    jlen = math.hypot(jx, jy)
+    if jlen < 1e-6:
+        return None, None
+    scale = float(JOYSTICK_RADIUS)
+    if is_lob and max_range_tiles is not None and max_range_tiles > 0.1:
+        target_tiles = tiles_between(origin_pos, target_screen_pt)
+        ratio = min(1.0, max(0.15, target_tiles / float(max_range_tiles)))
+        scale = float(JOYSTICK_RADIUS) * ratio
+    return (jx / jlen) * scale, (jy / jlen) * scale
+
+
+def smart_community_attack(enemy_pos, enemy_dist, touch_up=True, touch_down=True):
+    is_lob = (archetype == "LOBS" or _brawler_name == "mico")
+    # While executing an active real projectile dodge, use quick tap instead of aimed drag so aiming does not freeze movement into incoming shots
+    _dodging_shot = (PROJECTILE_DODGE_ENABLED and now < persistent_data.get("dodge_until", 0.0))
+    if _dodging_shot and not must_hold and not is_lob and _brawler_name != "nani" and touch_up and touch_down and is_enemy_hittable(player_pos, enemy_pos, walls, "attack"):
+        attack(touch_up=True, touch_down=True)
+        return
+    # For Nani, never use auto-aim: auto-aim shoots at current position, missing moving targets due to orb convergence
+    if not must_hold and not is_lob and _brawler_name != "nani" and touch_up and touch_down and enemy_dist <= 2.5 and is_enemy_hittable(player_pos, enemy_pos, walls, "attack"):
+        attack(touch_up=True, touch_down=True)
+        return
+
+    direct_clear = allow_wall_attack or is_enemy_hittable(player_pos, enemy_pos, walls, "attack")
+    aim_pt = enemy_pos
+    if AIMBOT_ENABLED and direct_clear:
+        enemy_motion = compute_enemy_movement(enemy_pos, player_pos)
+        if (enemy_dist > 2.0 or _brawler_name == "nani") and (is_lob or _brawler_name == "nani" or can_escape_auto_aim(player_pos, enemy_pos, enemy_motion)):
+            p_spd = float(brawler_info.get("speed", 720.0))
+            pred_p, pred_e = predict_attack_launch(player_pos, enemy_pos, enemy_motion, p_spd, 720.0)
+            pred_pt = calculate_intercept_point(pred_p, pred_e, enemy_motion)
+            pred_pt = constrain_enemy_prediction(pred_pt)
+            if allow_wall_attack or is_enemy_hittable(player_pos, pred_pt, walls, "attack"):
+                aim_pt = pred_pt
+    elif not direct_clear:
+        corner_pt = get_hittable_aim_point(player_pos, enemy_pos, walls, "attack")
+        if corner_pt is not None:
+            aim_pt = corner_pt
+
+    ax, ay = get_aim_vector(player_pos, aim_pt, max_range_tiles=attack_range, is_lob=is_lob)
+    if ax is not None and ay is not None:
+        attack(touch_up=touch_up, touch_down=touch_down, x=ax, y=ay, relative=True)
+    else:
+        attack(touch_up=touch_up, touch_down=touch_down)
+
+
+def smart_community_super(enemy_pos, enemy_dist, ally_pos):
+    # 1) Leon activates Smoke Bomb and holds fire for 2.8s while closing in to point-blank (<= 2.1 tiles)!
+    if _brawler_name == "leon":
+        persistent_data["stealth_until"] = now + 2.8
+        use_super()
+        return
+
+    if _brawler_name == "gus":
+        if enemy_dist > 4.2 and ally_pos is not None and tiles_between(player_pos, ally_pos) <= super_range:
+            sx, sy = get_aim_vector(player_pos, ally_pos, max_range_tiles=super_range, is_lob=False)
+            if sx is not None and sy is not None:
+                use_super(x=sx, y=sy, relative=True)
+                return
+        use_super()
+        return
+
+    if _brawler_name in INSTANT_SELF_SUPERS:
+        use_super()
+        return
+
+    # 2) Ally-healing wave Supers (Poco) aim toward teammate if in range, else self-cast
+    if _brawler_name in ALLY_HEAL_SUPERS:
+        if ally_pos is not None and tiles_between(player_pos, ally_pos) <= super_range:
+            sx, sy = get_aim_vector(player_pos, ally_pos, max_range_tiles=super_range, is_lob=False)
+            if sx is not None and sy is not None:
+                use_super(x=sx, y=sy, relative=True)
+                return
+        use_super()
+        return
+
+    # 3) Throwable defensive stations (Pam, Penny, Mr. P, 8-Bit, Sandy) placed near player/teammate feet
+    if _brawler_name in DEFENSIVE_STATION_SUPERS:
+        if ally_pos is not None and tiles_between(player_pos, ally_pos) > 0.5:
+            dx, dy = screen_to_joystick(player_pos, ally_pos)
+        else:
+            dx, dy = screen_to_joystick(enemy_pos, player_pos)
+        dlen = math.hypot(dx, dy) or 1.0
+        sx = (dx / dlen) * (JOYSTICK_RADIUS * 0.20)
+        sy = (dy / dlen) * (JOYSTICK_RADIUS * 0.20)
+        use_super(x=sx, y=sy, relative=True)
+        return
+
+    # 4) Dynamic Crow Super: assassinate low-HP enemies or disengage if overwhelmed
+    if _brawler_name == "crow":
+        _crow_fin = (v120_target is not None and v120_finishable(v120_me, v120_target) and enemy_dist <= 6.2)
+        if (_crow_fin or combat_duration >= 1.2 or (ally_in_combat and enemy_dist <= 5.0)) and not in_close_danger:
+            dx, dy = screen_to_joystick(player_pos, enemy_pos)
+            dlen = math.hypot(dx, dy) or 1.0
+            sx, sy = (dx / dlen) * JOYSTICK_RADIUS * 0.85, (dy / dlen) * JOYSTICK_RADIUS * 0.85
+            if not is_gas_direction((sx, sy)):
+                use_super(x=sx, y=sy, relative=True)
+                return
+
+    # 4b) Defensive jump/teleport brawlers (Piper, Janet, Gray, Crow defensive escape)
+    if _brawler_name in DEFENSIVE_SUPER_BRAWLERS:
+        dx, dy = screen_to_joystick(enemy_pos, player_pos)
+        dlen = math.hypot(dx, dy) or 1.0
+        ux, uy = dx / dlen, dy / dlen
+        anchor = ally_pos if ally_pos is not None else map_center_point()
+        if anchor is not None and tiles_between(player_pos, anchor) > 1.5:
+            ax, ay = screen_to_joystick(player_pos, anchor)
+            alen = math.hypot(ax, ay)
+            if alen > 1e-6:
+                aux, auy = ax / alen, ay / alen
+                if (ux * aux + uy * auy) > 0.20:
+                    ux, uy = ux + 0.35 * aux, uy + 0.35 * auy
+                    ulen = math.hypot(ux, uy) or 1.0
+                    ux, uy = ux / ulen, uy / ulen
+        base_ang = math.atan2(uy, ux)
+        max_s = max(float(super_range or 6.0), 3.0)
+        scr_w = 1920.0 * width_ratio
+        scr_h = 1080.0 * height_ratio
+        gas_blocked_jump = False
+        gas_dir_sum_x = 0.0
+        gas_dir_sum_y = 0.0
+        jump_steps = (min(max_s, 5.2), min(max_s, 3.8)) if _brawler_name == "gray" else (min(max_s, 5.0), min(max_s, 3.5), min(max_s, 2.4))
+        for jump_tiles in jump_steps:
+            jump_ratio = min(1.0, max(0.40, jump_tiles / max_s))
+            for offset in (0.0, 0.52, -0.52, 1.04, -1.04, 1.57, -1.57):
+                ang = base_ang + offset
+                dir_x, dir_y = math.cos(ang), math.sin(ang)
+                sx = dir_x * JOYSTICK_RADIUS * jump_ratio
+                sy = dir_y * JOYSTICK_RADIUS * jump_ratio
+                if is_gas_direction((sx, sy)):
+                    gas_blocked_jump = True
+                    gas_dir_sum_x += dir_x
+                    gas_dir_sum_y += dir_y
+                    continue
+                esc_pt = point_at_tiles(player_pos, dir_x * jump_tiles, dir_y * jump_tiles)
+                if tiles_between(esc_pt, enemy_pos) <= enemy_dist + 0.9:
+                    continue
+                if 60.0 <= esc_pt[0] <= scr_w - 60.0 and 50.0 <= esc_pt[1] <= scr_h - 50.0:
+                    shift_x = esc_pt[0] - player_pos[0]
+                    shift_y = esc_pt[1] - player_pos[1]
+                    shifted_box = [
+                        player_data[0] + shift_x,
+                        player_data[1] + shift_y,
+                        player_data[2] + shift_x,
+                        player_data[3] + shift_y,
+                    ]
+                    landing_gas = is_there_poison_gas(shifted_box, area_from_player_checked=1.2)
+                    if sum(landing_gas.values()) > 0:
+                        gas_blocked_jump = True
+                        gas_dir_sum_x += dir_x
+                        gas_dir_sum_y += dir_y
+                        continue
+                    if (not is_path_blocked(shifted_box, (sx, sy), walls, 0.40)
+                            and not is_path_blocked(shifted_box, (-sx, -sy), walls, 0.40)):
+                        use_super(x=sx, y=sy, relative=True)
+                        return
+        # Safe perpendicular tangent fallback checking enemy distance, screen bounds, gas, and wall/water clearance!
+        if gas_vec is not None or gas_blocked_jump:
+            if gas_vec is not None:
+                ref_x, ref_y = gas_vec[0], gas_vec[1]
+            else:
+                glen_det = math.hypot(gas_dir_sum_x, gas_dir_sum_y)
+                ref_x = gas_dir_sum_x / glen_det if glen_det > 1e-6 else ux
+                ref_y = gas_dir_sum_y / glen_det if glen_det > 1e-6 else uy
+            t1_x, t1_y = -ref_y, ref_x
+            t2_x, t2_y = ref_y, -ref_x
+            opp_x, opp_y = -ref_x, -ref_y
+            best_tan = None
+            for tan_tiles in (min(max_s, 3.6), min(max_s, 2.4)):
+                tan_ratio = min(1.0, max(0.40, tan_tiles / max_s))
+                for cand_dx, cand_dy in ((t1_x, t1_y), (t2_x, t2_y), (opp_x, opp_y)):
+                    cand_sx = cand_dx * JOYSTICK_RADIUS * tan_ratio
+                    cand_sy = cand_dy * JOYSTICK_RADIUS * tan_ratio
+                    if is_gas_direction((cand_sx, cand_sy)):
+                        continue
+                    cand_pt = point_at_tiles(player_pos, cand_dx * tan_tiles, cand_dy * tan_tiles)
+                    if tiles_between(cand_pt, enemy_pos) <= enemy_dist + 0.6:
+                        continue
+                    if not (60.0 <= cand_pt[0] <= scr_w - 60.0 and 50.0 <= cand_pt[1] <= scr_h - 50.0):
+                        continue
+                    s_x = cand_pt[0] - player_pos[0]
+                    s_y = cand_pt[1] - player_pos[1]
+                    s_box = [player_data[0] + s_x, player_data[1] + s_y, player_data[2] + s_x, player_data[3] + s_y]
+                    if sum(is_there_poison_gas(s_box, area_from_player_checked=1.2).values()) > 0:
+                        continue
+                    if (is_path_blocked(s_box, (cand_sx, cand_sy), walls, 0.40)
+                            or is_path_blocked(s_box, (-cand_sx, -cand_sy), walls, 0.40)):
+                        continue
+                    score_tan = tiles_between(cand_pt, enemy_pos)
+                    if best_tan is None or score_tan > best_tan[0]:
+                        best_tan = (score_tan, cand_sx, cand_sy)
+                if best_tan is not None:
+                    use_super(x=best_tan[1], y=best_tan[2], relative=True)
+                    return
+        return
+
+    # 5) Offensive aimed Supers
+    if _brawler_name == "stu":
+        dx, dy = screen_to_joystick(enemy_pos, player_pos)
+        dlen = math.hypot(dx, dy) or 1.0
+        if enemy_dist <= 3.2:
+            sx, sy = (dx / dlen) * JOYSTICK_RADIUS, (dy / dlen) * JOYSTICK_RADIUS
+        else:
+            side = 1 if int(now / 0.8) % 2 == 0 else -1
+            sx, sy = (-dy / dlen * side) * JOYSTICK_RADIUS, (dx / dlen * side) * JOYSTICK_RADIUS
+        if not is_gas_direction((sx, sy)):
+            use_super(x=sx, y=sy, relative=True)
+            return
+        use_super()
+        return
+
+    # Bull charge: avoid charging 11 tiles into gas or multi-enemy crossfires!
+    if _brawler_name == "bull":
+        if enemy_dist <= 2.2 and combat_duration >= 1.5:
+            # Emergency disengage towards ally/center
+            anchor = ally_pos if ally_pos is not None else map_center_point()
+            if anchor is not None:
+                dx, dy = screen_to_joystick(player_pos, anchor)
+                dlen = math.hypot(dx, dy) or 1.0
+                sx, sy = (dx / dlen) * JOYSTICK_RADIUS, (dy / dlen) * JOYSTICK_RADIUS
+                if not is_gas_direction((sx, sy)):
+                    use_super(x=sx, y=sy, relative=True)
+                    return
+        elif enemy_dist <= 5.5:
+            dx, dy = screen_to_joystick(player_pos, enemy_pos)
+            dlen = math.hypot(dx, dy) or 1.0
+            sx, sy = (dx / dlen) * JOYSTICK_RADIUS, (dy / dlen) * JOYSTICK_RADIUS
+            if not is_gas_direction((sx, sy)):
+                use_super(x=sx, y=sy, relative=True)
+                return
+        return
+
+    # Chuck post deployment: place posts safely near cover/ally instead of suicide dash into enemy
+    if _brawler_name == "chuck":
+        if ally_pos is not None:
+            dx, dy = screen_to_joystick(player_pos, ally_pos)
+        else:
+            dx, dy = screen_to_joystick(enemy_pos, player_pos)
+        dlen = math.hypot(dx, dy) or 1.0
+        sx = (dx / dlen) * (JOYSTICK_RADIUS * 0.45)
+        sy = (dy / dlen) * (JOYSTICK_RADIUS * 0.45)
+        if not is_gas_direction((sx, sy)):
+            use_super(x=sx, y=sy, relative=True)
+            return
+        use_super()
+        return
+
+    is_lob_super = (_brawler_name in WALL_JUMP_OR_LOB_SUPERS or _brawler_name in OFFENSIVE_TURRET_BRAWLERS)
+    enemy_motion = compute_enemy_movement(enemy_pos, player_pos)
+    if not is_lob_super and is_enemy_hittable(player_pos, enemy_pos, walls, "super") and (enemy_dist <= 3.5 or not can_escape_auto_aim(player_pos, enemy_pos, enemy_motion)):
+        use_super()
+        return
+
+    aim_pt = enemy_pos
+    if not is_lob_super and not is_enemy_hittable(player_pos, enemy_pos, walls, "super"):
+        corner_s_pt = get_hittable_aim_point(player_pos, enemy_pos, walls, "super")
+        if corner_s_pt is not None:
+            aim_pt = corner_s_pt
+        elif _brawler_name in WALL_BREAK_SUPERS:
+            persistent_data["last_wallbreak_super"] = now
+    elif enemy_dist > 2.0 and AIMBOT_ENABLED:
+        pred_pt = constrain_enemy_prediction(calculate_intercept_point(player_pos, enemy_pos, enemy_motion))
+        if is_lob_super or is_enemy_hittable(player_pos, pred_pt, walls, "super"):
+            aim_pt = pred_pt
+    sx, sy = get_aim_vector(player_pos, aim_pt, max_range_tiles=super_range, is_lob=is_lob_super)
+    if _brawler_name in JUMP_SUPER_BRAWLERS and sx is not None and sy is not None:
+        if is_gas_direction((sx, sy)):
+            return
+    if sx is not None and sy is not None:
+        use_super(x=sx, y=sy, relative=True)
+    else:
+        use_super()
+
+
+def engage(target_pos, enemy_dist, tm_coords, tm_dist, leash_limit, eff_safe_range, is_leash_returning):
+    in_stealth_rush = (_brawler_name == "leon" and now < persistent_data["stealth_until"])
+    tank_or_assassin = (archetype in ["TANK", "ASSASSIN"])
+    leash_threshold = max(eff_safe_range * 1.15, 6.0 if tank_or_assassin else 2.5)
+    if not in_stealth_rush and is_leash_returning and tm_coords is not None and enemy_dist > leash_threshold:
+        move = move_toward(tm_coords)
+        if move != (0.0, 0.0):
+            return move
+
+    direct_los = is_enemy_hittable(player_pos, target_pos, walls, "attack")
+    hittable = allow_wall_attack or direct_los
+
+    if in_stealth_rush and enemy_dist > 1.8:
+        move = move_toward(target_pos)
+        if move != (0.0, 0.0):
+            return move
+        return strafe_around(target_pos, tm_coords, tm_dist, leash_limit, enemy_dist=enemy_dist)
+
+    super_is_active = ((now < persistent_data.get("super_active_until", 0.0)) or v120_me.get("hyper_active", False)) and SPECIAL_RUSH_ENABLED
+    if super_is_active and not v120_me.get("ammo_low", False):
+        if _brawler_name == "emz":
+            if enemy_dist > 5.3:
+                move = move_toward(target_pos)
+                if move != (0.0, 0.0):
+                    return move
+            elif enemy_dist < 2.3:
+                move = move_away_from(target_pos, tm_coords)
+                if move != (0.0, 0.0):
+                    return move
+            return strafe_around(target_pos, tm_coords, tm_dist, leash_limit, enemy_dist=enemy_dist)
+        elif tank_or_assassin or archetype == "RANGED":
+            if enemy_dist > 3.0:
+                move = move_toward(target_pos)
+                if move != (0.0, 0.0):
+                    return move
+            return strafe_around(target_pos, tm_coords, tm_dist, leash_limit, enemy_dist=enemy_dist)
+
+    # 1.2.0 Ammo Guard: do not charge into melee or close distance while completely empty on ammo
+    if HEALTH_TACTICS_ENABLED and v120_me.get("ammo_low", False) and not target_is_spawnable and not v120_finishable(v120_me, v120_target):
+        return strafe_around(target_pos, tm_coords, tm_dist, leash_limit, keep_wall_cover=(allow_wall_attack and not direct_los), enemy_dist=enemy_dist)
+
+    super_ignores_walls = brawler_info.get("ignore_walls_for_supers", False)
+    if is_super_ready and not target_is_spawnable and (direct_los or super_ignores_walls) and 0.5 < super_range < attack_range * 0.90 and _brawler_name not in DEFENSIVE_SUPER_BRAWLERS and enemy_dist > super_range * 0.90:
+        move = move_toward(target_pos)
+        if move != (0.0, 0.0):
+            return move
+
+    if (archetype in ["TANK", "ASSASSIN"]
+            and (_brawler_name not in POKE_HYBRID_BRAWLERS or target_is_spawnable or (_brawler_name in ["fang", "melodie", "leon"] and enemy_dist <= 3.5))
+            and (direct_los or allow_wall_attack)
+            and enemy_dist > min(attack_range * 0.65, 2.2)):
+        move = move_toward(target_pos)
+        if move != (0.0, 0.0):
+            return move
+        return strafe_around(target_pos, tm_coords, tm_dist, leash_limit, enemy_dist=enemy_dist)
+
+    if hittable:
+        keep_cover = (allow_wall_attack and not direct_los)
+        return strafe_around(target_pos, tm_coords, tm_dist, leash_limit, keep_wall_cover=keep_cover, enemy_dist=enemy_dist)
+
+    if not in_stealth_rush and tm_coords is not None and tm_dist is not None and tm_dist > leash_limit:
+        move = move_toward(tm_coords)
+        if move != (0.0, 0.0):
+            return move
+    # If teammates are alive but off-screen and we are separated, do not rush alone into enemies!
+    if not in_stealth_rush and tm_coords is None and tm_indicator_pt is not None and ANTI_ISOLATION_ENABLED:
+        if enemy_dist > eff_safe_range:
+            re_move = move_towards(tm_indicator_pt, gas_margin_tiles=1.4)
+            if re_move is not None and re_move != (0.0, 0.0) and not is_blocked(re_move):
+                return re_move
+    if archetype not in ["TANK", "ASSASSIN"] and enemy_dist <= eff_safe_range * 1.30:
+        if tm_coords is not None and tm_dist is not None and tm_dist > 1.6:
+            move = move_toward(tm_coords)
+            if move != (0.0, 0.0):
+                return move
+        return strafe_around(target_pos, tm_coords, tm_dist, leash_limit, enemy_dist=enemy_dist)
+    move = move_toward(target_pos)
+    if move != (0.0, 0.0):
+        return move
+    return strafe_around(target_pos, tm_coords, tm_dist, leash_limit, enemy_dist=enemy_dist)
+
+
+def avoid_poison_gas():
+    gas_margin = max(1.8, 2.2 + adaptive_gas_offset)
+    move = escape_poison_gas(gas_margin_tiles=gas_margin)
+    if move is not None:
+        if not is_path_blocked(player_data, move, walls, 0.5):
+            planned_moves.append(move)
+            persistent_data["gas_escape_move"] = move
+            persistent_data["gas_escape_until"] = now + 0.45
+            return move
+        else:
+            safe_c = get_safe_center_anchor()
+            detour = route_around_water_obstacle(safe_c)
+            if detour != (0.0, 0.0):
+                planned_moves.append(detour)
+                persistent_data["gas_escape_move"] = detour
+                persistent_data["gas_escape_until"] = now + 0.45
+                return detour
+
+    if persistent_data.get("gas_escape_move") is not None and now < persistent_data.get("gas_escape_until", 0.0):
+        saved_move = persistent_data["gas_escape_move"]
+        if not is_path_blocked(player_data, saved_move, walls, 0.6) and not is_gas_direction(saved_move):
+            planned_moves.append(saved_move)
+            return saved_move
+        else:
+            persistent_data["gas_escape_move"] = None
+            persistent_data["gas_escape_until"] = 0.0
+
+    if _gas and sum(_gas.values()) > 0:
+        gx, gy = 0.0, 0.0
+        if _gas.get("up", 0): gy += 1.0
+        if _gas.get("down", 0): gy -= 1.0
+        if _gas.get("left", 0): gx += 1.0
+        if _gas.get("right", 0): gx -= 1.0
+        glen = math.hypot(gx, gy)
+        if glen > 1e-3:
+            s_move = ((gx / glen) * float(JOYSTICK_RADIUS), (gy / glen) * float(JOYSTICK_RADIUS))
+            if not is_path_blocked(player_data, s_move, walls, 0.6):
+                planned_moves.append(s_move)
+                return s_move
+            else:
+                safe_c = get_safe_center_anchor()
+                detour = route_around_water_obstacle(safe_c)
+                if detour != (0.0, 0.0):
+                    planned_moves.append(detour)
+                    return detour
+    return None
+
+
+def select_best_teammate():
+    candidate_teammates = teammate_data
+    if now < persistent_data["ignore_afk_until"] and persistent_data["afk_zone_world"] is not None:
+        afk_w = persistent_data["afk_zone_world"]
+        filtered = []
+        for t_box in teammate_data:
+            t_w = world_point(get_entity_pos(t_box))
+            if math.hypot(t_w[0] - afk_w[0], t_w[1] - afk_w[1]) >= 2.4:
+                filtered.append(t_box)
+        if filtered:
+            candidate_teammates = filtered
+
+    if not candidate_teammates:
+        return None, None
+
+    tm_coords, tm_dist = find_closest_teammate(candidate_teammates, player_pos, walls)
+    if tm_coords is None or tm_dist is None or tm_dist > 100.0:
+        return None, None
+
+    cur_tm_w = world_point(tm_coords)
+    last_tm_w = persistent_data.get("tm_last_world")
+    persistent_data["tm_last_world"] = cur_tm_w
+    if last_tm_w is not None and math.hypot(cur_tm_w[0] - last_tm_w[0], cur_tm_w[1] - last_tm_w[1]) > 3.0:
+        persistent_data["tm_anchor_world"] = cur_tm_w
+        persistent_data["tm_anchor_since"] = now
+
+    if tm_dist < 6.5:
+        if is_in_bush(tm_coords):
+            persistent_data["tm_anchor_world"] = cur_tm_w
+            persistent_data["tm_anchor_since"] = now
+        else:
+            anchor_w = persistent_data["tm_anchor_world"]
+            anchor_t = persistent_data["tm_anchor_since"]
+            if anchor_w is None or anchor_t is None:
+                persistent_data["tm_anchor_world"] = cur_tm_w
+                persistent_data["tm_anchor_since"] = now
+            else:
+                moved_tiles = math.hypot(cur_tm_w[0] - anchor_w[0], cur_tm_w[1] - anchor_w[1])
+                if moved_tiles >= 2.5:
+                    persistent_data["tm_anchor_world"] = cur_tm_w
+                    persistent_data["tm_anchor_since"] = now
+                elif now - anchor_t > 15.0:
+                    persistent_data["afk_zone_world"] = anchor_w
+                    persistent_data["ignore_afk_until"] = now + 8.0
+                    persistent_data["tm_anchor_world"] = None
+                    persistent_data["tm_anchor_since"] = None
+    else:
+        persistent_data["tm_anchor_world"] = None
+        persistent_data["tm_anchor_since"] = None
+
+    return tm_coords, tm_dist
+
+
+def center_anchor_movement():
+    if is_in_bush(player_pos):
+        persistent_data["holding_bush_pos"] = True
+        return (0.0, 0.0)
+
+    if BUSH_CAMPER_ENABLED:
+        b_pt, b_d = find_nearby_bush_patch(player_pos, min_area=0.8, max_dist_tiles=5.5)
+        if b_pt is not None:
+            b_move = move_towards(b_pt, gas_margin_tiles=1.4)
+            if b_move is not None and b_move != (0.0, 0.0) and not is_blocked(b_move):
+                return b_move
+            b_move2 = move_toward(b_pt)
+            if b_move2 != (0.0, 0.0):
+                return b_move2
+
+    target = get_safe_center_anchor()
+    if target is None:
+        if now >= persistent_data.get("explore_until", 0.0):
+            persistent_data["explore_angle"] = random.uniform(0.0, 6.28)
+            persistent_data["explore_until"] = now + 3.5
+        ang = persistent_data["explore_angle"]
+        explore_pt = point_at_tiles(player_pos, math.cos(ang) * 6.0, math.sin(ang) * 6.0)
+        move = move_towards(explore_pt, gas_margin_tiles=1.4)
+        if move is not None and move != (0.0, 0.0):
+            return move
+        move2 = move_toward(explore_pt)
+        if move2 != (0.0, 0.0) and not is_wall_blocked(move2, 0.8):
+            return move2
+        return (0.0, 0.0)
+
+    dist_to_target = tiles_between(target, player_pos)
+    if dist_to_target <= 1.8:
+        if is_in_bush(player_pos) or is_in_bush(target):
+            persistent_data["holding_bush_pos"] = True
+        return (0.0, 0.0)
+
+    move = move_towards(target, gas_margin_tiles=1.4)
+    if move is not None and move != (0.0, 0.0) and not is_blocked(move):
+        return move
+    move2 = move_toward(target)
+    if move2 != (0.0, 0.0):
+        return move2
+    return (0.0, 0.0)
+
+
+def no_enemy_movement(teammate_coords, teammate_dist):
+    if not teammate_coords:
+        if tm_indicator_pt is not None:
+            ind_move = move_towards(tm_indicator_pt, gas_margin_tiles=1.4)
+            if ind_move is not None and ind_move != (0.0, 0.0) and not is_blocked(ind_move):
+                return ind_move
+            ind_move2 = move_toward(tm_indicator_pt)
+            if ind_move2 != (0.0, 0.0) and not is_wall_blocked(ind_move2, 0.6):
+                return ind_move2
+        return center_anchor_movement()
+
+    if is_teammate_across_water(teammate_coords):
+        persistent_data["leash_returning"] = False
+        in_bush_now = is_in_bush(player_pos)
+        if in_bush_now:
+            persistent_data["holding_bush_pos"] = True
+            return (0.0, 0.0)
+        safe_b, safe_b_d = find_nearby_bush_patch(player_pos, min_area=0.8, max_dist_tiles=4.0)
+        if safe_b is not None:
+            b_move = move_towards(safe_b, gas_margin_tiles=1.4)
+            if b_move is not None and b_move != (0.0, 0.0):
+                return b_move
+            b_move2 = move_toward(safe_b)
+            if b_move2 != (0.0, 0.0) and not is_path_blocked(player_data, b_move2, walls, 0.6):
+                return b_move2
+        return center_anchor_movement()
+
+    if teammate_dist is not None:
+        if teammate_dist < 1.2:
+            return strafe_around(teammate_coords, teammate_coords, teammate_dist, 3.2)
+        elif teammate_dist <= 2.6:
+            if is_in_bush(player_pos):
+                persistent_data["holding_bush_pos"] = True
+                return (0.0, 0.0)
+            if teammate_dist >= 1.5:
+                return (0.0, 0.0)
+
+    move = move_towards(teammate_coords, gas_margin_tiles=1.4)
+    if move is not None and move != (0.0, 0.0) and not is_blocked(move):
+        return move
+    move2 = move_toward(teammate_coords)
+    if move2 != (0.0, 0.0):
+        return move2
+    return strafe_around(teammate_coords, teammate_coords, teammate_dist, 3.2)
+
+
+# =====================================================================
+#  PYLA 1.2.0 TACTICAL PERCEPTION ENGINE (Health, Cubes, Ammo, Identity, HUD)
+#  Gracefully returns neutral defaults when sensors are off / unavailable.
+# =====================================================================
+V120_BADGE_MAX_AGE = 1.2
+V120_MEMORY_SEC = 3.2
+V120_CUBE_HP = 400.0
+V120_CUBE_DMG = 0.10
+
+
+def _v120_fresh(badge):
+    return badge is not None and badge.get("hp") is not None and (badge.get("age") or 0.0) <= V120_BADGE_MAX_AGE
+
+
+def _v120_measured_max(badge):
+    num = badge.get("hp_number")
+    if num is None or (badge.get("number_conf") or 0.0) < 0.88 or badge["hp"] < 0.20:
+        return None
+    return float(num) / float(badge["hp"])
+
+
+def _v120_cubes(badge):
+    c = badge.get("counter") if badge else None
+    if c and c.get("kind") == "cubes" and c.get("value") is not None:
+        return int(c["value"])
+    return None
+
+
+def _v120_base_hp(name):
+    if not name:
+        return None
+    bi = brawlers_info.get(name)
+    return float(bi["health"]) if (bi and bi.get("health")) else None
+
+
+def v120_read_me():
+    state = persistent_data.setdefault("v120_me", {"hp": None, "max": None, "cubes": 0, "seen": -1e9, "hurt": -1e9, "hist": []})
+    badge = _player_badge if _v120_fresh(_player_badge) else None
+    if badge is not None:
+        if state["hp"] is not None and (now - state["seen"]) < 1.2 and badge["hp"] < state["hp"] - 0.04:
+            state["hurt"] = now
+        state["hp"] = float(badge["hp"])
+        state["seen"] = now
+        state["hist"] = [h for h in state["hist"] if h[0] >= now - 1.5] + [(now, state["hp"])]
+        m = _v120_measured_max(badge)
+        if m is not None:
+            state["max"] = m if state["max"] is None else (0.8 * state["max"] + 0.2 * m)
+        cb = _v120_cubes(badge)
+        if cb is not None:
+            state["cubes"] = cb
+    elif now - state["seen"] > V120_MEMORY_SEC:
+        state["hp"], state["max"], state["cubes"], state["hist"] = None, None, 0, []
+
+    base = _v120_base_hp(_brawler_name)
+    level = 2.0
+    if state["max"] is not None and base:
+        level = min(2.0, max(1.0, (state["max"] - V120_CUBE_HP * state["cubes"]) / base))
+    max_hp = state["max"] or ((base or 3600.0) * level + V120_CUBE_HP * state["cubes"])
+    fill = state["hp"] if state["hp"] is not None else 1.0
+    lost = max([h[1] for h in state["hist"]] or [fill]) - fill
+
+    ammo = None
+    ammo_low = False
+    if badge is not None and badge.get("ammo") is not None and _brawler_name not in ["bea", "carl", "charlie", "bonnie", "angelo"]:
+        lay = badge.get("ammo_layout")
+        ammo = float(badge["ammo"])
+        if lay in ("slots3", "slots4"):
+            ammo_low = (ammo < 0.88)
+        elif lay == "bar":
+            ammo_low = (ammo < 0.22)
+
+    hyper_active = False
+    if _hud and _hud.get("hypercharge") and _hud["hypercharge"].get("state") == "active":
+        hyper_active = True
+
+    gcd = 0.0
+    if _gadget_cd is not None:
+        gcd = float(_gadget_cd)
+    elif _hud and _hud.get("gadget") and _hud["gadget"].get("cooldown_s") is not None:
+        gcd = float(_hud["gadget"]["cooldown_s"])
+
+    return {
+        "hp": state["hp"], "max": max_hp, "abs": fill * max_hp, "cubes": state["cubes"],
+        "level": level, "hurt": state["hurt"], "lost": lost,
+        "ammo": ammo, "ammo_low": ammo_low, "hyper_active": hyper_active, "gadget_cd": gcd
+    }
+
+
+def v120_read_enemies(me):
+    mem_map = persistent_data.setdefault("v120_enemy_mem", {})
+    for k in [key for key in mem_map if now - mem_map[key]["seen"] > 10.0]:
+        mem_map.pop(k)
+    out = []
+    e_list = enemy_brawler_data if is_there_enemy(enemy_brawler_data) else []
+    for i in range(len(e_list)):
+        box = e_list[i]
+        tid = _enemy_track_ids[i] if i < len(_enemy_track_ids) else None
+        badge = _enemy_badges[i] if i < len(_enemy_badges) else None
+        who = _enemy_brawlers[i] if i < len(_enemy_brawlers) else None
+
+        # Discard high-confidence non-brawler detections (pets/turrets/false boxes)
+        if who is not None and who.get("brawler") is None and (who.get("conf") or 0.0) >= 0.88 and (who.get("reads") or 0) >= 3:
+            continue
+
+        mem = mem_map.get(tid) if tid is not None else None
+        if mem is None:
+            mem = {"hp": None, "max": None, "cubes": None, "seen": now}
+        if _v120_fresh(badge):
+            mem["hp"] = float(badge["hp"])
+            mem["seen"] = now
+            m = _v120_measured_max(badge)
+            if m is not None:
+                mem["max"] = m if mem["max"] is None else (0.8 * mem["max"] + 0.2 * m)
+            cb = _v120_cubes(badge)
+            if cb is not None:
+                mem["cubes"] = cb
+        elif now - mem["seen"] > V120_MEMORY_SEC:
+            mem["hp"] = None
+        if tid is not None:
+            mem_map[tid] = mem
+
+        bname = who.get("brawler") if (who and (who.get("conf") or 0.0) >= 0.80) else None
+        cubes = mem["cubes"] if mem["cubes"] is not None else me["cubes"]
+        max_hp = mem["max"]
+        if max_hp is None and _v120_base_hp(bname):
+            max_hp = _v120_base_hp(bname) * me["level"] + V120_CUBE_HP * cubes
+        if max_hp is None:
+            max_hp = me["max"]
+        pos = get_entity_pos(box)
+        reach = None
+        if bname and bname in brawlers_info:
+            try:
+                reach = float(get_brawler_range(bname)[1])
+            except:
+                reach = None
+        out.append({
+            "box": box, "pos": pos, "distance": tiles_between(player_pos, pos),
+            "hp": mem["hp"], "abs": (mem["hp"] if mem["hp"] is not None else 1.0) * max_hp,
+            "cubes": cubes, "brawler": bname, "reach": reach,
+            "is_dive_threat": (bname in DIVE_THREAT_BRAWLERS)
+        })
+    return out
+
+
+def v120_injured_teammate():
+    """Returns (tm_pos, tm_hp) of the most injured visible teammate under 62% HP, else (None, None)."""
+    best_pt, best_hp = None, None
+    for i in range(len(teammate_data)):
+        badge = _teammate_badges[i] if i < len(_teammate_badges) else None
+        if _v120_fresh(badge) and badge["hp"] < 0.62:
+            if best_hp is None or badge["hp"] < best_hp:
+                best_hp = float(badge["hp"])
+                best_pt = get_entity_pos(teammate_data[i])
+    return best_pt, best_hp
+
+
+def v120_finishable(me, enemy):
+    if enemy is None or enemy["hp"] is None:
+        return False
+    if enemy["hp"] <= 0.30 and me["abs"] >= 1.25 * enemy["abs"]:
+        return True
+    # Melee assassins/tanks can burst down <=45% HP targets within dash/close range
+    if archetype in ["ASSASSIN", "TANK"] and enemy["distance"] <= 4.2 and enemy["hp"] <= 0.45:
+        has_burst = (me["ammo"] is None or me["ammo"] >= 0.95 or is_super_ready)
+        if has_burst and (enemy["abs"] <= 2800.0 or me["abs"] >= 1.05 * enemy["abs"]):
+            return True
+    return False
+
+
+def v120_fight_edge(me, enemies, tm_dist):
+    mine = me["abs"] * (1.0 + V120_CUBE_DMG * me["cubes"])
+    # Trio Showdown synergy: nearby alive teammate contributes real combat pressure
+    if tm_dist is not None and tm_dist <= 6.5:
+        mine *= 1.45
+    theirs = 0.0
+    for e in enemies:
+        er = e["reach"] if e["reach"] is not None else 8.5
+        if e["distance"] <= er + 2.0:
+            w = 1.0
+        elif e["distance"] <= er + 6.5:
+            w = 0.45
+        else:
+            continue
+        theirs += w * e["abs"] * (1.0 + V120_CUBE_DMG * e["cubes"])
+    if theirs <= 0.0 or mine <= 0.0:
+        return 3.0 if mine > 0.0 else -3.0
+    return max(-3.0, min(3.0, math.log(mine / theirs, 2)))
+
+
+def v120_choose_tactical_target(me, enemies):
+    """Selects lowest-HP hittable enemy brawler in range (finishables first), else None."""
+    best, best_key = None, None
+    sel_range = attack_range * 1.02
+    if _brawler_name == "mortis":
+        sel_range = max(sel_range, 3.45)
+    elif _brawler_name in ["kenji", "melodie", "mico", "alli"]:
+        sel_range = max(sel_range, 3.25)
+    for e in enemies:
+        if e["distance"] > sel_range:
+            continue
+        if not (allow_wall_attack or is_enemy_hittable(player_pos, e["pos"], walls, "attack") or get_hittable_aim_point(player_pos, e["pos"], walls, "attack") is not None):
+            continue
+        key = e["abs"] + 180.0 * e["distance"] - (100000.0 if v120_finishable(me, e) else 0.0)
+        if best_key is None or key < best_key:
+            best, best_key = e, key
+    if best is None and enemies:
+        best = min(enemies, key=lambda item: item["distance"])
+    return best
+
+
+# --- 1. Gather Entities (Prioritize Real Brawlers + 1.2.0 Health/Identity Target Selection) ---
+teammate_coords, teammate_dist = select_best_teammate()
+injured_tm_coords, injured_tm_hp = v120_injured_teammate() if HEALTH_TACTICS_ENABLED else (None, None)
+
+v120_me = v120_read_me() if HEALTH_TACTICS_ENABLED else {"hp": None, "max": 5000.0, "abs": 5000.0, "cubes": 0, "level": 2.0, "hurt": -1e9, "lost": 0.0, "ammo": None, "ammo_low": False, "hyper_active": False, "gadget_cd": 0.0}
+v120_enemies = v120_read_enemies(v120_me) if HEALTH_TACTICS_ENABLED else []
+v120_edge = v120_fight_edge(v120_me, v120_enemies, teammate_dist) if (HEALTH_TACTICS_ENABLED and v120_enemies) else 0.0
+v120_dive_alert = False
+for _de in v120_enemies:
+    if _de["is_dive_threat"] and _de["distance"] <= 5.5:
+        v120_dive_alert = True
+        break
+
+# Regenerative retreat state machine (respects 3s heal rule)
+v120_retreating = persistent_data.get("retreating", False)
+if HEALTH_TACTICS_ENABLED and v120_me["hp"] is not None:
+    eff_retreat_hp = max(RETREAT_HP_PCT, 0.52) if is_lone_survivor else RETREAT_HP_PCT
+    if not v120_retreating:
+        if v120_me["hp"] <= eff_retreat_hp or (v120_me["lost"] >= 0.26 and v120_edge < 0.0 and v120_me["hp"] <= RECOVER_HP_PCT):
+            v120_retreating = True
+    elif v120_me["hp"] >= RECOVER_HP_PCT:
+        v120_retreating = False
+else:
+    v120_retreating = False
+persistent_data["retreating"] = v120_retreating
+
+enemy_coords, enemy_distance = None, None
+target_is_spawnable = False
+v120_target = None
+
+real_enemy_coords, real_enemy_distance = None, None
+if HEALTH_TACTICS_ENABLED and v120_enemies:
+    v120_target = v120_choose_tactical_target(v120_me, v120_enemies)
+    if v120_target is not None:
+        # Call find_closest_enemy on the chosen box so Pyla binds abilities cleanly to it
+        _sel_pt, _sel_d = find_closest_enemy([v120_target["box"]], player_pos, walls, "attack")
+        enemy_coords = _sel_pt if _sel_pt is not None else v120_target["pos"]
+        enemy_distance = _sel_d if _sel_d is not None else v120_target["distance"]
+        real_enemy_coords, real_enemy_distance = enemy_coords, enemy_distance
+
+if enemy_coords is None:
+    if is_there_enemy(enemy_brawler_data):
+        enemy_coords, enemy_distance = find_closest_enemy(enemy_brawler_data, player_pos, walls, "attack")
+        if HEALTH_TACTICS_ENABLED and not v120_enemies and enemy_coords is not None:
+            target_is_spawnable = True
+        else:
+            real_enemy_coords, real_enemy_distance = enemy_coords, enemy_distance
+    elif is_there_enemy_spawnable(enemy_spawnable_data):
+        enemy_coords, enemy_distance = find_closest_enemy_spawnable(enemy_spawnable_data, player_pos, walls)
+        if enemy_coords is not None:
+            target_is_spawnable = True
+    elif is_there_enemy(enemy_data):
+        enemy_coords, enemy_distance = find_closest_enemy(enemy_data, player_pos, walls, "attack")
+        if enemy_coords is not None:
+            target_is_spawnable = False
+            real_enemy_coords, real_enemy_distance = enemy_coords, enemy_distance
+
+# Native 1.1.2 Showdown Box Targeting: break boxes when no brawler is in immediate combat (skipped while retreating to regen)
+if not v120_retreating and (enemy_coords is None or enemy_distance > attack_range * 1.15):
+    box_coords, box_distance = None, None
+    try:
+        box_coords, box_distance = find_closest_box(player_pos, walls)
+    except:
+        box_coords, box_distance = None, None
+    if box_coords is not None and (enemy_distance is None or box_distance < enemy_distance):
+        enemy_coords, enemy_distance = box_coords, box_distance
+        target_is_spawnable = True
+elif not v120_retreating and is_there_enemy_spawnable(enemy_spawnable_data) and enemy_distance is not None and enemy_distance > attack_range * 1.25:
+    sp_coords, sp_dist = find_closest_enemy_spawnable(enemy_spawnable_data, player_pos, walls)
+    if sp_coords is not None and sp_dist <= attack_range * 0.95:
+        enemy_coords, enemy_distance = sp_coords, sp_dist
+        target_is_spawnable = True
+
+if enemy_coords is not None and not target_is_spawnable:
+    persistent_data["hold_enemy_world"] = world_point(enemy_coords)
+    persistent_data["hold_enemy_until"] = now + 0.85
+
+# Target hysteresis: snap to current position of locked enemy; never override a 1.2.0 finishable target
+_v120_locked_finish = (HEALTH_TACTICS_ENABLED and v120_target is not None and v120_finishable(v120_me, v120_target))
+locked_target_world = persistent_data.get("locked_target_world")
+if locked_target_world is not None and not target_is_spawnable and not _v120_locked_finish:
+    cand_screen = screen_point(locked_target_world)
+    locked_e_pos = None
+    if is_there_enemy(enemy_data):
+        best_lock_sep = 2.0
+        for e_box in enemy_data:
+            if not is_enemy_spawnable(e_box):
+                e_pos = get_entity_pos(e_box)
+                sep = tiles_between(cand_screen, e_pos)
+                if sep <= best_lock_sep:
+                    best_lock_sep = sep
+                    locked_e_pos = e_pos
+    if locked_e_pos is not None:
+        locked_e_dist = tiles_between(player_pos, locked_e_pos)
+        if locked_e_dist <= attack_range * 1.25 and (allow_wall_attack or is_enemy_hittable(player_pos, locked_e_pos, walls, "attack")):
+            if enemy_distance is None or locked_e_dist <= enemy_distance + 0.9:
+                enemy_coords = locked_e_pos
+                enemy_distance = locked_e_dist
+                real_enemy_coords = locked_e_pos
+                real_enemy_distance = locked_e_dist
+                if v120_enemies:
+                    for _ve in v120_enemies:
+                        if tiles_between(_ve["pos"], locked_e_pos) <= 1.2:
+                            v120_target = _ve
+                            break
+    else:
+        persistent_data["locked_target_world"] = None
+
+if enemy_coords is not None and not target_is_spawnable and is_there_enemy(enemy_data):
+    persistent_data["locked_target_world"] = world_point(enemy_coords)
+else:
+    persistent_data["locked_target_world"] = None
+
+direct_attack_los = False
+corner_attack_los = False
+if enemy_coords is not None:
+    direct_attack_los = is_enemy_hittable(player_pos, enemy_coords, walls, "attack")
+    if not allow_wall_attack and not direct_attack_los:
+        corner_attack_los = (get_hittable_aim_point(player_pos, enemy_coords, walls, "attack") is not None)
+
+in_active_exchange = (
+    not target_is_spawnable
+    and enemy_coords is not None
+    and enemy_distance is not None
+    and enemy_distance <= attack_range * 1.00
+    and (allow_wall_attack or direct_attack_los or corner_attack_los)
+)
+in_close_danger = (
+    not target_is_spawnable
+    and enemy_coords is not None
+    and enemy_distance is not None
+    and enemy_distance <= 4.0
+    and (direct_attack_los or corner_attack_los)
+)
+if in_active_exchange:
+    persistent_data["combat_accum"] = persistent_data["combat_accum"] + frame_dt
+    persistent_data["last_combat_seen"] = now
+elif now - persistent_data["last_combat_seen"] > 2.5:
+    persistent_data["combat_accum"] = 0.0
+
+if in_close_danger:
+    persistent_data["close_danger_accum"] = persistent_data["close_danger_accum"] + frame_dt
+    persistent_data["last_combat_seen"] = now
+elif now - persistent_data["last_combat_seen"] > 2.0:
+    persistent_data["close_danger_accum"] = 0.0
+
+in_ally_danger = False
+ally_enemy_pool = enemy_brawler_data if is_there_enemy(enemy_brawler_data) else enemy_data
+if teammate_coords is not None and is_there_enemy(ally_enemy_pool) and tiles_between(player_pos, teammate_coords) <= super_range:
+    for e_box in ally_enemy_pool:
+        if not is_enemy_spawnable(e_box):
+            e_pos = get_entity_pos(e_box)
+            if tiles_between(teammate_coords, e_pos) <= 3.5 and (
+                is_enemy_hittable(teammate_coords, e_pos, walls, "attack")
+                or get_hittable_aim_point(teammate_coords, e_pos, walls, "attack") is not None
+            ):
+                in_ally_danger = True
+                break
+
+if in_ally_danger:
+    persistent_data["ally_combat_accum"] = persistent_data["ally_combat_accum"] + frame_dt
+    persistent_data["last_ally_combat_seen"] = now
+elif now - persistent_data["last_ally_combat_seen"] > 2.0:
+    persistent_data["ally_combat_accum"] = 0.0
+
+combat_duration = persistent_data["combat_accum"]
+close_danger_duration = persistent_data["close_danger_accum"]
+ally_combat_duration = persistent_data["ally_combat_accum"]
+
+move_enemy_coords = enemy_coords
+move_enemy_dist = enemy_distance
+if move_enemy_coords is None and now < persistent_data["hold_enemy_until"] and persistent_data["hold_enemy_world"] is not None:
+    held_screen = screen_point(persistent_data["hold_enemy_world"])
+    held_dist = tiles_between(player_pos, held_screen)
+    if held_dist <= attack_range * 1.65:
+        move_enemy_coords = held_screen
+        move_enemy_dist = held_dist
+
+# Pre-evaluate Super readiness with accurate per-Brawler combat, 1.2.0 HP badges, and Hypercharge sync
+ally_in_combat = (
+    (in_ally_danger and ally_combat_duration >= 0.65)
+    or (injured_tm_coords is not None)
+)
+heal_ally_target = injured_tm_coords if injured_tm_coords is not None else teammate_coords
+
+super_ready_now = False
+if is_super_ready and not target_is_spawnable and enemy_coords is not None and enemy_distance is not None:
+    super_type = brawler_info.get("super_type", "damage")
+    if _brawler_name == "leon":
+        super_hittable = True
+        super_dist_ok = (2.8 <= enemy_distance <= 7.8 or (enemy_distance <= 2.8 and combat_duration >= 1.2))
+    elif _brawler_name == "max":
+        super_hittable = True
+        super_dist_ok = (enemy_distance <= attack_range * 1.05 and (combat_duration >= 0.8 or enemy_distance <= 3.2))
+    elif _brawler_name == "doug":
+        super_hittable = (direct_attack_los or corner_attack_los)
+        super_dist_ok = (enemy_distance <= 2.0 or (enemy_distance <= 3.6 and close_danger_duration >= 0.9) or (v120_me["hp"] is not None and v120_me["hp"] <= 0.42))
+    elif _brawler_name in ["rosa", "meg"]:
+        super_hittable = (direct_attack_los or corner_attack_los)
+        super_dist_ok = (enemy_distance <= 2.4 or (enemy_distance <= 3.8 and close_danger_duration >= 0.7) or (v120_me["hp"] is not None and v120_me["hp"] <= 0.55))
+    elif _brawler_name == "jacky":
+        super_hittable = direct_attack_los
+        super_dist_ok = (enemy_distance <= min(super_range, 2.8))
+    elif _brawler_name == "carl":
+        super_hittable = direct_attack_los
+        super_dist_ok = (enemy_distance <= 3.2)
+    elif _brawler_name == "draco":
+        super_hittable = (direct_attack_los or corner_attack_los)
+        super_dist_ok = (enemy_distance <= 4.8)
+    elif _brawler_name == "rt":
+        super_hittable = direct_attack_los
+        super_dist_ok = (enemy_distance <= 3.2)
+    elif _brawler_name == "otis":
+        super_hittable = (direct_attack_los or corner_attack_los or is_enemy_hittable(player_pos, enemy_coords, walls, "super"))
+        super_dist_ok = (enemy_distance <= min(super_range, 8.5))
+    elif _brawler_name == "nani":
+        super_hittable = True
+        super_dist_ok = (enemy_distance >= 7.0 and not is_lone_survivor and not v120_retreating)
+    elif _brawler_name == "stu":
+        super_hittable = True
+        super_dist_ok = (enemy_distance <= attack_range * 1.05)
+    elif _brawler_name == "hank":
+        super_hittable = is_enemy_hittable(player_pos, enemy_coords, walls, "super")
+        super_dist_ok = (enemy_distance <= 3.2 or (v120_me["hp"] is not None and v120_me["hp"] <= 0.48 and enemy_distance <= 4.5))
+    elif _brawler_name in ALLY_HEAL_SUPERS:
+        super_hittable = True
+        if HEALTH_TACTICS_ENABLED and v120_me["hp"] is not None:
+            super_dist_ok = (v120_me["hp"] <= 0.62 or injured_tm_coords is not None)
+        else:
+            super_dist_ok = (
+                (enemy_distance <= 2.4 and (direct_attack_los or corner_attack_los))
+                or (enemy_distance <= attack_range * 1.00 and combat_duration >= 1.4)
+                or ally_in_combat
+            )
+    elif _brawler_name == "gus":
+        super_hittable = True
+        if HEALTH_TACTICS_ENABLED and v120_me["hp"] is not None:
+            super_dist_ok = (v120_me["hp"] <= 0.65 or injured_tm_coords is not None or (enemy_distance <= 4.0 and (direct_attack_los or corner_attack_los)))
+        else:
+            super_dist_ok = (
+                (enemy_distance <= 4.0 and (direct_attack_los or corner_attack_los))
+                or (enemy_distance <= attack_range * 0.98 and combat_duration >= 0.35)
+                or ally_in_combat
+            )
+    elif _brawler_name in INSTANT_SELF_SUPERS:
+        super_hittable = True
+        super_dist_ok = (
+            (enemy_distance <= 2.6 and (direct_attack_los or corner_attack_los))
+            or (enemy_distance <= attack_range * 0.98 and combat_duration >= 1.1)
+            or (v120_me["hp"] is not None and v120_me["hp"] <= 0.50 and enemy_distance <= 4.5)
+        )
+    elif _brawler_name in DEFENSIVE_STATION_SUPERS:
+        super_hittable = True
+        super_dist_ok = (
+            (enemy_distance <= 2.8 and (direct_attack_los or corner_attack_los))
+            or (enemy_distance <= attack_range * 0.98 and combat_duration >= 0.55)
+            or (injured_tm_coords is not None and _brawler_name == "pam")
+        )
+    elif _brawler_name in OFFENSIVE_TURRET_BRAWLERS:
+        super_hittable = True
+        super_dist_ok = (enemy_distance <= max(super_range, attack_range * 1.05))
+    elif _brawler_name == "crow":
+        super_hittable = True
+        super_dist_ok = (
+            enemy_distance <= 3.4
+            or (v120_target is not None and v120_finishable(v120_me, v120_target) and enemy_distance <= 6.2)
+            or (ally_in_combat and enemy_distance <= 5.5 and combat_duration >= 1.4)
+        )
+    elif _brawler_name in DEFENSIVE_SUPER_BRAWLERS:
+        super_hittable = True
+        super_dist_ok = (
+            enemy_distance <= 3.6
+            or (enemy_distance <= 4.3 and close_danger_duration >= 0.45)
+            or (v120_dive_alert and enemy_distance <= 4.5)
+        )
+    elif _brawler_name == "tick":
+        # Tick Head is an anti-dive shield and long-range pressure tool
+        super_hittable = True
+        super_dist_ok = (enemy_distance <= 5.5 or close_danger_duration >= 0.25 or v120_dive_alert or (enemy_distance <= super_range and combat_duration >= 1.2))
+    elif _brawler_name == "mortis":
+        # Mortis Super pierces walls and self-heals: fire aggressively in close/mid range or when low HP
+        super_hittable = True
+        super_dist_ok = (enemy_distance <= min(super_range, 7.5))
+    elif _brawler_name == "willow":
+        # Mind Control leaves Willow paralyzed; only use as defensive cancel when threatened at close/mid range with cover
+        super_hittable = is_enemy_hittable(player_pos, enemy_coords, walls, "super")
+        super_dist_ok = (2.2 <= enemy_distance <= 5.0 and not is_lone_survivor)
+    elif _brawler_name == "ash":
+        # Ash spawnable rats: throw toward enemy or behind cover when engaged
+        super_hittable = True
+        super_dist_ok = (enemy_distance <= max(super_range, attack_range * 1.10))
+    elif _brawler_name in WALL_JUMP_OR_LOB_SUPERS:
+        super_hittable = True
+        super_dist_ok = (enemy_distance <= super_range)
+    else:
+        super_hittable = (
+            is_enemy_hittable(player_pos, enemy_coords, walls, "super")
+            or get_hittable_aim_point(player_pos, enemy_coords, walls, "super") is not None
+        )
+        eff_s_range = max(super_range, 4.8) if _brawler_name == "shelly" else super_range
+        super_dist_ok = (
+            enemy_distance <= eff_s_range
+            or super_type in ["spawnable", "other"]
+            or (_brawler_name in ["stu", "surge"] and super_type == "charge" and enemy_distance <= super_range + attack_range)
+        )
+        # Wall-Breaker Supers (Colt, Brock, Shelly, Griff, Frank): selectively blast destructible cover
+        if (_brawler_name in WALL_BREAK_SUPERS
+                and not super_hittable
+                and (now - persistent_data.get("last_wallbreak_super", 0.0)) >= 8.0):
+            wb_max = min(eff_s_range * 0.90, 4.8) if _brawler_name == "frank" else min(eff_s_range * 0.85, 5.5)
+            if enemy_distance <= wb_max:
+                _wb_thrower = (v120_target is not None and v120_target.get("brawler") in THROWER_SET)
+                _wb_low_hp = (v120_target is not None and v120_target.get("hp") is not None and v120_target["hp"] <= 0.48)
+                _wb_pressure = (is_endgame or (enemy_distance <= 4.0 and combat_duration >= 1.5))
+                if _wb_thrower or _wb_low_hp or _wb_pressure:
+                    super_hittable = True
+                    super_dist_ok = True
+    super_ready_now = (super_hittable and super_dist_ok)
+
+    # 1.2.0 HUD Hypercharge Sync: if Hypercharge is >= 85% charged and healthy/safe, hold non-defensive Super briefly for Hyper-Super combo
+    if (super_ready_now
+            and HEALTH_TACTICS_ENABLED
+            and not is_hypercharge_ready
+            and not v120_me["hyper_active"]
+            and _hyper_charge is not None and _hyper_charge >= 0.85
+            and _brawler_name not in DEFENSIVE_SUPER_BRAWLERS
+            and _brawler_name not in ALLY_HEAL_SUPERS
+            and not in_close_danger
+            and (v120_me["hp"] is None or v120_me["hp"] > 0.58)
+            and enemy_distance > 3.2):
+        super_ready_now = False
+
+# --- 2. Handle Hold-to-Charge Release ---
+hold_duration = 0.90 if _brawler_name == "janet" else float(brawler_info.get("hold_attack", 0.0))
+released_hold_this_frame = False
+if must_hold and persistent_data["time_since_holding_attack"] is not None:
+    elapsed_hold = now - persistent_data["time_since_holding_attack"]
+    max_hold_time = 1.20 if _brawler_name == "amber" else (hold_duration + seconds_to_hold_attack_after_reaching_max)
+    enemy_hittable_now = (
+        enemy_coords is not None
+        and enemy_distance is not None
+        and enemy_distance <= attack_range * 1.04
+        and (allow_wall_attack or direct_attack_los or corner_attack_los)
+    )
+    should_release = False
+    if super_ready_now and (_brawler_name in DEFENSIVE_SUPER_BRAWLERS or enemy_distance <= 3.2):
+        should_release = True
+    elif v120_retreating and not is_endgame and elapsed_hold >= 0.25 and (now - v120_me["hurt"]) >= 0.35 and (enemy_distance is None or enemy_distance > 2.5):
+        should_release = True
+    elif elapsed_hold >= max_hold_time:
+        should_release = True
+    elif _brawler_name == "amber" and elapsed_hold >= 0.15 and not enemy_hittable_now:
+        should_release = True
+    elif _brawler_name == "hank" and enemy_hittable_now:
+        # Dynamic bubble release for Hank: pop early if enemy is already inside current expanding bubble radius
+        hank_current_radius = max(1.8, min(attack_range, 1.8 + (elapsed_hold / max(hold_duration, 0.1)) * (attack_range - 1.8)))
+        if enemy_distance <= hank_current_radius * 0.95 and elapsed_hold >= 0.70:
+            should_release = True
+        elif elapsed_hold >= hold_duration:
+            should_release = True
+    elif _brawler_name != "amber" and _brawler_name != "hank" and elapsed_hold >= hold_duration and enemy_hittable_now:
+        should_release = True
+    elif (enemy_coords is None and now >= persistent_data["hold_enemy_until"]) or (enemy_distance is not None and enemy_distance > attack_range * 1.25):
+        should_release = True
+
+    if should_release:
+        if enemy_coords is not None and enemy_distance is not None:
+            smart_community_attack(enemy_coords, enemy_distance, touch_up=True, touch_down=False)
+        else:
+            attack(touch_up=True, touch_down=False)
+        persistent_data["time_since_holding_attack"] = None
+        persistent_data["last_hold_release_time"] = now
+        released_hold_this_frame = True
+
+# =====================================================================
+#  DUAL-MODE DODGE ENGINE (1.2.0 Real Projectile Simulator + Lightweight Fallback)
+#  Zero CPU cost when Projectile Detection is Off (find_projectiles returns []).
+# =====================================================================
+_DODGE_DIRS = [(math.cos(2.0 * PI * k / 16.0), math.sin(2.0 * PI * k / 16.0)) for k in range(16)]
+
+
+def _proj_wall_stop(point, along, flight):
+    if not walls:
+        return flight
+    end = point_at_tiles(point, along[0] * flight, along[1] * flight)
+    if is_enemy_hittable(point, end, walls, "attack"):
+        return flight
+    lo, hi = 0.0, flight
+    for _ in range(5):
+        mid = (lo + hi) * 0.5
+        if is_enemy_hittable(point, point_at_tiles(point, along[0] * mid, along[1] * mid), walls, "attack"):
+            lo = mid
+        else:
+            hi = mid
+    return lo
+
+
+def _collect_enemy_shots():
+    return []
+    raw_shots = []
+    if not raw_shots:
+        persistent_data["shot_dirs"] = {}
+        return []
+    history = persistent_data.get("shot_dirs") or {}
+    out = []
+    alive = {}
+    for s in raw_shots:
+        vel = s.get("velocity")
+        spd = math.hypot(vel[0], vel[1]) if vel is not None else 0.0
+        if spd < 1.0:
+            continue
+        hdg = math.degrees(math.atan2(vel[1], vel[0]))
+        sid = s.get("id")
+        dirs = (history.get(sid) or [])[-4:] + [hdg]
+        alive[sid] = dirs
+        if len(dirs) < 3:
+            cone = 0.18
+        else:
+            wobble = max(_angle_between_deg(d, hdg) for d in dirs)
+            cone = max(0.07, math.tan(math.radians(min(wobble, 35.0))))
+        sx, sy = world_point(s["point"])
+        along = (vel[0] / spd, vel[1] / spd)
+        stop = _proj_wall_stop(s["point"], along, spd * 0.80) / spd
+        reach = float(s.get("radius") or 0.3) + 0.40 + 0.25
+        out.append((sx, sy, vel[0], vel[1], reach, cone, stop, sid))
+    persistent_data["shot_dirs"] = alive
+    return out
+
+
+def _committed_player_path(start):
+    sent = persistent_data.get("sent") or []
+    path = []
+    x, y = start
+    t = 0.0
+    step = 0.03
+    while t <= V120_LATENCY + 1e-6:
+        path.append((x, y))
+        then = now + t - V120_LATENCY
+        d = None
+        for when, vec in sent:
+            if when <= then:
+                d = vec
+        if d is not None:
+            x += d[0] * PLAYER_TILE_SPEED * step
+            y += d[1] * PLAYER_TILE_SPEED * step
+        t += step
+    return path
+
+
+def _eval_dodge_gaps(head, after, shots):
+    step = 0.03
+    horizon = 0.80
+    gaps = [(1.0, horizon)] * len(shots)
+    end = head[-1]
+    k = 0
+    t = 0.0
+    while t <= horizon + 1e-6:
+        if k < len(head):
+            px, py = head[k]
+        else:
+            late = t - (len(head) - 1) * step
+            px, py = end[0] + after[0] * late, end[1] + after[1] * late
+        k += 1
+        for i in range(len(shots)):
+            sx, sy, vx, vy, reach, cone, stop, _sid = shots[i]
+            if t > stop:
+                continue
+            flown = math.hypot(vx, vy) * t
+            gap = math.hypot(px - sx - vx * t, py - sy - vy * t) - reach - cone * flown
+            if gap < gaps[i][0]:
+                gaps[i] = (gap, t)
+        t += step
+    return gaps
+
+
+def _score_dodge_gaps(gaps):
+    if not gaps:
+        return 1.0
+    vals = [g for g, _t in gaps]
+    worst = min(vals)
+    others = sum(min(v, 0.0) for v in vals) - min(worst, 0.0)
+    return min(worst, 1.0) + 0.5 * others
+
+
+def real_projectile_dodge(planned_move):
+    if not PROJECTILE_DODGE_ENABLED or anti_gas_movement is not None or persistent_data.get("holding_bush_pos", False):
+        persistent_data["dodge_until"] = 0.0
+        return None
+    shots = _collect_enemy_shots()
+    if not shots:
+        persistent_data["dodge_until"] = 0.0
+        return None
+    start = world_point(player_pos)
+    head = _committed_player_path(start)
+    p_dir = _unit_vec(planned_move[0], planned_move[1]) if planned_move else None
+    p_after = (p_dir[0] * PLAYER_TILE_SPEED, p_dir[1] * PLAYER_TILE_SPEED) if p_dir else (0.0, 0.0)
+    p_gaps = _eval_dodge_gaps(head, p_after, shots)
+    p_worst, p_when = min(p_gaps)
+    dodging = (now < persistent_data.get("dodge_until", 0.0))
+    if p_worst >= (0.40 if dodging else 0.0):
+        persistent_data["dodge_until"] = 0.0
+        return None
+
+    kept = persistent_data.get("dodge_dir") if dodging else None
+    known = persistent_data.get("dodge_shots") or {}
+    for s in shots:
+        if s[7] not in known:
+            kept = None
+    persistent_data["dodge_shots"] = {s[7]: True for s in shots}
+
+    cands = [None] + _DODGE_DIRS
+    if kept is not None and kept not in cands:
+        cands.append(kept)
+
+    lines = []
+    for eb in enemy_data:
+        ex, ey = world_point(get_entity_pos(eb))
+        ln = _unit_vec(ex - start[0], ey - start[1])
+        if ln is not None:
+            lines.append(ln)
+
+    best, best_val = None, None
+    for d in cands:
+        if d is not None:
+            vec = (d[0] * JOYSTICK_RADIUS, d[1] * JOYSTICK_RADIUS)
+            if is_blocked(vec, 0.8):
+                continue
+            after = (d[0] * PLAYER_TILE_SPEED, d[1] * PLAYER_TILE_SPEED)
+        else:
+            after = (0.0, 0.0)
+        val = _score_dodge_gaps(_eval_dodge_gaps(head, after, shots))
+        if d is None:
+            val -= 0.10
+        elif lines:
+            val += 0.28 * sum(abs(d[0] * l[1] - d[1] * l[0]) for l in lines) / len(lines)
+        if dodging and d == kept:
+            val += 0.15
+        if p_dir is not None and d is not None:
+            val += 0.02 * (d[0] * p_dir[0] + d[1] * p_dir[1])
+        if best_val is None or val > best_val:
+            best, best_val = d, val
+
+    if best_val is None or (not dodging and best_val <= _score_dodge_gaps(p_gaps)):
+        persistent_data["dodge_until"] = 0.0
+        return None
+    until = now + min(p_when + 0.15, 0.80)
+    persistent_data["dodge_until"] = max(until, persistent_data.get("dodge_until", 0.0)) if dodging else until
+    persistent_data["dodge_dir"] = best
+    return (0.0, 0.0) if best is None else (best[0] * JOYSTICK_RADIUS, best[1] * JOYSTICK_RADIUS)
+
+
+def calculate_projectile_evasion(current_pos, enemies, current_move):
+    # Priority 1: Real 1.2.0 Projectile Dodger (zero cost if Projectile Detection is Off)
+    real_d = real_projectile_dodge(current_move)
+    if real_d is not None:
+        return real_d
+    # Priority 2: Lightweight micro-dodge fallback when Projectile Detection is Off
+    if not DODGE_SKILLS_ENABLED or not enemies or current_pos == (0.0, 0.0):
+        return current_move
+    if anti_gas_movement is not None or persistent_data.get("holding_bush_pos", False):
+        return current_move
+    px, py = current_pos
+    evade_vx, evade_vy = 0.0, 0.0
+    threat_count = 0
+    for eb in enemies:
+        ex = (eb[0] + eb[2]) * 0.5
+        ey = (eb[1] + eb[3]) * 0.5
+        t_dist = tiles_between(current_pos, (ex, ey))
+        if 1.0 < t_dist < 6.8:
+            threat_count += 1
+            dx, dy = px - ex, py - ey
+            dlen = math.hypot(dx, dy) or 1.0
+            ux, uy = dx / dlen, dy / dlen
+            phase = 1.0 if math.sin(now * 7.5) > 0 else -1.0
+            evade_vx += (-uy) * phase
+            evade_vy += (ux) * phase
+    if threat_count > 0:
+        ev_len = math.hypot(evade_vx, evade_vy)
+        if ev_len > 1e-4:
+            mx, my = current_move
+            cand_dodge = (mx * 0.65 + (evade_vx / ev_len) * 75.0 * 0.35, my * 0.65 + (evade_vy / ev_len) * 75.0 * 0.35)
+            if not is_blocked(cand_dodge, 0.5) and not is_gas_direction(cand_dodge):
+                return cand_dodge
+    return current_move
+
+# --- 3. Movement Decision (1.00x Wall-Cover / 0.98x Open Entry & 1.00x Exit) ---
+if archetype in ["LOBS", "SNIPER"]:
+    leash_enter = max(attack_range * 0.75, 5.0)
+    leash_exit = max(attack_range * 0.55, 3.6)
+elif archetype in ["TANK", "ASSASSIN"]:
+    leash_enter = 4.8 if (is_super_ready or now < persistent_data["stealth_until"]) else 3.8
+    leash_exit = 2.6
+else:
+    leash_enter = 4.0
+    leash_exit = 2.8
+
+if adaptive_leash_offset != 0.0:
+    leash_enter = max(2.5, leash_enter + adaptive_leash_offset)
+    leash_exit = max(1.8, leash_exit + adaptive_leash_offset * 0.7)
+if teammate_coords is not None and teammate_dist is not None:
+    if is_teammate_across_water(teammate_coords):
+        persistent_data["leash_returning"] = False
+    elif (_gas and sum(_gas.values()) > 0):
+        persistent_data["leash_returning"] = False
+    elif teammate_dist > leash_enter:
+        persistent_data["leash_returning"] = True
+    elif teammate_dist <= leash_exit:
+        persistent_data["leash_returning"] = False
+else:
+    persistent_data["leash_returning"] = False
+
+# Lone Survivor / Respawn Guard: Only when ALL teammates are dead (no visible teammate AND no edge arrow indicator for 0.35s)
+is_lone_survivor = (len(teammate_data) == 0 and teammate_coords is None and tm_indicator_pt is None and persistent_data["no_tm_accum"] >= 0.35)
+
+if move_enemy_coords is not None and move_enemy_dist is not None:
+    engage_enter_mult = 1.00 if (allow_wall_attack and not direct_attack_los) else (0.98 if (allow_wall_attack or archetype == "SNIPER") else 0.95)
+    engage_exit_mult = 1.00
+    if move_enemy_dist <= attack_range * engage_enter_mult:
+        persistent_data["in_engage"] = True
+    elif move_enemy_dist > attack_range * engage_exit_mult:
+        persistent_data["in_engage"] = False
+else:
+    persistent_data["in_engage"] = False
+
+effective_safe_range = min(base_safe_range, 1.4) if target_is_spawnable else (base_safe_range + adaptive_safe_offset)
+if archetype == "LOBS" and move_enemy_coords is not None and not target_is_spawnable:
+    if is_enemy_hittable(player_pos, move_enemy_coords, walls, "attack"):
+        # Exposed in open field without wall cover: keep long thrower standoff distance
+        effective_safe_range = max(base_safe_range, min(attack_range * 0.78, 6.8))
+    else:
+        # Protected behind a wall: hug cover and rain shots over the obstacle
+        effective_safe_range = max(base_safe_range, min(attack_range * 0.45, 3.6))
+elif (is_super_ready and not target_is_spawnable
+        and _brawler_name not in DEFENSIVE_SUPER_BRAWLERS
+        and _brawler_name not in DEFENSIVE_STATION_SUPERS
+        and (_brawler_name not in INSTANT_SELF_SUPERS or _brawler_name in ["rosa", "jacky", "doug"])
+        and super_range > 0.5):
+    effective_safe_range = min(effective_safe_range, max(super_range * 0.75, 2.2))
+
+if is_lone_survivor:
+    effective_safe_range = max(attack_range * 1.05, 5.2)
+
+# Endgame Alpha Strike: when gas circle closes in or <= 3 enemies remain (final 2 teams), eliminate passive retreat!
+is_pure_melee = (archetype in ["TANK", "ASSASSIN"] and attack_range <= 3.8 and _brawler_name not in POKE_HYBRID_BRAWLERS)
+if is_endgame:
+    effective_safe_range = min(effective_safe_range * 0.45, 1.8 if archetype in ["TANK", "ASSASSIN"] else 2.8)
+elif combat_duration >= 2.8 and not target_is_spawnable and archetype not in ["TANK", "ASSASSIN"]:
+    effective_safe_range = max(effective_safe_range, min(attack_range * 0.88, 5.0))
+
+# --- Pyla 1.2.0 Dynamic Spacing Modifiers (Identity Outranging, Cube Fight-Edge, Ammo Guard, Gadget CD) ---
+v120_can_finish = (HEALTH_TACTICS_ENABLED and v120_target is not None and v120_finishable(v120_me, v120_target) and not is_lone_survivor)
+if HEALTH_TACTICS_ENABLED and not target_is_spawnable:
+    # 1) Enemy Identity Outranging: hit shorter-range brawlers from outside their reach
+    if v120_target is not None and v120_target["reach"] is not None and archetype not in ["TANK", "ASSASSIN"]:
+        if v120_target["reach"] + 1.3 < attack_range:
+            effective_safe_range = max(effective_safe_range, min(v120_target["reach"] + 1.3, attack_range - 0.45))
+    # 2) Anti-Dive spacing when an identified assassin/tank is within jump/rush threat zone
+    if v120_dive_alert and archetype not in ["TANK", "ASSASSIN"]:
+        effective_safe_range = max(effective_safe_range, min(attack_range * 0.82, 5.2))
+    # 3) Cube & HP Fight-Edge scaling: widen spacing on losing fights, tighten to confirm finishable kills
+    if v120_edge < -0.55 and not is_endgame:
+        if is_pure_melee:
+            # Pure melee assassins/tanks must not kite away at 2.4 tiles when healthy and in kill range
+            if v120_me["hp"] is not None and v120_me["hp"] < 0.55 and not v120_can_finish:
+                effective_safe_range += min(1.2, abs(v120_edge) * 0.65)
+        else:
+            effective_safe_range += min(2.2, abs(v120_edge) * 1.15)
+    elif v120_can_finish and v120_edge > -0.35:
+        effective_safe_range = 0.0 if is_pure_melee else min(effective_safe_range, max(base_safe_range * 0.70, 1.8))
+    # 4) Ammo Guard spacing: stay near outer range while reloading so we never trade empty-handed
+    if v120_me["ammo_low"] and not v120_can_finish and not is_endgame:
+        if is_pure_melee:
+            if not is_super_ready:
+                effective_safe_range = max(effective_safe_range, min(attack_range * 0.55, 1.6))
+        else:
+            effective_safe_range = max(effective_safe_range, min(attack_range * 0.88, 5.5))
+    # 5) Gadget Cooldown awareness on squishy/defensive brawlers
+    if v120_me["gadget_cd"] > 2.0 and archetype in ["SNIPER", "LOBS", "SUPPORT"]:
+        effective_safe_range += 0.55
+if EXTREME_1000PLUS_ENABLED:
+    effective_safe_range += (0.20 if is_pure_melee else 0.80)
+    leash_enter = max(2.0, leash_enter - 1.2)
+
+if not is_lone_survivor and not v120_retreating and not target_is_spawnable:
+    if is_pure_melee:
+        effective_safe_range = min(effective_safe_range, 0.0 if v120_can_finish else 1.4)
+    elif archetype == "SNIPER":
+        # Preserve a 1.15-tile active poke band so Snipers (Bea, Nani, Piper) deal consistent damage instead of perma-kiting out of range
+        effective_safe_range = min(effective_safe_range, max(attack_range - 1.15, 4.8))
+    else:
+        effective_safe_range = min(effective_safe_range, max(attack_range - 0.65, 2.5))
+if not ANTI_ISOLATION_ENABLED:
+    leash_enter += 3.0
+
+anti_gas_movement = avoid_poison_gas()
+if anti_gas_movement is not None:
+    movement = anti_gas_movement
+elif persistent_data.get("stuck_escape_until", 0.0) > now and enemy_coords is None:
+    esc_move = route_around_water_obstacle(None)
+    if esc_move != (0.0, 0.0):
+        movement = esc_move
+    else:
+        movement = center_anchor_movement()
+elif v120_retreating and not is_endgame and not (v120_can_finish and len(v120_enemies) <= 1):
+    # Regenerative Retreat (1.2.0 HP Discipline): disengage cleanly to trigger 3s heal cycle
+    if real_enemy_coords is not None and real_enemy_distance is not None:
+        ret_reach = (v120_target["reach"] + 1.6) if (v120_target is not None and v120_target["reach"] is not None) else max(attack_range * 1.05, 6.2)
+        if real_enemy_distance <= ret_reach:
+            ret_mv = move_away_from(real_enemy_coords, teammate_coords)
+            movement = first_unblocked([ret_mv, strafe_around(real_enemy_coords, teammate_coords, teammate_dist, leash_enter, enemy_dist=real_enemy_distance)], ret_mv)
+        elif is_in_bush(player_pos):
+            persistent_data["holding_bush_pos"] = True
+            movement = (0.0, 0.0)
+        elif teammate_coords is not None and teammate_dist is not None and teammate_dist > 2.5:
+            movement = move_toward(teammate_coords)
+        else:
+            b_pt, _b_d = find_nearby_bush_patch(player_pos, min_area=0.6, max_dist_tiles=5.5) if BUSH_CAMPER_ENABLED else (None, None)
+            movement = move_toward(b_pt) if b_pt is not None else (0.0, 0.0)
+    else:
+        if is_in_bush(player_pos):
+            persistent_data["holding_bush_pos"] = True
+            movement = (0.0, 0.0)
+        elif teammate_coords is not None and teammate_dist is not None and teammate_dist > 2.2:
+            movement = move_toward(teammate_coords)
+        else:
+            b_pt, _b_d = find_nearby_bush_patch(player_pos, min_area=0.6, max_dist_tiles=6.0) if BUSH_CAMPER_ENABLED else (None, None)
+            if b_pt is not None:
+                movement = move_toward(b_pt)
+            else:
+                persistent_data["holding_bush_pos"] = True
+                movement = (0.0, 0.0)
+elif is_lone_survivor:
+    in_bush_now = is_in_bush(player_pos)
+    if in_bush_now:
+        # Stationary bush camouflage: freeze movement completely so grass does not rustle
+        persistent_data["holding_bush_pos"] = True
+        persistent_data["lone_sanctuary_world"] = world_point(player_pos)
+        persistent_data["lone_target_until"] = now + 6.0
+        # Only retreat if enemy is breathing down our neck (<= 2.8 tiles)
+        if real_enemy_coords is not None and real_enemy_distance is not None and real_enemy_distance <= 2.8:
+            retreat_move = move_away_from(real_enemy_coords)
+            movement = retreat_move if not is_blocked(retreat_move) else (0.0, 0.0)
+        else:
+            movement = (0.0, 0.0)
+    else:
+        persistent_data["holding_bush_pos"] = False
+        # If threatened closely in open field, evade
+        if real_enemy_coords is not None and real_enemy_distance is not None and real_enemy_distance <= 3.2:
+            movement = move_away_from(real_enemy_coords)
+        else:
+            # Deterministic Sanctuary Navigation: lock destination to prevent path thrashing
+            sanc_w = persistent_data.get("lone_sanctuary_world")
+            sanc_until = persistent_data.get("lone_target_until", 0.0)
+            target_pt = None
+            if sanc_w is not None and now < sanc_until:
+                s_pt = screen_point(sanc_w)
+                if s_pt is not None:
+                    target_pt = s_pt
+
+            if target_pt is None:
+                # Seek a dense bush patch first, or safe center anchor
+                best_b, best_b_d = find_nearby_bush_patch(player_pos, min_area=0.8, max_dist_tiles=7.0) if BUSH_CAMPER_ENABLED else (None, None)
+                if best_b is not None:
+                    target_pt = best_b
+                else:
+                    target_pt = get_safe_center_anchor()
+
+                if target_pt is not None:
+                    persistent_data["lone_sanctuary_world"] = world_point(target_pt)
+                    persistent_data["lone_target_until"] = now + 4.0
+
+            if target_pt is not None:
+                nav_move = move_towards(target_pt, gas_margin_tiles=1.4)
+                if nav_move is None or nav_move == (0.0, 0.0) or is_blocked(nav_move):
+                    nav_move = move_toward(target_pt)
+                movement = nav_move if nav_move != (0.0, 0.0) else (0.0, 0.0)
+            else:
+                movement = center_anchor_movement()
+elif move_enemy_coords is None:
+    movement = no_enemy_movement(teammate_coords, teammate_dist)
+else:
+    if move_enemy_dist <= effective_safe_range:
+        retreat_move = move_away_from(move_enemy_coords, teammate_coords)
+        movement = first_unblocked([retreat_move, strafe_around(move_enemy_coords, teammate_coords, teammate_dist, leash_enter, enemy_dist=move_enemy_dist), random_safe_movement()], retreat_move)
+    elif persistent_data["in_engage"]:
+        movement = engage(move_enemy_coords, move_enemy_dist, teammate_coords, teammate_dist, leash_enter, effective_safe_range, persistent_data["leash_returning"])
+    else:
+        no_super_chase_limit = max(attack_range * 1.35, 5.4 if is_pure_melee else 3.8) if archetype == "ASSASSIN" else max(attack_range * 1.65, 5.0 if is_pure_melee else 4.0)
+        if v120_can_finish and is_pure_melee:
+            no_super_chase_limit = max(no_super_chase_limit, 6.5)
+        if persistent_data["leash_returning"] and teammate_coords is not None and now >= persistent_data["stealth_until"]:
+            movement = move_toward(teammate_coords)
+        elif archetype in ["TANK", "ASSASSIN"] and not is_super_ready and now >= persistent_data["stealth_until"] and move_enemy_dist > no_super_chase_limit:
+            movement = no_enemy_movement(teammate_coords, teammate_dist)
+        elif archetype == "LOBS":
+            if move_enemy_dist < attack_range * 0.75:
+                retreat_move = move_away_from(move_enemy_coords, teammate_coords)
+                movement = first_unblocked([retreat_move, strafe_around(move_enemy_coords, teammate_coords, teammate_dist, leash_enter, enemy_dist=move_enemy_dist)], retreat_move)
+            elif move_enemy_dist > attack_range * 0.95:
+                movement = move_toward(move_enemy_coords)
+            else:
+                movement = strafe_around(move_enemy_coords, teammate_coords, teammate_dist, leash_enter, enemy_dist=move_enemy_dist)
+        else:
+            movement = move_toward(move_enemy_coords)
+
+if not persistent_data.get("holding_bush_pos", False) and not is_lone_survivor:
+    if movement is None or movement == (0.0, 0.0) or movement == (0, 0):
+        if move_enemy_coords is not None:
+            movement = strafe_around(move_enemy_coords, teammate_coords, teammate_dist, leash_enter, enemy_dist=move_enemy_dist)
+        elif teammate_coords is not None:
+            if teammate_dist is not None and teammate_dist <= 2.8:
+                movement = (0.0, 0.0)
+            else:
+                movement = move_towards(teammate_coords, gas_margin_tiles=1.4) or (0.0, 0.0)
+        elif tm_indicator_pt is not None:
+            movement = move_towards(tm_indicator_pt, gas_margin_tiles=1.4) or (0.0, 0.0)
+        else:
+            movement = (0.0, 0.0)
+
+    if movement is not None and movement not in planned_moves and is_blocked(movement):
+        if teammate_coords is not None:
+            movement = move_towards(teammate_coords, gas_margin_tiles=1.4) or (0.0, 0.0)
+        else:
+            movement = (0.0, 0.0)
+
+# Native 1.1.2/1.1.3 Power Cube collection: scoop nearby cubes and kill/ally drops (disabled during Lone Survivor to prioritize respawn survival)
+if COLLECT_CUBES and not v120_retreating and not is_lone_survivor and not spectator_exit_active and anti_gas_movement is None:
+    # During cube rush (kill or ally death just happened), lower safe buffer to snatch the prize!
+    collect_safe_dist = 2.0 if is_cube_rushing else max(safe_range * 0.70, 3.0 if archetype in ["TANK", "ASSASSIN"] else 3.5)
+    cube_pos = None
+    try:
+        cube_pos = power_cube_to_collect(enemy_data, teammate_data, collect_safe_dist)
+    except:
+        cube_pos = None
+
+    # Fallback to direct find_power_cubes if close (< 3.8 tiles)
+    if cube_pos is None:
+        try:
+            cubes = find_power_cubes()
+            if cubes:
+                for cp in cubes:
+                    cd = tiles_between(player_pos, cp)
+                    if (is_cube_rushing and cd <= 5.5) or (cd <= 3.2):
+                        cube_pos = cp
+                        break
+        except:
+            pass
+
+    if cube_pos is not None:
+        enemies_near_cube = 0
+        threat_near_cube = False
+        if enemy_data:
+            for eb in enemy_data:
+                ed_cube = tiles_between(get_entity_pos(eb), cube_pos)
+                if ed_cube <= (1.8 if is_cube_rushing else 2.6):
+                    threat_near_cube = True
+                if ed_cube <= 4.0:
+                    enemies_near_cube += 1
+        if not threat_near_cube and enemies_near_cube < (3 if is_cube_rushing else 2):
+            cube_move = move_towards(cube_pos, gas_margin_tiles=1.0)
+            if cube_move is not None and not is_blocked(cube_move):
+                movement = cube_move
+
+# Native 1.1.3 Brawl Ball fail-safe: intelligent ball kick & own-goal escape
+try:
+    if gamemode == "brawlball":
+        try:
+            if is_in_brawlball_goal(player_pos, frame_dt) == "player":
+                movement = (0.0, -JOYSTICK_RADIUS)
+        except:
+            pass
+        try:
+            kick_pt = ball_kick_point()
+            if kick_pt is not None:
+                kx = kick_pt[0] - player_pos[0]
+                ky = kick_pt[1] - player_pos[1]
+                attack(x=kx, y=ky, relative=True)
+        except:
+            pass
+except:
+    pass
+
+if spectator_exit_active:
+    movement = (0.0, 0.0)
+else:
+    movement = calculate_projectile_evasion(player_pos, enemy_data, movement)
+    if anti_gas_movement is None and persistent_data.get("holding_bush_pos", False) and movement == (0.0, 0.0):
+        if persistent_data.get("bush_still_since") is None:
+            persistent_data["bush_still_since"] = now
+        elif now - persistent_data["bush_still_since"] >= 6.5:
+            movement = fidget_in_bush()
+    else:
+        persistent_data["bush_still_since"] = None
+
+# --- 4. Super, Hypercharge, Gadget & Attack ---
+# Regenerative fire discipline: while retreating to heal, hold fire once 1.0s has passed since last hit
+# (shooting resets the 3.0s regen timer), unless finishing a weak enemy or in emergency close danger.
+v120_regen_hold_fire = (
+    v120_retreating
+    and not is_endgame
+    and (now - v120_me["hurt"]) >= 0.35
+    and not v120_can_finish
+    and (enemy_distance is None or enemy_distance > 2.2)
+)
+if not spectator_exit_active and enemy_coords is not None and enemy_distance is not None and not released_hold_this_frame:
+    if _brawler_name == "mortis":
+        effective_trigger_range = max(attack_range * 1.28, 3.45)
+    elif _brawler_name in ["kenji", "melodie", "mico", "alli"]:
+        effective_trigger_range = max(attack_range * 1.22, 3.25)
+    else:
+        effective_trigger_range = attack_range * 1.10 if must_hold else attack_range
+    enemy_hittable = (allow_wall_attack or direct_attack_los or corner_attack_los)
+    reload_cooldown = 0.22 if _brawler_name == "amber" else 0.10
+    in_leon_stealth = (_brawler_name == "leon" and now < persistent_data["stealth_until"] and enemy_distance > 2.1)
+    emergency_super = (super_ready_now and (_brawler_name in DEFENSIVE_SUPER_BRAWLERS or enemy_distance <= 3.0))
+
+    in_bush_now = is_in_bush(player_pos)
+    is_concealed_lone = (is_lone_survivor and in_bush_now)
+    ambush_hold_fire = (in_bush_now and not persistent_data.get("in_engage", False) and combat_duration < 0.2 and enemy_distance > 3.5)
+    gadget_dist_limit = min(attack_range, 4.2) if archetype in ["SNIPER", "LOBS", "SUPPORT"] else attack_range
+    gadget_threat = (enemy_distance <= gadget_dist_limit or combat_duration >= 0.8 or close_danger_duration >= 0.3 or v120_dive_alert)
+    if is_concealed_lone:
+        gadget_threat = (enemy_distance <= 3.0)
+
+    if must_hold and persistent_data["time_since_holding_attack"] is not None:
+        smart_community_attack(enemy_coords, enemy_distance, touch_up=False, touch_down=True)
+    elif (is_hypercharge_ready
+            and not v120_regen_hold_fire
+            and not target_is_spawnable
+            and not in_leon_stealth
+            and (not is_concealed_lone or enemy_distance <= 3.0)
+            and enemy_distance <= max(attack_range, super_range)
+            and now - persistent_data["last_hypercharge_use"] > 2.5):
+        use_hypercharge()
+        persistent_data["last_hypercharge_use"] = now
+        persistent_data["super_active_until"] = now + 5.0
+    elif (super_ready_now
+            and (not v120_regen_hold_fire or _brawler_name in DEFENSIVE_SUPER_BRAWLERS or _brawler_name in ALLY_HEAL_SUPERS or _brawler_name in INSTANT_SELF_SUPERS or _brawler_name in ["mortis", "tick", "hank", "pam"])
+            and not target_is_spawnable
+            and not in_leon_stealth
+            and (not is_concealed_lone or enemy_distance <= 3.0)
+            and now - persistent_data["last_super_use"] > 0.55):
+        persistent_data["last_super_use"] = now
+        if _brawler_name == "emz":
+            persistent_data["super_active_until"] = now + 5.0
+        elif _brawler_name in ["rosa", "jacky", "draco"]:
+            persistent_data["super_active_until"] = now + 4.0
+        elif _brawler_name in ["trunk", "bull", "darryl", "fang"]:
+            persistent_data["super_active_until"] = now + 1.8
+        else:
+            persistent_data["super_active_until"] = now + 3.0
+        smart_community_super(enemy_coords, enemy_distance, heal_ally_target)
+    elif (is_gadget_ready
+            and not v120_regen_hold_fire
+            and not target_is_spawnable
+            and not in_leon_stealth
+            and (not is_concealed_lone or enemy_distance <= 3.0)
+            and now - persistent_data["last_super_use"] > 0.20
+            and gadget_threat
+            and enemy_hittable
+            and now - persistent_data["last_gadget_use"] > 3.0):
+        persistent_data["stealth_until"] = 0.0
+        use_gadget()
+        persistent_data["last_gadget_use"] = now
+    elif not v120_regen_hold_fire and not in_leon_stealth and not ambush_hold_fire and now - persistent_data["last_super_use"] > 0.20 and enemy_distance <= effective_trigger_range and enemy_hittable:
+        if not is_concealed_lone or target_is_spawnable or enemy_distance <= 3.0:
+            persistent_data["stealth_until"] = 0.0
+            if not must_hold:
+                smart_community_attack(enemy_coords, enemy_distance, touch_up=True, touch_down=True)
+            elif now - persistent_data["last_hold_release_time"] > reload_cooldown:
+                persistent_data["time_since_holding_attack"] = now
+                smart_community_attack(enemy_coords, enemy_distance, touch_up=False, touch_down=True)
+elif (not spectator_exit_active and HEALTH_TACTICS_ENABLED and is_super_ready
+        and _brawler_name in ["poco", "gus"]
+        and now - persistent_data["last_super_use"] > 0.55):
+    _ooc_me_low = (v120_me["hp"] is not None and v120_me["hp"] <= 0.45)
+    _ooc_tm_low = (injured_tm_coords is not None and injured_tm_hp is not None and injured_tm_hp <= 0.45)
+    if _ooc_me_low or _ooc_tm_low:
+        persistent_data["last_super_use"] = now
+        if _ooc_tm_low and tiles_between(player_pos, injured_tm_coords) <= super_range:
+            _hsx, _hsy = get_aim_vector(player_pos, injured_tm_coords, max_range_tiles=super_range, is_lob=False)
+            if _hsx is not None and _hsy is not None:
+                use_super(x=_hsx, y=_hsy, relative=True)
+            else:
+                use_super()
+        else:
+            use_super()
+# Anti-Stuck Stagnation Detector (failsafe against getting glued to water / wall edges OUTSIDE combat)
+if movement is not None and (abs(movement[0]) >= 1.0 or abs(movement[1]) >= 1.0) and not persistent_data.get("holding_bush_pos", False) and enemy_coords is None and not must_hold:
+    cur_w = world_point(player_pos)
+    p_hist = persistent_data.get("pos_hist", [])
+    p_hist.append((now, cur_w[0], cur_w[1]))
+    p_hist = [p for p in p_hist if now - p[0] <= 1.80]
+    persistent_data["pos_hist"] = p_hist
+
+    if len(p_hist) >= 8 and (now - p_hist[0][0]) >= 1.20:
+        dist_moved = math.hypot(p_hist[-1][1] - p_hist[0][1], p_hist[-1][2] - p_hist[0][2])
+        if dist_moved < 0.35:
+            esc_detour = route_around_water_obstacle(None)
+            if esc_detour != (0.0, 0.0):
+                movement = esc_detour
+                persistent_data["stuck_escape_until"] = now + 0.85
+                persistent_data["leash_returning"] = False
+                persistent_data["pos_hist"] = []
+
+# Record sent stick direction for 1.2.0 committed_path (real projectile dodge) and directional anti-stuck
+_sent_dir = _unit_vec(movement[0], movement[1]) if movement else None
+persistent_data["sent"] = [e for e in persistent_data.get("sent", []) if e[0] >= now - V120_LATENCY - 0.50] + [(now, _sent_dir)]

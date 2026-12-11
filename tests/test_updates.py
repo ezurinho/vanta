@@ -513,10 +513,14 @@ class SessionLockTest(unittest.TestCase):
 class HandoffTest(unittest.TestCase):
     def test_frozen_helper_is_a_temp_copy_started_without_a_console(self):
         from vanta.core import update_handoff
-        with mock.patch("vanta.core.update_handoff.pending_update",
-                        return_value={"version": "0.5.0"}), \
+        with tempfile.TemporaryDirectory() as folder, \
+                mock.patch("vanta.core.update_handoff.pending_update",
+                           return_value={"version": "0.5.0"}), \
                 mock.patch("vanta.core.update_handoff.sys.frozen", True,
                            create=True), \
+                mock.patch("vanta.core.update_handoff._forget_old_helpers"), \
+                mock.patch("vanta.core.update_handoff._helper_folders",
+                           return_value=[folder]), \
                 mock.patch("vanta.core.update_handoff.shutil.copy2") as copy, \
                 mock.patch("vanta.core.update_handoff.subprocess.Popen") as run:
             self.assertTrue(update_handoff.launch_helper(parent_pid=123,
@@ -592,6 +596,27 @@ class CliTest(unittest.TestCase):
                 with mock.patch("builtins.print"):
                     cli.update_check()
         self.assertEqual(run.call_args.kwargs["repo"], "owner/custom")
+
+
+class AssetChoiceTest(unittest.TestCase):
+    def test_a_source_archive_is_never_offered(self):
+        data = payload()
+        data["assets"] = [{
+            "name": "source.zip",
+            "browser_download_url": "https://example.test/source.zip",
+            "size": 1,
+        }]
+        self.assertIsNone(updates.parse_release(data, "0.4.0").asset)
+
+    def test_the_windows_zip_wins_over_a_source_zip(self):
+        data = payload()
+        data["assets"].append({
+            "name": "vanta-0.5.0-source.zip",
+            "browser_download_url": "https://example.test/vanta-source.zip",
+            "size": 1,
+        })
+        self.assertEqual(updates.parse_release(data, "0.4.0").asset.name,
+                         "VANTA-0.5.0-win64.zip")
 
 
 if __name__ == "__main__":

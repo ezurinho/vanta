@@ -287,7 +287,13 @@ def parse_release(payload: Mapping, current: object, repo: str = DEFAULT_REPO) -
             if asset is not None:
                 assets.append(asset)
     zips = [item for item in assets if item.name.lower().endswith(".zip")]
-    # Prefer the Windows build when a release also ships source zips.
+    # A source snapshot can never update an installed program; GitHub also
+    # exposes one outside `assets`, but a release that uploads it as a file
+    # must not win over the Windows build.
+    zips = [item for item in zips
+            if "source" not in item.name.lower()
+            and not item.name.lower().startswith("vanta-source")]
+    # Prefer the Windows build when a release also ships other zips.
     zips.sort(key=lambda item: (0 if "windows" in item.name.lower()
                                 or "win" in item.name.lower() else 1,
                                 item.name.lower()))
@@ -757,7 +763,16 @@ def apply_pending_update(*, data_dir: str | None = None,
             folder = payload["folder"]
             destination = os.path.abspath(
                 target or payload.get("target") or install_root())
-            copied = apply_extracted(os.path.join(folder, "payload"),
+            payload_dir = os.path.join(folder, "payload")
+            # A payload that cannot replace the program would close the app
+            # and leave the same version behind. Refuse it now, with the
+            # staged files still in place for a later, correct download.
+            if (os.path.isfile(os.path.join(destination, "VANTA.exe"))
+                    and not os.path.isfile(
+                        os.path.join(payload_root(payload_dir), "VANTA.exe"))):
+                raise UpdateError(
+                    "the update payload has no VANTA.exe for this install")
+            copied = apply_extracted(payload_dir,
                                      destination, data_dir=room)
             result = ApplyResult(version=str(payload["version"]),
                                  target=destination, copied=tuple(copied))

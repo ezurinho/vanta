@@ -592,25 +592,25 @@ class ShellTest(unittest.TestCase):
         finally:
             app.destroy()
 
-    def test_the_home_sandbox_uses_a_centred_icon_slot(self):
+    def test_the_home_has_no_sandbox_promise_under_start(self):
+        # Start now opens the real route: Home must not promise a simulation.
         app = ui.App("bounty", persist=False, hidden=True)
         try:
-            def find_slot(widget):
-                for child in widget.winfo_children():
-                    if isinstance(child, theme.IconSlot):
-                        return child
-                    found = find_slot(child)
-                    if found is not None:
-                        return found
-                return None
+            texts = []
 
-            slot = find_slot(app.pages["home"])
-            self.assertIsNotNone(slot, "Home lost its icon slot")
-            left, top, right, bottom = slot.bbox("all")
-            self.assertAlmostEqual((left + right) / 2.0, slot.box / 2.0,
-                                   delta=0.75)
-            self.assertAlmostEqual((top + bottom) / 2.0, slot.box / 2.0,
-                                   delta=0.75)
+            def walk(widget):
+                for child in widget.winfo_children():
+                    try:
+                        texts.append(str(child.cget("text")))
+                    except Exception:
+                        pass
+                    walk(child)
+
+            walk(app.pages["home"])
+            joined = " ".join(texts).lower()
+            self.assertNotIn("sandbox", joined)
+            self.assertNotIn("does not open", joined)
+            self.assertNotIn("preview on this machine", joined)
         finally:
             app.destroy()
 

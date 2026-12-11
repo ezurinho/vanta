@@ -235,3 +235,19 @@ class UpdateController:
             if self.start_download():
                 changed = True
         return changed
+
+    # ---------- apply ----------
+    def apply_staged(self, *, relaunch: bool = False,
+                     parent_pid: int | None = None):
+        """Ask the helper to apply the staged files; the caller then closes.
+
+        Returns the handoff result. A failure is also kept in `state.error`
+        so the page can show the reason instead of a button that does nothing.
+        """
+        from .update_handoff import launch_helper_result
+        result = launch_helper_result(parent_pid=parent_pid, relaunch=relaunch,
+                                      data_dir=self.data_dir)
+        if not result.ok:
+            self.state.phase = "error"
+            self.state.error = result.error
+        return result

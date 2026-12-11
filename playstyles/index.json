@@ -1,0 +1,41 @@
+{
+  "active": "universal.pyla",
+  "playstyles": [
+    {
+      "name": "VANTA UNIVERSAL v1.4",
+      "file": "universal.pyla",
+      "version": "1.4",
+      "mode": "all",
+      "author": "VANTA",
+      "active": true,
+      "summary": "One brain for every mode: follows the mode layer and falls back to brawl ball when the engine has none."
+    },
+    {
+      "name": "BALL HAWK v2.29",
+      "file": "ball_hawk.pyla",
+      "version": "2.29",
+      "mode": "brawl ball",
+      "author": "VANTA",
+      "active": false,
+      "summary": "Brawl Ball with the ball at its feet: kicks only at the goal or under pressure, and never shoots through a wall or a teammate."
+    },
+    {
+      "name": "Trio Showdown v4 - tiles + native nav",
+      "file": "trio_showdown_v4.pyla",
+      "version": "4",
+      "mode": "trio showdown",
+      "author": "VANTA (base: Luigi11Pro & Community)",
+      "active": false,
+      "summary": "Trio Showdown on ground-tile distances with native pathfinding, a dive gate and a gas-safe cube harvester."
+    },
+    {
+      "name": "Trio Hybrid Pro v3.5 (Pyla 1.1) - COMMUNITY",
+      "file": "trio_hybrid_p11_community.pyla",
+      "version": "3.5",
+      "mode": "trio showdown",
+      "author": "Luigi11Pro & Community",
+      "active": false,
+      "summary": "Community Pyla 1.1 edition of Trio Hybrid Pro: tile pathfinding, wall-breaker supers and water detours."
+    }
+  ]
+}

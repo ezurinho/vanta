@@ -14,6 +14,7 @@ from ..core.modes import get
 from ..core.polling import poll_delay
 from ..core.runner import Runner
 from . import theme as T
+from .ui_live import LiveRoute, LiveStartError, live_command, live_log_path, simulation_only
 from .ui_tokens import (
     AUTO_NEXT_MS,
     MAX_SESSION_FAILURES,
@@ -41,6 +42,8 @@ class SessionController:
 
     def __init__(self, app):
         self.app = app
+        self._live = None
+        self._live_job = None
         self._auto_job = None
         self._failures = 0
         self._watchdogged = False
@@ -60,6 +63,10 @@ class SessionController:
             self._failures = 0
         if self.app.runner:
             return
+        # The sandbox engine is for tests and for a launch that must not touch
+        # a device. The normal window starts the real route instead.
+        if not simulation_only(self.app):
+            return self._start_live()
         self._cancel_stop_poll()
         if self._auto_job:
             try:
@@ -145,6 +152,99 @@ class SessionController:
             return
         self.app._live_ui(True)
 
+    # ------------------------------------------------------------ real route
+    def _start_live(self):
+        """Start MuMu's live engine as one hidden child; Tk keeps painting."""
+        if getattr(self, "_live", None) is not None:
+            return
+        self._cancel_stop_poll()
+        self._cancel_next()
+        mode = get(self.app.mode_id)
+        self.app.session += 1
+        self._summarized = False
+        self._watchdogged = False
+        self._stop_requested = False
+        self._retry_pending = False
+        self._stopping = False
+        self._failures = 0
+        self.app.paused = False
+        self.app._pause_event = threading.Event()
+        self.app._stop_event = threading.Event()
+        self.app.goals = 0
+        self.app.trail = []
+        self.app.snaps = []
+        self.app.view = {}
+        self.app.session_card.set_goals(0)
+        self.app.session_card.set_clock("0:00", 0.0)
+        self.app.situation_card.set_idle()
+        self.app._log(self.app.t("log.starting", mode=mode.name), "dim")
+        try:
+            from ..core.updates import install_root
+            route = LiveRoute(live_command(self.app), log_path=live_log_path(),
+                              cwd=install_root())
+            route.start()
+        except LiveStartError as exc:
+            self.app._log_text(str(exc), "err")
+            self.app._status(self.app.t("state.failed"), T.BAD,
+                             fill=T.mix(T.SURFACE, T.BAD, 0.10),
+                             border=T.mix(T.LINE, T.BAD, 0.35))
+            self.app.session_card.set_state("state.failed", T.BAD)
+            self.app._sync_home()
+            return
+        self._live = route
+        self.app.runner = route
+        self.app._live_ui(True)
+        self._live_job = self.app.after(200, self._poll_live)
+
+    def _poll_live(self):
+        """Drain the child's log on Tk's thread and notice its exit."""
+        self._live_job = None
+        route = getattr(self, "_live", None)
+        if route is None:
+            return
+        # A child that is alive is not a stalled source: this route has no
+        # frame contract in the window, and its own guards watch the match.
+        route.last_progress = time.monotonic()
+        for line in route.drain():
+            self.app._log_text(line[:300], "txt")
+        code = route.exit_code()
+        if code is None:
+            self._live_job = self.app.after(200, self._poll_live)
+            return
+        route.wait_done(0.2)
+        self._finish_live(code)
+
+    def _finish_live(self, code: int):
+        """One terminal state for the real route; never a fake result."""
+        route, self._live = getattr(self, "_live", None), None
+        if self._live_job:
+            try:
+                self.app.after_cancel(self._live_job)
+            except Exception:
+                pass
+            self._live_job = None
+        if route is not None:
+            for line in route.drain():
+                self.app._log_text(line[:300], "txt")
+        self.app.runner = None
+        self._stopping = False
+        self._retry_pending = False
+        self.app._live_ui(False)
+        if self._stop_requested or code == 0:
+            self.app._log(self.app.t("log.ended"), "dim")
+            return
+        self.app._status(self.app.t("state.failed"), T.BAD,
+                         fill=T.mix(T.SURFACE, T.BAD, 0.10),
+                         border=T.mix(T.LINE, T.BAD, 0.35))
+        self.app.session_card.set_state("state.failed", T.BAD)
+        self.app.session_card.set_badge("badge.fail", T.BAD,
+                                        fill=T.mix(T.SURFACE, T.BAD, 0.10),
+                                        border=T.mix(T.LINE, T.BAD, 0.35))
+        self.app._log_text(
+            "live route stopped with code %d: check MuMu, Brawl Stars and "
+            "the preflight lines above" % code, "err")
+        self.app._sync_home()
+
     def _cancel_next(self, message: str | None = None):
         """Cancel the pending timer and leave no stale Retrying state behind."""
         if self._auto_job:
@@ -204,6 +304,23 @@ class SessionController:
             self._stop_job = None
 
     def stop(self, *, announce: bool = True):
+        if self._live is not None and self.app.runner is self._live:
+            self._stop_requested = True
+            self._stopping = True
+            self._cancel_stop_poll()
+            if announce:
+                self.app._status(self.app.t("state.stopping"), T.ACCENT,
+                                 fill=T.ACCENT_TINT,
+                                 border=T.mix(T.LINE, T.ACCENT, 0.4))
+                self.app.session_card.set_stopping()
+                self.app.live_card.set_live(False)
+                self.app._sync_home()
+            try:
+                self.app.runner.stop(timeout=2.0)
+            except Exception as exc:
+                self.app._log_text("could not stop the live route: %r" % exc, "err")
+            self._finish_live(0)
+            return
         if not self.app.runner:
             self._stopping = False
             if self._auto_job:
@@ -233,6 +350,10 @@ class SessionController:
 
     def toggle_pause(self):
         """Pause the world, not the app: the clock and the taps stop."""
+        if self._live is not None and self.app.runner is self._live:
+            # The child has no pause channel; hiding the button's meaning is
+            # worse than leaving the run untouched.
+            return
         if not self.app.runner or self._watchdogged:
             # A stalled source has no clock to hold: the only live action
             # is closing VANTA, not a pause that would hide the stall.
@@ -560,6 +681,22 @@ class SessionController:
 
     def shutdown(self):
         """Ask the session to leave; the closing window does not wait."""
+        if self._live is not None and self.app.runner is self._live:
+            job, self._live_job = getattr(self, "_live_job", None), None
+            if job is not None:
+                try:
+                    self.app.after_cancel(job)
+                except Exception:
+                    pass
+            try:
+                self.app.runner.stop(timeout=2.0)
+            except Exception:
+                pass
+            self._live = None
+            self.app.runner = None
+            self._stopping = False
+            self._stop_requested = False
+            return
         self.stop(announce=False)
         self._cancel_stop_poll()
         self._stopping = False

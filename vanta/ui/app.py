@@ -205,6 +205,8 @@ class App(tk.Tk):
         # test that builds the shell never reaches the network.
         self._auto_update = (bool(persist and not hidden)
                              if auto_update is None else bool(auto_update))
+        # Set once per window: a staged update is applied on launch at most once.
+        self._auto_applied = False
         self._noted_save_error = None
         # Widgets ask this before starting an animation loop. Hidden windows
         # (tests, the selftest) stay completely still and deterministic.
@@ -385,11 +387,31 @@ class App(tk.Tk):
             return True
         if not force and self.updates.mode != "stage":
             return True
-        from ..core.update_handoff import launch_helper
-        if not launch_helper(parent_pid=os.getpid(), relaunch=relaunch):
-            self._log(self.t("log.update_failed", error="helper"), "err")
+        # The controller owns the helper and keeps its reason in `state.error`,
+        # so a failed handoff paints a sentence instead of a dead button.
+        result = self.updates.apply_staged(parent_pid=os.getpid(),
+                                           relaunch=relaunch)
+        if not result.ok:
+            self._log(self.t("log.update_failed", error=result.error), "err")
+            self._paint_update_state()
+            page = getattr(self, "pages", {}).get("updates")
+            if page is not None:
+                page.render()
             return False
         return True
+
+    def _maybe_apply_update(self):
+        """Apply a staged update on launch when the saved policy says stage."""
+        if self._auto_applied or not self._auto_update:
+            return
+        if self.updates.mode != "stage" or self.runner is not None:
+            return
+        if self.updates.state.phase != "ready":
+            return
+        self._auto_applied = True
+        frozen = bool(getattr(sys, "frozen", False))
+        if self._apply_staged_update(force=True, relaunch=frozen):
+            self.destroy()
 
     def set_update_mode(self, mode):
         """Save the policy before changing the controller's state."""
@@ -994,6 +1016,9 @@ class App(tk.Tk):
             self._ticks += 1
             if self.updates.poll():
                 self._paint_update_state()
+            # A staged zip can already be ready before the first tick; this
+            # runs every tick and applies it at most once (`_auto_applied`).
+            self._maybe_apply_update()
             if self._stalled():
                 self.controller._watchdog()
             visible = self._visible()

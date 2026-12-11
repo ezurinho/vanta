@@ -644,23 +644,28 @@ def build_shell(app):
              font=T.font(T.TITLE, "bold"), anchor="w").pack(anchor="w")
     # The rail is a fixed 238 px, so at 150% the tagline is shortened
     # instead of clipped mid-word by the rail's edge.
-    tk.Label(names, text=fit("Brawl Stars \u00b7 farm", RAIL_W - 86,
-                            T.SMALL), bg=T.RAIL, fg=T.DIM,
-             font=T.font(T.SMALL), anchor="w").pack(anchor="w")
+    tagline = tk.Label(names, text=fit("Brawl Stars \u00b7 farm", RAIL_W - 86,
+                                     T.SMALL), bg=T.RAIL, fg=T.DIM,
+                         font=T.font(T.SMALL), anchor="w")
+    tagline.pack(anchor="w")
 
     nav = {}
     page_icons = dict(NAV)
     # Two named groups instead of one long undifferentiated list: the rail
     # now says which pages play the bot and which pages record it.
-    T.label(rail, app.t("rail.play"), size=T.EYEBROW, weight="bold",
-            fg=T.DIM, bg=T.RAIL).pack(anchor="w", padx=22, pady=(0, 8))
+    play_label = T.label(rail, app.t("rail.play"), size=T.EYEBROW,
+                         weight="bold", fg=T.DIM, bg=T.RAIL)
+    play_label.pack(anchor="w", padx=22, pady=(0, 8))
+    divider = None
+    system_label = None
     for index, (key, icon_name) in enumerate(NAV):
         label_text = app.t("nav." + key)
         if index == NAV_SPLIT:
-            T.divider(rail).pack(fill="x", padx=20, pady=(16, 10))
-            T.label(rail, app.t("rail.system"), size=T.EYEBROW,
-                    weight="bold", fg=T.DIM, bg=T.RAIL).pack(
-                anchor="w", padx=22, pady=(0, 8))
+            divider = T.divider(rail)
+            divider.pack(fill="x", padx=20, pady=(16, 10))
+            system_label = T.label(rail, app.t("rail.system"), size=T.EYEBROW,
+                                   weight="bold", fg=T.DIM, bg=T.RAIL)
+            system_label.pack(anchor="w", padx=22, pady=(0, 8))
         badge = str(len(MODES)) if key == "queue" else ""
         item = T.NavItem(rail, icon_name, label_text,
                          lambda k=key: app.show_page(k), badge=badge,
@@ -696,11 +701,47 @@ def build_shell(app):
     # 150% a fixed card cut the state off. Fitted once its labels exist.
     card.fit()
 
-    LinkRow(bottom, "code", app.t("rail.source"), app.open_repo).pack(
-        fill="x", pady=(12, 2))
-    LinkRow(bottom, "external", app.t("rail.license"),
-            lambda: app._open("https://opensource.org/license/mit")).pack(
-        fill="x")
+    source_row = LinkRow(bottom, "code", app.t("rail.source"),
+                         app.open_repo)
+    source_row.pack(fill="x", pady=(12, 2))
+    license_row = LinkRow(bottom, "external", app.t("rail.license"),
+                          lambda: app._open("https://opensource.org/license/mit"))
+    license_row.pack(fill="x")
+
+    # The rail is a fixed column, so a short window used to cut its last
+    # rows and both footer links. Compact spacing keeps every row reachable;
+    # nothing overlaps and no label is dropped.
+    spacing = {"compact": None}
+
+    def fit_rail(_event=None):
+        height = rail.winfo_height()
+        want = height < 760
+        tiny = height < 660
+        if (want, tiny) == spacing["compact"]:
+            return
+        spacing["compact"] = (want, tiny)
+        if tiny:
+            tagline.pack_forget()
+        elif not tagline.winfo_manager():
+            tagline.pack(anchor="w", after=names.winfo_children()[0])
+        brand.pack_configure(pady=(2, 2) if tiny else
+                             ((8, 8) if want else (22, 18)))
+        play_label.pack_configure(pady=(0, 0) if tiny else
+                                  ((0, 2) if want else (0, 8)))
+        if system_label is not None:
+            system_label.pack_configure(pady=(0, 0) if tiny else
+                                        ((0, 2) if want else (0, 8)))
+        if divider is not None:
+            divider.pack_configure(pady=(2, 1) if tiny else
+                                   ((4, 2) if want else (16, 10)))
+        for item in nav.values():
+            item.pack_configure(pady=0 if want else 2)
+        bottom.pack_configure(padx=14, pady=(0, 2) if tiny else
+                              ((0, 4) if want else (0, 16)))
+        source_row.pack_configure(pady=(2, 1) if want else (12, 2))
+
+    rail.bind("<Configure>", fit_rail, add="+")
+    rail.after_idle(fit_rail)
 
     main = tk.Frame(app, bg=T.STAGE)
     main.grid(row=0, column=1, sticky="nsew")
