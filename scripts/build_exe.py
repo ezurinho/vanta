@@ -153,7 +153,14 @@ def build_launcher() -> str | None:
         sys.executable, "-m", "PyInstaller",
         "--noconfirm", "--clean", "--onefile", "--windowed",
         "--name", LAUNCHER,
+        # The launcher only reads local files and starts one process. Keep
+        # the app's vision and window stacks out of its one-file bundle.
         "--exclude-module", "PIL",
+        "--exclude-module", "numpy",
+        "--exclude-module", "cv2",
+        "--exclude-module", "onnxruntime",
+        "--exclude-module", "tkinter",
+        "--exclude-module", "_tkinter",
         "--version-file", write_version_file(
             "VANTA-Launcher.exe", "launcher_version_info.txt"),
     ]

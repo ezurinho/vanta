@@ -17,7 +17,6 @@ import subprocess
 import time
 from dataclasses import dataclass
 
-from .input import hidden_kwargs
 from .updates import (
     LAUNCHED_ENV,
     LAUNCHER_NAME,
@@ -39,6 +38,16 @@ from .updates import (
 
 APP_NAME = "VANTA.exe"
 RETRY_DELAYS = (0.2, 0.5, 1.0)
+
+
+def _hidden_kwargs() -> dict:
+    """The launcher's own hidden flags, without importing the app's input."""
+    if os.name != "nt":
+        return {}
+    info = subprocess.STARTUPINFO()
+    info.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+    info.wShowWindow = subprocess.SW_HIDE
+    return {"creationflags": subprocess.CREATE_NO_WINDOW, "startupinfo": info}
 
 
 class LauncherError(Exception):
@@ -80,7 +89,7 @@ def launch(root: str | None = None, argv: list[str] | None = None,
         process = subprocess.Popen(
             [exe] + list(argv or []), cwd=folder,
             env=dict(environment or child_env()), close_fds=True,
-            **hidden_kwargs())
+            **_hidden_kwargs())
     except OSError as exc:
         raise LauncherError("could not start %s: %s" % (APP_NAME, exc)) from exc
     if not wait:
