@@ -1024,8 +1024,10 @@ STRINGS = {
     # The child writes these words in its own result record. A reason it did
     # not write stays hidden; a code with no entry shows its raw text.
     "live.reason.connection": {"es": "error de conexión",
-                               "en": "connection error"},
-    "live.reason.engine": {"es": "error del motor", "en": "engine error"},
+                               "en": "connection error",
+                               "pt": "erro de conexão"},
+    "live.reason.engine": {"es": "error del motor", "en": "engine error",
+                           "pt": "erro do motor"},
     "live.reason.time": {"es": "tiempo agotado", "en": "time up",
                            "pt": "tempo esgotado"},
     "live.reason.stopped": {"es": "salida manual", "en": "manual stop",

@@ -103,40 +103,51 @@ class TelemetryReader:
         self.offset = 0
         self.pending = b""
         self._lock = threading.Lock()
+        self._io_lock = threading.Lock()
         self._state = {"fps": 0.0, "match_s": 0.0, "frames": 0,
                        "state": "", "objective": "", "outcome": None,
                        "reason": ""}
         self._actions: deque = deque(maxlen=8)
 
     def poll(self) -> None:
-        try:
-            size = os.path.getsize(self.path)
-        except OSError:
-            return
-        if size < self.offset:
-            self.offset = 0
-            self.pending = b""
-        if size == self.offset:
-            return
-        try:
-            with open(self.path, "rb") as handle:
-                handle.seek(self.offset)
-                data = handle.read(min(65536, size - self.offset))
-                self.offset = handle.tell()
-        except OSError:
-            return
-        self.pending += data
-        lines = self.pending.split(b"\n")
-        self.pending = lines.pop()
-        for raw in lines:
-            if not raw.strip():
-                continue
+        """Read the new bytes once, even if two threads poll together.
+
+        The route's reader thread and an explicit poll can meet on the same
+        file.  Without this lock both could read the same line from the same
+        offset and append the action twice; the offset moves with the read.
+        """
+        records = []
+        with self._io_lock:
             try:
-                record = json.loads(raw.decode("utf-8"))
-            except (ValueError, UnicodeDecodeError):
-                continue
-            if isinstance(record, dict):
-                self._apply(record)
+                size = os.path.getsize(self.path)
+            except OSError:
+                return
+            if size < self.offset:
+                self.offset = 0
+                self.pending = b""
+            if size == self.offset:
+                return
+            try:
+                with open(self.path, "rb") as handle:
+                    handle.seek(self.offset)
+                    data = handle.read(min(65536, size - self.offset))
+                    self.offset = handle.tell()
+            except OSError:
+                return
+            self.pending += data
+            lines = self.pending.split(b"\n")
+            self.pending = lines.pop()
+            for raw in lines:
+                if not raw.strip():
+                    continue
+                try:
+                    record = json.loads(raw.decode("utf-8"))
+                except (ValueError, UnicodeDecodeError):
+                    continue
+                if isinstance(record, dict):
+                    records.append(record)
+        for record in records:
+            self._apply(record)
 
     def _apply(self, record: dict) -> None:
         kind = record.get("event")
