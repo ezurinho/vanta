@@ -280,14 +280,6 @@ class LifecycleMixin:
         controller = getattr(self, "controller", None)
         if controller is not None:
             controller.cancel_timer()
-        # Cards, rails and charts each keep their own animation job. Cancel
-        # every alarm on this interpreter before the widgets go, so no
-        # callback can run against a deleted command during destroy.
-        try:
-            for job in self.tk.call("after", "info"):
-                self.after_cancel(job)
-        except tk.TclError:
-            pass
         # The pages and the portrait cache hold the PhotoImages; drop both
         # while the interpreter still runs so each image deletes its Tk
         # image here and not from the GC after the root is gone.
