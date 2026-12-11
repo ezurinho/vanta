@@ -15,6 +15,7 @@ without persistence; `simulation_only` is the one switch that decides.
 """
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
@@ -27,6 +28,8 @@ from ..core.resources import app_data_dir
 
 SIM_ENV = "VANTA_SIM"
 LOG_NAME = "live-ui.log"
+STATUS_NAME = "live-status.jsonl"
+ACTION_KINDS = ("shot", "dodge", "super", "objective")
 
 
 class LiveStartError(RuntimeError):
@@ -75,6 +78,7 @@ def live_command(app, *, seconds: float = 86400.0) -> list[str]:
     mode = str(getattr(app, "mode_id", "") or "auto")
     logs = os.path.dirname(live_log_path())
     auto_log = os.path.join(logs, "fullauto.jsonl")
+    status_log = os.path.join(logs, STATUS_NAME)
     command = _launcher() + [
         "--live", str(max(1.0, float(seconds))),
         "--arm",
@@ -83,11 +87,89 @@ def live_command(app, *, seconds: float = 86400.0) -> list[str]:
         "--no-overlay",
         "--max-actions", "1000000",
         "--auto-log", auto_log,
+        "--ui-status", status_log,
     ]
     if playstyle:
         command += ["--playstyle", playstyle]
         command += ["--playstyle-dir", os.path.dirname(playstyle)]
     return command
+
+
+class TelemetryReader:
+    """The child's JSONL, read by byte offset; a partial line waits."""
+
+    def __init__(self, path: str):
+        self.path = path
+        self.offset = 0
+        self.pending = b""
+        self._lock = threading.Lock()
+        self._state = {"fps": 0.0, "match_s": 0.0, "frames": 0,
+                       "state": "", "objective": "", "outcome": None,
+                       "reason": ""}
+        self._actions: deque = deque(maxlen=8)
+
+    def poll(self) -> None:
+        try:
+            size = os.path.getsize(self.path)
+        except OSError:
+            return
+        if size < self.offset:
+            self.offset = 0
+            self.pending = b""
+        if size == self.offset:
+            return
+        try:
+            with open(self.path, "rb") as handle:
+                handle.seek(self.offset)
+                data = handle.read(min(65536, size - self.offset))
+                self.offset = handle.tell()
+        except OSError:
+            return
+        self.pending += data
+        lines = self.pending.split(b"\n")
+        self.pending = lines.pop()
+        for raw in lines:
+            if not raw.strip():
+                continue
+            try:
+                record = json.loads(raw.decode("utf-8"))
+            except (ValueError, UnicodeDecodeError):
+                continue
+            if isinstance(record, dict):
+                self._apply(record)
+
+    def _apply(self, record: dict) -> None:
+        kind = record.get("event")
+        with self._lock:
+            if kind == "status":
+                for name in ("fps", "match_s", "frames", "state", "objective"):
+                    if name in record:
+                        self._state[name] = record[name]
+                outcome = record.get("outcome")
+                if outcome in ("victory", "defeat", "draw"):
+                    self._state["outcome"] = outcome
+            elif kind == "action":
+                action = record.get("kind")
+                if action in ACTION_KINDS:
+                    self._actions.append({"kind": action, "t": record.get("t")})
+            elif kind == "result":
+                self._state["reason"] = str(record.get("reason") or "")
+                outcome = record.get("outcome")
+                if outcome:
+                    self._state["outcome"] = str(outcome)
+
+    def snapshot(self) -> dict:
+        with self._lock:
+            data = dict(self._state)
+            data["actions"] = list(self._actions)[-4:]
+        return data
+
+
+def _option(command: list[str], flag: str) -> str:
+    try:
+        return str(command[command.index(flag) + 1])
+    except (ValueError, IndexError):
+        return ""
 
 
 class LiveRoute:
@@ -97,6 +179,7 @@ class LiveRoute:
                  cwd: str | None = None, popen=None):
         self.command = list(command)
         self.log_path = log_path
+        self.status_path = _option(self.command, "--ui-status")
         self.cwd = cwd
         self._popen = popen or subprocess.Popen
         self._process = None
@@ -104,11 +187,19 @@ class LiveRoute:
         self._lock = threading.Lock()
         self._reader: threading.Thread | None = None
         self._done = threading.Event()
+        self._telemetry: TelemetryReader | None = None
         self.returncode: int | None = None
         self.last_progress = time.monotonic()
 
     # ---------- lifetime ----------
     def start(self) -> "LiveRoute":
+        # A stale file from the previous run must not paint this one.
+        if self.status_path:
+            try:
+                os.remove(self.status_path)
+            except OSError:
+                pass
+            self._telemetry = TelemetryReader(self.status_path)
         env = dict(os.environ)
         env["VANTA_LIVE_LOG"] = self.log_path
         try:
@@ -142,6 +233,8 @@ class LiveRoute:
                       errors="replace") as handle:
                 handle.seek(0, os.SEEK_END)
                 while True:
+                    if self._telemetry is not None:
+                        self._telemetry.poll()
                     line = handle.readline()
                     if line:
                         self._push(line)
@@ -154,6 +247,11 @@ class LiveRoute:
         except OSError:
             pass
         finally:
+            if self._telemetry is not None:
+                # The last status and the result can land as the child exits.
+                for _ in range(3):
+                    self._telemetry.poll()
+                    time.sleep(0.05)
             if self._process is not None:
                 try:
                     self.returncode = self._process.poll()
@@ -174,6 +272,14 @@ class LiveRoute:
             lines = list(self._lines)
             self._lines.clear()
         return lines
+
+    def telemetry(self) -> dict:
+        """A copy for Tk: fps, clock, last four actions and the outcome."""
+        if self._telemetry is None:
+            return {"fps": 0.0, "match_s": 0.0, "frames": 0, "state": "",
+                    "objective": "", "outcome": None, "reason": "",
+                    "actions": []}
+        return self._telemetry.snapshot()
 
     def is_alive(self) -> bool:
         if self._process is None:
@@ -224,6 +330,8 @@ __all__ = [
     "LiveRoute",
     "LiveStartError",
     "SIM_ENV",
+    "STATUS_NAME",
+    "TelemetryReader",
     "live_command",
     "live_log_path",
     "simulation_only",

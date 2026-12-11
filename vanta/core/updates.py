@@ -197,6 +197,16 @@ class ApplyResult:
     copied: tuple[str, ...]
 
 
+@dataclass(frozen=True)
+class SwapResult:
+    """The result of replacing the executable beside a running app."""
+
+    ok: bool
+    target: str = ""
+    exe: str = ""
+    error: str = ""
+
+
 _REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 _SHA_RE = re.compile(r"^[0-9a-fA-F]{64}$")
 
@@ -784,6 +794,148 @@ def apply_pending_update(*, data_dir: str | None = None,
         raise UpdateError("could not reserve the update step: %s" % exc) from exc
 
 
+def _swap_log(message: str, data_dir: str | None = None) -> None:
+    """One line in the same apply log the helper writes."""
+    try:
+        with open(os.path.join(update_dir(data_dir), "apply.log"), "a",
+                  encoding="utf-8") as handle:
+            handle.write("%s swap: %s\n"
+                         % (time.strftime("%Y-%m-%d %H:%M:%S"), message))
+    except OSError:
+        pass
+
+
+def _swap_error(exc: BaseException) -> str:
+    parts = [str(exc) or type(exc).__name__]
+    winerror = getattr(exc, "winerror", None)
+    if winerror is not None:
+        parts.append("winerror=%s" % winerror)
+    return " | ".join(parts)
+
+
+def _swap_names(target: str) -> tuple[str, str, str]:
+    exe = os.path.join(os.path.abspath(target), "VANTA.exe")
+    return exe, exe + ".old", exe + ".new"
+
+
+def cleanup_swap(target: str | None = None, *,
+                 data_dir: str | None = None) -> list[str]:
+    """Finish or undo a swap left by an earlier start.
+
+    A crash between the rename and the replacement can leave no `VANTA.exe`
+    beside `VANTA.exe.old`. The next start restores the old executable first;
+    only then does it drop the leftovers. A `.new` file is never trusted.
+    """
+    target = os.path.abspath(target or install_root())
+    exe, old, new = _swap_names(target)
+    done = []
+    if not os.path.isfile(exe) and os.path.isfile(old):
+        try:
+            os.replace(old, exe)
+            done.append("restored VANTA.exe from VANTA.exe.old")
+        except OSError as exc:
+            done.append("could not restore VANTA.exe: %s" % _swap_error(exc))
+    if os.path.isfile(exe) and os.path.isfile(old):
+        try:
+            os.remove(old)
+            done.append("removed VANTA.exe.old")
+        except OSError as exc:
+            done.append("VANTA.exe.old left for the next start: %s"
+                        % _swap_error(exc))
+    if os.path.isfile(new):
+        try:
+            os.remove(new)
+            done.append("removed VANTA.exe.new")
+        except OSError as exc:
+            done.append("VANTA.exe.new left for the next start: %s"
+                        % _swap_error(exc))
+    for line in done:
+        _swap_log(line, data_dir)
+    return done
+
+
+def swap_in_place(payload_folder: str, target: str | None = None, *,
+                  data_dir: str | None = None, clear: bool = True) -> SwapResult:
+    """Replace a running one-file app without a helper process.
+
+    Windows lets the running image be renamed inside its volume, and one-file
+    builds keep their libraries in `%TEMP%`, so the executable is the only
+    locked program file. The new copy is written beside it as `.new` first,
+    then the old name is moved aside and the new one takes its place. A
+    failure in the second step restores the old name. The staged folder is
+    only removed after the swap succeeded.
+
+    The small gap between the two renames is unavoidable without a launcher;
+    `cleanup_swap` restores `.old` on the next start if the process died there.
+    """
+    destination = os.path.abspath(target or install_root())
+    exe, old, new = _swap_names(destination)
+    payload = payload_root(payload_folder)
+    source = os.path.join(payload, "VANTA.exe")
+    if not os.path.isfile(source):
+        return SwapResult(False, destination, exe,
+                          "the staged update has no VANTA.exe")
+    try:
+        if os.path.getsize(source) <= 0:
+            raise OSError("the staged VANTA.exe is empty")
+        os.makedirs(destination, exist_ok=True)
+        shutil.copy2(source, new)
+        if os.path.getsize(new) != os.path.getsize(source):
+            raise OSError("the staged VANTA.exe was copied short")
+    except OSError as exc:
+        try:
+            if os.path.exists(new):
+                os.remove(new)
+        except OSError:
+            pass
+        error = "could not prepare VANTA.exe.new: %s" % _swap_error(exc)
+        _swap_log(error, data_dir)
+        return SwapResult(False, destination, exe, error)
+    if os.path.isfile(old):
+        try:
+            os.remove(old)
+        except OSError:
+            pass
+    try:
+        if os.path.isfile(exe):
+            os.replace(exe, old)
+        os.replace(new, exe)
+    except OSError as exc:
+        # Put the old name back before reporting: a failed swap must leave
+        # a runnable app, never a folder with only VANTA.exe.old.
+        if not os.path.isfile(exe) and os.path.isfile(old):
+            try:
+                os.replace(old, exe)
+            except OSError:
+                pass
+        try:
+            if os.path.exists(new):
+                os.remove(new)
+        except OSError:
+            pass
+        error = "could not replace VANTA.exe: %s" % _swap_error(exc)
+        _swap_log(error, data_dir)
+        return SwapResult(False, destination, exe, error)
+    # The program file is in place. Small release files are best effort: a
+    # locked LICENSE must not undo a working executable.
+    for name in sorted(os.listdir(payload)):
+        source_path = os.path.join(payload, name)
+        if name == "VANTA.exe" or not os.path.isfile(source_path):
+            continue
+        if name.lower() in ("settings.json", "learning.json"):
+            continue
+        try:
+            shutil.copy2(source_path, os.path.join(destination, name))
+        except OSError as exc:
+            _swap_log("kept the old %s: %s" % (name, _swap_error(exc)),
+                      data_dir)
+    if clear:
+        clear_pending(data_dir)
+    _swap_log("replaced VANTA.exe; the next start removes VANTA.exe.old",
+              data_dir)
+    return SwapResult(True, destination, exe)
+
+
 def clear_pending(data_dir: str | None = None) -> None:
     folder = os.path.join(update_dir(data_dir), "pending")
     shutil.rmtree(folder, ignore_errors=True)
@@ -791,6 +943,7 @@ def clear_pending(data_dir: str | None = None) -> None:
 
 __all__ = [
     "ApplyResult",
+    "SwapResult",
     "ChecksumError",
     "DEFAULT_REPO",
     "Downloaded",
@@ -809,6 +962,7 @@ __all__ = [
     "apply_extracted",
     "apply_pending_update",
     "check_for_update",
+    "cleanup_swap",
     "clear_pending",
     "compare_versions",
     "download_update",
@@ -825,5 +979,6 @@ __all__ = [
     "pending_update",
     "sha256_file",
     "stage_update",
+    "swap_in_place",
     "update_dir",
 ]

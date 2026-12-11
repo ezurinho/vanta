@@ -178,6 +178,9 @@ class SessionController:
         self.app.session_card.set_clock("0:00", 0.0)
         self.app.situation_card.set_idle()
         self.app._log(self.app.t("log.starting", mode=mode.name), "dim")
+        stats_card = getattr(self.app, "live_stats", None)
+        if stats_card is not None:
+            stats_card.set_idle(getattr(mode, "objective", "") or "")
         try:
             from ..core.updates import install_root
             route = LiveRoute(live_command(self.app), log_path=live_log_path(),
@@ -193,6 +196,9 @@ class SessionController:
             return
         self._live = route
         self.app.runner = route
+        page = getattr(self.app, "pages", {}).get("dashboard")
+        if page is not None and hasattr(page, "set_live_strip"):
+            page.set_live_strip(True)
         self.app._live_ui(True)
         self._live_job = self.app.after(200, self._poll_live)
 
@@ -207,6 +213,9 @@ class SessionController:
         route.last_progress = time.monotonic()
         for line in route.drain():
             self.app._log_text(line[:300], "txt")
+        stats_card = getattr(self.app, "live_stats", None)
+        if stats_card is not None:
+            stats_card.set_telemetry(route.telemetry())
         code = route.exit_code()
         if code is None:
             self._live_job = self.app.after(200, self._poll_live)
@@ -223,10 +232,16 @@ class SessionController:
             except Exception:
                 pass
             self._live_job = None
+        snapshot = {}
         if route is not None:
             for line in route.drain():
                 self.app._log_text(line[:300], "txt")
+            snapshot = route.telemetry()
         self.app.runner = None
+        stats_card = getattr(self.app, "live_stats", None)
+        if stats_card is not None:
+            stats_card.set_finished(snapshot,
+                                    stopped=bool(self._stop_requested))
         self._stopping = False
         self._retry_pending = False
         self.app._live_ui(False)

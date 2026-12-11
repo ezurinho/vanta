@@ -11,6 +11,7 @@ from ..ui_tokens import (
 )
 from ..ui_widgets import (
     LiveCard,
+    LiveStatsCard,
     QueueCard,
     SessionCard,
     SituationCard,
@@ -108,6 +109,14 @@ class DashboardPage(tk.Frame):
         app.farm_cards = self.farm_cards
         T.fit_stat_row(self.farm_cards)
 
+        # One strip, two readings: cups when idle, the live run while it
+        # plays. They share the row, so no card below loses height.
+        self.live_stats = LiveStatsCard(self, app)
+        self.live_stats.grid(row=2, column=0, columnspan=2, sticky="nsew",
+                             padx=(gx, gx), pady=(T.GAP_CONTROL, 0))
+        self.live_stats.grid_remove()
+        app.live_stats = self.live_stats
+
         self.live = LiveCard(self, app)
         self.live.grid(row=3, column=0, sticky="nsew", padx=(gx, T.GAP_CARD // 2), pady=(T.GAP_CONTROL, pad))
         app.pitch = self.live.pitch
@@ -119,8 +128,25 @@ class DashboardPage(tk.Frame):
         # The dashboard starts hidden: this strip and the session card take
         # their map renders on the first show, not while Home is opening.
 
+    def set_live_strip(self, live):
+        """Swap the farm readings for the live ones, in the same row."""
+        if live:
+            if self.farm.winfo_manager():
+                self.farm.grid_remove()
+            if not self.live_stats.winfo_manager():
+                self.live_stats.grid()
+        else:
+            if self.live_stats.winfo_manager():
+                self.live_stats.grid_remove()
+            if not self.farm.winfo_manager():
+                self.farm.grid()
+
     def on_show(self):
         """The session header, the farm strip and the queue refresh."""
+        # The result stays on the strip while the match is fresh. Coming back
+        # to the page with no live session returns the farm readings.
+        if self.app.runner is None and self.live_stats.winfo_manager():
+            self.set_live_strip(False)
         self.session.set_map(self.app.map_id)
         summary = self.app.learning.summary()
         finished = summary.get("finished", 0)

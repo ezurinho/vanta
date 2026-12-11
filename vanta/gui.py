@@ -32,6 +32,13 @@ def main(argv=None) -> int:
         from .core.update_handoff import apply_after_parent
         return apply_after_parent(args.parent_pid, relaunch=args.relaunch)
 
+    # A fallback swap can leave VANTA.exe.old beside the new exe. The frozen
+    # entry point (run_gui.py) does this before the package is imported; this
+    # second call covers `python -m vanta.gui` in a frozen layout.
+    if getattr(sys, "frozen", False):
+        from .core.updates import cleanup_swap
+        cleanup_swap()
+
     from .ui.app import run_ui, selftest_ui
     if args.selftest:
         return selftest_ui(args.out)

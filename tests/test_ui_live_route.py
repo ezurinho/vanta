@@ -86,6 +86,9 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(command[command.index("--brawler") + 1], "shelly")
         self.assertIn("universal.pyla", command[command.index("--playstyle") + 1])
         self.assertIn("--live-run", command)
+        self.assertTrue(
+            command[command.index("--ui-status") + 1]
+            .endswith(ui_live.STATUS_NAME))
 
     def test_frozen_build_reuses_its_own_entry(self):
         import sys
@@ -146,6 +149,40 @@ class RouteTests(unittest.TestCase):
         process.code = 7
         self.assertFalse(route.is_alive())
         self.assertEqual(route.exit_code(), 7)
+
+    def test_route_reads_the_telemetry_file_by_offset(self):
+        import json
+        folder = tempfile.mkdtemp(prefix="vanta-live-test-")
+        path = os.path.join(folder, "live.log")
+        status = os.path.join(folder, ui_live.STATUS_NAME)
+        process = FakeProcess()
+        route = ui_live.LiveRoute(["python", "--ui-status", status],
+                                  log_path=path,
+                                  popen=lambda *a, **k: process)
+        route.start()
+        with open(status, "w", encoding="utf-8") as handle:
+            handle.write(json.dumps({"event": "status", "fps": 29.4,
+                                     "match_s": 30.0, "objective": "ball"})
+                         + "\n")
+            handle.write(json.dumps({"event": "action", "kind": "shot"})
+                         + "\n")
+        route._telemetry.poll()
+        snap = route.telemetry()
+        self.assertEqual(snap["fps"], 29.4)
+        self.assertEqual(snap["match_s"], 30.0)
+        self.assertEqual([a["kind"] for a in snap["actions"]], ["shot"])
+
+    def test_a_stale_status_file_does_not_paint_a_new_run(self):
+        folder = tempfile.mkdtemp(prefix="vanta-live-test-")
+        path = os.path.join(folder, "live.log")
+        status = os.path.join(folder, ui_live.STATUS_NAME)
+        with open(status, "w", encoding="utf-8") as handle:
+            handle.write('{"event":"status","fps":99.0}\n')
+        route = ui_live.LiveRoute(["python", "--ui-status", status],
+                                  log_path=path,
+                                  popen=lambda *a, **k: FakeProcess())
+        route.start()
+        self.assertEqual(route.telemetry()["fps"], 0.0)
 
     def test_route_names_a_missing_launcher(self):
         folder = tempfile.mkdtemp(prefix="vanta-live-test-")

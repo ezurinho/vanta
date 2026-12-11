@@ -120,18 +120,26 @@ class UpdateHandoffTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder, \
                 mock.patch.object(update_handoff, "update_dir", return_value=folder):
             update_handoff._log("one line")
-            self.assertIn("one line", open(os.path.join(folder, "apply.log"), encoding="utf-8").read())
+            with open(os.path.join(folder, "apply.log"),
+                      encoding="utf-8") as handle:
+                self.assertIn("one line", handle.read())
 
     def test_launch_helper_without_and_with_a_staged_update(self):
-        with mock.patch.object(update_handoff, "pending_update", return_value=None):
-            self.assertFalse(update_handoff.launch_helper())
-        with mock.patch.object(update_handoff, "pending_update", return_value={"x": 1}), \
+        # A temp data folder keeps the refusal out of the user's apply.log.
+        with tempfile.TemporaryDirectory() as data, \
+                mock.patch.object(update_handoff, "pending_update",
+                                  return_value=None):
+            self.assertFalse(update_handoff.launch_helper(data_dir=data))
+        with tempfile.TemporaryDirectory() as data, \
+                mock.patch.object(update_handoff, "pending_update", return_value={"x": 1}), \
                 mock.patch.object(update_handoff.subprocess, "Popen") as popen:
-            self.assertTrue(update_handoff.launch_helper(relaunch=True))
+            self.assertTrue(update_handoff.launch_helper(relaunch=True,
+                                                         data_dir=data))
             self.assertTrue(popen.call_args[0][0][-1] == "--relaunch")
-        with mock.patch.object(update_handoff, "pending_update", return_value={"x": 1}), \
+        with tempfile.TemporaryDirectory() as data, \
+                mock.patch.object(update_handoff, "pending_update", return_value={"x": 1}), \
                 mock.patch.object(update_handoff.subprocess, "Popen", side_effect=OSError("no")):
-            self.assertFalse(update_handoff.launch_helper())
+            self.assertFalse(update_handoff.launch_helper(data_dir=data))
 
     def test_apply_after_parent_paths(self):
         with mock.patch.object(update_handoff, "wait_for_parent", return_value=False), \

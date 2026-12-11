@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 import queue
+import sys
 import threading
 from dataclasses import dataclass
 
@@ -237,17 +238,42 @@ class UpdateController:
         return changed
 
     # ---------- apply ----------
+    def _failed(self, message: str):
+        from .update_handoff import Handoff
+        self.state.phase = "error"
+        self.state.error = message
+        return Handoff(False, error=message)
+
     def apply_staged(self, *, relaunch: bool = False,
                      parent_pid: int | None = None):
-        """Ask the helper to apply the staged files; the caller then closes.
+        """Apply the staged files, with the app itself as the last resort.
 
-        Returns the handoff result. A failure is also kept in `state.error`
-        so the page can show the reason instead of a button that does nothing.
+        The helper is tried twice. If it cannot start, a frozen app replaces
+        its own executable and asks the caller to relaunch; a source checkout
+        has no exe to swap, so the helper's reason is the final answer. A
+        failed swap never clears the pending folder, so the next start can
+        try again.
         """
-        from .update_handoff import launch_helper_result
-        result = launch_helper_result(parent_pid=parent_pid, relaunch=relaunch,
-                                      data_dir=self.data_dir)
-        if not result.ok:
-            self.state.phase = "error"
-            self.state.error = result.error
-        return result
+        from .update_handoff import Handoff, launch_helper_result
+        helper_error = "the helper did not start"
+        for _attempt in range(2):
+            result = launch_helper_result(parent_pid=parent_pid,
+                                          relaunch=relaunch,
+                                          data_dir=self.data_dir)
+            if result.ok:
+                return result
+            helper_error = result.error or helper_error
+        if not getattr(sys, "frozen", False):
+            return self._failed(helper_error)
+        payload = pending_update(self.data_dir)
+        if payload is None:
+            return self._failed(helper_error + "; there is no staged update")
+        from .updates import install_root, swap_in_place
+        swap = swap_in_place(os.path.join(payload["folder"], "payload"),
+                             payload.get("target") or install_root(),
+                             data_dir=self.data_dir)
+        if not swap.ok:
+            return self._failed("helper: %s; in-place: %s"
+                                % (helper_error, swap.error))
+        return Handoff(True, helper="in-place", error=helper_error,
+                       in_place=True)

@@ -34,6 +34,7 @@ from .ui_tokens import (
     fmt_duration,
     fmt_pct,
     fmt_size,
+    fmt_time,
     held_style,
     held_tone,
     hp_tone,
@@ -1128,6 +1129,117 @@ class SituationCard(T.Panel):
         self.meters["super"].val.configure(
             fg=T.MUTED if "super" in held else T.TEXT)
         self._readout(msg)
+
+
+class LiveStatsCard(T.Panel):
+    """The live run at a glance: fps, clock, goal, result and last actions.
+
+    The numbers come from the child process's own JSONL, not from a guess in
+    the window: fps is a frame delta, the clock is time in a real match and
+    the actions are the taps the input gate actually sent.
+    """
+
+    def __init__(self, master, app):
+        super().__init__(master, pad=T.PAD_TIGHT)
+        self.app = app
+        root = self.body
+        row = tk.Frame(root, bg=T.SURFACE)
+        row.pack(fill="x")
+        values = tk.Frame(row, bg=T.SURFACE)
+        values.pack(side="left")
+        self._values = {}
+        for key, size in (("fps", T.TITLE), ("time", T.TITLE),
+                          ("objective", T.BODY), ("result", T.BODY)):
+            cell = tk.Frame(values, bg=T.SURFACE)
+            cell.pack(side="left", padx=(0, T.GAP_CARD))
+            T.label(cell, app.t("live.stats." + key), size=T.EYEBROW,
+                    weight="bold", fg=T.DIM,
+                    bg=T.SURFACE).pack(anchor="w")
+            value = T.label(cell, "\u2014", size=size, weight="bold",
+                            fg=T.TEXT, bg=T.SURFACE)
+            value.pack(anchor="w")
+            self._values[key] = value
+        # The actions sit on the same line as the readings: the strip is one
+        # row, so it takes no field area from the live card below it.
+        self._actions = tk.Frame(row, bg=T.SURFACE)
+        self._actions.pack(side="right")
+        actions = self._actions
+        self._pills = []
+        for _ in range(4):
+            pill = T.Pill(actions, "\u2014", tone=T.DIM, fill=T.SURFACE2,
+                          border=T.LINE, dot=False, size=T.EYEBROW,
+                          bg=T.SURFACE)
+            pill.pack(side="left", padx=(0, T.GAP_CONTROL))
+            self._pills.append(pill)
+        self._divider = T.divider(root)
+        self._divider.pack(fill="x", pady=(T.GAP_ROW, 0))
+        self._compact = None
+        self.fit()
+        self.bind("<Configure>", self._fit, add="+")
+
+    def _fit(self, event=None):
+        """A narrow strip keeps the readings, not a clipped action row."""
+        compact = self.winfo_width() < 500
+        if compact == self._compact:
+            return
+        self._compact = compact
+        if compact:
+            self._actions.pack_forget()
+        else:
+            self._actions.pack(side="right")
+        self.fit()
+
+    def _set(self, key, text):
+        self._values[key].configure(text=str(text))
+
+    def _result_text(self, outcome):
+        key = "live.result.%s" % (outcome or "ended")
+        text = self.app.t(key)
+        return text if text != key else str(outcome or "\u2014")
+
+    def _action_text(self, kind):
+        key = "live.action.%s" % kind
+        text = self.app.t(key)
+        return text if text != key else str(kind)
+
+    def set_idle(self, objective=""):
+        self._set("fps", "\u2014")
+        self._set("time", "00:00")
+        self._set("objective", objective or "\u2014")
+        self._set("result", "\u2014")
+        # A new run must not inherit the green or red of the last result.
+        self._values["result"].configure(fg=T.TEXT)
+        for pill in self._pills:
+            pill.set("\u2014", tone=T.DIM, fill=T.SURFACE2, border=T.LINE,
+                     dot=False)
+
+    def set_telemetry(self, data):
+        fps = float(data.get("fps") or 0.0)
+        self._set("fps", "%.1f" % fps if fps else "\u2014")
+        self._set("time", fmt_time(data.get("match_s") or 0.0))
+        self._set("objective", str(data.get("objective") or "").lower()
+                  or "\u2014")
+        outcome = data.get("outcome")
+        self._set("result", self._result_text(outcome) if outcome else "\u2014")
+        tone = {"victory": T.OK, "defeat": T.BAD,
+                "draw": T.ACCENT}.get(str(outcome), T.MUTED
+                if outcome else T.TEXT)
+        self._values["result"].configure(fg=tone)
+        actions = list(data.get("actions") or [])
+        for index, pill in enumerate(self._pills):
+            if index < len(actions):
+                kind = str(actions[index].get("kind") or "")
+                pill.set(self._action_text(kind), tone=T.TEXT,
+                         fill=T.SURFACE3, border=T.CONTROL, dot=False)
+            else:
+                pill.set("\u2014", tone=T.DIM, fill=T.SURFACE2,
+                         border=T.LINE, dot=False)
+
+    def set_finished(self, data, *, stopped=False):
+        data = dict(data or {})
+        if not data.get("outcome"):
+            data["outcome"] = "stopped" if stopped else "ended"
+        self.set_telemetry(data)
 
 
 class LiveCard(T.Panel):

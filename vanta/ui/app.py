@@ -207,6 +207,7 @@ class App(tk.Tk):
                              if auto_update is None else bool(auto_update))
         # Set once per window: a staged update is applied on launch at most once.
         self._auto_applied = False
+        self._last_handoff = None
         self._noted_save_error = None
         # Widgets ask this before starting an animation loop. Hidden windows
         # (tests, the selftest) stay completely still and deterministic.
@@ -365,13 +366,14 @@ class App(tk.Tk):
             self.updates.start_check()
 
     def _apply_staged_update(self, *, force=False, relaunch=False):
-        """Hand a staged update to the helper that runs after this process.
+        """Apply a staged update: helper first, in-place swap as fallback.
 
-        The running executable and its imported modules cannot be changed in
-        place. The helper waits for this process to leave, then applies the
-        verified files and, for a restart, starts the new app. A session or
-        an armed bot stops the handoff. User policy stops it too: notify mode
-        leaves the zip ready and never applies it on a plain close.
+        The helper waits for this process to leave and then applies the
+        verified files. When it cannot start twice, a frozen app renames its
+        running exe and puts the new one in its place; the caller then starts
+        it. A session or an armed bot stops the handoff. User policy stops it
+        too: notify mode leaves the zip ready and never applies it on a plain
+        close.
         """
         if self.runner is not None:
             # The live/shadow route is another process and is covered by the
@@ -382,6 +384,7 @@ class App(tk.Tk):
             # A live or shadow match is a different process; the file is the
             # shared truth that this window cannot see directly.
             return False
+        self._last_handoff = None
         from ..core.updates import pending_update
         if pending_update() is None:
             return True
@@ -391,6 +394,7 @@ class App(tk.Tk):
         # so a failed handoff paints a sentence instead of a dead button.
         result = self.updates.apply_staged(parent_pid=os.getpid(),
                                            relaunch=relaunch)
+        self._last_handoff = result
         if not result.ok:
             self._log(self.t("log.update_failed", error=result.error), "err")
             self._paint_update_state()
@@ -398,7 +402,30 @@ class App(tk.Tk):
             if page is not None:
                 page.render()
             return False
+        if result.in_place:
+            # The helper failed, but the new exe is already on disk. This
+            # window still runs the old image, so the caller must start it.
+            self._log("update: helper failed, swapped the executable in place",
+                      "dim")
         return True
+
+    def _start_new_exe(self) -> bool:
+        """Start the executable a fallback swap just wrote."""
+        from ..core.update_handoff import relaunch_in_place
+        from ..core.updates import install_root
+        if relaunch_in_place(install_root()):
+            return True
+        message = ("the new version is on disk, but it did not start; "
+                   "open VANTA again")
+        self.updates.state.phase = "error"
+        self.updates.state.error = message
+        self._paint_update_state()
+        page = getattr(self, "pages", {}).get("updates")
+        if page is not None:
+            page.render()
+        self._log("update applied, but the new app did not start; open it again",
+                  "err")
+        return False
 
     def _maybe_apply_update(self):
         """Apply a staged update on launch when the saved policy says stage."""
@@ -410,8 +437,13 @@ class App(tk.Tk):
             return
         self._auto_applied = True
         frozen = bool(getattr(sys, "frozen", False))
-        if self._apply_staged_update(force=True, relaunch=frozen):
-            self.destroy()
+        if not self._apply_staged_update(force=True, relaunch=frozen):
+            return
+        if (frozen and getattr(self, "_last_handoff", None) is not None
+                and self._last_handoff.in_place
+                and not self._start_new_exe()):
+            return
+        self.destroy()
 
     def set_update_mode(self, mode):
         """Save the policy before changing the controller's state."""
@@ -956,9 +988,14 @@ class App(tk.Tk):
         if waiting:
             if not self._apply_staged_update(force=True, relaunch=frozen):
                 return
+            in_place = (getattr(self, "_last_handoff", None) is not None
+                        and self._last_handoff.in_place)
             if frozen:
-                # The helper applies the files and relaunches; starting a
-                # second exe here would race it.
+                if in_place and not self._start_new_exe():
+                    return
+                # A working helper applies the files and relaunches; starting
+                # a second exe here would race it. A fallback swap has no
+                # helper, so this window starts the new exe itself.
                 self.destroy()
                 return
             self._log(self.t("settings.restart_dev"), "dim")

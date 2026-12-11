@@ -1727,12 +1727,14 @@ class InputPolicy:
         if not self._allow_touch():
             self.blocked += 1
             return
+        self.device.tap(x, y)
+        # Count after the send: a failing device did not shoot, and the
+        # dashboard must not report a touch that never left the gate.
         self.actions += 1
         self.kinds[kind] = self.kinds.get(kind, 0) + 1
         if kind in ("attack", "super"):
             self.last_attack_at = time.monotonic()
         self._note("tap %s %.0f,%.0f" % (kind, x, y))
-        self.device.tap(x, y)
 
     def tap_normalized(self, x, y):
         """A tap addressed as fractions of the captured frame.
@@ -1760,12 +1762,12 @@ class InputPolicy:
         if not self._allow_touch():
             self.blocked += 1
             return
+        self.device.ability(center, angle=angle, rng=rng, reach=reach)
         self.actions += 1
         self.kinds[kind] = self.kinds.get(kind, 0) + 1
         if kind in ("attack", "super"):
             self.last_attack_at = time.monotonic()
         self._note("%s %s" % (kind, "aim" if angle is not None else "tap"))
-        self.device.ability(center, angle=angle, rng=rng, reach=reach)
 
     def ability_normalized(self, center, angle=None, rng=None,
                            reach: float = 120.0):
@@ -2047,6 +2049,149 @@ def prewarm_reason(report) -> str:
             "(own bar %d, attack %d, enemy %d)"
             % (source, gate.get("best_streak", 0), gate.get("need", 5),
                player, attack, enemy))
+
+
+class LiveStatus:
+    """The window's side of a live run: one JSONL file, one writer.
+
+    The child writes one complete line per event and flushes it. The desktop
+    reads the file by byte offset; it never parses the child's stdout, because
+    a windowed child has no console and a full pipe would stall the match.
+    The records are small: a status once a second, the combat actions the gate
+    really sent, and one result when the run closes.
+    """
+
+    # The input gate already counts the taps it sent; these are the two that
+    # have a name on screen. A move is not a dodge, so it is not guessed here.
+    KINDS = (("attack", "shot"), ("super", "super"))
+
+    def __init__(self, path: str):
+        self.path = os.path.abspath(path)
+        folder = os.path.dirname(self.path)
+        if folder:
+            os.makedirs(folder, exist_ok=True)
+        self._fh = open(self.path, "w", encoding="utf-8")
+        self._lock = threading.Lock()
+        self._started = time.monotonic()
+        self._last_status = 0.0
+        self._last_at = self._started
+        self._frames = 0
+        self._kinds: dict[str, int] = {}
+        self._last_action: dict[str, float] = {}
+        self._match_s = 0.0
+        self._in_match = False
+        self._sample_at = self._started
+        self._result: str | None = None
+
+    def _write(self, payload: dict) -> None:
+        line = json.dumps(payload, separators=(",", ":"), ensure_ascii=False)
+        with self._lock:
+            if self._fh is None:
+                return
+            try:
+                self._fh.write(line + "\n")
+                self._fh.flush()
+            except (OSError, ValueError):
+                self._fh = None
+
+    def attach(self, bot) -> None:
+        """Name a real dodge decision; the tap gate cannot see it."""
+        reporter = getattr(bot, "dodge_report", None)
+        if reporter is None:
+            return
+        original = reporter.record_decision
+
+        def record(direction, now, **fields):
+            if direction is not None and not fields.get("suppressed"):
+                self.action("dodge")
+            return original(direction, now, **fields)
+
+        reporter.record_decision = record
+
+    def action(self, kind: str, *, gap: float = 0.25) -> None:
+        """One action, throttled per kind so a held trigger cannot flood."""
+        now = time.monotonic()
+        if now - self._last_action.get(kind, 0.0) < gap:
+            return
+        self._last_action[kind] = now
+        self._write({"t": round(time.time(), 4), "event": "action",
+                     "kind": kind})
+
+    def sample(self, run) -> None:
+        """Once a second: fps from real frame deltas, match clock, actions."""
+        now = time.monotonic()
+        if now - self._last_status < 1.0:
+            return
+        self._last_status = now
+        auto = getattr(run, "full_auto", None)
+        state = str(getattr(getattr(auto, "state", None), "value", "") or "")
+        seconds = max(1e-6, now - self._last_at)
+        frames = int(getattr(run, "frames", 0) or 0)
+        fps = ((frames - self._frames) / seconds
+               if self._frames else frames / max(1e-6, now - self._started))
+        self._frames = frames
+        self._last_at = now
+        if state == "in_match":
+            if not self._in_match:
+                self._match_s = 0.0
+                self._sample_at = now
+            self._in_match = True
+            self._match_s += now - self._sample_at
+            self._sample_at = now
+        else:
+            self._in_match = False
+        api = getattr(getattr(run, "bot", None), "api", None)
+        mode = getattr(api, "mode", None)
+        objective = str(getattr(mode, "objective", "") or "")
+        outcome = None
+        observation = getattr(auto, "last_observation", None)
+        if observation is not None:
+            outcome = (getattr(observation, "signals", None) or {}).get("outcome")
+        if outcome not in ("victory", "defeat", "draw"):
+            outcome = None
+        self._write({
+            "t": round(time.time(), 4), "event": "status",
+            "fps": round(max(0.0, fps), 1), "frames": frames,
+            "match_s": round(self._match_s, 1), "state": state,
+            "objective": objective, "outcome": outcome,
+        })
+        policy = getattr(getattr(run, "bot", None), "device", None)
+        kinds = getattr(policy, "kinds", None) or {}
+        for source, kind in self.KINDS:
+            count = int(kinds.get(source, 0) or 0)
+            delta = max(0, count - self._kinds.get(source, 0))
+            self._kinds[source] = count
+            for _ in range(min(delta, 3)):
+                self.action(kind)
+        # The objective is a reading, not a tap: `objective_point` exists
+        # before any input, so turning it into an action would claim a touch
+        # the device never received.
+        if outcome and outcome != self._result:
+            self._result = outcome
+            self._write({"t": round(time.time(), 4), "event": "result",
+                         "outcome": outcome, "reason": "result screen"})
+
+    def finish(self, run, reason: str = "") -> None:
+        """One terminal record: a real outcome, or ended with its reason."""
+        outcome = self._result
+        if outcome is None:
+            auto = getattr(run, "full_auto", None)
+            observation = getattr(auto, "last_observation", None)
+            outcome = (getattr(observation, "signals", None) or {}).get("outcome")
+        if outcome not in ("victory", "defeat", "draw"):
+            outcome = "ended"
+        self._write({"t": round(time.time(), 4), "event": "result",
+                     "outcome": outcome, "reason": str(reason or "")})
+        self.close()
+
+    def close(self) -> None:
+        with self._lock:
+            if self._fh is not None:
+                try:
+                    self._fh.close()
+                except OSError:
+                    pass
+                self._fh = None
 
 
 class LiveSession:
@@ -4190,6 +4335,9 @@ def _main(argv=None) -> int:
                         help="JSON with normalized menu points and brawler_tiles")
     parser.add_argument("--auto-log", default="logs/fullauto.jsonl",
                         metavar="PATH", help="local rotating full-auto event log")
+    parser.add_argument("--ui-status", default=None, metavar="PATH",
+                        help="JSONL telemetry for the desktop window: fps, "
+                             "match clock, real actions and result")
     parser.add_argument("--no-overlay", action="store_true",
                         help="do not open the click-through farm stats overlay")
     parser.add_argument("--model", default=None, metavar="PATH",
@@ -4612,6 +4760,9 @@ def _main(argv=None) -> int:
     else:
         shadow = ShadowDevice(layout, width, height)
         bot.device = shadow
+    status = LiveStatus(args.ui_status) if args.ui_status else None
+    if status is not None:
+        status.attach(bot)
 
     full_auto = None
     auto_log = None
@@ -4692,6 +4843,8 @@ def _main(argv=None) -> int:
         tap_guard.emit = note_tap_guard
 
     def progress(run):
+        if status is not None:
+            status.sample(run)
         auto = getattr(run.full_auto, "state", None)
         suffix = " · auto %s" % getattr(auto, "value", "-") if auto else ""
         print("  %.0fs · %d frames · stage %s · hp %s%s"
@@ -4877,6 +5030,8 @@ def _main(argv=None) -> int:
               % (summary.get("fight_taps", 0),
                  summary.get("super_taps", 0)))
     print("  device  %s" % report.device_line(device_part))
+    if status is not None:
+        status.finish(session, summary.get("reason"))
     if args.live is None:
         commands = getattr(bot.device, "commands", [])
         if commands:

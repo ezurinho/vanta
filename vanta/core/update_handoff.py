@@ -28,6 +28,7 @@ from .updates import (
     REQUEST_TIMEOUT,
     UpdateError,
     apply_pending_update,
+    install_root,
     pending_update,
     update_dir,
 )
@@ -49,6 +50,9 @@ class Handoff:
     ok: bool
     helper: str = ""
     error: str = ""
+    # True when the app replaced its own executable instead of starting a
+    # helper. The caller must then start the new exe and close this process.
+    in_place: bool = False
 
 
 def _parent_alive(pid: int) -> bool:
@@ -250,6 +254,42 @@ def launch_helper(*, parent_pid: int | None = None,
                                 data_dir=data_dir).ok
 
 
+def relaunch_in_place(target: str | None = None, *,
+                      data_dir: str | None = None) -> bool:
+    """Start the exe that was just written beside the old one.
+
+    A new PyInstaller one-file process must not inherit the current `_MEI`
+    folder, or it can reuse files that the old process is about to delete.
+    `DETACHED_PROCESS` starts it without a console; a windowed build creates
+    its own window and no console at all.
+    """
+    folder = os.path.abspath(target or install_root())
+    candidates = [os.path.join(folder, "VANTA.exe"),
+                  os.path.join(folder, "VANTA")]
+    exe = next((path for path in candidates if os.path.isfile(path)), "")
+    if not exe:
+        _log("no executable to relaunch in %s" % folder, data_dir)
+        return False
+    env = dict(os.environ)
+    env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+    hidden = hidden_kwargs()
+    flags = hidden.pop("creationflags", 0)
+    if os.name == "nt":
+        # DETACHED is what survives this process; SW_HIDE still keeps the
+        # console of a console build off the desktop.
+        flags |= (getattr(subprocess, "DETACHED_PROCESS", 0x00000008)
+                  | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200))
+    try:
+        subprocess.Popen([exe], cwd=folder, env=env, close_fds=True,
+                         creationflags=flags, **hidden)
+    except OSError as exc:
+        _log("could not relaunch the new exe: %s" % _error_text(exc),
+             data_dir)
+        return False
+    _log("relaunched %s" % exe, data_dir)
+    return True
+
+
 def apply_after_parent(parent_pid: int = 0, *, relaunch: bool = False,
                        data_dir: str | None = None) -> int:
     """The helper entry point: wait, apply once, optionally relaunch."""
@@ -273,19 +313,8 @@ def apply_after_parent(parent_pid: int = 0, *, relaunch: bool = False,
         _log("no staged update", data_dir)
         return 0
     _log("applied %s to %s" % (result.version, result.target), data_dir)
-    if relaunch:
-        target = result.target
-        candidates = [os.path.join(target, "VANTA.exe"),
-                      os.path.join(target, "VANTA")]
-        exe = next((path for path in candidates if os.path.isfile(path)), "")
-        if not exe:
-            _log("no executable to relaunch in %s" % target, data_dir)
-            return 4
-        try:
-            subprocess.Popen([exe], close_fds=True)
-        except OSError as exc:
-            _log("could not relaunch: %s" % _error_text(exc), data_dir)
-            return 4
+    if relaunch and not relaunch_in_place(result.target, data_dir=data_dir):
+        return 4
     return 0
 
 
@@ -295,5 +324,6 @@ __all__ = [
     "apply_after_parent",
     "launch_helper",
     "launch_helper_result",
+    "relaunch_in_place",
     "wait_for_parent",
 ]
