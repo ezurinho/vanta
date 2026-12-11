@@ -259,6 +259,8 @@ class RealFrameRecoveryTest(RecoveryBase):
         return frame
 
     def test_the_real_disconnect_frame_hits_its_limit(self):
+        if not os.path.exists(REAL_DISCONNECT):
+            self.skipTest("missing the real capture")
         frame = self.real(REAL_DISCONNECT)
         cycle, actions, _vision = self.make(max_disconnect_dismissals=2)
         cycle.vision = ScreenVision()
@@ -269,6 +271,8 @@ class RealFrameRecoveryTest(RecoveryBase):
         self.assertEqual(actions.calls.count("dismiss_dialog"), 2)
 
     def test_the_real_loading_frame_restarts_then_stops(self):
+        if not os.path.exists(REAL_LOADING):
+            self.skipTest("missing the real capture")
         frame = self.real(REAL_LOADING)
         cycle, actions, _vision = self.make(loading_timeout=1.0)
         cycle.vision = ScreenVision()

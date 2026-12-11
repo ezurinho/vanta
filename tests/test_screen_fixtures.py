@@ -33,7 +33,7 @@ class ResultFixtureTest(unittest.TestCase):
     def test_the_720p_victory_panel_is_a_result_with_its_title(self):
         for parts in (("assets", "ui", "panel_720.png"),
                       ("captures", "states",
-                       "state-20261210-165808-007-result.png")):
+                       "state-20261210-112604-015-result.png")):
             with self.subTest(parts=parts):
                 observation = read(*parts)
                 self.assertEqual(observation.screen, Screen.RESULT)
@@ -63,8 +63,8 @@ class OfferFixtureTest(unittest.TestCase):
 
 class LiveFixtureTest(unittest.TestCase):
     def test_a_match_keeps_its_player_bar_and_clock(self):
-        observation = read("captures", "states",
-                           "state-20261210-165842-010-match.png")
+        observation = read("captures", "match",
+                           "046-20261209-072954-056.png")
         self.assertEqual(observation.screen, Screen.MATCH)
         self.assertTrue(observation.signals.get("player"))
         self.assertTrue(observation.signals.get("clock"))

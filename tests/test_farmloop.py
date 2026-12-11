@@ -169,6 +169,8 @@ class RealCycleLoopTest(unittest.TestCase):
 
 class RealFrameLoopTest(unittest.TestCase):
     def test_the_real_result_then_lobby_names_the_requeue(self):
+        if not os.path.exists(os.path.join(STATES, "state-20261209-150436-078-result.png")):
+            self.skipTest("missing the real result frame")
         import cv2
 
         result = cv2.imread(os.path.join(

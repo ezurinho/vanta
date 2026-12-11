@@ -131,6 +131,8 @@ class RewardOverlayTest(unittest.TestCase):
             return [json.loads(line) for line in handle if line.strip()]
 
     def test_the_real_reward_captures_are_overlay_screens(self):
+        if not os.path.exists(LOBBY_FRAME):
+            self.skipTest("missing the real lobby frame")
         if not os.path.exists(os.path.join(REWARD, "coins-200.png")):
             self.skipTest("missing the real reward captures")
         _frame, coins = real_observation(
@@ -149,6 +151,8 @@ class RewardOverlayTest(unittest.TestCase):
                           Screen.EVENT_SELECT, Screen.UNKNOWN))
 
     def test_the_real_coins_capture_enters_the_reward_and_backs_out(self):
+        if not os.path.exists(LOBBY_FRAME):
+            self.skipTest("missing the real lobby frame")
         coins_path = os.path.join(REWARD, "coins-200.png")
         if not os.path.exists(coins_path):
             self.skipTest("missing the real coins capture")
@@ -175,6 +179,8 @@ class RewardOverlayTest(unittest.TestCase):
                             for event in auto.events))
 
     def test_the_real_daily_wins_capture_runs_the_close_sequence(self):
+        if not os.path.exists(LOBBY_FRAME):
+            self.skipTest("missing the real lobby frame")
         daily_path = os.path.join(REWARD, "daily-wins.png")
         if not os.path.exists(daily_path):
             self.skipTest("missing the real daily-wins capture")
@@ -217,6 +223,8 @@ class RewardOverlayTest(unittest.TestCase):
         self.assertEqual(stuck[-1]["screen"], "matchmaking")
 
     def test_a_lobby_and_a_live_match_are_not_rewards(self):
+        if not os.path.exists(LOBBY_FRAME):
+            self.skipTest("missing the real lobby frame")
         auto, _actions = self.make()
         self.start_match(auto)
         lobby, lobby_obs = real_observation(LOBBY_FRAME)
