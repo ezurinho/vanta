@@ -30,6 +30,32 @@ STOP_GRACE_SECONDS = 2.0
 # A thread that has ended can still have its terminal summary in the queue.
 # Give that message a moment to land before releasing the transition.
 STOP_DEAD_SECONDS = 0.5
+# The live child writes its first frame only after the lobby. Poll twice as
+# often until that frame, so the match appears without the old 200 ms lag.
+LIVE_POLL_MS = 200
+LOBBY_POLL_MS = 100
+
+
+def telemetry_has_frame(data) -> bool:
+    """True once the child reports a real match frame or clock."""
+    data = data or {}
+    try:
+        return float(data.get("fps") or 0.0) > 0 or float(data.get("match_s") or 0.0) > 0
+    except (TypeError, ValueError):
+        return False
+
+
+def live_poll_delay(data) -> int:
+    """The next drain delay: fast in the lobby, normal in a match."""
+    return LIVE_POLL_MS if telemetry_has_frame(data) else LOBBY_POLL_MS
+
+
+def lobby_wait_seconds(started_at, now=None) -> int:
+    """Whole seconds spent waiting for the first frame, never negative."""
+    if not started_at:
+        return 0
+    end = time.monotonic() if now is None else now
+    return max(0, int(end - started_at))
 
 
 class SessionController:
@@ -195,12 +221,13 @@ class SessionController:
             self.app._sync_home()
             return
         self._live = route
+        self._live_started_at = time.monotonic()
         self.app.runner = route
         page = getattr(self.app, "pages", {}).get("dashboard")
         if page is not None and hasattr(page, "set_live_strip"):
             page.set_live_strip(True)
         self.app._live_ui(True)
-        self._live_job = self.app.after(200, self._poll_live)
+        self._live_job = self.app.after(LOBBY_POLL_MS, self._poll_live)
 
     def _poll_live(self):
         """Drain the child's log on Tk's thread and notice its exit."""
@@ -214,11 +241,16 @@ class SessionController:
         for line in route.drain():
             self.app._log_text(line[:300], "txt")
         stats_card = getattr(self.app, "live_stats", None)
+        snapshot = route.telemetry()
         if stats_card is not None:
-            stats_card.set_telemetry(route.telemetry())
+            if telemetry_has_frame(snapshot):
+                stats_card.set_telemetry(snapshot)
+            else:
+                started = getattr(self, "_live_started_at", 0.0)
+                stats_card.set_waiting(lobby_wait_seconds(started))
         code = route.exit_code()
         if code is None:
-            self._live_job = self.app.after(200, self._poll_live)
+            self._live_job = self.app.after(live_poll_delay(snapshot), self._poll_live)
             return
         route.wait_done(0.2)
         self._finish_live(code)

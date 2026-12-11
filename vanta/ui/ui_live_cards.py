@@ -361,6 +361,13 @@ class LiveStatsCard(T.Panel):
             pill.set("\u2014", tone=T.DIM, fill=T.SURFACE2, border=T.LINE,
                      dot=False)
 
+    def set_waiting(self, seconds):
+        """The lobby clock: no frame yet, so no match reading is invented."""
+        self._set("fps", "\u2014")
+        self._set("time", "00:00")
+        self._set("objective", self.app.t("live.stats.lobby") % max(0, int(seconds)))
+        self._set("result", "\u2014")
+
     def set_telemetry(self, data):
         fps = float(data.get("fps") or 0.0)
         self._set("fps", "%.1f" % fps if fps else "\u2014")

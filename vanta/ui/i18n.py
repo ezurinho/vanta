@@ -1001,6 +1001,7 @@ STRINGS = {
               "\u00b7  % inimigo  \u00b7  tracejado/esmaecido = retido"},
     "live.stats.fps": {"es": "fps", "en": "fps", "pt": "fps"},
     "live.stats.time": {"es": "partida", "en": "match", "pt": "partida"},
+    "live.stats.lobby": {"es": "lobby %ds", "en": "lobby %ds", "pt": "lobby %ds"},
     "live.stats.objective": {"es": "objetivo", "en": "objective",
                              "pt": "objetivo"},
         "live.stats.result": {"es": "resultado", "en": "result",
