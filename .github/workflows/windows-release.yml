@@ -119,3 +119,16 @@ jobs:
           } else {
             gh release create $tag $files --title "VANTA $version" --notes-file dist/RELEASE_NOTES.txt
           }
+      - name: Verify the published asset hash
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = (Get-Content .github/version -Raw).Trim()
+          $tag = "v$version"
+          $folder = Join-Path $env:RUNNER_TEMP "published"
+          New-Item -ItemType Directory -Force -Path $folder | Out-Null
+          gh release download $tag --pattern VANTA.exe --pattern SHA256SUMS.txt --dir $folder --clobber
+          $digest = gh api "repos/${{ github.repository }}/releases/tags/$tag" --jq '.assets[] | select(.name == "VANTA.exe") | .digest'
+          if (-not $digest) { throw "GitHub reports no digest for VANTA.exe" }
+          python scripts/verify_release_assets.py --folder $folder --sums dist/SHA256SUMS.txt --published-sums (Join-Path $folder "SHA256SUMS.txt") --asset VANTA.exe --api-digest $digest

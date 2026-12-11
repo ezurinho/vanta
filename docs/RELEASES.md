@@ -1,13 +1,14 @@
 # Releases
 
 GitHub release titles use `VANTA X.Y.Z`; tags use `vX.Y.Z`. The current release
-is **v0.5.13**. `tests/test_release_doc.py` fails when this page and the version
+is **v0.5.14**. `tests/test_release_doc.py` fails when this page and the version
 in `pyproject.toml` disagree.
 
 ## Tags
 
 | Tag | Commit | GitHub release |
 | --- | --- | --- |
+| v0.5.14 | `832a80a00000` | VANTA 0.5.14 |
 | v0.5.13 | `dcbf57124b37` | VANTA 0.5.13 |
 | v0.5.11 | `f61633df839b` | VANTA 0.5.11 |
 | v0.5.10 | `1bb0a77a3fe4` | VANTA 0.5.10 |
@@ -36,7 +37,7 @@ in `pyproject.toml` disagree.
 
 From v0.5.0 the Windows archive is `VANTA-<version>-win64.zip`. The release
 also carries `VANTA.exe` and `SHA256SUMS.txt`; the release body repeats the
-SHA-256 values for both files. The executable is an unsigned Windows preview.
+SHA-256 values for both files. The executable is an unsigned Windows preview. Code signing is pending for Edward.
 
 Older releases keep the asset names they were published with. Rewriting a
 published tag or asset would break downloads and checksum lines people already
