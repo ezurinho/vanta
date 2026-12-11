@@ -692,6 +692,8 @@ def build_shell(app):
     rail_state = tk.Label(copy, text=app.t("rail.local"), bg=rail_fill, fg=T.MUTED,
                                font=T.font(T.EYEBROW), anchor="w")
     rail_state.pack(anchor="w")
+    tk.Label(copy, text="made by ezur", bg=rail_fill, fg=T.MUTED,
+             font=T.font(T.EYEBROW), anchor="w").pack(anchor="w")
     rail_dot = tk.Canvas(inner, width=12, height=12, bg=rail_fill,
                               highlightthickness=0)
     rail_dot.pack(side="right")
