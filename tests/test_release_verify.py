@@ -8,8 +8,9 @@ import hashlib
 import os
 import tempfile
 import unittest
+import zipfile
 
-from scripts.verify_release_assets import check, read_sums
+from scripts.verify_release_assets import check, main, read_sums
 
 
 def digest(data: bytes) -> str:
@@ -21,9 +22,15 @@ class ReleaseAssetTest(unittest.TestCase):
         asset = os.path.join(folder, "VANTA.exe")
         with open(asset, "wb") as handle:
             handle.write(data)
+        bundle = os.path.join(folder, "VANTA-0.5.15-win64.zip")
+        with zipfile.ZipFile(bundle, "w") as archive:
+            archive.writestr("VANTA.exe", data)
+        with open(bundle, "rb") as handle:
+            zip_data = handle.read()
         sums = os.path.join(folder, "SHA256SUMS.txt")
         with open(sums, "w", encoding="utf-8") as handle:
             handle.write("%s  VANTA.exe\n" % digest(data))
+            handle.write("%s  VANTA-0.5.15-win64.zip\n" % digest(zip_data))
         return asset, sums
 
     def test_a_matching_asset_passes(self):
@@ -31,6 +38,32 @@ class ReleaseAssetTest(unittest.TestCase):
             _asset, sums = self.make_release(folder)
             self.assertEqual(check(folder, sums, "VANTA.exe",
                                    "sha256:" + digest(b"exe")), [])
+
+
+    def test_a_changed_zip_names_the_expected_hash(self):
+        with tempfile.TemporaryDirectory() as folder:
+            _asset, sums = self.make_release(folder)
+            bundle = os.path.join(folder, "VANTA-0.5.15-win64.zip")
+            with open(bundle, "ab") as handle:
+                handle.write(b"changed")
+            errors = check(folder, sums, "VANTA-0.5.15-win64.zip")
+            self.assertTrue(errors)
+            self.assertIn("does not match", errors[0])
+
+    def test_the_cli_checks_the_exe_and_the_zip(self):
+        with tempfile.TemporaryDirectory() as folder:
+            _asset, sums = self.make_release(folder)
+            with open(os.path.join(folder, "VANTA.exe"), "rb") as handle:
+                exe = digest(handle.read())
+            with open(os.path.join(folder, "VANTA-0.5.15-win64.zip"), "rb") as handle:
+                bundle = digest(handle.read())
+            result = main([
+                "--folder", folder, "--sums", sums,
+                "--asset", "VANTA.exe", "--api-digest", "sha256:" + exe,
+                "--asset", "VANTA-0.5.15-win64.zip",
+                "--api-digest", "sha256:" + bundle,
+            ])
+            self.assertEqual(result, 0)
 
     def test_a_changed_asset_names_the_expected_hash(self):
         with tempfile.TemporaryDirectory() as folder:

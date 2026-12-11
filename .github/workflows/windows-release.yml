@@ -128,7 +128,11 @@ jobs:
           $tag = "v$version"
           $folder = Join-Path $env:RUNNER_TEMP "published"
           New-Item -ItemType Directory -Force -Path $folder | Out-Null
-          gh release download $tag --pattern VANTA.exe --pattern SHA256SUMS.txt --dir $folder --clobber
-          $digest = gh api "repos/${{ github.repository }}/releases/tags/$tag" --jq '.assets[] | select(.name == "VANTA.exe") | .digest'
-          if (-not $digest) { throw "GitHub reports no digest for VANTA.exe" }
-          python scripts/verify_release_assets.py --folder $folder --sums dist/SHA256SUMS.txt --published-sums (Join-Path $folder "SHA256SUMS.txt") --asset VANTA.exe --api-digest $digest
+          $zip = "VANTA-$version-win64.zip"
+          gh release download $tag --pattern VANTA.exe --pattern $zip --pattern SHA256SUMS.txt --dir $folder --clobber
+          $release = gh api "repos/${{ github.repository }}/releases/tags/$tag" | ConvertFrom-Json
+          $exeDigest = ($release.assets | Where-Object name -eq "VANTA.exe").digest
+          $zipDigest = ($release.assets | Where-Object name -eq $zip).digest
+          if (-not $exeDigest) { throw "GitHub reports no digest for VANTA.exe" }
+          if (-not $zipDigest) { throw "GitHub reports no digest for $zip" }
+          python scripts/verify_release_assets.py --folder $folder --sums dist/SHA256SUMS.txt --published-sums (Join-Path $folder "SHA256SUMS.txt") --asset VANTA.exe --api-digest $exeDigest --asset $zip --api-digest $zipDigest

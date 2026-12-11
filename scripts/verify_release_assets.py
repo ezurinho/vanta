@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Check a downloaded release asset against its SHA256 sums.
+"""Check downloaded release assets against their SHA256 sums.
 
-The release job uses this after it uploads the files. It downloads ``VANTA.exe``
-and ``SHA256SUMS.txt`` back from GitHub, then compares:
+The release job uses this after it uploads the files. It downloads every
+binary asset and ``SHA256SUMS.txt`` back from GitHub, then compares:
 
-* the bytes of the downloaded exe with ``dist/SHA256SUMS.txt``;
+* the bytes of each asset with ``dist/SHA256SUMS.txt``;
 * the two checksum files;
-* the digest GitHub reports for the uploaded asset.
+* the digest GitHub reports for each uploaded asset.
 
 Run it by hand:
 
@@ -87,19 +87,27 @@ def main(argv: list[str] | None = None) -> int:
                         help="folder that holds the downloaded asset")
     parser.add_argument("--sums", required=True,
                         help="built SHA256SUMS.txt")
-    parser.add_argument("--asset", default="VANTA.exe")
+    parser.add_argument("--asset", action="append", default=[],
+                        help="asset name; repeat for more than one")
     parser.add_argument("--published-sums", default=None,
-                        help="SHA256SUMS.txt downloaded with the asset")
-    parser.add_argument("--api-digest", default=None,
-                        help="digest GitHub reports for the asset")
+                        help="SHA256SUMS.txt downloaded with the assets")
+    parser.add_argument("--api-digest", action="append", default=[],
+                        help="digest GitHub reports; repeat in asset order")
     args = parser.parse_args(argv)
-    errors = check(args.folder, args.sums, args.asset, args.api_digest,
-                   args.published_sums)
+    assets = args.asset or ["VANTA.exe"]
+    if args.api_digest and len(args.api_digest) != len(assets):
+        parser.error("give one --api-digest for each --asset")
+    digests = args.api_digest or [None] * len(assets)
+    errors: list[str] = []
+    for asset, digest in zip(assets, digests, strict=True):
+        errors.extend(check(args.folder, args.sums, asset, digest,
+                            args.published_sums))
     if errors:
         for error in errors:
             print("FAIL: %s" % error)
         return 1
-    print("release asset hash matches: %s" % args.asset)
+    for asset in assets:
+        print("release asset hash matches: %s" % asset)
     return 0
 
 
