@@ -83,7 +83,7 @@ judgment built on them.
   instead of the 64 px it asked for. The page walk measures both
   languages now, and a new test pins the keycap, the buttons and the
   radar.
-- 84% line coverage of `vanta/` (the Tk window checks are tests, not
+- 83% line coverage of `vanta/` (the Tk window checks are tests, not
   statements; the count moves with any edit, so the percentage is the durable
   number); ruff clean. The headless CI does not set a coverage floor.
 - The first click on Settings paints at once: the engine rows ask the MuMu
@@ -103,7 +103,7 @@ judgment built on them.
   the grid, the queue, the palette, the session, the field, the view, the
   data pages and the idle shell are nine sections, and a window test runs
   it and reads the report. `vanta/ui/app.py` holds the app and its entry
-  points, `ui_pages.py` is the page facade, and the tree measures 84%.
+  points, `ui_pages.py` is the page facade, and the tree measures 83%.
 - Precision, measured where every decision crosses: `ATTACK_PROJ_SPEED`
   normalises a roster stat and scales it to the capture (the game's 4000
   stat is 480 px/s at 720p and 720 at 1080p, so a 1080p lead no longer
@@ -151,7 +151,7 @@ judgment built on them.
 | `save_settings` returns a bool and records `LAST_SAVE_ERROR`; `Learning` exposes `last_save_error` | A full disk no longer loses settings or coach data silently |
 | Settings page shows **Not saved: ...** in red; the moment it happens the error is also written to Logs | The failure is visible where the setting was changed and from anywhere in the app |
 | `.test` extra (numpy, Pillow), CI installs `.[dev,test]` | The gate runs on a clean checkout with the packages the tests actually use |
-| Version consistency test; docs corrected to 84% / ~10,770 / 688 | The docs stop lying as the code moves |
+| Version consistency test; docs corrected to 83% / ~10,770 / 688 | The docs stop lying as the code moves |
 | This page and the README link | The score and the comparison are reproducible, not a claim in chat |
 | `ui.py` split into `ui_tokens.py` (378 lines, the numbers), `theme.py` (the palette, the type and the card's foot), `ui_widgets.py` (the cards and `build_shell`), the engine probes in `resources.py`; today the app is `vanta/ui/app.py` (about 1,300 lines) and `vanta/ui/ui_pages.py` is the page facade (the old file was 1,273 and 1,424 in that split) | A 5,370-line file became modules with no API change: `from vanta import ui` re-exports the app's entry points and the page classes, the shell is one `build_shell(app)` call and `engine_status`/`list_playstyles` left the pages |
 | The session loop moved to `ui_session.py` (442 lines, `SessionController`); a start failure is a named *Failed* state (status pill, badge and the error log) instead of an exception in the Tk callback; the page glides in the direction of the tab; `build_shell` returns a `Shell` the app assigns | A failing start can no longer leave the window saying *Running* with no runner; the tab's direction is no longer ignored; one owner per state |
@@ -187,7 +187,7 @@ judgment built on them.
 | | VANTA 0.4.1 (historical) | PylaAI | VvokAI |
 |---|---|---|---|
 | Licence | MIT | CC BY-NC 4.0 public; v0.9+ closed paid | no public product |
-| Tests / CI | 1656 tests (headless 1443, plus 213 Tk-window checks), 84% full-suite coverage, ruff, headless CI | no public suite; docs thin | n/a |
+| Tests / CI | 1656 tests (headless 1443, plus 213 Tk-window checks), 83% full-suite coverage, ruff, headless CI | no public suite; docs thin | n/a |
 | Automation | sandbox; live = health bars only, shadow/arm gate, **no armed run** | full auto-play, four models, lobby/queue/result | local copy with six models (`docs/FORKS.md`) |
 | UX | Tk, eleven pages, one sentence per page in ES/EN/PT, command palette, focus rings | Flask dashboard | local panel |
 | Price | free / local | free v0.8; paid one-off roughly 3–50€ | n/a |
@@ -213,7 +213,7 @@ that copy's URL or build.
 
 ## Verdict
 
-VANTA is the better **engineering** product: MIT, 1656 tests, 84% coverage, a
+VANTA is the better **engineering** product: MIT, 1656 tests, 83% coverage, a
 real CI gate, docs, no account, no telemetry, local-first, and a UI a person can
 use. PylaAI is the more complete **live farmer** (models, lobby, queue) but has
 no public test suite, thin docs, closed paid builds, and self-published numbers

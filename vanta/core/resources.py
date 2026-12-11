@@ -31,7 +31,7 @@ SETTINGS_DEFAULTS = {
     # only checks; `stage` downloads a verified zip and applies it on the
     # next start. The environment variable overrides the repository.
     "update_repo": "ezurinho/vanta",
-    "update_mode": "notify",
+    "update_mode": "stage",
     # Width x height + x + y, saved when the window closes. Empty until the
     # first close, so a fresh install opens at the layout's own size.
     "window": "",

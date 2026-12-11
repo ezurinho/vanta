@@ -1,12 +1,13 @@
-# VANTA 0.5.11
+# VANTA 0.5.12
 
-VANTA 0.5.11 refuses a frame when the game bar is covered by another window.
-The guard measures the bar contrast and writes the reason to the log:
-`frame refused: game bar is covered by another window: contrast 0.0, needs 12`.
-A frame that is not 1080-class is refused too, with its own reason.
+VANTA 0.5.12 carries the exact footer `made by ezur` in the About card. Staged
+updates are now the default: the app downloads the next release, checks its
+SHA-256, applies it after the window closes and starts the new version. The
+window still refuses to replace a running session. The README documents
+`--touch-limit`, and the quality page states the measured 83% line coverage.
 
 The sandbox still does not start the live route. The executable is an unsigned
 Windows preview.
 
-GitHub Releases carries `VANTA.exe`, `VANTA-0.5.11-win64.zip`, `SHA256SUMS.txt`
+GitHub Releases carries `VANTA.exe`, `VANTA-0.5.12-win64.zip`, `SHA256SUMS.txt`
 and `LICENSE`.

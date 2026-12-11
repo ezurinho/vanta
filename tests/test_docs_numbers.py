@@ -45,7 +45,7 @@ HEADLESS_AFTER = re.compile(
 HEADLESS_BEFORE = re.compile(r"(\d[\d,]*) headless\b")
 # `198 Tk-window checks`.
 WINDOW = re.compile(r"(\d[\d,]*) Tk-window")
-# `the coverage floor in CI is 84%`, when a workflow sets one.
+# `the coverage floor in CI is 83%`, when a workflow sets one.
 FLOOR = re.compile(r"floor in CI is (\d+)\s?%")
 # `14,336 statements`: a moveable count, allowed only when it is true.
 STATEMENTS = re.compile(r"(\d[\d,]*) statements")

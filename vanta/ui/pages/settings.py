@@ -222,6 +222,9 @@ class SettingsPage(tk.Frame):
         card_title(about.body, app.t("settings.about"))
         tk.Label(about.body, text="%s v%s" % (APP_NAME, __version__), bg=T.SURFACE,
                  fg=T.TEXT, font=T.font(T.LABEL, "bold"), anchor="w").pack(anchor="w")
+        # The exact footer every VANTA window carries.
+        T.label(about.body, "made by ezur", T.EYEBROW, fg=T.DIM).pack(
+            anchor="w", pady=(3, 0))
         T.label(about.body, app.t("settings.about_note"),
                 T.SMALL, fg=T.MUTED).pack(anchor="w", pady=(2, 0))
         self.about_note = T.label(
