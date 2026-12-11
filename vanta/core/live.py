@@ -54,7 +54,7 @@ from .adbports import mumu_ports as _mumu_ports
 from .classical import ClassicalProjectileDetector
 from .dpi import aware as _dpi_aware
 from .farm import FarmCycle
-from .framehealth import FrameGuard
+from .framehealth import CAPTURE_MIN_SHORT_SIDE, FrameGuard, black_reason
 from .fullauto import (
     CycleState,
     MenuActions,
@@ -793,13 +793,10 @@ class AdbPngSource:
             self.last_error = "screencap -p did not decode"
             raise OSError(self.last_error)
         self.frames += 1
-        try:
-            import cv2
-            gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-            if float(gray.mean()) < 3.0 or float((gray < 8).mean()) >= 0.96:
-                self.bad += 1
-        except Exception:
-            pass
+        # One rule for every caller: a four-channel frame used to raise here and
+        # the error was swallowed, so a black frame went uncounted.
+        if black_reason(frame) is not None:
+            self.bad += 1
         return frame
 
     def stats(self) -> dict:
@@ -4859,13 +4856,15 @@ def _main(argv=None) -> int:
         # old 4-repeat rule on a perfectly good PICK screen and reloaded the
         # game.  Twenty repeats still catches a frozen scrcpy frame in under
         # a second at 30 fps, and gives a static menu 10 s at 2 fps.
-        # The adb source returns a fresh capture, so a repeated digest is a
-        # real static screen, not a stale scrcpy cache.  The loading art
-        # stopped at 93% for more than 15 s and the guard reloaded the app
-        # before it could finish (2026-12-10 14:54, twice).  Three hundred
-        # repeats is minutes at the adb rate: black frames are still caught,
-        # and only a truly hung renderer reaches a reload.
-        frame_guard = FrameGuard(repeats=300)
+        def note_frame_refused(line: str) -> None:
+            print("  " + line, flush=True)
+            full_auto.record("frame_refused", reason=line)
+
+        # The bar check rides with the full-size guard: a window over the top
+        # strip leaves a readable middle, and the black rule alone missed it.
+        frame_guard = FrameGuard(repeats=20,
+                                 min_short_side=CAPTURE_MIN_SHORT_SIDE,
+                                 check_bar=True, note=note_frame_refused)
         if tools is not None and getattr(tools, "adb", None):
             def reload_brawl(reason: str = "bad frame") -> None:
                 print("  bad frame: %s; reloading Brawl Stars" % reason,

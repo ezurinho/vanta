@@ -131,11 +131,11 @@ class SessionController:
                                      aggression=risk, volley=volley)
             if abs(risk - 1.0) > 1e-6:
                 self.app._log(self.app.t("log.coach_risk",
-                                      risk="%.2f" % risk,
+                                      risk="%d%%" % round(risk * 100),
                                       brawler=self.app.pick.name), "dim")
             if volley:
                 self.app._log(self.app.t("log.tempo",
-                                      seconds="%.2f" % volley), "dim")
+                                      seconds="%d" % round(volley)), "dim")
             self.app.runner.start()
         except Exception as exc:
             self.app.runner = None

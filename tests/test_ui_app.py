@@ -3502,15 +3502,15 @@ class DpiAwarenessTest(unittest.TestCase):
 
 @unittest.skipUnless(TK, "needs a real Tk")
 class HomeStageTest(unittest.TestCase):
-    """The room is one piece: the grid is tinted by the light, not cut by it.
+    """The room is flat: one floor, one grid, no glow behind it.
 
-    A flat grid drawn over the lights was 26 levels darker than the lit
-    floor it crossed, so it cut the glow into stripes; drawn at x=0 it
-    doubled the page's 1 px contour into a 2 px border; and drawn under the
-    lights it vanished wherever a light was.
+    The old room stacked light washes under the grid. The washes were a
+    gradient, and a flat grid over them read as stripes. The room now has
+    no filled oval at all; the grid is the only texture, and it starts off
+    the frame so the page keeps its 1 px contour.
     """
 
-    def test_the_room_is_a_flat_floor_with_one_grid(self):
+    def test_the_grid_stays_flat_and_off_the_frame(self):
         root = tk.Tk()
         root.withdraw()
         self.addCleanup(root.destroy)
@@ -3523,12 +3523,17 @@ class HomeStageTest(unittest.TestCase):
         root.update()
         room._build()
         kinds = [room.type(item) for item in room.find_all()]
-        self.assertNotIn("oval", kinds, "the room still paints a light")
+        self.assertNotIn("oval", kinds, "the room still paints a glow")
         verticals = [item for item in room.find_all()
                      if room.type(item) == "line" and room.coords(item)[1] == 0]
         self.assertTrue(verticals, "the room lost its grid")
         self.assertNotIn(0, [room.coords(item)[0] for item in verticals],
                          "a line on the edge doubles the frame")
+        first = next(item for item in verticals
+                     if room.coords(item)[0] == 64)
+        self.assertGreater(luminance(room.itemcget(first, "fill")),
+                           luminance(theme.STAGE),
+                           "a grid line is darker than the floor")
 
 
 @unittest.skipUnless(TK, "needs a real Tk")

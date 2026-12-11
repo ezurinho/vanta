@@ -145,12 +145,15 @@ _TEXT: str | None = None
 _MONO: str | None = None
 
 
-def _pick(names) -> str:
-    """The first name this Windows has, or the last one as the floor.
+def _pick(names, unix=()) -> str:
+    """The first name this machine has, or a real face as the floor.
 
-    `names` is a preference order: the crisp face of Windows 11 first and
-    the one Windows 10 answers last, so a missing face never leaves Tk to
-    substitute a font nobody chose.
+    `names` is the Windows order. When none of those faces exists, a Linux
+    build would otherwise ask Tk for a font nobody installed and get a
+    bitmap substitute: the shell then loses its type scale. The `unix`
+    list is tried next, and the last step is Tk's own UI face, which exists
+    on every platform. A headless run has no Tk root, so it keeps returning
+    the Windows floor the layout contracts were measured on.
     """
     faces: set = set()
     root = tk._default_root
@@ -159,14 +162,29 @@ def _pick(names) -> str:
             faces = set(tkfont.families(root))
         except tk.TclError:
             faces = set()
-    return next((name for name in names if name in faces), names[-1])
+    for name in names:
+        if name in faces:
+            return name
+    if root is not None:
+        for name in unix:
+            if name in faces:
+                return name
+        try:
+            return tkfont.nametofont("TkDefaultFont").actual("family")
+        except tk.TclError:
+            pass
+    return names[-1]
+
+
+_UNIX_SANS = ("DejaVu Sans", "Liberation Sans", "Noto Sans", "Cantarell")
+_UNIX_MONO = ("DejaVu Sans Mono", "Liberation Mono", "Noto Sans Mono", "Hack")
 
 
 def family() -> str:
-    """The crispest display face this Windows has, resolved once."""
+    """The crispest display face this machine has, resolved once."""
     global _FAMILY
     if _FAMILY is None:
-        _FAMILY = _pick((FONT, FALLBACK))
+        _FAMILY = _pick((FONT, FALLBACK), _UNIX_SANS)
     return _FAMILY
 
 
@@ -174,15 +192,15 @@ def text_family() -> str:
     """The reading face, resolved once: same fallback as the display face."""
     global _TEXT
     if _TEXT is None:
-        _TEXT = _pick((FONT_TEXT, FONT, FALLBACK))
+        _TEXT = _pick((FONT_TEXT, FONT, FALLBACK), _UNIX_SANS)
     return _TEXT
 
 
 def mono() -> str:
-    """The crispest fixed-width face this Windows has, resolved once."""
+    """The crispest fixed-width face this machine has, resolved once."""
     global _MONO
     if _MONO is None:
-        _MONO = _pick((MONO, MONO_FALLBACK))
+        _MONO = _pick((MONO, MONO_FALLBACK), _UNIX_MONO)
     return _MONO
 
 

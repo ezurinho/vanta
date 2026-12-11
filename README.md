@@ -2,7 +2,7 @@
 
 VANTA is a Windows screen-reading Brawl Stars bot for people testing playstyles in the built-in sandbox or, with an explicit command, on an emulator or USB phone.
 
-Release [0.5.9](https://github.com/ezurinho/vanta/releases/tag/v0.5.9) carries `VANTA.exe`, `VANTA-0.5.9-win64.zip`, `LICENSE` and `SHA256SUMS.txt`. The exe is portable and unsigned. Start opens the live route through MuMu; the in-process sandbox stays for tests and for a launch without persistence.
+Release [0.5.12](https://github.com/ezurinho/vanta/releases/tag/v0.5.12) (2026-12-11) carries `VANTA.exe`, `VANTA-Launcher.exe`, the per-user installer, `VANTA-0.5.12-win64.zip`, `LICENSE` and `SHA256SUMS.txt`. The exe is unsigned. Start opens the live route through MuMu; the in-process sandbox stays for tests and for a launch without persistence.
 Every tag and every asset it published is listed in [docs/RELEASES.md](docs/RELEASES.md).
 
 ## Run the sandbox
@@ -16,6 +16,8 @@ The helper commands are `python -m vanta setup`, `python -m vanta doctor`, `pyth
 ## Run the live route
 
 The live route needs a source checkout and an emulator or phone with USB debugging.
+
+**This route is not proven yet.** No session has run on an emulator or a phone. The lobby, brawler, result and disconnect rules are tested on drawn frames, not real captures. Treat the live route as unfinished. Run `vanta.cmd live --check` first, and read the log.
 
 1. Download the repository ZIP, extract it and run `install.cmd`. It creates a private Python runtime and leaves `vanta.cmd` in the folder.
 2. Run `vanta.cmd setup --lang en` to find the device, then `vanta.cmd doctor --lang en` for the environment report.
@@ -51,7 +53,7 @@ From an installed source checkout, `vanta.cmd --selftest` runs the headless engi
 
 `python -m vanta` accepts `--version`, `--selftest`, `--ui`, `--input-bench`, `--bench`, `--practice`, `--map`, `--no-record`, `--bench-aim`, `--update`, `--check`, `--repo`, `--lang`, `--matches`, `--mode`, `--seed`, `--playstyle`, `--no-lead`, `--solo`, `--brawler` and `--frames`.
 
-`python -m vanta.live` accepts `--version`, `--check`, `--bench`, `--bench-out`, `--shot`, `--step`, `--replay`, `--dodge-replay`, `--dodge-report`, `--crop`, `--shadow`, `--live`, `--arm`, `--allow`, `--max-actions`, `--source`, `--max-size`, `--max-fps`, `--bit-rate`, `--window`, `--serial`, `--layout`, `--hud-layout`, `--playstyle`, `--playstyle-dir`, `--brawler`, `--mode`, `--fps`, `--warmup`, `--slow-capture`, `--keep-playing`, `--full-auto`, `--brawlers`, `--auto-pick`, `--menu-layout`, `--auto-log`, `--model`, `--model-classes`, `--device`, `--json` and `--lang`.
+`python -m vanta.live` accepts `--version`, `--check`, `--bench`, `--bench-out`, `--shot`, `--step`, `--replay`, `--dodge-replay`, `--dodge-report`, `--crop`, `--shadow`, `--live`, `--arm`, `--allow`, `--max-actions`, `--source`, `--max-size`, `--max-fps`, `--bit-rate`, `--window`, `--serial`, `--layout`, `--hud-layout`, `--playstyle`, `--playstyle-dir`, `--brawler`, `--mode`, `--fps`, `--warmup`, `--slow-capture`, `--keep-playing`, `--full-auto`, `--brawlers`, `--auto-pick`, `--touch-limit`, `--menu-layout`, `--auto-log`, `--model`, `--model-classes`, `--device`, `--json` and `--lang`.
 
 `python -m vanta.gui` accepts `--version`, `--selftest`, `--out`, `--mode`, `--background`, `--minimized` and `--silent`.
 

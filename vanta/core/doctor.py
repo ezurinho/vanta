@@ -126,7 +126,7 @@ class DoctorReport:
             "checks": [check.__dict__ for check in self.checks],
         }
 
-    def lines(self, lang: str = "es") -> list[str]:
+    def lines(self, lang: str = "en") -> list[str]:
         def row(label: str, value) -> str:
             return "%-12s %s" % (label, value if value not in (None, "") else "—")
 
@@ -355,7 +355,7 @@ def main(argv=None) -> int:
     parser.add_argument("--serial", default=None,
                         help="report this saved serial instead of the newest profile")
     parser.add_argument("--json", action="store_true")
-    parser.add_argument("--lang", choices=("es", "en"), default="es")
+    parser.add_argument("--lang", choices=("es", "en"), default="en")
     args = parser.parse_args(argv)
     try:
         # A redirected report is still UTF-8: Windows' cp1252 turns every

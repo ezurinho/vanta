@@ -142,7 +142,9 @@ class WatchdogSource:
         data = np.asarray(frame)
         if data.ndim != 3 or data.shape[0] < 8 or data.shape[1] < 8:
             return "no frame"
-        gray = cv2.cvtColor(data, cv2.COLOR_BGR2GRAY)
+        # A four-channel frame raised here, exactly as it did in the guard.
+        code = cv2.COLOR_BGR2GRAY if data.shape[2] == 3 else cv2.COLOR_BGRA2GRAY
+        gray = cv2.cvtColor(data, code)
         digest = hashlib.blake2b(gray[::8, ::8].tobytes(),
                                  digest_size=8).hexdigest()
         now = time.monotonic()

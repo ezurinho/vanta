@@ -41,11 +41,12 @@ def rgb(color: str) -> tuple[int, int, int]:
 
 
 def render(size: int = 256):
-    """RGBA image: a flat dark tile, the hooded body and the eye slits."""
+    """RGBA image: rounded dark tile, flat hooded body, eye slits."""
     from PIL import Image, ImageDraw
 
-    # One accent, not two: the tile and the hood paint from the constants
-    # above, so changing the mark's colour changes the .ico too.
+    # One gold: the tile and the hood paint from the constants above, so
+    # changing the mark's colour changes the .ico too. No blur: the icon is
+    # a flat shape on a flat tile.
     s = size / 256.0
     ink, gold = rgb(INK), rgb(GOLD)
     img = Image.new("RGBA", (size, size), (0, 0, 0, 0))

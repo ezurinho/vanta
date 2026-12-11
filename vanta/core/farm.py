@@ -522,7 +522,7 @@ class MatchLedger:
 
     def _write_markdown(self, record: MatchRecord) -> None:
         try:
-            marker = "## Farm automático (ciclo nuevo)"
+            marker = "## Automatic farm (new cycle)"
             text = ""
             if os.path.exists(self.md_path):
                 with open(self.md_path, encoding="utf-8") as handle:

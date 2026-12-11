@@ -1,13 +1,16 @@
 # Releases
 
 GitHub release titles use `VANTA X.Y.Z`; tags use `vX.Y.Z`. The current release
-is **v0.5.9**. `tests/test_release_doc.py` fails when this page and the version
+is **v0.5.12**. `tests/test_release_doc.py` fails when this page and the version
 in `pyproject.toml` disagree.
 
 ## Tags
 
 | Tag | Commit | GitHub release |
 | --- | --- | --- |
+| v0.5.12 | `f228560e81e3` | VANTA 0.5.12 |
+| v0.5.11 | `f61633df839b` | VANTA 0.5.11 |
+| v0.5.10 | `1bb0a77a3fe4` | VANTA 0.5.10 |
 | v0.5.9 | `cadd7651ce3f` | VANTA 0.5.9 |
 | v0.5.8 | `b8377a5d9ba0` | VANTA 0.5.8 |
 | v0.5.7 | `60df0638606d` | none; source-only tag |
