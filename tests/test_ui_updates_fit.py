@@ -201,10 +201,15 @@ class UpdatesFitTest(unittest.TestCase):
         try:
             page = app.pages["updates"]
             self._settle(app, page)
-            text = page.policy_label.cget("text")
-            self.assertIn(i18n.tr("en", "updates.mode.notify"), text)
-            self.assertTrue(page.mode_notify._enabled)
-            self.assertTrue(page.mode_stage._enabled)
+            # The default policy can change. The label must name the mode
+            # that is active, and both controls stay usable.
+            for mode in ("notify", "stage"):
+                app.set_update_mode(mode)
+                page.render()
+                text = page.policy_label.cget("text")
+                self.assertIn(i18n.tr("en", "updates.mode." + mode), text)
+                self.assertTrue(page.mode_notify._enabled)
+                self.assertTrue(page.mode_stage._enabled)
         finally:
             app.destroy()
 
