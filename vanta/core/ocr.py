@@ -538,8 +538,13 @@ class NumberOCR:
             digits = re.findall(r"\d+", text)
             if not digits:
                 continue
-            left = min(float(point[0]) for point in box)
-            top = min(float(point[1]) for point in box)
+            try:
+                left = min(float(point[0]) for point in box)
+                top = min(float(point[1]) for point in box)
+            except (TypeError, ValueError):
+                # A recognizer can return a text item without a usable box.
+                # One bad row must not stop the rest of the card.
+                continue
             values.append((int("".join(digits)), left, top))
         return values
 
