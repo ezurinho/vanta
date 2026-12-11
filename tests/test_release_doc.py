@@ -94,6 +94,25 @@ class ReleaseDocTest(unittest.TestCase):
                     release.startswith("VANTA " + tag.lstrip("v")),
                     "%s points at %r, a row for another version" % (tag, release))
 
+    def test_each_version_has_one_tag_row(self):
+        tags = [tag for tag, _commit, _release in _rows()]
+        duplicates = sorted({tag for tag in tags if tags.count(tag) > 1})
+        self.assertFalse(duplicates,
+                         "docs/RELEASES.md repeats %s" % ", ".join(duplicates))
+
+    def test_the_readme_names_the_assets_the_release_publishes(self):
+        shipped = _version("pyproject.toml", VERSION)
+        line = re.search(r"^Release \[.*$", _read("README.md"), re.MULTILINE)
+        self.assertIsNotNone(line, "README.md has no release line")
+        text = line.group(0)
+        for asset in ("VANTA.exe", "VANTA-%s-win64.zip" % shipped,
+                      "LICENSE", "SHA256SUMS.txt"):
+            with self.subTest(asset=asset):
+                self.assertIn("`%s`" % asset, text)
+        # These two were promised but never published.
+        self.assertNotIn("VANTA-Launcher.exe", text)
+        self.assertNotIn("per-user installer", text)
+
 
 if __name__ == "__main__":
     unittest.main()
