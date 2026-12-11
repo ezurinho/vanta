@@ -2128,8 +2128,7 @@ class FarmCycle:
                 # spell alone is not a reward.  Enter only when the result
                 # panel was already seen or the frame proves a reward card
                 # (a bright kill effect can pass the banner share alone).
-                banner = self._reward_overlay_proven()
-                if self._result_reached or banner:
+                if self._reward_gate_open(observation):
                     self._enter_reward(observation, now,
                                        "post-match overlay: %s"
                                        % observation.screen.value)
@@ -2429,6 +2428,20 @@ class FarmCycle:
         else:
             self._maybe_nudge(observation, now, in_match=False)
 
+    def _reward_gate_open(self, observation) -> bool:
+        """A reward overlay is entered only from a named card or after RESULT.
+
+        The 16:47 row closed as reward_no_panel on an UNKNOWN arena frame
+        with a kill effect, 20 s before the real panel.  A reward card reads
+        OFFER or MATCHMAKING (the two real 720p captures); UNKNOWN before a
+        result is a live frame with a bright effect, whatever its banner.
+        """
+        if self._result_reached:
+            return True
+        if observation is None or observation.screen is Screen.UNKNOWN:
+            return False
+        return self._reward_overlay_proven()
+
     def _reward_overlay_proven(self) -> bool:
         """A reward card, never a live match with a bright effect.
 
@@ -2448,6 +2461,26 @@ class FarmCycle:
             live = False
         if live:
             return False
+        try:
+            # A real result panel carries a bright banner too (0.037 on the
+            # 720p defeat capture) and no match clock.  It is the panel, not
+            # a reward card: never hand it to the reward ladder.  A live
+            # arena frame with a bright kill effect reads UNKNOWN and has no
+            # clock either; its coloured floor (bottom_colour 0.99, grid
+            # texture 1.03 in the 16:42 capture) is the proof it is a match.
+            # That frame closed the 16:39 row as reward_no_panel 25 s before
+            # the real panel appeared.
+            from .fullauto import Screen as _Screen
+            from .fullauto import ScreenVision as _Vision
+            observation = _Vision().read(frame)
+            if observation.screen == _Screen.RESULT:
+                return False
+            signals = observation.signals or {}
+            if (signals.get("bottom_colour", 0.0) >= 0.90
+                    and signals.get("grid_texture", 0.0) >= 0.80):
+                return False
+        except Exception:
+            pass
         return _reward_banner_share(frame) >= REWARD_BANNER_WHITE
 
     def _enter_reward(self, observation, now: float, reason: str) -> None:

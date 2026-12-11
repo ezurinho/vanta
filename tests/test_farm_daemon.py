@@ -1,7 +1,10 @@
 """The daemon's live command: armed, adb png, attack-only."""
 import importlib.util
 import os
+import sys
+import types
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DAEMON = os.path.join(HERE, "..", "scripts", "farm_daemon.py")
@@ -56,6 +59,43 @@ class LiveCommandTest(unittest.TestCase):
 
     def test_the_entry_point_is_the_live_module(self):
         self.assertIn("vanta.live", self.command)
+
+
+class FakeProcess:
+    def __init__(self, pid, cmdline):
+        self.info = {"pid": pid, "cmdline": cmdline}
+        self.terminated = False
+
+    def terminate(self):
+        self.terminated = True
+
+
+class StopStaleLiveTest(unittest.TestCase):
+    """One live loop, never two: the daemon kills the orphan at startup."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.daemon = load_daemon()
+
+    def run_with(self, processes):
+        fake = types.SimpleNamespace(process_iter=lambda attrs: iter(processes))
+        with mock.patch.dict(sys.modules, {"psutil": fake}), \
+                mock.patch.object(self.daemon, "log"):
+            self.daemon.stop_stale_live()
+        return processes
+
+    def test_a_leftover_live_loop_is_terminated(self):
+        orphan = FakeProcess(41, ["python.exe", "-u", "-m", "vanta.live",
+                                  "--live", "7200", "--arm"])
+        other = FakeProcess(42, ["python.exe", "-m", "vanta.ui"])
+        self.run_with([orphan, other])
+        self.assertTrue(orphan.terminated)
+        self.assertFalse(other.terminated)
+
+    def test_a_live_loop_without_the_flag_is_left_alone(self):
+        probe = FakeProcess(43, ["python.exe", "-m", "vanta.live", "--probe"])
+        self.run_with([probe])
+        self.assertFalse(probe.terminated)
 
 
 if __name__ == "__main__":

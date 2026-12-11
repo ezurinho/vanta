@@ -196,6 +196,11 @@ class Target:
     reasons: tuple[str, ...]
     vx: float = 0.0
     vy: float = 0.0
+    # Closest-approach time of the soonest shell this enemy has in flight;
+    # None when the enemy has no shell on a path to the body.  It is a
+    # tie-break, not a score term: two enemies with the same score are not
+    # equally urgent when one shell lands in 0.1 s and the other in 0.4 s.
+    threat_time: float | None = None
 
 
 @dataclass(frozen=True)
@@ -387,6 +392,26 @@ def _origin_pair(origin):
     return x, y
 
 
+def _threat_times(point, shots, config: CombatConfig) -> list[tuple[float, float]]:
+    """(start x, start y, closest-approach time) for shells aimed at us.
+
+    `dodge_threats` is the same filter the dodge uses, so a shell that makes
+    the body step is also the shell that makes its owner urgent.  The body
+    radius is the ownership margin, wide enough to include every shell
+    `_threat_in_flight` counts for the boolean flag.
+    """
+    if not shots:
+        return []
+    try:
+        from .dodge import dodge_threats
+        threats = dodge_threats(
+            point, shots, body_radius=config.threat_margin,
+            horizon_ms=450.0, reaction_ms=0.0, clearance=0.0)
+    except Exception:
+        return []
+    return [(threat.x, threat.y, threat.t) for threat in threats]
+
+
 def rank_targets(origin, enemies, *, shots=(), walls=(),
                  config: CombatConfig | None = None) -> list[Target]:
     """Every usable enemy, best first, with the facts behind its score."""
@@ -395,6 +420,7 @@ def rank_targets(origin, enemies, *, shots=(), walls=(),
     if point is None:
         return []
     ox, oy = point
+    in_flight = _threat_times(point, shots, config)
     ranked = []
     for index, item in enumerate(enemies or []):
         enemy = _enemy(item, index)
@@ -405,6 +431,12 @@ def rank_targets(origin, enemies, *, shots=(), walls=(),
         in_range = distance <= config.max_range
         line_of_sight = _segment_clear(point, (x, y), walls)
         threat = _threat_in_flight(point, enemy, shots, config)
+        threat_time = None
+        for sx, sy, when in in_flight:
+            if math.hypot(sx - x, sy - y) > config.threat_owner_radius:
+                continue
+            if threat_time is None or when < threat_time:
+                threat_time = when
         hp_term = 0.5 if hp is None else max(0.0, 1.0 - hp)
         range_term = 1.0 if in_range else 0.0
         distance_term = (max(0.0, 1.0 - distance / config.max_range)
@@ -426,14 +458,26 @@ def rank_targets(origin, enemies, *, shots=(), walls=(),
             index=index, x=x, y=y, distance=distance, hp=hp,
             in_range=in_range, line_of_sight=line_of_sight,
             threat=threat, score=round(score, 6),
-            reasons=tuple(reasons), vx=vx, vy=vy))
-    ranked.sort(key=lambda target: (-target.score, target.distance,
-                                    target.index))
+            reasons=tuple(reasons), vx=vx, vy=vy,
+            threat_time=(None if threat_time is None else round(threat_time, 6))))
+    ranked.sort(key=lambda target: (
+        -target.score,
+        math.inf if target.threat_time is None else target.threat_time,
+        target.distance, target.index))
     return ranked
 
 
+# A brawler's body is wider than the shell.  The sample test counted only
+# the shell radius, so a target drifting 0.045 across the line at the
+# intercept scored 0.5 and held the super.  The default stays at 0.02: the
+# 0.03 body also turned a hard 2.0 strafe into a fire (0.625), and that
+# strafe must stay a hold.  Callers that know the brawler can pass more.
+TARGET_RADIUS = 0.02
+
+
 def super_shot(origin, target: Target | None, *, target_velocity=None,
-               walls=(), config: CombatConfig | None = None) -> SuperDecision:
+               walls=(), config: CombatConfig | None = None,
+               target_radius: float = TARGET_RADIUS) -> SuperDecision:
     """Fire the super only where the target is predicted to be and can be hit."""
     config = config or _default_combat_config()
     point = _origin_pair(origin)
@@ -456,14 +500,29 @@ def super_shot(origin, target: Target | None, *, target_velocity=None,
             return SuperDecision(False, None, 0.0, "invalid velocity")
     lead_s = config.lead_ms / 1000.0
     aim = (target.x + vx * lead_s, target.y + vy * lead_s)
+    # A target walking at the player can make the fixed lead land behind the
+    # shooter; firing backwards is never right.  Aim at the body instead, so
+    # the closing target is hit on its way in.
+    if ((aim[0] - point[0]) * (target.x - point[0])
+            + (aim[1] - point[1]) * (target.y - point[1])) <= 0.0:
+        aim = (target.x, target.y)
     if not (0.0 <= aim[0] <= 1.0 and 0.0 <= aim[1] <= 1.0):
         return SuperDecision(False, None, 0.0, "aim outside the frame")
+    reach = config.shell_radius + max(0.0, float(target_radius))
+    # Sample the path the aim actually describes: when the fixed lead was
+    # clamped to the body, the old target velocity would still sample a
+    # point behind the shooter and score a sure hit as a miss.
+    if lead_s > 1e-9:
+        aim_vx = (aim[0] - target.x) / lead_s
+        aim_vy = (aim[1] - target.y) / lead_s
+    else:
+        aim_vx, aim_vy = 0.0, 0.0
     hits = 0
     for index in range(1, config.samples + 1):
         fraction = index / config.samples
-        sample = (target.x + vx * lead_s * fraction,
-                  target.y + vy * lead_s * fraction)
-        if _distance_to_segment(sample, point, aim) <= config.shell_radius:
+        sample = (target.x + aim_vx * lead_s * fraction,
+                  target.y + aim_vy * lead_s * fraction)
+        if _distance_to_segment(sample, point, aim) <= reach:
             hits += 1
     chance = hits / config.samples
     if chance + 1e-9 < config.super_min_chance:

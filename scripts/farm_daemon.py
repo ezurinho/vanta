@@ -80,6 +80,28 @@ def manager_info() -> dict:
     return data if isinstance(data, dict) else {}
 
 
+def stop_stale_live() -> None:
+    """Kill a live loop left by a stopped daemon, before starting a new one.
+
+    A terminated daemon can leave its `vanta.live` child alive; the orphan
+    kept tapping the same panel while the new loop read it (2026-12-10
+    16:27, two loops on one game).  At startup any live loop is stale: this
+    daemon has not spawned its own yet.
+    """
+    try:
+        import psutil
+    except Exception:
+        return
+    for process in psutil.process_iter(["pid", "cmdline"]):
+        try:
+            line = " ".join(process.info.get("cmdline") or [])
+            if "-m vanta.live" in line and "--live" in line:
+                process.terminate()
+                log("stopped stale live loop pid %d" % process.info["pid"])
+        except Exception:
+            continue
+
+
 def guard_running() -> bool:
     try:
         import psutil
@@ -243,6 +265,7 @@ def main(argv=None) -> int:
             log("stop file found; exiting")
             return 0
         start_guard()
+        stop_stale_live()
         if not ensure_mumu() or not ensure_game():
             time.sleep(15)
             if args.once:

@@ -844,6 +844,59 @@ entró en `recover`, hizo `dismiss_dialog` y `disconnect_reload`, y volvió a
 - La sesión encadenada de 10 partidas no se completó. La última partida viva
   seguía jugando cuando se detuvo el daemon.
 
+## Tanda del panel, 2026-12-10 16:16-16:35
+
+La partida de 16:23:11 terminó con **victoria**, el panel se detectó como RESULT
+y se cerró:
+
+| inicio | resultado | panel | paso de cierre | s de cierre | s de partida | ataques playstyle/anti-idle | movs | esquivas | trofeos |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 16:23:11 | victoria | sí | `continue_result_2s` | 11.27 | 315.4 | — | — | — | 15668 → — |
+| 16:28:27 | derrota | sí | `continue_result_2s` | 7.8 | 300.8 | 320/85 | 603 | 1/1 | 15668 → — |
+| 16:45:29 | derrota | sí | `continue_result_2s` | 8.86 | 115.8 | 12/25 | 18 | 0/0 | — → — |
+
+Los dos primeros toques del panel (0 s y 1 s) caen en la entrada animada y no
+cuentan; el de 2 s sí. El panel real de esta sesión quedó en
+`assets/ui/panel_720.png` y el lector lo nombra RESULT con título 0.906 y los
+dos botones.
+
+El cierre anterior fallaba por dos motivos medidos con capturas reales:
+
+- El panel de resultado también tiene banda blanca (0.037) y no tiene reloj,
+así que `_reward_overlay_proven` lo tomaba por recompensa. Ahora la prueba
+de recompensa devuelve falso si el frame es RESULT; el panel nunca entra en la
+escalera de recompensas.
+- Una tarjeta de recompensa real (`COINS x200`) se leía MATCHMAKING por su
+banda superior; la escalera de recompensas ya acepta las dos etiquetas, y el
+test de capturas fija que no sea RESULT.
+
+También se cerró una fuga de procesos: al parar el daemon podía sobrevivir su
+`vanta.live`; a las 16:27 dos loops tocaban el mismo panel. El daemon ahora
+mata cualquier loop vivo al arrancar (`stop_stale_live`).
+
+Los contadores de la fila de 16:23 quedaron nulos: la escribió el loop viejo,
+que ya no tenía el snapshot del cerebro. La de 16:28 es la primera fila
+completa: 320 ataques del playstyle, 85 del anti-idle, 603 movimientos y la
+esquiva medida (1/1), con el panel cerrado en 7,8 s por el toque de 2 s.
+
+La fila de 16:39 volvió a cerrarse como `reward_no_panel`, 25 s antes del
+panel real: un frame de arena con un efecto blanco de muerte se leyó UNKNOWN,
+no tenía reloj y su banda blanca (0,01 en el PNG guardado, 0,04 en el frame
+exacto) pasó la prueba de recompensa. La prueba ahora rechaza también el
+frame de arena: piso coloreado (`bottom_colour` ≥ 0,90) y textura de rejilla
+(`grid_texture` ≥ 0,80) no son una tarjeta. El frame real quedó en
+`assets/ui/live_bright_720.png` y un test lo fija.
+
+El 16:47 se repitió con otro frame de arena que el lector dio UNKNOWN: el
+guard por color no lo cubrió. La puerta de recompensa ya no se abre desde
+UNKNOWN antes del resultado: solo desde una tarjeta nombrada (OFFER o
+MATCHMAKING) o después de RESULT. Un UNKNOWN con efecto brillante es un
+frame vivo y la fila espera al panel.
+
+La espectación no tiene captura real guardada, así que el lector no la nombra:
+separar resultado, oferta y espectación queda en dos de tres hasta que exista
+un frame real de espectación.
+
 ## What this pass is fixing
 
 Three code paths, none of them proven by a new session yet:

@@ -5,6 +5,11 @@ flat surfaces with a 1 px border. Nothing glows, nothing fades from one tone
 to another, and no page paints a gradient or a shadow. The type is one family
 at six fixed sizes, and every distance comes from one spacing scale.
 
+Labels are lowercase: nav items, page titles, buttons, card headings, status
+pills and row labels. Proper names keep their case (`VANTA`, `Brawl Ball`, the
+brawler names, key names such as `Ctrl K`), and full sentences of prose keep
+sentence case (page subtitles, hints and the greeting).
+
 The redesign is in `vanta/ui/theme.py` (palette, type, spacing, widgets),
 `vanta/ui/shapes.py`, `vanta/ui/mark.py`, `vanta/ui/ui_hero.py`,
 `vanta/ui/ui_widgets.py` and the page copy in `vanta/ui/i18n.py`.

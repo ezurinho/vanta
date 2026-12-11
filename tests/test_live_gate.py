@@ -270,3 +270,122 @@ class IdleReloadPointTest(unittest.TestCase):
     def test_both_real_720_frames_target_the_reload_label(self):
         self.assertLess(self.check("screen_idle_720.png"), 0.34)
         self.assertLess(self.check("screen_idle_1256.png"), 0.34)
+
+
+class ResultVsRewardTest(unittest.TestCase):
+    """Three real 720p frames: defeat panel, reward card, live match.
+
+    The farm closed a real match as `reward_no_panel` because a reward card
+    and a bright result panel were judged by one white-banner share.  The
+    result screen must stay RESULT, and a reward overlay is only proven when
+    the frame is not a live match.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+    def frame(self, *parts):
+        path = os.path.join(self.root, *parts)
+        frame = cv2.imread(path)
+        self.assertIsNotNone(frame, path)
+        return frame
+
+    def test_the_real_defeat_panel_is_the_result_screen(self):
+        frame = self.frame("assets", "ui", "result_proceed_720.png")
+        observation = ScreenVision().read(frame)
+        self.assertEqual(observation.screen, Screen.RESULT)
+        self.assertGreaterEqual(observation.signals.get("result_title"), 0.45)
+        point = MenuLayout().result_continue
+        x, y = int(point[0] * frame.shape[1]), int(point[1] * frame.shape[0])
+        # The tap point can sit on the white word's dark outline; the button
+        # face around it is blue.  Find the blue mask and prove the point is
+        # inside its box, not a fixed pixel.
+        mask = ((frame[:, :, 0].astype(int) > 200)
+                & (frame[:, :, 1].astype(int) > 80)
+                & (frame[:, :, 2].astype(int) < 80))
+        ys, xs = mask.nonzero()
+        self.assertGreater(len(xs), 2000, "no blue PROCEED face found")
+        self.assertTrue(xs.min() <= x <= xs.max(), (x, xs.min(), xs.max()))
+        self.assertTrue(ys.min() <= y <= ys.max(), (y, ys.min(), ys.max()))
+        face = frame[640, 1120]
+        self.assertGreater(int(face[0]), 200, face)
+        self.assertLess(int(face[2]), 80, face)
+
+    def test_the_panel_captured_after_the_16_26_match_is_a_result(self):
+        """Real 720p panel from this session, after "Match over"."""
+        from vanta.core.farm import FarmCycle
+
+        frame = self.frame("assets", "ui", "panel_720.png")
+        observation = ScreenVision().read(frame)
+        self.assertEqual(observation.screen, Screen.RESULT)
+        self.assertGreaterEqual(observation.signals.get("result_title"), 0.45)
+        self.assertTrue(observation.signals.get("result_buttons"))
+        auto = FarmCycle.__new__(FarmCycle)
+        auto._last_frame = frame
+        self.assertFalse(auto._reward_overlay_proven(),
+                         "the real result panel was taken for a reward")
+
+    def test_a_live_arena_frame_with_a_bright_effect_is_not_a_reward(self):
+        """Real 720p frame at 16:42:00: arena, kill effect, no clock.
+
+        It reads UNKNOWN and its white banner passed the old share, so the
+        farm closed the 16:39 match as reward_no_panel 25 s before the
+        result panel appeared.  The coloured floor tells it apart.
+        """
+        from vanta.core.farm import FarmCycle
+
+        frame = self.frame("assets", "ui", "live_bright_720.png")
+        observation = ScreenVision().read(frame)
+        self.assertEqual(observation.screen, Screen.UNKNOWN)
+        self.assertGreaterEqual(observation.signals.get("bottom_colour"), 0.90)
+        auto = FarmCycle.__new__(FarmCycle)
+        auto._last_frame = frame
+        self.assertFalse(auto._reward_overlay_proven(),
+                         "a live arena frame was taken for a reward")
+
+    def test_an_unknown_frame_before_the_result_is_not_a_reward(self):
+        """The 16:47 row closed as reward_no_panel on an UNKNOWN arena frame.
+
+        A real reward card reads OFFER or MATCHMAKING.  Before the result,
+        UNKNOWN is a live frame with a bright effect; the gate stays shut.
+        """
+        from vanta.core.farm import FarmCycle
+
+        auto = FarmCycle.__new__(FarmCycle)
+        auto._result_reached = False
+        auto._last_frame = self.frame("assets", "ui", "live_bright_720.png")
+        observation = ScreenVision().read(auto._last_frame)
+        self.assertFalse(auto._reward_gate_open(observation))
+        auto._result_reached = True
+        self.assertTrue(auto._reward_gate_open(observation),
+                        "a reward after the result must stay open")
+        auto._result_reached = False
+        auto._last_frame = self.frame("captures", "reward", "coins-200.png")
+        self.assertTrue(auto._reward_gate_open(
+            ScreenVision().read(auto._last_frame)),
+            "the real reward card must open the gate")
+
+    def test_the_real_reward_card_is_an_offer_not_a_panel(self):
+        frame = self.frame("captures", "reward", "coins-200.png")
+        observation = ScreenVision().read(frame)
+        # The card can read MATCHMAKING on the bright top band; what matters
+        # is that it is not a result panel and the farm's reward probe names
+        # it.  The reward ladder accepts either label.
+        self.assertNotEqual(observation.screen, Screen.RESULT)
+        self.assertFalse(observation.signals.get("result_buttons"))
+        self.assertFalse(observation.signals.get("result_title"))
+
+    def test_a_reward_overlay_is_proven_only_off_the_match(self):
+        from vanta.core.farm import FarmCycle
+
+        auto = FarmCycle.__new__(FarmCycle)
+        auto._last_frame = self.frame("captures", "reward", "coins-200.png")
+        self.assertTrue(auto._reward_overlay_proven())
+        auto._last_frame = self.frame("assets", "ui",
+                                      "result_proceed_720.png")
+        self.assertFalse(auto._reward_overlay_proven(),
+                         "a result panel was taken for a reward")
+        auto._last_frame = self.frame("captures", "match11", "05.png")
+        self.assertFalse(auto._reward_overlay_proven(),
+                         "a live match frame was taken for a reward")

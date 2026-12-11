@@ -27,7 +27,7 @@ class TranslationTests(unittest.TestCase):
         # not to a hardcoded Spanish word.
         self.assertEqual(i18n.tr("xx", "nav.home"),
                          i18n.tr(i18n.DEFAULT_LANGUAGE, "nav.home"))
-        self.assertEqual(i18n.tr("xx", "nav.home"), "Home")
+        self.assertEqual(i18n.tr("xx", "nav.home"), "home")
         self.assertEqual(i18n.tr("en", "not-a-key"), "not-a-key")
 
     def test_english_is_the_shells_default(self):
@@ -35,7 +35,7 @@ class TranslationTests(unittest.TestCase):
         from vanta.core import resources
         self.assertEqual(i18n.DEFAULT_LANGUAGE, "en")
         self.assertEqual(resources.SETTINGS_DEFAULTS["language"], "en")
-        self.assertEqual(i18n.tr("fr", "nav.home"), "Home")
+        self.assertEqual(i18n.tr("fr", "nav.home"), "home")
 
     def test_the_goal_line_names_its_plural_in_every_language(self):
         for code in i18n.LANGUAGES:
@@ -115,6 +115,32 @@ class CallSitePluralTest(unittest.TestCase):
         self.assertEqual(i18n.normalise("pt"), "pt")
         self.assertEqual(i18n.normalise("fr"), i18n.DEFAULT_LANGUAGE)
         self.assertEqual(i18n.normalise(None), i18n.DEFAULT_LANGUAGE)
+
+
+class LowercaseChromeTest(unittest.TestCase):
+    """A label is lowercase; a sentence, a month and a keycap are not.
+
+    The shell reads as one voice: nav items, page titles, card headings and
+    statuses start lowercase in every language.  Greetings, win conditions
+    and month names are sentences or names, and a shortcut is a keycap, so
+    those keys keep their case.
+    """
+
+    SENTENCE_KEYS = ("home.greeting.", "mode.", "month.",
+                     "settings.shortcut", "rail.license")
+
+    def test_every_short_label_starts_lowercase(self):
+        problems = []
+        for key, row in i18n.STRINGS.items():
+            if key.startswith(self.SENTENCE_KEYS):
+                continue
+            for code, text in row.items():
+                if not text or not text[:1].isupper():
+                    continue
+                if len(text.split()) > 3 or text.endswith((".", "!", "?", ":")):
+                    continue
+                problems.append("%s [%s]: %r" % (key, code, text))
+        self.assertEqual(problems, [], "a chrome label starts uppercase")
 
 
 if __name__ == "__main__":

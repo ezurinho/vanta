@@ -31,6 +31,14 @@ from ..ui_widgets import (
 from .errors import save_error_text
 
 
+def _shown_dir(path: str) -> str:
+    """A path without the Windows account name in the visible label."""
+    home = os.path.expanduser("~")
+    if home and path.lower().startswith(home.lower() + os.sep):
+        return "%USERPROFILE%" + path[len(home):]
+    return path
+
+
 class SettingsPage(tk.Frame):
     def __init__(self, master, app):
         super().__init__(master, bg=T.STAGE)
@@ -188,7 +196,7 @@ class SettingsPage(tk.Frame):
         card_title(data.body, app.t("settings.data"))
         # A path has no spaces: wrapping does nothing and its line sticks
         # out of the column, so the label is cut to the panel instead.
-        self._logs_dir = logs_dir()
+        self._logs_dir = _shown_dir(logs_dir())
         self.logs_path = T.label(data.body, self._logs_dir, T.SMALL, fg=T.MUTED)
         # Fill the column: the label's box is the panel's width, so the cut
         # line always has room for itself even on the pass before the
@@ -506,7 +514,7 @@ class SettingsPage(tk.Frame):
         self.record.control.set(self.app.recording)
         self.next_row.control.set(self.app.auto_next)
         self.refresh_brawler()
-        self._logs_dir = logs_dir()
+        self._logs_dir = _shown_dir(logs_dir())
         # The body's Configure cuts the line to the real width; this is the
         # first cut for a page shown before that event arrives. The label's
         # own box is the room, so use it when it is already sized: a cut to

@@ -1604,8 +1604,14 @@ class ScreenVision:
         # fallback because the title templates are not read there.
         title_ok = title is not None and title[1] >= 0.55
         small_frame = int(frame.shape[1]) < 1280
-        if panel and button and (title_ok or rank_panel
-                                 or (small_frame and title is None)):
+        # A drawn unit-test frame is small and keeps the structural fallback
+        # (the title templates need 1280 px).  A real 960x540 menu must not
+        # borrow it: the BATTLE CARD editor (tile_cells 35) was named RESULT
+        # and the farm would open a row on a menu.  A result panel is a card,
+        # not a grid of icons.
+        sparse_small_panel = (small_frame and title is None
+                              and tile_cells < 24)
+        if panel and button and (title_ok or rank_panel or sparse_small_panel):
             return ScreenObservation(Screen.RESULT,
                                      min(0.95, centre["bright"]),
                                      False, signals, action=action)
@@ -1613,6 +1619,13 @@ class ScreenVision:
             play = _slice(frame, (0.80, 0.86, 0.92, 0.94), step=1)
             yellow = _yellow_share(play)
             signals["play_yellow"] = round(yellow, 3)
+            if width < 1280 and tile_cells >= 24 and centre_texture >= 0.90:
+                # The 960x540 BATTLE CARD editor is a dense icon grid with a
+                # lit blue panel; its gold icons even pass the yellow PLAY
+                # count (0.138).  It is not the lobby: a lobby's centre is a
+                # flat card (texture 0.495 at 720p), not this 1.027 grid.
+                return ScreenObservation(Screen.UNKNOWN, 0.0, False, signals,
+                                         reason=BELOW_THRESHOLD)
             if width >= 1280 and yellow < 0.10:
                 # The shop and Brawl Pass pages have a wide lit bottom band
                 # but no yellow PLAY button.  Do not let them become LOBBY.

@@ -134,7 +134,7 @@ def _queue(app, report: Report):
     app.update()
     report.add("queue title: %s  rows: %d"
                % (app.title_lbl.cget("text"), len(app.pages["queue"].rows)))
-    report.check(app.title_lbl.cget("text") == "Queue"
+    report.check(app.title_lbl.cget("text") == "queue"
                  and len(app.pages["queue"].rows) == len(MODES),
                  "FAIL: the queue page did not open with one row per mode")
     app.show_page("dashboard")
@@ -172,14 +172,14 @@ def _session(app, report: Report):
                % (app.situation_card.big.cget("text"),
                   app.situation_card.meters["health"]._text))
     report.check(frames != "0"
-                 and app.session_card.state.cget("text") == "Running",
+                 and app.session_card.state.cget("text") == "running",
                  "FAIL: the session did not start")
     report.add("session brawler: %s" % app.runner.brawler)
     report.check(app.runner.brawler == app.pick.id,
                  "FAIL: the session did not start with the picked brawler")
     report.check(app.snaps and app.snaps[-1].get("brawler") == app.pick.id,
                  "FAIL: the frame does not carry the picked brawler")
-    report.check(app.status_pill.text == "Running",
+    report.check(app.status_pill.text == "running",
                  "FAIL: the status pill still says idle")
     report.check(app.situation_card.radar.state.get("player") is not None,
                  "FAIL: the radar has no player")
@@ -189,15 +189,15 @@ def _session(app, report: Report):
     report.add("pause state: %s  top status: %s"
                % (app.session_card.state.cget("text"), app.status_pill.text))
     report.check(app.paused and app._pause_event.is_set()
-                 and app.session_card.state.cget("text") == "Paused"
-                 and app.status_pill.text == "Paused",
+                 and app.session_card.state.cget("text") == "paused"
+                 and app.status_pill.text == "paused",
                  "FAIL: pause did not hold the session")
     app.toggle_pause()
     app.update()
     report.add("resume state: %s  top status: %s"
                % (app.session_card.state.cget("text"), app.status_pill.text))
     report.check(not app.paused and not app._pause_event.is_set()
-                 and app.session_card.state.cget("text") == "Running",
+                 and app.session_card.state.cget("text") == "running",
                  "FAIL: resume did not restart the session")
 
 
@@ -310,8 +310,8 @@ def _stop(app, report: Report):
     app.update()
     report.add("stop state: %s  top status: %s"
                % (app.session_card.state.cget("text"), app.status_pill.text))
-    report.check(app.session_card.state.cget("text") == "Ready"
-                 and app.status_pill.text == "Idle",
+    report.check(app.session_card.state.cget("text") == "ready"
+                 and app.status_pill.text == "idle",
                  "FAIL: stopping did not return the app to idle")
 
 

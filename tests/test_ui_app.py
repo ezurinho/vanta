@@ -274,8 +274,8 @@ class ShellTest(unittest.TestCase):
         try:
             app.update_idletasks()
             self.assertEqual(app.language, "en")
-            self.assertEqual(app.status_pill.text, "Idle")
-            self.assertEqual(app.title_lbl.cget("text"), "Home")
+            self.assertEqual(app.status_pill.text, "idle")
+            self.assertEqual(app.title_lbl.cget("text"), "home")
         finally:
             app.destroy()
 
@@ -290,12 +290,12 @@ class ShellTest(unittest.TestCase):
                              app.session_card.space_hint.cget("text"))
             self.assertEqual(app.session_card.badge.winfo_manager(), "")
             self.assertEqual(app.situation_card.badge.winfo_manager(), "")
-            self.assertIn("Pressure \u2014",
+            self.assertIn("pressure \u2014",
                           app.situation_card.footer.cget("text"))
             # Starting a session clears the card through set_idle: that
             # path must not bring the invented 0.0 back.
             app.situation_card.set_idle()
-            self.assertIn("Pressure \u2014",
+            self.assertIn("pressure \u2014",
                           app.situation_card.footer.cget("text"))
             self.assertNotIn("Pressure 0.0",
                              app.situation_card.footer.cget("text"))
@@ -505,8 +505,8 @@ class ShellTest(unittest.TestCase):
         app = ui.App("bounty", persist=False, hidden=True, language="pt")
         try:
             app.show_page("queue")
-            self.assertEqual(app.title_lbl.cget("text"), "Modos")
-            self.assertEqual(app.t("nav.settings"), "Configura\u00e7\u00f5es")
+            self.assertEqual(app.title_lbl.cget("text"), "modos")
+            self.assertEqual(app.t("nav.settings"), "configura\u00e7\u00f5es")
         finally:
             app.destroy()
 
@@ -674,16 +674,16 @@ class ShellTest(unittest.TestCase):
             app.update()
             self.assertTrue(app.paused)
             self.assertTrue(app._pause_event.is_set())
-            self.assertEqual(app.session_card.state.cget("text"), "Paused")
-            self.assertEqual(app.status_pill.text, "Paused")
-            self.assertEqual(app.rail_state.cget("text"), "Paused")
+            self.assertEqual(app.session_card.state.cget("text"), "paused")
+            self.assertEqual(app.status_pill.text, "paused")
+            self.assertEqual(app.rail_state.cget("text"), "paused")
             button.event_generate("<Button-1>", x=10, y=10)
             button.event_generate("<ButtonRelease-1>", x=10, y=10)
             app.update()
             self.assertFalse(app.paused)
             self.assertFalse(app._pause_event.is_set())
-            self.assertEqual(app.session_card.state.cget("text"), "Running")
-            self.assertEqual(app.status_pill.text, "Running")
+            self.assertEqual(app.session_card.state.cget("text"), "running")
+            self.assertEqual(app.status_pill.text, "running")
         finally:
             app.stop()
             app.destroy()
@@ -733,10 +733,10 @@ class ShellTest(unittest.TestCase):
             self.assertEqual(app.learning.summary()["sessions"], before + 1)
             self.assertEqual(app.learning.summary()["goals"], 2)
             self.assertEqual(app.learning.summary()["wins"], 1)
-            self.assertEqual(app.session_card.state.cget("text"), "Won")
-            self.assertEqual(app.status_pill.text, "Won")
+            self.assertEqual(app.session_card.state.cget("text"), "won")
+            self.assertEqual(app.status_pill.text, "won")
             self.assertTrue(app.session_card.stop_btn._enabled)
-            self.assertEqual(app.session_card.stop_btn.text, "Cancel")
+            self.assertEqual(app.session_card.stop_btn.text, "cancel")
             app.stop()
             self.assertIsNone(app.controller._auto_job)
             self.assertFalse(app.session_card.stop_btn._enabled)
@@ -771,8 +771,8 @@ class ShellTest(unittest.TestCase):
                     if app.runner is None:
                         break
                 self.assertIsNone(app.runner)
-                self.assertEqual(app.session_card.state.cget("text"), "Open")
-                self.assertEqual(app.status_pill.text, "Open")
+                self.assertEqual(app.session_card.state.cget("text"), "open")
+                self.assertEqual(app.status_pill.text, "open")
                 summary = app.learning.summary()
                 self.assertEqual(summary["sessions"], 1)
                 self.assertEqual(summary["finished"], 0)
@@ -781,7 +781,7 @@ class ShellTest(unittest.TestCase):
                 # A result arms the next match; the visible Stop cancels it.
                 self.assertIsNotNone(app.controller._auto_job)
                 self.assertTrue(app.session_card.stop_btn._enabled)
-                self.assertEqual(app.session_card.stop_btn.text, "Cancel")
+                self.assertEqual(app.session_card.stop_btn.text, "cancel")
                 app.stop()
                 self.assertIsNone(app.controller._auto_job)
                 self.assertFalse(app.session_card.stop_btn._enabled)
@@ -799,10 +799,10 @@ class ShellTest(unittest.TestCase):
                 app.playstyle_file = "missing-playstyle.pyla"
                 app.start()
                 deadline = time.time() + 1.5
-                while time.time() < deadline and app.status_pill.text != "Failed":
+                while time.time() < deadline and app.status_pill.text != "failed":
                     app.update()
                     time.sleep(0.005)
-                self.assertEqual(app.status_pill.text, "Failed")
+                self.assertEqual(app.status_pill.text, "failed")
                 self.assertEqual(app.controller._failures, ui.MAX_SESSION_FAILURES)
                 self.assertIsNone(app.controller._auto_job)
                 self.assertGreaterEqual(app.session, ui.MAX_SESSION_FAILURES)
@@ -904,7 +904,7 @@ class ShellTest(unittest.TestCase):
             self.assertEqual(app.session_card.clock_note.cget("text"),
                              "de 02:30")
             self.assertEqual(app.stat_cards[0].caption.cget("text"),
-                             "Cuadros por segundo")
+                             "cuadros por segundo")
         finally:
             app.stop()
             app.destroy()
@@ -917,8 +917,8 @@ class ShellTest(unittest.TestCase):
                             side_effect=RuntimeError("no capture")):
                 app.start()
             app.update()
-            self.assertEqual(app.status_pill.text, "Fallida")
-            self.assertEqual(app.pages["home"].status.text, "Fallida")
+            self.assertEqual(app.status_pill.text, "fallida")
+            self.assertEqual(app.pages["home"].status.text, "fallida")
         finally:
             app.destroy()
 
@@ -982,10 +982,10 @@ class ShellTest(unittest.TestCase):
                          "finished": False, "won": False, "result": "open",
                          "failed": True, "error": "boom"})
             self.assertEqual(app.session_card.state.cget("text"),
-                             "Reintentando")
+                             "reintentando")
             self.assertEqual(app.session_card.badge.text, "reintento")
             app.stop()
-            self.assertEqual(app.session_card.state.cget("text"), "Listo")
+            self.assertEqual(app.session_card.state.cget("text"), "listo")
             self.assertEqual(app.session_card.badge.text, "inactivo")
         finally:
             app.stop()
@@ -1223,20 +1223,20 @@ class ShellTest(unittest.TestCase):
 
             app.runner = Stalled()
             app._tick()
-            self.assertEqual(app.status_pill.text, "Estancada")
-            self.assertEqual(app.session_card.state.cget("text"), "Estancada")
+            self.assertEqual(app.status_pill.text, "estancada")
+            self.assertEqual(app.session_card.state.cget("text"), "estancada")
             self.assertEqual(app.session_card.badge.text, "parada")
             self.assertIsNone(app.controller._auto_job)
             self.assertFalse(app.session_card.start_btn._enabled)
             # The source cannot be joined: the way out is closing VANTA,
             # named on the one button that remains live.
             self.assertTrue(app.session_card.stop_btn._enabled)
-            self.assertEqual(app.session_card.stop_btn.text, "Cerrar VANTA")
+            self.assertEqual(app.session_card.stop_btn.text, "cerrar VANTA")
             home = app.pages["home"]
             self.assertTrue(home.button._enabled)
             self.assertFalse(home.stage.live)
-            self.assertEqual(home.status.text, "Estancada")
-            self.assertEqual(home.button.text, "Cerrar VANTA")
+            self.assertEqual(home.status.text, "estancada")
+            self.assertEqual(home.button.text, "cerrar VANTA")
         finally:
             app.runner = None
             app.destroy()
@@ -1261,7 +1261,7 @@ class ShellTest(unittest.TestCase):
             app.runner = Finished()
             self.assertFalse(app._stalled())
             app._tick()
-            self.assertEqual(app.status_pill.text, "Idle")
+            self.assertEqual(app.status_pill.text, "idle")
             self.assertIsNone(app.controller._auto_job)
         finally:
             app.runner = None
@@ -1284,7 +1284,7 @@ class ShellTest(unittest.TestCase):
             app.controller._stopped_at -= ui.STALL_SECONDS
             app.controller._poll_stop()
             self.assertIsNotNone(app.runner)
-            self.assertEqual(app.status_pill.text, "Stalled")
+            self.assertEqual(app.status_pill.text, "stalled")
             self.assertFalse(app.session_card.start_btn._enabled)
             # A blocked source cannot be joined, so its third button is the
             # way out: it closes VANTA instead of staying disabled.
@@ -1304,8 +1304,8 @@ class ShellTest(unittest.TestCase):
                          "brawler": app.pick.id, "ended": True,
                          "finished": True, "won": True, "result": "win",
                          "failed": True, "error": "late crash"})
-            self.assertEqual(app.status_pill.text, "Retry")
-            self.assertNotEqual(app.session_card.state.cget("text"), "Won")
+            self.assertEqual(app.status_pill.text, "retry")
+            self.assertNotEqual(app.session_card.state.cget("text"), "won")
             self.assertEqual(app.learning.summary()["sessions"], 0)
             self.assertEqual(app.controller._failures, 1)
         finally:
@@ -1359,8 +1359,8 @@ class ShellTest(unittest.TestCase):
                 app.update()
                 time.sleep(0.005)
             self.assertIsNone(app.controller._auto_job)
-            self.assertEqual(app.status_pill.text, "Idle")
-            self.assertEqual(app.session_card.state.cget("text"), "Ready")
+            self.assertEqual(app.status_pill.text, "idle")
+            self.assertEqual(app.session_card.state.cget("text"), "ready")
             self.assertEqual(app.controller._failures, 0)
         finally:
             app.stop()
@@ -1408,9 +1408,9 @@ class ShellTest(unittest.TestCase):
                         time.sleep(0.005)
                     self.assertIsNone(app.controller._auto_job)
                     self.assertEqual(app.status_pill.text,
-                                     "Won" if won else "Lost")
+                                     "won" if won else "lost")
                     self.assertEqual(app.session_card.state.cget("text"),
-                                     "Won" if won else "Lost")
+                                     "won" if won else "lost")
                     after = app.learning.summary()
                     self.assertEqual(after["sessions"], before["sessions"] + 1)
                     self.assertEqual(after["finished"], before["finished"] + 1)
@@ -1429,8 +1429,8 @@ class ShellTest(unittest.TestCase):
                        "failed": False, "error": None}
             app.controller._finish(summary)
             app.controller._finish(summary)
-            self.assertEqual(app.status_pill.text, "Won")
-            self.assertEqual(app.session_card.state.cget("text"), "Won")
+            self.assertEqual(app.status_pill.text, "won")
+            self.assertEqual(app.session_card.state.cget("text"), "won")
         finally:
             app.destroy()
 
@@ -1442,8 +1442,8 @@ class ShellTest(unittest.TestCase):
                          "mode": "bounty", "brawler": app.pick.id,
                          "ended": False, "finished": False, "won": False,
                          "result": "open", "failed": True, "error": "boom"})
-            self.assertEqual(app.status_pill.text, "Failed")
-            self.assertEqual(app.session_card.state.cget("text"), "Failed")
+            self.assertEqual(app.status_pill.text, "failed")
+            self.assertEqual(app.session_card.state.cget("text"), "failed")
             self.assertEqual(app.session_card.badge.text, "fail")
             self.assertTrue(app.session_card.start_btn._enabled)
         finally:
@@ -1460,11 +1460,11 @@ class ShellTest(unittest.TestCase):
                          "ended": False, "finished": False, "won": False,
                          "result": "open", "failed": True, "error": "boom"})
             self.assertIsNotNone(app.controller._auto_job)
-            self.assertEqual(app.session_card.state.cget("text"), "Retrying")
+            self.assertEqual(app.session_card.state.cget("text"), "retrying")
             app.stop()
             self.assertIsNone(app.controller._auto_job)
-            self.assertEqual(app.status_pill.text, "Idle")
-            self.assertEqual(app.session_card.state.cget("text"), "Ready")
+            self.assertEqual(app.status_pill.text, "idle")
+            self.assertEqual(app.session_card.state.cget("text"), "ready")
             self.assertEqual(app.session_card.badge.text, "idle")
         finally:
             app.stop()
@@ -1485,7 +1485,7 @@ class ShellTest(unittest.TestCase):
                         break
                 self.assertGreaterEqual(app.session, 2)
                 self.assertIsNotNone(app.runner)
-                self.assertEqual(app.session_card.state.cget("text"), "Running")
+                self.assertEqual(app.session_card.state.cget("text"), "running")
             finally:
                 app.stop()
                 app.destroy()
@@ -1997,7 +1997,7 @@ class ShellTest(unittest.TestCase):
             # Every page is reachable from the menu, including the Home
             # the rail opens on: it used to be the one page left out.
             labels = [row[2].cget("text") for row in palette.rows]
-            self.assertIn("Open Home", labels)
+            self.assertIn("open home", labels)
             self.assertEqual(palette._escape(), "break")
             self.assertFalse(app.palette_open)
         finally:
@@ -2022,7 +2022,7 @@ class ShellTest(unittest.TestCase):
             app.update()
             self.assertIs(palette.rows[0], first,
                           "a keystroke rebuilt the rows")
-            self.assertIn("Settings", first[2].cget("text"))
+            self.assertIn("settings", first[2].cget("text"))
             palette.entry.delete(0, "end")
             palette.entry.insert(0, "zzzz")
             palette._refresh()
@@ -2058,7 +2058,7 @@ class ShellTest(unittest.TestCase):
             app.update()
             self.assertGreaterEqual(palette._offset, 1)
             row = palette.rows[wanted - palette._offset]
-            self.assertIn("Play", row[2].cget("text"))
+            self.assertIn("play", row[2].cget("text"))
             self.assertTrue(palette.count.cget("text"))
             # A click on the visible row runs the match the offset
             # points at, not the row the mouse landed on.
@@ -2661,7 +2661,7 @@ class SelftestTest(unittest.TestCase):
         # names every one of them, and the build gate reads this line.
         self.assertIn("brawler photos: %d of %d" % (len(ROSTER), len(ROSTER)),
                       report)
-        self.assertIn("queue title: Queue  rows: %d" % len(modes.MODES), report)
+        self.assertIn("queue title: queue  rows: %d" % len(modes.MODES), report)
         # The report counts its claims: a deleted check must fail here.
         self.assertIn("checks: 35", report)
         self.assertEqual(report.splitlines()[-1], "OK")
@@ -3635,14 +3635,14 @@ class StartFailureTest(unittest.TestCase):
                 app.start()
             app.update()
             self.assertIsNone(app.runner)
-            self.assertEqual(app.session_card.state.cget("text"), "Failed")
+            self.assertEqual(app.session_card.state.cget("text"), "failed")
             self.assertEqual(app.session_card.badge.text, "fail")
             self.assertTrue(app.session_card.start_btn._enabled)
             with mock.patch("vanta.ui.ui_session.Runner",
                             side_effect=RuntimeError("no capture")):
                 app.start()
             app.update()
-            self.assertEqual(app.session_card.state.cget("text"), "Failed")
+            self.assertEqual(app.session_card.state.cget("text"), "failed")
             self.assertIsNone(app.runner)
         finally:
             app.destroy()
@@ -3961,7 +3961,7 @@ class ScaledLayoutTest(unittest.TestCase):
         app.show_page("debug")
         app.update()
         page = app.pages["debug"]
-        self.assertEqual(app.title_lbl.cget("text"), "Debug")
+        self.assertEqual(app.title_lbl.cget("text"), "debug")
         self.assertTrue(app.nav["debug"].active)
         self.assertTrue(page.runtime_rows["version"].reading.cget("text")
                         .startswith("VANTA v"))

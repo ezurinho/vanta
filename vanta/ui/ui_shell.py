@@ -714,7 +714,7 @@ def build_shell(app):
     titles.grid(row=0, column=0, sticky="w", padx=GUTTER_X, pady=(11, 0))
     texts = tk.Frame(titles, bg=T.STAGE)
     texts.grid(row=0, column=1, sticky="nw")
-    title_lbl = tk.Label(texts, text="Dashboard", bg=T.STAGE, fg=T.TEXT,
+    title_lbl = tk.Label(texts, text="dashboard", bg=T.STAGE, fg=T.TEXT,
                               font=T.font(T.DISPLAY, "bold"), anchor="w")
     title_lbl.pack(anchor="w")
     title_rule = TitleRule(texts, app)
