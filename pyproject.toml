@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "vanta"
-version = "0.5.15"
+version = "0.5.16"
 description = "VANTA: screen-only Brawl Stars bot, one brain for every mode"
 readme = "README.md"
 requires-python = ">=3.10"

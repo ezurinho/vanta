@@ -263,8 +263,9 @@ class PageStructureTest(unittest.TestCase):
 
     def test_a_map_face_has_one_owner(self):
         """Cards place a square map face; they do not each decode one."""
-        widgets = (ROOT / "vanta" / "ui" / "ui_widgets.py").read_text(
-            encoding="utf-8")
+        names = ("ui_widgets.py", "ui_session_card.py", "ui_queue_cards.py")
+        widgets = "".join((ROOT / "vanta" / "ui" / name).read_text(
+            encoding="utf-8") for name in names)
         map_face = (ROOT / "vanta" / "ui" / "ui_map.py").read_text(
             encoding="utf-8")
         self.assertIn("class MapThumb", map_face)

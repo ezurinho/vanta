@@ -14,6 +14,28 @@ import sys
 import unittest
 
 
+def close_tk() -> None:
+    """Destroy the live Tk root and drain its queued callbacks."""
+    try:
+        import tkinter
+
+        root = tkinter._default_root
+        if root is None:
+            return
+        try:
+            for after_id in root.tk.call("after", "info"):
+                root.after_cancel(after_id)
+        except Exception:  # noqa: BLE001 - the root may already be gone
+            pass
+        try:
+            root.update_idletasks()
+            root.destroy()
+        except Exception:  # noqa: BLE001 - a test may have destroyed it
+            pass
+    except Exception:  # noqa: BLE001 - no Tk in this process
+        pass
+
+
 def save_coverage() -> None:
     try:
         import coverage
@@ -45,6 +67,7 @@ def main() -> int:
     suite = unittest.TestSuite(loader.loadTestsFromName(name) for name in names)
     runner = unittest.TextTestRunner(verbosity=1, resultclass=SavingResult)
     result = runner.run(suite)
+    close_tk()
     save_coverage()
     try:
         import coverage

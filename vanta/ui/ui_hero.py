@@ -39,6 +39,15 @@ class Stage(tk.Canvas):
         self.lights = bool(lights)
         self._resize_job = None
         self.bind("<Configure>", self._resize)
+        self.bind("<Destroy>", self._stop_resize, add="+")
+
+    def _stop_resize(self, _event=None):
+        job, self._resize_job = self._resize_job, None
+        if job is not None:
+            try:
+                self.after_cancel(job)
+            except tk.TclError:
+                pass
 
     def _resize(self, event):
         if event.width < 120 or event.height < 120:
