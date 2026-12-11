@@ -1,4 +1,4 @@
-"""Build the complete 0.5.13 Windows release in one command.
+"""Build the complete 0.5.12 Windows release in one command.
 
     python scripts/build_release.py
 
