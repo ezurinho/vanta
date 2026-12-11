@@ -653,6 +653,91 @@ def _pips_numpy(frame: Frame, bar_y: int, x1: int, x2: int,
     return int(counts[int(np.argmax(counts))])   # ties keep the first row
 
 
+def bar_pips(frame: Frame, bar: Rect | None) -> str:
+    """The three-slot ammo strip under the player's bar: `lit`, `empty` or ``.
+
+    The strip is shape first: three runs of near-equal width, centred on the
+    bar and a few pixels under it, are the pips.  Colour only separates the
+    game's orange ammo from a collection card's green bar.  A card can carry
+    a bar, but not that attached strip.  A four-pixel pip is the reason the
+    scan is full resolution, as with the bar itself.
+    """
+    if bar is None:
+        return ""
+    width = frame.width
+    cx = (bar.x1 + bar.x2) / 2.0
+    half = min(width * 0.09, max(20.0, (bar.x2 - bar.x1) * 0.80))
+    x1 = max(0, int(cx - half))
+    x2 = min(frame.width, int(cx + half))
+    if x2 - x1 < 12:
+        return ""
+    slot_min = max(4, int(width * 0.004))
+    slot_max = max(slot_min + 1, int(width * 0.045))
+    span_min = int(width * 0.025)
+    span_max = int(width * 0.115)
+    top = int(bar.y2) + 2
+    streak = 0
+    for y in range(top, min(frame.height, top + 18)):
+        pixels = frame.row(y, x1, x2)
+        runs: list[tuple[int, int]] = []
+        start = None
+        for index, px in enumerate(pixels):
+            if max(px) > 140:
+                if start is None:
+                    start = index
+            elif start is not None:
+                runs.append((start, index))
+                start = None
+        if start is not None:
+            runs.append((start, len(pixels)))
+        # A pip's dark border can split it in two: join runs one pixel apart.
+        merged: list[tuple[int, int]] = []
+        for a, b in runs:
+            if merged and a - merged[-1][1] <= 1:
+                merged[-1] = (merged[-1][0], b)
+            else:
+                merged.append((a, b))
+        # Map art can share the row with the strip: keep the three wide runs.
+        widths = sorted(b - a for a, b in merged)
+        if not widths:
+            streak = 0
+            continue
+        median = widths[len(widths) // 2]
+        merged = [(a, b) for a, b in merged
+                  if b - a >= max(4, median * 0.45)]
+        if len(merged) != 3:
+            streak = 0
+            continue
+        widths = [b - a for a, b in merged]
+        span = merged[-1][1] - merged[0][0]
+        mid = x1 + (merged[0][0] + merged[-1][1]) / 2.0
+        # The pips are the game's orange ammo colour.  Brightness alone also
+        # matches a green card bar and the map's yellow bricks.
+        orange = 0
+        for a, b in merged:
+            chunk = pixels[a:b]
+            if not len(chunk):
+                continue
+            mean = [sum(px[i] for px in chunk) / len(chunk) for i in range(3)]
+            if (mean[2] > 140 and mean[2] - mean[0] > 55
+                    and 40 < mean[1] < 185):
+                orange += 1
+        if (min(widths) >= slot_min and max(widths) <= slot_max
+                and max(widths) <= min(widths) * 1.8
+                and span_min <= span <= span_max
+                and orange == 3
+                and abs(mid - cx) <= max(4.0, width * 0.012)):
+            streak += 1
+            if streak >= 3:
+                return "lit"
+        else:
+            streak = 0
+    # An empty magazine keeps the three dark slots: the strip is still there.
+    if _dark_slots(frame, int(cx - half), int(cx + half), top + 2, top + 12):
+        return "empty"
+    return ""
+
+
 def locate_player_bar(frame, width: int, height: int) -> Rect | None:
     """The player's bar from the frame alone, or None.
 
@@ -695,10 +780,19 @@ def locate_player_bar(frame, width: int, height: int) -> Rect | None:
 def match_signals(frame, width: int, height: int) -> dict:
     """The live proof that the game is in a match, from the frame alone.
 
-    All three must hold: the player's own bar, the dark clock pill with its
-    white glyphs, and a lit attack ring.  Menus fail at least one: the
-    collection's card bar is not a clock, and its bottom-right corner has no
-    attack ring.  The exact seconds are not decoded; see `clock_visible`.
+    Two positive anchors, both shape, and either one proves: the dark clock
+    pill with its white glyphs at the top centre, or the player's own bar
+    with its three-slot ammo strip under it.  A bar alone is not enough (a
+    card can carry one), and the attack ring is a report field only: the
+    lobby's PLAY button is bright too.  The exact seconds are not decoded;
+    see `clock_visible` and `bar_pips`.
+
+    Measured on a hand-checked 96-frame sample of `captures/states` (43 live
+    matches, 53 menus): this proof finds 40 of the 43 (93.0%) and none of the
+    53 menus.  The old bar+clock+ring rule found 27 of 43 (62.8%) because a
+    death screen hides the bar and the ring, and the mode's own banner can
+    cover the clock.  The labels in that folder are not ground truth: a
+    third of the frames named `result` and `brawler_select` are live matches.
     """
     from .match_gate import ATTACK_LIT, attack_brightness
 
@@ -708,13 +802,31 @@ def match_signals(frame, width: int, height: int) -> dict:
     clock = clock_visible(wrapped, DEFAULT_LAYOUT.clock)
     score = score_visible(raw)
     attack = attack_brightness(raw) >= ATTACK_LIT
+    pips = bar_pips(wrapped, bar)
+    # The ammo strip is the second proof: a player bar with its three-slot
+    # magazine under it is a live arena even when the clock is covered (a
+    # respawn, a kill effect, the mode's banner, the top of a map).  `attack`
+    # stays a report field: the lobby's PLAY button is bright too, so it
+    # cannot prove alone.  Neither anchor requires the other: a death screen
+    # keeps the clock and loses the bar.
+    proven = bool(clock or pips)
+    if clock:
+        gate_reason = "clock"
+    elif pips:
+        gate_reason = "pips"
+    elif bar is not None:
+        gate_reason = "bar_only"
+    else:
+        gate_reason = "no_hud"
     return {
         "bar": bar,
         "clock": bool(clock),
         "clock_value": read_clock(wrapped, DEFAULT_LAYOUT.clock),
         "score": bool(score),
         "attack": bool(attack),
-        "proven": bool(bar is not None and clock and attack),
+        "pips": pips,
+        "gate_reason": gate_reason,
+        "proven": proven,
         # The clock pill is the match-only HUD: no menu, result panel or
         # collection card carries it.  A dead player shows neither the bar
         # nor the joystick (four of the eleven real frames are death

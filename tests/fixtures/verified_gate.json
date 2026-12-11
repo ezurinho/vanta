@@ -1,0 +1,386 @@
+[
+{
+"name": "state-20261209-092408-001-brawler_select.png",
+"live": false
+},
+{
+"name": "state-20261209-092726-002-lobby.png",
+"live": false
+},
+{
+"name": "state-20261209-092757-009-offer.png",
+"live": false
+},
+{
+"name": "state-20261209-093026-011-result.png",
+"live": false
+},
+{
+"name": "state-20261209-093027-013-match.png",
+"live": false
+},
+{
+"name": "state-20261209-093721-008-offer.png",
+"live": false
+},
+{
+"name": "state-20261209-093920-026-result.png",
+"live": true
+},
+{
+"name": "state-20261209-093935-035-result.png",
+"live": true
+},
+{
+"name": "state-20261209-093942-041-match.png",
+"live": true
+},
+{
+"name": "state-20261209-094033-008-lobby.png",
+"live": false
+},
+{
+"name": "state-20261209-094049-015-offer.png",
+"live": false
+},
+{
+"name": "state-20261209-094103-029-result.png",
+"live": true
+},
+{
+"name": "state-20261209-094140-008-brawler_select.png",
+"live": true
+},
+{
+"name": "state-20261209-094148-015-match.png",
+"live": true
+},
+{
+"name": "state-20261209-094209-024-result.png",
+"live": false
+},
+{
+"name": "state-20261209-094235-040-result.png",
+"live": true
+},
+{
+"name": "state-20261209-094258-056-match.png",
+"live": true
+},
+{
+"name": "state-20261209-094303-063-result.png",
+"live": true
+},
+{
+"name": "state-20261209-094335-084-offer.png",
+"live": true
+},
+{
+"name": "state-20261209-094342-088-result.png",
+"live": true
+},
+{
+"name": "state-20261209-094344-091-match.png",
+"live": true
+},
+{
+"name": "state-20261209-094933-110-result.png",
+"live": false
+},
+{
+"name": "state-20261209-095031-135-brawler_select.png",
+"live": false
+},
+{
+"name": "state-20261209-095106-146-lobby.png",
+"live": false
+},
+{
+"name": "state-20261209-095608-026-match.png",
+"live": true
+},
+{
+"name": "state-20261209-095623-039-offer.png",
+"live": true
+},
+{
+"name": "state-20261209-095645-056-brawler_select.png",
+"live": true
+},
+{
+"name": "state-20261209-095700-067-result.png",
+"live": true
+},
+{
+"name": "state-20261209-095736-081-match.png",
+"live": true
+},
+{
+"name": "state-20261209-100257-012-offer.png",
+"live": false
+},
+{
+"name": "state-20261209-100308-026-result.png",
+"live": false
+},
+{
+"name": "state-20261209-100342-040-match.png",
+"live": true
+},
+{
+"name": "state-20261209-100416-054-brawler_select.png",
+"live": true
+},
+{
+"name": "state-20261209-100427-066-result.png",
+"live": true
+},
+{
+"name": "state-20261209-100517-096-match.png",
+"live": true
+},
+{
+"name": "state-20261209-100542-108-offer.png",
+"live": false
+},
+{
+"name": "state-20261209-100546-115-brawler_select.png",
+"live": false
+},
+{
+"name": "state-20261209-100627-133-lobby.png",
+"live": true
+},
+{
+"name": "state-20261209-100757-184-match.png",
+"live": false
+},
+{
+"name": "state-20261209-100757-185-offer.png",
+"live": false
+},
+{
+"name": "state-20261209-100816-201-brawler_select.png",
+"live": true
+},
+{
+"name": "state-20261209-110904-004-match.png",
+"live": false
+},
+{
+"name": "state-20261209-111550-020-result.png",
+"live": false
+},
+{
+"name": "state-20261209-111647-044-result.png",
+"live": true
+},
+{
+"name": "state-20261209-111656-046-match.png",
+"live": true
+},
+{
+"name": "state-20261209-112104-001-result.png",
+"live": false
+},
+{
+"name": "state-20261209-120630-007-lobby.png",
+"live": false
+},
+{
+"name": "state-20261209-120631-009-brawler_select.png",
+"live": false
+},
+{
+"name": "state-20261209-120919-023-result.png",
+"live": false
+},
+{
+"name": "state-20261209-120938-027-offer.png",
+"live": true
+},
+{
+"name": "state-20261209-121023-033-match.png",
+"live": true
+},
+{
+"name": "state-20261209-122246-002-lobby.png",
+"live": false
+},
+{
+"name": "state-20261209-122304-010-brawler_select.png",
+"live": false
+},
+{
+"name": "state-20261209-122328-021-result.png",
+"live": false
+},
+{
+"name": "state-20261209-122402-034-match.png",
+"live": true
+},
+{
+"name": "state-20261209-123433-054-match.png",
+"live": true
+},
+{
+"name": "state-20261209-123450-064-brawler_select.png",
+"live": true
+},
+{
+"name": "state-20261209-123518-071-lobby.png",
+"live": true
+},
+{
+"name": "state-20261209-130834-004-offer.png",
+"live": false
+},
+{
+"name": "state-20261209-131034-037-result.png",
+"live": false
+},
+{
+"name": "state-20261209-131850-006-brawler_select.png",
+"live": false
+},
+{
+"name": "state-20261209-131854-007-lobby.png",
+"live": false
+},
+{
+"name": "state-20261209-131927-020-match.png",
+"live": true
+},
+{
+"name": "state-20261209-132245-086-brawler_select.png",
+"live": true
+},
+{
+"name": "state-20261209-132253-089-match.png",
+"live": true
+},
+{
+"name": "state-20261209-133032-024-match.png",
+"live": true
+},
+{
+"name": "state-20261209-133040-025-result.png",
+"live": false
+},
+{
+"name": "state-20261209-144248-011-lobby.png",
+"live": false
+},
+{
+"name": "state-20261209-144418-024-brawler_select.png",
+"live": true
+},
+{
+"name": "state-20261209-144631-037-match.png",
+"live": false
+},
+{
+"name": "state-20261209-144805-050-result.png",
+"live": false
+},
+{
+"name": "state-20261209-145053-079-match.png",
+"live": false
+},
+{
+"name": "state-20261209-145159-097-brawler_select.png",
+"live": true
+},
+{
+"name": "state-20261209-150023-034-match.png",
+"live": true
+},
+{
+"name": "state-20261209-150055-040-result.png",
+"live": false
+},
+{
+"name": "state-20261209-150214-050-offer.png",
+"live": false
+},
+{
+"name": "state-20261209-150344-068-brawler_select.png",
+"live": true
+},
+{
+"name": "state-20261209-150436-079-result.png",
+"live": false
+},
+{
+"name": "state-20261209-150536-092-match.png",
+"live": true
+},
+{
+"name": "state-20261209-150953-004-lobby.png",
+"live": false
+},
+{
+"name": "state-20261209-151301-022-brawler_select.png",
+"live": true
+},
+{
+"name": "state-20261209-220713-031-lobby.png",
+"live": false
+},
+{
+"name": "state-20261209-220828-059-brawler_select.png",
+"live": false
+},
+{
+"name": "state-20261209-220901-072-lobby.png",
+"live": false
+},
+{
+"name": "state-20261209-221110-120-brawler_select.png",
+"live": false
+},
+{
+"name": "state-20261209-221513-184-brawler_select.png",
+"live": false
+},
+{
+"name": "state-20261209-221901-245-brawler_select.png",
+"live": false
+},
+{
+"name": "state-20261209-222355-312-brawler_select.png",
+"live": false
+},
+{
+"name": "state-20261209-222750-373-brawler_select.png",
+"live": false
+},
+{
+"name": "state-20261209-223147-437-brawler_select.png",
+"live": false
+},
+{
+"name": "state-20261209-231749-007-brawler_select.png",
+"live": false
+},
+{
+"name": "state-20261209-232544-002-match.png",
+"live": true
+},
+{
+"name": "state-20261210-161807-010-offer.png",
+"live": false
+},
+{
+"name": "state-20261210-162246-016-result.png",
+"live": false
+},
+{
+"name": "state-20261210-163838-003-result.png",
+"live": false
+},
+{
+"name": "state-20261210-163901-001-match.png",
+"live": true
+}
+]

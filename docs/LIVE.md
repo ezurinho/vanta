@@ -166,6 +166,29 @@ fight and still refuse to start. The new rule is in
 stops the run before any input. The same five-frame proof is shown in
 `logs/gate-sample.json`.
 
+## The frame proof
+
+`hud.match_signals` answers a different question: does this one frame show a
+live match. It reads two shape anchors, and either one is enough: the dark
+clock pill at the top centre, or the player's bar with its three-slot ammo
+strip under it. On a hand-checked 96-frame sample of `captures/states` (43
+live matches, 53 menus) it finds 40 of the 43 live frames (93.0%) and none of
+the 53 menus. The old bar, clock and ring rule found 27 of 43 (62.8%): a
+death screen hides the bar, and the mode's own banner can cover the clock.
+The names in that folder are not ground truth (a third of the `result` and
+`brawler_select` frames are live matches); the sample and its verdicts are in
+`tests/fixtures/verified_gate.json`.
+
+The shot bench is `scripts/fire_bench.py`. It passes every saved frame
+through the real brain and prints, per frame, whether the universal
+playstyle proposes a shot and which condition stopped it: no red bar, a red
+bar the world did not turn into a body, out of range, wall, empty magazine,
+the file's `ammo < 0.5` reloading rule, or the policy. It needs no device and
+no window:
+
+    .venv/Scripts/python.exe scripts/fire_bench.py \
+        --folders captures/match,captures/match11,captures/states
+
 ## Commands
 
 Run from the repository root. The live extras are `numpy`, `mss`, OpenCV and

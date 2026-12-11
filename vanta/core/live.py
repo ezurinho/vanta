@@ -1803,6 +1803,46 @@ class InputPolicy:
                 "frame_id": self.frame_id}
 
 
+# ---------------------------------------------------------------- fight tap
+FIGHT_INTERVAL = 0.40   # s between physical attack taps, the weapon cadence
+
+
+def fight_plan(*, armed: bool, node, gate, now: float, last_at: float,
+               super_ready: bool, enemy_count: int | None,
+               player=None, target=None, width: float = 0.0,
+               layout=None) -> dict:
+    """The physical fight tap's decision, with the reason it stopped.
+
+    One owner for the rule `LiveSession._fight_tap` applies.  The live route
+    sends this plan, and the offline bench asks the same function on saved
+    frames, so a measured "no shot" cannot come from a copy that drifted.
+
+    `enemy_count=None` means the cheap checks passed and the caller still owes
+    the enemy scan: the plan asks for it with action `scan` before it can name
+    a shot.  The scan is the expensive part, and a menu frame must not pay it.
+    """
+    if gate is None:
+        return {"action": None, "reason": "no_device"}
+    if node != Screen.MATCH:
+        return {"action": None, "reason": "not_match"}
+    if not gate.fresh():
+        return {"action": None, "reason": "stale_frame"}
+    if not armed:
+        return {"action": None, "reason": "not_armed"}
+    if now - last_at < FIGHT_INTERVAL:
+        return {"action": None, "reason": "cadence"}
+    if enemy_count is None:
+        return {"action": "scan", "reason": "enemy_scan"}
+    if enemy_count <= 0:
+        return {"action": None, "reason": "no_enemy"}
+    if (super_ready and layout is not None and player is not None
+            and target is not None and width):
+        distance = math.hypot(target[0] - player[0], target[1] - player[1])
+        if distance <= width * 0.50:
+            return {"action": "super", "reason": "super"}
+    return {"action": "attack", "reason": "attack"}
+
+
 class ShadowDevice:
     """A device that records the command it would have sent and sends nothing.
 
@@ -2092,7 +2132,7 @@ class LiveSession:
         self.lost_at: float | None = None
         self.device_error_frames = 0
 
-    def _fight_tap(self, frame, node) -> None:
+    def _fight_tap(self, frame, node, now: float | None = None) -> None:
         """Physical attack taps in a live match, at the weapon cadence.
 
         The playstyle can miss a target when its bar is hidden by a bush.
@@ -2100,38 +2140,43 @@ class LiveSession:
         on the attack button (and a super when it is charged and the enemy is
         within half a screen).  The input policy owns the freshness and node
         check; a refused tap is not counted.
+
+        The decision itself is `fight_plan`, the one function the offline
+        bench calls as well; this method only sends its answer.
         """
         gate = getattr(self.bot, "device", None)
-        if gate is None or node != Screen.MATCH or not gate.fresh():
+        moment = time.monotonic() if now is None else now
+        world = getattr(self.bot, "last_world", None)
+
+        def plan(enemy_count, target):
+            return fight_plan(
+                armed=self.armed, node=node, gate=gate, now=moment,
+                last_at=self._last_fight_at,
+                super_ready=bool(self.bot.actions.get("super_ready")),
+                enemy_count=enemy_count,
+                player=getattr(world, "player_pos", None), target=target,
+                width=getattr(world, "width", 0) or 0, layout=self.layout)
+
+        answer = plan(None, None)
+        if answer["action"] == "scan":
+            enemies = find_enemy_bars(frame)
+            answer = plan(len(enemies),
+                          enemies[0].rect.center if enemies else None)
+        if answer["action"] is None:
             return
-        if not self.armed:
-            return
-        now = time.monotonic()
-        if now - self._last_fight_at < 0.40:
-            return
-        enemies = find_enemy_bars(frame)
-        if not enemies:
-            return
+        if answer["action"] == "super":
+            before = gate.actions
+            gate.ability_normalized(self.layout.super_)
+            if gate.actions > before:
+                self.super_taps += 1
+                self._last_fight_at = moment
+                return
         before = gate.actions
-        if (self.bot.actions.get("super_ready")
-                and self.layout is not None):
-            world = getattr(self.bot, "last_world", None)
-            player = getattr(world, "player_pos", None)
-            target = enemies[0].rect.center
-            if (player is not None and world.width
-                    and ((target[0] - player[0]) ** 2
-                         + (target[1] - player[1]) ** 2) ** 0.5
-                    <= world.width * 0.50):
-                gate.ability_normalized(self.layout.super_)
-                if gate.actions > before:
-                    self.super_taps += 1
-                    self._last_fight_at = now
-                    return
         point = self.layout.attack if self.layout is not None else (0.889, 0.747)
         gate.tap_normalized(*point)
         if gate.actions > before:
             self.fight_taps += 1
-            self._last_fight_at = now
+            self._last_fight_at = moment
 
     def _halt(self, reason: str) -> None:
         self.reason = reason
