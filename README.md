@@ -17,7 +17,7 @@ Download `VANTA.exe`, verify it against `SHA256SUMS.txt` and run it. Home starts
 
 ## Commands
 
-The helper commands are `python -m vanta setup`, `python -m vanta doctor`, `python -m vanta pyla`, `python -m vanta capture` and `python -m vanta bench`.
+The helper commands are `python -m vanta setup`, `python -m vanta doctor`, `python -m vanta pyla`, `python -m vanta capture` and `python -m vanta bench`. The live command accepts `--no-overlay` to skip the second window and `--ui-status PATH` to write the window state log.
 
 ## Run the live route
 
