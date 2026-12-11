@@ -140,6 +140,51 @@ class TheCaptures(unittest.TestCase):
 
 
 @unittest.skipUnless(HAS_CV2, "opencv is missing: " + INSTALL)
+class CoveredGameBar(unittest.TestCase):
+    """A window over the top strip is refused before a tap goes out."""
+
+    def frames(self):
+        rng = np.random.default_rng(27)
+        clean = rng.integers(40, 216, (1080, 1920, 3), dtype=np.uint8)
+        covered = clean.copy()
+        # A flat panel over the whole bar: the rest of the frame stays sharp.
+        covered[:86] = 55
+        return clean, covered
+
+    def test_the_clean_bar_is_accepted(self):
+        from vanta.core.framehealth import bar_reason
+
+        clean, _covered = self.frames()
+        self.assertIsNone(bar_reason(clean))
+
+    def test_a_covered_bar_is_refused_and_logged(self):
+        from vanta.core.framehealth import FrameGuard
+
+        clean, covered = self.frames()
+        lines = []
+        guard = FrameGuard(check_bar=True, note=lines.append)
+        self.assertIsNone(guard.check(clean))
+        reason = (
+            "game bar is covered by another window: contrast 0.0, needs 12"
+        )
+        self.assertEqual(guard.check(covered), reason)
+        self.assertEqual(guard.last_reason, reason)
+        self.assertEqual(guard.bad, 1)
+        self.assertEqual(lines, ["frame refused: " + reason])
+        # The same refusal is one line, not one line per frame.
+        self.assertEqual(guard.check(covered), reason)
+        self.assertEqual(len(lines), 1)
+
+    def test_the_tracked_captures_keep_their_bar(self):
+        from vanta.core.framehealth import bar_reason
+
+        for name, path in (("landscape", DEFAULT_CAPTURE),
+                           ("portrait", PORTRAIT_CAPTURE)):
+            with self.subTest(frame=name):
+                self.assertIsNone(bar_reason(load_frame(path)))
+
+
+@unittest.skipUnless(HAS_CV2, "opencv is missing: " + INSTALL)
 class RealFrame(unittest.TestCase):
     FIXTURES = (
         ("landscape", DEFAULT_CAPTURE, DEFAULT_SHAPE),

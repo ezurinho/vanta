@@ -4273,7 +4273,15 @@ def _main(argv=None) -> int:
         # old 4-repeat rule on a perfectly good PICK screen and reloaded the
         # game.  Twenty repeats still catches a frozen scrcpy frame in under
         # a second at 30 fps, and gives a static menu 10 s at 2 fps.
-        frame_guard = FrameGuard(repeats=20, min_short_side=CAPTURE_MIN_SHORT_SIDE)
+        def note_frame_refused(line: str) -> None:
+            print("  " + line, flush=True)
+            full_auto.record("frame_refused", reason=line)
+
+        # The bar check rides with the full-size guard: a window over the top
+        # strip leaves a readable middle, and the black rule alone missed it.
+        frame_guard = FrameGuard(repeats=20,
+                                 min_short_side=CAPTURE_MIN_SHORT_SIDE,
+                                 check_bar=True, note=note_frame_refused)
         if tools is not None and getattr(tools, "adb", None):
             def reload_brawl(reason: str = "bad frame") -> None:
                 print("  bad frame: %s; reloading Brawl Stars" % reason,
