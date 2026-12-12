@@ -5,7 +5,7 @@ import json
 import os
 import time
 
-from .history_store import _CACHE, _entry, _load_index
+from .history import _CACHE, _entry, _load_index
 from .resources import base_dir, logs_dir
 
 
