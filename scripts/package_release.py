@@ -62,9 +62,11 @@ def main() -> int:
             archive.write(path, name)
         archive.writestr("SHA256SUMS.txt", inner)
 
+    # Only the assets the release publishes. The launcher travels inside the
+    # ZIP and has its own SHA256SUMS.txt there; naming it here promised a
+    # separate download that the workflow never uploaded.
     sums = "\n".join([
         "%s  %s" % (digest(exe), NAME + ".exe"),
-        "%s  %s" % (digest(launcher), LAUNCHER),
         "%s  %s" % (digest(zip_path), os.path.basename(zip_path)),
         "%s  LICENSE" % digest(os.path.join(ROOT, "LICENSE")),
     ]) + "\n"
