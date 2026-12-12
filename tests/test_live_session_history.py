@@ -4,8 +4,13 @@ from __future__ import annotations
 import unittest
 from unittest.mock import Mock, patch
 
+from vanta.ui import i18n
 from vanta.ui.ui_session import SessionController
-from vanta.ui.ui_session_history import LiveSessionHistory, lobby_alert_seconds
+from vanta.ui.ui_session_history import (
+    LiveSessionHistory,
+    lobby_alert_seconds,
+    record_text,
+)
 
 
 class LiveSessionHistoryTest(unittest.TestCase):
@@ -97,6 +102,17 @@ class LiveSessionHistoryTest(unittest.TestCase):
         history.finish(2.0, result="failed", fps=0.0)
         self.assertEqual(history.record(), (0, 0, None),
                          "a failed launch became a loss")
+
+    def test_the_card_line_names_the_decided_record(self):
+        def english(key, **fmt):
+            return i18n.tr("en", key, **fmt)
+
+        def spanish(key, **fmt):
+            return i18n.tr("es", key, **fmt)
+        self.assertEqual(record_text(english, 2, 1, 2 / 3),
+                         "wins 2 \u00b7 losses 1 \u00b7 67% win rate")
+        self.assertEqual(record_text(spanish, 0, 0, None),
+                         "sin resultados cerrados")
 
     def test_bad_telemetry_does_not_break_the_finish(self):
         history = LiveSessionHistory()

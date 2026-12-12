@@ -8,7 +8,7 @@ from ...core.history import scan_history
 from .. import theme as T
 from ..ui_jobs import PageJobs
 from ..ui_section import card_title
-from ..ui_session_history import lobby_alert_seconds
+from ..ui_session_history import lobby_alert_seconds, record_text
 from ..ui_shell import EmptyState, PageHeader
 from ..ui_tokens import (
     GUTTER,
@@ -133,10 +133,7 @@ class LiveHistoryCard(T.Panel):
             text=(self.app.t("history.live.week") % fmt_duration(round(average)))
             if average is not None else self.app.t("history.live.week.none"))
         wins, losses, rate = live.record() if live is not None else (0, 0, None)
-        self.record.configure(
-            text=(self.app.t("history.live.score", wins=wins, losses=losses,
-                             rate=round(rate * 100)) if rate is not None
-                  else self.app.t("history.live.score.none")))
+        self.record.configure(text=record_text(self.app.t, wins, losses, rate))
 
     def _cancel_clock(self, _event=None):
         if self._clock_job is not None:

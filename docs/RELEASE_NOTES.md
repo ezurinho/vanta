@@ -1,16 +1,18 @@
-# VANTA 0.5.25
+# VANTA 0.5.26
 
-VANTA 0.5.25 adds a live session history to the History page. Each finished
-live session shows its time, result, average FPS and lobby wait. The card also
-shows the average lobby wait for the sessions in this window.
+VANTA 0.5.26 adds a win and loss record to the live sessions card on the History
+page. The card counts only decided matches. A failed launch, a manual stop or an
+open session is not a loss, and the rate stays hidden until one match is decided.
+The numbers come from the same session rows the card already lists, so the record
+cannot disagree with them.
 
-The lobby clock uses the elapsed time from the start of the session, not the
-number of polls. A slow poll cannot make the clock drift, and the first frame is
-counted once. The 100 ms lobby probe stays in place.
+The recorded session list, the lobby average, the lobby clock and the seven-day
+chart keep their behavior.
 
-The panel stays flat: solid colors, one hairline and no gradients or shadows.
-The footer still reads `made by ezur`.
+The executable is an unsigned Windows preview. GitHub Releases carries
+`VANTA.exe`, `VANTA-0.5.26-win64.zip`, `LICENSE` and `SHA256SUMS.txt`. Verify both
+files against `SHA256SUMS.txt`. Windows SmartScreen may warn because no trusted
+code-signing certificate is configured.
 
-The sandbox still does not start the live route. The executable is an unsigned
-Windows preview. GitHub Releases carries `VANTA.exe`, `VANTA-0.5.25-win64.zip`,
-`SHA256SUMS.txt` and `LICENSE`.
+This release stays screen-only. It sends no input without `--live --arm`, and no
+armed session has been run against Brawl Stars.

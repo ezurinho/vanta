@@ -20,6 +20,15 @@ def lobby_alert_seconds(history, now: float,
     return seconds if seconds >= threshold else None
 
 
+def record_text(translate, wins: int, losses: int,
+                rate: float | None) -> str:
+    """The card's record line, or its empty state, in the open language."""
+    if rate is None:
+        return translate("history.live.score.none")
+    return translate("history.live.score", wins=wins, losses=losses,
+                     rate=round(rate * 100))
+
+
 def _number(value) -> float:
     """Read a telemetry number without trusting its type."""
     try:
