@@ -104,6 +104,10 @@ class LiveHistoryCard(T.Panel):
                              bg=T.SURFACE, fg=T.DIM, anchor="w",
                              font=T.font(T.EYEBROW))
         self.week.pack(fill="x", pady=(2, 0))
+        self.record = tk.Label(self.body, text=app.t("history.live.score.none"),
+                               bg=T.SURFACE, fg=T.MUTED, anchor="w",
+                               font=T.font(T.EYEBROW))
+        self.record.pack(fill="x", pady=(1, 0))
         self.warning = tk.Label(self.body, text="", bg=T.SURFACE, fg=T.ACCENT,
                                 anchor="w", font=T.font(T.SMALL, "bold"))
         self.rows = tk.Frame(self.body, bg=T.SURFACE)
@@ -128,6 +132,11 @@ class LiveHistoryCard(T.Panel):
         self.week.configure(
             text=(self.app.t("history.live.week") % fmt_duration(round(average)))
             if average is not None else self.app.t("history.live.week.none"))
+        wins, losses, rate = live.record() if live is not None else (0, 0, None)
+        self.record.configure(
+            text=(self.app.t("history.live.score", wins=wins, losses=losses,
+                             rate=round(rate * 100)) if rate is not None
+                  else self.app.t("history.live.score.none")))
 
     def _cancel_clock(self, _event=None):
         if self._clock_job is not None:

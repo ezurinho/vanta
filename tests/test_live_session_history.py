@@ -80,6 +80,24 @@ class LiveSessionHistoryTest(unittest.TestCase):
         history.finish(50.0, result="loss", fps=30.0)
         self.assertAlmostEqual(history.average_lobby(), 3.0)
 
+    def test_record_counts_only_decided_matches(self):
+        history = LiveSessionHistory()
+        for index, result in enumerate(("win", "win", "loss", "failed",
+                                        "stopped", "ended")):
+            history.start(float(index))
+            history.finish(float(index) + 1.0, result=result, fps=30.0)
+        wins, losses, rate = history.record()
+        self.assertEqual((wins, losses), (2, 1))
+        self.assertAlmostEqual(rate, 2 / 3)
+
+    def test_record_has_no_rate_before_a_win_or_loss(self):
+        history = LiveSessionHistory()
+        self.assertEqual(history.record(), (0, 0, None))
+        history.start(1.0)
+        history.finish(2.0, result="failed", fps=0.0)
+        self.assertEqual(history.record(), (0, 0, None),
+                         "a failed launch became a loss")
+
     def test_bad_telemetry_does_not_break_the_finish(self):
         history = LiveSessionHistory()
         history.start(1.0)

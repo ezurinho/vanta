@@ -108,3 +108,14 @@ class LiveSessionHistory:
         values = [row.lobby_seconds for row in self._rows
                   if row.lobby_seconds is not None]
         return sum(values) / len(values) if values else None
+
+    def record(self):
+        """Wins, losses and the rate over decided matches only.
+
+        A failed launch or a manual stop is not a loss: it has no opponent
+        result. The card says "no closed results" until a match decides one.
+        """
+        wins = sum(1 for row in self._rows if row.result == "win")
+        losses = sum(1 for row in self._rows if row.result == "loss")
+        decided = wins + losses
+        return wins, losses, (wins / decided if decided else None)
