@@ -991,6 +991,35 @@ class ShellTest(unittest.TestCase):
         finally:
             app.destroy()
 
+    def test_the_hour_card_draws_four_time_bands(self):
+        """The History card paints the same bands the index returns."""
+        app = ui.App("brawl_ball", persist=False, hidden=True, language="en")
+        try:
+            app.show_page("history")
+            app.update()
+            chart = app.pages["history"].hour_card.chart
+            chart.place(x=0, y=0, width=520, height=chart.H)
+            app.update()
+            chart.set_rows([
+                {"band": "00-05", "wins": 2, "losses": 1,
+                 "matches": 3, "rate": 2 / 3},
+                {"band": "06-11", "wins": 0, "losses": 0,
+                 "matches": 0, "rate": None},
+                {"band": "12-17", "wins": 1, "losses": 1,
+                 "matches": 2, "rate": 0.5},
+                {"band": "18-23", "wins": 1, "losses": 0,
+                 "matches": 1, "rate": 1.0},
+            ])
+            chart._draw()
+            texts = [chart.itemcget(item, "text") for item in chart.find_all()
+                     if chart.type(item) == "text"]
+            for band in ("00-05", "06-11", "12-17", "18-23"):
+                self.assertIn(band, texts)
+            self.assertIn("2W \u00b7 1L \u00b7 67%", texts)
+            self.assertIn("no data", texts)
+        finally:
+            app.destroy()
+
     def test_the_card_speaks_spanish_after_a_failure_and_a_stop(self):
         app = ui.App("bounty", persist=True, hidden=True, language="es")
         try:

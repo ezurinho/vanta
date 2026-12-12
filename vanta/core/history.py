@@ -364,6 +364,47 @@ def week_average_seconds(entries, now: float | None = None,
     return sum(values) / len(values) if values else None
 
 
+HOUR_BANDS = (("00-05", 0, 5), ("06-11", 6, 11),
+              ("12-17", 12, 17), ("18-23", 18, 23))
+
+
+def summarize_hours(entries, now: float | None = None, days: int = 7) -> list:
+    """Decided matches by local time band for the last whole days.
+
+    Each row is one six-hour band. A missing result, a draw or a stamp that
+    cannot be read is not counted. The four bands always come back, so the
+    chart keeps the same shape on a quiet week.
+    """
+    end = time.time() if now is None else float(now)
+    cutoff = end - max(1, int(days)) * 86400
+    rows = {label: {"band": label, "wins": 0, "losses": 0}
+            for label, _start, _stop in HOUR_BANDS}
+    for entry in entries or []:
+        result = entry.get("result")
+        when = entry.get("when")
+        if result not in ("win", "loss") or when is None:
+            continue
+        try:
+            stamp = (time.mktime(when) if isinstance(when, time.struct_time)
+                     else float(when))
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if stamp < cutoff:
+            continue
+        hour = time.localtime(stamp).tm_hour
+        for label, start, stop in HOUR_BANDS:
+            if start <= hour <= stop:
+                rows[label]["wins" if result == "win" else "losses"] += 1
+                break
+    out = []
+    for label, _start, _stop in HOUR_BANDS:
+        row = rows[label]
+        decided = row["wins"] + row["losses"]
+        out.append({**row, "matches": decided,
+                    "rate": row["wins"] / decided if decided else None})
+    return out
+
+
 def summarize_brawlers(entries, now: float | None = None, days: int = 7,
                        limit: int = 5) -> list:
     """Decided matches by brawler for the last whole days.
@@ -402,13 +443,8 @@ def summarize_brawlers(entries, now: float | None = None, days: int = 7,
     return out[:max(1, int(limit))]
 
 
-def week_brawler_rows(now: float | None = None, days: int = 7,
-                      limit: int = 5) -> list:
-    """Read the indexed session logs and summarize the last days.
-
-    The History page calls this after its scan. The index holds every parsed
-    log, so the card does not read the folder again.
-    """
+def _cached_entries() -> list:
+    """Every parsed log as a History row, once per open."""
     _load_index()
     entries = []
     for path, (_key, data) in _CACHE.items():
@@ -416,7 +452,22 @@ def week_brawler_rows(now: float | None = None, days: int = 7,
             entries.append(_entry(path, data))
         except (KeyError, TypeError, ValueError):
             continue
-    return summarize_brawlers(entries, now=now, days=days, limit=limit)
+    return entries
+
+
+def week_brawler_rows(now: float | None = None, days: int = 7,
+                      limit: int = 5) -> list:
+    """Read the indexed session logs and summarize the last days.
+
+    The History page calls this after its scan. The index holds every parsed
+    log, so the card does not read the folder again.
+    """
+    return summarize_brawlers(_cached_entries(), now=now, days=days, limit=limit)
+
+
+def week_hour_rows(now: float | None = None, days: int = 7) -> list:
+    """Decided matches by time band from the same indexed logs."""
+    return summarize_hours(_cached_entries(), now=now, days=days)
 
 
 def scan_history(limit: int = 8, cancel=None) -> tuple:
