@@ -8,6 +8,7 @@ from vanta.core.history import (
     summarize_brawlers,
     summarize_hours,
     summarize_trophies,
+    today_week_seconds,
     trophy_hour_rows,
     week_average_seconds,
 )
@@ -26,6 +27,23 @@ class WeekAverageTest(unittest.TestCase):
 
     def test_an_empty_week_has_no_average(self):
         self.assertIsNone(week_average_seconds([], now=1_800_000_000.0))
+
+
+class TodayWeekTest(unittest.TestCase):
+    def test_it_compares_today_with_active_days_this_week(self):
+        now = time.mktime((2026, 12, 8, 12, 0, 0, 0, 0, -1))
+        entries = [
+            {"when": time.localtime(now - 2 * 3600), "seconds": 60.0},
+            {"when": time.localtime(now - 86400), "seconds": 120.0},
+            {"when": time.localtime(now - 2 * 86400), "seconds": 90.0},
+            {"when": time.localtime(now - 9 * 86400), "seconds": 999.0},
+        ]
+        today, average = today_week_seconds(entries, now=now)
+        self.assertAlmostEqual(today, 60.0)
+        self.assertAlmostEqual(average, 90.0)
+
+    def test_an_empty_week_has_no_average_and_zero_today(self):
+        self.assertEqual(today_week_seconds([], now=1_800_000_000.0), (0.0, None))
 
 
 class HourWeekTest(unittest.TestCase):

@@ -1,0 +1,326 @@
+"""Weekly History totals, kept apart from the file scan and its cache."""
+from __future__ import annotations
+
+import json
+import os
+import time
+
+from .history_store import _CACHE, _entry, _load_index
+from .resources import base_dir, logs_dir
+
+
+def week_average_seconds(entries, now: float | None = None,
+                         days: int = 7) -> float | None:
+    """Average recorded session length for the last whole days."""
+    end = time.time() if now is None else float(now)
+    cutoff = end - max(1, int(days)) * 86400
+    values = []
+    for entry in entries or []:
+        when = entry.get("when")
+        if when is None:
+            continue
+        try:
+            stamp = time.mktime(when) if isinstance(when, time.struct_time) else float(when)
+            seconds = float(entry.get("seconds") or 0.0)
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if stamp >= cutoff and seconds > 0:
+            values.append(seconds)
+    return sum(values) / len(values) if values else None
+
+
+HOUR_BANDS = (("00-05", 0, 5), ("06-11", 6, 11),
+              ("12-17", 12, 17), ("18-23", 18, 23))
+
+
+def today_week_seconds(entries, now: float | None = None) -> tuple[float, float | None]:
+    """Recorded seconds today and the mean on active days this week."""
+    end = time.time() if now is None else float(now)
+    local = time.localtime(end)
+    today_start = time.mktime((local.tm_year, local.tm_mon, local.tm_mday,
+                               0, 0, 0, 0, 0, -1))
+    cutoff = end - 7 * 86400
+    today = 0.0
+    by_day: dict[str, float] = {}
+    for entry in entries or []:
+        when = entry.get("when")
+        if when is None:
+            continue
+        try:
+            stamp = time.mktime(when) if isinstance(when, time.struct_time) else float(when)
+            seconds = max(0.0, float(entry.get("seconds") or 0.0))
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if stamp < cutoff:
+            continue
+        day = time.strftime("%Y-%m-%d", time.localtime(stamp))
+        by_day[day] = by_day.get(day, 0.0) + seconds
+        if stamp >= today_start:
+            today += seconds
+    average = sum(by_day.values()) / len(by_day) if by_day else None
+    return today, average
+
+
+def summarize_hours(entries, now: float | None = None, days: int = 7) -> list:
+    """Decided matches by local time band for the last whole days.
+
+    Each row is one six-hour band. A missing result, a draw or a stamp that
+    cannot be read is not counted. The four bands always come back, so the
+    chart keeps the same shape on a quiet week.
+    """
+    end = time.time() if now is None else float(now)
+    cutoff = end - max(1, int(days)) * 86400
+    rows = {label: {"band": label, "wins": 0, "losses": 0}
+            for label, _start, _stop in HOUR_BANDS}
+    for entry in entries or []:
+        result = entry.get("result")
+        when = entry.get("when")
+        if result not in ("win", "loss") or when is None:
+            continue
+        try:
+            stamp = (time.mktime(when) if isinstance(when, time.struct_time)
+                     else float(when))
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if stamp < cutoff:
+            continue
+        hour = time.localtime(stamp).tm_hour
+        for label, start, stop in HOUR_BANDS:
+            if start <= hour <= stop:
+                rows[label]["wins" if result == "win" else "losses"] += 1
+                break
+    out = []
+    for label, _start, _stop in HOUR_BANDS:
+        row = rows[label]
+        decided = row["wins"] + row["losses"]
+        out.append({**row, "matches": decided,
+                    "rate": row["wins"] / decided if decided else None})
+    return out
+
+
+def _ledger_delta(entry):
+    """The trophy change as an int, or None when the row cannot count."""
+    raw = entry.get("trophy_delta")
+    if raw is None or isinstance(raw, bool):
+        return None
+    try:
+        return int(raw)
+    except (TypeError, ValueError):
+        return None
+
+
+def _ledger_stamp(entry):
+    """The recorded start as a local timestamp, or None when unreadable."""
+    when = entry.get("started") or entry.get("when")
+    if isinstance(when, time.struct_time):
+        return time.mktime(when)
+    if isinstance(when, str):
+        try:
+            return time.mktime(time.strptime(when[:19], "%Y-%m-%d %H:%M:%S"))
+        except ValueError:
+            return None
+    if isinstance(when, (int, float)) and not isinstance(when, bool):
+        return float(when)
+    return None
+
+
+def _ledger_days(now: float | None, days: int):
+    """The first midnight and the list of day keys in the window."""
+    end = time.time() if now is None else float(now)
+    today = time.localtime(end)
+    first = time.mktime((today.tm_year, today.tm_mon, today.tm_mday,
+                         0, 0, 0, 0, 0, -1))
+    first -= (max(1, int(days)) - 1) * 86400
+    return end, first
+
+
+def summarize_trophies(rows, now: float | None = None,
+                       days: int = 7) -> list:
+    """Net trophies for each of the last whole days.
+
+    The farm ledger stores `started` and `trophy_delta` per match. A match
+    without a readable delta is not a zero; it is left out. Every day comes
+    back, so the chart keeps the same seven columns on a quiet week.
+    """
+    _end, first = _ledger_days(now, days)
+    buckets = []
+    by_date = {}
+    for offset in range(max(1, int(days))):
+        day = time.localtime(first + offset * 86400)
+        key = time.strftime("%Y-%m-%d", day)
+        row = {"date": key, "label": time.strftime("%d/%m", day),
+               "trophies": 0, "matches": 0, "known": False}
+        buckets.append(row)
+        by_date[key] = row
+    for entry in rows or []:
+        if not isinstance(entry, dict):
+            continue
+        delta = _ledger_delta(entry)
+        stamp = _ledger_stamp(entry)
+        if delta is None or stamp is None:
+            continue
+        key = time.strftime("%Y-%m-%d", time.localtime(stamp))
+        row = by_date.get(key)
+        if row is None:
+            continue
+        row["trophies"] += delta
+        row["matches"] += 1
+        row["known"] = True
+    return buckets
+
+
+def trophy_hour_rows(rows, now: float | None = None, days: int = 7) -> list:
+    """Net trophies by local hour for each of the last whole days.
+
+    Each day has 24 cells. The cell keeps the net change and the number of
+    matches that moved it. `known` is false when no readable match landed
+    there, so the heatmap can paint it as empty instead of zero.
+    """
+    _end, first = _ledger_days(now, days)
+    out = []
+    by_date = {}
+    for offset in range(max(1, int(days))):
+        day = time.localtime(first + offset * 86400)
+        key = time.strftime("%Y-%m-%d", day)
+        hours = [{"hour": hour, "trophies": 0, "matches": 0,
+                  "known": False} for hour in range(24)]
+        row = {"date": key, "label": time.strftime("%d/%m", day),
+               "hours": hours, "trophies": 0, "known": False}
+        out.append(row)
+        by_date[key] = row
+    for entry in rows or []:
+        if not isinstance(entry, dict):
+            continue
+        delta = _ledger_delta(entry)
+        stamp = _ledger_stamp(entry)
+        if delta is None or stamp is None:
+            continue
+        key = time.strftime("%Y-%m-%d", time.localtime(stamp))
+        row = by_date.get(key)
+        if row is None:
+            continue
+        cell = row["hours"][time.localtime(stamp).tm_hour]
+        cell["trophies"] += delta
+        cell["matches"] += 1
+        cell["known"] = True
+        row["trophies"] += delta
+        row["known"] = True
+    return out
+
+
+def summarize_brawlers(entries, now: float | None = None, days: int = 7,
+                       limit: int = 5) -> list:
+    """Decided matches by brawler for the last whole days.
+
+    A missing brawler or an unknown result is not counted. The list is sorted
+    by matches, then wins, so the most played brawler comes first.
+    """
+    end = time.time() if now is None else float(now)
+    cutoff = end - max(1, int(days)) * 86400
+    rows = {}
+    for entry in entries or []:
+        brawler = entry.get("brawler")
+        result = entry.get("result")
+        when = entry.get("when")
+        if not isinstance(brawler, str) or not brawler.strip():
+            continue
+        if result not in ("win", "loss") or when is None:
+            continue
+        try:
+            stamp = (time.mktime(when) if isinstance(when, time.struct_time)
+                     else float(when))
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if stamp < cutoff:
+            continue
+        row = rows.setdefault(brawler.strip().lower(),
+                              {"brawler": brawler.strip().lower(),
+                               "wins": 0, "losses": 0})
+        row["wins" if result == "win" else "losses"] += 1
+    out = []
+    for row in rows.values():
+        decided = row["wins"] + row["losses"]
+        out.append({**row, "matches": decided,
+                    "rate": row["wins"] / decided if decided else None})
+    out.sort(key=lambda row: (-row["matches"], -row["wins"], row["brawler"]))
+    return out[:max(1, int(limit))]
+
+
+def _cached_entries() -> list:
+    """Every parsed log as a History row, once per open."""
+    _load_index()
+    entries = []
+    for path, (_key, data) in _CACHE.items():
+        try:
+            entries.append(_entry(path, data))
+        except (KeyError, TypeError, ValueError):
+            continue
+    return entries
+
+
+def week_brawler_rows(now: float | None = None, days: int = 7,
+                      limit: int = 5) -> list:
+    """Read the indexed session logs and summarize the last days.
+
+    The History page calls this after its scan. The index holds every parsed
+    log, so the card does not read the folder again.
+    """
+    return summarize_brawlers(_cached_entries(), now=now, days=days, limit=limit)
+
+
+def week_hour_rows(now: float | None = None, days: int = 7) -> list:
+    """Decided matches by time band from the same indexed logs."""
+    return summarize_hours(_cached_entries(), now=now, days=days)
+
+
+def _trophy_ledger_path() -> str:
+    """The farm ledger, in the data folder or beside a development checkout."""
+    candidates = [
+        os.path.join(logs_dir(), "farm-matches.jsonl"),
+        os.path.join(base_dir(), "logs", "farm-matches.jsonl"),
+    ]
+    existing = []
+    for path in candidates:
+        try:
+            existing.append((os.stat(path).st_mtime, path))
+        except OSError:
+            continue
+    if existing:
+        return max(existing)[1]
+    return candidates[0]
+
+
+def _read_trophy_ledger(path: str) -> list:
+    """Read the JSONL farm ledger and keep the dict rows."""
+    rows = []
+    try:
+        with open(path, encoding="utf-8") as handle:
+            for line in handle:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    row = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(row, dict):
+                    rows.append(row)
+    except OSError:
+        return []
+    return rows
+
+
+def week_trophy_rows(now: float | None = None, days: int = 7,
+                     path: str | None = None) -> list:
+    """Read the farm ledger and total trophies for each of the last days."""
+    target = path or _trophy_ledger_path()
+    return summarize_trophies(_read_trophy_ledger(target), now=now, days=days)
+
+
+def week_trophy_hour_rows(now: float | None = None, days: int = 7,
+                          path: str | None = None) -> list:
+    """Read the farm ledger and total trophies by hour for each day."""
+    target = path or _trophy_ledger_path()
+    return trophy_hour_rows(_read_trophy_ledger(target), now=now, days=days)
+
+

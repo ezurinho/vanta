@@ -1,0 +1,208 @@
+"""The recorded sessions: totals and the last seven."""
+from __future__ import annotations
+
+import time
+import tkinter as tk
+
+from ...core.history import (
+    scan_history,
+    week_brawler_rows,
+    week_hour_rows,
+    week_trophy_hour_rows,
+    week_trophy_rows,
+)
+from .. import theme as T
+from ..ui_jobs import PageJobs
+from ..ui_section import card_title
+from ..ui_session_history import lobby_alert_seconds, record_text
+from ..ui_shell import EmptyState, PageHeader
+from ..ui_tokens import (
+    GUTTER,
+    GUTTER_X,
+    fmt_count,
+    fmt_duration,
+    fmt_size,
+)
+from ..ui_widgets import (
+    HistoryRow,
+)
+
+
+from .history_charts import SessionChart, BrawlerWeekChart, HourWeekChart, TrophyHourHeatmap, TrophyWeekChart
+
+class TrophyWeekCard(T.Panel):
+    """Net trophies per day from the farm ledger."""
+
+    def __init__(self, master, app):
+        super().__init__(master, pad=T.PAD_TIGHT)
+        self.app = app
+        head = tk.Frame(self.body, bg=T.SURFACE)
+        head.pack(fill="x")
+        card_title(head, app.t("history.trophies.title"))
+        tk.Label(head, text=app.t("history.trophies.sub"), bg=T.SURFACE,
+                 fg=T.DIM, font=T.font(T.EYEBROW)).pack(side="right")
+        self.chart = TrophyWeekChart(self.body, app)
+        self.chart.pack(fill="x", pady=(2, 0))
+
+    def set_rows(self, rows):
+        self.chart.set_rows(rows)
+
+
+class TrophyHourCard(T.Panel):
+    """Net trophies by hour and day from the farm ledger."""
+
+    def __init__(self, master, app):
+        super().__init__(master, pad=T.PAD_TIGHT)
+        self.app = app
+        head = tk.Frame(self.body, bg=T.SURFACE)
+        head.pack(fill="x")
+        card_title(head, app.t("history.trophyhours.title"))
+        tk.Label(head, text=app.t("history.trophyhours.sub"), bg=T.SURFACE,
+                 fg=T.DIM, font=T.font(T.EYEBROW)).pack(side="right")
+        self.chart = TrophyHourHeatmap(self.body, app)
+        self.chart.pack(fill="x", pady=(2, 0))
+
+    def set_rows(self, rows):
+        self.chart.set_rows(rows)
+
+
+class HourWeekCard(T.Panel):
+    """The last seven days by time of day, from the recorded match logs."""
+
+    def __init__(self, master, app):
+        super().__init__(master, pad=T.PAD_TIGHT)
+        self.app = app
+        head = tk.Frame(self.body, bg=T.SURFACE)
+        head.pack(fill="x")
+        card_title(head, app.t("history.hours.title"))
+        tk.Label(head, text=app.t("history.hours.sub"), bg=T.SURFACE,
+                 fg=T.DIM, font=T.font(T.EYEBROW)).pack(side="right")
+        self.chart = HourWeekChart(self.body, app)
+        self.chart.pack(fill="x", pady=(2, 0))
+
+    def set_rows(self, rows):
+        self.chart.set_rows(rows)
+
+
+class BrawlerWeekCard(T.Panel):
+    """The last seven days by brawler, from the recorded match logs."""
+
+    def __init__(self, master, app):
+        super().__init__(master, pad=T.PAD_TIGHT)
+        self.app = app
+        head = tk.Frame(self.body, bg=T.SURFACE)
+        head.pack(fill="x")
+        card_title(head, app.t("history.brawlers.title"))
+        tk.Label(head, text=app.t("history.brawlers.sub"), bg=T.SURFACE,
+                 fg=T.DIM, font=T.font(T.EYEBROW)).pack(side="right")
+        self.chart = BrawlerWeekChart(self.body, app)
+        self.chart.pack(fill="x", pady=(2, 0))
+
+    def set_rows(self, rows):
+        self.chart.set_rows(rows)
+
+
+class LiveHistoryCard(T.Panel):
+    """The live sessions of this run, flat and newest first."""
+
+    def __init__(self, master, app):
+        super().__init__(master, pad=T.PAD_TIGHT)
+        self.app = app
+        head = tk.Frame(self.body, bg=T.SURFACE)
+        head.pack(fill="x")
+        card_title(head, app.t("history.live.title"))
+        self.average = tk.Label(head, text=app.t("history.live.none"),
+                                bg=T.SURFACE, fg=T.DIM,
+                                font=T.font(T.EYEBROW))
+        self.average.pack(side="right")
+        self.week = tk.Label(self.body, text=app.t("history.live.week.none"),
+                             bg=T.SURFACE, fg=T.DIM, anchor="w",
+                             font=T.font(T.EYEBROW))
+        self.week.pack(fill="x", pady=(2, 0))
+        self.record = tk.Label(self.body, text=app.t("history.live.score.none"),
+                               bg=T.SURFACE, fg=T.MUTED, anchor="w",
+                               font=T.font(T.EYEBROW))
+        self.record.pack(fill="x", pady=(1, 0))
+        self.warning = tk.Label(self.body, text="", bg=T.SURFACE, fg=T.ACCENT,
+                                anchor="w", font=T.font(T.SMALL, "bold"))
+        self.rows = tk.Frame(self.body, bg=T.SURFACE)
+        self.rows.pack(fill="x", pady=(4, 0))
+        self.empty = tk.Label(self.body, text=app.t("history.live.empty"),
+                              bg=T.SURFACE, fg=T.DIM, anchor="w",
+                              font=T.font(T.SMALL))
+        self._widgets = []
+        self._clock_job = None
+        self.bind("<Destroy>", self._cancel_clock, add="+")
+
+    def _result(self, value):
+        key = {"win": "history.live.win", "loss": "history.live.loss",
+               "failed": "history.live.failed",
+               "stopped": "history.live.stopped"}.get(value, "history.live.ended")
+        return self.app.t(key)
+
+    def set_entries(self, entries):
+        """The recorded sessions the page already scanned, for the week line."""
+        live = getattr(self.app, "live_history", None)
+        average = live.average_lobby() if live is not None else None
+        self.week.configure(
+            text=(self.app.t("history.live.week") % fmt_duration(round(average)))
+            if average is not None else self.app.t("history.live.week.none"))
+        wins, losses, rate = live.record() if live is not None else (0, 0, None)
+        self.record.configure(text=record_text(self.app.t, wins, losses, rate))
+
+    def _cancel_clock(self, _event=None):
+        if self._clock_job is not None:
+            try:
+                self.after_cancel(self._clock_job)
+            except tk.TclError:
+                pass
+            self._clock_job = None
+
+    def _update_waiting(self):
+        history = getattr(self.app, "live_history", None)
+        seconds = lobby_alert_seconds(history, time.monotonic())
+        if seconds is None:
+            self.warning.pack_forget()
+            return
+        self.warning.configure(text=self.app.t("history.live.stuck") % seconds)
+        self.warning.pack(fill="x", pady=(2, 0))
+
+    def _tick(self):
+        self._clock_job = None
+        if not self.winfo_exists():
+            return
+        self._update_waiting()
+        if getattr(self.app, "live_history", None) is not None \
+                and self.app.live_history.waiting:
+            self._clock_job = self.after(1000, self._tick)
+
+    def refresh(self):
+        for widget in self._widgets:
+            widget.destroy()
+        self._widgets = []
+        history = getattr(self.app, "live_history", None)
+        entries = history.rows if history is not None else []
+        average = history.average_lobby() if history is not None else None
+        self._update_waiting()
+        if history is not None and history.waiting and self._clock_job is None:
+            self._clock_job = self.after(1000, self._tick)
+        self.average.configure(
+            text=(self.app.t("history.live.avg") % round(average))
+            if average is not None else self.app.t("history.live.none"))
+        if not entries:
+            self.empty.pack(anchor="w", pady=(4, 0))
+            return
+        self.empty.pack_forget()
+        for entry in entries:
+            row = tk.Frame(self.rows, bg=T.SURFACE)
+            row.pack(fill="x", pady=1)
+            lobby = ("%ds" % round(entry.lobby_seconds)
+                     if entry.lobby_seconds is not None else "\u2014")
+            text = self.app.t("history.live.row") % (
+                time.strftime("%H:%M", time.localtime(entry.at)),
+                self._result(entry.result), round(entry.fps), lobby)
+            tk.Label(row, text=text, bg=T.SURFACE, fg=T.MUTED, anchor="w",
+                     font=T.font(T.SMALL)).pack(side="left")
+            self._widgets.append(row)
+
+

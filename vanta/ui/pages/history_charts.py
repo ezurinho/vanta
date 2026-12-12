@@ -1,0 +1,337 @@
+"""The recorded sessions: totals and the last seven."""
+from __future__ import annotations
+
+import time
+import tkinter as tk
+
+from ...core.history import (
+    scan_history,
+    today_week_seconds,
+    week_brawler_rows,
+    week_hour_rows,
+    week_trophy_hour_rows,
+    week_trophy_rows,
+)
+from .. import theme as T
+from ..ui_jobs import PageJobs
+from ..ui_section import card_title
+from ..ui_session_history import lobby_alert_seconds, record_text
+from ..ui_shell import EmptyState, PageHeader
+from ..ui_tokens import (
+    GUTTER,
+    GUTTER_X,
+    fmt_count,
+    fmt_duration,
+    fmt_size,
+)
+from ..ui_widgets import (
+    HistoryRow,
+)
+
+
+class SessionChart(tk.Canvas):
+    """Seven flat bars: the recorded size of the latest sessions.
+
+    The History page already lists the files. The chart answers the one
+    question a list cannot: is the last week getting longer or shorter?
+    It reads the same entries the rows use, so it cannot show a number the
+    scan did not return. No grid, no glow: one baseline, seven bars and the
+    real values above them.
+    """
+
+    H = 86
+
+    def __init__(self, master, app):
+        super().__init__(master, bg=T.SURFACE, height=self.H, width=1,
+                         highlightthickness=0, bd=0)
+        self.app = app
+        self.entries = []
+        self.metric = "seconds"
+        self.bind("<Configure>", lambda _e: self._draw())
+
+    def set_entries(self, entries):
+        self.entries = list(entries or [])[:7]
+        timed = sum(1 for entry in self.entries
+                    if int(entry.get("seconds") or 0) > 0)
+        self.metric = "seconds" if timed * 2 >= len(self.entries) else "frames"
+        self._draw()
+
+    def _draw(self):
+        self.delete("all")
+        w = self.winfo_width()
+        if w <= 2 or not self.entries:
+            return
+        ordered = list(reversed(self.entries))
+        values = [max(0, int(entry.get(self.metric) or 0)) for entry in ordered]
+        top = 18
+        baseline = self.H - 18
+        left, right = 2, w - 2
+        slot = (right - left) / float(len(ordered))
+        bar_w = max(4, min(22, slot * 0.52))
+        peak = max(values) or 1
+        self.create_line(left, baseline, right, baseline, fill=T.LINE_SOFT)
+        for index, (_entry, value) in enumerate(zip(ordered, values, strict=True)):
+            cx = left + slot * (index + 0.5)
+            height = (baseline - top) * value / peak
+            colour = T.ACCENT if index == len(ordered) - 1 else T.mix(
+                T.ACCENT, T.SURFACE, 0.55)
+            self.create_rectangle(cx - bar_w / 2, baseline - height,
+                                  cx + bar_w / 2, baseline,
+                                  fill=colour, outline="")
+            if slot >= 38 and value > 0:
+                self.create_text(cx, baseline - height - 3, text=str(value),
+                                 anchor="s", fill=T.MUTED,
+                                 font=T.font(T.EYEBROW, face=T.MONO))
+        self.create_text(left, baseline + 3, text=ordered[0].get("time", ""),
+                         anchor="nw", fill=T.DIM,
+                         font=T.font(T.EYEBROW, face=T.MONO))
+        self.create_text(right, baseline + 3, text=ordered[-1].get("time", ""),
+                         anchor="ne", fill=T.DIM,
+                         font=T.font(T.EYEBROW, face=T.MONO))
+        peak_text = (fmt_duration(peak) if self.metric == "seconds"
+                     else self.app.t("history.n_frames", count=fmt_count(peak)))
+        self.create_text(left, 0, text=peak_text, anchor="nw", fill=T.DIM,
+                         font=T.font(T.EYEBROW))
+        today, average = today_week_seconds(self.entries)
+        compare = (self.app.t("history.session.none")
+                   if average is None else
+                   self.app.t("history.session.compare") % (
+                       fmt_duration(today), fmt_duration(average)))
+        self.create_text(right, 0, text=compare, anchor="ne", fill=T.MUTED,
+                         font=T.font(T.EYEBROW))
+
+
+class BrawlerWeekChart(tk.Canvas):
+    """Flat bars: decided matches and win rate by brawler."""
+
+    H = 104
+
+    def __init__(self, master, app):
+        super().__init__(master, bg=T.SURFACE, height=self.H, width=1,
+                         highlightthickness=0, bd=0)
+        self.app = app
+        self.rows = []
+        self.bind("<Configure>", lambda _e: self._draw())
+
+    def set_rows(self, rows):
+        self.rows = list(rows or [])
+        self._draw()
+
+    def _draw(self):
+        self.delete("all")
+        w = self.winfo_width()
+        if w <= 2:
+            return
+        if not self.rows:
+            self.create_text(2, 4, text=self.app.t("history.brawlers.none"),
+                             anchor="nw", fill=T.DIM, font=T.font(T.SMALL))
+            return
+        left, right = 92, w - 96
+        if right <= left:
+            return
+        top = 4
+        row_h = (self.H - 8) / float(len(self.rows))
+        for index, row in enumerate(self.rows):
+            y = top + index * row_h
+            self.create_text(left - 8, y + row_h / 2, text=row["brawler"],
+                             anchor="e", fill=T.TEXT,
+                             font=T.font(T.SMALL, "bold"))
+            self.create_rectangle(left, y + row_h / 2 - 4, right,
+                                  y + row_h / 2 + 4, fill=T.LINE_SOFT,
+                                  outline="")
+            rate = max(0.0, min(1.0, float(row.get("rate") or 0.0)))
+            if rate > 0:
+                self.create_rectangle(left, y + row_h / 2 - 4,
+                                      left + (right - left) * rate,
+                                      y + row_h / 2 + 4, fill=T.ACCENT,
+                                      outline="")
+            self.create_text(right + 8, y + row_h / 2,
+                             text="%dW \u00b7 %dL \u00b7 %d%%" % (
+                                 row["wins"], row["losses"],
+                                 round(rate * 100)),
+                             anchor="w", fill=T.MUTED, font=T.font(T.EYEBROW))
+
+
+class HourWeekChart(tk.Canvas):
+    """Flat bars: the win rate of each six-hour band."""
+
+    H = 96
+
+    def __init__(self, master, app):
+        super().__init__(master, bg=T.SURFACE, height=self.H, width=1,
+                         highlightthickness=0, bd=0)
+        self.app = app
+        self.rows = []
+        self.bind("<Configure>", lambda _e: self._draw())
+
+    def set_rows(self, rows):
+        self.rows = list(rows or [])
+        self._draw()
+
+    def _draw(self):
+        self.delete("all")
+        w = self.winfo_width()
+        if w <= 2:
+            return
+        if not self.rows or not any(row.get("matches") for row in self.rows):
+            self.create_text(2, 4, text=self.app.t("history.hours.none"),
+                             anchor="nw", fill=T.DIM, font=T.font(T.SMALL))
+            return
+        left, right = 54, w - 96
+        if right <= left:
+            return
+        top = 4
+        row_h = (self.H - 8) / float(len(self.rows))
+        for index, row in enumerate(self.rows):
+            y = top + index * row_h
+            self.create_text(left - 8, y + row_h / 2, text=row["band"],
+                             anchor="e", fill=T.TEXT,
+                             font=T.font(T.EYEBROW, face=T.MONO))
+            self.create_rectangle(left, y + row_h / 2 - 4, right,
+                                  y + row_h / 2 + 4, fill=T.LINE_SOFT,
+                                  outline="")
+            rate = max(0.0, min(1.0, float(row.get("rate") or 0.0)))
+            if rate > 0:
+                self.create_rectangle(left, y + row_h / 2 - 4,
+                                      left + (right - left) * rate,
+                                      y + row_h / 2 + 4, fill=T.ACCENT,
+                                      outline="")
+            decided = row.get("matches") or 0
+            self.create_text(right + 8, y + row_h / 2,
+                             text=("%dW \u00b7 %dL \u00b7 %d%%" % (
+                                 row["wins"], row["losses"], round(rate * 100))
+                                 if decided else "no data"),
+                             anchor="w", fill=T.MUTED,
+                             font=T.font(T.EYEBROW))
+
+
+class TrophyHourHeatmap(tk.Canvas):
+    """Seven flat rows by 24 local hours: net trophies per hour and day."""
+
+    H = 182
+
+    def __init__(self, master, app):
+        super().__init__(master, bg=T.SURFACE, height=self.H, width=1,
+                         highlightthickness=0, bd=0)
+        self.app = app
+        self.rows = []
+        self.bind("<Configure>", lambda _e: self._draw())
+
+    def set_rows(self, rows):
+        self.rows = list(rows or [])
+        self._draw()
+
+    def _draw(self):
+        self.delete("all")
+        w = self.winfo_width()
+        if w <= 2:
+            return
+        if not self.rows or not any(row.get("known") for row in self.rows):
+            self.create_text(2, 4, text=self.app.t("history.trophyhours.none"),
+                             anchor="nw", fill=T.DIM, font=T.font(T.SMALL))
+            return
+        left, right = 50, w - 48
+        top, bottom = 22, self.H - 20
+        if right <= left or bottom <= top:
+            return
+        cell_w = (right - left) / 24.0
+        row_h = (bottom - top) / float(len(self.rows))
+        peak = max([abs(int(cell.get("trophies") or 0))
+                    for row in self.rows for cell in row["hours"]] + [1])
+        for index, row in enumerate(self.rows):
+            y = top + index * row_h
+            self.create_text(left - 7, y + row_h / 2, text=row.get("label", ""),
+                             anchor="e", fill=T.TEXT,
+                             font=T.font(T.EYEBROW, face=T.MONO))
+            for cell in row["hours"]:
+                hour = int(cell.get("hour") or 0)
+                value = int(cell.get("trophies") or 0)
+                x = left + hour * cell_w
+                if not cell.get("known"):
+                    fill = T.LINE_SOFT
+                elif value >= 0:
+                    fill = T.mix(T.SURFACE, T.ACCENT,
+                                 0.28 + 0.72 * value / peak)
+                else:
+                    fill = T.mix(T.SURFACE, T.BAD,
+                                 0.28 + 0.72 * abs(value) / peak)
+                self.create_rectangle(x + 1, y + 1,
+                                      x + cell_w - 1, y + row_h - 1,
+                                      fill=fill, outline="")
+            self.create_text(right + 7, y + row_h / 2,
+                             text="%+d" % int(row.get("trophies") or 0),
+                             anchor="w", fill=T.MUTED,
+                             font=T.font(T.EYEBROW, face=T.MONO))
+        for hour in (0, 6, 12, 18, 23):
+            x = left + (hour + 0.5) * cell_w
+            self.create_text(x, bottom + 4, text="%02d" % hour,
+                             anchor="n", fill=T.DIM,
+                             font=T.font(T.EYEBROW, face=T.MONO))
+        self.create_text(right, 4,
+                         text=self.app.t("history.trophies.peak",
+                                        count=fmt_count(peak)),
+                         anchor="ne", fill=T.DIM,
+                         font=T.font(T.EYEBROW))
+
+
+class TrophyWeekChart(tk.Canvas):
+    """Seven flat columns: net trophies for each of the last days."""
+
+    H = 120
+
+    def __init__(self, master, app):
+        super().__init__(master, bg=T.SURFACE, height=self.H, width=1,
+                         highlightthickness=0, bd=0)
+        self.app = app
+        self.rows = []
+        self.bind("<Configure>", lambda _e: self._draw())
+
+    def set_rows(self, rows):
+        self.rows = list(rows or [])
+        self._draw()
+
+    def _draw(self):
+        self.delete("all")
+        w = self.winfo_width()
+        if w <= 2:
+            return
+        if not self.rows or not any(row.get("known") for row in self.rows):
+            self.create_text(2, 4, text=self.app.t("history.trophies.none"),
+                             anchor="nw", fill=T.DIM, font=T.font(T.SMALL))
+            return
+        left, right = 2, w - 2
+        top, bottom = 20, self.H - 22
+        zero = (top + bottom) / 2.0
+        values = [int(row.get("trophies") or 0) for row in self.rows]
+        peak = max([abs(value) for value in values] + [1])
+        slot = (right - left) / float(len(self.rows))
+        bar_w = max(4, min(24, slot * 0.52))
+        self.create_line(left, zero, right, zero, fill=T.LINE_SOFT)
+        for index, (row, value) in enumerate(zip(self.rows, values,
+                                                 strict=True)):
+            cx = left + slot * (index + 0.5)
+            height = (zero - top) * abs(value) / peak
+            if value > 0:
+                self.create_rectangle(cx - bar_w / 2, zero - height,
+                                      cx + bar_w / 2, zero,
+                                      fill=T.ACCENT, outline="")
+            elif value < 0:
+                self.create_rectangle(cx - bar_w / 2, zero,
+                                      cx + bar_w / 2, zero + height,
+                                      fill=T.BAD, outline="")
+            if slot >= 38 and row.get("known"):
+                self.create_text(cx, zero - height - 3 if value >= 0
+                                 else zero + height + 3,
+                                 text="%+d" % value, fill=T.MUTED,
+                                 anchor="s" if value >= 0 else "n",
+                                 font=T.font(T.EYEBROW, face=T.MONO))
+            self.create_text(cx, bottom + 4, text=row.get("label", ""),
+                             anchor="n", fill=T.DIM,
+                             font=T.font(T.EYEBROW, face=T.MONO))
+        self.create_text(right, 0,
+                         text=self.app.t("history.trophies.peak",
+                                        count=fmt_count(peak)),
+                         anchor="ne", fill=T.DIM,
+                         font=T.font(T.EYEBROW))
+
+
