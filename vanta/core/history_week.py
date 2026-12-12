@@ -8,27 +8,6 @@ import time
 from .history import _CACHE, _entry, _load_index
 from .resources import base_dir, logs_dir
 
-
-def week_average_seconds(entries, now: float | None = None,
-                         days: int = 7) -> float | None:
-    """Average recorded session length for the last whole days."""
-    end = time.time() if now is None else float(now)
-    cutoff = end - max(1, int(days)) * 86400
-    values = []
-    for entry in entries or []:
-        when = entry.get("when")
-        if when is None:
-            continue
-        try:
-            stamp = time.mktime(when) if isinstance(when, time.struct_time) else float(when)
-            seconds = float(entry.get("seconds") or 0.0)
-        except (TypeError, ValueError, OverflowError):
-            continue
-        if stamp >= cutoff and seconds > 0:
-            values.append(seconds)
-    return sum(values) / len(values) if values else None
-
-
 HOUR_BANDS = (("00-05", 0, 5), ("06-11", 6, 11),
               ("12-17", 12, 17), ("18-23", 18, 23))
 
