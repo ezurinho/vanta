@@ -8,12 +8,12 @@ from __future__ import annotations
 import json
 import os
 import threading
-import time
 from collections import OrderedDict
 
+from .history_files import log_files, log_names
+from .history_rows import history_entry as _entry
 from .logger import FRAMES_PER_LINE
 from .logger import read as read_log
-from .modes import get
 from .resources import logs_dir
 
 # Parsing a JSONL only once per file keeps History responsive after an
@@ -160,51 +160,6 @@ def _write_index() -> None:
     _INDEX_DIRTY = False
 
 
-def _log_names(directory: str) -> set | None:
-    """The log names in the folder, without stat-ing any of them.
-
-    Windows does not always stamp a directory's mtime when a child is
-    deleted, so the folder stamp alone cannot prove the cache is the
-    folder. Names are cheap to list and catch an add, delete or rename.
-    """
-    try:
-        with os.scandir(directory) as entries:
-            return {item.name for item in entries
-                    if item.name.endswith(".jsonl")}
-    except OSError:
-        return None
-
-
-def _log_files() -> tuple:
-    """Newest first, with one stat per file for the whole scan."""
-    directory = logs_dir()
-    try:
-        folder = os.stat(directory)
-    except OSError:
-        return None, []
-    found = []
-    try:
-        entries = os.scandir(directory)
-    except OSError:
-        return folder.st_mtime_ns, []
-    with entries:
-        for item in entries:
-            if not item.name.endswith(".jsonl"):
-                continue
-            try:
-                stat = item.stat(follow_symlinks=False)
-            except OSError:
-                continue
-            found.append((stat.st_mtime_ns, item.path, stat))
-    found.sort(reverse=True)
-    newest = found[0] if found else None
-    state = (folder.st_mtime_ns,
-             os.path.basename(newest[1]) if newest else None,
-             newest[2].st_mtime_ns if newest else 0,
-             newest[2].st_size if newest else 0)
-    return state, [(path, stat) for _stamp, path, stat in found]
-
-
 def _scan_log(path: str, stat=None) -> dict:
     """Read one JSONL once; cache it until the file is rewritten."""
     if stat is None:
@@ -266,32 +221,6 @@ def _scan_full(path: str, stat: os.stat_result) -> dict:
     while len(_CACHE) > _CACHE_LIMIT:
         _CACHE.popitem(last=False)
     return data
-
-
-def _entry(path: str, data: dict) -> dict:
-    """One History row: the file and what its end record says it did."""
-    when = time.localtime(data["mtime"])
-    mode = data["mode"]
-    if not mode:
-        stem = os.path.basename(path)[:-6]
-        parts = stem.split("_", 3)
-        mode = parts[3] if len(parts) > 3 else stem
-    return {
-        "path": path,
-        "mode": get(str(mode)).name,
-        "when": when,
-        "time": time.strftime("%H:%M", when),
-        "seconds": data["seconds"],
-        "size": data["size"],
-        "result": data["result"],
-        "brawler": data["brawler"],
-        "goals": data["goals"],
-        "kills": data["kills"],
-        "deaths": data["deaths"],
-        "failed": data["failed"],
-        "damage": data["damage"],
-        "frames": data["frames_real"],
-    }
 
 
 def _stored_summary(limit: int):
@@ -367,7 +296,7 @@ def scan_history(limit: int = 8, cancel=None) -> tuple:
         cached_names = {os.path.basename(path) for path in _CACHE}
         if (_INDEX_STATE is not None
                 and folder_mtime == _INDEX_STATE[0]
-                and _log_names(directory) == cached_names):
+                and log_names(directory) == cached_names):
             newest_name = _INDEX_STATE[1]
             if newest_name is None:
                 return _summary(limit)
@@ -395,7 +324,7 @@ def scan_history(limit: int = 8, cancel=None) -> tuple:
                     entries, totals = _summary(limit)
                     _write_index()
                     return entries, totals
-        state, files = _log_files()
+        state, files = log_files(directory)
         totals = {"sessions": 0, "seconds": 0.0, "frames": 0, "size": 0}
         entries = []
         keep = set()
@@ -441,15 +370,18 @@ from .history_week import (  # noqa: E402  (the week helpers read this module's 
     summarize_trophies,
     today_week_seconds,
     trophy_hour_rows,
+    trophy_weekday_rows,
     week_brawler_rows,
     week_hour_rows,
     week_trophy_hour_rows,
     week_trophy_rows,
+    week_trophy_weekday_rows,
 )
 
 __all__ = [
     "clear_cache", "scan_history", "summarize_brawlers", "summarize_hours",
     "summarize_trophies", "today_week_seconds", "trophy_hour_rows",
-    "week_brawler_rows", "week_hour_rows",
+    "trophy_weekday_rows", "week_brawler_rows", "week_hour_rows",
     "week_trophy_hour_rows", "week_trophy_rows",
+    "week_trophy_weekday_rows",
 ]

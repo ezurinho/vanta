@@ -1055,6 +1055,37 @@ class ShellTest(unittest.TestCase):
         finally:
             app.destroy()
 
+    def test_the_weekday_card_draws_one_flat_bar_per_day(self):
+        """The weekday average uses the same flat bar chart as the day total."""
+        app = ui.App("brawl_ball", persist=False, hidden=True, language="en")
+        try:
+            app.show_page("history")
+            app.update()
+            chart = app.pages["history"].trophy_weekday_card.chart
+            chart.place(x=0, y=0, width=520, height=chart.H)
+            app.update()
+            rows = [
+                {"label": label, "trophies": value, "net": value,
+                 "matches": 2 if value else 0, "known": bool(value)}
+                for label, value in (("Mon", 15), ("Tue", -6), ("Wed", 0),
+                                     ("Thu", 0), ("Fri", 0), ("Sat", 0),
+                                     ("Sun", 0))
+            ]
+            chart.set_rows(rows)
+            chart._draw()
+            texts = [chart.itemcget(item, "text") for item in chart.find_all()
+                     if chart.type(item) == "text"]
+            self.assertIn("Mon", texts)
+            self.assertIn("Sun", texts)
+            self.assertIn("+15", texts)
+            self.assertIn("-6", texts)
+            colours = [chart.itemcget(item, "fill") for item in chart.find_all()
+                       if chart.type(item) == "rectangle"]
+            self.assertIn(theme.ACCENT, colours)
+            self.assertIn(theme.BAD, colours)
+        finally:
+            app.destroy()
+
     def test_the_trophy_hour_card_paints_the_real_cells(self):
         """Each day has 24 cells, and only a matched hour gets a colour."""
         app = ui.App("brawl_ball", persist=False, hidden=True, language="en")

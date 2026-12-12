@@ -9,6 +9,7 @@ from ...core.history import (
     week_hour_rows,
     week_trophy_hour_rows,
     week_trophy_rows,
+    week_trophy_weekday_rows,
 )
 from .. import theme as T
 from ..ui_jobs import PageJobs
@@ -22,6 +23,7 @@ from .history_cards import (
     LiveHistoryCard,
     TrophyHourCard,
     TrophyWeekCard,
+    TrophyWeekdayCard,
 )
 from .history_charts import (
     SessionChart,
@@ -77,6 +79,8 @@ class HistoryPage(tk.Frame):
         self.trophy_card.pack(fill="x", pady=(0, T.GAP_ROW))
         self.trophy_hour_card = TrophyHourCard(self.list, app)
         self.trophy_hour_card.pack(fill="x", pady=(0, T.GAP_ROW))
+        self.trophy_weekday_card = TrophyWeekdayCard(self.list, app)
+        self.trophy_weekday_card.pack(fill="x", pady=(0, T.GAP_ROW))
         self.brawler_card = BrawlerWeekCard(self.list, app)
         self.brawler_card.pack(fill="x", pady=(0, T.GAP_ROW))
         self.hour_card = HourWeekCard(self.list, app)
@@ -154,6 +158,8 @@ class HistoryPage(tk.Frame):
         self.trophy_card.fit()
         self.trophy_hour_card.set_rows(week_trophy_hour_rows())
         self.trophy_hour_card.fit()
+        self.trophy_weekday_card.set_rows(week_trophy_weekday_rows())
+        self.trophy_weekday_card.fit()
         self.brawler_card.set_rows(week_brawler_rows())
         self.brawler_card.fit()
         self.hour_card.set_rows(week_hour_rows())

@@ -10,6 +10,7 @@ from .resources import base_dir, logs_dir
 
 HOUR_BANDS = (("00-05", 0, 5), ("06-11", 6, 11),
               ("12-17", 12, 17), ("18-23", 18, 23))
+WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 
 
 def today_week_seconds(entries, now: float | None = None) -> tuple[float, float | None]:
@@ -252,6 +253,41 @@ def week_hour_rows(now: float | None = None, days: int = 7) -> list:
     return summarize_hours(_cached_entries(), now=now, days=days)
 
 
+def trophy_weekday_rows(rows, now: float | None = None,
+                        days: int = 28) -> list:
+    """Average net trophies per match for each weekday.
+
+    A weekday with matches counts even when the average is zero. A weekday
+    with no readable match stays unknown, so the chart does not paint a
+    false zero. This normalizes play volume: Tuesday with two matches and
+    Sunday with twenty can be compared by their average result.
+    """
+    end, first = _ledger_days(now, days)
+    net = [0] * 7
+    matches = [0] * 7
+    for entry in rows or []:
+        if not isinstance(entry, dict):
+            continue
+        delta = _ledger_delta(entry)
+        stamp = _ledger_stamp(entry)
+        if delta is None or stamp is None or stamp < first or stamp > end:
+            continue
+        day = time.localtime(stamp).tm_wday
+        net[day] += delta
+        matches[day] += 1
+    out = []
+    for index, label in enumerate(WEEKDAYS):
+        count = matches[index]
+        out.append({
+            "label": label,
+            "trophies": round(net[index] / count) if count else 0,
+            "net": net[index],
+            "matches": count,
+            "known": count > 0,
+        })
+    return out
+
+
 def _trophy_ledger_path() -> str:
     """The farm ledger, in the data folder or beside a development checkout."""
     candidates = [
@@ -301,5 +337,12 @@ def week_trophy_hour_rows(now: float | None = None, days: int = 7,
     """Read the farm ledger and total trophies by hour for each day."""
     target = path or _trophy_ledger_path()
     return trophy_hour_rows(_read_trophy_ledger(target), now=now, days=days)
+
+
+def week_trophy_weekday_rows(now: float | None = None, days: int = 28,
+                             path: str | None = None) -> list:
+    """Read the farm ledger and average trophies by weekday."""
+    target = path or _trophy_ledger_path()
+    return trophy_weekday_rows(_read_trophy_ledger(target), now=now, days=days)
 
 

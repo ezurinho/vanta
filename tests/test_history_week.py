@@ -10,6 +10,7 @@ from vanta.core.history import (
     summarize_trophies,
     today_week_seconds,
     trophy_hour_rows,
+    trophy_weekday_rows,
 )
 
 
@@ -28,6 +29,35 @@ class TodayWeekTest(unittest.TestCase):
 
     def test_an_empty_week_has_no_average_and_zero_today(self):
         self.assertEqual(today_week_seconds([], now=1_800_000_000.0), (0.0, None))
+
+
+class WeekdayAverageTest(unittest.TestCase):
+    def test_it_averages_net_trophies_per_match_by_weekday(self):
+        now = time.mktime((2026, 12, 8, 12, 0, 0, 0, 0, -1))
+        monday = now - 86400
+        tuesday = now - 3600
+        old = now - 40 * 86400
+
+        def row(stamp, delta):
+            return {"started": time.strftime("%Y-%m-%d %H:%M:%S",
+                                             time.localtime(stamp)),
+                    "trophy_delta": delta}
+
+        rows = trophy_weekday_rows([
+            row(monday, 10), row(monday, 20), row(tuesday, -6),
+            row(old, 99),
+        ], now=now)
+        by_label = {entry["label"]: entry for entry in rows}
+        self.assertEqual(len(rows), 7)
+        self.assertEqual(by_label["Mon"]["trophies"], 15)
+        self.assertEqual(by_label["Mon"]["matches"], 2)
+        self.assertEqual(by_label["Tue"]["trophies"], -6)
+        self.assertFalse(by_label["Wed"]["known"])
+
+    def test_an_empty_window_has_no_weekday_bars(self):
+        rows = trophy_weekday_rows([], now=1_800_000_000.0)
+        self.assertEqual(len(rows), 7)
+        self.assertTrue(all(not entry["known"] for entry in rows))
 
 
 class HourWeekTest(unittest.TestCase):

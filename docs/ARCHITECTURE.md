@@ -121,8 +121,9 @@ included, live under `vanta/ui/`. The names below are basenames.
 - `stage.py` — lobby / match / result state machine; the playstyle only runs
   in MATCH.
 - `logger.py` — JSONL match log: frame, health, ammo, ball, enemies, stage.
-- `history.py` — the History index: newest-first session rows and disk totals,
-  with a mtime+size cache so a night of logs is parsed once, not on every open.
+- `history.py` — the History cache: newest-first session rows and disk totals.
+  `history_files.py` lists the log folder and `history_rows.py` builds one row,
+  so the scan, the cache and the row shape stay separate.
 - `learning.py` — the coach: per-mode, per-brawler sessions and results, an
   edge shrunk by its sample and decayed by age, and the evidence line the
   Brawlers card prints.

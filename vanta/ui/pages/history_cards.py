@@ -36,6 +36,24 @@ class TrophyWeekCard(T.Panel):
         self.chart.set_rows(rows)
 
 
+class TrophyWeekdayCard(T.Panel):
+    """Average trophies per match for each weekday."""
+
+    def __init__(self, master, app):
+        super().__init__(master, pad=T.PAD_TIGHT)
+        self.app = app
+        head = tk.Frame(self.body, bg=T.SURFACE)
+        head.pack(fill="x")
+        card_title(head, app.t("history.weekday.title"))
+        tk.Label(head, text=app.t("history.weekday.sub"), bg=T.SURFACE,
+                 fg=T.DIM, font=T.font(T.EYEBROW)).pack(side="right")
+        self.chart = TrophyWeekChart(self.body, app)
+        self.chart.pack(fill="x", pady=(2, 0))
+
+    def set_rows(self, rows):
+        self.chart.set_rows(rows)
+
+
 class TrophyHourCard(T.Panel):
     """Net trophies by hour and day from the farm ledger."""
 

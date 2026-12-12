@@ -1,19 +1,21 @@
-# VANTA 0.5.35
+# VANTA 0.5.36
 
-VANTA 0.5.35 keeps the 0.5.34 History work and fixes the release guide. The
-guide now targets `master`, the branch this repository uses. It also removes
-an unused weekly average helper, so every tested helper has a caller.
+VANTA 0.5.36 splits the History scan into smaller files. The folder listing,
+the row builder and the cache each have one owner. Every source file stays
+under 400 lines.
 
-The History session chart still compares today with the week. It sums the
-recorded seconds of the sessions that started today. It divides the last seven
-days by the number of days that have a recorded session. The chart shows both
-values in one flat line. An empty week says so instead of showing zero.
+The History page adds a flat chart of average net trophies per match for each
+weekday. It uses the last 28 days of the farm ledger. It divides the net
+trophies of a weekday by its recorded matches, so a day with few matches does
+not look better only because it has less play. A weekday with no readable
+match stays empty. The chart shows whole trophies and the `made by ezur` line
+stays in the page.
 
 The History tests check the split imports, the today/week buckets, an empty
 week and the release pages. The full suite also paints the cards with Tk.
 
 The executable is an unsigned Windows preview. GitHub Releases carries
-`VANTA.exe`, `VANTA-0.5.35-win64.zip`, `LICENSE` and `SHA256SUMS.txt`.
+`VANTA.exe`, `VANTA-0.5.36-win64.zip`, `LICENSE` and `SHA256SUMS.txt`.
 Verify both files against `SHA256SUMS.txt`. Windows SmartScreen may warn
 because no trusted code-signing certificate is configured.
 
