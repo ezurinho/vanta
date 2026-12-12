@@ -405,6 +405,42 @@ def summarize_hours(entries, now: float | None = None, days: int = 7) -> list:
     return out
 
 
+def _ledger_delta(entry):
+    """The trophy change as an int, or None when the row cannot count."""
+    raw = entry.get("trophy_delta")
+    if raw is None or isinstance(raw, bool):
+        return None
+    try:
+        return int(raw)
+    except (TypeError, ValueError):
+        return None
+
+
+def _ledger_stamp(entry):
+    """The recorded start as a local timestamp, or None when unreadable."""
+    when = entry.get("started") or entry.get("when")
+    if isinstance(when, time.struct_time):
+        return time.mktime(when)
+    if isinstance(when, str):
+        try:
+            return time.mktime(time.strptime(when[:19], "%Y-%m-%d %H:%M:%S"))
+        except ValueError:
+            return None
+    if isinstance(when, (int, float)) and not isinstance(when, bool):
+        return float(when)
+    return None
+
+
+def _ledger_days(now: float | None, days: int):
+    """The first midnight and the list of day keys in the window."""
+    end = time.time() if now is None else float(now)
+    today = time.localtime(end)
+    first = time.mktime((today.tm_year, today.tm_mon, today.tm_mday,
+                         0, 0, 0, 0, 0, -1))
+    first -= (max(1, int(days)) - 1) * 86400
+    return end, first
+
+
 def summarize_trophies(rows, now: float | None = None,
                        days: int = 7) -> list:
     """Net trophies for each of the last whole days.
@@ -413,11 +449,7 @@ def summarize_trophies(rows, now: float | None = None,
     without a readable delta is not a zero; it is left out. Every day comes
     back, so the chart keeps the same seven columns on a quiet week.
     """
-    end = time.time() if now is None else float(now)
-    today = time.localtime(end)
-    first = time.mktime((today.tm_year, today.tm_mon, today.tm_mday,
-                         0, 0, 0, 0, 0, -1))
-    first -= (max(1, int(days)) - 1) * 86400
+    _end, first = _ledger_days(now, days)
     buckets = []
     by_date = {}
     for offset in range(max(1, int(days))):
@@ -430,25 +462,9 @@ def summarize_trophies(rows, now: float | None = None,
     for entry in rows or []:
         if not isinstance(entry, dict):
             continue
-        raw = entry.get("trophy_delta")
-        if raw is None or isinstance(raw, bool):
-            continue
-        try:
-            delta = int(raw)
-        except (TypeError, ValueError):
-            continue
-        when = entry.get("started") or entry.get("when")
-        stamp = None
-        if isinstance(when, time.struct_time):
-            stamp = time.mktime(when)
-        elif isinstance(when, str):
-            try:
-                stamp = time.mktime(time.strptime(when[:19], "%Y-%m-%d %H:%M:%S"))
-            except ValueError:
-                stamp = None
-        elif isinstance(when, (int, float)) and not isinstance(when, bool):
-            stamp = float(when)
-        if stamp is None:
+        delta = _ledger_delta(entry)
+        stamp = _ledger_stamp(entry)
+        if delta is None or stamp is None:
             continue
         key = time.strftime("%Y-%m-%d", time.localtime(stamp))
         row = by_date.get(key)
@@ -458,6 +474,45 @@ def summarize_trophies(rows, now: float | None = None,
         row["matches"] += 1
         row["known"] = True
     return buckets
+
+
+def trophy_hour_rows(rows, now: float | None = None, days: int = 7) -> list:
+    """Net trophies by local hour for each of the last whole days.
+
+    Each day has 24 cells. The cell keeps the net change and the number of
+    matches that moved it. `known` is false when no readable match landed
+    there, so the heatmap can paint it as empty instead of zero.
+    """
+    _end, first = _ledger_days(now, days)
+    out = []
+    by_date = {}
+    for offset in range(max(1, int(days))):
+        day = time.localtime(first + offset * 86400)
+        key = time.strftime("%Y-%m-%d", day)
+        hours = [{"hour": hour, "trophies": 0, "matches": 0,
+                  "known": False} for hour in range(24)]
+        row = {"date": key, "label": time.strftime("%d/%m", day),
+               "hours": hours, "trophies": 0, "known": False}
+        out.append(row)
+        by_date[key] = row
+    for entry in rows or []:
+        if not isinstance(entry, dict):
+            continue
+        delta = _ledger_delta(entry)
+        stamp = _ledger_stamp(entry)
+        if delta is None or stamp is None:
+            continue
+        key = time.strftime("%Y-%m-%d", time.localtime(stamp))
+        row = by_date.get(key)
+        if row is None:
+            continue
+        cell = row["hours"][time.localtime(stamp).tm_hour]
+        cell["trophies"] += delta
+        cell["matches"] += 1
+        cell["known"] = True
+        row["trophies"] += delta
+        row["known"] = True
+    return out
 
 
 def summarize_brawlers(entries, now: float | None = None, days: int = 7,
@@ -542,13 +597,11 @@ def _trophy_ledger_path() -> str:
     return candidates[0]
 
 
-def week_trophy_rows(now: float | None = None, days: int = 7,
-                     path: str | None = None) -> list:
-    """Read the farm ledger and total trophies for each of the last days."""
-    target = path or _trophy_ledger_path()
+def _read_trophy_ledger(path: str) -> list:
+    """Read the JSONL farm ledger and keep the dict rows."""
     rows = []
     try:
-        with open(target, encoding="utf-8") as handle:
+        with open(path, encoding="utf-8") as handle:
             for line in handle:
                 line = line.strip()
                 if not line:
@@ -560,8 +613,22 @@ def week_trophy_rows(now: float | None = None, days: int = 7,
                 if isinstance(row, dict):
                     rows.append(row)
     except OSError:
-        rows = []
-    return summarize_trophies(rows, now=now, days=days)
+        return []
+    return rows
+
+
+def week_trophy_rows(now: float | None = None, days: int = 7,
+                     path: str | None = None) -> list:
+    """Read the farm ledger and total trophies for each of the last days."""
+    target = path or _trophy_ledger_path()
+    return summarize_trophies(_read_trophy_ledger(target), now=now, days=days)
+
+
+def week_trophy_hour_rows(now: float | None = None, days: int = 7,
+                          path: str | None = None) -> list:
+    """Read the farm ledger and total trophies by hour for each day."""
+    target = path or _trophy_ledger_path()
+    return trophy_hour_rows(_read_trophy_ledger(target), now=now, days=days)
 
 
 def scan_history(limit: int = 8, cancel=None) -> tuple:

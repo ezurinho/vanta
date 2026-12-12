@@ -8,6 +8,7 @@ from vanta.core.history import (
     summarize_brawlers,
     summarize_hours,
     summarize_trophies,
+    trophy_hour_rows,
     week_average_seconds,
 )
 
@@ -91,6 +92,39 @@ class TrophyWeekTest(unittest.TestCase):
         self.assertEqual(len(rows), 7)
         self.assertTrue(all(row["known"] is False and row["trophies"] == 0
                             for row in rows))
+
+
+class TrophyHourTest(unittest.TestCase):
+    def test_it_puts_each_delta_in_its_local_hour(self):
+        now = time.mktime((2026, 12, 8, 12, 0, 0, 0, 0, -1))
+        rows = [
+            {"started": "2026-12-08 09:00:00", "trophy_delta": 5},
+            {"started": "2026-12-08 09:30:00", "trophy_delta": -2},
+            {"started": "2026-12-08 21:00:00", "trophy_delta": 7},
+            {"started": "2026-12-07 09:00:00", "trophy_delta": -4},
+            {"started": "2026-12-08 10:00:00", "trophy_delta": None},
+            {"started": "bad date", "trophy_delta": 50},
+            {"started": "2026-12-01 09:00:00", "trophy_delta": 99},
+        ]
+        result = trophy_hour_rows(rows, now=now)
+        self.assertEqual(len(result), 7)
+        by_date = {row["date"]: row for row in result}
+        today = by_date["2026-12-08"]
+        self.assertEqual(today["trophies"], 10)
+        self.assertEqual(today["hours"][9]["trophies"], 3)
+        self.assertEqual(today["hours"][9]["matches"], 2)
+        self.assertEqual(today["hours"][21]["trophies"], 7)
+        self.assertTrue(today["hours"][21]["known"])
+        self.assertFalse(today["hours"][10]["known"])
+        self.assertEqual(by_date["2026-12-07"]["hours"][9]["trophies"], -4)
+        self.assertNotIn("2026-12-01", by_date)
+
+    def test_an_empty_ledger_keeps_seven_days_of_24_empty_hours(self):
+        rows = trophy_hour_rows([], now=1_800_000_000.0)
+        self.assertEqual(len(rows), 7)
+        self.assertTrue(all(len(row["hours"]) == 24 for row in rows))
+        self.assertTrue(all(not cell["known"] for row in rows
+                            for cell in row["hours"]))
 
 
 class BrawlerWeekTest(unittest.TestCase):

@@ -1055,6 +1055,47 @@ class ShellTest(unittest.TestCase):
         finally:
             app.destroy()
 
+    def test_the_trophy_hour_card_paints_the_real_cells(self):
+        """Each day has 24 cells, and only a matched hour gets a colour."""
+        app = ui.App("brawl_ball", persist=False, hidden=True, language="en")
+        try:
+            app.show_page("history")
+            app.update()
+            chart = app.pages["history"].trophy_hour_card.chart
+            chart.place(x=0, y=0, width=620, height=chart.H)
+            app.update()
+            rows = []
+            for day in range(1, 8):
+                hours = [{"hour": hour, "trophies": 0, "matches": 0,
+                          "known": False} for hour in range(24)]
+                hours[9] = {"hour": 9, "trophies": 6, "matches": 1, "known": True}
+                hours[20] = {"hour": 20, "trophies": -3, "matches": 1, "known": True}
+                rows.append({"date": "2026-12-0%d" % day,
+                             "label": "0%d/12" % day, "hours": hours,
+                             "trophies": 3, "known": True})
+            chart.set_rows(rows)
+            chart._draw()
+            texts = [chart.itemcget(item, "text") for item in chart.find_all()
+                     if chart.type(item) == "text"]
+            self.assertIn("01/12", texts)
+            self.assertIn("07/12", texts)
+            self.assertIn("00", texts)
+            self.assertIn("23", texts)
+            colours = [chart.itemcget(item, "fill").lower()
+                       for item in chart.find_all()
+                       if chart.type(item) == "rectangle"]
+            self.assertIn(theme.ACCENT.lower(), colours)
+            self.assertIn(theme.LINE_SOFT.lower(), colours)
+            self.assertGreaterEqual(len(set(colours)), 3,
+                                    "positive, negative and empty cells differ")
+            chart.set_rows([])
+            chart._draw()
+            empty = [chart.itemcget(item, "text") for item in chart.find_all()
+                     if chart.type(item) == "text"]
+            self.assertIn(app.t("history.trophyhours.none"), empty)
+        finally:
+            app.destroy()
+
     def test_the_card_speaks_spanish_after_a_failure_and_a_stop(self):
         app = ui.App("bounty", persist=True, hidden=True, language="es")
         try:
