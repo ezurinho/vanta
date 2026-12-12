@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from vanta.ui.ui_session import SessionController
-from vanta.ui.ui_session_history import LiveSessionHistory
+from vanta.ui.ui_session_history import LiveSessionHistory, lobby_alert_seconds
 
 
 class LiveSessionHistoryTest(unittest.TestCase):
@@ -61,6 +61,14 @@ class LiveSessionHistoryTest(unittest.TestCase):
         app.live_stats.set_telemetry.assert_called_once_with({"fps": 30, "match_s": 1})
         entry = controller.history.finish(16.0, result="win", fps=30.0)
         self.assertAlmostEqual(entry.lobby_seconds, 5.5)
+
+    def test_a_stuck_lobby_warns_only_after_the_threshold(self):
+        history = LiveSessionHistory()
+        history.start(10.0)
+        self.assertIsNone(lobby_alert_seconds(history, 99.9))
+        self.assertEqual(lobby_alert_seconds(history, 100.0), 90)
+        history.first_frame(101.0)
+        self.assertIsNone(lobby_alert_seconds(history, 140.0), "a match is not a lobby")
 
     def test_bad_telemetry_does_not_break_the_finish(self):
         history = LiveSessionHistory()

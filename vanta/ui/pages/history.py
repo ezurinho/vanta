@@ -4,7 +4,7 @@ from __future__ import annotations
 import time
 import tkinter as tk
 
-from ...core.history import scan_history
+from ...core.history import scan_history, week_average_seconds
 from .. import theme as T
 from ..ui_jobs import PageJobs
 from ..ui_section import card_title
@@ -16,6 +16,7 @@ from ..ui_tokens import (
     fmt_duration,
     fmt_size,
 )
+from ..ui_session_history import lobby_alert_seconds
 from ..ui_widgets import (
     HistoryRow,
 )
@@ -99,18 +100,59 @@ class LiveHistoryCard(T.Panel):
                                 bg=T.SURFACE, fg=T.DIM,
                                 font=T.font(T.EYEBROW))
         self.average.pack(side="right")
+        self.week = tk.Label(self.body, text=app.t("history.live.week.none"),
+                             bg=T.SURFACE, fg=T.DIM, anchor="w",
+                             font=T.font(T.EYEBROW))
+        self.week.pack(fill="x", pady=(2, 0))
+        self.warning = tk.Label(self.body, text="", bg=T.SURFACE, fg=T.ACCENT,
+                                anchor="w", font=T.font(T.SMALL, "bold"))
         self.rows = tk.Frame(self.body, bg=T.SURFACE)
         self.rows.pack(fill="x", pady=(4, 0))
         self.empty = tk.Label(self.body, text=app.t("history.live.empty"),
                               bg=T.SURFACE, fg=T.DIM, anchor="w",
                               font=T.font(T.SMALL))
         self._widgets = []
+        self._clock_job = None
+        self.bind("<Destroy>", self._cancel_clock, add="+")
 
     def _result(self, value):
         key = {"win": "history.live.win", "loss": "history.live.loss",
                "failed": "history.live.failed",
                "stopped": "history.live.stopped"}.get(value, "history.live.ended")
         return self.app.t(key)
+
+    def set_entries(self, entries):
+        """The recorded sessions the page already scanned, for the week line."""
+        average = week_average_seconds(entries)
+        self.week.configure(
+            text=(self.app.t("history.live.week") % fmt_duration(round(average)))
+            if average is not None else self.app.t("history.live.week.none"))
+
+    def _cancel_clock(self, _event=None):
+        if self._clock_job is not None:
+            try:
+                self.after_cancel(self._clock_job)
+            except tk.TclError:
+                pass
+            self._clock_job = None
+
+    def _update_waiting(self):
+        history = getattr(self.app, "live_history", None)
+        seconds = lobby_alert_seconds(history, time.monotonic())
+        if seconds is None:
+            self.warning.pack_forget()
+            return
+        self.warning.configure(text=self.app.t("history.live.stuck") % seconds)
+        self.warning.pack(fill="x", pady=(2, 0))
+
+    def _tick(self):
+        self._clock_job = None
+        if not self.winfo_exists():
+            return
+        self._update_waiting()
+        if getattr(self.app, "live_history", None) is not None \
+                and self.app.live_history.waiting:
+            self._clock_job = self.after(1000, self._tick)
 
     def refresh(self):
         for widget in self._widgets:
@@ -119,6 +161,9 @@ class LiveHistoryCard(T.Panel):
         history = getattr(self.app, "live_history", None)
         entries = history.rows if history is not None else []
         average = history.average_lobby() if history is not None else None
+        self._update_waiting()
+        if history is not None and history.waiting and self._clock_job is None:
+            self._clock_job = self.after(1000, self._tick)
         self.average.configure(
             text=(self.app.t("history.live.avg") % round(average))
             if average is not None else self.app.t("history.live.none"))
@@ -250,6 +295,7 @@ class HistoryPage(tk.Frame):
         self.summary_cards["time"].set(fmt_duration(totals["seconds"]))
         self.summary_cards["frames"].set(fmt_count(totals["frames"]))
         self.summary_cards["disk"].set(fmt_size(totals["size"]))
+        self.live_card.set_entries(entries)
         self.live_card.refresh()
         T.fit_stat_row(self.summary_cards.values())
         self.empty.pack_forget()

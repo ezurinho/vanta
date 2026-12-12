@@ -9,6 +9,18 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 
+LOBBY_STUCK_SECONDS = 90
+
+
+def lobby_alert_seconds(history, now: float,
+                        threshold: int = LOBBY_STUCK_SECONDS) -> int | None:
+    """The whole seconds to warn about, only while a lobby is still waiting."""
+    if history is None or not history.waiting:
+        return None
+    seconds = history.clock(now)
+    return seconds if seconds >= threshold else None
+
+
 def _number(value) -> float:
     """Read a telemetry number without trusting its type."""
     try:
@@ -42,6 +54,11 @@ class LiveSessionHistory:
     @property
     def active(self) -> bool:
         return self._started_at is not None
+
+    @property
+    def waiting(self) -> bool:
+        """True only before the first frame: a match is not a lobby."""
+        return self._started_at is not None and self._first_frame_at is None
 
     @property
     def rows(self):
