@@ -2,7 +2,7 @@
 
 VANTA 0.5.33 adds a trophy heatmap to History. It shows the last seven
 days by local hour. A cell is the net trophy change of the matches that
-started in that hour. A green cell is a gain, a red cell is a loss, and
+started in that hour. A bright cell is a gain, a dark red cell is a loss, and
 a flat cell has no readable match. The row total is the net change of
 the day. The card reads the same farm ledger as the trophy-by-day chart.
 A match without a readable start time or trophy delta is not counted as
