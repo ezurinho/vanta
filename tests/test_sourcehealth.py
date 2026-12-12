@@ -1,5 +1,4 @@
 """A black or stale source switches to the ADB PNG alternative."""
-import time
 import unittest
 
 import numpy as np
