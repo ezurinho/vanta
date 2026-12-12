@@ -4,7 +4,7 @@ from __future__ import annotations
 import time
 import tkinter as tk
 
-from ...core.history import scan_history, week_average_seconds
+from ...core.history import scan_history
 from .. import theme as T
 from ..ui_jobs import PageJobs
 from ..ui_section import card_title
@@ -123,7 +123,8 @@ class LiveHistoryCard(T.Panel):
 
     def set_entries(self, entries):
         """The recorded sessions the page already scanned, for the week line."""
-        average = week_average_seconds(entries)
+        live = getattr(self.app, "live_history", None)
+        average = live.average_lobby() if live is not None else None
         self.week.configure(
             text=(self.app.t("history.live.week") % fmt_duration(round(average)))
             if average is not None else self.app.t("history.live.week.none"))

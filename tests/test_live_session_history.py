@@ -70,6 +70,16 @@ class LiveSessionHistoryTest(unittest.TestCase):
         history.first_frame(101.0)
         self.assertIsNone(lobby_alert_seconds(history, 140.0), "a match is not a lobby")
 
+    def test_average_lobby_uses_lobby_waits_not_session_length(self):
+        history = LiveSessionHistory()
+        history.start(10.0)
+        history.first_frame(12.0)
+        history.finish(20.0, result="win", fps=30.0)
+        history.start(30.0)
+        history.first_frame(34.0)
+        history.finish(50.0, result="loss", fps=30.0)
+        self.assertAlmostEqual(history.average_lobby(), 3.0)
+
     def test_bad_telemetry_does_not_break_the_finish(self):
         history = LiveSessionHistory()
         history.start(1.0)
