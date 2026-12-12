@@ -14,7 +14,7 @@ from collections import OrderedDict
 from .logger import FRAMES_PER_LINE
 from .logger import read as read_log
 from .modes import get
-from .resources import logs_dir
+from .resources import base_dir, logs_dir
 
 # Parsing a JSONL only once per file keeps History responsive after an
 # overnight run. The key is (mtime_ns, size), so a rewritten file is re-read.
@@ -405,6 +405,61 @@ def summarize_hours(entries, now: float | None = None, days: int = 7) -> list:
     return out
 
 
+def summarize_trophies(rows, now: float | None = None,
+                       days: int = 7) -> list:
+    """Net trophies for each of the last whole days.
+
+    The farm ledger stores `started` and `trophy_delta` per match. A match
+    without a readable delta is not a zero; it is left out. Every day comes
+    back, so the chart keeps the same seven columns on a quiet week.
+    """
+    end = time.time() if now is None else float(now)
+    today = time.localtime(end)
+    first = time.mktime((today.tm_year, today.tm_mon, today.tm_mday,
+                         0, 0, 0, 0, 0, -1))
+    first -= (max(1, int(days)) - 1) * 86400
+    buckets = []
+    by_date = {}
+    for offset in range(max(1, int(days))):
+        day = time.localtime(first + offset * 86400)
+        key = time.strftime("%Y-%m-%d", day)
+        row = {"date": key, "label": time.strftime("%d/%m", day),
+               "trophies": 0, "matches": 0, "known": False}
+        buckets.append(row)
+        by_date[key] = row
+    for entry in rows or []:
+        if not isinstance(entry, dict):
+            continue
+        raw = entry.get("trophy_delta")
+        if raw is None or isinstance(raw, bool):
+            continue
+        try:
+            delta = int(raw)
+        except (TypeError, ValueError):
+            continue
+        when = entry.get("started") or entry.get("when")
+        stamp = None
+        if isinstance(when, time.struct_time):
+            stamp = time.mktime(when)
+        elif isinstance(when, str):
+            try:
+                stamp = time.mktime(time.strptime(when[:19], "%Y-%m-%d %H:%M:%S"))
+            except ValueError:
+                stamp = None
+        elif isinstance(when, (int, float)) and not isinstance(when, bool):
+            stamp = float(when)
+        if stamp is None:
+            continue
+        key = time.strftime("%Y-%m-%d", time.localtime(stamp))
+        row = by_date.get(key)
+        if row is None:
+            continue
+        row["trophies"] += delta
+        row["matches"] += 1
+        row["known"] = True
+    return buckets
+
+
 def summarize_brawlers(entries, now: float | None = None, days: int = 7,
                        limit: int = 5) -> list:
     """Decided matches by brawler for the last whole days.
@@ -468,6 +523,45 @@ def week_brawler_rows(now: float | None = None, days: int = 7,
 def week_hour_rows(now: float | None = None, days: int = 7) -> list:
     """Decided matches by time band from the same indexed logs."""
     return summarize_hours(_cached_entries(), now=now, days=days)
+
+
+def _trophy_ledger_path() -> str:
+    """The farm ledger, in the data folder or beside a development checkout."""
+    candidates = [
+        os.path.join(logs_dir(), "farm-matches.jsonl"),
+        os.path.join(base_dir(), "logs", "farm-matches.jsonl"),
+    ]
+    existing = []
+    for path in candidates:
+        try:
+            existing.append((os.stat(path).st_mtime, path))
+        except OSError:
+            continue
+    if existing:
+        return max(existing)[1]
+    return candidates[0]
+
+
+def week_trophy_rows(now: float | None = None, days: int = 7,
+                     path: str | None = None) -> list:
+    """Read the farm ledger and total trophies for each of the last days."""
+    target = path or _trophy_ledger_path()
+    rows = []
+    try:
+        with open(target, encoding="utf-8") as handle:
+            for line in handle:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    row = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(row, dict):
+                    rows.append(row)
+    except OSError:
+        rows = []
+    return summarize_trophies(rows, now=now, days=days)
 
 
 def scan_history(limit: int = 8, cancel=None) -> tuple:

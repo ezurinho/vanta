@@ -4,7 +4,12 @@ from __future__ import annotations
 import time
 import unittest
 
-from vanta.core.history import summarize_brawlers, summarize_hours, week_average_seconds
+from vanta.core.history import (
+    summarize_brawlers,
+    summarize_hours,
+    summarize_trophies,
+    week_average_seconds,
+)
 
 
 class WeekAverageTest(unittest.TestCase):
@@ -51,6 +56,40 @@ class HourWeekTest(unittest.TestCase):
         rows = summarize_hours([], now=1_800_000_000.0)
         self.assertEqual(len(rows), 4)
         self.assertTrue(all(row["matches"] == 0 and row["rate"] is None
+                            for row in rows))
+
+
+class TrophyWeekTest(unittest.TestCase):
+    def test_it_sums_trophy_changes_for_each_of_the_last_seven_days(self):
+        now = time.mktime((2026, 12, 8, 12, 0, 0, 0, 0, -1))
+        rows = [
+            {"started": "2026-12-08 09:00:00", "trophy_delta": 5},
+            {"started": "2026-12-08 10:00:00", "trophy_delta": -2},
+            {"started": "2026-12-06 18:00:00", "trophy_delta": 8},
+            {"started": "2026-12-02 18:00:00", "trophy_delta": -4},
+            {"started": "2026-12-01 18:00:00", "trophy_delta": 99},
+            {"started": "2026-12-08 11:00:00", "trophy_delta": None},
+            {"started": "bad date", "trophy_delta": 10},
+        ]
+        result = summarize_trophies(rows, now=now)
+        self.assertEqual(len(result), 7)
+        self.assertEqual([row["date"] for row in result],
+                         ["%s" % day for day in (
+                             "2026-12-02", "2026-12-03", "2026-12-04",
+                             "2026-12-05", "2026-12-06", "2026-12-07",
+                             "2026-12-08")])
+        by_date = {row["date"]: row for row in result}
+        self.assertEqual(by_date["2026-12-08"]["trophies"], 3)
+        self.assertEqual(by_date["2026-12-08"]["matches"], 2)
+        self.assertEqual(by_date["2026-12-06"]["trophies"], 8)
+        self.assertEqual(by_date["2026-12-02"]["trophies"], -4)
+        self.assertFalse(by_date["2026-12-07"]["known"])
+        self.assertNotIn("2026-12-01", by_date)
+
+    def test_an_empty_ledger_keeps_seven_unknown_days(self):
+        rows = summarize_trophies([], now=1_800_000_000.0)
+        self.assertEqual(len(rows), 7)
+        self.assertTrue(all(row["known"] is False and row["trophies"] == 0
                             for row in rows))
 
 

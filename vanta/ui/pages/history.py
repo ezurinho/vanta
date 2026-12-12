@@ -4,7 +4,12 @@ from __future__ import annotations
 import time
 import tkinter as tk
 
-from ...core.history import scan_history, week_brawler_rows, week_hour_rows
+from ...core.history import (
+    scan_history,
+    week_brawler_rows,
+    week_hour_rows,
+    week_trophy_rows,
+)
 from .. import theme as T
 from ..ui_jobs import PageJobs
 from ..ui_section import card_title
@@ -189,6 +194,85 @@ class HourWeekChart(tk.Canvas):
                                  if decided else "no data"),
                              anchor="w", fill=T.MUTED,
                              font=T.font(T.EYEBROW))
+
+
+class TrophyWeekChart(tk.Canvas):
+    """Seven flat columns: net trophies for each of the last days."""
+
+    H = 120
+
+    def __init__(self, master, app):
+        super().__init__(master, bg=T.SURFACE, height=self.H, width=1,
+                         highlightthickness=0, bd=0)
+        self.app = app
+        self.rows = []
+        self.bind("<Configure>", lambda _e: self._draw())
+
+    def set_rows(self, rows):
+        self.rows = list(rows or [])
+        self._draw()
+
+    def _draw(self):
+        self.delete("all")
+        w = self.winfo_width()
+        if w <= 2:
+            return
+        if not self.rows or not any(row.get("known") for row in self.rows):
+            self.create_text(2, 4, text=self.app.t("history.trophies.none"),
+                             anchor="nw", fill=T.DIM, font=T.font(T.SMALL))
+            return
+        left, right = 2, w - 2
+        top, bottom = 20, self.H - 22
+        zero = (top + bottom) / 2.0
+        values = [int(row.get("trophies") or 0) for row in self.rows]
+        peak = max([abs(value) for value in values] + [1])
+        slot = (right - left) / float(len(self.rows))
+        bar_w = max(4, min(24, slot * 0.52))
+        self.create_line(left, zero, right, zero, fill=T.LINE_SOFT)
+        for index, (row, value) in enumerate(zip(self.rows, values,
+                                                 strict=True)):
+            cx = left + slot * (index + 0.5)
+            height = (zero - top) * abs(value) / peak
+            if value > 0:
+                self.create_rectangle(cx - bar_w / 2, zero - height,
+                                      cx + bar_w / 2, zero,
+                                      fill=T.ACCENT, outline="")
+            elif value < 0:
+                self.create_rectangle(cx - bar_w / 2, zero,
+                                      cx + bar_w / 2, zero + height,
+                                      fill=T.BAD, outline="")
+            if slot >= 38 and row.get("known"):
+                self.create_text(cx, zero - height - 3 if value >= 0
+                                 else zero + height + 3,
+                                 text="%+d" % value, fill=T.MUTED,
+                                 anchor="s" if value >= 0 else "n",
+                                 font=T.font(T.EYEBROW, face=T.MONO))
+            self.create_text(cx, bottom + 4, text=row.get("label", ""),
+                             anchor="n", fill=T.DIM,
+                             font=T.font(T.EYEBROW, face=T.MONO))
+        self.create_text(right, 0,
+                         text=self.app.t("history.trophies.peak",
+                                        count=fmt_count(peak)),
+                         anchor="ne", fill=T.DIM,
+                         font=T.font(T.EYEBROW))
+
+
+class TrophyWeekCard(T.Panel):
+    """Net trophies per day from the farm ledger."""
+
+    def __init__(self, master, app):
+        super().__init__(master, pad=T.PAD_TIGHT)
+        self.app = app
+        head = tk.Frame(self.body, bg=T.SURFACE)
+        head.pack(fill="x")
+        card_title(head, app.t("history.trophies.title"))
+        tk.Label(head, text=app.t("history.trophies.sub"), bg=T.SURFACE,
+                 fg=T.DIM, font=T.font(T.EYEBROW)).pack(side="right")
+        self.chart = TrophyWeekChart(self.body, app)
+        self.chart.pack(fill="x", pady=(2, 0))
+
+    def set_rows(self, rows):
+        self.chart.set_rows(rows)
 
 
 class HourWeekCard(T.Panel):
@@ -376,6 +460,8 @@ class HistoryPage(tk.Frame):
                         pady=(0, pad))
         self.live_card = LiveHistoryCard(self.list, app)
         self.live_card.pack(fill="x", pady=(0, T.GAP_ROW))
+        self.trophy_card = TrophyWeekCard(self.list, app)
+        self.trophy_card.pack(fill="x", pady=(0, T.GAP_ROW))
         self.brawler_card = BrawlerWeekCard(self.list, app)
         self.brawler_card.pack(fill="x", pady=(0, T.GAP_ROW))
         self.hour_card = HourWeekCard(self.list, app)
@@ -449,6 +535,8 @@ class HistoryPage(tk.Frame):
         self.live_card.set_entries(entries)
         self.live_card.refresh()
         self.live_card.fit()
+        self.trophy_card.set_rows(week_trophy_rows())
+        self.trophy_card.fit()
         self.brawler_card.set_rows(week_brawler_rows())
         self.brawler_card.fit()
         self.hour_card.set_rows(week_hour_rows())

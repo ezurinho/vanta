@@ -1020,6 +1020,41 @@ class ShellTest(unittest.TestCase):
         finally:
             app.destroy()
 
+    def test_the_trophy_card_draws_seven_flat_days(self):
+        """Positive days rise, negative days fall, and an empty ledger says so."""
+        app = ui.App("brawl_ball", persist=False, hidden=True, language="en")
+        try:
+            app.show_page("history")
+            app.update()
+            chart = app.pages["history"].trophy_card.chart
+            chart.place(x=0, y=0, width=520, height=chart.H)
+            app.update()
+            rows = [
+                {"date": "2026-12-0%d" % day, "label": "0%d/12" % day,
+                 "trophies": delta, "matches": 1, "known": True}
+                for day, delta in ((2, 12), (3, -5), (4, 0),
+                                   (5, 7), (6, -2), (7, 3), (8, 9))
+            ]
+            chart.set_rows(rows)
+            chart._draw()
+            texts = [chart.itemcget(item, "text") for item in chart.find_all()
+                     if chart.type(item) == "text"]
+            self.assertIn("02/12", texts)
+            self.assertIn("08/12", texts)
+            self.assertIn("+12", texts)
+            self.assertIn("-5", texts)
+            colours = [chart.itemcget(item, "fill") for item in chart.find_all()
+                       if chart.type(item) == "rectangle"]
+            self.assertIn(theme.ACCENT, colours)
+            self.assertIn(theme.BAD, colours)
+            chart.set_rows([])
+            chart._draw()
+            empty = [chart.itemcget(item, "text") for item in chart.find_all()
+                     if chart.type(item) == "text"]
+            self.assertIn(app.t("history.trophies.none"), empty)
+        finally:
+            app.destroy()
+
     def test_the_card_speaks_spanish_after_a_failure_and_a_stop(self):
         app = ui.App("bounty", persist=True, hidden=True, language="es")
         try:
