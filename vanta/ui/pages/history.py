@@ -2,11 +2,17 @@
 from __future__ import annotations
 
 from .history_cards import (
-    BrawlerWeekCard, HourWeekCard, LiveHistoryCard, TrophyHourCard,
+    BrawlerWeekCard,
+    HourWeekCard,
+    LiveHistoryCard,
+    TrophyHourCard,
     TrophyWeekCard,
 )
 from .history_charts import (
-    BrawlerWeekChart, HourWeekChart, SessionChart, TrophyHourHeatmap,
+    BrawlerWeekChart,
+    HourWeekChart,
+    SessionChart,
+    TrophyHourHeatmap,
     TrophyWeekChart,
 )
 from .history_page import HistoryPage
