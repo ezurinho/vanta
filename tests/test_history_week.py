@@ -5,6 +5,7 @@ import time
 import unittest
 
 from vanta.core.history import (
+    best_trophy_weekday,
     summarize_brawlers,
     summarize_hours,
     summarize_trophies,
@@ -53,6 +54,17 @@ class WeekdayAverageTest(unittest.TestCase):
         self.assertEqual(by_label["Mon"]["matches"], 2)
         self.assertEqual(by_label["Tue"]["trophies"], -6)
         self.assertFalse(by_label["Wed"]["known"])
+
+    def test_it_names_the_best_weekday_by_average(self):
+        rows = [
+            {"label": "mon", "trophies": 5, "net": 10, "known": True},
+            {"label": "tue", "trophies": 2, "net": 4, "known": True},
+            {"label": "wed", "trophies": 0, "net": 0, "known": False},
+        ]
+        best = best_trophy_weekday(rows)
+        self.assertIsNotNone(best)
+        self.assertEqual(best["label"], "mon")
+        self.assertEqual(best["trophies"], 5)
 
     def test_an_empty_window_has_no_weekday_bars(self):
         rows = trophy_weekday_rows([], now=1_800_000_000.0)

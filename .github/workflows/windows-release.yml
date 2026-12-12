@@ -1,8 +1,7 @@
 name: Windows release
 
 on:
-  push:
-    tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -117,7 +116,7 @@ jobs:
             gh release upload $tag $files --clobber
             gh release edit $tag --title "VANTA $version" --notes-file dist/RELEASE_NOTES.txt
           } else {
-            gh release create $tag $files --title "VANTA $version" --notes-file dist/RELEASE_NOTES.txt
+            throw "Release $tag is missing. Create it locally with ezurinho before this run."
           }
       - name: Verify the published asset hash
         shell: pwsh

@@ -410,6 +410,8 @@ STRINGS = {
     "history.weekday.sub": {"es": "neto por partida \u00b7 historial del farm \u00b7 28 d\u00edas",
                             "en": "net per match \u00b7 farm ledger \u00b7 28 days",
                             "pt": "l\u00edquido por partida \u00b7 hist\u00f3rico do farm \u00b7 28 dias"},
+    "history.weekday.best": {"es": "mejor {day} {net}", "en": "best {day} {net}",
+                             "pt": "melhor {day} {net}"},
     "history.trophyhours.title": {"es": "trofeos por hora",
                                  "en": "trophies by hour",
                                  "pt": "trofeus por hora"},

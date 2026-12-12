@@ -4,6 +4,7 @@ from __future__ import annotations
 import time
 import tkinter as tk
 
+from ...core.history_week import best_trophy_weekday
 from .. import theme as T
 from ..ui_section import card_title
 from ..ui_session_history import lobby_alert_seconds, record_text
@@ -45,13 +46,20 @@ class TrophyWeekdayCard(T.Panel):
         head = tk.Frame(self.body, bg=T.SURFACE)
         head.pack(fill="x")
         card_title(head, app.t("history.weekday.title"))
-        tk.Label(head, text=app.t("history.weekday.sub"), bg=T.SURFACE,
-                 fg=T.DIM, font=T.font(T.EYEBROW)).pack(side="right")
+        self.sub = tk.Label(head, text=app.t("history.weekday.sub"), bg=T.SURFACE,
+                            fg=T.DIM, font=T.font(T.EYEBROW))
+        self.sub.pack(side="right")
         self.chart = TrophyWeekChart(self.body, app)
         self.chart.pack(fill="x", pady=(2, 0))
 
     def set_rows(self, rows):
         self.chart.set_rows(rows)
+        best = best_trophy_weekday(rows)
+        text = self.app.t("history.weekday.sub")
+        if best:
+            text += " · " + self.app.t("history.weekday.best", day=best["label"],
+                                       net="%+d" % int(best["trophies"]))
+        self.sub.config(text=text)
 
 
 class TrophyHourCard(T.Panel):

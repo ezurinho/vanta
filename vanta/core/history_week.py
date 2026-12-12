@@ -288,6 +288,14 @@ def trophy_weekday_rows(rows, now: float | None = None,
     return out
 
 
+def best_trophy_weekday(rows):
+    """Weekday with the highest average net trophies per match."""
+    known = [row for row in rows or [] if isinstance(row, dict) and row.get("known")]
+    if not known:
+        return None
+    return max(known, key=lambda row: (row.get("trophies", 0), row.get("net", 0), row.get("label", "")))
+
+
 def _trophy_ledger_path() -> str:
     """The farm ledger, in the data folder or beside a development checkout."""
     candidates = [
