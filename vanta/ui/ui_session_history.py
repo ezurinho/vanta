@@ -9,6 +9,14 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 
+def _number(value) -> float:
+    """Read a telemetry number without trusting its type."""
+    try:
+        return max(0.0, float(value or 0.0))
+    except (TypeError, ValueError):
+        return 0.0
+
+
 @dataclass(frozen=True)
 class LiveSessionEntry:
     at: float
@@ -70,9 +78,9 @@ class LiveSessionHistory:
         entry = LiveSessionEntry(
             at=float(now),
             result=str(result or "open"),
-            fps=max(0.0, float(fps or 0.0)),
+            fps=_number(fps),
             lobby_seconds=lobby,
-            match_seconds=max(0.0, float(match_seconds or 0.0)),
+            match_seconds=_number(match_seconds),
         )
         self._rows.insert(0, entry)
         del self._rows[self.limit:]

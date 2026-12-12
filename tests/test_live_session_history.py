@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import unittest
+from unittest.mock import Mock
 
 from vanta.ui.ui_session_history import LiveSessionHistory
 
@@ -34,6 +35,14 @@ class LiveSessionHistoryTest(unittest.TestCase):
         entry = history.finish(19.0, result="loss", fps=29.5, match_seconds=3.6)
         self.assertAlmostEqual(entry.lobby_seconds, 5.4)
         self.assertAlmostEqual(history.average_lobby(), 5.4)
+
+    def test_bad_telemetry_does_not_break_the_finish(self):
+        history = LiveSessionHistory()
+        history.start(1.0)
+        entry = history.finish(2.0, result="failed", fps=Mock(),
+                               match_seconds=Mock())
+        self.assertEqual(entry.fps, 0.0)
+        self.assertEqual(entry.match_seconds, 0.0)
 
     def test_a_session_without_a_frame_has_no_lobby_average(self):
         history = LiveSessionHistory()
