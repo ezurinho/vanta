@@ -8,7 +8,7 @@ in `pyproject.toml` disagree.
 
 | Tag | Commit | GitHub release |
 | --- | --- | --- |
-| v0.5.32 | `000000000000` | VANTA 0.5.32 |
+| v0.5.32 | `e4f5be53f07e` | VANTA 0.5.32 |
 | v0.5.31 | `69f4492fe722` | VANTA 0.5.31 |
 | v0.5.30 | `230c155e0883` | VANTA 0.5.30 |
 | v0.5.27 | `efb180927e7d` | VANTA 0.5.27 |
