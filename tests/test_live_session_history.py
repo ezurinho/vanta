@@ -2,8 +2,9 @@
 from __future__ import annotations
 
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
+from vanta.ui.ui_session import SessionController
 from vanta.ui.ui_session_history import LiveSessionHistory
 
 
@@ -35,6 +36,31 @@ class LiveSessionHistoryTest(unittest.TestCase):
         entry = history.finish(19.0, result="loss", fps=29.5, match_seconds=3.6)
         self.assertAlmostEqual(entry.lobby_seconds, 5.4)
         self.assertAlmostEqual(history.average_lobby(), 5.4)
+
+    def test_poll_wires_the_order_and_the_lobby_clock(self):
+        app = Mock()
+        route = Mock()
+        route.drain.return_value = []
+        route.telemetry.side_effect = [{}, {}, {"fps": 30, "match_s": 1}]
+        route.exit_code.return_value = None
+        app.after.return_value = None
+        app.live_stats = Mock()
+        controller = SessionController.__new__(SessionController)
+        controller.app = app
+        controller._live = route
+        controller._live_job = None
+        controller.history = LiveSessionHistory()
+        controller.history.start(10.0)
+
+        with patch("vanta.ui.ui_session.time.monotonic", side_effect=[10.5, 15.4, 15.5]):
+            controller._poll_live()
+            controller._poll_live()
+            controller._poll_live()
+
+        self.assertEqual([call.args[0] for call in app.live_stats.set_waiting.call_args_list], [0, 5])
+        app.live_stats.set_telemetry.assert_called_once_with({"fps": 30, "match_s": 1})
+        entry = controller.history.finish(16.0, result="win", fps=30.0)
+        self.assertAlmostEqual(entry.lobby_seconds, 5.5)
 
     def test_bad_telemetry_does_not_break_the_finish(self):
         history = LiveSessionHistory()

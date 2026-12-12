@@ -1,6 +1,6 @@
-# VANTA 0.5.21
+# VANTA 0.5.22
 
-VANTA 0.5.21 adds a live session history to the History page. Each finished
+VANTA 0.5.22 adds a live session history to the History page. Each finished
 live session shows its time, result, average FPS and lobby wait. The card also
 shows the average lobby wait for the sessions in this window.
 
@@ -12,5 +12,5 @@ The panel stays flat: solid colors, one hairline and no gradients or shadows.
 The footer still reads `made by ezur`.
 
 The sandbox still does not start the live route. The executable is an unsigned
-Windows preview. GitHub Releases carries `VANTA.exe`, `VANTA-0.5.21-win64.zip`,
+Windows preview. GitHub Releases carries `VANTA.exe`, `VANTA-0.5.22-win64.zip`,
 `SHA256SUMS.txt` and `LICENSE`.
