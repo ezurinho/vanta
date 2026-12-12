@@ -15,6 +15,7 @@ from ..core.polling import poll_delay
 from ..core.runner import Runner
 from . import theme as T
 from .ui_live import LiveRoute, LiveStartError, live_command, live_log_path, simulation_only
+from .ui_session_history import LiveSessionHistory
 from .ui_tokens import (
     AUTO_NEXT_MS,
     MAX_SESSION_FAILURES,
@@ -83,6 +84,8 @@ class SessionController:
         self._stop_job = None
         self._stopped_at = 0.0
         self._dead_at = None
+        self.history = LiveSessionHistory()
+        self.app.live_history = self.history
 
     def start(self, *, _auto: bool = False):
         if not _auto:
@@ -222,6 +225,7 @@ class SessionController:
             return
         self._live = route
         self._live_started_at = time.monotonic()
+        self.history.start(self._live_started_at)
         self.app.runner = route
         page = getattr(self.app, "pages", {}).get("dashboard")
         if page is not None and hasattr(page, "set_live_strip"):
@@ -237,17 +241,20 @@ class SessionController:
             return
         # A child that is alive is not a stalled source: this route has no
         # frame contract in the window, and its own guards watch the match.
-        route.last_progress = time.monotonic()
+        now = time.monotonic()
+        route.last_progress = now
         for line in route.drain():
             self.app._log_text(line[:300], "txt")
         stats_card = getattr(self.app, "live_stats", None)
         snapshot = route.telemetry()
+        first_frame = telemetry_has_frame(snapshot)
+        if first_frame:
+            self.history.first_frame(now)
         if stats_card is not None:
-            if telemetry_has_frame(snapshot):
+            if first_frame:
                 stats_card.set_telemetry(snapshot)
             else:
-                started = getattr(self, "_live_started_at", 0.0)
-                stats_card.set_waiting(lobby_wait_seconds(started))
+                stats_card.set_waiting(self.history.clock(now))
         code = route.exit_code()
         if code is None:
             self._live_job = self.app.after(live_poll_delay(snapshot), self._poll_live)
@@ -269,6 +276,21 @@ class SessionController:
             for line in route.drain():
                 self.app._log_text(line[:300], "txt")
             snapshot = route.telemetry()
+        outcome = str((snapshot or {}).get("outcome") or "").lower()
+        if code != 0:
+            result = "failed"
+        elif outcome in ("victory", "win"):
+            result = "win"
+        elif outcome in ("defeat", "loss"):
+            result = "loss"
+        elif self._stop_requested:
+            result = "stopped"
+        else:
+            result = "ended"
+        self.history.finish(
+            time.monotonic(), result=result,
+            fps=(snapshot or {}).get("fps") or 0.0,
+            match_seconds=(snapshot or {}).get("match_s") or 0.0)
         self.app.runner = None
         stats_card = getattr(self.app, "live_stats", None)
         if stats_card is not None:

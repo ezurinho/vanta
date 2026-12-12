@@ -1,0 +1,86 @@
+"""Small in-memory history of the live route.
+
+The match child reports one summary at the end. The window keeps the numbers
+it already read: result, average FPS and the time spent before the first
+frame. Nothing here invents a match reading from the lobby.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class LiveSessionEntry:
+    at: float
+    result: str
+    fps: float
+    lobby_seconds: float | None
+    match_seconds: float
+
+
+class LiveSessionHistory:
+    """Record one live session at a time, newest first.
+
+    The first frame is counted once. A late poll cannot move it, and a
+    repeated finish cannot add the same session twice.
+    """
+
+    def __init__(self, limit: int = 7):
+        self.limit = max(1, int(limit))
+        self._rows = []
+        self._started_at = None
+        self._first_frame_at = None
+
+    @property
+    def active(self) -> bool:
+        return self._started_at is not None
+
+    @property
+    def rows(self):
+        return list(self._rows)
+
+    def start(self, now: float) -> bool:
+        if self._started_at is not None:
+            return False
+        self._started_at = float(now)
+        self._first_frame_at = None
+        return True
+
+    def first_frame(self, now: float) -> bool:
+        """Count the first real frame once. An early frame is ignored."""
+        if self._started_at is None or self._first_frame_at is not None:
+            return False
+        if float(now) < self._started_at:
+            return False
+        self._first_frame_at = float(now)
+        return True
+
+    def clock(self, now: float) -> int:
+        """Whole seconds since start, independent of how late a poll runs."""
+        if self._started_at is None:
+            return 0
+        return max(0, int(float(now) - self._started_at))
+
+    def finish(self, now: float, *, result: str, fps: float,
+               match_seconds: float = 0.0):
+        if self._started_at is None:
+            return None
+        lobby = (max(0.0, self._first_frame_at - self._started_at)
+                 if self._first_frame_at is not None else None)
+        entry = LiveSessionEntry(
+            at=float(now),
+            result=str(result or "open"),
+            fps=max(0.0, float(fps or 0.0)),
+            lobby_seconds=lobby,
+            match_seconds=max(0.0, float(match_seconds or 0.0)),
+        )
+        self._rows.insert(0, entry)
+        del self._rows[self.limit:]
+        self._started_at = None
+        self._first_frame_at = None
+        return entry
+
+    def average_lobby(self) -> float | None:
+        values = [row.lobby_seconds for row in self._rows
+                  if row.lobby_seconds is not None]
+        return sum(values) / len(values) if values else None

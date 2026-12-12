@@ -1,6 +1,7 @@
 """The recorded sessions: totals and the last seven."""
 from __future__ import annotations
 
+import time
 import tkinter as tk
 
 from ...core.history import scan_history
@@ -85,6 +86,59 @@ class SessionChart(tk.Canvas):
                          font=T.font(T.EYEBROW))
 
 
+class LiveHistoryCard(T.Panel):
+    """The live sessions of this run, flat and newest first."""
+
+    def __init__(self, master, app):
+        super().__init__(master, pad=T.PAD_TIGHT)
+        self.app = app
+        head = tk.Frame(self.body, bg=T.SURFACE)
+        head.pack(fill="x")
+        card_title(head, app.t("history.live.title"))
+        self.average = tk.Label(head, text=app.t("history.live.none"),
+                                bg=T.SURFACE, fg=T.DIM,
+                                font=T.font(T.EYEBROW))
+        self.average.pack(side="right")
+        self.rows = tk.Frame(self.body, bg=T.SURFACE)
+        self.rows.pack(fill="x", pady=(4, 0))
+        self.empty = tk.Label(self.body, text=app.t("history.live.empty"),
+                              bg=T.SURFACE, fg=T.DIM, anchor="w",
+                              font=T.font(T.SMALL))
+        self._widgets = []
+
+    def _result(self, value):
+        key = {"win": "history.live.win", "loss": "history.live.loss",
+               "failed": "history.live.failed",
+               "stopped": "history.live.stopped"}.get(value, "history.live.ended")
+        return self.app.t(key)
+
+    def refresh(self):
+        for widget in self._widgets:
+            widget.destroy()
+        self._widgets = []
+        history = getattr(self.app, "live_history", None)
+        entries = history.rows if history is not None else []
+        average = history.average_lobby() if history is not None else None
+        self.average.configure(
+            text=(self.app.t("history.live.avg") % round(average))
+            if average is not None else self.app.t("history.live.none"))
+        if not entries:
+            self.empty.pack(anchor="w", pady=(4, 0))
+            return
+        self.empty.pack_forget()
+        for entry in entries:
+            row = tk.Frame(self.rows, bg=T.SURFACE)
+            row.pack(fill="x", pady=1)
+            lobby = ("%ds" % round(entry.lobby_seconds)
+                     if entry.lobby_seconds is not None else "\u2014")
+            text = self.app.t("history.live.row") % (
+                time.strftime("%H:%M", time.localtime(entry.at)),
+                self._result(entry.result), round(entry.fps), lobby)
+            tk.Label(row, text=text, bg=T.SURFACE, fg=T.MUTED, anchor="w",
+                     font=T.font(T.SMALL)).pack(side="left")
+            self._widgets.append(row)
+
+
 class HistoryPage(tk.Frame):
     def __init__(self, master, app):
         super().__init__(master, bg=T.STAGE)
@@ -128,6 +182,8 @@ class HistoryPage(tk.Frame):
         self.list = tk.Frame(self, bg=T.STAGE)
         self.list.grid(row=2, column=0, sticky="nsew", padx=gx,
                         pady=(0, pad))
+        self.live_card = LiveHistoryCard(self.list, app)
+        self.live_card.pack(fill="x", pady=(0, T.GAP_ROW))
         self.chart_card = T.Panel(self.list, pad=T.PAD_TIGHT)
         chart_head = tk.Frame(self.chart_card.body, bg=T.SURFACE)
         chart_head.pack(fill="x")
@@ -194,6 +250,7 @@ class HistoryPage(tk.Frame):
         self.summary_cards["time"].set(fmt_duration(totals["seconds"]))
         self.summary_cards["frames"].set(fmt_count(totals["frames"]))
         self.summary_cards["disk"].set(fmt_size(totals["size"]))
+        self.live_card.refresh()
         T.fit_stat_row(self.summary_cards.values())
         self.empty.pack_forget()
         if entries:
