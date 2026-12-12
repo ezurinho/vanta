@@ -1,7 +1,6 @@
 """The recorded sessions: totals and the last seven."""
 from __future__ import annotations
 
-import time
 import tkinter as tk
 
 from ...core.history import (
@@ -14,7 +13,6 @@ from ...core.history import (
 from .. import theme as T
 from ..ui_jobs import PageJobs
 from ..ui_section import card_title
-from ..ui_session_history import lobby_alert_seconds, record_text
 from ..ui_shell import EmptyState, PageHeader
 from ..ui_tokens import (
     GUTTER,
@@ -26,10 +24,17 @@ from ..ui_tokens import (
 from ..ui_widgets import (
     HistoryRow,
 )
+from .history_cards import (
+    BrawlerWeekCard,
+    HourWeekCard,
+    LiveHistoryCard,
+    TrophyHourCard,
+    TrophyWeekCard,
+)
+from .history_charts import (
+    SessionChart,
+)
 
-
-from .history_charts import SessionChart, BrawlerWeekChart, HourWeekChart, TrophyHourHeatmap, TrophyWeekChart
-from .history_cards import TrophyWeekCard, TrophyHourCard, HourWeekCard, BrawlerWeekCard, LiveHistoryCard
 
 class HistoryPage(tk.Frame):
     def __init__(self, master, app):

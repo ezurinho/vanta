@@ -1,31 +1,15 @@
 """The recorded sessions: totals and the last seven."""
 from __future__ import annotations
 
-import time
 import tkinter as tk
 
 from ...core.history import (
-    scan_history,
     today_week_seconds,
-    week_brawler_rows,
-    week_hour_rows,
-    week_trophy_hour_rows,
-    week_trophy_rows,
 )
 from .. import theme as T
-from ..ui_jobs import PageJobs
-from ..ui_section import card_title
-from ..ui_session_history import lobby_alert_seconds, record_text
-from ..ui_shell import EmptyState, PageHeader
 from ..ui_tokens import (
-    GUTTER,
-    GUTTER_X,
     fmt_count,
     fmt_duration,
-    fmt_size,
-)
-from ..ui_widgets import (
-    HistoryRow,
 )
 
 

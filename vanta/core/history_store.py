@@ -14,7 +14,7 @@ from collections import OrderedDict
 from .logger import FRAMES_PER_LINE
 from .logger import read as read_log
 from .modes import get
-from .resources import base_dir, logs_dir
+from .resources import logs_dir
 
 # Parsing a JSONL only once per file keeps History responsive after an
 # overnight run. The key is (mtime_ns, size), so a rewritten file is re-read.
