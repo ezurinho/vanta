@@ -78,7 +78,9 @@ class SwitchingSourceTest(unittest.TestCase):
         source.STALE_SECONDS = 0.02
         first = source.grab()
         self.assertEqual(int(first[0, 0, 0]), 100)
-        time.sleep(0.03)
+        # Move the age directly: Windows timer granularity made a 30 ms sleep
+        # race the 20 ms threshold and sometimes return the old frame.
+        source._same_since -= source.STALE_SECONDS + 0.01
         got = source.grab()
         self.assertEqual(int(got[0, 0, 0]), 120)
         self.assertEqual(source.stats()["active"], "adb screencap")
