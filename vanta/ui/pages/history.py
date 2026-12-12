@@ -4,7 +4,7 @@ from __future__ import annotations
 import time
 import tkinter as tk
 
-from ...core.history import scan_history
+from ...core.history import scan_history, week_brawler_rows
 from .. import theme as T
 from ..ui_jobs import PageJobs
 from ..ui_section import card_title
@@ -85,6 +85,75 @@ class SessionChart(tk.Canvas):
                      else self.app.t("history.n_frames", count=fmt_count(peak)))
         self.create_text(right, 0, text=peak_text, anchor="ne", fill=T.DIM,
                          font=T.font(T.EYEBROW))
+
+
+class BrawlerWeekChart(tk.Canvas):
+    """Flat bars: decided matches and win rate by brawler."""
+
+    H = 104
+
+    def __init__(self, master, app):
+        super().__init__(master, bg=T.SURFACE, height=self.H, width=1,
+                         highlightthickness=0, bd=0)
+        self.app = app
+        self.rows = []
+        self.bind("<Configure>", lambda _e: self._draw())
+
+    def set_rows(self, rows):
+        self.rows = list(rows or [])
+        self._draw()
+
+    def _draw(self):
+        self.delete("all")
+        w = self.winfo_width()
+        if w <= 2:
+            return
+        if not self.rows:
+            self.create_text(2, 4, text=self.app.t("history.brawlers.none"),
+                             anchor="nw", fill=T.DIM, font=T.font(T.SMALL))
+            return
+        left, right = 92, w - 96
+        if right <= left:
+            return
+        top = 4
+        row_h = (self.H - 8) / float(len(self.rows))
+        for index, row in enumerate(self.rows):
+            y = top + index * row_h
+            self.create_text(left - 8, y + row_h / 2, text=row["brawler"],
+                             anchor="e", fill=T.TEXT,
+                             font=T.font(T.SMALL, "bold"))
+            self.create_rectangle(left, y + row_h / 2 - 4, right,
+                                  y + row_h / 2 + 4, fill=T.LINE_SOFT,
+                                  outline="")
+            rate = max(0.0, min(1.0, float(row.get("rate") or 0.0)))
+            if rate > 0:
+                self.create_rectangle(left, y + row_h / 2 - 4,
+                                      left + (right - left) * rate,
+                                      y + row_h / 2 + 4, fill=T.ACCENT,
+                                      outline="")
+            self.create_text(right + 8, y + row_h / 2,
+                             text="%dW \u00b7 %dL \u00b7 %d%%" % (
+                                 row["wins"], row["losses"],
+                                 round(rate * 100)),
+                             anchor="w", fill=T.MUTED, font=T.font(T.EYEBROW))
+
+
+class BrawlerWeekCard(T.Panel):
+    """The last seven days by brawler, from the recorded match logs."""
+
+    def __init__(self, master, app):
+        super().__init__(master, pad=T.PAD_TIGHT)
+        self.app = app
+        head = tk.Frame(self.body, bg=T.SURFACE)
+        head.pack(fill="x")
+        card_title(head, app.t("history.brawlers.title"))
+        tk.Label(head, text=app.t("history.brawlers.sub"), bg=T.SURFACE,
+                 fg=T.DIM, font=T.font(T.EYEBROW)).pack(side="right")
+        self.chart = BrawlerWeekChart(self.body, app)
+        self.chart.pack(fill="x", pady=(2, 0))
+
+    def set_rows(self, rows):
+        self.chart.set_rows(rows)
 
 
 class LiveHistoryCard(T.Panel):
@@ -236,6 +305,8 @@ class HistoryPage(tk.Frame):
                         pady=(0, pad))
         self.live_card = LiveHistoryCard(self.list, app)
         self.live_card.pack(fill="x", pady=(0, T.GAP_ROW))
+        self.brawler_card = BrawlerWeekCard(self.list, app)
+        self.brawler_card.pack(fill="x", pady=(0, T.GAP_ROW))
         self.chart_card = T.Panel(self.list, pad=T.PAD_TIGHT)
         chart_head = tk.Frame(self.chart_card.body, bg=T.SURFACE)
         chart_head.pack(fill="x")
@@ -304,6 +375,9 @@ class HistoryPage(tk.Frame):
         self.summary_cards["disk"].set(fmt_size(totals["size"]))
         self.live_card.set_entries(entries)
         self.live_card.refresh()
+        self.live_card.fit()
+        self.brawler_card.set_rows(week_brawler_rows())
+        self.brawler_card.fit()
         T.fit_stat_row(self.summary_cards.values())
         self.empty.pack_forget()
         if entries:
