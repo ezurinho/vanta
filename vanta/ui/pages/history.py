@@ -8,6 +8,7 @@ from ...core.history import scan_history, week_average_seconds
 from .. import theme as T
 from ..ui_jobs import PageJobs
 from ..ui_section import card_title
+from ..ui_session_history import lobby_alert_seconds
 from ..ui_shell import EmptyState, PageHeader
 from ..ui_tokens import (
     GUTTER,
@@ -16,7 +17,6 @@ from ..ui_tokens import (
     fmt_duration,
     fmt_size,
 )
-from ..ui_session_history import lobby_alert_seconds
 from ..ui_widgets import (
     HistoryRow,
 )
