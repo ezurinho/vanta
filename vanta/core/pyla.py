@@ -141,7 +141,7 @@ def _validate_options(value, path: str):
                 raise PylaError(path, label + ".default", "a boolean",
                                 got=default)
         elif kind == "number":
-            _number(default, path, label + ".default")
+            default_number = _number(default, path, label + ".default")
             for name in ("min", "max", "step"):
                 if name in option:
                     _number(option[name], path, label + "." + name)
@@ -151,6 +151,16 @@ def _validate_options(value, path: str):
             if "step" in option and option["step"] <= 0:
                 raise PylaError(path, label + ".step", "a positive number",
                                 got=option["step"])
+            # A control clamps a value outside min/max, so a default there is
+            # not the number the author wrote: the UI would show the bound.
+            if "min" in option and default_number < float(option["min"]):
+                raise PylaError(path, label + ".default",
+                                "a number >= min (%s)" % option["min"],
+                                got=default)
+            if "max" in option and default_number > float(option["max"]):
+                raise PylaError(path, label + ".default",
+                                "a number <= max (%s)" % option["max"],
+                                got=default)
         elif kind == "select":
             choices = option.get("choices")
             if not isinstance(choices, list) or not choices:

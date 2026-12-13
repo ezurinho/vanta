@@ -100,6 +100,29 @@ class PylaFormatTest(unittest.TestCase):
         self.assertEqual(caught.exception.line, 1)
         self.assertIn("expected", str(caught.exception))
 
+    def test_a_number_default_outside_its_control_range_is_rejected(self):
+        # The UI range clamps an out-of-range value, so the default would not
+        # be the number the header names. Bounds are inclusive.
+        cases = [
+            ({"key": "reach", "type": "number", "default": 2.0, "min": 3.0},
+             ">= min", False),
+            ({"key": "reach", "type": "number", "default": 9.0, "max": 8.0},
+             "<= max", False),
+            ({"key": "reach", "type": "number", "default": 3.0, "min": 3.0,
+              "max": 8.0}, "", True),
+        ]
+        for option, expected, valid in cases:
+            with self.subTest(expected=expected, valid=valid), \
+                    tempfile.TemporaryDirectory() as folder:
+                path = self.write(folder, "range.pyla", text(options=[option]))
+                if valid:
+                    self.assertEqual(parse_file(path).options[0]["default"], 3.0)
+                    continue
+                with self.assertRaises(PylaError) as caught:
+                    parse_file(path)
+                self.assertEqual(caught.exception.field, "options[0].default")
+                self.assertIn(expected, str(caught.exception))
+
     def test_a_wrong_brawlers_type_is_rejected(self):
         with tempfile.TemporaryDirectory() as folder:
             path = self.write(folder, "wrong.pyla",
@@ -379,6 +402,19 @@ class PylaCliTest(unittest.TestCase):
             self.assertEqual(code, 0, err)
             with open(first, "rb") as left, open(second, "rb") as right:
                 self.assertEqual(left.read(), right.read())
+
+    def test_validate_names_the_option_controls(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "controls.pyla")
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write(text(options=[
+                    {"key": "reach", "type": "number", "default": 2.0,
+                     "min": 1.0, "max": 3.0},
+                    {"key": "zap", "type": "toggle", "default": True},
+                ]))
+            code, out, err = self.call(["validate", path])
+        self.assertEqual(code, 0, err)
+        self.assertIn("2 options: reach, zap", out)
 
     def test_validate_cli_does_not_execute_the_body(self):
         with tempfile.TemporaryDirectory() as folder:

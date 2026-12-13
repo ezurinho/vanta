@@ -234,9 +234,15 @@ def _list(args) -> int:
 
 def _validate(args) -> int:
     document = parse_file(args.path)
-    print("ok %s: %s (brawler %s, author %s)" % (
+    controls = ""
+    if document.options:
+        controls = " · %d option%s: %s" % (
+            len(document.options),
+            "" if len(document.options) == 1 else "s",
+            ", ".join(str(option.get("key")) for option in document.options))
+    print("ok %s: %s (brawler %s, author %s)%s" % (
         document.id, document.name, ", ".join(document.brawlers),
-        document.author))
+        document.author, controls))
     return 0
 
 
