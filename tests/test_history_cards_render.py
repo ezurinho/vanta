@@ -42,10 +42,20 @@ class FakeTk(types.ModuleType):
     pass
 
 
+_SAVED = {}
+
+
 def _stub_ui():
     # Bypass the real ui package initializers: they load every Tk page.
     import os
     root = os.path.join(os.path.dirname(__file__), "..", "vanta", "ui")
+    keys = [
+        "tkinter", "vanta.ui", "vanta.ui.pages", "vanta.ui.pages.history_cards",
+        "vanta.ui.theme", "vanta.ui.ui_section", "vanta.ui.ui_session_history",
+        "vanta.ui.ui_tokens", "vanta.ui.pages.history_charts",
+    ]
+    for key in keys:
+        _SAVED[key] = sys.modules.get(key)
     ui = types.ModuleType("vanta.ui")
     ui.__path__ = [os.path.abspath(root)]
     sys.modules["vanta.ui"] = ui
@@ -91,7 +101,17 @@ class HistoryCardRenderTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         _stub_ui()
+        # Load the core first: history imports history_week at its end.
+        importlib.import_module("vanta.core.history")
         cls.cards = importlib.import_module("vanta.ui.pages.history_cards")
+
+    @classmethod
+    def tearDownClass(cls):
+        for key, value in _SAVED.items():
+            if value is None:
+                sys.modules.pop(key, None)
+            else:
+                sys.modules[key] = value
 
     def _card(self, cls):
         card = cls.__new__(cls)
