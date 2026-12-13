@@ -8,7 +8,8 @@ binary asset and ``SHA256SUMS.txt`` back from GitHub, then compares:
 * the two checksum files;
 * the digest GitHub reports for each uploaded asset.
 
-Run it by hand (with no --asset it checks every file the sums list):
+Run it by hand (with no --asset it checks every file the sums list, and
+refuses a file in the folder that the sums do not name):
 
     python scripts/verify_release_assets.py --folder dist --sums dist/SHA256SUMS.txt
 """
@@ -113,6 +114,26 @@ def main(argv: list[str] | None = None) -> int:
             return 1
     if args.api_digest and len(args.api_digest) != len(assets):
         parser.error("give one --api-digest for each --asset")
+    if not args.asset:
+        # `sha256sum --check` verifies the names in the manifest and does not
+        # notice an extra file beside it. A release folder is a set, not just
+        # a list: an unlisted asset would ship without a checksum or an API
+        # digest and this gate would still print success.
+        ignored = {os.path.basename(args.sums)}
+        if args.published_sums:
+            ignored.add(os.path.basename(args.published_sums))
+        try:
+            present = {
+                name for name in os.listdir(args.folder)
+                if os.path.isfile(os.path.join(args.folder, name))
+            }
+        except OSError as error:
+            print("FAIL: cannot read %s: %s" % (args.folder, error))
+            return 1
+        extra = sorted(present - set(assets) - ignored)
+        if extra:
+            print("FAIL: %s does not list: %s" % (args.sums, ", ".join(extra)))
+            return 1
     digests = args.api_digest or [None] * len(assets)
     errors: list[str] = []
     for asset, digest in zip(assets, digests, strict=True):

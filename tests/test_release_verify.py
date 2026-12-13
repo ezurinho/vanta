@@ -112,6 +112,26 @@ class ReleaseAssetTest(unittest.TestCase):
                 handle.write(b"changed")
             self.assertEqual(main(["--folder", folder, "--sums", sums]), 1)
 
+    def test_an_extra_file_beside_the_manifest_is_refused(self):
+        # `sha256sum --check` verifies the listed names only; a stray asset in
+        # the folder would ship without a checksum while the gate said OK.
+        with tempfile.TemporaryDirectory() as folder:
+            _asset, sums = self.make_release(folder)
+            with open(os.path.join(folder, "STRAY.dll"), "wb") as handle:
+                handle.write(b"unverified")
+            self.assertEqual(main(["--folder", folder, "--sums", sums]), 1)
+
+    def test_the_published_checksum_copy_is_not_an_extra_asset(self):
+        with tempfile.TemporaryDirectory() as folder:
+            _asset, sums = self.make_release(folder)
+            published = os.path.join(folder, "published.txt")
+            with open(sums, encoding="utf-8") as source, open(published, "w", encoding="utf-8") as target:
+                target.write(source.read())
+            self.assertEqual(main([
+                "--folder", folder, "--sums", sums,
+                "--published-sums", published,
+            ]), 0)
+
     def test_a_duplicate_checksum_line_is_rejected(self):
         with tempfile.TemporaryDirectory() as folder:
             sums = os.path.join(folder, "SHA256SUMS.txt")

@@ -47,8 +47,10 @@ in `pyproject.toml` disagree.
 From v0.5.0 the Windows archive is `VANTA-<version>-win64.zip`. The release
 also carries `VANTA.exe`, `LICENSE` and `SHA256SUMS.txt`; the checksum file
 lists the exe, the zip and the licence, and `scripts/verify_release_assets.py`
-checks them all when no `--asset` is given. A name listed twice is refused,
-because the two lines cannot both be true. The executable is an unsigned Windows preview. Code signing is pending for Edward.
+checks them all when no `--asset` is given. An extra file in the folder that
+the sums do not name is refused too: a checksum check sees the names in the
+manifest, not the ones beside it. A name listed twice is refused, because the
+two lines cannot both be true. The executable is an unsigned Windows preview. Code signing is pending for Edward.
 
 Older releases keep the asset names they were published with. Rewriting a
 published tag or asset would break downloads and checksum lines people already
