@@ -13,6 +13,7 @@ from vanta.core.history import (
     today_week_seconds,
     trophy_hour_rows,
     trophy_weekday_rows,
+    worst_trophy_weekday,
 )
 
 
@@ -93,6 +94,20 @@ class WeekdayAverageTest(unittest.TestCase):
 
         self.assertEqual(best_trophy_weekday(rows)["label"], "tue")
         self.assertIsNone(best_trophy_weekday(rows[:1]))
+
+    def test_it_names_the_weakest_weekday_only_with_a_real_sample(self):
+        rows = [
+            {"label": "Mon", "trophies": 5, "net": 10, "matches": 4,
+             "known": True},
+            {"label": "Tue", "trophies": -3, "net": -9, "matches": 3,
+             "known": True},
+            {"label": "Wed", "trophies": -8, "net": -8, "matches": 1,
+             "known": True},
+        ]
+
+        self.assertEqual(worst_trophy_weekday(rows)["label"], "Tue")
+        self.assertIsNone(worst_trophy_weekday(rows[2:]))
+        self.assertIsNone(worst_trophy_weekday([]))
 
     def test_an_empty_window_has_no_weekday_bars(self):
         rows = trophy_weekday_rows([], now=1_800_000_000.0)

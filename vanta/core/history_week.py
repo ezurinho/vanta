@@ -316,6 +316,18 @@ def best_trophy_weekday(rows, min_matches=3):
     return max(known, key=lambda row: (row.get("trophies", 0), row.get("net", 0), row.get("label", "")))
 
 
+def worst_trophy_weekday(rows, min_matches=3):
+    """Weekday with the lowest average, once the sample can carry the claim."""
+    need = max(1, int(min_matches))
+    known = [row for row in rows or []
+             if isinstance(row, dict) and row.get("known")
+             and int(row.get("matches") or 0) >= need]
+    if not known:
+        return None
+    return min(known, key=lambda row: (row.get("trophies", 0), row.get("net", 0),
+                                       row.get("label", "")))
+
+
 def _trophy_ledger_path() -> str:
     """The farm ledger, in the data folder or beside a development checkout."""
     candidates = [

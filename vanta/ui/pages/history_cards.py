@@ -4,7 +4,11 @@ from __future__ import annotations
 import time
 import tkinter as tk
 
-from ...core.history_week import best_brawler, best_trophy_weekday
+from ...core.history_week import (
+    best_brawler,
+    best_trophy_weekday,
+    worst_trophy_weekday,
+)
 from .. import theme as T
 from ..ui_section import card_title
 from ..ui_session_history import lobby_alert_seconds, record_text
@@ -59,6 +63,11 @@ class TrophyWeekdayCard(T.Panel):
         if best:
             text += " · " + self.app.t("history.weekday.best", day=best["label"],
                                        net="%+d" % int(best["trophies"]))
+            worst = worst_trophy_weekday(rows)
+            if worst and worst["label"] != best["label"]:
+                text += " · " + self.app.t(
+                    "history.weekday.worst", day=worst["label"],
+                    net="%+d" % int(worst["trophies"]))
         self.sub.config(text=text)
 
 

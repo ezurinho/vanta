@@ -414,6 +414,8 @@ STRINGS = {
                             "pt": "l\u00edquido por partida \u00b7 hist\u00f3rico do farm \u00b7 28 dias"},
     "history.weekday.best": {"es": "mejor {day} {net}", "en": "best {day} {net}",
                              "pt": "melhor {day} {net}"},
+    "history.weekday.worst": {"es": "peor {day} {net}", "en": "worst {day} {net}",
+                              "pt": "pior {day} {net}"},
     "history.trophyhours.title": {"es": "trofeos por hora",
                                  "en": "trophies by hour",
                                  "pt": "trofeus por hora"},

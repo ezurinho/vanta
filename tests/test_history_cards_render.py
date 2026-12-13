@@ -18,6 +18,7 @@ class FakeApp:
             "history.brawlers.best": "best {brawler} {rate}%",
             "history.weekday.sub": "net per match · farm ledger · 28 days",
             "history.weekday.best": "best {day} {net}",
+            "history.weekday.worst": "worst {day} {net}",
         }[key]
         return text.format(**values)
 
@@ -138,7 +139,16 @@ class HistoryCardRenderTest(unittest.TestCase):
              "known": True},
         ])
         self.assertEqual(card.sub.text,
-                         "net per match · farm ledger · 28 days · best mon +7")
+                         "net per match · farm ledger · 28 days · best mon +7 · worst tue +2")
+
+    def test_weekday_card_does_not_repeat_one_day_as_best_and_worst(self):
+        card = self._card(self.cards.TrophyWeekdayCard)
+        card.set_rows([
+            {"label": "mon", "trophies": 4, "net": 8, "matches": 4,
+             "known": True},
+        ])
+        self.assertEqual(card.sub.text,
+                         "net per match · farm ledger · 28 days · best mon +4")
 
     def test_weekday_card_hides_a_best_built_on_one_match(self):
         card = self._card(self.cards.TrophyWeekdayCard)
