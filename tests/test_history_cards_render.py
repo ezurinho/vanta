@@ -43,6 +43,14 @@ class FakeApp:
             "history.modes.matches": "matches",
             "history.modes.wins": "wins",
             "history.modes.rate": "rate",
+            "history.trend.title": "win rate trend",
+            "history.trend.none": "No decided matches in the last 14 days.",
+            "history.trend.none_this": "no decided matches this week \u00b7 prior {last}%",
+            "history.trend.single": "this week {this}% \u00b7 {matches} decided \u00b7 no prior sample",
+            "history.trend.same": "same",
+            "history.trend.points": "{value} pts",
+            "history.trend.compare": "this week {this}% \u00b7 prior {last}% \u00b7 {change}",
+            "history.trend.day": "day",
         }[key]
         return text.format(**values)
 
@@ -127,6 +135,7 @@ def _stub_ui():
     charts.TrophyUnderwaterChart = FakeChart
     charts.TrophyWeekChart = FakeChart
     charts.WinWeekdayChart = FakeChart
+    charts.WinTrendChart = FakeChart
     charts.ModeWeekChart = FakeChart
     sys.modules["vanta.ui.pages.history_charts"] = charts
 
@@ -253,6 +262,34 @@ class HistoryCardRenderTest(unittest.TestCase):
         card.set_rows([])
         self.assertEqual(card.sub.text,
                          "No decided matches in the last 7 days.")
+
+    def test_trend_card_compares_the_two_weeks_in_words(self):
+        card = self._card(self.cards.WinTrendCard)
+        card.set_data({
+            "rows": [], "known_days": 8, "days": 14,
+            "this_week": {"matches": 5, "wins": 3, "losses": 2, "rate": 0.6},
+            "last_week": {"matches": 4, "wins": 2, "losses": 2, "rate": 0.5},
+            "rate_delta": 0.1, "matches_delta": 1,
+        })
+        self.assertEqual(card.sub.text,
+                         "this week 60% \u00b7 prior 50% \u00b7 +10 pts")
+
+    def test_trend_card_says_when_there_is_no_prior_sample(self):
+        card = self._card(self.cards.WinTrendCard)
+        card.set_data({
+            "rows": [], "this_week": {"matches": 3, "rate": 2 / 3},
+            "last_week": {"matches": 0, "rate": None},
+            "rate_delta": None,
+        })
+        self.assertEqual(card.sub.text,
+                         "this week 67% \u00b7 3 decided \u00b7 no prior sample")
+
+    def test_trend_card_says_when_the_window_is_empty(self):
+        card = self._card(self.cards.WinTrendCard)
+        card.set_data({"rows": [], "this_week": {"matches": 0, "rate": None},
+                       "last_week": {"matches": 0, "rate": None}})
+        self.assertEqual(card.sub.text,
+                         "No decided matches in the last 14 days.")
 
     def test_win_weekday_card_shows_the_best_day_and_rate(self):
         card = self._card(self.cards.WinWeekdayCard)

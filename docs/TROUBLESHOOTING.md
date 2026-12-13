@@ -3,6 +3,23 @@
 Run `python -m vanta.live --check` first. Each failed line prints a hint. The
 same report is available as JSON with `--check --json`.
 
+## The window does not open
+
+**Symptom:** `VANTA.exe` starts and no window appears.
+
+**Cause:** a startup import failed, or the packaged build cannot create a Tk
+window on this display.
+
+**What to do:**
+
+1. Read `startup-error.log` in the app data folder. A native message box also
+   shows the last line and the log path.
+2. Run `VANTA.exe --ui-smoke` from a terminal. An exit code of 1 means Tk did
+   not map the window.
+3. Run `VANTA.exe --selftest --out ui-selftest.txt`; the report names the page
+   that failed.
+4. Send the log and the selftest report.
+
 ## ADB does not answer
 
 **Symptom:** `--check` says `adb` or `device` failed; the device is offline or

@@ -13,6 +13,7 @@ from ...core.history import (
     week_trophy_hour_rows,
     week_trophy_rows,
     week_trophy_weekday_rows,
+    week_win_trend,
     week_win_weekday_rows,
 )
 from .. import theme as T
@@ -32,6 +33,7 @@ from .history_cards import (
     TrophyUnderwaterCard,
     TrophyWeekCard,
     TrophyWeekdayCard,
+    WinTrendCard,
     WinWeekdayCard,
 )
 from .history_charts import (
@@ -129,6 +131,8 @@ class HistoryPage(tk.Frame):
         self.hour_card.pack(fill="x", pady=(0, T.GAP_ROW))
         self.win_weekday_card = WinWeekdayCard(self.list, app)
         self.win_weekday_card.pack(fill="x", pady=(0, T.GAP_ROW))
+        self.trend_card = WinTrendCard(self.list, app)
+        self.trend_card.pack(fill="x", pady=(0, T.GAP_ROW))
         self.mode_card = ModeWeekCard(self.list, app)
         self.mode_card.pack(fill="x", pady=(0, T.GAP_ROW))
         self.recent_card = RecentFormCard(self.list, app)
@@ -265,6 +269,8 @@ class HistoryPage(tk.Frame):
         self.hour_card.fit()
         self.win_weekday_card.set_rows(week_win_weekday_rows())
         self.win_weekday_card.fit()
+        self.trend_card.set_data(week_win_trend())
+        self.trend_card.fit()
         self.mode_card.set_rows(week_mode_rows())
         self.mode_card.fit()
         self.recent_card.set_rows(week_recent_form())

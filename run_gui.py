@@ -81,6 +81,39 @@ def _live(argv):
     return live_main(argv)
 
 
+def _open_failed(exc):
+    """Show the reason when the window cannot start.
+
+    A windowed PyInstaller build has no console, so an import or startup
+    error used to leave nothing on screen. The traceback goes to a log and a
+    native message box says where it is. This runs before Tk, so it still
+    works when the UI import is the part that failed.
+    """
+    import traceback
+    text = traceback.format_exc()
+    try:
+        from vanta.core.resources import app_data_dir
+        folder = app_data_dir()
+    except Exception:
+        import tempfile
+        folder = tempfile.gettempdir()
+    path = os.path.join(folder, "startup-error.log")
+    try:
+        os.makedirs(folder, exist_ok=True)
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(text)
+    except OSError:
+        path = ""
+    last = text.strip().splitlines()[-1] if text.strip() else repr(exc)
+    message = ("VANTA could not open.\n\n%s\n\nLog: %s" %
+               (last, path or "not written"))
+    if os.name == "nt":
+        import ctypes
+        ctypes.windll.user32.MessageBoxW(None, message, "VANTA", 0x10)
+    else:
+        print(message, file=sys.stderr)
+
+
 if __name__ == "__main__":
     args = sys.argv[1:]
     if args[:1] == ["--live-run"]:
@@ -92,5 +125,11 @@ if __name__ == "__main__":
         _repair_update()
         if _hand_to_launcher(args):
             sys.exit(0)
-    from vanta.gui import main
-    sys.exit(main())
+    try:
+        from vanta.gui import main
+        sys.exit(main())
+    except SystemExit:
+        raise
+    except Exception as exc:
+        _open_failed(exc)
+        sys.exit(1)

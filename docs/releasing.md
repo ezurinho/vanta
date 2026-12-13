@@ -15,8 +15,11 @@ gh api user --jq .login        # must print ezurinho
 The classic token needs the `repo` scope. A fine-grained token needs
 `Contents: Read and write` and `Metadata: Read`.
 
-Build the files first. Then create the release. This command also creates the
-tag on `main`:
+Build the files first. The Windows workflow is started by hand after the
+release exists; it builds the exe, runs `--ui-smoke` and uploads the assets.
+A build that cannot map a window fails before it publishes.
+
+Then create the release. This command also creates the tag on `main`:
 
 ```bash
 gh release create v0.5.37 \

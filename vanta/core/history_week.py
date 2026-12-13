@@ -483,6 +483,78 @@ def _when_stamp(entry):
     return None
 
 
+def _window_summary(rows) -> dict:
+    """Wins, losses and rate for one slice of the daily trend."""
+    wins = sum(int(row.get("wins") or 0) for row in rows)
+    losses = sum(int(row.get("losses") or 0) for row in rows)
+    matches = wins + losses
+    return {"wins": wins, "losses": losses, "matches": matches,
+            "rate": wins / matches if matches else None}
+
+
+def win_trend(entries, now: float | None = None, days: int = 14) -> dict:
+    """Win rate for each local day, plus this week against the one before.
+
+    The chart needs every day in the window, including a quiet day: a gap
+    is not a zero-rate day. A draw, a failed run and a row without a
+    readable start are not counted. The last seven days and the seven
+    before them are summarized from the same one pass, so the header and
+    the line cannot disagree.
+    """
+    end = time.time() if now is None else float(now)
+    span = max(2, int(days))
+    today = time.localtime(end)
+    rows = []
+    by_date = {}
+    for offset in range(span - 1, -1, -1):
+        # `tm_mday - offset` lets mktime roll into the previous month, so
+        # every day starts at its own local midnight across a DST change.
+        start = time.mktime((today.tm_year, today.tm_mon,
+                             today.tm_mday - offset, 0, 0, 0, 0, 0, -1))
+        local = time.localtime(start)
+        key = time.strftime("%Y-%m-%d", local)
+        row = {"date": key,
+               "label": time.strftime("%d/%m", local),
+               "weekday": WEEKDAYS[local.tm_wday],
+               "wins": 0, "losses": 0, "matches": 0, "rate": None}
+        rows.append(row)
+        by_date[key] = row
+    for entry in entries or []:
+        if not isinstance(entry, dict):
+            continue
+        result = entry.get("result")
+        if result not in ("win", "loss"):
+            continue
+        stamp = _when_stamp(entry)
+        if stamp is None:
+            continue
+        row = by_date.get(time.strftime("%Y-%m-%d", time.localtime(stamp)))
+        if row is None:
+            continue
+        row["wins" if result == "win" else "losses"] += 1
+    for row in rows:
+        decided = row["wins"] + row["losses"]
+        row["matches"] = decided
+        row["rate"] = row["wins"] / decided if decided else None
+    half = span // 2
+    this_rows = rows[-half:]
+    last_rows = rows[:-half]
+    this_week = _window_summary(this_rows)
+    last_week = _window_summary(last_rows)
+    rate_delta = None
+    if this_week["rate"] is not None and last_week["rate"] is not None:
+        rate_delta = this_week["rate"] - last_week["rate"]
+    return {
+        "rows": rows,
+        "this_week": this_week,
+        "last_week": last_week,
+        "rate_delta": rate_delta,
+        "matches_delta": this_week["matches"] - last_week["matches"],
+        "known_days": sum(1 for row in rows if row["matches"]),
+        "days": span,
+    }
+
+
 def recent_form(entries, limit: int = 10) -> dict:
     """The last decided matches, oldest first in `rows`.
 
@@ -551,6 +623,11 @@ def week_mode_rows(now: float | None = None, days: int = 7,
 def week_recent_form(limit: int = 10) -> dict:
     """The last decided matches from the same indexed logs."""
     return recent_form(_cached_entries(), limit=limit)
+
+
+def week_win_trend(now: float | None = None, days: int = 14) -> dict:
+    """The last days' win rate and the two-week comparison."""
+    return win_trend(_cached_entries(), now=now, days=days)
 
 
 def trophy_weekday_rows(rows, now: float | None = None,

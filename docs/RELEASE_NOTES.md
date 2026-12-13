@@ -1,40 +1,36 @@
-# VANTA 0.5.45
+# VANTA 0.5.46
 
-The History page now has a `win rate by mode` card. It groups the decided
-matches of the last seven days by mode and draws one flat bar for each mode.
-The bars start at zero and share one scale. The mode played most comes first.
-The right side of each bar shows the rate and the number of decided matches.
-The header names the best mode once it has three decided matches, for example
-`best Brawl Ball 67% · 12 decided`. A draw, a failed run, a missing mode and a
-match older than seven days are not counted.
+History has a new `win rate trend` card. It draws the win rate of each of the
+last 14 local days as one flat line. A day with no decided match is a gap,
+not a zero-rate day, and the line breaks there. The dashed 50% rule is the
+break-even line, not a grid. The last point carries its rate, and both ends
+carry their date.
 
-The card has a `table` button. It opens a text table with the same rows: mode,
-matches, wins and rate. Tab reaches the button, Space or Return opens the
-table, and Escape closes it. The button says `hide` while the table is open.
-This is the chart's text alternative, not a separate report.
+The header compares the last seven days with the seven before them. It shows
+both rates and the change in percentage points, for example `this week 62% ·
+prior 55% · +7 pts`. A window with no decided match says so instead of
+showing 0%. The match count stays visible beside the rate, so a small sample
+is not hidden.
 
-The History card stack now scrolls. The page asked for 2,546 px of cards in a
-692 px list, so the lower cards were unreachable. The header and the totals
-stay in place; the wheel, the scroll rail, the arrow keys, Page Up/Down, Home
-and End move the card stack. The rail hides when the stack fits.
+The card has a `table` button. It opens every day with matches, wins and
+rate as a text table. Tab reaches the button, Space or Return opens the table,
+and Escape closes it. A quiet day is shown with `—`, never with a false 0%.
 
-The empty mode week says its message once: the card header states it and the
-canvas draws no second copy.
+The Windows release now proves the window opens. `VANTA.exe --ui-smoke`
+builds the same window a user gets, waits for Tk to map it, reads its real
+size, closes it and returns a non-zero code when no window appears. The
+release workflow runs this check on the built exe before it publishes the
+asset. A failed startup writes `startup-error.log` and shows a native message
+box with the last line and the log path, so a windowed build is not silent.
 
-All History charts now queue a resize redraw. Twenty `<Configure>` events in
-one burst draw the canvas once, for the final size, instead of twenty times.
-The chart still draws immediately when new data arrives. The queue cancels its
-idle callback when the chart is destroyed. A unit test drives twenty requests
-through a fake widget and asserts one draw.
-
-New tests cover the mode summary: grouping by mode, case-insensitive merge,
-the seven-day window, the draw and failed exclusions, the limit and the empty
-week. Card tests cover the best-mode line and the counted line. Windowed tests
-draw the chart, open the table and scroll the card stack at the 1120x700
-minimum.
+New tests cover the 14-day window, the two-week comparison, a quiet day, a
+draw and a failed run, a month boundary, and a 20,000-row log read in one
+pass. Card tests cover the compare sentence, the no-prior-sample sentence and
+the empty window. A dispatch test proves `--ui-smoke` runs before the main
+window.
 
 The executable is an unsigned Windows preview. GitHub Releases carries
-`VANTA.exe`, `VANTA-0.5.45-win64.zip`, `LICENSE` and `SHA256SUMS.txt`.
+`VANTA.exe`, `VANTA-0.5.46-win64.zip`, `LICENSE` and `SHA256SUMS.txt`.
 Windows SmartScreen may warn because no trusted code-signing certificate is
 configured.
 

@@ -1,5 +1,25 @@
 # The interface: one flat, quiet theme
 
+## Round 53: the 14-day trend
+
+History gained a `win rate trend` card between `win rate by weekday` and
+`win rate by mode`. It is one flat line over the last 14 local days. A day
+with a decided match is a point; a day without one is a gap, so the line
+breaks instead of falling to a false zero. The only rule is a dashed 50%
+line, because break-even is the reference a player reads. The last point is
+ringed and labelled with its rate. The first and last dates sit under the
+line.
+
+The header states the two-week comparison in words: `this week 62% · prior
+55% · +7 pts`. When the prior week has no decided match, it says `no prior
+sample` and keeps the match count. The `table` button is the same focusable
+control as the mode card; it lists every day, its matches, wins and rate,
+and Escape closes it. A quiet day uses an em dash, not 0%.
+
+The window smoke is not a page. `--ui-smoke` opens the real App, waits for
+Tk to map it, reads its size and closes it. It is the check the release
+workflow runs on the packaged exe.
+
 ## Round 52: the mode card and its table
 
 History gained a `win rate by mode` card. It is a flat horizontal bar chart:

@@ -193,6 +193,102 @@ class WinWeekdayChart(tk.Canvas):
                              anchor="w", fill=T.MUTED, font=T.font(T.EYEBROW))
 
 
+class WinTrendChart(tk.Canvas):
+    """One flat line: the win rate of each of the last 14 local days.
+
+    A day without a decided match is a gap, not a zero. The line is drawn
+    in segments, so a gap breaks it and the eye can see a real pause. The
+    50% rule is the only reference: it is the break-even line, not a grid.
+    """
+
+    H = 132
+
+    def __init__(self, master, app):
+        super().__init__(master, bg=T.SURFACE, height=self.H, width=1,
+                         highlightthickness=0, bd=0)
+        self.app = app
+        self.rows = []
+        self._redraw = RedrawQueue(self, self._draw)
+        self.bind("<Configure>", lambda _e: self._redraw.request())
+        self.bind("<Destroy>", lambda _e: self._redraw.cancel(), add="+")
+
+    def set_rows(self, rows):
+        self.rows = list(rows or [])
+        self._draw()
+
+    def _draw(self):
+        self.delete("all")
+        w = self.winfo_width()
+        if w <= 2:
+            return
+        left, right = 38, w - 44
+        top, baseline = 6, self.H - 22
+        if right <= left or baseline <= top:
+            return
+        if not self.rows:
+            self.create_text(2, 4, text=self.app.t("history.trend.none"),
+                             anchor="nw", fill=T.DIM,
+                             font=T.font(T.SMALL))
+            return
+
+        def y_for(rate):
+            return baseline - (baseline - top) * max(0.0, min(1.0, rate))
+
+        # The break-even rule is dashed: it is a reference, not data.
+        mid = y_for(0.5)
+        self.create_line(left, mid, right, mid, fill=T.LINE_SOFT,
+                         dash=(3, 4))
+        for value in (0, 50, 100):
+            y = y_for(value / 100.0)
+            self.create_text(left - 6, y, text="%d%%" % value, anchor="e",
+                             fill=T.DIM, font=T.font(T.EYEBROW, face=T.MONO))
+        self.create_line(left, baseline, right, baseline, fill=T.LINE_SOFT)
+
+        count = max(1, len(self.rows))
+        step = (right - left) / float(max(1, count - 1))
+        points = []
+        for index, row in enumerate(self.rows):
+            rate = row.get("rate")
+            if rate is None:
+                points.append(None)
+                continue
+            x = left + step * index
+            points.append((x, y_for(float(rate))))
+        segment = []
+        for point in points + [None]:
+            if point is None:
+                if len(segment) >= 2:
+                    flat = [value for pair in segment for value in pair]
+                    self.create_line(*flat, fill=T.ACCENT, width=2)
+                segment = []
+            else:
+                segment.append(point)
+        last = None
+        last_rate = None
+        for index, point in enumerate(points):
+            if point is None:
+                continue
+            last = point
+            last_rate = self.rows[index].get("rate")
+            self.create_oval(point[0] - 2, point[1] - 2,
+                             point[0] + 2, point[1] + 2,
+                             fill=T.ACCENT, outline="")
+        if last is not None and last_rate is not None:
+            self.create_oval(last[0] - 4, last[1] - 4,
+                             last[0] + 4, last[1] + 4,
+                             outline=T.ACCENT, width=1)
+            self.create_text(last[0] + 7, last[1],
+                             text="%d%%" % round(float(last_rate) * 100),
+                             anchor="w", fill=T.TEXT,
+                             font=T.font(T.EYEBROW, face=T.MONO))
+        self.create_text(left, baseline + 4, text=self.rows[0].get("label", ""),
+                         anchor="nw", fill=T.DIM,
+                         font=T.font(T.EYEBROW, face=T.MONO))
+        self.create_text(right, baseline + 4, text=self.rows[-1].get("label", ""),
+                         anchor="ne", fill=T.DIM,
+                         font=T.font(T.EYEBROW, face=T.MONO))
+
+
 class RecentFormChart(tk.Canvas):
     """Ten flat cells: the last decided matches, oldest to newest."""
 

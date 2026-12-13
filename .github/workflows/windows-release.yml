@@ -79,6 +79,14 @@ jobs:
           if ($printed -ne "VANTA $version") {
             throw "VANTA.exe --version printed '$printed', expected 'VANTA $version'"
           }
+          # `--version` proves the file runs; `--ui-smoke` proves the real
+          # window maps and then closes itself. The runner has a desktop, so
+          # a failed window is caught before the asset is published.
+          $ui = Start-Process -FilePath $exe -ArgumentList "--ui-smoke" `
+            -PassThru -Wait
+          if ($ui.ExitCode -ne 0) {
+            throw "VANTA.exe --ui-smoke failed with exit code $($ui.ExitCode)"
+          }
           python scripts/package_release.py
           $zip = "dist/VANTA-$version-win64.zip"
           foreach ($file in @($exe, $zip, "dist/SHA256SUMS.txt")) {

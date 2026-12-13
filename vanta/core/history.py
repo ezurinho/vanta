@@ -390,7 +390,9 @@ from .history_week import (  # noqa: E402  (the week helpers read this module's 
     week_trophy_hour_rows,
     week_trophy_rows,
     week_trophy_weekday_rows,
+    week_win_trend,
     week_win_weekday_rows,
+    win_trend,
 )
 
 __all__ = [
@@ -401,5 +403,6 @@ __all__ = [
     "best_trophy_weekday", "recent_form", "week_brawler_rows",
     "week_hour_rows", "week_mode_rows", "week_recent_form", "week_trophy_drawdown",
     "week_trophy_hour_rows", "week_trophy_rows",
-    "week_trophy_weekday_rows", "week_win_weekday_rows",
+    "week_trophy_weekday_rows", "week_win_trend", "week_win_weekday_rows",
+    "win_trend",
 ]

@@ -2,6 +2,32 @@
 
 Open `VANTA.exe`. Home starts a sandbox match without a phone.
 
+## The packaged window
+
+1. Run `VANTA.exe --ui-smoke` from a terminal.
+2. The window must appear and close on its own within a few seconds.
+3. The exit code must be 0. A code of 1 means Tk did not map the window.
+4. If the app cannot start at all, read `startup-error.log` in the app data
+   folder. A native message box also names the last line and the log path.
+
+The release workflow runs the same check on the built exe before it
+publishes the asset. A Linux host can run the source check with `xvfb-run`,
+but it does not prove the Windows build.
+
+## Win rate trend
+
+1. Open History and find `win rate trend` after `win rate by weekday`.
+2. The line covers 14 local days. A day with no decided match must be a gap.
+3. The header must state both rates and the point change, or `no prior
+   sample` when the earlier week has no decided match.
+4. Press `table`. Every day must be listed with matches, wins and rate. A
+   quiet day must show `—`, not 0%.
+5. Tab reaches the table button, Space or Return opens it, and Escape closes
+   it.
+6. An empty window says `No decided matches in the last 14 days.`
+
+The card reads saved logs only. It does not start a match.
+
 ## Check my setup
 
 1. Open the Updates page.

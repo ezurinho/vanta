@@ -14,6 +14,8 @@ def main(argv=None) -> int:
     parser.add_argument("--selftest", action="store_true",
                         help="build the UI, run a few frames, write ui-selftest.txt")
     parser.add_argument("--out", default="ui-selftest.txt")
+    parser.add_argument("--ui-smoke", action="store_true",
+                        help=argparse.SUPPRESS)
     parser.add_argument("--mode", default=None,
                         help="override the saved mode for this launch")
     parser.add_argument("--background", "--minimized", "--silent", action="store_true",
@@ -43,6 +45,10 @@ def main(argv=None) -> int:
             # The frozen entry point already repaired; a failure here must
             # not keep a working app from opening.
             pass
+
+    if args.ui_smoke:
+        from .ui.app import smoke_ui
+        return smoke_ui()
 
     from .ui.app import run_ui, selftest_ui
     if args.selftest:
