@@ -356,24 +356,16 @@ class CommandPalette(tk.Frame):
         commands = [
             (app.t("palette.start"), app.t("palette.cat.session"), app.start),
             (app.t("palette.stop"), app.t("palette.cat.session"), app.stop),
-            (open_page("home"), app.t("palette.cat.page"),
-             lambda: app.show_page("home")),
-            (open_page("dashboard"), app.t("palette.cat.page"),
-             lambda: app.show_page("dashboard")),
-            (open_page("queue"), app.t("palette.cat.page"), lambda: app.show_page("queue")),
-            (open_page("brawlers"), app.t("palette.cat.page"),
-             lambda: app.show_page("brawlers")),
-            (open_page("playstyles"), app.t("palette.cat.page"),
-             lambda: app.show_page("playstyles")),
-            (open_page("history"), app.t("palette.cat.page"),
-             lambda: app.show_page("history")),
-            (open_page("profile"), app.t("palette.cat.page"),
-             lambda: app.show_page("profile")),
-            (open_page("logs"), app.t("palette.cat.page"), lambda: app.show_page("logs")),
-            (open_page("settings"), app.t("palette.cat.page"),
-             lambda: app.show_page("settings")),
-            (open_page("debug"), app.t("palette.cat.page"),
-             lambda: app.show_page("debug")),
+        ]
+        # The pages come from the rail's own registry. The hand-written list
+        # this replaces was missing Updates, and the next page would drift the
+        # same way: one list, two surfaces.
+        commands.extend(
+            (open_page(key), app.t("palette.cat.page"),
+             lambda k=key: app.show_page(k))
+            for key, _icon in NAV
+        )
+        commands.extend([
             (app.t("palette.autopick_on"), app.t("palette.cat.brawler"),
              lambda: app.set_autopick(True)),
             (app.t("palette.autopick_off"), app.t("palette.cat.brawler"),
@@ -384,8 +376,10 @@ class CommandPalette(tk.Frame):
              app.open_data),
             (app.t("palette.reload"), app.t("palette.cat.action"),
              app.reload_playstyles),
+            (app.t("palette.check_updates"), app.t("palette.cat.action"),
+             app.start_update_check),
             (app.t("palette.repo"), app.t("palette.cat.action"), app.open_repo),
-        ]
+        ])
         for mode in MODES.values():
             commands.append(("%s %s" % (app.t("palette.play"), mode.name),
                              app.t("palette.cat.mode"),
