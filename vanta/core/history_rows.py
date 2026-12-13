@@ -95,16 +95,44 @@ def history_csv(rows) -> str:
     return buffer.getvalue()
 
 
+def _reserve_target(directory: str, stamp: str) -> str:
+    """Create the export name exclusively; the second export gets a suffix.
+
+    Two exports in the same second used to share one name, and the second
+    `os.replace` silently threw the first file away. O_EXCL picks a free
+    name, so a double click on Export leaves both files.
+    """
+    for suffix in [""] + ["-%d" % n for n in range(2, 100)]:
+        target = os.path.join(directory, "history-%s%s.csv" % (stamp, suffix))
+        try:
+            os.close(os.open(target, os.O_CREAT | os.O_EXCL | os.O_WRONLY,
+                             0o644))
+        except FileExistsError:
+            continue
+        return target
+    raise FileExistsError("no free history csv name for %s" % stamp)
+
+
 def write_history_csv(rows, directory: str) -> str:
     """Write the CSV beside the logs and return the path it got.
 
     The bytes go to a temporary name first and are moved into place, so a
     crash or a full disk leaves no half file with a name a reader trusts.
+    A name is reserved before the write, so two exports in one second keep
+    both files, and a failed write removes the temporary and the empty name.
     """
     stamp = time.strftime("%Y%m%dT%H%M%S")
-    target = os.path.join(directory, "history-%s.csv" % stamp)
+    target = _reserve_target(directory, stamp)
     temporary = target + ".tmp"
-    with open(temporary, "w", encoding="utf-8", newline="") as handle:
-        handle.write(history_csv(rows))
-    os.replace(temporary, target)
+    try:
+        with open(temporary, "w", encoding="utf-8", newline="") as handle:
+            handle.write(history_csv(rows))
+        os.replace(temporary, target)
+    except BaseException:
+        for path in (temporary, target):
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+        raise
     return target

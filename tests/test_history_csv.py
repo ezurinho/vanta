@@ -7,6 +7,7 @@ import os
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 from vanta.core.history_rows import CSV_HEADER, history_csv, write_history_csv
 
@@ -80,6 +81,35 @@ class HistoryCsvTest(unittest.TestCase):
             with open(path, encoding="utf-8", newline="") as handle:
                 first = handle.readline()
             self.assertIn("file,mode,ended", first)
+
+    def test_two_exports_in_the_same_second_keep_both_files(self):
+        with tempfile.TemporaryDirectory() as folder:
+            real = time.strftime
+
+            def frozen(fmt, *args):
+                return ("20261213T120000" if fmt == "%Y%m%dT%H%M%S"
+                        else real(fmt, *args))
+
+            with mock.patch("vanta.core.history_rows.time.strftime",
+                            side_effect=frozen):
+                first = write_history_csv([ROW], folder)
+                second = write_history_csv([ROW], folder)
+
+            self.assertNotEqual(first, second)
+            self.assertEqual(
+                sorted(os.path.basename(path) for path in (first, second)),
+                ["history-20261213T120000-2.csv",
+                 "history-20261213T120000.csv"])
+            self.assertEqual(os.path.getsize(first), os.path.getsize(second))
+
+    def test_a_failed_write_takes_the_temporary_and_the_name_away(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with mock.patch("vanta.core.history_rows.os.replace",
+                            side_effect=OSError("disk full")):
+                with self.assertRaises(OSError):
+                    write_history_csv([ROW], folder)
+
+            self.assertEqual(os.listdir(folder), [])
 
 
 if __name__ == "__main__":
