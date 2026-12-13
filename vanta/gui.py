@@ -47,7 +47,7 @@ def main(argv=None) -> int:
             pass
 
     if args.ui_smoke:
-        from .ui.app import smoke_ui
+        from .ui.ui_smoke import smoke_ui
         return smoke_ui()
 
     from .ui.app import run_ui, selftest_ui
