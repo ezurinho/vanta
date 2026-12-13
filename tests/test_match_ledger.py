@@ -62,6 +62,23 @@ class LedgerRowTest(unittest.TestCase):
             ScreenObservation(Screen.RESULT, signals={"outcome": "defeat"}))
         self.assertEqual(len(self.rows()), 1)
 
+    def test_a_damaged_line_does_not_hide_later_matches(self):
+        os.makedirs(os.path.dirname(self.path), exist_ok=True)
+        lines = [
+            json.dumps({"started": "2026-12-13 10:00:00", "brawler": "bull",
+                        "mode": "Hot Zone", "result": "victory"}),
+            '{"started": "2026-12-13 10:05:00", "brawler": "crashed',
+            json.dumps({"started": "2026-12-13 10:10:00", "brawler": "hank",
+                        "mode": "Brawl Ball", "result": "defeat"}),
+        ]
+        with open(self.path, "w", encoding="utf-8") as handle:
+            handle.write("\n".join(lines) + "\n")
+
+        ledger = farm.MatchLedger(self.tmp.name, jsonl_path=self.path)
+
+        self.assertEqual([row.result for row in ledger.rows],
+                         ["victory", "defeat"])
+
     def test_missing_trophies_are_null_not_zero(self):
         self.ledger.start("bull", "Hot Zone", 100.0)
         self.ledger.panel(

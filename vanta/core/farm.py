@@ -381,12 +381,15 @@ class MatchLedger:
                     line = line.strip()
                     if not line:
                         continue
-                    data = json.loads(line)
+                    # A kill can leave one half-written line. Skip that line
+                    # alone: aborting the file here hid every later match and
+                    # made the next session count earlier rows as its own.
                     try:
+                        data = json.loads(line)
                         self.rows.append(MatchRecord(**data))
-                    except TypeError:
+                    except (ValueError, TypeError):
                         continue
-        except (OSError, ValueError):
+        except OSError:
             pass
 
     def _load_pending(self) -> None:
