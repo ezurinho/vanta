@@ -1,6 +1,8 @@
 # Verify VANTA
 
-Open `VANTA.exe`. Home starts a sandbox match without a phone.
+Open `VANTA.exe`. Home starts the live route when MuMu and Brawl Stars are
+ready. With no device, Start names the missing piece. Set `VANTA_SIM=1` to
+start a sandbox match without a phone.
 
 ## The packaged window
 
@@ -93,3 +95,12 @@ The screen is read-only. It does not start the emulator and it does not change a
 6. With no decided match the card says `No decided matches yet.` and draws no fake green cell.
 
 The one real-account step: start MuMu, connect ADB and play one match. Then run **Check my setup** again. If the game window is still missing, send the five lines and the last error.
+
+## Round 53 results
+
+* `python3 -m unittest tests.test_win_trend tests.test_history_cards_render tests.test_ui_smoke tests.test_doctor tests.test_win_weekday tests.test_release_doc` -> 37 tests, OK.
+* `python3 -m ruff check vanta tests scripts run_gui.py` -> pass.
+* `python3 scripts/headless_suite.py` on this Linux host -> 9 import errors because Tk is not installed here. The same suite passes on Windows and Ubuntu in the release workflow.
+* Windows release run [49165078138](https://github.com/ezurinho/vanta/actions/runs/49165078138) -> success. The release job ran `VANTA.exe --ui-smoke` on the built exe and it returned 0, so the packaged window mapped. The Ubuntu and Windows headless gates also passed.
+* Downloaded assets from the published release: `VANTA.exe` 91,059,553 bytes, `VANTA-0.5.46-win64.zip` 113,694,608 bytes, `LICENSE` and `SHA256SUMS.txt`. `sha256sum -c SHA256SUMS.txt` passed for all three listed files.
+* Not run: a live match on an emulator or phone, and the trend card on a live window. The card was tested on saved entries and the card render test only.

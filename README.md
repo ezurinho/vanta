@@ -13,7 +13,9 @@ Every tag and every asset it published is listed in [docs/RELEASES.md](docs/RELE
 
 ## Run the sandbox
 
-Download `VANTA.exe`, verify it against `SHA256SUMS.txt` and run it. Home starts a sandbox match with the bundled maps and playstyles; it does not open Brawl Stars.
+The in-process sandbox is for tests and for a launch that must not touch a device. Set `VANTA_SIM=1` before `VANTA.exe` (PowerShell: `$env:VANTA_SIM=1; .\VANTA.exe`) and Home starts a sandbox match with the bundled maps and playstyles. It does not open Brawl Stars.
+
+The normal `VANTA.exe` launch starts the live route through MuMu. If MuMu or Brawl Stars is not ready, Start names the missing piece; the Check my setup screen lists it.
 
 ## Commands
 
