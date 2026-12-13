@@ -44,7 +44,22 @@ def _number(value, cast):
     """A number when the log carried one, empty when it did not."""
     if value is None or value == "":
         return ""
-    return cast(value)
+    try:
+        return cast(value)
+    except (TypeError, ValueError):
+        return ""
+
+
+# A spreadsheet runs a cell that starts with one of these as a formula. A
+# brawler or file name can start with one, so the text cells are neutralized
+# before csv.writer quotes them: quoting alone does not stop the formula.
+_CSV_RISK = ("=", "+", "-", "@", "\t", "\r", "\n", "\uff1d", "\uff0b", "\uff0d", "\uff20")
+
+
+def _csv_text(value) -> str:
+    """Text a spreadsheet reads as text, not as a formula."""
+    text = "" if value is None else str(value)
+    return "'" + text if text.startswith(_CSV_RISK) else text
 
 
 def history_csv(rows) -> str:
@@ -64,11 +79,11 @@ def history_csv(rows) -> str:
         ended = (time.strftime("%Y-%m-%d %H:%M:%S", when)
                  if isinstance(when, time.struct_time) else "")
         writer.writerow((
-            os.path.basename(str(row.get("path") or "")),
-            row.get("mode") or "",
+            _csv_text(os.path.basename(str(row.get("path") or ""))),
+            _csv_text(row.get("mode")),
             ended,
-            row.get("result") or "",
-            row.get("brawler") or "",
+            _csv_text(row.get("result")),
+            _csv_text(row.get("brawler")),
             _number(row.get("goals"), int),
             _number(row.get("kills"), int),
             _number(row.get("deaths"), int),

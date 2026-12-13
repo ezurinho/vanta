@@ -47,6 +47,21 @@ class HistoryCsvTest(unittest.TestCase):
             "20261212T211504_brawl_ball.jsonl", "", "", "", "", "",
         ])
 
+    def test_a_text_cell_that_looks_like_a_formula_is_written_as_text(self):
+        row = dict(ROW, brawler='=HYPERLINK("http://x")', mode="-fast")
+
+        rows = list(csv.reader(io.StringIO(history_csv([row]))))
+
+        self.assertEqual(rows[1][1], "'-fast")
+        self.assertEqual(rows[1][4], "'=HYPERLINK(\"http://x\")")
+
+    def test_a_corrupt_number_leaves_the_cell_empty_instead_of_raising(self):
+        row = dict(ROW, size="unknown", seconds="?")
+
+        rows = list(csv.reader(io.StringIO(history_csv([row]))))
+
+        self.assertEqual(rows[1][-2:], ["", ""])
+
     def test_a_brawler_with_a_comma_stays_in_one_cell(self):
         row = dict(ROW, brawler='shelly, "main"')
 
