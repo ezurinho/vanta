@@ -8,6 +8,7 @@ from ...core.history import (
     week_brawler_rows,
     week_hour_rows,
     week_recent_form,
+    week_trophy_drawdown,
     week_trophy_hour_rows,
     week_trophy_rows,
     week_trophy_weekday_rows,
@@ -24,6 +25,7 @@ from .history_cards import (
     HourWeekCard,
     LiveHistoryCard,
     RecentFormCard,
+    TrophyDrawdownCard,
     TrophyHourCard,
     TrophyWeekCard,
     TrophyWeekdayCard,
@@ -81,6 +83,8 @@ class HistoryPage(tk.Frame):
         self.live_card.pack(fill="x", pady=(0, T.GAP_ROW))
         self.trophy_card = TrophyWeekCard(self.list, app)
         self.trophy_card.pack(fill="x", pady=(0, T.GAP_ROW))
+        self.drawdown_card = TrophyDrawdownCard(self.list, app)
+        self.drawdown_card.pack(fill="x", pady=(0, T.GAP_ROW))
         self.trophy_hour_card = TrophyHourCard(self.list, app)
         self.trophy_hour_card.pack(fill="x", pady=(0, T.GAP_ROW))
         self.trophy_weekday_card = TrophyWeekdayCard(self.list, app)
@@ -164,6 +168,8 @@ class HistoryPage(tk.Frame):
         self.live_card.fit()
         self.trophy_card.set_rows(week_trophy_rows())
         self.trophy_card.fit()
+        self.drawdown_card.set_rows(week_trophy_drawdown())
+        self.drawdown_card.fit()
         self.trophy_hour_card.set_rows(week_trophy_hour_rows())
         self.trophy_hour_card.fit()
         self.trophy_weekday_card.set_rows(week_trophy_weekday_rows())

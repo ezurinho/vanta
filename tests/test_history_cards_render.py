@@ -18,6 +18,11 @@ class FakeApp:
             "history.brawlers.best": "best {brawler} {rate}%",
             "history.weekday.sub": "net per match · farm ledger · 28 days",
             "history.weekday.best": "best {day} {net}",
+            "history.drawdown.title": "trophy drawdown",
+            "history.drawdown.sub": "cumulative net · farm ledger · 28 days",
+            "history.drawdown.none": "No trophy changes in the farm ledger.",
+            "history.drawdown.peak": "peak {value}",
+            "history.drawdown.max": "max {value}",
             "history.recent.title": "recent form",
             "history.recent.sub": "last 10 decided · oldest to newest",
             "history.recent.none": "No decided matches yet.",
@@ -38,9 +43,13 @@ class FakeLabel:
 class FakeChart:
     def __init__(self):
         self.rows = None
+        self.data = None
 
     def set_rows(self, rows):
         self.rows = rows
+
+    def set_data(self, data):
+        self.data = data
 
 
 class FakeTk(types.ModuleType):
@@ -98,6 +107,7 @@ def _stub_ui():
     charts.BrawlerWeekChart = FakeChart
     charts.RecentFormChart = FakeChart
     charts.HourWeekChart = FakeChart
+    charts.TrophyDrawdownChart = FakeChart
     charts.TrophyHourHeatmap = FakeChart
     charts.TrophyWeekChart = FakeChart
     charts.WinWeekdayChart = FakeChart
@@ -144,6 +154,20 @@ class HistoryCardRenderTest(unittest.TestCase):
         ])
         self.assertEqual(card.sub.text,
                          "net per match · farm ledger · 28 days · best mon +7")
+
+    def test_drawdown_card_shows_max_and_current(self):
+        card = self._card(self.cards.TrophyDrawdownCard)
+        card.set_rows({
+            "known_days": 4, "peak": 10, "max_drawdown": -12,
+            "current_drawdown": -9, "points": [], "net": 1,
+        })
+        self.assertEqual(card.sub.text,
+                         "cumulative net · farm ledger · 28 days · max -12 · now -9")
+
+    def test_drawdown_card_says_when_the_ledger_is_empty(self):
+        card = self._card(self.cards.TrophyDrawdownCard)
+        card.set_rows({"known_days": 0, "points": []})
+        self.assertEqual(card.sub.text, "No trophy changes in the farm ledger.")
 
     def test_recent_form_card_shows_the_rate_and_streak(self):
         card = self._card(self.cards.RecentFormCard)

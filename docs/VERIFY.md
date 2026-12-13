@@ -20,6 +20,16 @@ The screen is read-only. It does not start the emulator and it does not change a
 4. The header names the best day, for example `best Mon 67%`.
 5. A draw does not count. An empty week says `No decided matches this week.`
 
+
+## Trophy drawdown
+
+1. Open History.
+2. Find `trophy drawdown` after `trophies by day`.
+3. The line is the cumulative net over 28 days. A missing day breaks the line; it is not a zero.
+4. The header shows `max -N` and `now -N`. The right side marks the running peak.
+5. An empty ledger says `No trophy changes in the farm ledger.`
+6. Peak starts at zero. A ledger that only loses shows a fall from zero.
+
 ## Recent form
 
 1. Open History.

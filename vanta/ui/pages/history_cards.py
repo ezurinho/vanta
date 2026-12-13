@@ -15,6 +15,7 @@ from .history_charts import (
     BrawlerWeekChart,
     HourWeekChart,
     RecentFormChart,
+    TrophyDrawdownChart,
     TrophyHourHeatmap,
     TrophyWeekChart,
     WinWeekdayChart,
@@ -37,6 +38,34 @@ class TrophyWeekCard(T.Panel):
 
     def set_rows(self, rows):
         self.chart.set_rows(rows)
+
+
+class TrophyDrawdownCard(T.Panel):
+    """The cumulative trophy line and its fall from the running peak."""
+
+    def __init__(self, master, app):
+        super().__init__(master, pad=T.PAD_TIGHT)
+        self.app = app
+        head = tk.Frame(self.body, bg=T.SURFACE)
+        head.pack(fill="x")
+        card_title(head, app.t("history.drawdown.title"))
+        self.sub = tk.Label(head, text=app.t("history.drawdown.sub"),
+                            bg=T.SURFACE, fg=T.DIM,
+                            font=T.font(T.EYEBROW))
+        self.sub.pack(side="right")
+        self.chart = TrophyDrawdownChart(self.body, app)
+        self.chart.pack(fill="x", pady=(2, 0))
+
+    def set_rows(self, data):
+        data = data if isinstance(data, dict) else {}
+        self.chart.set_data(data)
+        if not data.get("known_days"):
+            self.sub.config(text=self.app.t("history.drawdown.none"))
+            return
+        self.sub.config(
+            text=self.app.t("history.drawdown.sub")
+            + " \u00b7 max " + "%+d" % int(data.get("max_drawdown") or 0)
+            + " \u00b7 now " + "%+d" % int(data.get("current_drawdown") or 0))
 
 
 class TrophyWeekdayCard(T.Panel):

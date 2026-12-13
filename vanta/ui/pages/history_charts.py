@@ -357,6 +357,91 @@ class TrophyHourHeatmap(tk.Canvas):
                          font=T.font(T.EYEBROW))
 
 
+class TrophyDrawdownChart(tk.Canvas):
+    """Twenty-eight flat points: cumulative trophies and the fall from peak."""
+
+    H = 132
+
+    def __init__(self, master, app):
+        super().__init__(master, bg=T.SURFACE, height=self.H, width=1,
+                         highlightthickness=0, bd=0)
+        self.app = app
+        self.data = {}
+        self.bind("<Configure>", lambda _e: self._draw())
+
+    def set_data(self, data):
+        self.data = data if isinstance(data, dict) else {}
+        self._draw()
+
+    def _draw(self):
+        self.delete("all")
+        w = self.winfo_width()
+        if w <= 2:
+            return
+        points = list(self.data.get("points") or [])
+        if not points or not self.data.get("known_days"):
+            self.create_text(2, 4, text=self.app.t("history.drawdown.none"),
+                             anchor="nw", fill=T.DIM, font=T.font(T.SMALL))
+            return
+        left, right = 44, w - 58
+        top, bottom = 20, self.H - 24
+        if right <= left or bottom <= top:
+            return
+        known = [point for point in points if point.get("known")]
+        values = [int(point.get("cumulative") or 0) for point in known] + [0]
+        low, high = min(values), max(values)
+        if high == low:
+            high = low + 1
+        span = high - low
+        slot = (right - left) / float(max(1, len(points) - 1))
+
+        def y_of(value):
+            return bottom - (int(value) - low) * (bottom - top) / span
+
+        zero_y = y_of(0)
+        self.create_line(left, zero_y, right, zero_y, fill=T.LINE_SOFT)
+        peak_y = y_of(int(self.data.get("peak") or 0))
+        self.create_line(left, peak_y, right, peak_y, fill=T.DIM,
+                         dash=(3, 3))
+        previous = None
+        for index, point in enumerate(points):
+            if not point.get("known"):
+                previous = None
+                continue
+            x = left + index * slot
+            y = y_of(point.get("cumulative") or 0)
+            if previous is not None and index == previous[0] + 1:
+                self.create_line(previous[1], previous[2], x, y,
+                                 fill=T.ACCENT, width=2)
+            if len(points) <= 16 or index % 2 == 0:
+                self.create_oval(x - 1.5, y - 1.5, x + 1.5, y + 1.5,
+                                 fill=T.ACCENT, outline="")
+            previous = (index, x, y)
+        last = next((index for index in range(len(points) - 1, -1, -1)
+                     if points[index].get("known")), None)
+        if last is not None:
+            x = left + last * slot
+            y = y_of(points[last].get("cumulative") or 0)
+            self.create_oval(x - 3, y - 3, x + 3, y + 3,
+                             fill=T.ACCENT, outline=T.SURFACE)
+        self.create_text(left, 0, text=str(points[0].get("label", "")),
+                         anchor="nw", fill=T.DIM,
+                         font=T.font(T.EYEBROW, face=T.MONO))
+        self.create_text(right, 0, text=str(points[-1].get("label", "")),
+                         anchor="ne", fill=T.DIM,
+                         font=T.font(T.EYEBROW, face=T.MONO))
+        self.create_text(right, top + 2,
+                         text=self.app.t("history.drawdown.peak",
+                                         value="%+d" % int(self.data.get("peak") or 0)),
+                         anchor="ne", fill=T.DIM,
+                         font=T.font(T.EYEBROW, face=T.MONO))
+        self.create_text(right, bottom - 2,
+                         text=self.app.t("history.drawdown.max",
+                                         value="%+d" % int(self.data.get("max_drawdown") or 0)),
+                         anchor="se", fill=T.BAD,
+                         font=T.font(T.EYEBROW, face=T.MONO))
+
+
 class TrophyWeekChart(tk.Canvas):
     """Seven flat columns: net trophies for each of the last days."""
 

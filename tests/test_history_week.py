@@ -16,6 +16,7 @@ from vanta.core.history import (
     summarize_brawlers,
     summarize_hours,
     summarize_trophies,
+    summarize_trophy_drawdown,
     today_week_seconds,
     trophy_hour_rows,
     trophy_weekday_rows,
@@ -218,6 +219,44 @@ class TrophyWeekTest(unittest.TestCase):
         self.assertEqual(len(rows), 7)
         self.assertTrue(all(row["known"] is False and row["trophies"] == 0
                             for row in rows))
+
+
+class TrophyDrawdownTest(unittest.TestCase):
+    def test_it_measures_the_fall_from_the_running_peak(self):
+        now = time.mktime((2026, 12, 8, 12, 0, 0, 0, 0, -1))
+        rows = [
+            {"started": "2026-12-05 09:00:00", "trophy_delta": 10},
+            {"started": "2026-12-06 09:00:00", "trophy_delta": -4},
+            {"started": "2026-12-07 09:00:00", "trophy_delta": -8},
+            {"started": "2026-12-08 09:00:00", "trophy_delta": 3},
+        ]
+        data = summarize_trophy_drawdown(rows, now=now, days=4)
+        self.assertEqual(data["known_days"], 4)
+        self.assertEqual(data["net"], 1)
+        self.assertEqual(data["peak"], 10)
+        self.assertEqual(data["max_drawdown"], -12)
+        self.assertEqual(data["current_drawdown"], -9)
+        self.assertEqual([point["cumulative"] for point in data["points"]],
+                         [10, 6, -2, 1])
+
+    def test_a_missing_day_is_a_gap_not_a_zero(self):
+        now = time.mktime((2026, 12, 8, 12, 0, 0, 0, 0, -1))
+        rows = [
+            {"started": "2026-12-05 09:00:00", "trophy_delta": 10},
+            {"started": "2026-12-07 09:00:00", "trophy_delta": -8},
+        ]
+        data = summarize_trophy_drawdown(rows, now=now, days=4)
+        self.assertIsNone(data["points"][1]["cumulative"])
+        self.assertIsNone(data["points"][1]["drawdown"])
+        self.assertEqual(data["known_days"], 2)
+        self.assertEqual(data["current_drawdown"], -8)
+
+    def test_an_empty_ledger_has_no_fake_zero_line(self):
+        data = summarize_trophy_drawdown([], now=1_800_000_000.0)
+        self.assertEqual(len(data["points"]), 28)
+        self.assertEqual(data["known_days"], 0)
+        self.assertIsNone(data["current_drawdown"])
+        self.assertEqual(data["max_drawdown"], 0)
 
 
 class TrophyHourTest(unittest.TestCase):

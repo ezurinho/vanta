@@ -216,6 +216,50 @@ def summarize_trophies(rows, now: float | None = None,
     return buckets
 
 
+def summarize_trophy_drawdown(rows, now: float | None = None,
+                              days: int = 28) -> dict:
+    """Cumulative net trophies and the drawdown from the running peak.
+
+    Every day in the window is returned, so a quiet day is a gap, not a
+    zero. The peak starts at zero: a ledger that only loses money has a
+    drawdown from the starting point, not from an invented winning day.
+    """
+    daily = summarize_trophies(rows, now=now, days=days)
+    points = []
+    cumulative = 0
+    peak = 0
+    peak_day = None
+    max_drawdown = 0
+    current = None
+    known_days = 0
+    for row in daily:
+        if row.get("known"):
+            cumulative += int(row.get("trophies") or 0)
+            known_days += 1
+            if cumulative > peak:
+                peak = cumulative
+                peak_day = row.get("date")
+            current = cumulative - peak
+            if current < max_drawdown:
+                max_drawdown = current
+            value = cumulative
+            drawdown = current
+        else:
+            value = None
+            drawdown = None
+        points.append({**row, "cumulative": value, "drawdown": drawdown})
+    return {
+        "points": points,
+        "peak": peak,
+        "peak_day": peak_day,
+        "max_drawdown": max_drawdown,
+        "current_drawdown": current,
+        "net": cumulative,
+        "known_days": known_days,
+        "days": max(1, int(days)),
+    }
+
+
 def trophy_hour_rows(rows, now: float | None = None, days: int = 7) -> list:
     """Net trophies by local hour for each of the last whole days.
 
@@ -493,6 +537,13 @@ def week_trophy_rows(now: float | None = None, days: int = 7,
     """Read the farm ledger and total trophies for each of the last days."""
     target = path or _trophy_ledger_path()
     return summarize_trophies(_read_trophy_ledger(target), now=now, days=days)
+
+
+def week_trophy_drawdown(now: float | None = None, days: int = 28,
+                         path: str | None = None) -> dict:
+    """Read the farm ledger and measure the 28-day trophy drawdown."""
+    target = path or _trophy_ledger_path()
+    return summarize_trophy_drawdown(_read_trophy_ledger(target), now=now, days=days)
 
 
 def week_trophy_hour_rows(now: float | None = None, days: int = 7,
