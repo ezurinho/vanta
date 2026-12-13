@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import tkinter as tk
 
-from ...core.doctor import rows_for_app
+from ...core.doctor import doctor_headline, doctor_text, rows_for_app
 from ...core.update_worker import UpdateController
 from .. import theme as T
 from ..ui_section import card_title
@@ -177,8 +177,14 @@ class UpdatesPage(tk.Frame):
                  font=T.font(T.TITLE, "bold"), anchor="w").pack(fill="x")
         tk.Label(body, text="Read-only. Nothing is changed.", bg=T.STAGE,
                  fg=T.DIM, font=T.font(T.SMALL), anchor="w").pack(
-                     fill="x", pady=(2, 12))
-        for row in rows_for_app(self.app):
+                     fill="x", pady=(2, 8))
+        rows = rows_for_app(self.app)
+        blocked = any(not row["ok"] and row["label"] != "New release"
+                      for row in rows)
+        tk.Label(body, text=doctor_headline(rows), bg=T.STAGE,
+                 fg=T.ACCENT if blocked else T.TEXT, anchor="w",
+                 font=T.font(T.SMALL, "bold")).pack(fill="x", pady=(0, 10))
+        for row in rows:
             line = tk.Frame(body, bg=T.STAGE)
             line.pack(fill="x", pady=3)
             tk.Label(line, text=row["label"], width=18, anchor="w",
@@ -188,9 +194,27 @@ class UpdatesPage(tk.Frame):
                      wraplength=360, bg=T.STAGE,
                      fg=T.TEXT if row["ok"] else T.ACCENT,
                      font=T.font(T.SMALL)).pack(side="left", fill="x", expand=True)
-        T.Button(body, "Close", win.destroy, variant="primary", width=120,
-                 height=T.BUTTON_H_CARD, font_size=T.SMALL,
-                 bg=T.STAGE).pack(anchor="e", pady=(14, 0))
+        actions = tk.Frame(body, bg=T.STAGE)
+        actions.pack(fill="x", pady=(14, 0))
+        copied = T.label(actions, "", T.EYEBROW, fg=T.DIM)
+        copied.pack(side="left")
+
+        def copy_report():
+            win.clipboard_clear()
+            win.clipboard_append(doctor_text(rows))
+            copied.config(text="Report copied.")
+
+        close = T.Button(actions, "Close", win.destroy, variant="primary",
+                         width=120, height=T.BUTTON_H_CARD,
+                         font_size=T.SMALL, bg=T.STAGE)
+        close.pack(side="right")
+        copy_button = T.Button(actions, "Copy report", copy_report,
+                               variant="ghost", width=128,
+                               height=T.BUTTON_H_CARD, font_size=T.SMALL,
+                               bg=T.STAGE)
+        copy_button.pack(side="right", padx=(0, T.GAP_CONTROL))
+        win.bind("<Escape>", lambda _event: win.destroy())
+        close.focus_set()
 
     # ------------------------------------------------------------- layout
     def _resize(self, event):

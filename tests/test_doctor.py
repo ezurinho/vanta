@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import unittest
 
-from vanta.core.doctor import doctor_rows, doctor_text
+from vanta.core.doctor import doctor_headline, doctor_rows, doctor_text
 
 
 class DoctorTest(unittest.TestCase):
@@ -46,6 +46,20 @@ class DoctorTest(unittest.TestCase):
         self.assertTrue(rows[2]["ok"])
         self.assertEqual(rows[3]["value"], "Nothing. The app has the frame it needs.")
         self.assertEqual(rows[4]["value"], "None.")
+        self.assertEqual(doctor_headline(rows),
+                         "Setup ready. The five checks have what they need.")
+
+    def test_the_headline_counts_blocked_checks_and_ignores_a_new_release(self):
+        rows = doctor_rows(installed="1", latest="2", engine={})
+        self.assertEqual(doctor_headline(rows),
+                         "Action needed: 2 checks. Read the red lines below.")
+        rows[4] = {"label": "Last error", "value": "capture timeout", "ok": False}
+        self.assertEqual(doctor_headline(rows),
+                         "Action needed: 3 checks. Read the red lines below.")
+        rows[2] = {"label": "Account and browser", "value": "ok", "ok": True}
+        rows[3] = {"label": "Missing data", "value": "ok", "ok": True}
+        self.assertEqual(doctor_headline(rows),
+                         "Action needed: 1 check. Read the red line below.")
 
 
 if __name__ == "__main__":

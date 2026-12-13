@@ -1055,6 +1055,37 @@ class ShellTest(unittest.TestCase):
         finally:
             app.destroy()
 
+    def test_the_underwater_card_draws_a_bar_for_each_recorded_day(self):
+        """The underwater card shows depth, gaps and the recovered days."""
+        app = ui.App("brawl_ball", persist=False, hidden=True, language="en")
+        try:
+            app.show_page("history")
+            app.update()
+            card = app.pages["history"].underwater_card
+            chart = card.chart
+            chart.place(x=0, y=0, width=520, height=chart.H)
+            app.update()
+            card.set_rows({"points": [
+                {"label": "01/12", "known": True, "drawdown": 0},
+                {"label": "02/12", "known": True, "drawdown": -5},
+                {"label": "03/12", "known": True, "drawdown": -15},
+                {"label": "04/12", "known": False, "drawdown": None},
+                {"label": "05/12", "known": True, "drawdown": -2},
+            ]})
+            chart._draw()
+            texts = [chart.itemcget(item, "text") for item in chart.find_all()
+                     if chart.type(item) == "text"]
+            self.assertIn("01/12", texts)
+            self.assertIn("05/12", texts)
+            self.assertIn("peak 0", texts)
+            self.assertIn("deep -15", texts)
+            self.assertEqual(sum(1 for item in chart.find_all()
+                                 if chart.type(item) == "rectangle"), 4)
+            self.assertIn("underwater 3/4 recorded \u00b7 longest 2d \u00b7 now 1d",
+                          card.sub.cget("text"))
+        finally:
+            app.destroy()
+
     def test_the_weekday_card_draws_one_flat_bar_per_day(self):
         """The weekday average uses the same flat bar chart as the day total."""
         app = ui.App("brawl_ball", persist=False, hidden=True, language="en")

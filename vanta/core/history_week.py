@@ -260,6 +260,72 @@ def summarize_trophy_drawdown(rows, now: float | None = None,
     }
 
 
+def summarize_trophy_underwater(data) -> dict:
+    """How often, how long and how deep the ledger sat below its peak.
+
+    A day counts when it has a recorded drawdown below zero. A missing day
+    breaks a run because there is no evidence for it; a day at zero is a new
+    peak and also ends the run. The current run ends at the last recorded
+    day. Trailing quiet days do not hide a run that is still open.
+    """
+    points = list((data or {}).get("points") or [])
+    bars = []
+    runs = []
+    run = 0
+    underwater_days = 0
+    known_days = 0
+    deepest = 0
+    deepest_label = None
+    last_known = -1
+    for index, point in enumerate(points):
+        if not isinstance(point, dict):
+            point = {}
+        known = bool(point.get("known"))
+        drawdown = point.get("drawdown") if known else None
+        if not isinstance(drawdown, (int, float)) or isinstance(drawdown, bool):
+            drawdown = None
+        if known and drawdown is not None:
+            known_days += 1
+            last_known = index
+            if drawdown < 0:
+                underwater_days += 1
+                run += 1
+                if drawdown < deepest:
+                    deepest = int(drawdown)
+                    deepest_label = point.get("label")
+            else:
+                if run:
+                    runs.append(run)
+                run = 0
+        else:
+            if run:
+                runs.append(run)
+            run = 0
+        bars.append({"label": point.get("label", ""),
+                     "known": known,
+                     "drawdown": drawdown})
+    if run:
+        runs.append(run)
+    current_days = 0
+    for point in reversed(points[:last_known + 1] if last_known >= 0 else []):
+        drawdown = point.get("drawdown") if isinstance(point, dict) else None
+        if not isinstance(drawdown, (int, float)) or isinstance(drawdown, bool):
+            break
+        if drawdown >= 0:
+            break
+        current_days += 1
+    return {
+        "bars": bars,
+        "known_days": known_days,
+        "underwater_days": underwater_days,
+        "longest_days": max(runs or [0]),
+        "current_days": current_days,
+        "deepest": deepest,
+        "deepest_label": deepest_label,
+        "days": len(points),
+    }
+
+
 def trophy_hour_rows(rows, now: float | None = None, days: int = 7) -> list:
     """Net trophies by local hour for each of the last whole days.
 

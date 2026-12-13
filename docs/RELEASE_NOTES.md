@@ -1,16 +1,21 @@
-# VANTA 0.5.42
+# VANTA 0.5.43
 
-The History page now shows trophy drawdown: a flat 28-day line of cumulative
-net trophies, with the running peak, the largest fall and the current fall.
-The peak starts at zero, so a ledger that only loses still shows its risk. A
-missing day is a gap, not a zero, and an empty ledger says so.
+The History page now has a trophy underwater card. It follows trophy drawdown
+and draws one flat bar for each recorded day below the running peak. The header
+states the underwater days, the longest run and the current run. The deepest
+fall and the peak are labelled. A day at zero is a new peak. A missing day is a
+gap, not a zero, and an empty ledger says so.
 
-The new card is built from the same saved farm ledger as the daily trophy card.
-It has unit tests and a card render test. The doctor and its saved-data test are
-unchanged; the release still attaches files to a release that ezurinho creates.
+The card reads the same saved farm ledger as the drawdown card. It does not
+scan the folder again. Unit tests cover the run and depth logic, the card text
+and the real chart drawing.
+
+Check my setup now has a plain headline: `Setup ready.` or `Action needed: N
+checks.` It has a Copy report button, a `Report copied.` note and Escape to
+close. The screen is still read-only. A unit test covers the headline.
 
 The executable is an unsigned Windows preview. GitHub Releases carries
-`VANTA.exe`, `VANTA-0.5.42-win64.zip`, `LICENSE` and `SHA256SUMS.txt`.
+`VANTA.exe`, `VANTA-0.5.43-win64.zip`, `LICENSE` and `SHA256SUMS.txt`.
 Windows SmartScreen may warn because no trusted code-signing certificate is
 configured.
 

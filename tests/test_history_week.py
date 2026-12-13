@@ -17,6 +17,7 @@ from vanta.core.history import (
     summarize_hours,
     summarize_trophies,
     summarize_trophy_drawdown,
+    summarize_trophy_underwater,
     today_week_seconds,
     trophy_hour_rows,
     trophy_weekday_rows,
@@ -257,6 +258,47 @@ class TrophyDrawdownTest(unittest.TestCase):
         self.assertEqual(data["known_days"], 0)
         self.assertIsNone(data["current_drawdown"])
         self.assertEqual(data["max_drawdown"], 0)
+
+
+class TrophyUnderwaterTest(unittest.TestCase):
+    def test_it_counts_depth_runs_and_the_open_run(self):
+        data = {"points": [
+            {"label": "01", "known": True, "drawdown": 0},
+            {"label": "02", "known": True, "drawdown": -5},
+            {"label": "03", "known": True, "drawdown": -15},
+            {"label": "04", "known": False, "drawdown": None},
+            {"label": "05", "known": True, "drawdown": -4},
+            {"label": "06", "known": True, "drawdown": 0},
+            {"label": "07", "known": True, "drawdown": -2},
+        ]}
+        summary = summarize_trophy_underwater(data)
+        self.assertEqual(summary["known_days"], 6)
+        self.assertEqual(summary["underwater_days"], 4)
+        self.assertEqual(summary["longest_days"], 2)
+        self.assertEqual(summary["current_days"], 1)
+        self.assertEqual(summary["deepest"], -15)
+        self.assertEqual(summary["deepest_label"], "03")
+        self.assertEqual(len(summary["bars"]), 7)
+        self.assertIsNone(summary["bars"][3]["drawdown"])
+
+    def test_a_day_at_the_peak_is_recovered_and_breaks_the_run(self):
+        summary = summarize_trophy_underwater({"points": [
+            {"label": "01", "known": True, "drawdown": -3},
+            {"label": "02", "known": True, "drawdown": 0},
+            {"label": "03", "known": True, "drawdown": -1},
+        ]})
+        self.assertEqual(summary["underwater_days"], 2)
+        self.assertEqual(summary["longest_days"], 1)
+        self.assertEqual(summary["current_days"], 1)
+        self.assertEqual(summary["deepest"], -3)
+
+    def test_an_empty_ledger_has_no_depth_or_run(self):
+        summary = summarize_trophy_underwater({"points": []})
+        self.assertEqual(summary["bars"], [])
+        self.assertEqual(summary["known_days"], 0)
+        self.assertEqual(summary["longest_days"], 0)
+        self.assertEqual(summary["current_days"], 0)
+        self.assertEqual(summary["deepest"], 0)
 
 
 class TrophyHourTest(unittest.TestCase):

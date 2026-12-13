@@ -442,6 +442,85 @@ class TrophyDrawdownChart(tk.Canvas):
                          font=T.font(T.EYEBROW, face=T.MONO))
 
 
+class TrophyUnderwaterChart(tk.Canvas):
+    """One flat bar per recorded day: how deep the ledger sat below its peak."""
+
+    H = 96
+
+    def __init__(self, master, app):
+        super().__init__(master, bg=T.SURFACE, height=self.H, width=1,
+                         highlightthickness=0, bd=0)
+        self.app = app
+        self.data = {}
+        self.bind("<Configure>", lambda _e: self._draw())
+
+    def set_data(self, data):
+        self.data = data if isinstance(data, dict) else {}
+        self._draw()
+
+    def _draw(self):
+        self.delete("all")
+        w = self.winfo_width()
+        if w <= 2:
+            return
+        bars = list(self.data.get("bars") or [])
+        known = [bar for bar in bars
+                 if bar.get("known") and isinstance(bar.get("drawdown"), (int, float))]
+        if not known:
+            self.create_text(2, 4, text=self.app.t("history.underwater.none"),
+                             anchor="nw", fill=T.DIM, font=T.font(T.SMALL))
+            return
+        left, right = 34, w - 64
+        top, bottom = 20, self.H - 22
+        if right <= left or bottom <= top:
+            return
+        deepest = min([0] + [int(bar["drawdown"]) for bar in known])
+        depth = max(1, abs(deepest))
+
+        def y_of(value):
+            return top + (bottom - top) * min(1.0, abs(min(0, int(value))) / depth)
+
+        self.create_line(left, top, right, top, fill=T.LINE_SOFT)
+        self.create_text(left - 5, top, text="0", anchor="e", fill=T.DIM,
+                         font=T.font(T.EYEBROW, face=T.MONO))
+        self.create_text(left - 5, bottom, text="%+d" % deepest, anchor="e",
+                         fill=T.BAD, font=T.font(T.EYEBROW, face=T.MONO))
+        slot = (right - left) / float(max(1, len(bars)))
+        bar_w = max(2.0, min(16.0, slot * 0.54))
+        for index, bar in enumerate(bars):
+            if not bar.get("known"):
+                continue
+            drawdown = bar.get("drawdown")
+            if not isinstance(drawdown, (int, float)):
+                continue
+            cx = left + slot * (index + 0.5)
+            if drawdown < 0:
+                y = y_of(drawdown)
+                fill = T.mix(T.SURFACE, T.BAD,
+                             0.28 + 0.72 * abs(drawdown) / depth)
+                self.create_rectangle(cx - bar_w / 2, top + 1,
+                                      cx + bar_w / 2, y,
+                                      fill=fill, outline="")
+            else:
+                # A day at the peak is a real recovered day, not a gap.
+                self.create_rectangle(cx - 1, top, cx + 1, top + 3,
+                                      fill=T.ACCENT, outline="")
+        self.create_text(left, self.H - 3, text=str(bars[0].get("label", "")),
+                         anchor="sw", fill=T.DIM,
+                         font=T.font(T.EYEBROW, face=T.MONO))
+        self.create_text(right, self.H - 3, text=str(bars[-1].get("label", "")),
+                         anchor="se", fill=T.DIM,
+                         font=T.font(T.EYEBROW, face=T.MONO))
+        self.create_text(right + 6, top, text=self.app.t("history.underwater.peak"),
+                         anchor="w", fill=T.DIM,
+                         font=T.font(T.EYEBROW, face=T.MONO))
+        self.create_text(right + 6, bottom,
+                         text=self.app.t("history.underwater.deep",
+                                         value="%+d" % deepest),
+                         anchor="w", fill=T.BAD,
+                         font=T.font(T.EYEBROW, face=T.MONO))
+
+
 class TrophyWeekChart(tk.Canvas):
     """Seven flat columns: net trophies for each of the last days."""
 

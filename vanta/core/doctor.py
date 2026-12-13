@@ -461,6 +461,23 @@ def doctor_rows(*, installed: str = "", latest: str = "", update_error: str = ""
     ]
 
 
+def doctor_headline(rows) -> str:
+    """One plain sentence above the five saved facts.
+
+    A newer release is useful news, not a reason the game cannot start, so
+    it does not count as a blocked check. Every other false row does.
+    """
+    blocked = [row for row in rows or []
+               if not row.get("ok") and row.get("label") != "New release"]
+    if not rows:
+        return "Action needed: no setup facts were read."
+    if not blocked:
+        return "Setup ready. The five checks have what they need."
+    if len(blocked) == 1:
+        return "Action needed: 1 check. Read the red line below."
+    return "Action needed: %d checks. Read the red lines below." % len(blocked)
+
+
 def rows_for_app(app) -> list[dict]:
     """Read the live app's saved state; never call the network."""
     state = getattr(getattr(app, "updates", None), "state", None)

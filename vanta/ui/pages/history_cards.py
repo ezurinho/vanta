@@ -4,7 +4,11 @@ from __future__ import annotations
 import time
 import tkinter as tk
 
-from ...core.history_week import best_brawler, best_trophy_weekday
+from ...core.history_week import (
+    best_brawler,
+    best_trophy_weekday,
+    summarize_trophy_underwater,
+)
 from .. import theme as T
 from ..ui_section import card_title
 from ..ui_session_history import lobby_alert_seconds, record_text
@@ -17,6 +21,7 @@ from .history_charts import (
     RecentFormChart,
     TrophyDrawdownChart,
     TrophyHourHeatmap,
+    TrophyUnderwaterChart,
     TrophyWeekChart,
     WinWeekdayChart,
 )
@@ -66,6 +71,35 @@ class TrophyDrawdownCard(T.Panel):
             text=self.app.t("history.drawdown.sub")
             + " \u00b7 max " + "%+d" % int(data.get("max_drawdown") or 0)
             + " \u00b7 now " + "%+d" % int(data.get("current_drawdown") or 0))
+
+
+class TrophyUnderwaterCard(T.Panel):
+    """The time and depth the farm ledger spent below its running peak."""
+
+    def __init__(self, master, app):
+        super().__init__(master, pad=T.PAD_TIGHT)
+        self.app = app
+        head = tk.Frame(self.body, bg=T.SURFACE)
+        head.pack(fill="x")
+        card_title(head, app.t("history.underwater.title"))
+        tk.Label(head, text=app.t("history.underwater.sub"), bg=T.SURFACE,
+                 fg=T.DIM, font=T.font(T.EYEBROW)).pack(side="right")
+        self.sub = tk.Label(self.body, text="", bg=T.SURFACE, fg=T.MUTED,
+                            anchor="w", font=T.font(T.SMALL))
+        self.sub.pack(fill="x", pady=(4, 0))
+        self.chart = TrophyUnderwaterChart(self.body, app)
+        self.chart.pack(fill="x", pady=(2, 0))
+
+    def set_rows(self, data):
+        summary = summarize_trophy_underwater(data)
+        self.chart.set_data(summary)
+        if not summary["known_days"]:
+            self.sub.config(text=self.app.t("history.underwater.none"))
+            return
+        self.sub.config(text=self.app.t(
+            "history.underwater.summary",
+            days=summary["underwater_days"], known=summary["known_days"],
+            longest=summary["longest_days"], current=summary["current_days"]))
 
 
 class TrophyWeekdayCard(T.Panel):

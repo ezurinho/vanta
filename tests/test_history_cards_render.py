@@ -23,6 +23,10 @@ class FakeApp:
             "history.drawdown.none": "No trophy changes in the farm ledger.",
             "history.drawdown.peak": "peak {value}",
             "history.drawdown.max": "max {value}",
+            "history.underwater.title": "trophy underwater",
+            "history.underwater.sub": "recorded days below the peak \u00b7 28 days",
+            "history.underwater.summary": "underwater {days}/{known} recorded \u00b7 longest {longest}d \u00b7 now {current}d",
+            "history.underwater.none": "No recorded trophy days below the peak.",
             "history.recent.title": "recent form",
             "history.recent.sub": "last 10 decided · oldest to newest",
             "history.recent.none": "No decided matches yet.",
@@ -109,6 +113,7 @@ def _stub_ui():
     charts.HourWeekChart = FakeChart
     charts.TrophyDrawdownChart = FakeChart
     charts.TrophyHourHeatmap = FakeChart
+    charts.TrophyUnderwaterChart = FakeChart
     charts.TrophyWeekChart = FakeChart
     charts.WinWeekdayChart = FakeChart
     sys.modules["vanta.ui.pages.history_charts"] = charts
@@ -145,6 +150,26 @@ class HistoryCardRenderTest(unittest.TestCase):
             {"brawler": "rookie", "matches": 2, "wins": 2, "losses": 0, "rate": 1.0},
         ])
         self.assertEqual(card.sub.text, "win rate · last 7 days · best shelly 80%")
+
+    def test_underwater_card_shows_the_runs_and_the_depth(self):
+        card = self._card(self.cards.TrophyUnderwaterCard)
+        card.set_rows({"points": [
+            {"label": "01", "known": True, "drawdown": 0},
+            {"label": "02", "known": True, "drawdown": -5},
+            {"label": "03", "known": True, "drawdown": -15},
+            {"label": "04", "known": False, "drawdown": None},
+            {"label": "05", "known": True, "drawdown": -4},
+            {"label": "06", "known": True, "drawdown": 0},
+            {"label": "07", "known": True, "drawdown": -2},
+        ]})
+        self.assertEqual(card.sub.text,
+                         "underwater 4/6 recorded \u00b7 longest 2d \u00b7 now 1d")
+
+    def test_underwater_card_says_when_the_ledger_is_empty(self):
+        card = self._card(self.cards.TrophyUnderwaterCard)
+        card.set_rows({"points": []})
+        self.assertEqual(card.sub.text,
+                         "No recorded trophy days below the peak.")
 
     def test_weekday_card_shows_the_best_day(self):
         card = self._card(self.cards.TrophyWeekdayCard)

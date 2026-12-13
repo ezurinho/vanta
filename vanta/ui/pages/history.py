@@ -27,6 +27,7 @@ from .history_cards import (
     RecentFormCard,
     TrophyDrawdownCard,
     TrophyHourCard,
+    TrophyUnderwaterCard,
     TrophyWeekCard,
     TrophyWeekdayCard,
     WinWeekdayCard,
@@ -85,6 +86,8 @@ class HistoryPage(tk.Frame):
         self.trophy_card.pack(fill="x", pady=(0, T.GAP_ROW))
         self.drawdown_card = TrophyDrawdownCard(self.list, app)
         self.drawdown_card.pack(fill="x", pady=(0, T.GAP_ROW))
+        self.underwater_card = TrophyUnderwaterCard(self.list, app)
+        self.underwater_card.pack(fill="x", pady=(0, T.GAP_ROW))
         self.trophy_hour_card = TrophyHourCard(self.list, app)
         self.trophy_hour_card.pack(fill="x", pady=(0, T.GAP_ROW))
         self.trophy_weekday_card = TrophyWeekdayCard(self.list, app)
@@ -168,8 +171,11 @@ class HistoryPage(tk.Frame):
         self.live_card.fit()
         self.trophy_card.set_rows(week_trophy_rows())
         self.trophy_card.fit()
-        self.drawdown_card.set_rows(week_trophy_drawdown())
+        drawdown = week_trophy_drawdown()
+        self.drawdown_card.set_rows(drawdown)
         self.drawdown_card.fit()
+        self.underwater_card.set_rows(drawdown)
+        self.underwater_card.fit()
         self.trophy_hour_card.set_rows(week_trophy_hour_rows())
         self.trophy_hour_card.fit()
         self.trophy_weekday_card.set_rows(week_trophy_weekday_rows())

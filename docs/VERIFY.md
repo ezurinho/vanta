@@ -7,8 +7,10 @@ Open `VANTA.exe`. Home starts a sandbox match without a phone.
 1. Open the Updates page.
 2. Press **Check my setup**.
 3. The screen must show five lines: installed version, new release, account and browser, missing data, last error.
-4. A complete sandbox says `Nothing. The app has the frame it needs.`
-5. If the screen says `Start the emulator`, start MuMu and open Brawl Stars. Run it again.
+4. With a complete link, the headline says `Setup ready. The five checks have what they need.` Otherwise it says `Action needed: N checks.` in orange.
+5. A complete sandbox says `Nothing. The app has the frame it needs.`
+6. If the screen says `Start the emulator`, start MuMu and open Brawl Stars. Run it again.
+7. Press **Copy report**. The five lines go to the clipboard and `Report copied.` appears. Press Escape to close.
 
 The screen is read-only. It does not start the emulator and it does not change a file.
 
@@ -29,6 +31,15 @@ The screen is read-only. It does not start the emulator and it does not change a
 4. The header shows `max -N` and `now -N`. The right side marks the running peak.
 5. An empty ledger says `No trophy changes in the farm ledger.`
 6. Peak starts at zero. A ledger that only loses shows a fall from zero.
+
+## Trophy underwater
+
+1. Open History.
+2. Find `trophy underwater` after `trophy drawdown`.
+3. Each bar is one recorded day. A bar goes down from the peak by that day's fall. A small orange mark is a day at a new peak. A missing day is empty and breaks a run.
+4. The line above the chart says `underwater N/M recorded · longest Nd · now Nd`. `N` is underwater days, `M` is recorded days, and `longest` and `now` are runs of recorded days.
+5. The right side says `peak 0` and `deep -N`. The left side repeats the scale with `0` and the deepest value.
+6. An empty ledger says `No recorded trophy days below the peak.` and draws no bar.
 
 ## Recent form
 
