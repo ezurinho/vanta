@@ -403,6 +403,47 @@ def summarize_brawlers(entries, now: float | None = None, days: int = 7,
     return out[:max(1, int(limit))]
 
 
+def summarize_modes(entries, now: float | None = None, days: int = 7,
+                    limit: int = 5) -> list:
+    """Decided matches by mode for the last whole days.
+
+    A missing mode or an unknown result is not counted. The list is sorted
+    by matches, then wins, so the mode played most comes first. The bar
+    chart needs the zero baseline: a mode with no decided match is absent,
+    not a zero-rate bar.
+    """
+    end = time.time() if now is None else float(now)
+    cutoff = end - max(1, int(days)) * 86400
+    rows = {}
+    for entry in entries or []:
+        mode = entry.get("mode")
+        result = entry.get("result")
+        when = entry.get("when")
+        if not isinstance(mode, str) or not mode.strip():
+            continue
+        if result not in ("win", "loss") or when is None:
+            continue
+        try:
+            stamp = (time.mktime(when) if isinstance(when, time.struct_time)
+                     else float(when))
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if stamp < cutoff:
+            continue
+        key = mode.strip().casefold()
+        row = rows.setdefault(key, {"mode": mode.strip(),
+                                    "wins": 0, "losses": 0})
+        row["wins" if result == "win" else "losses"] += 1
+    out = []
+    for row in rows.values():
+        decided = row["wins"] + row["losses"]
+        out.append({**row, "matches": decided,
+                    "rate": row["wins"] / decided if decided else None})
+    out.sort(key=lambda row: (-row["matches"], -row["wins"],
+                              row["mode"].casefold()))
+    return out[:max(1, int(limit))]
+
+
 def _cached_entries() -> list:
     """Every parsed log as a History row, once per open.
 
@@ -499,6 +540,12 @@ def week_hour_rows(now: float | None = None, days: int = 7) -> list:
 def week_win_weekday_rows(now: float | None = None, days: int = 7) -> list:
     """Win rate by local weekday from the same indexed logs."""
     return week_win_weekday_rows_cached(_cached_entries(), now=now, days=days)
+
+
+def week_mode_rows(now: float | None = None, days: int = 7,
+                   limit: int = 5) -> list:
+    """Win rate by mode from the same indexed logs."""
+    return summarize_modes(_cached_entries(), now=now, days=days, limit=limit)
 
 
 def week_recent_form(limit: int = 10) -> dict:

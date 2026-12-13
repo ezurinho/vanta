@@ -32,6 +32,17 @@ class FakeApp:
             "history.recent.none": "No decided matches yet.",
             "history.recent.score": "{wins}W · {losses}L · {rate}%",
             "history.recent.streak": "streak {streak}",
+            "history.modes.title": "win rate by mode",
+            "history.modes.sub": "decided matches \u00b7 last 7 days",
+            "history.modes.best": "best {mode} {rate}% \u00b7 {matches} decided",
+            "history.modes.count": "{modes} modes \u00b7 {matches} decided",
+            "history.modes.none": "No decided matches in the last 7 days.",
+            "history.modes.table": "table",
+            "history.modes.hide": "hide",
+            "history.modes.mode": "mode",
+            "history.modes.matches": "matches",
+            "history.modes.wins": "wins",
+            "history.modes.rate": "rate",
         }[key]
         return text.format(**values)
 
@@ -116,6 +127,7 @@ def _stub_ui():
     charts.TrophyUnderwaterChart = FakeChart
     charts.TrophyWeekChart = FakeChart
     charts.WinWeekdayChart = FakeChart
+    charts.ModeWeekChart = FakeChart
     sys.modules["vanta.ui.pages.history_charts"] = charts
 
 
@@ -140,6 +152,7 @@ class HistoryCardRenderTest(unittest.TestCase):
         card.app = FakeApp()
         card.chart = FakeChart()
         card.sub = FakeLabel()
+        card._table_on = False
         return card
 
     def test_brawler_card_shows_the_best_win_rate(self):
@@ -208,6 +221,38 @@ class HistoryCardRenderTest(unittest.TestCase):
         card = self._card(self.cards.RecentFormCard)
         card.set_rows({"rows": [], "matches": 0, "rate": None})
         self.assertEqual(card.sub.text, "No decided matches yet.")
+
+    def test_mode_card_names_the_best_mode_with_enough_matches(self):
+        card = self._card(self.cards.ModeWeekCard)
+        card._table_on = False
+        card.set_rows([
+            {"mode": "Brawl Ball", "matches": 3, "wins": 2, "losses": 1,
+             "rate": 2 / 3},
+            {"mode": "Gem Grab", "matches": 2, "wins": 1, "losses": 1,
+             "rate": 0.5},
+            {"mode": "Heist", "matches": 0, "wins": 0, "losses": 0,
+             "rate": None},
+        ])
+        self.assertEqual(card.sub.text,
+                         "best Brawl Ball 67% \u00b7 5 decided")
+
+    def test_mode_card_counts_rows_when_no_mode_has_three_matches(self):
+        card = self._card(self.cards.ModeWeekCard)
+        card._table_on = False
+        card.set_rows([
+            {"mode": "Brawl Ball", "matches": 2, "wins": 2, "losses": 0,
+             "rate": 1.0},
+            {"mode": "Gem Grab", "matches": 1, "wins": 0, "losses": 1,
+             "rate": 0.0},
+        ])
+        self.assertEqual(card.sub.text, "2 modes \u00b7 3 decided")
+
+    def test_mode_card_says_when_the_week_has_no_decided_match(self):
+        card = self._card(self.cards.ModeWeekCard)
+        card._table_on = False
+        card.set_rows([])
+        self.assertEqual(card.sub.text,
+                         "No decided matches in the last 7 days.")
 
     def test_win_weekday_card_shows_the_best_day_and_rate(self):
         card = self._card(self.cards.WinWeekdayCard)

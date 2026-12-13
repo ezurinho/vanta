@@ -15,6 +15,7 @@ from vanta.core.history import (
     recent_form,
     summarize_brawlers,
     summarize_hours,
+    summarize_modes,
     summarize_trophies,
     summarize_trophy_drawdown,
     summarize_trophy_underwater,
@@ -49,6 +50,52 @@ class TodayWeekTest(unittest.TestCase):
 
     def test_an_empty_week_has_no_average_and_zero_today(self):
         self.assertEqual(today_week_seconds([], now=1_800_000_000.0), (0.0, None))
+
+
+class ModeSummaryTest(unittest.TestCase):
+    def test_it_groups_by_mode_and_sorts_by_matches(self):
+        now = time.mktime((2026, 12, 8, 12, 0, 0, 0, 0, -1))
+
+        def row(mode, result, ago):
+            return {"mode": mode, "result": result, "when": now - ago}
+
+        rows = summarize_modes([
+            row("Brawl Ball", "win", 3600),
+            row("Brawl Ball", "loss", 7200),
+            row("Brawl Ball", "win", 10800),
+            row("Gem Grab", "win", 14400),
+            row("Brawl Ball", "draw", 18000),
+            row("Heist", "win", 9 * 86400),
+            row("", "win", 5000),
+            row("Gem Grab", "loss", 6000),
+        ], now=now)
+        self.assertEqual([entry["mode"] for entry in rows],
+                         ["Brawl Ball", "Gem Grab"])
+        self.assertEqual(rows[0]["matches"], 3)
+        self.assertEqual(rows[0]["wins"], 2)
+        self.assertEqual(rows[0]["losses"], 1)
+        self.assertAlmostEqual(rows[0]["rate"], 2 / 3)
+        self.assertEqual(rows[1]["matches"], 2)
+        self.assertAlmostEqual(rows[1]["rate"], 0.5)
+
+    def test_the_same_mode_in_two_cases_is_one_row(self):
+        now = time.mktime((2026, 12, 8, 12, 0, 0, 0, 0, -1))
+        rows = summarize_modes([
+            {"mode": "Brawl Ball", "result": "win", "when": now - 10},
+            {"mode": "brawl ball", "result": "loss", "when": now - 20},
+        ], now=now)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["mode"], "Brawl Ball")
+        self.assertEqual(rows[0]["matches"], 2)
+
+    def test_it_keeps_the_limit_and_an_empty_week_is_empty(self):
+        now = time.mktime((2026, 12, 8, 12, 0, 0, 0, 0, -1))
+        rows = summarize_modes([
+            {"mode": name, "result": "win", "when": now - 60 * index}
+            for index, name in enumerate(("A", "B", "C", "D", "E", "F"))
+        ], now=now, limit=5)
+        self.assertEqual(len(rows), 5)
+        self.assertEqual(summarize_modes([], now=now), [])
 
 
 class WeekdayAverageTest(unittest.TestCase):

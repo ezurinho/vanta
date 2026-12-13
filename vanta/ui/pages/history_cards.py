@@ -18,6 +18,7 @@ from ..ui_tokens import (
 from .history_charts import (
     BrawlerWeekChart,
     HourWeekChart,
+    ModeWeekChart,
     RecentFormChart,
     TrophyDrawdownChart,
     TrophyHourHeatmap,
@@ -25,6 +26,33 @@ from .history_charts import (
     TrophyWeekChart,
     WinWeekdayChart,
 )
+
+
+def mode_summary(app, rows) -> str:
+    """The one sentence above the mode chart: the takeaway, not the title.
+
+    A mode needs three decided matches before it can be called best; a
+    single lucky match would otherwise wear the label. With no such mode,
+    the line states how many modes and matches the bars cover. The chart is
+    the only visual carrier, so this line is also its text alternative.
+    """
+    rows = [row for row in rows or [] if int(row.get("matches") or 0) > 0]
+    if not rows:
+        return app.t("history.modes.none")
+    total = sum(int(row.get("matches") or 0) for row in rows)
+    best = None
+    for row in rows:
+        if int(row["matches"]) < 3:
+            continue
+        if best is None or (float(row.get("rate") or 0),
+                            int(row["matches"])) > (
+                                float(best.get("rate") or 0),
+                                int(best["matches"])):
+            best = row
+    if best is None:
+        return app.t("history.modes.count", modes=len(rows), matches=total)
+    return app.t("history.modes.best", mode=best["mode"],
+                 rate=round(float(best["rate"]) * 100), matches=total)
 
 
 class TrophyWeekCard(T.Panel):
@@ -214,6 +242,98 @@ class WinWeekdayCard(T.Panel):
         if best is not None:
             text += " \u00b7 best %s %d%%" % (best["label"], round(float(best["rate"]) * 100))
         self.sub.config(text=text)
+
+
+class ModeWeekCard(T.Panel):
+    """Win rate by mode, with the saved rows as a keyboard table.
+
+    The chart is the fast read; the table is the same data in text, opened
+    by its own button and closed with the same button or Escape. The table
+    is not a decoration: it is the accessible alternative to the bars.
+    """
+
+    def __init__(self, master, app):
+        super().__init__(master, pad=T.PAD_TIGHT)
+        self.app = app
+        self._rows = []
+        self._table_on = False
+        head = tk.Frame(self.body, bg=T.SURFACE)
+        head.pack(fill="x")
+        card_title(head, app.t("history.modes.title"))
+        self.table_button = T.Button(
+            head, app.t("history.modes.table"), self._toggle_table,
+            variant="ghost", width=58, height=T.BUTTON_H_TINY,
+            icon_name="logs", font_size=T.EYEBROW)
+        self.table_button.pack(side="right")
+        self.table_button.bind("<Escape>", self._hide_table, add="+")
+        self.sub = tk.Label(self.body, text=app.t("history.modes.sub"),
+                            bg=T.SURFACE, fg=T.MUTED, anchor="w",
+                            justify="left", font=T.font(T.EYEBROW))
+        self.sub.pack(fill="x", pady=(4, 0))
+        self.chart = ModeWeekChart(self.body, app)
+        self.chart.pack(fill="x", pady=(2, 0))
+        self.table = tk.Frame(self.body, bg=T.SURFACE)
+        self.table.grid_columnconfigure(0, weight=1)
+        for column in (1, 2, 3):
+            self.table.grid_columnconfigure(column, minsize=54)
+
+    def set_rows(self, rows):
+        self._rows = list(rows or [])
+        self.chart.set_rows(self._rows)
+        self.sub.config(text=mode_summary(self.app, self._rows))
+        if self._table_on:
+            self._fill_table()
+
+    def _toggle_table(self):
+        if self._table_on:
+            self._hide_table()
+        else:
+            self._show_table()
+
+    def _show_table(self):
+        self._table_on = True
+        self._fill_table()
+        self.table_button.set_label(self.app.t("history.modes.hide"))
+        self.table.pack(fill="x", pady=(4, 0))
+        self.fit()
+
+    def _hide_table(self, _event=None):
+        self._table_on = False
+        self.table.pack_forget()
+        self.table_button.set_label(self.app.t("history.modes.table"))
+        self.fit()
+
+    def _fill_table(self):
+        for child in self.table.winfo_children():
+            child.destroy()
+        headers = (self.app.t("history.modes.mode"),
+                   self.app.t("history.modes.matches"),
+                   self.app.t("history.modes.wins"),
+                   self.app.t("history.modes.rate"))
+        for column, text in enumerate(headers):
+            tk.Label(self.table, text=text, bg=T.SURFACE, fg=T.DIM,
+                     anchor="w" if column == 0 else "e",
+                     font=T.font(T.EYEBROW, "bold")).grid(
+                         row=0, column=column, sticky="ew", padx=(0, 6))
+        rule = tk.Frame(self.table, bg=T.LINE_SOFT, height=1)
+        rule.grid(row=1, column=0, columnspan=4, sticky="ew", pady=(2, 2))
+        if not self._rows:
+            tk.Label(self.table, text=self.app.t("history.modes.none"),
+                     bg=T.SURFACE, fg=T.DIM, anchor="w",
+                     font=T.font(T.EYEBROW)).grid(
+                         row=2, column=0, columnspan=4, sticky="ew")
+            return
+        for index, row in enumerate(self._rows, start=2):
+            rate = round(float(row.get("rate") or 0) * 100)
+            values = (row.get("mode", ""), int(row.get("matches") or 0),
+                      int(row.get("wins") or 0), "%d%%" % rate)
+            for column, value in enumerate(values):
+                tk.Label(self.table, text=str(value), bg=T.SURFACE,
+                         fg=T.TEXT if column == 0 else T.MUTED,
+                         anchor="w" if column == 0 else "e",
+                         font=T.font(T.EYEBROW)).grid(
+                             row=index, column=column, sticky="ew",
+                             padx=(0, 6))
 
 
 class RecentFormCard(T.Panel):

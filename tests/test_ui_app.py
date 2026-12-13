@@ -1086,6 +1086,45 @@ class ShellTest(unittest.TestCase):
         finally:
             app.destroy()
 
+    def test_the_mode_card_draws_bars_and_opens_a_text_table(self):
+        """The mode card has a real chart and the same rows as a table."""
+        app = ui.App("brawl_ball", persist=False, hidden=True, language="en")
+        try:
+            app.show_page("history")
+            app.update()
+            # Stop the page's async scan: it would replace the rows this test
+            # sets, and the table is the thing under test.
+            app.pages["history"].jobs.stop()
+            card = app.pages["history"].mode_card
+            chart = card.chart
+            chart.place(x=0, y=0, width=520, height=chart.H)
+            app.update()
+            card.set_rows([
+                {"mode": "Brawl Ball", "matches": 3, "wins": 2, "losses": 1,
+                 "rate": 2 / 3},
+                {"mode": "Gem Grab", "matches": 2, "wins": 1, "losses": 1,
+                 "rate": 0.5},
+            ])
+            chart._draw()
+            texts = [chart.itemcget(item, "text") for item in chart.find_all()
+                     if chart.type(item) == "text"]
+            self.assertIn("Brawl Ball", texts)
+            self.assertIn("67% \u00b7 3", texts)
+            self.assertIn("best Brawl Ball 67% \u00b7 5 decided",
+                          card.sub.cget("text"))
+            card._show_table()
+            app.update()
+            labels = [child.cget("text") for child in card.table.winfo_children()
+                      if child.winfo_class() == "Label"]
+            self.assertIn("Brawl Ball", labels)
+            self.assertIn("67%", labels)
+            self.assertEqual(card.table_button.text, "hide")
+            card._hide_table()
+            self.assertFalse(card.table.winfo_manager())
+            self.assertEqual(card.table_button.text, "table")
+        finally:
+            app.destroy()
+
     def test_the_weekday_card_draws_one_flat_bar_per_day(self):
         """The weekday average uses the same flat bar chart as the day total."""
         app = ui.App("brawl_ball", persist=False, hidden=True, language="en")

@@ -1,5 +1,24 @@
 # The interface: one flat, quiet theme
 
+## Round 52: the mode card and its table
+
+History gained a `win rate by mode` card. It is a flat horizontal bar chart:
+zero at the left edge, one bar per mode, the label at the left and the rate
+plus match count at the right. The list is sorted by matches, then wins, so
+the most played mode comes first. The bar of the best rate with at least
+three decided matches uses the full accent; the other bars use the same accent
+mixed towards the surface.
+
+The card's header states the takeaway in words (`best Brawl Ball 67% · 12
+decided`). Its `table` button is a normal focusable control; Space or Return
+opens a text table with the same rows, and Escape closes it. This gives the
+chart a text version without a second window.
+
+All History charts now coalesce their `<Configure>` redraws through
+`vanta/ui/ui_redraw.py`: a resize burst schedules one idle draw for the final
+size instead of drawing once per event. The chart still draws immediately when
+its data changes.
+
 The window is one dark neutral ramp with a single orange accent. Cards are
 flat surfaces with a 1 px border. Nothing glows, nothing fades from one tone
 to another, and no page paints a gradient or a shadow. The type is one family

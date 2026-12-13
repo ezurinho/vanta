@@ -41,6 +41,16 @@ The screen is read-only. It does not start the emulator and it does not change a
 5. The right side says `peak 0` and `deep -N`. The left side repeats the scale with `0` and the deepest value.
 6. An empty ledger says `No recorded trophy days below the peak.` and draws no bar.
 
+## Win rate by mode
+
+1. Open History.
+2. Find `win rate by mode` after `win rate by weekday`.
+3. Each bar is one mode with a decided match in the last seven days. Bars start at zero and share one scale. The mode played most comes first.
+4. The right side of a bar shows its win rate and match count, for example `67% · 3`. The `best` mode gets the full orange bar.
+5. The header says `best <mode> <N>% · <M> decided` when a mode has at least three decided matches. Otherwise it says `<N> modes · <M> decided`, and a quiet week says `No decided matches in the last 7 days.`
+6. Press **table**. A text table opens with the headers `mode`, `matches`, `wins` and `rate`, and one row per mode. Tab reaches the button, Space or Return opens the table, and Escape closes it. The button says `hide` while the table is open.
+7. A draw, a failed run, a missing mode and a match older than seven days are not counted.
+
 ## Recent form
 
 1. Open History.

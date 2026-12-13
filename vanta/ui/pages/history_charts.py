@@ -7,6 +7,7 @@ from ...core.history import (
     today_week_seconds,
 )
 from .. import theme as T
+from ..ui_redraw import RedrawQueue
 from ..ui_tokens import (
     fmt_count,
     fmt_duration,
@@ -31,7 +32,9 @@ class SessionChart(tk.Canvas):
         self.app = app
         self.entries = []
         self.metric = "seconds"
-        self.bind("<Configure>", lambda _e: self._draw())
+        self._redraw = RedrawQueue(self, self._draw)
+        self.bind("<Configure>", lambda _e: self._redraw.request())
+        self.bind("<Destroy>", lambda _e: self._redraw.cancel(), add="+")
 
     def set_entries(self, entries):
         self.entries = list(entries or [])[:7]
@@ -95,7 +98,9 @@ class BrawlerWeekChart(tk.Canvas):
                          highlightthickness=0, bd=0)
         self.app = app
         self.rows = []
-        self.bind("<Configure>", lambda _e: self._draw())
+        self._redraw = RedrawQueue(self, self._draw)
+        self.bind("<Configure>", lambda _e: self._redraw.request())
+        self.bind("<Destroy>", lambda _e: self._redraw.cancel(), add="+")
 
     def set_rows(self, rows):
         self.rows = list(rows or [])
@@ -146,7 +151,9 @@ class WinWeekdayChart(tk.Canvas):
                          highlightthickness=0, bd=0)
         self.app = app
         self.rows = []
-        self.bind("<Configure>", lambda _e: self._draw())
+        self._redraw = RedrawQueue(self, self._draw)
+        self.bind("<Configure>", lambda _e: self._redraw.request())
+        self.bind("<Destroy>", lambda _e: self._redraw.cancel(), add="+")
 
     def set_rows(self, rows):
         self.rows = list(rows or [])
@@ -197,7 +204,9 @@ class RecentFormChart(tk.Canvas):
                          highlightthickness=0, bd=0)
         self.app = app
         self.rows = []
-        self.bind("<Configure>", lambda _e: self._draw())
+        self._redraw = RedrawQueue(self, self._draw)
+        self.bind("<Configure>", lambda _e: self._redraw.request())
+        self.bind("<Destroy>", lambda _e: self._redraw.cancel(), add="+")
 
     def set_rows(self, rows):
         self.rows = list(rows or [])
@@ -245,7 +254,9 @@ class HourWeekChart(tk.Canvas):
                          highlightthickness=0, bd=0)
         self.app = app
         self.rows = []
-        self.bind("<Configure>", lambda _e: self._draw())
+        self._redraw = RedrawQueue(self, self._draw)
+        self.bind("<Configure>", lambda _e: self._redraw.request())
+        self.bind("<Destroy>", lambda _e: self._redraw.cancel(), add="+")
 
     def set_rows(self, rows):
         self.rows = list(rows or [])
@@ -298,7 +309,9 @@ class TrophyHourHeatmap(tk.Canvas):
                          highlightthickness=0, bd=0)
         self.app = app
         self.rows = []
-        self.bind("<Configure>", lambda _e: self._draw())
+        self._redraw = RedrawQueue(self, self._draw)
+        self.bind("<Configure>", lambda _e: self._redraw.request())
+        self.bind("<Destroy>", lambda _e: self._redraw.cancel(), add="+")
 
     def set_rows(self, rows):
         self.rows = list(rows or [])
@@ -367,7 +380,9 @@ class TrophyDrawdownChart(tk.Canvas):
                          highlightthickness=0, bd=0)
         self.app = app
         self.data = {}
-        self.bind("<Configure>", lambda _e: self._draw())
+        self._redraw = RedrawQueue(self, self._draw)
+        self.bind("<Configure>", lambda _e: self._redraw.request())
+        self.bind("<Destroy>", lambda _e: self._redraw.cancel(), add="+")
 
     def set_data(self, data):
         self.data = data if isinstance(data, dict) else {}
@@ -452,7 +467,9 @@ class TrophyUnderwaterChart(tk.Canvas):
                          highlightthickness=0, bd=0)
         self.app = app
         self.data = {}
-        self.bind("<Configure>", lambda _e: self._draw())
+        self._redraw = RedrawQueue(self, self._draw)
+        self.bind("<Configure>", lambda _e: self._redraw.request())
+        self.bind("<Destroy>", lambda _e: self._redraw.cancel(), add="+")
 
     def set_data(self, data):
         self.data = data if isinstance(data, dict) else {}
@@ -531,7 +548,9 @@ class TrophyWeekChart(tk.Canvas):
                          highlightthickness=0, bd=0)
         self.app = app
         self.rows = []
-        self.bind("<Configure>", lambda _e: self._draw())
+        self._redraw = RedrawQueue(self, self._draw)
+        self.bind("<Configure>", lambda _e: self._redraw.request())
+        self.bind("<Destroy>", lambda _e: self._redraw.cancel(), add="+")
 
     def set_rows(self, rows):
         self.rows = list(rows or [])
@@ -582,3 +601,73 @@ class TrophyWeekChart(tk.Canvas):
                          font=T.font(T.EYEBROW))
 
 
+
+
+class ModeWeekChart(tk.Canvas):
+    """Flat bars: win rate by mode, with the sample size.
+
+    Bars start at zero and every band is the same width, so a longer bar is
+    a higher rate. The mode played most comes first; the header names the
+    best rate once that mode has three decided matches. The chart reads the
+    same saved logs as the other week cards; it does not invent a mode.
+    """
+
+    H = 122
+
+    def __init__(self, master, app):
+        super().__init__(master, bg=T.SURFACE, height=self.H, width=1,
+                         highlightthickness=0, bd=0)
+        self.app = app
+        self.rows = []
+        self._redraw = RedrawQueue(self, self._draw)
+        self.bind("<Configure>", lambda _e: self._redraw.request())
+        self.bind("<Destroy>", lambda _e: self._redraw.cancel(), add="+")
+
+    def set_rows(self, rows):
+        self.rows = list(rows or [])[:5]
+        self._redraw.cancel()
+        self._draw()
+
+    def _draw(self):
+        self.delete("all")
+        w = self.winfo_width()
+        if w <= 2:
+            return
+        if not self.rows:
+            self.create_text(2, 4, text=self.app.t("history.modes.none"),
+                             anchor="nw", fill=T.DIM, font=T.font(T.SMALL))
+            return
+        label_w = max(64, min(132, int(w * 0.30)))
+        left, right = label_w + 8, w - 92
+        if right - left < 24:
+            return
+        top = 4
+        row_h = (self.H - 8) / float(len(self.rows))
+        best = None
+        for row in self.rows:
+            if int(row.get("matches") or 0) >= 3:
+                if best is None or (float(row.get("rate") or 0),
+                                    int(row["matches"])) > (
+                                        float(best.get("rate") or 0),
+                                        int(best["matches"])):
+                    best = row
+        self.create_line(left, top, left, self.H - top, fill=T.LINE_SOFT)
+        for index, row in enumerate(self.rows):
+            y = top + index * row_h + row_h / 2.0
+            self.create_text(label_w, y, text=row.get("mode", ""), anchor="e",
+                             fill=T.TEXT, font=T.font(T.EYEBROW, "bold"))
+            self.create_rectangle(left + 1, y - 3, right, y + 3,
+                                  fill=T.LINE_SOFT, outline="")
+            rate = max(0.0, min(1.0, float(row.get("rate") or 0)))
+            if rate > 0:
+                colour = (T.ACCENT if best is row
+                          else T.mix(T.ACCENT, T.SURFACE, 0.55))
+                self.create_rectangle(left + 1, y - 3,
+                                      left + 1 + (right - left - 1) * rate,
+                                      y + 3, fill=colour, outline="")
+            self.create_text(right + 8, y,
+                             text="%d%% \u00b7 %d" % (
+                                 round(rate * 100),
+                                 int(row.get("matches") or 0)),
+                             anchor="w", fill=T.MUTED,
+                             font=T.font(T.EYEBROW, face=T.MONO))

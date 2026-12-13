@@ -375,6 +375,7 @@ from .history_week import (  # noqa: E402  (the week helpers read this module's 
     recent_form,
     summarize_brawlers,
     summarize_hours,
+    summarize_modes,
     summarize_trophies,
     summarize_trophy_drawdown,
     summarize_trophy_underwater,
@@ -383,6 +384,7 @@ from .history_week import (  # noqa: E402  (the week helpers read this module's 
     trophy_weekday_rows,
     week_brawler_rows,
     week_hour_rows,
+    week_mode_rows,
     week_recent_form,
     week_trophy_drawdown,
     week_trophy_hour_rows,
@@ -393,11 +395,11 @@ from .history_week import (  # noqa: E402  (the week helpers read this module's 
 
 __all__ = [
     "clear_cache", "scan_history", "summarize_brawlers", "summarize_hours",
-    "summarize_trophies", "summarize_trophy_drawdown",
+    "summarize_modes", "summarize_trophies", "summarize_trophy_drawdown",
     "summarize_trophy_underwater", "today_week_seconds",
     "trophy_hour_rows", "trophy_weekday_rows", "best_brawler",
     "best_trophy_weekday", "recent_form", "week_brawler_rows",
-    "week_hour_rows", "week_recent_form", "week_trophy_drawdown",
+    "week_hour_rows", "week_mode_rows", "week_recent_form", "week_trophy_drawdown",
     "week_trophy_hour_rows", "week_trophy_rows",
     "week_trophy_weekday_rows", "week_win_weekday_rows",
 ]
