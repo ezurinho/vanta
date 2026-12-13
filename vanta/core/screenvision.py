@@ -955,7 +955,9 @@ def _player_runs(frame, width, height) -> list[dict]:
     import numpy as np
 
     image = np.asarray(frame)
-    if image.ndim < 2:
+    if image.ndim != 3 or image.shape[2] < 3:
+        # A greyscale buffer has no colour channels to test, and the crop
+        # below would raise on it. No channels, no bar.
         return []
     h, w = image.shape[:2]
     y0 = int(h * PLAYER_BAND_Y[0])
@@ -1009,7 +1011,7 @@ def find_player_bar(frame, width: int | None = None,
     import numpy as np
 
     image = np.asarray(frame)
-    if image.ndim < 2:
+    if image.ndim != 3 or image.shape[2] < 3:
         return None
     h, w = image.shape[:2]
     best = None

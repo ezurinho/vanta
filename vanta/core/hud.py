@@ -136,11 +136,49 @@ class Frame:
     """Uniform pixel access over bytearray, numpy rows or list rows."""
 
     def __init__(self, data, width: int, height: int):
-        self.data = data
         self.width = int(width)
         self.height = int(height)
         self._numpy = hasattr(data, "shape")
         self._flat = isinstance(data, (bytes, bytearray, memoryview))
+        if self._numpy:
+            shape = tuple(getattr(data, "shape", ()) or ())
+            self.channels = int(shape[2]) if len(shape) >= 3 else 1
+            if self.channels >= 4:
+                # A capture can carry alpha. Nothing here reads it, and the
+                # readers unpack three values, so drop it once at the door.
+                data = data[..., :3]
+                self.channels = 3
+        elif self._flat:
+            self.channels = 3
+        else:
+            try:
+                self.channels = len(data[0][0])
+            except (IndexError, KeyError, TypeError):
+                self.channels = 0
+        self.data = data
+
+    @property
+    def problem(self) -> str | None:
+        """Why this frame cannot be read, or None when it can.
+
+        A capture whose side changed, a truncated packet or a greyscale
+        buffer used to reach a numpy reader and raise there, one frame into
+        a match. The readers ask this first and report "unreadable".
+        """
+        if self.width <= 0 or self.height <= 0:
+            return "empty frame"
+        if self._flat:
+            if len(self.data) != self.width * self.height * 3:
+                return "unexpected buffer size"
+            return None
+        if self._numpy:
+            shape = tuple(getattr(self.data, "shape", ()) or ())
+            if len(shape) < 3 or shape[2] < 3:
+                return "missing colour channels"
+            return None
+        if self.channels < 3:
+            return "missing colour channels"
+        return None
 
     def at(self, x: int, y: int) -> tuple[int, int, int]:
         if x < 0 or y < 0 or x >= self.width or y >= self.height:
@@ -357,6 +395,8 @@ def read_hp(frame: Frame, box: Rect) -> float | None:
     The bar is as wide as the brawler, so the player box is the ruler: no
     calibration, no assumptions about resolution.
     """
+    if frame.problem is not None:
+        return None
     width = box.width
     if width < 16:
         return None
@@ -546,9 +586,10 @@ def _bar_rows_numpy(frame: Frame, top: int, bottom: int, x1: int, x2: int,
     """
     import numpy as np
 
-    if not (frame._flat or frame._numpy):
+    if frame.problem is not None or not (frame._flat or frame._numpy):
         # Synthetic and test frames are short Python lists; the scalar path
-        # is exact there and the bench's frames are a flat bytearray.
+        # is exact there and the bench's frames are a flat bytearray. A bad
+        # buffer would make the reshape below raise, so it reads as no bar.
         return None
     y2 = min(frame.height - 1, bottom)
     if y2 < top or x1 < 0 or x2 < x1:
@@ -615,6 +656,8 @@ def _pips_numpy(frame: Frame, bar_y: int, x1: int, x2: int,
     """
     import numpy as np
 
+    if frame.problem is not None:
+        return None
     top = bar_y + 6
     bottom = min(frame.height, bar_y + 15)
     if bottom <= top or x2 <= x1:
@@ -969,7 +1012,7 @@ def read_overhead(frame: Frame, box: Rect) -> tuple[float | None, float | None]:
 
 # ---------------------------------------------------------------- ammo
 def read_ammo(frame: Frame, zones) -> float | None:
-    if not zones:
+    if frame.problem is not None or not zones:
         return None
     if frame._numpy or frame._flat:
         if frame._flat:
@@ -1025,7 +1068,7 @@ def super_reading(frame: Frame, zone: Zone | None) -> Reading:
     and the button's inside, the reader returns `no_ring` instead of 0.0,
     because "empty" and "not there" are different facts.
     """
-    if zone is None:
+    if zone is None or frame.problem is not None:
         return Reading(None, 0.0, UNREADABLE)
     x1, y1, x2, y2 = zone.pixels(frame.width, frame.height)
     cx = (x1 + x2) / 2.0
@@ -1240,7 +1283,7 @@ def score_visible(frame) -> bool:
 
 def read_clock(frame: Frame, zone: Zone | None) -> float | None:
     """Seconds left, from the match clock at the top of the screen."""
-    if zone is None:
+    if zone is None or frame.problem is not None:
         return None
     x1, y1, x2, y2 = zone.pixels(frame.width, frame.height)
     if x2 - x1 < 12 or y2 - y1 < 7:
@@ -1421,6 +1464,15 @@ class HudReader:
         if stage is None and assume_match:
             stage = "match"
         frame = as_frame(data, width, height)
+        if frame.problem is not None:
+            # A truncated or greyscale frame is a reading that says so, not
+            # an exception one frame into a match. The fields stay empty.
+            self.reset()
+            return Hud(
+                reason=UNREADABLE,
+                confidence={name: 0.0 for name in HUD_FIELDS},
+                reasons={name: UNREADABLE for name in HUD_FIELDS},
+            )
         if clock_only:
             # The stage machine's own probe: a respawn keeps the clock
             # running, a result freezes it. Only the clock is read; no
