@@ -44,7 +44,7 @@ class HistoryCsvTest(unittest.TestCase):
         ]))))
 
         self.assertEqual(rows[1][:6], [
-            "20261212T211504_brawl_ball.jsonl", "", "", "", "", "0",
+            "20261212T211504_brawl_ball.jsonl", "", "", "", "", "",
         ])
 
     def test_a_brawler_with_a_comma_stays_in_one_cell(self):

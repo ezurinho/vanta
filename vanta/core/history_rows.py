@@ -40,6 +40,13 @@ CSV_HEADER = ("file", "mode", "ended", "result", "brawler", "goals",
               "kills", "deaths", "damage", "frames", "seconds", "size")
 
 
+def _number(value, cast):
+    """A number when the log carried one, empty when it did not."""
+    if value is None or value == "":
+        return ""
+    return cast(value)
+
+
 def history_csv(rows) -> str:
     """The History rows as one CSV document, in the order they are shown.
 
@@ -62,13 +69,13 @@ def history_csv(rows) -> str:
             ended,
             row.get("result") or "",
             row.get("brawler") or "",
-            int(row.get("goals") or 0),
-            int(row.get("kills") or 0),
-            int(row.get("deaths") or 0),
-            int(row.get("damage") or 0),
-            int(row.get("frames") or 0),
-            round(float(row.get("seconds") or 0.0), 1),
-            int(row.get("size") or 0),
+            _number(row.get("goals"), int),
+            _number(row.get("kills"), int),
+            _number(row.get("deaths"), int),
+            _number(row.get("damage"), int),
+            _number(row.get("frames"), int),
+            _number(row.get("seconds"), lambda value: round(float(value), 1)),
+            _number(row.get("size"), int),
         ))
     return buffer.getvalue()
 
