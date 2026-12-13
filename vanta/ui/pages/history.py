@@ -79,9 +79,38 @@ class HistoryPage(tk.Frame):
             "<Configure>",
             lambda e: T.fit_stat_row(self.summary_cards.values()))
 
-        self.list = tk.Frame(self, bg=T.STAGE)
-        self.list.grid(row=2, column=0, sticky="nsew", padx=gx,
-                        pady=(0, pad))
+        # The cards outgrow the 700 px window: 2,546 px of them in a 522 px
+        # list. The list is a real viewport now: the canvas owns the scroll,
+        # the rail shows where the reader is, and the wheel and the keyboard
+        # move the same region. The header and the totals stay in place.
+        self.scroll = tk.Frame(self, bg=T.STAGE)
+        self.scroll.grid(row=2, column=0, sticky="nsew", padx=gx,
+                         pady=(0, pad))
+        self.rail = T.ScrollRail(self.scroll, self._scroll_cards, width=10,
+                                 bg=T.STAGE)
+        self.rail.pack(side="right", fill="y")
+        self.view = tk.Canvas(self.scroll, bg=T.STAGE, highlightthickness=1,
+                              highlightbackground=T.STAGE,
+                              highlightcolor=T.FOCUS, bd=0, height=1,
+                              takefocus=True, yscrollcommand=self.rail.set)
+        self.view.pack(side="left", fill="both", expand=True)
+        self.list = tk.Frame(self.view, bg=T.STAGE)
+        self._list_window = self.view.create_window(0, 0, window=self.list,
+                                                    anchor="nw")
+        self.view.bind("<Configure>", self._resize_cards, add="+")
+        self.list.bind("<Configure>",
+                       lambda _e: self._scroll_region(), add="+")
+        for sequence in ("<Down>", "<Up>", "<Next>", "<Prior>",
+                         "<Home>", "<End>"):
+            self.view.bind(sequence, self._key_cards, add="+")
+        self.view.bind("<Button-1>", lambda _e: self.view.focus_set(),
+                       add="+")
+        # The wheel fires on the child under the pointer, not on this page.
+        # One window binding checks the pointer against the viewport, so the
+        # cards need no per-widget copy and no other page steals the notch.
+        top = self.winfo_toplevel()
+        for sequence in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
+            top.bind(sequence, self._wheel_cards, add="+")
         self.live_card = LiveHistoryCard(self.list, app)
         self.live_card.pack(fill="x", pady=(0, T.GAP_ROW))
         self.trophy_card = TrophyWeekCard(self.list, app)
@@ -124,6 +153,52 @@ class HistoryPage(tk.Frame):
     def _start(self, _event=None):
         """The empty page's own button: the thing it is waiting for."""
         self.app.start()
+
+    def _scroll_cards(self, *args):
+        self.view.yview(*args)
+
+    def _scroll_region(self):
+        """The canvas region is the card stack, not the viewport."""
+        if not self.list.winfo_exists():
+            return
+        width = max(self.view.winfo_width(), self.list.winfo_reqwidth())
+        self.view.configure(scrollregion=(
+            0, 0, width, max(1, self.list.winfo_reqheight())))
+
+    def _resize_cards(self, event):
+        self.view.itemconfigure(self._list_window, width=max(1, event.width))
+        self._scroll_region()
+
+    def _wheel_cards(self, event):
+        """Scroll only while the pointer is over the visible History list."""
+        if self.app.current_page != "history" or not self.winfo_ismapped():
+            return None
+        left, top = self.view.winfo_rootx(), self.view.winfo_rooty()
+        right = left + self.view.winfo_width()
+        bottom = top + self.view.winfo_height()
+        if not (left <= event.x_root < right and top <= event.y_root < bottom):
+            return None
+        if getattr(event, "num", None) == 4:
+            step = -1
+        elif getattr(event, "num", None) == 5:
+            step = 1
+        else:
+            step = -1 if getattr(event, "delta", 0) > 0 else 1
+        self.view.yview_scroll(3 * step, "units")
+        return "break"
+
+    def _key_cards(self, event):
+        """Arrows, Page Up/Down, Home and End move the same list."""
+        key = event.keysym
+        if key == "Home":
+            self.view.yview_moveto(0.0)
+        elif key == "End":
+            self.view.yview_moveto(1.0)
+        else:
+            step = {"Down": 1, "Up": -1, "Next": 6, "Prior": -6}.get(key, 0)
+            if step:
+                self.view.yview_scroll(step, "units")
+        return "break"
 
     def on_show(self):
         self._reading = True
@@ -209,3 +284,7 @@ class HistoryPage(tk.Frame):
             row.pack(fill="x", pady=2)
             row.set_entry(entry)
             self.rows.append(row)
+        # The cards were fitted above; the stack's own request is the scroll
+        # region, so a reload cannot leave the viewport at the old height.
+        self.list.update_idletasks()
+        self._scroll_region()

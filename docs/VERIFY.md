@@ -43,13 +43,19 @@ The screen is read-only. It does not start the emulator and it does not change a
 
 ## Win rate by mode
 
-1. Open History.
-2. Find `win rate by mode` after `win rate by weekday`.
+1. Open History and scroll the card stack to `win rate by mode`.
+2. The card follows `win rate by weekday`.
 3. Each bar is one mode with a decided match in the last seven days. Bars start at zero and share one scale. The mode played most comes first.
 4. The right side of a bar shows its win rate and match count, for example `67% · 3`. The `best` mode gets the full orange bar.
 5. The header says `best <mode> <N>% · <M> decided` when a mode has at least three decided matches. Otherwise it says `<N> modes · <M> decided`, and a quiet week says `No decided matches in the last 7 days.`
 6. Press **table**. A text table opens with the headers `mode`, `matches`, `wins` and `rate`, and one row per mode. Tab reaches the button, Space or Return opens the table, and Escape closes it. The button says `hide` while the table is open.
 7. A draw, a failed run, a missing mode and a match older than seven days are not counted.
+
+## History scroll
+
+1. Open History at 1120x700.
+2. The header and the four totals stay fixed. The card stack scrolls with the wheel, the rail on the right, the arrow keys, Page Up/Down, Home and End after Tab reaches the list.
+3. The `win rate by mode` card, `recent form`, the recorded chart and the session rows must all be reachable. The rail hides when the stack fits.
 
 ## Recent form
 

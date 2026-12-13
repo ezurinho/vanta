@@ -1086,6 +1086,31 @@ class ShellTest(unittest.TestCase):
         finally:
             app.destroy()
 
+    def test_history_cards_scroll_instead_of_clipping_the_last_ones(self):
+        """At the minimum window the card stack is taller than the page."""
+        app = ui.App("brawl_ball", persist=False, hidden=True, language="en")
+        try:
+            app.geometry("1120x700")
+            app.show_page("history")
+            for _ in range(10):
+                app.update()
+            page = app.pages["history"]
+            page.jobs.stop()
+            # The scan is a worker on the real page; read it here so every
+            # card is laid out before the viewport is measured.
+            page.reload()
+            app.update()
+            region = [int(float(value)) for value in
+                      str(page.view.cget("scrollregion")).split()]
+            self.assertGreater(region[3], page.view.winfo_height(),
+                               "the card stack fits, so this test proves nothing")
+            self.assertGreater(page.mode_card.winfo_y(), page.view.winfo_height())
+            page.view.yview_moveto(1.0)
+            app.update()
+            self.assertAlmostEqual(page.view.yview()[1], 1.0, places=2)
+        finally:
+            app.destroy()
+
     def test_the_mode_card_draws_bars_and_opens_a_text_table(self):
         """The mode card has a real chart and the same rows as a table."""
         app = ui.App("brawl_ball", persist=False, hidden=True, language="en")

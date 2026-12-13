@@ -14,6 +14,13 @@ decided`). Its `table` button is a normal focusable control; Space or Return
 opens a text table with the same rows, and Escape closes it. This gives the
 chart a text version without a second window.
 
+The History page had outgrown its window: the card stack requested 2,546 px
+in a 692 px list, so every card after the fourth was clipped. The list now
+lives in a canvas viewport with the shared `ScrollRail`. The header and the
+four totals stay fixed. The wheel scrolls only while the pointer is over the
+list; Tab reaches the viewport, and the arrows, Page Up/Down, Home and End
+move it. The rail hides when the stack fits.
+
 All History charts now coalesce their `<Configure>` redraws through
 `vanta/ui/ui_redraw.py`: a resize burst schedules one idle draw for the final
 size instead of drawing once per event. The chart still draws immediately when

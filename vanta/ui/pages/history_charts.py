@@ -634,8 +634,8 @@ class ModeWeekChart(tk.Canvas):
         if w <= 2:
             return
         if not self.rows:
-            self.create_text(2, 4, text=self.app.t("history.modes.none"),
-                             anchor="nw", fill=T.DIM, font=T.font(T.SMALL))
+            # The card's header already states the empty week. A second copy
+            # on the canvas read as two different messages.
             return
         label_w = max(64, min(132, int(w * 0.30)))
         left, right = label_w + 8, w - 92
