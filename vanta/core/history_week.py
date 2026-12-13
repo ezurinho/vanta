@@ -300,9 +300,17 @@ def best_brawler(rows, min_matches=3):
                                        row.get("brawler") or ""))
 
 
-def best_trophy_weekday(rows):
-    """Weekday with the highest average net trophies per match."""
-    known = [row for row in rows or [] if isinstance(row, dict) and row.get("known")]
+def best_trophy_weekday(rows, min_matches=3):
+    """Weekday with the best average, once the sample can carry the claim.
+
+    The card named a day "best" from a single lucky match, while the brawler
+    card already waited for three. A week is 28 days: a weekday with one or
+    two matches is one good game with a label, not a pattern.
+    """
+    need = max(1, int(min_matches))
+    known = [row for row in rows or []
+             if isinstance(row, dict) and row.get("known")
+             and int(row.get("matches") or 0) >= need]
     if not known:
         return None
     return max(known, key=lambda row: (row.get("trophies", 0), row.get("net", 0), row.get("label", "")))

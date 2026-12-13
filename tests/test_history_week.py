@@ -69,14 +69,30 @@ class WeekdayAverageTest(unittest.TestCase):
 
     def test_it_names_the_best_weekday_by_average(self):
         rows = [
-            {"label": "mon", "trophies": 5, "net": 10, "known": True},
-            {"label": "tue", "trophies": 2, "net": 4, "known": True},
-            {"label": "wed", "trophies": 0, "net": 0, "known": False},
+            {"label": "mon", "trophies": 5, "net": 10, "matches": 4,
+             "known": True},
+            {"label": "tue", "trophies": 2, "net": 4, "matches": 3,
+             "known": True},
+            {"label": "wed", "trophies": 0, "net": 0, "matches": 0,
+             "known": False},
         ]
         best = best_trophy_weekday(rows)
         self.assertIsNotNone(best)
         self.assertEqual(best["label"], "mon")
         self.assertEqual(best["trophies"], 5)
+
+    def test_one_lucky_match_does_not_name_the_weekday(self):
+        rows = [
+            {"label": "mon", "trophies": 40, "net": 40, "matches": 1,
+             "known": True},
+            {"label": "tue", "trophies": 3, "net": 9, "matches": 3,
+             "known": True},
+            {"label": "wed", "trophies": 1, "net": 1, "matches": 1,
+             "known": True},
+        ]
+
+        self.assertEqual(best_trophy_weekday(rows)["label"], "tue")
+        self.assertIsNone(best_trophy_weekday(rows[:1]))
 
     def test_an_empty_window_has_no_weekday_bars(self):
         rows = trophy_weekday_rows([], now=1_800_000_000.0)

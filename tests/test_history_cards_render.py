@@ -132,8 +132,19 @@ class HistoryCardRenderTest(unittest.TestCase):
     def test_weekday_card_shows_the_best_day(self):
         card = self._card(self.cards.TrophyWeekdayCard)
         card.set_rows([
-            {"label": "mon", "trophies": 7, "net": 14, "known": True},
-            {"label": "tue", "trophies": 2, "net": 6, "known": True},
+            {"label": "mon", "trophies": 7, "net": 14, "matches": 4,
+             "known": True},
+            {"label": "tue", "trophies": 2, "net": 6, "matches": 3,
+             "known": True},
         ])
         self.assertEqual(card.sub.text,
                          "net per match · farm ledger · 28 days · best mon +7")
+
+    def test_weekday_card_hides_a_best_built_on_one_match(self):
+        card = self._card(self.cards.TrophyWeekdayCard)
+        card.set_rows([
+            {"label": "mon", "trophies": 40, "net": 40, "matches": 1,
+             "known": True},
+        ])
+        self.assertEqual(card.sub.text,
+                         "net per match · farm ledger · 28 days")
