@@ -136,6 +136,56 @@ class BrawlerWeekChart(tk.Canvas):
                              anchor="w", fill=T.MUTED, font=T.font(T.EYEBROW))
 
 
+class WinWeekdayChart(tk.Canvas):
+    """Flat bars: win rate for each weekday, with the sample size."""
+
+    H = 122
+
+    def __init__(self, master, app):
+        super().__init__(master, bg=T.SURFACE, height=self.H, width=1,
+                         highlightthickness=0, bd=0)
+        self.app = app
+        self.rows = []
+        self.bind("<Configure>", lambda _e: self._draw())
+
+    def set_rows(self, rows):
+        self.rows = list(rows or [])
+        self._draw()
+
+    def _draw(self):
+        self.delete("all")
+        w = self.winfo_width()
+        if w <= 2:
+            return
+        if not self.rows:
+            self.create_text(2, 4, text="No decided matches this week.",
+                             anchor="nw", fill=T.DIM, font=T.font(T.SMALL))
+            return
+        left, right = 46, w - 92
+        if right <= left:
+            return
+        top = 2
+        row_h = (self.H - 4) / float(len(self.rows))
+        for index, row in enumerate(self.rows):
+            y = top + index * row_h
+            self.create_text(left - 8, y + row_h / 2, text=row["label"],
+                             anchor="e", fill=T.TEXT,
+                             font=T.font(T.EYEBROW, face=T.MONO))
+            self.create_rectangle(left, y + row_h / 2 - 3, right,
+                                  y + row_h / 2 + 3, fill=T.LINE_SOFT,
+                                  outline="")
+            rate = row.get("rate")
+            if rate is not None and row.get("matches"):
+                self.create_rectangle(
+                    left, y + row_h / 2 - 3,
+                    left + (right - left) * max(0.0, min(1.0, float(rate))),
+                    y + row_h / 2 + 3, fill=T.ACCENT, outline="")
+            text = ("\u2014" if rate is None else "%d%%" % round(rate * 100))
+            self.create_text(right + 8, y + row_h / 2,
+                             text="%s \u00b7 %d" % (text, int(row.get("matches") or 0)),
+                             anchor="w", fill=T.MUTED, font=T.font(T.EYEBROW))
+
+
 class HourWeekChart(tk.Canvas):
     """Flat bars: the win rate of each six-hour band."""
 

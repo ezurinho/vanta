@@ -41,6 +41,40 @@ def today_week_seconds(entries, now: float | None = None) -> tuple[float, float 
     return today, average
 
 
+def week_win_weekday_rows_cached(entries, now: float | None = None,
+                                 days: int = 7) -> list:
+    """Win rate for decided matches on each local weekday.
+
+    A draw, a failed run or a missing stamp is not a match. Every weekday is
+    returned, so the chart keeps the same seven rows on a quiet week.
+    """
+    end = time.time() if now is None else float(now)
+    cutoff = end - max(1, int(days)) * 86400
+    rows = {label: {"label": label, "wins": 0, "losses": 0}
+            for label in WEEKDAYS}
+    for entry in entries or []:
+        result = entry.get("result")
+        when = entry.get("when")
+        if result not in ("win", "loss") or when is None:
+            continue
+        try:
+            stamp = (time.mktime(when) if isinstance(when, time.struct_time)
+                     else float(when))
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if stamp < cutoff:
+            continue
+        label = WEEKDAYS[time.localtime(stamp).tm_wday]
+        rows[label]["wins" if result == "win" else "losses"] += 1
+    out = []
+    for label in WEEKDAYS:
+        row = rows[label]
+        decided = row["wins"] + row["losses"]
+        out.append({**row, "matches": decided,
+                    "rate": row["wins"] / decided if decided else None})
+    return out
+
+
 def summarize_hours(entries, now: float | None = None, days: int = 7) -> list:
     """Decided matches by local time band for the last whole days.
 
@@ -251,6 +285,11 @@ def week_brawler_rows(now: float | None = None, days: int = 7,
 def week_hour_rows(now: float | None = None, days: int = 7) -> list:
     """Decided matches by time band from the same indexed logs."""
     return summarize_hours(_cached_entries(), now=now, days=days)
+
+
+def week_win_weekday_rows(now: float | None = None, days: int = 7) -> list:
+    """Win rate by local weekday from the same indexed logs."""
+    return week_win_weekday_rows_cached(_cached_entries(), now=now, days=days)
 
 
 def trophy_weekday_rows(rows, now: float | None = None,

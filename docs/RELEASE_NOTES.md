@@ -1,18 +1,20 @@
-# VANTA 0.5.38
+# VANTA 0.5.39
 
-The brawler week card now names the best brawler by win rate. It needs at least
-three decided matches in the last seven days, so one lucky match cannot win.
-The label shows the brawler and the whole win rate next to the subtext. The card
-stays flat and keeps the `made by ezur` line.
+The History page now shows win rate by weekday for the last seven days. It names
+the best day and keeps every weekday visible. A draw is not a match. An empty
+week says so instead of drawing zeroes.
 
-The release workflow no longer creates a release. It runs only by hand and
-attaches the files to a release that `ezurinho` already created. This keeps the
-release author `ezurinho`.
+The Updates page has a Check my setup button. One read-only screen shows the
+installed version, the latest release, the game link, the missing data and the
+last error. It reads saved state only and changes nothing.
+
+The release workflow does not create a release. It attaches files to a release
+that `ezurinho` already created.
 
 The executable is an unsigned Windows preview. GitHub Releases carries
-`VANTA.exe`, `VANTA-0.5.38-win64.zip`, `LICENSE` and `SHA256SUMS.txt`.
+`VANTA.exe`, `VANTA-0.5.39-win64.zip`, `LICENSE` and `SHA256SUMS.txt`.
 Windows SmartScreen may warn because no trusted code-signing certificate is
 configured.
 
 The live route is still unfinished. No armed session has run against Brawl
-Stars. The new label is tested on saved entries, not on a live match.
+Stars. The new card and doctor are tested on saved entries, not on a live match.

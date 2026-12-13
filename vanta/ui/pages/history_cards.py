@@ -16,6 +16,7 @@ from .history_charts import (
     HourWeekChart,
     TrophyHourHeatmap,
     TrophyWeekChart,
+    WinWeekdayChart,
 )
 
 
@@ -120,6 +121,34 @@ class BrawlerWeekCard(T.Panel):
         if best:
             text += " · " + self.app.t("history.brawlers.best", brawler=best["brawler"],
                                        rate=int(round((best["rate"] or 0) * 100)))
+        self.sub.config(text=text)
+
+
+class WinWeekdayCard(T.Panel):
+    """Win rate by weekday, with the best day in the header."""
+
+    def __init__(self, master, app):
+        super().__init__(master, pad=T.PAD_TIGHT)
+        self.app = app
+        head = tk.Frame(self.body, bg=T.SURFACE)
+        head.pack(fill="x")
+        card_title(head, "win rate by weekday")
+        self.sub = tk.Label(head, text="last 7 days \u00b7 local", bg=T.SURFACE,
+                            fg=T.DIM, font=T.font(T.EYEBROW))
+        self.sub.pack(side="right")
+        self.chart = WinWeekdayChart(self.body, app)
+        self.chart.pack(fill="x", pady=(2, 0))
+
+    def set_rows(self, rows):
+        self.chart.set_rows(rows)
+        best = None
+        for row in rows or []:
+            if row.get("matches") and row.get("rate") is not None:
+                if best is None or float(row["rate"]) > float(best["rate"]):
+                    best = row
+        text = "last 7 days \u00b7 local"
+        if best is not None:
+            text += " \u00b7 best %s %d%%" % (best["label"], round(float(best["rate"]) * 100))
         self.sub.config(text=text)
 
 

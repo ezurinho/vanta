@@ -94,6 +94,7 @@ def _stub_ui():
     charts.HourWeekChart = FakeChart
     charts.TrophyHourHeatmap = FakeChart
     charts.TrophyWeekChart = FakeChart
+    charts.WinWeekdayChart = FakeChart
     sys.modules["vanta.ui.pages.history_charts"] = charts
 
 
@@ -137,3 +138,12 @@ class HistoryCardRenderTest(unittest.TestCase):
         ])
         self.assertEqual(card.sub.text,
                          "net per match · farm ledger · 28 days · best mon +7")
+
+    def test_win_weekday_card_shows_the_best_day_and_rate(self):
+        card = self._card(self.cards.WinWeekdayCard)
+        card.set_rows([
+            {"label": "Mon", "matches": 3, "wins": 2, "losses": 1, "rate": 2 / 3},
+            {"label": "Tue", "matches": 2, "wins": 1, "losses": 1, "rate": 0.5},
+            {"label": "Wed", "matches": 0, "wins": 0, "losses": 0, "rate": None},
+        ])
+        self.assertIn("best Mon 67%", card.sub.text)

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import tkinter as tk
 
+from ...core.doctor import rows_for_app
 from ...core.update_worker import UpdateController
 from .. import theme as T
 from ..ui_section import card_title
@@ -96,6 +97,11 @@ class UpdatesPage(tk.Frame):
             variant="primary", width=176, height=T.BUTTON_H,
             font_size=T.SMALL, bg=T.SURFACE)
         self.action_button.pack(anchor="w", pady=(T.GAP_CARD, 0))
+        self.doctor_button = T.Button(
+            status, "Check my setup", self.open_doctor,
+            variant="ghost", width=176, height=T.BUTTON_H_CARD,
+            font_size=T.SMALL, bg=T.SURFACE)
+        self.doctor_button.pack(anchor="w", pady=(T.GAP_ROW, 0))
         # The wrap is the card's own width, set on the first real layout: a
         # fixed 390 px ran under the rounded border at a narrow window.
         self.note = T.label(status, "", T.SMALL, fg=T.DIM,
@@ -157,6 +163,34 @@ class UpdatesPage(tk.Frame):
         # Until the first Configure the safe shape is the one column: it is
         # the one that cannot place a card past the page's right edge.
         self._layout(True)
+
+    def open_doctor(self):
+        """One read-only screen: saved state only, no network and no writes."""
+        win = tk.Toplevel(self)
+        win.title("Check my setup")
+        win.configure(bg=T.STAGE)
+        win.transient(self.winfo_toplevel())
+        win.resizable(False, False)
+        body = tk.Frame(win, bg=T.STAGE, padx=18, pady=16)
+        body.pack(fill="both", expand=True)
+        tk.Label(body, text="VANTA setup", bg=T.STAGE, fg=T.TEXT,
+                 font=T.font(T.TITLE, "bold"), anchor="w").pack(fill="x")
+        tk.Label(body, text="Read-only. Nothing is changed.", bg=T.STAGE,
+                 fg=T.DIM, font=T.font(T.SMALL), anchor="w").pack(
+                     fill="x", pady=(2, 12))
+        for row in rows_for_app(self.app):
+            line = tk.Frame(body, bg=T.STAGE)
+            line.pack(fill="x", pady=3)
+            tk.Label(line, text=row["label"], width=18, anchor="w",
+                     bg=T.STAGE, fg=T.MUTED,
+                     font=T.font(T.SMALL, "bold")).pack(side="left")
+            tk.Label(line, text=row["value"], anchor="w", justify="left",
+                     wraplength=360, bg=T.STAGE,
+                     fg=T.TEXT if row["ok"] else T.ACCENT,
+                     font=T.font(T.SMALL)).pack(side="left", fill="x", expand=True)
+        T.Button(body, "Close", win.destroy, variant="primary", width=120,
+                 height=T.BUTTON_H_CARD, font_size=T.SMALL,
+                 bg=T.STAGE).pack(anchor="e", pady=(14, 0))
 
     # ------------------------------------------------------------- layout
     def _resize(self, event):
