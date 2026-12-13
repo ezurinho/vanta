@@ -30,6 +30,7 @@ from .history_cards import (
 from .history_charts import (
     SessionChart,
 )
+from .history_state import history_placeholder
 
 
 class HistoryPage(tk.Frame):
@@ -106,6 +107,12 @@ class HistoryPage(tk.Frame):
         self.loading = EmptyState(
             self.list, "history", app.t("empty.history.reading.title"),
             app.t("empty.history.reading.hint"))
+        # A scan that fails is not an empty folder: the page says so and
+        # offers the scan again, instead of pointing at Start.
+        self.error = EmptyState(
+            self.list, "history", app.t("empty.history.error.title"),
+            app.t("empty.history.error.hint"),
+            action=app.t("empty.history.retry"), command=self._retry)
         self.rows = []
         self.entries = []
         self._reading = False
@@ -127,8 +134,14 @@ class HistoryPage(tk.Frame):
             return
         self.app._log(self.app.t("log.exported", path=path), "dim")
 
+    def _retry(self):
+        self.error.pack_forget()
+        self.loading.pack(fill="x")
+        self.reload_async()
+
     def on_show(self):
         self._reading = True
+        self.error.pack_forget()
         # The first paint must not say there are no sessions while the
         # scan is still reading them; the state only appears when the
         # worker has actually found an empty folder.
@@ -148,10 +161,13 @@ class HistoryPage(tk.Frame):
 
     def _loaded(self, result, error):
         self.loading.pack_forget()
+        self.error.pack_forget()
         if error is not None or result is None:
             self._reading = False
-            if not self.rows:
-                self.empty.pack(fill="x")
+            block = history_placeholder(True, bool(self.rows))
+            if block == "error":
+                self.empty.pack_forget()
+                self.error.pack(fill="x")
             return
         entries, totals = result
         self._reading = False
@@ -165,6 +181,7 @@ class HistoryPage(tk.Frame):
 
     def _show(self, entries, totals):
         self.loading.pack_forget()
+        self.error.pack_forget()
         for row in self.rows:
             row.destroy()
         self.rows = []

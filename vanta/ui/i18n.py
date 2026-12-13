@@ -1051,6 +1051,19 @@ STRINGS = {
               "and numbers land here.",
         "pt": "Cada sess\u00e3o escreve um JSONL na pasta de dados; o resultado "
               "e os n\u00fameros aparecem aqui."},
+    "empty.history.error.title": {
+        "es": "no se pudieron leer las sesiones",
+        "en": "could not read the sessions",
+        "pt": "n\u00e3o foi poss\u00edvel ler as sess\u00f5es"},
+    "empty.history.error.hint": {
+        "es": "La carpeta de datos no respondi\u00f3. Revisa que exista y que "
+              "puedas leerla; el resto de la app sigue en pie.",
+        "en": "The data folder did not answer. Check that it exists and that "
+              "you can read it; the rest of the app is fine.",
+        "pt": "A pasta de dados n\u00e3o respondeu. Verifique se ela existe e se "
+              "voc\u00ea pode l\u00ea-la; o resto do app continua."},
+    "empty.history.retry": {"es": "reintentar", "en": "retry",
+                            "pt": "tentar de novo"},
     "empty.logs.title": {"es": "a\u00fan no hay registro", "en": "no log yet",
                           "pt": "ainda sem registro"},
     "empty.logs.hint": {
