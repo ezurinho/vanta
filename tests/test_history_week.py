@@ -174,6 +174,26 @@ class TrophyWeekTest(unittest.TestCase):
         self.assertFalse(by_date["2026-12-07"]["known"])
         self.assertNotIn("2026-12-01", by_date)
 
+    def test_an_infinite_delta_is_unreadable_not_a_crash(self):
+        # json.loads accepts Infinity, so a hand-edited ledger can carry it.
+        # int(inf) raises OverflowError, which is not a ValueError.
+        now = 1_800_000_000.0
+        stamp = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(now - 3600))
+        rows = [
+            {"started": stamp, "trophy_delta": float("inf")},
+            {"started": stamp, "trophy_delta": float("-inf")},
+            {"started": stamp, "trophy_delta": 7},
+        ]
+        week = summarize_trophies(rows, now=now)
+        self.assertEqual(sum(row["trophies"] for row in week), 7)
+        self.assertEqual(sum(row["matches"] for row in week), 1)
+        hours = trophy_hour_rows(rows, now=now)
+        self.assertEqual(sum(row["trophies"] for row in hours), 7)
+        self.assertEqual(sum(cell["matches"] for row in hours
+                             for cell in row["hours"]), 1)
+        weekday = trophy_weekday_rows(rows, now=now)
+        self.assertEqual(sum(row["matches"] for row in weekday), 1)
+
     def test_an_empty_ledger_keeps_seven_unknown_days(self):
         rows = summarize_trophies([], now=1_800_000_000.0)
         self.assertEqual(len(rows), 7)

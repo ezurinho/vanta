@@ -98,6 +98,10 @@ class Playstyle:
     options: dict = field(default_factory=dict)
     playstyle_id: str = ""
     parameters: dict = field(default_factory=dict)
+    # The header's own targeting, so a caller does not have to parse the file
+    # again (or read the raw JSON) to know which brawlers or modes it wants.
+    brawlers: list = field(default_factory=lambda: ["all"])
+    gamemodes: list = field(default_factory=lambda: ["all"])
     # The API generation the file was written for: `"pyla": "1.0"` in the
     # optional JSON header. A file without it is 1.1, the current units.
     api_version: str = "1.1"
@@ -174,6 +178,8 @@ def load(path: str) -> Playstyle:
         api_version=document.api_version,
         playstyle_id=document.id,
         parameters=document.parameters,
+        brawlers=list(document.brawlers or ["all"]),
+        gamemodes=list(document.gamemodes or ["all"]),
     )
     song.code = compile(document.body, path, "exec")
     return song

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import time
 
@@ -83,9 +84,14 @@ def _ledger_delta(entry):
     raw = entry.get("trophy_delta")
     if raw is None or isinstance(raw, bool):
         return None
+    # json.loads accepts Infinity and NaN by default (parse_constant=None), so a
+    # hand-edited ledger can reach int(inf). That raises OverflowError, which is
+    # not a ValueError: an unreadable row used to crash the weekly cards.
+    if isinstance(raw, float) and not math.isfinite(raw):
+        return None
     try:
         return int(raw)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
 
 

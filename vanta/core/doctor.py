@@ -18,6 +18,7 @@ import sys
 from dataclasses import dataclass, field, replace
 
 from . import emulators, format, live, profiles, setup
+from .brawlers import known
 from .pyla import resolve_path
 from .sandbox import load
 
@@ -27,20 +28,40 @@ EXIT_READY = 0
 EXIT_MISSING = 5
 
 
-def _playstyle(path: str | None, folder: str | None = None) -> tuple[str, str | None, str | None]:
-    """Return (path, name, error) without importing Tk or opening a window."""
+def _playstyle(path: str | None, folder: str | None = None) -> tuple[str, str | None, str | None, list]:
+    """Return (path, name, error, brawlers) without importing Tk or a window."""
     target = path or DEFAULT_PLAYSTYLE
     if not os.path.isfile(target):
         try:
             target = resolve_path(target, folder)
         except (OSError, ValueError) as error:
-            return str(target), None, str(error)
+            return str(target), None, str(error), []
     try:
         song = load(target)
     except (OSError, ValueError, SyntaxError) as error:
-        return str(target), None, str(error)
-    return str(target), str(getattr(song, "name", None) or
-                            os.path.basename(str(target))), None
+        return str(target), None, str(error), []
+    return (str(target), str(getattr(song, "name", None) or
+                             os.path.basename(str(target))), None,
+            list(getattr(song, "brawlers", []) or []))
+
+
+def roster_check(brawlers) -> live.Check | None:
+    """Warn when a playstyle names a brawler this build's roster lacks.
+
+    The engine resolves an unknown name to Bull, so a typo in the header does
+    not fail: it quietly plays the wrong kit. Doctor is where that is named.
+    """
+    names = [str(name).strip() for name in brawlers or [] if str(name).strip()]
+    unknown = sorted({name for name in names
+                      if name.lower() != "all" and not known(name)})
+    if not unknown:
+        return None
+    return live.Check(
+        "roster", "warn",
+        "%s not in the brawler list" % ", ".join(unknown),
+        "use a current brawler id or \"all\"",
+        detail_es="%s no está en la lista de brawlers" % ", ".join(unknown),
+        hint_es="usa un id de brawler actual o \"all\"")
 
 
 def _running_source() -> str | None:
@@ -239,7 +260,7 @@ def inspect(tools: live.Tools | None = None, playstyle: str | None = None,
         size = (profile.width, profile.height)
         dpi = profile.dpi
         rotation = profile.rotation
-    playstyle_path, playstyle_name, playstyle_error = _playstyle(
+    playstyle_path, playstyle_name, playstyle_error, playstyle_brawlers = _playstyle(
         playstyle, playstyle_dir)
     model_path, explicit = live.resolve_model(model)
     model_check = live.model_check(model_path, explicit, classes=classes)
@@ -312,6 +333,9 @@ def inspect(tools: live.Tools | None = None, playstyle: str | None = None,
         check_list.append(live.Check(
             "playstyle", "ok", playstyle_name or playstyle_path, "",
             detail_es=playstyle_name or playstyle_path))
+    roster = roster_check(playstyle_brawlers)
+    if roster is not None:
+        check_list.append(roster)
     check_list.append(live.scrcpy_check(tools))
     check_list.append(live.runtime_check())
     check_list.append(model_check)
