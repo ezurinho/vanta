@@ -101,6 +101,27 @@ class ReleaseAssetTest(unittest.TestCase):
             self.assertTrue(errors)
             self.assertIn("missing downloaded asset", errors[0])
 
+    def test_the_cli_without_assets_checks_every_listed_file(self):
+        # The documented command has no --asset. It used to verify VANTA.exe and
+        # print success while the zip could be anything.
+        with tempfile.TemporaryDirectory() as folder:
+            _asset, sums = self.make_release(folder)
+            self.assertEqual(main(["--folder", folder, "--sums", sums]), 0)
+            bundle = os.path.join(folder, "VANTA-0.5.15-win64.zip")
+            with open(bundle, "ab") as handle:
+                handle.write(b"changed")
+            self.assertEqual(main(["--folder", folder, "--sums", sums]), 1)
+
+    def test_a_duplicate_checksum_line_is_rejected(self):
+        with tempfile.TemporaryDirectory() as folder:
+            sums = os.path.join(folder, "SHA256SUMS.txt")
+            with open(sums, "w", encoding="utf-8") as handle:
+                handle.write("%s  VANTA.exe\n" % digest(b"exe"))
+                handle.write("%s  VANTA.exe\n" % digest(b"other"))
+            with self.assertRaises(ValueError) as raised:
+                read_sums(sums)
+            self.assertIn("more than once", str(raised.exception))
+
     def test_a_bad_checksum_line_is_rejected(self):
         with tempfile.TemporaryDirectory() as folder:
             sums = os.path.join(folder, "SHA256SUMS.txt")

@@ -8,7 +8,7 @@ binary asset and ``SHA256SUMS.txt`` back from GitHub, then compares:
 * the two checksum files;
 * the digest GitHub reports for each uploaded asset.
 
-Run it by hand:
+Run it by hand (with no --asset it checks every file the sums list):
 
     python scripts/verify_release_assets.py --folder dist --sums dist/SHA256SUMS.txt
 """
@@ -41,7 +41,12 @@ def read_sums(path: str) -> dict[str, str]:
             match = LINE.match(text)
             if not match:
                 raise ValueError("%s:%d is not a SHA-256 line" % (path, number))
-            values[match.group(2)] = match.group(1).lower()
+            name = match.group(2)
+            if name in values:
+                # Two lines for one name disagree in the only way a sums file
+                # cannot resolve: the verifier would trust whichever came last.
+                raise ValueError("%s:%d lists %s more than once" % (path, number, name))
+            values[name] = match.group(1).lower()
     return values
 
 
@@ -94,7 +99,18 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--api-digest", action="append", default=[],
                         help="digest GitHub reports; repeat in asset order")
     args = parser.parse_args(argv)
-    assets = args.asset or ["VANTA.exe"]
+    assets = args.asset
+    if not assets:
+        # Without --asset, check everything the built sums list. The documented
+        # command used to verify only VANTA.exe and call the release clean.
+        try:
+            assets = sorted(read_sums(args.sums))
+        except (OSError, ValueError) as error:
+            print("FAIL: %s" % error)
+            return 1
+        if not assets:
+            print("FAIL: %s lists no assets" % args.sums)
+            return 1
     if args.api_digest and len(args.api_digest) != len(assets):
         parser.error("give one --api-digest for each --asset")
     digests = args.api_digest or [None] * len(assets)
