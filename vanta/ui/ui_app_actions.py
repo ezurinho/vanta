@@ -166,6 +166,9 @@ class ActionsMixin:
         else:
             self._status(self.t("stage.idle"), T.MUTED)
         self.live_card.set_live(live)
+        # The situation card is the last frame's readings: at rest it must
+        # say waiting, not keep a health bar from a match that already ended.
+        self.situation_card.set_live(live)
         if not live:
             self.session_card.set_state("home.ready")
             # A stopped clock is 0:00, so its note cannot keep «de 02:30».

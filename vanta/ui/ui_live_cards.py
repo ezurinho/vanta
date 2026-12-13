@@ -139,6 +139,11 @@ class SituationCard(T.Panel):
         else:
             self.footer.pack_forget()
 
+    def set_live(self, live: bool):
+        """A stopped session leaves the card at rest, not on its last frame."""
+        if not live:
+            self.set_idle()
+
     def set_idle(self):
         self.badge.set(self.app.t("badge.idle"), tone=T.MUTED, fill=T.SURFACE2,
                        border=T.LINE)
