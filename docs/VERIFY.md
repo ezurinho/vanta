@@ -104,3 +104,12 @@ The one real-account step: start MuMu, connect ADB and play one match. Then run 
 * Windows release run [49165078138](https://github.com/ezurinho/vanta/actions/runs/49165078138) -> success. The release job ran `VANTA.exe --ui-smoke` on the built exe and it returned 0, so the packaged window mapped. The Ubuntu and Windows headless gates also passed.
 * Downloaded assets from the published release: `VANTA.exe` 91,059,553 bytes, `VANTA-0.5.46-win64.zip` 113,694,608 bytes, `LICENSE` and `SHA256SUMS.txt`. `sha256sum -c SHA256SUMS.txt` passed for all three listed files.
 * Not run: a live match on an emulator or phone, and the trend card on a live window. The card was tested on saved entries and the card render test only.
+
+## 0.5.47 gate
+
+* `python3 tools/check_readme_cli.py` -> 73 flags, 5 commands and version 0.5.47 agree. The README now lists `--ui-smoke`, and the flag is public.
+* `python3 -m unittest tests.test_quality tests.test_release_doc tests.test_ui_smoke` -> 11 tests, OK.
+* Windows release run [49177956301](https://github.com/ezurinho/vanta/actions/runs/49177956301) -> success. The `quality`, `Windows workload capture` and `Release end to end` runs also passed for v0.5.47.
+* Downloaded `VANTA.exe` (91,060,095 bytes), `VANTA-0.5.47-win64.zip` (113,697,790 bytes), `LICENSE` and `SHA256SUMS.txt` with curl. `sha256sum -c SHA256SUMS.txt` passed for the three listed files.
+* `VANTA.exe` `015a6720fefb0550b50f120371a16d9d85110ffc8b4d52e416aee7c3c3b34dcf`; zip `ac6e83d9aff99bb7032e18d1a44124ceb7fada7628d8639a93ced5d9ec794777`.
+* Not run: a live match on an emulator or a phone. The 0.5.46 window and card notes above still apply.
