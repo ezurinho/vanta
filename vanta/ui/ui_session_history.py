@@ -6,6 +6,7 @@ frame. Nothing here invents a match reading from the lobby.
 """
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass
 
 LOBBY_STUCK_SECONDS = 90
@@ -95,13 +96,19 @@ class LiveSessionHistory:
         return max(0, int(float(now) - self._started_at))
 
     def finish(self, now: float, *, result: str, fps: float,
-               match_seconds: float = 0.0):
+               match_seconds: float = 0.0, at: float | None = None):
+        """Close the session. `now` is monotonic; `at` is the wall clock.
+
+        The row shows a clock time, so it needs a wall-clock stamp: the
+        monotonic clock has no defined reference point and formatting it
+        reads as a 1970 date. The intervals keep using `now`.
+        """
         if self._started_at is None:
             return None
         lobby = (max(0.0, self._first_frame_at - self._started_at)
                  if self._first_frame_at is not None else None)
         entry = LiveSessionEntry(
-            at=float(now),
+            at=float(time.time() if at is None else at),
             result=str(result or "open"),
             fps=_number(fps),
             lobby_seconds=lobby,

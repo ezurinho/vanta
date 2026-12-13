@@ -1,6 +1,7 @@
 """The live session history: order, the lobby clock and one count per frame."""
 from __future__ import annotations
 
+import time
 import unittest
 from unittest.mock import Mock, patch
 
@@ -134,9 +135,21 @@ class LiveSessionHistoryTest(unittest.TestCase):
         for index in range(3):
             history.start(float(index))
             history.first_frame(float(index) + 0.5)
-            history.finish(float(index) + 1.0, result="win", fps=30.0)
+            history.finish(float(index) + 1.0, result="win", fps=30.0,
+                           at=float(index))
         self.assertEqual(len(history.rows), 2)
-        self.assertEqual([round(row.at) for row in history.rows], [3, 2])
+        self.assertEqual([round(row.at) for row in history.rows], [2, 1])
+
+    def test_the_row_time_comes_from_the_wall_clock(self):
+        history = LiveSessionHistory()
+        history.start(10.0)
+        history.first_frame(11.0)
+        entry = history.finish(12.0, result="win", fps=30.0)
+
+        # Monotonic seconds have no defined epoch: formatting 12.0 as a clock
+        # reads as 1970, not as the minute the match ended.
+        self.assertGreater(entry.at, 1_700_000_000.0)
+        self.assertLess(abs(entry.at - time.time()), 60)
 
 
 if __name__ == "__main__":
