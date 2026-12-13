@@ -1,4 +1,4 @@
-# VANTA 0.5.39
+# VANTA 0.5.40
 
 The History page now shows win rate by weekday for the last seven days. It names
 the best day and keeps every weekday visible. A draw is not a match. An empty
@@ -12,7 +12,7 @@ The release workflow does not create a release. It attaches files to a release
 that `ezurinho` already created.
 
 The executable is an unsigned Windows preview. GitHub Releases carries
-`VANTA.exe`, `VANTA-0.5.39-win64.zip`, `LICENSE` and `SHA256SUMS.txt`.
+`VANTA.exe`, `VANTA-0.5.40-win64.zip`, `LICENSE` and `SHA256SUMS.txt`.
 Windows SmartScreen may warn because no trusted code-signing certificate is
 configured.
 

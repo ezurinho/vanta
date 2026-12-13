@@ -17,6 +17,7 @@ import os
 import sys
 from dataclasses import dataclass, field, replace
 
+from .. import __version__
 from . import emulators, format, live, profiles, setup
 from .pyla import resolve_path
 from .sandbox import load
@@ -399,8 +400,6 @@ def main(argv=None) -> int:
 if __name__ == "__main__":
     sys.exit(main())
 
-
-from .. import __version__
 
 def _ok(value):
     """engine_status() stores (ok, key, args) tuples."""
