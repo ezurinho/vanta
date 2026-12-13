@@ -174,7 +174,9 @@ included, live under `vanta/ui/`. The names below are basenames.
   and waits, then applies an approved update with retries and restores the
   previous exe if the new one does not verify. The root `VANTA-Launcher.exe` is
   never replaced by an update; a second copy under `launcher/` only restores it
-  when it is missing. A healthy install is not written.
+  when it is missing. A healthy install is not written. One launcher owns an
+  install at a time: a second start exits without a window, and a lock left by
+  a dead process is taken over on the next start.
 - `runner.py` — the session worker: builds one pipeline, steps it, writes the
   log and emits frames plus one terminal summary. No Tk import, so it can run
   headless. The app discards messages whose session number is old. `_summary()`

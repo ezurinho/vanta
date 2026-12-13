@@ -14,6 +14,7 @@ import os
 import unittest
 
 from vanta.core.hud import locate_player_bar, match_signals
+from vanta.core.screenvision import find_player_bar
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MATCH_FRAMES = sorted(glob.glob(os.path.join(ROOT, "captures", "match",
@@ -99,3 +100,22 @@ class PlayerBarTest(unittest.TestCase):
         signals = match_signals(image, width, height)
         self.assertFalse(signals["proven"],
                          "a menu card must not prove a live match")
+
+
+class HighResolutionTest(unittest.TestCase):
+    """The thin-bar pass reads the same shape at any window size."""
+
+    def test_a_1440p_player_bar_is_found(self):
+        try:
+            import numpy as np
+        except ImportError:
+            self.skipTest("needs numpy")
+        frame = np.zeros((1440, 2560, 3), dtype=np.uint8)
+        frame[:] = (30, 24, 40)
+        # A bar is about 0.09 of the height: 130 px at 1440p, at the camera
+        # anchor. The old flat 110 px ceiling dropped it.
+        frame[566:574, 1215:1345] = (40, 200, 60)
+        bar = find_player_bar(frame)
+        self.assertIsNotNone(bar, "a 130 px bar is a 1440p player bar")
+        self.assertAlmostEqual(bar.rect.width, 130, delta=2)
+        self.assertAlmostEqual(bar.rect.height, 8, delta=1)

@@ -940,6 +940,13 @@ PLAYER_BAND_Y = (0.34, 0.60)
 PLAYER_FILL_MIN_WIDTH = 0.020  # a 20% fill of a 76 px bar is 15 px
 PLAYER_BAR_MIN_ASPECT = 5.0
 PLAYER_BAR_MAX_ROWS = 14
+# A bar is about 0.09 of the frame height, and this pass has to accept the
+# same shape at every window size. A flat 110 px ceiling is under a real
+# 1440p bar (1297x780 reads 71 px, 1920x1080 95 px, 2560x1440 130 px), so a
+# 1440p or 4K window lost every player bar here and the thin Showdown bar it
+# exists for fell back to the half-scale scan that already missed it. The
+# ceiling scales with the frame and still respects `MAX_BAR_WIDTH`.
+PLAYER_BAR_MAX_WIDTH = 0.14
 # The generic scan samples every second pixel; a 4-6 px Showdown bar becomes
 # two rows and `MIN_ROWS` drops it.  This pass reads full rows in one band.
 
@@ -1007,7 +1014,8 @@ def find_player_bar(frame, width: int | None = None,
     h, w = image.shape[:2]
     best = None
     min_width = max(6, int(h * PLAYER_FILL_MIN_WIDTH))
-    max_width = int(h * 0.17)
+    ceil_width = min(int(h * MAX_BAR_WIDTH),
+                     max(110, int(h * PLAYER_BAR_MAX_WIDTH)))
     for group in _player_runs(frame, width or w, height or h):
         rows = int(group["rows"])
         if not (4 <= rows <= PLAYER_BAR_MAX_ROWS):
@@ -1017,7 +1025,7 @@ def find_player_bar(frame, width: int | None = None,
         left = int(group["left"])
         right = int(group["right"])
         span = right - left + 1
-        if span < max(36, min_width) or span > min(110, max_width):
+        if span < max(36, min_width) or span > ceil_width:
             continue
         if span / float(rows) < 5.0:
             continue

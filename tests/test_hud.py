@@ -375,6 +375,24 @@ class OverheadTest(unittest.TestCase):
         self.assertIsNone(hp)
         self.assertIsNone(ammo)
 
+    def test_a_tall_bush_under_a_bar_is_not_a_magazine(self):
+        # The numpy cap block reused `top` and `bottom`, so the thin-strip
+        # guard below read nine rows and took a bush for a full bar with an
+        # empty magazine. Numpy is the live frame type, so this was the path
+        # a real session used.
+        try:
+            import numpy as np
+        except ImportError:
+            self.skipTest("needs numpy")
+        img = np.zeros((400, 400, 3), dtype=np.uint8)
+        img[248:254, 165:230] = GREEN            # the bar's 65 px fill
+        img[248:254, 230:235] = TRACK            # and its 5 px track
+        img[254:320, 165:230] = GREEN            # a tall bush under it
+        hp, ammo = read_overhead(as_frame(img, 400, 400),
+                                 Rect(165, 270, 235, 340))
+        self.assertIsNone(hp, "a bush is not a near-full bar")
+        self.assertIsNone(ammo)
+
     def test_the_calibration_capture_reads_full(self):
         try:
             import cv2

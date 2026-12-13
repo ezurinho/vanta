@@ -907,9 +907,9 @@ def read_overhead(frame: Frame, box: Rect) -> tuple[float | None, float | None]:
                 frame.height, frame.width, 3)
         else:
             base = frame.data
-        top = max(0, bar_y - 2)
-        bottom = min(frame.height, bar_y + 6)
-        block = base[top:bottom, x1:x2 + 1].astype(np.int16)
+        cap_top = max(0, bar_y - 2)
+        cap_bottom = min(frame.height, bar_y + 6)
+        block = base[cap_top:cap_bottom, x1:x2 + 1].astype(np.int16)
         if block.size:
             dark = track_like(block[:, :, 0], block[:, :, 1], block[:, :, 2])
             dark[:, :max(0, best)] = False

@@ -9,6 +9,10 @@ staged files for a later start.
 The launcher is also the first repair step: if the app or the launcher copy
 is missing after a crash, the next start fixes it from the verified staged
 payload before it opens anything. No Tk and no window live here.
+
+One launcher owns one install at a time. A second start exits without a
+window, because two app windows would drive the same emulator and race the
+same update swap.
 """
 from __future__ import annotations
 
@@ -34,10 +38,12 @@ from .updates import (
     pending_update,
     repair_install,
     sha256_file,
+    update_dir,
 )
 
 APP_NAME = "VANTA.exe"
 RETRY_DELAYS = (0.2, 0.5, 1.0)
+LOCK_NAME = "launcher.lock"
 
 
 def _hidden_kwargs() -> dict:
@@ -60,6 +66,80 @@ class ApplyOutcome:
     version: str = ""
     relaunch: bool = False
     error: str = ""
+
+
+def _lock_owner(path: str) -> int:
+    """The pid written in a lock file, or 0 when it cannot be read."""
+    try:
+        with open(path, "r", encoding="ascii") as handle:
+            return int(handle.read().strip() or 0)
+    except (OSError, ValueError):
+        return 0
+
+
+def _pid_alive(pid: int) -> bool:
+    """True while another process owns this pid.
+
+    `psutil` is a declared dependency; if it is missing, the lock is treated
+    as live rather than risk a second window on the same install.
+    """
+    if pid <= 0:
+        return False
+    try:
+        import psutil
+    except ImportError:
+        return True
+    try:
+        return bool(psutil.pid_exists(pid))
+    except Exception:
+        return True
+
+
+def acquire_launcher_lock(data_dir: str | None = None) -> str | None:
+    """Take the one-launcher lock, or None when another launcher is live.
+
+    A pid file is enough: the launcher holds it for the whole app session, a
+    file left by a crashed process is taken over, and a file that cannot be
+    written at all returns `""` so a locked folder never stops the app from
+    starting.
+    """
+    try:
+        folder = update_dir(data_dir)
+    except OSError as exc:
+        log_update("could not take the launcher lock: %s" % exc, data_dir)
+        return ""
+    path = os.path.join(folder, LOCK_NAME)
+    for _attempt in range(2):
+        try:
+            handle = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
+        except FileExistsError:
+            owner = _lock_owner(path)
+            if owner and _pid_alive(owner):
+                return None
+            try:
+                os.remove(path)
+            except OSError:
+                return None
+            continue
+        except OSError as exc:
+            log_update("could not take the launcher lock: %s" % exc, data_dir)
+            return ""
+        try:
+            os.write(handle, str(os.getpid()).encode("ascii"))
+        finally:
+            os.close(handle)
+        return path
+    return None
+
+
+def release_launcher_lock(path: str | None) -> None:
+    """Drop the lock this launcher took; `""` and None are no-ops."""
+    if not path:
+        return
+    try:
+        os.remove(path)
+    except OSError:
+        pass
 
 
 def app_exe(root: str | None = None) -> str:
@@ -206,7 +286,27 @@ def apply_after_exit(root: str | None = None, *,
 
 def run(root: str | None = None, *, data_dir: str | None = None,
         argv: list[str] | None = None, max_updates: int = 2) -> int:
-    """Repair, start the app, wait, apply once, and relaunch if asked."""
+    """Repair, start the app, wait, apply once, and relaunch if asked.
+
+    A second launcher leaves the running one alone: the app it supervises is
+    the only window, and two of them would fight over the same emulator and
+    the same pending update.
+    """
+    lock = acquire_launcher_lock(data_dir)
+    if lock is None:
+        log_update("another launcher owns this install; not opening a second "
+                   "window", data_dir)
+        return 0
+    try:
+        return _run_locked(root, data_dir=data_dir, argv=argv,
+                           max_updates=max_updates)
+    finally:
+        release_launcher_lock(lock)
+
+
+def _run_locked(root: str | None, *, data_dir: str | None,
+                argv: list[str] | None, max_updates: int) -> int:
+    """The start, wait and apply loop; `run` owns the launcher lock."""
     folder = os.path.abspath(root or install_root())
     repair: RepairResult = repair_install(folder, data_dir=data_dir)
     if not repair.ok and not exe_looks_valid(app_exe(folder)):
@@ -243,10 +343,12 @@ __all__ = [
     "APP_NAME",
     "ApplyOutcome",
     "LauncherError",
+    "acquire_launcher_lock",
     "app_exe",
     "apply_after_exit",
     "child_env",
     "launch",
     "launcher_exe",
+    "release_launcher_lock",
     "run",
 ]

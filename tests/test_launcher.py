@@ -413,5 +413,45 @@ class LauncherTest(unittest.TestCase):
             self.assertTrue(manifest["relaunch"])
 
 
+class LockTest(unittest.TestCase):
+    """One launcher owns one install; a second start does not open a window."""
+
+    def test_a_second_launcher_does_not_take_the_lock(self):
+        with tempfile.TemporaryDirectory() as folder:
+            data = os.path.join(folder, "data")
+            first = launcher.acquire_launcher_lock(data)
+            self.assertTrue(first)
+            try:
+                self.assertIsNone(launcher.acquire_launcher_lock(data))
+            finally:
+                launcher.release_launcher_lock(first)
+            self.assertFalse(os.path.exists(first))
+            again = launcher.acquire_launcher_lock(data)
+            self.assertTrue(again)
+            launcher.release_launcher_lock(again)
+
+    def test_a_lock_left_by_a_dead_launcher_is_taken_over(self):
+        with tempfile.TemporaryDirectory() as folder:
+            data = os.path.join(folder, "data")
+            lock = os.path.join(updates.update_dir(data), launcher.LOCK_NAME)
+            with open(lock, "w", encoding="ascii") as handle:
+                handle.write("999999")
+            with mock.patch.object(launcher, "_pid_alive", return_value=False):
+                taken = launcher.acquire_launcher_lock(data)
+            self.assertTrue(taken)
+            launcher.release_launcher_lock(taken)
+
+    def test_run_does_not_start_a_second_window(self):
+        with tempfile.TemporaryDirectory() as folder:
+            target = _install(folder)
+            with mock.patch.object(launcher, "acquire_launcher_lock",
+                                   return_value=None), \
+                    mock.patch.object(launcher, "launch") as start:
+                code = launcher.run(target,
+                                    data_dir=os.path.join(folder, "data"))
+            self.assertEqual(code, 0)
+            start.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()
