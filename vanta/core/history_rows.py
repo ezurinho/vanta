@@ -32,6 +32,7 @@ def history_entry(path: str, data: dict) -> dict:
         "failed": data["failed"],
         "damage": data["damage"],
         "frames": data["frames_real"],
+        "damaged": list(data.get("damaged") or []),
     }
 
 

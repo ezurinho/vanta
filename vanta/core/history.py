@@ -6,6 +6,7 @@ cache has an owner and can be cleared without rebuilding the Tk app.
 from __future__ import annotations
 
 import json
+import math
 import os
 import threading
 from collections import OrderedDict
@@ -117,7 +118,7 @@ def _load_index() -> None:
         _INDEX_STATE = tuple(state)
     totals = saved.get("totals")
     if isinstance(totals, dict) and set(totals) == {
-            "sessions", "seconds", "frames", "size"}:
+            "sessions", "seconds", "frames", "size", "damaged"}:
         _INDEX_TOTALS = totals
     latest = saved.get("latest")
     if (isinstance(latest, list)
@@ -175,6 +176,20 @@ def _scan_log(path: str, stat=None) -> dict:
     return _scan_full(path, stat)
 
 
+def _stored_int(value):
+    """A stored whole number, or None when the field is not one.
+
+    `json.loads` accepts `Infinity` and `NaN` outside the JSON spec, and
+    `int(inf)` raises OverflowError. A text or non-finite count in one end
+    record must not take the whole History scan with it.
+    """
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    if not math.isfinite(value) or not float(value).is_integer():
+        return None
+    return int(value)
+
+
 def _scan_full(path: str, stat: os.stat_result) -> dict:
     """The one exact scan: every line, every skipped torn record."""
     key = (stat.st_mtime_ns, stat.st_size)
@@ -196,6 +211,35 @@ def _scan_full(path: str, stat: os.stat_result) -> dict:
             last = stamp
         if mode is None and isinstance(record.get("mode"), str):
             mode = record["mode"]
+    damaged: list[str] = []
+    counts = {}
+    for name in ("goals", "kills", "deaths"):
+        raw = end.get(name)
+        if raw is None:
+            counts[name] = 0
+            continue
+        value = _stored_int(raw)
+        if value is None:
+            damaged.append(name)
+            value = 0
+        counts[name] = value
+    raw_damage = end.get("damage")
+    damage = 0
+    if raw_damage is not None:
+        if (isinstance(raw_damage, bool)
+                or not isinstance(raw_damage, (int, float))
+                or not math.isfinite(raw_damage)):
+            damaged.append("damage")
+        else:
+            damage = int(round(float(raw_damage)))
+    frames_real = frames * FRAMES_PER_LINE
+    raw_frames = end.get("frames")
+    if raw_frames not in (None, 0):
+        value = _stored_int(raw_frames)
+        if value is None or value < 0:
+            damaged.append("frames")
+        else:
+            frames_real = value
     data = {
         "size": stat.st_size,
         "frames": frames,
@@ -204,15 +248,15 @@ def _scan_full(path: str, stat: os.stat_result) -> dict:
         "mtime": stat.st_mtime,
         "result": end.get("result"),
         "brawler": end.get("brawler") if isinstance(end.get("brawler"), str) else None,
-        "goals": int(end.get("goals") or 0),
-        "kills": int(end.get("kills") or 0),
-        "deaths": int(end.get("deaths") or 0),
+        "goals": counts["goals"],
+        "kills": counts["kills"],
+        "deaths": counts["deaths"],
         "failed": bool(end.get("failed")),
-        "damage": int(round(float(end.get("damage") or 0.0))),
+        "damage": damage,
         # The engine counts every frame; a log holds one line in three, and the
         # older ones carry no record: the rate is their length.
-        "frames_real": (int(end["frames"]) if end.get("frames")
-                        else frames * FRAMES_PER_LINE),
+        "frames_real": frames_real,
+        "damaged": damaged,
     }
     global _INDEX_DIRTY
     _CACHE[path] = (key, data)
@@ -259,13 +303,16 @@ def _summary(limit: int) -> tuple:
     stored = _stored_summary(limit)
     if stored is not None:
         return stored
-    totals = {"sessions": 0, "seconds": 0.0, "frames": 0, "size": 0}
+    totals = {"sessions": 0, "seconds": 0.0, "frames": 0, "size": 0,
+              "damaged": 0}
     ordered = []
     for path, (_key, data) in _CACHE.items():
         totals["sessions"] += 1
         totals["frames"] += data["frames_real"]
         totals["size"] += data["size"]
         totals["seconds"] += data["seconds"]
+        if data.get("damaged"):
+            totals["damaged"] += 1
         ordered.append((data["mtime"], path, data))
     ordered.sort(reverse=True)
     entries = [_entry(path, data) for _mtime, path, data in ordered[:limit]]
@@ -325,7 +372,8 @@ def scan_history(limit: int = 8, cancel=None) -> tuple:
                     _write_index()
                     return entries, totals
         state, files = log_files(directory)
-        totals = {"sessions": 0, "seconds": 0.0, "frames": 0, "size": 0}
+        totals = {"sessions": 0, "seconds": 0.0, "frames": 0, "size": 0,
+                  "damaged": 0}
         entries = []
         keep = set()
         # The header counts the files that were actually read, not the ones
@@ -348,6 +396,8 @@ def scan_history(limit: int = 8, cancel=None) -> tuple:
             totals["frames"] += data["frames_real"]
             totals["size"] += data["size"]
             totals["seconds"] += data["seconds"]
+            if data.get("damaged"):
+                totals["damaged"] += 1
             if len(entries) < limit:
                 entries.append(_entry(path, data))
         # A deleted log must leave the totals with it, not only the folder
