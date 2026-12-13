@@ -78,6 +78,11 @@ class HistoryPage(tk.Frame):
         self.summary.bind(
             "<Configure>",
             lambda e: T.fit_stat_row(self.summary_cards.values()))
+        # A log with unreadable fields still counts as a session; say how many
+        # so the totals do not look complete on damaged data.
+        self.damaged = T.label(self.summary, "", T.SMALL, fg=T.MUTED, bg=T.STAGE)
+        self.damaged.grid(row=1, column=0, columnspan=7, sticky="w")
+        self.damaged.grid_remove()
 
         self.list = tk.Frame(self, bg=T.STAGE)
         self.list.grid(row=2, column=0, sticky="nsew", padx=gx,
@@ -190,6 +195,12 @@ class HistoryPage(tk.Frame):
         self.summary_cards["time"].set(fmt_duration(totals["seconds"]))
         self.summary_cards["frames"].set(fmt_count(totals["frames"]))
         self.summary_cards["disk"].set(fmt_size(totals["size"]))
+        damaged = int(totals.get("damaged") or 0)
+        if damaged:
+            self.damaged.configure(text=self.app.t("history.damaged", n=damaged))
+            self.damaged.grid()
+        else:
+            self.damaged.grid_remove()
         self.live_card.set_entries(entries)
         self.live_card.refresh()
         self.live_card.fit()
