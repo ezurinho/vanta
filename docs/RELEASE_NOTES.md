@@ -1,4 +1,9 @@
-# VANTA 0.5.46
+# VANTA 0.5.47
+
+This patch keeps the window check in the public flag list. `--ui-smoke` opens
+the real window, proves Tk mapped it and closes it. The README now names it
+with the other window flags, so the release gate no longer fails on a hidden
+flag. The 0.5.46 feature notes stay below.
 
 History has a new `win rate trend` card. It draws the win rate of each of the
 last 14 local days as one flat line. A day with no decided match is a gap,
@@ -30,7 +35,7 @@ the empty window. A dispatch test proves `--ui-smoke` runs before the main
 window.
 
 The executable is an unsigned Windows preview. GitHub Releases carries
-`VANTA.exe`, `VANTA-0.5.46-win64.zip`, `LICENSE` and `SHA256SUMS.txt`.
+`VANTA.exe`, `VANTA-0.5.47-win64.zip`, `LICENSE` and `SHA256SUMS.txt`.
 Windows SmartScreen may warn because no trusted code-signing certificate is
 configured.
 
