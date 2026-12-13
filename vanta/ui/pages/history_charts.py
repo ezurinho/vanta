@@ -186,6 +186,55 @@ class WinWeekdayChart(tk.Canvas):
                              anchor="w", fill=T.MUTED, font=T.font(T.EYEBROW))
 
 
+class RecentFormChart(tk.Canvas):
+    """Ten flat cells: the last decided matches, oldest to newest."""
+
+    H = 44
+    CELLS = 10
+
+    def __init__(self, master, app):
+        super().__init__(master, bg=T.SURFACE, height=self.H, width=1,
+                         highlightthickness=0, bd=0)
+        self.app = app
+        self.rows = []
+        self.bind("<Configure>", lambda _e: self._draw())
+
+    def set_rows(self, rows):
+        self.rows = list(rows or [])
+        self._draw()
+
+    def _draw(self):
+        self.delete("all")
+        w = self.winfo_width()
+        if w <= 2:
+            return
+        if not self.rows:
+            self.create_text(2, 4, text=self.app.t("history.recent.none"),
+                             anchor="nw", fill=T.DIM, font=T.font(T.SMALL))
+            return
+        left, right = 2, w - 2
+        gap = 3
+        cell_w = (right - left - gap * (self.CELLS - 1)) / float(self.CELLS)
+        ordered = list(reversed(self.rows[-self.CELLS:]))
+        offset = self.CELLS - len(ordered)
+        top, bottom = 12, self.H - 8
+        for index in range(self.CELLS):
+            x = left + index * (cell_w + gap)
+            result = None if index < offset else ordered[index - offset]["result"]
+            fill = (T.ACCENT if result == "win" else T.BAD) if result else T.LINE_SOFT
+            self.create_rectangle(x, top, x + cell_w, bottom,
+                                  fill=fill, outline="")
+            if result:
+                self.create_text(x + cell_w / 2, (top + bottom) / 2,
+                                 text="W" if result == "win" else "L",
+                                 fill=T.SURFACE,
+                                 font=T.font(T.EYEBROW, "bold"))
+        self.create_text(left, 0, text=self.app.t("history.recent.old"),
+                         anchor="nw", fill=T.DIM, font=T.font(T.EYEBROW))
+        self.create_text(right, 0, text=self.app.t("history.recent.new"),
+                         anchor="ne", fill=T.DIM, font=T.font(T.EYEBROW))
+
+
 class HourWeekChart(tk.Canvas):
     """Flat bars: the win rate of each six-hour band."""
 

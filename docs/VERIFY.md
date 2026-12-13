@@ -20,4 +20,13 @@ The screen is read-only. It does not start the emulator and it does not change a
 4. The header names the best day, for example `best Mon 67%`.
 5. A draw does not count. An empty week says `No decided matches this week.`
 
+## Recent form
+
+1. Open History.
+2. Find the card `recent form`.
+3. The strip has ten cells, oldest on the left and newest on the right. Green is a win, red is a loss.
+4. The header shows the wins, losses, rate and current streak, for example `6W · 3L · 67% · streak W2`.
+5. A draw, a failed run or a match with no start time is not a cell.
+6. With no decided match the card says `No decided matches yet.` and draws no fake green cell.
+
 The one real-account step: start MuMu, connect ADB and play one match. Then run **Check my setup** again. If the game window is still missing, send the five lines and the last error.

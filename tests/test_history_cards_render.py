@@ -18,6 +18,11 @@ class FakeApp:
             "history.brawlers.best": "best {brawler} {rate}%",
             "history.weekday.sub": "net per match · farm ledger · 28 days",
             "history.weekday.best": "best {day} {net}",
+            "history.recent.title": "recent form",
+            "history.recent.sub": "last 10 decided · oldest to newest",
+            "history.recent.none": "No decided matches yet.",
+            "history.recent.score": "{wins}W · {losses}L · {rate}%",
+            "history.recent.streak": "streak {streak}",
         }[key]
         return text.format(**values)
 
@@ -91,6 +96,7 @@ def _stub_ui():
 
     charts = types.ModuleType("vanta.ui.pages.history_charts")
     charts.BrawlerWeekChart = FakeChart
+    charts.RecentFormChart = FakeChart
     charts.HourWeekChart = FakeChart
     charts.TrophyHourHeatmap = FakeChart
     charts.TrophyWeekChart = FakeChart
@@ -138,6 +144,21 @@ class HistoryCardRenderTest(unittest.TestCase):
         ])
         self.assertEqual(card.sub.text,
                          "net per match · farm ledger · 28 days · best mon +7")
+
+    def test_recent_form_card_shows_the_rate_and_streak(self):
+        card = self._card(self.cards.RecentFormCard)
+        card.set_rows({
+            "rows": [{"result": "win"}, {"result": "loss"}, {"result": "win"}],
+            "wins": 2, "losses": 1, "matches": 3, "rate": 2 / 3,
+            "streak": "W1",
+        })
+        self.assertEqual(card.sub.text,
+                         "2W · 1L · 67% · streak W1")
+
+    def test_recent_form_card_says_when_the_form_is_empty(self):
+        card = self._card(self.cards.RecentFormCard)
+        card.set_rows({"rows": [], "matches": 0, "rate": None})
+        self.assertEqual(card.sub.text, "No decided matches yet.")
 
     def test_win_weekday_card_shows_the_best_day_and_rate(self):
         card = self._card(self.cards.WinWeekdayCard)

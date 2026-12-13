@@ -5,12 +5,45 @@ import json
 import os
 import time
 
-from .history import _CACHE, _entry, _load_index
 from .resources import base_dir, logs_dir
 
 HOUR_BANDS = (("00-05", 0, 5), ("06-11", 6, 11),
               ("12-17", 12, 17), ("18-23", 18, 23))
 WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+_ENTRY_CACHE = None
+_ENTRY_CACHE_KEY = None
+# None means "use the live cache in history". Tests replace it with a dict.
+_CACHE = None
+
+
+def _load_index():
+    """Load the history index without importing history at module load."""
+    from .history import _load_index as load
+
+    return load()
+
+
+def _entry(path, data):
+    """Build one History row through the history module's parser."""
+    from .history import _entry as entry
+
+    return entry(path, data)
+
+
+def index_state():
+    """Read the history index stamp without importing it at module load."""
+    from .history import index_state as history_state
+
+    return history_state()
+
+
+def _cache():
+    """The test cache when one is set, else the live history cache."""
+    if _CACHE is not None:
+        return _CACHE
+    from .history import _CACHE as live
+
+    return live
 
 
 def today_week_seconds(entries, now: float | None = None) -> tuple[float, float | None]:
@@ -261,15 +294,81 @@ def summarize_brawlers(entries, now: float | None = None, days: int = 7,
 
 
 def _cached_entries() -> list:
-    """Every parsed log as a History row, once per open."""
+    """Every parsed log as a History row, once per open.
+
+    The page reads five summaries from the same index in one paint. Building
+    the row list again for each card was thousands of dict copies on a full
+    folder; this keeps one snapshot until the index or its state changes.
+    """
+    global _ENTRY_CACHE, _ENTRY_CACHE_KEY
     _load_index()
+    cache = _cache()
+    key = (len(cache), index_state())
+    if _ENTRY_CACHE is not None and key == _ENTRY_CACHE_KEY:
+        return list(_ENTRY_CACHE)
     entries = []
-    for path, (_key, data) in _CACHE.items():
+    for path, (_key, data) in cache.items():
         try:
             entries.append(_entry(path, data))
         except (KeyError, TypeError, ValueError):
             continue
+    _ENTRY_CACHE = tuple(entries)
+    _ENTRY_CACHE_KEY = key
     return entries
+
+
+def _when_stamp(entry):
+    """The match start as a local timestamp, or None when it is unreadable."""
+    when = entry.get("when") or entry.get("started")
+    if isinstance(when, time.struct_time):
+        return time.mktime(when)
+    if isinstance(when, str):
+        try:
+            return time.mktime(time.strptime(when[:19], "%Y-%m-%d %H:%M:%S"))
+        except ValueError:
+            return None
+    if isinstance(when, (int, float)) and not isinstance(when, bool):
+        return float(when)
+    return None
+
+
+def recent_form(entries, limit: int = 10) -> dict:
+    """The last decided matches, oldest first in `rows`.
+
+    A draw, a failed run and a row without a readable start are not a match.
+    The chart can then show the exact form a player would read: W/L strips,
+    the win rate and the current streak. No result is invented for a gap.
+    """
+    count = max(1, min(50, int(limit)))
+    decided = []
+    for entry in entries or []:
+        if not isinstance(entry, dict):
+            continue
+        result = entry.get("result")
+        if result not in ("win", "loss"):
+            continue
+        stamp = _when_stamp(entry)
+        if stamp is None:
+            continue
+        decided.append((stamp, result))
+    decided.sort(key=lambda item: item[0])
+    recent = decided[-count:]
+    wins = sum(1 for _stamp, result in recent if result == "win")
+    losses = len(recent) - wins
+    rate = wins / len(recent) if recent else None
+    streak = None
+    if recent:
+        last = recent[-1][1]
+        run = 0
+        for _stamp, result in reversed(recent):
+            if result != last:
+                break
+            run += 1
+        streak = ("W" if last == "win" else "L") + str(run)
+    rows = [{"result": result, "when": stamp}
+            for stamp, result in reversed(recent)]
+    return {"rows": rows, "wins": wins, "losses": losses,
+            "matches": len(recent), "rate": rate, "streak": streak}
 
 
 def week_brawler_rows(now: float | None = None, days: int = 7,
@@ -290,6 +389,11 @@ def week_hour_rows(now: float | None = None, days: int = 7) -> list:
 def week_win_weekday_rows(now: float | None = None, days: int = 7) -> list:
     """Win rate by local weekday from the same indexed logs."""
     return week_win_weekday_rows_cached(_cached_entries(), now=now, days=days)
+
+
+def week_recent_form(limit: int = 10) -> dict:
+    """The last decided matches from the same indexed logs."""
+    return recent_form(_cached_entries(), limit=limit)
 
 
 def trophy_weekday_rows(rows, now: float | None = None,

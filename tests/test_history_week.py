@@ -1,12 +1,18 @@
 """The History page weekly average uses the recorded sessions only."""
 from __future__ import annotations
 
+import os
+import subprocess
+import sys
 import time
 import unittest
+from unittest import mock
 
+import vanta.core.history_week as history_week
 from vanta.core.history import (
     best_brawler,
     best_trophy_weekday,
+    recent_form,
     summarize_brawlers,
     summarize_hours,
     summarize_trophies,
@@ -14,6 +20,16 @@ from vanta.core.history import (
     trophy_hour_rows,
     trophy_weekday_rows,
 )
+
+
+class ImportTest(unittest.TestCase):
+    def test_history_week_imports_without_loading_history_first(self):
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        run = subprocess.run(
+            [sys.executable, "-c", "import vanta.core.history_week; print('ok')"],
+            cwd=root, capture_output=True, text=True, check=False)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(run.stdout.strip(), "ok")
 
 
 class TodayWeekTest(unittest.TestCase):
@@ -82,6 +98,60 @@ class WeekdayAverageTest(unittest.TestCase):
         rows = trophy_weekday_rows([], now=1_800_000_000.0)
         self.assertEqual(len(rows), 7)
         self.assertTrue(all(not entry["known"] for entry in rows))
+
+
+class CachedEntriesTest(unittest.TestCase):
+    def test_the_page_reuses_one_snapshot_until_the_index_changes(self):
+        with mock.patch.object(history_week, "_load_index"), \
+                mock.patch.object(history_week, "index_state", return_value=("a",)), \
+                mock.patch.object(history_week, "_CACHE", {"one": (None, {})}), \
+                mock.patch.object(history_week, "_entry",
+                                  return_value={"result": "win"}) as entry:
+            history_week._ENTRY_CACHE = None
+            history_week._ENTRY_CACHE_KEY = None
+            self.assertEqual(history_week._cached_entries(), [{"result": "win"}])
+            self.assertEqual(history_week._cached_entries(), [{"result": "win"}])
+            self.assertEqual(entry.call_count, 1)
+            with mock.patch.object(history_week, "index_state",
+                                   return_value=("b",)):
+                history_week._cached_entries()
+            self.assertEqual(entry.call_count, 2)
+            history_week._ENTRY_CACHE = None
+            history_week._ENTRY_CACHE_KEY = None
+
+
+class RecentFormTest(unittest.TestCase):
+    def test_it_keeps_the_last_decided_matches_in_time_order(self):
+        start = 1_800_000_000.0
+        entries = [
+            {"when": time.localtime(start + index * 60), "result": result}
+            for index, result in enumerate(
+                ("loss", "win", "draw", "win", "loss", "win"))
+        ]
+        entries.append({"when": time.localtime(start + 999), "result": "failed"})
+        entries.append({"when": None, "result": "win"})
+        form = recent_form(entries, limit=3)
+        self.assertEqual(form["matches"], 3)
+        self.assertEqual(form["wins"], 2)
+        self.assertEqual(form["losses"], 1)
+        self.assertEqual(form["rows"][0]["result"], "win")
+        self.assertEqual(form["rows"][-1]["result"], "win")
+        self.assertEqual(form["streak"], "W1")
+        self.assertAlmostEqual(form["rate"], 2 / 3)
+
+    def test_a_win_streak_is_counted_from_the_newest_match(self):
+        start = 1_800_000_000.0
+        form = recent_form([
+            {"when": time.localtime(start + index * 60), "result": result}
+            for index, result in enumerate(("win", "loss", "win", "win"))
+        ], limit=10)
+        self.assertEqual(form["streak"], "W2")
+        self.assertEqual(form["matches"], 4)
+
+    def test_an_empty_form_is_not_a_fake_zero(self):
+        form = recent_form([], limit=10)
+        self.assertEqual(form, {"rows": [], "wins": 0, "losses": 0,
+                                "matches": 0, "rate": None, "streak": None})
 
 
 class HourWeekTest(unittest.TestCase):

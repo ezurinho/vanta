@@ -14,6 +14,7 @@ from ..ui_tokens import (
 from .history_charts import (
     BrawlerWeekChart,
     HourWeekChart,
+    RecentFormChart,
     TrophyHourHeatmap,
     TrophyWeekChart,
     WinWeekdayChart,
@@ -149,6 +150,41 @@ class WinWeekdayCard(T.Panel):
         text = "last 7 days \u00b7 local"
         if best is not None:
             text += " \u00b7 best %s %d%%" % (best["label"], round(float(best["rate"]) * 100))
+        self.sub.config(text=text)
+
+
+class RecentFormCard(T.Panel):
+    """The last ten decided matches as a flat W/L strip."""
+
+    def __init__(self, master, app):
+        super().__init__(master, pad=T.PAD_TIGHT)
+        self.app = app
+        head = tk.Frame(self.body, bg=T.SURFACE)
+        head.pack(fill="x")
+        card_title(head, app.t("history.recent.title"))
+        self.sub = tk.Label(head, text=app.t("history.recent.sub"),
+                            bg=T.SURFACE, fg=T.DIM,
+                            font=T.font(T.EYEBROW))
+        self.sub.pack(side="right")
+        self.chart = RecentFormChart(self.body, app)
+        self.chart.pack(fill="x", pady=(2, 0))
+
+    def set_rows(self, form):
+        form = form if isinstance(form, dict) else {}
+        rows = form.get("rows") or []
+        self.chart.set_rows(rows)
+        if not rows:
+            self.sub.config(text=self.app.t("history.recent.none"))
+            return
+        rate = form.get("rate")
+        text = self.app.t(
+            "history.recent.score", wins=form.get("wins", 0),
+            losses=form.get("losses", 0),
+            rate=round(float(rate) * 100) if rate is not None else 0)
+        streak = form.get("streak")
+        if streak:
+            text += " \u00b7 " + self.app.t("history.recent.streak",
+                                           streak=streak)
         self.sub.config(text=text)
 
 

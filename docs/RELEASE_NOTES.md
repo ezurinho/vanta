@@ -1,20 +1,18 @@
-# VANTA 0.5.40
+# VANTA 0.5.41
 
-The History page now shows win rate by weekday for the last seven days. It names
-the best day and keeps every weekday visible. A draw is not a match. An empty
-week says so instead of drawing zeroes.
+The History page now shows recent form: the last ten decided matches as a flat
+strip, with wins, losses, win rate and the current streak. A draw, a failed run
+or a match with no start time is not a cell. An empty history says so.
 
-The Updates page has a Check my setup button. One read-only screen shows the
-installed version, the latest release, the game link, the missing data and the
-last error. It reads saved state only and changes nothing.
-
-The release workflow does not create a release. It attaches files to a release
-that `ezurinho` already created.
+This version also reads the indexed History rows once for all the weekly cards
+instead of rebuilding the row list for each card. The doctor and its saved-data
+test are unchanged; the release still attaches files to a release that
+ezurinho creates.
 
 The executable is an unsigned Windows preview. GitHub Releases carries
-`VANTA.exe`, `VANTA-0.5.40-win64.zip`, `LICENSE` and `SHA256SUMS.txt`.
+`VANTA.exe`, `VANTA-0.5.41-win64.zip`, `LICENSE` and `SHA256SUMS.txt`.
 Windows SmartScreen may warn because no trusted code-signing certificate is
 configured.
 
 The live route is still unfinished. No armed session has run against Brawl
-Stars. The new card and doctor are tested on saved entries, not on a live match.
+Stars. The new card is tested on saved entries, not on a live match.

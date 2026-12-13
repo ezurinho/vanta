@@ -7,6 +7,7 @@ from ...core.history import (
     scan_history,
     week_brawler_rows,
     week_hour_rows,
+    week_recent_form,
     week_trophy_hour_rows,
     week_trophy_rows,
     week_trophy_weekday_rows,
@@ -22,6 +23,7 @@ from .history_cards import (
     BrawlerWeekCard,
     HourWeekCard,
     LiveHistoryCard,
+    RecentFormCard,
     TrophyHourCard,
     TrophyWeekCard,
     TrophyWeekdayCard,
@@ -89,6 +91,8 @@ class HistoryPage(tk.Frame):
         self.hour_card.pack(fill="x", pady=(0, T.GAP_ROW))
         self.win_weekday_card = WinWeekdayCard(self.list, app)
         self.win_weekday_card.pack(fill="x", pady=(0, T.GAP_ROW))
+        self.recent_card = RecentFormCard(self.list, app)
+        self.recent_card.pack(fill="x", pady=(0, T.GAP_ROW))
         self.chart_card = T.Panel(self.list, pad=T.PAD_TIGHT)
         chart_head = tk.Frame(self.chart_card.body, bg=T.SURFACE)
         chart_head.pack(fill="x")
@@ -170,6 +174,8 @@ class HistoryPage(tk.Frame):
         self.hour_card.fit()
         self.win_weekday_card.set_rows(week_win_weekday_rows())
         self.win_weekday_card.fit()
+        self.recent_card.set_rows(week_recent_form())
+        self.recent_card.fit()
         T.fit_stat_row(self.summary_cards.values())
         self.empty.pack_forget()
         if entries:

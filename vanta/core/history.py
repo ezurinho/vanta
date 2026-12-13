@@ -51,6 +51,11 @@ _INDEX_LATEST = []
 _SCAN_LOCK = threading.Lock()
 
 
+def index_state():
+    """The folder stamp the cached entry snapshot belongs to."""
+    return _INDEX_STATE
+
+
 def clear_cache() -> None:
     """Drop the parse cache (tests and a data-folder switch)."""
     global _INDEX_DIR, _INDEX_DIRTY, _INDEX_STATE, _INDEX_TOTALS, _INDEX_LATEST
@@ -367,6 +372,7 @@ def scan_history(limit: int = 8, cancel=None) -> tuple:
 from .history_week import (  # noqa: E402  (the week helpers read this module's cache)
     best_brawler,
     best_trophy_weekday,
+    recent_form,
     summarize_brawlers,
     summarize_hours,
     summarize_trophies,
@@ -375,6 +381,7 @@ from .history_week import (  # noqa: E402  (the week helpers read this module's 
     trophy_weekday_rows,
     week_brawler_rows,
     week_hour_rows,
+    week_recent_form,
     week_trophy_hour_rows,
     week_trophy_rows,
     week_trophy_weekday_rows,
@@ -384,7 +391,9 @@ from .history_week import (  # noqa: E402  (the week helpers read this module's 
 __all__ = [
     "clear_cache", "scan_history", "summarize_brawlers", "summarize_hours",
     "summarize_trophies", "today_week_seconds", "trophy_hour_rows",
-    "trophy_weekday_rows", "best_brawler", "best_trophy_weekday", "week_brawler_rows", "week_hour_rows",
+    "trophy_weekday_rows", "best_brawler", "best_trophy_weekday",
+    "recent_form", "week_brawler_rows", "week_hour_rows",
+    "week_recent_form",
     "week_trophy_hour_rows", "week_trophy_rows",
     "week_trophy_weekday_rows", "week_win_weekday_rows",
 ]
