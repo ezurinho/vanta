@@ -11,6 +11,8 @@ from ...core.history import (
     week_trophy_rows,
     week_trophy_weekday_rows,
 )
+from ...core.history_rows import write_history_csv
+from ...core.resources import logs_dir
 from .. import theme as T
 from ..ui_jobs import PageJobs
 from ..ui_section import card_title
@@ -46,6 +48,12 @@ class HistoryPage(tk.Frame):
                  variant="ghost",
                  width=108, height=T.BUTTON_H, icon_name="folder",
                  font_size=T.SMALL).pack(side="right")
+        # The rows the page shows are also the rows a reader can take away.
+        # Packed after the folder button, so it sits to its left.
+        T.Button(self.header.right, app.t("history.export"), self._export,
+                 variant="ghost", width=108, height=T.BUTTON_H,
+                 icon_name="disk", font_size=T.SMALL).pack(
+                     side="right", padx=(0, T.GAP_ROW))
 
         # The same four cards the Profile shows, at the same size and in the
         # same order: a total is a total whichever page states it.
@@ -99,12 +107,25 @@ class HistoryPage(tk.Frame):
             self.list, "history", app.t("empty.history.reading.title"),
             app.t("empty.history.reading.hint"))
         self.rows = []
+        self.entries = []
         self._reading = False
         self.jobs = PageJobs(self)
 
     def _start(self, _event=None):
         """The empty page's own button: the thing it is waiting for."""
         self.app.start()
+
+    def _export(self):
+        """Write the sessions this page lists to a csv the user can open."""
+        if not self.entries:
+            self.app._log(self.app.t("log.export_empty"), "dim")
+            return
+        try:
+            path = write_history_csv(self.entries, logs_dir())
+        except OSError as exc:
+            self.app._log(self.app.t("log.export_failed", error=exc), "err")
+            return
+        self.app._log(self.app.t("log.exported", path=path), "dim")
 
     def on_show(self):
         self._reading = True
@@ -147,6 +168,7 @@ class HistoryPage(tk.Frame):
         for row in self.rows:
             row.destroy()
         self.rows = []
+        self.entries = list(entries)
         self.summary_cards["sessions"].set(fmt_count(totals["sessions"]))
         self.summary_cards["time"].set(fmt_duration(totals["seconds"]))
         self.summary_cards["frames"].set(fmt_count(totals["frames"]))

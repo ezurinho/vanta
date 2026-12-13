@@ -1,6 +1,8 @@
 """Turn one parsed log into one History row."""
 from __future__ import annotations
 
+import csv
+import io
 import os
 import time
 
@@ -31,3 +33,56 @@ def history_entry(path: str, data: dict) -> dict:
         "damage": data["damage"],
         "frames": data["frames_real"],
     }
+
+
+# The columns of the exported file, in the order a reader expects them.
+CSV_HEADER = ("file", "mode", "ended", "result", "brawler", "goals",
+              "kills", "deaths", "damage", "frames", "seconds", "size")
+
+
+def history_csv(rows) -> str:
+    """The History rows as one CSV document, in the order they are shown.
+
+    An unknown value stays empty: a session with no brawler is not the word
+    "none", and a session that did not decide a result is not a loss. The
+    numbers are plain, so a spreadsheet reads them as numbers.
+    """
+    buffer = io.StringIO(newline="")
+    writer = csv.writer(buffer, lineterminator="\r\n")
+    writer.writerow(CSV_HEADER)
+    for row in rows or []:
+        if not isinstance(row, dict):
+            continue
+        when = row.get("when")
+        ended = (time.strftime("%Y-%m-%d %H:%M:%S", when)
+                 if isinstance(when, time.struct_time) else "")
+        writer.writerow((
+            os.path.basename(str(row.get("path") or "")),
+            row.get("mode") or "",
+            ended,
+            row.get("result") or "",
+            row.get("brawler") or "",
+            int(row.get("goals") or 0),
+            int(row.get("kills") or 0),
+            int(row.get("deaths") or 0),
+            int(row.get("damage") or 0),
+            int(row.get("frames") or 0),
+            round(float(row.get("seconds") or 0.0), 1),
+            int(row.get("size") or 0),
+        ))
+    return buffer.getvalue()
+
+
+def write_history_csv(rows, directory: str) -> str:
+    """Write the CSV beside the logs and return the path it got.
+
+    The bytes go to a temporary name first and are moved into place, so a
+    crash or a full disk leaves no half file with a name a reader trusts.
+    """
+    stamp = time.strftime("%Y%m%dT%H%M%S")
+    target = os.path.join(directory, "history-%s.csv" % stamp)
+    temporary = target + ".tmp"
+    with open(temporary, "w", encoding="utf-8", newline="") as handle:
+        handle.write(history_csv(rows))
+    os.replace(temporary, target)
+    return target
