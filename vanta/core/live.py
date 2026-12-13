@@ -81,7 +81,7 @@ from .scene import SceneDetector
 from .scrcpy import scrcpy_argv
 from .scrcpy_control import ScrcpyControl, ScrcpyControlError
 from .screenvision import Bar, BarDetector, describe, find_bars, find_enemy_bars, pick_player
-from .session_lock import SessionLock
+from .session_lock import SessionLock, active_session, describe_session
 from .sourcehealth import (
     WARMUP_MAX_BAD_PCT,
     WARMUP_MIN_FPS,
@@ -4908,7 +4908,12 @@ def _main(argv=None) -> int:
             if auto_log is not None:
                 auto_log.close()
             source.close()
-            print("cannot mark the live session; no update guard would hold")
+            holder = active_session()
+            if holder:
+                print("another session holds the lock (%s); stop it or wait"
+                      % describe_session(holder))
+            else:
+                print("cannot mark the live session; no update guard would hold")
             return 4
     try:
         summary = session.step_once() if args.step else session.run()

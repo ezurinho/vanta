@@ -104,6 +104,22 @@ class SessionLockTest(unittest.TestCase):
             with mock.patch.object(session_lock, "_pid_alive", return_value=True):
                 self.assertEqual(session_lock.active_session(folder)["kind"], "live")
 
+    def test_a_refused_start_names_the_session_that_holds_the_lock(self):
+        self.assertEqual(
+            session_lock.describe_session(
+                {"pid": 4321, "kind": "shadow", "started": 1000.0},
+                now=1000.0 + 12 * 60,
+            ),
+            "shadow session pid 4321, started 12 min ago",
+        )
+        self.assertEqual(
+            session_lock.describe_session({"pid": 7, "kind": "live", "started": 1000.0},
+                                          now=1010.0),
+            "live session pid 7, started just now",
+        )
+        # A payload without a pid or a start time still says which kind it is.
+        self.assertEqual(session_lock.describe_session({"kind": "live"}), "live session")
+
     def test_update_guard_cleans_a_dead_owner_and_writes_the_pid(self):
         with tempfile.TemporaryDirectory() as folder:
             path = os.path.join(folder, session_lock.APPLY_NAME)

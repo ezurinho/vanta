@@ -88,6 +88,30 @@ def active_session(data_dir: str | None = None) -> dict | None:
     return payload
 
 
+def describe_session(payload: dict, now: float | None = None) -> str:
+    """One line about the session that owns the lock, for the refusal message.
+
+    A bare "cannot mark the session" leaves the operator guessing which
+    window is running. The payload already carries the kind, the pid and the
+    start time, so the refusal can name them.
+    """
+    kind = str(payload.get("kind") or "live")
+    try:
+        pid = int(payload.get("pid") or 0)
+    except (TypeError, ValueError):
+        pid = 0
+    try:
+        started = float(payload.get("started") or 0)
+    except (TypeError, ValueError):
+        started = 0.0
+    who = f"{kind} session pid {pid}" if pid > 0 else f"{kind} session"
+    if started <= 0:
+        return who
+    gap = max(0.0, (time.time() if now is None else float(now)) - started)
+    when = "just now" if gap < 60 else f"{int(gap // 60)} min ago"
+    return f"{who}, started {when}"
+
+
 @contextmanager
 def update_guard(data_dir: str | None = None, timeout: float = 8.0):
     """Reserve the update step so a live start cannot slip into it.
@@ -192,4 +216,4 @@ class SessionLock:
 
 
 __all__ = ["APPLY_NAME", "LOCK_NAME", "SessionLock", "active_session",
-           "update_guard"]
+           "describe_session", "update_guard"]
