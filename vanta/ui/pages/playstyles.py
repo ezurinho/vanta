@@ -41,6 +41,11 @@ class PlaystylesPage(tk.Frame):
                  variant="quiet", width=102, height=T.BUTTON_H,
                  icon_name="folder",
                  font_size=T.SMALL).pack(side="right", padx=(0, T.GAP_CONTROL))
+        # How many files the folder holds, beside the actions that change
+        # them: the list alone does not say whether it found one or twenty.
+        self.count = T.Pill(self.header.right, app.t("page.playstyles.count", count=0),
+                            tone=T.MUTED)
+        self.count.pack(side="right", padx=(0, T.GAP_CONTROL))
 
         self.list = tk.Frame(self, bg=T.STAGE)
         self.header.body_grid(self.list, padx=gx, bottom=0)
@@ -87,6 +92,7 @@ class PlaystylesPage(tk.Frame):
             row.pack(fill="x", pady=2)
             row.set_entry(entry, os.path.abspath(entry["path"]) == active)
             self.rows.append(row)
+        self.count.set(self.app.t("page.playstyles.count", count=len(entries)))
         if self.rows:
             self.empty.pack_forget()
         else:

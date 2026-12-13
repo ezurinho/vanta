@@ -60,6 +60,8 @@ STRINGS = {
         "en": "The auto pick, why it fits and the {n}-brawler roster.",
         "pt": "A escolha autom\u00e1tica, por que encaixa e os {n} brawlers."},
     "page.playstyles.title": {"es": "playstyles", "en": "playstyles", "pt": "playstyles"},
+    "page.playstyles.count": {"es": "{count} archivo{s}", "en": "{count} file{s}",
+                             "pt": "{count} arquivo{s}"},
     "page.playstyles.sub": {
         "es": "El archivo activo se carga una vez, al empezar la sesi\u00f3n.",
         "en": "The active file is loaded once, at the start of a session.",
