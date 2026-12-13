@@ -88,6 +88,25 @@ def active_session(data_dir: str | None = None) -> dict | None:
     return payload
 
 
+def _age_since(gap: float) -> str:
+    """A short age that stays readable for a session that lasts for hours."""
+    if gap < 60:
+        return "just now"
+    minutes = int(gap // 60)
+    if minutes < 60:
+        return "%d min ago" % minutes
+    hours, minutes = divmod(minutes, 60)
+    if hours < 48:
+        if minutes:
+            return "%d h %02d min ago" % (hours, minutes)
+        return "%d h ago" % hours
+    days, hours = divmod(hours, 24)
+    unit = "day" if days == 1 else "days"
+    if hours:
+        return "%d %s %d h ago" % (days, unit, hours)
+    return "%d %s ago" % (days, unit)
+
+
 def describe_session(payload: dict, now: float | None = None) -> str:
     """One line about the session that owns the lock, for the refusal message.
 
@@ -108,8 +127,7 @@ def describe_session(payload: dict, now: float | None = None) -> str:
     if started <= 0:
         return who
     gap = max(0.0, (time.time() if now is None else float(now)) - started)
-    when = "just now" if gap < 60 else f"{int(gap // 60)} min ago"
-    return f"{who}, started {when}"
+    return f"{who}, started {_age_since(gap)}"
 
 
 @contextmanager

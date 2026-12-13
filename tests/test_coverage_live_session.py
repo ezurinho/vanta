@@ -117,6 +117,21 @@ class SessionLockTest(unittest.TestCase):
                                           now=1010.0),
             "live session pid 7, started just now",
         )
+        # A session that lasts for hours does not read as a huge minute count.
+        self.assertEqual(
+            session_lock.describe_session(
+                {"pid": 4321, "kind": "shadow", "started": 1000.0},
+                now=1000.0 + 3 * 3600 + 5 * 60,
+            ),
+            "shadow session pid 4321, started 3 h 05 min ago",
+        )
+        self.assertEqual(
+            session_lock.describe_session(
+                {"pid": 9, "kind": "live", "started": 1000.0},
+                now=1000.0 + 2 * 86400 + 4 * 3600,
+            ),
+            "live session pid 9, started 2 days 4 h ago",
+        )
         # A payload without a pid or a start time still says which kind it is.
         self.assertEqual(session_lock.describe_session({"kind": "live"}), "live session")
 
