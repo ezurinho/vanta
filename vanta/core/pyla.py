@@ -151,8 +151,8 @@ def _validate_options(value, path: str):
             if "step" in option and option["step"] <= 0:
                 raise PylaError(path, label + ".step", "a positive number",
                                 got=option["step"])
-            # A control clamps a value outside min/max, so a default there is
-            # not the number the author wrote: the UI would show the bound.
+            # A default outside its own min/max is a contradiction: the option
+            # can never start at the value the author declared.
             if "min" in option and default_number < float(option["min"]):
                 raise PylaError(path, label + ".default",
                                 "a number >= min (%s)" % option["min"],

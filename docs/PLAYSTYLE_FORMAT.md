@@ -57,7 +57,8 @@ An option has `key` (a unique lowercase id), `type` (`number`, `toggle`,
 `text` or `select`), `default`, and optional `label`, `help`, `unit`, `min`,
 `max` and `step`. A `select` option also needs a non-empty `choices` list and
 its default must be one of them. A number option's default, bounds and step
-are checked; a toggle's default must be a boolean.
+are checked, and the default must lie inside its own `min`/`max`; a toggle's
+default must be a boolean.
 
 ## Parameters and dodging
 
