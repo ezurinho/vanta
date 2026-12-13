@@ -4,7 +4,9 @@
 modules it leaves out are the three that build a real Tk window. A change to
 that list is a change to what CI promises, so it is tested here.
 """
+import contextlib
 import importlib.util
+import io
 import os
 import unittest
 
@@ -40,6 +42,29 @@ class HeadlessSuiteTest(unittest.TestCase):
         for name in listed:
             with self.subTest(name=name):
                 self.assertIsNotNone(importlib.util.find_spec(name), name)
+
+
+class HeadlessGateExitTest(unittest.TestCase):
+    def test_a_gate_whose_modules_all_skipped_fails(self):
+        # Every module can skip at import time when a dependency is missing.
+        # The runner then reports "Ran 0 tests" and a success status; the gate
+        # used to keep that status because the skip list was non-empty.
+        module = load()
+        original = module.load
+        module.load = lambda root=module.ROOT: (
+            unittest.TestSuite(),
+            ["tests.test_ui_app (Tk is unavailable)"],
+        )
+        stderr = io.StringIO()
+        try:
+            with contextlib.redirect_stderr(stderr), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                code = module.main([])
+        finally:
+            module.load = original
+        self.assertEqual(code, 5)
+        self.assertIn("ran no tests", stderr.getvalue())
+        self.assertIn("nothing was verified", stderr.getvalue())
 
 
 if __name__ == "__main__":

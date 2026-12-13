@@ -6,7 +6,9 @@ build a Tk root, and those windowed checks are not part of the headless gate.
 The rule
 lives here, once, where a test can read it
 (`tests/test_headless_suite.py`): a gate that silently listed nothing would
-exit 5, and a gate that listed the window modules would run them.
+exit 5, and a gate that listed the window modules would run them. A run where
+every module skipped itself also exits 5: no test verified anything, and a
+missing dependency must not turn the gate green.
 """
 from __future__ import annotations
 
@@ -58,8 +60,15 @@ def main(argv=None) -> int:
     result = unittest.TextTestRunner(verbosity=1).run(suite)
     for line in skipped:
         print("skipped module: %s" % line, file=sys.stderr)
-    if not result.testsRun and not skipped:
+    if not result.testsRun:
+        # A module that skips at import time is not a test. If every module
+        # does, nothing was checked, and reporting success is the same lie as
+        # an empty list. CPython itself exits 5 for an empty run; the skip
+        # list used to hide that from this gate.
         print("the headless gate ran no tests", file=sys.stderr)
+        if skipped:
+            print("every listed module skipped itself; nothing was verified",
+                  file=sys.stderr)
         return 5
     return 0 if result.wasSuccessful() else 1
 
