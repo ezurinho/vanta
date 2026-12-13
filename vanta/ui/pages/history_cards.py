@@ -4,7 +4,7 @@ from __future__ import annotations
 import time
 import tkinter as tk
 
-from ...core.history_week import best_trophy_weekday
+from ...core.history_week import best_brawler, best_trophy_weekday
 from .. import theme as T
 from ..ui_section import card_title
 from ..ui_session_history import lobby_alert_seconds, record_text
@@ -107,13 +107,20 @@ class BrawlerWeekCard(T.Panel):
         head = tk.Frame(self.body, bg=T.SURFACE)
         head.pack(fill="x")
         card_title(head, app.t("history.brawlers.title"))
-        tk.Label(head, text=app.t("history.brawlers.sub"), bg=T.SURFACE,
-                 fg=T.DIM, font=T.font(T.EYEBROW)).pack(side="right")
+        self.sub = tk.Label(head, text=app.t("history.brawlers.sub"), bg=T.SURFACE,
+                            fg=T.DIM, font=T.font(T.EYEBROW))
+        self.sub.pack(side="right")
         self.chart = BrawlerWeekChart(self.body, app)
         self.chart.pack(fill="x", pady=(2, 0))
 
     def set_rows(self, rows):
         self.chart.set_rows(rows)
+        best = best_brawler(rows)
+        text = self.app.t("history.brawlers.sub")
+        if best:
+            text += " · " + self.app.t("history.brawlers.best", brawler=best["brawler"],
+                                       rate=int(round((best["rate"] or 0) * 100)))
+        self.sub.config(text=text)
 
 
 class LiveHistoryCard(T.Panel):

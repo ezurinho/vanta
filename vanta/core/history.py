@@ -365,6 +365,7 @@ def scan_history(limit: int = 8, cancel=None) -> tuple:
 
 
 from .history_week import (  # noqa: E402  (the week helpers read this module's cache)
+    best_brawler,
     best_trophy_weekday,
     summarize_brawlers,
     summarize_hours,
@@ -382,7 +383,7 @@ from .history_week import (  # noqa: E402  (the week helpers read this module's 
 __all__ = [
     "clear_cache", "scan_history", "summarize_brawlers", "summarize_hours",
     "summarize_trophies", "today_week_seconds", "trophy_hour_rows",
-    "trophy_weekday_rows", "best_trophy_weekday", "week_brawler_rows", "week_hour_rows",
+    "trophy_weekday_rows", "best_brawler", "best_trophy_weekday", "week_brawler_rows", "week_hour_rows",
     "week_trophy_hour_rows", "week_trophy_rows",
     "week_trophy_weekday_rows",
 ]

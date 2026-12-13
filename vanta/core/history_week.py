@@ -288,6 +288,18 @@ def trophy_weekday_rows(rows, now: float | None = None,
     return out
 
 
+def best_brawler(rows, min_matches=3):
+    """Brawler with the best win rate, once the sample is large enough."""
+    need = max(1, int(min_matches))
+    known = [row for row in rows or []
+             if isinstance(row, dict) and row.get("rate") is not None
+             and int(row.get("matches") or 0) >= need]
+    if not known:
+        return None
+    return max(known, key=lambda row: (row.get("rate") or 0, row.get("matches") or 0,
+                                       row.get("brawler") or ""))
+
+
 def best_trophy_weekday(rows):
     """Weekday with the highest average net trophies per match."""
     known = [row for row in rows or [] if isinstance(row, dict) and row.get("known")]
