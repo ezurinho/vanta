@@ -74,7 +74,14 @@ class PlaystylesPage(tk.Frame):
         self.jobs.submit(list_playstyles, apply=self._loaded)
 
     def _loaded(self, result, error):
-        if error is not None or result is None:
+        if error is not None:
+            # The worker failed; the rows on screen are the last good read.
+            # Dropping the error left the click with no answer at all.
+            self.note.configure(
+                text=self.app.t("playstyles.read_failed", error=error),
+                fg=T.BAD)
+            return
+        if result is None:
             return
         self._show(result)
 
@@ -98,5 +105,15 @@ class PlaystylesPage(tk.Frame):
         else:
             self.empty.pack(fill="x", pady=(T.GAP_CARD // 2, 0))
         bundled = playstyles_dirs()[0]
-        self.note.configure(
-            text=self.app.t("playstyles.note") % (playstyles_dirs()[1], bundled))
+        selected = self.app.playstyle_file
+        if selected and not os.path.isfile(selected):
+            # The engine still points at a file the folder no longer has:
+            # say which one, so the empty badge on every row has a reason.
+            self.note.configure(
+                text=self.app.t("playstyles.active_missing",
+                                name=os.path.basename(selected)),
+                fg=T.BAD)
+        else:
+            self.note.configure(
+                text=self.app.t("playstyles.note") % (playstyles_dirs()[1], bundled),
+                fg=T.DIM)

@@ -348,6 +348,14 @@ STRINGS = {
               "%s and hit reload. Bundled files live in %s.",
         "pt": "Sem importa\u00e7\u00f5es, sem arquivos, sem rede: solta um .pyla "
               "em %s e recarrega. Os arquivos inclu\u00eddos vivem em %s."},
+    "playstyles.read_failed": {
+        "es": "no se pudo leer la carpeta: {error}",
+        "en": "could not read the folder: {error}",
+        "pt": "n\u00e3o foi poss\u00edvel ler a pasta: {error}"},
+    "playstyles.active_missing": {
+        "es": "el archivo elegido ya no est\u00e1: {name} \u00b7 elige otro",
+        "en": "the selected file is gone: {name} \u00b7 pick another",
+        "pt": "o arquivo escolhido sumiu: {name} \u00b7 escolhe outro"},
     "history.sessions": {"es": "sesiones", "en": "sessions", "pt": "sess\u00f5es"},
     "history.recorded": {"es": "grabado", "en": "recorded", "pt": "gravado"},
     "history.frames": {"es": "cuadros", "en": "frames", "pt": "quadros"},
