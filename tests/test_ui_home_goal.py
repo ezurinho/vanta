@@ -17,6 +17,7 @@ if os.name != "nt" and not os.environ.get("DISPLAY"):
 
 from vanta.core import resources
 from vanta.ui import app as ui
+from vanta.ui import theme as T
 
 
 class HomeGoalTest(unittest.TestCase):
@@ -41,6 +42,16 @@ class HomeGoalTest(unittest.TestCase):
             goal.set_matches(3)
             goal.set_days([{"matches": 4}, {"matches": 10}, {"matches": 11}])
             self.assertEqual(str(goal.streak.cget("text")), "2d at goal")
+            week_days = [{"matches": 3}, {"matches": 10}, {"matches": None},
+                         {"matches": 12}, {"matches": 9}, {"matches": 10},
+                         {"matches": 10}]
+            goal.set_days(week_days)
+            self.assertEqual(str(goal.week_note.cget("text")),
+                             "4 of 7 at goal")
+            self.assertEqual(goal.week_cells[0].cget("bg"), T.SURFACE3)
+            self.assertEqual(goal.week_cells[1].cget("bg"), T.OK)
+            self.assertEqual(goal.week_cells[2].cget("bg"), T.SURFACE3)
+            goal.set_days([{"matches": 4}, {"matches": 10}, {"matches": 11}])
             self.assertEqual(str(goal.value.cget("text")), "3 / 10")
             self.assertEqual(str(goal.note.cget("text")), "7 to go")
             goal._minutes_left = 300
@@ -80,10 +91,12 @@ class HomeGoalTest(unittest.TestCase):
             self.assertEqual(goal.note.winfo_manager(), "")
             self.assertEqual(goal.pace.winfo_manager(), "")
             self.assertEqual(goal.bar.winfo_manager(), "")
+            self.assertEqual(goal.week_line.winfo_manager(), "")
             goal._fit(type("Event", (), {"width": 600})())
             self.assertEqual(goal.note.winfo_manager(), "pack")
             self.assertEqual(goal.pace.winfo_manager(), "pack")
             self.assertEqual(goal.bar.winfo_manager(), "pack")
+            self.assertEqual(goal.week_line.winfo_manager(), "pack")
         finally:
             app.destroy()
 

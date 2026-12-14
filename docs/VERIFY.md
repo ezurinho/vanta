@@ -215,3 +215,18 @@ and returns at 600 px.
 * Windows release run [49268354117](https://github.com/ezurinho/vanta/actions/runs/49268354117) -> success: gate on Ubuntu and Windows, headless suite, exe built, `--ui-smoke` passed, assets uploaded and their digests checked.
 * Downloaded `VANTA.exe` (91,072,118 bytes), `LICENSE` and `SHA256SUMS.txt` with curl. `sha256sum -c` passed. The release has no zip.
 * `VANTA.exe` sha256 `d2bac87c19e90497108777b76a475288d8e0b76a762df9fcff0eced7a167f769`.
+
+## Round 58: the goal week (0.5.52)
+
+1. Set the goal to 10 and open Home.
+2. Find the seven-cell strip under the goal bar.
+
+Pass: a filled cell is a day with 10 or more saved matches. A hollow cell is
+a day under 10. An empty cell is a gap. The word says `N of 7 at goal`.
+3. Set the goal off.
+
+Pass: the strip and the word are empty.
+4. Narrow the window under 420 px.
+
+Pass: the strip, the bar and the note hide. The number, the streak word and
+the goal button stay.

@@ -246,6 +246,8 @@ STRINGS = {
                           "pt": "meta alcan\u00e7ada"},
     "home.goal.none": {"es": "sin partidas hoy", "en": "no matches today",
                        "pt": "nenhuma partida hoje"},
+    "home.goal.week": {"es": "{met} de {total} en meta",
+                       "en": "{met} of {total} at goal"},
     "home.goal.streak": {"es": "{days}d en meta", "en": "{days}d at goal",
                          "pt": "{days}d na meta"},
     "home.goal.streak.none": {"es": "sin racha", "en": "no streak",

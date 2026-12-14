@@ -18,7 +18,7 @@ import time
 import tkinter as tk
 
 from ...core.brawlers import ROLE_COLOR
-from ...core.goal import goal_pace, goal_state, goal_streak, next_goal, normalise_goal
+from ...core.goal import goal_pace, goal_state, goal_streak, goal_week, next_goal, normalise_goal
 from ...core.history import week_brief
 from ...core.modes import MODES, get
 from .. import theme as T
@@ -205,6 +205,21 @@ class GoalLine(tk.Frame):
                              highlightthickness=0, bd=0)
         self.bar.pack(fill="x", pady=(T.GAP_CONTROL, 0))
         self.bar.bind("<Configure>", lambda _event: self._draw_bar())
+        self.week_line = tk.Frame(self, bg=T.SURFACE)
+        self.week = tk.Frame(self.week_line, bg=T.SURFACE)
+        self.week.pack(side="left")
+        self.week_cells = []
+        for _ in range(7):
+            cell = tk.Frame(self.week, width=14, height=6, bg=T.SURFACE3,
+                            bd=0, highlightthickness=1,
+                            highlightbackground=T.SURFACE3)
+            cell.pack(side="left", padx=(0, 3))
+            cell.pack_propagate(False)
+            self.week_cells.append(cell)
+        self.week_note = T.label(self.week_line, "", size=T.SMALL,
+                                 fg=T.DIM, bg=T.SURFACE)
+        self.week_note.pack(side="left", padx=(T.GAP_CONTROL, 0))
+        self.week_line.pack(fill="x", pady=(T.GAP_CONTROL, 0))
         self.bind("<Configure>", self._fit, add="+")
         self.refresh()
 
@@ -293,6 +308,24 @@ class GoalLine(tk.Frame):
         else:
             text = ""
         self.pace.configure(text=text)
+        week = goal_week(self._days, goal)
+        if goal == 0 or not week["known"]:
+            self.week_note.configure(text="")
+            for cell in self.week_cells:
+                cell.configure(bg=T.SURFACE, highlightbackground=T.SURFACE3)
+        else:
+            self.week_note.configure(
+                text=self.app.t("home.goal.week", met=week["met"],
+                                total=len(week["cells"])))
+            cells = week["cells"]
+            for index, cell in enumerate(self.week_cells):
+                if index < len(cells):
+                    state = cells[index]["state"]
+                    cell.configure(bg=T.OK if state == "met" else T.SURFACE3,
+                                   highlightbackground=T.SURFACE3)
+                else:
+                    cell.configure(bg=T.SURFACE,
+                                   highlightbackground=T.SURFACE3)
         self._draw_bar()
 
     def _draw_bar(self):
@@ -319,6 +352,8 @@ class GoalLine(tk.Frame):
                 self.streak.pack_forget()
             if self.bar.winfo_manager():
                 self.bar.pack_forget()
+            if self.week_line.winfo_manager():
+                self.week_line.pack_forget()
         else:
             if not self.note.winfo_manager():
                 self.note.pack(side="left", padx=(T.GAP_CONTROL, 0),
@@ -331,6 +366,8 @@ class GoalLine(tk.Frame):
                                before=self.button)
             if not self.bar.winfo_manager():
                 self.bar.pack(fill="x", pady=(T.GAP_CONTROL, 0))
+            if not self.week_line.winfo_manager():
+                self.week_line.pack(fill="x", pady=(T.GAP_CONTROL, 0))
 
 
 class HomePage(tk.Frame):

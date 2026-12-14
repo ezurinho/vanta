@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import unittest
 
-from vanta.core.goal import goal_pace, goal_state, goal_streak, next_goal, normalise_goal
+from vanta.core.goal import goal_pace, goal_state, goal_streak, goal_week, next_goal, normalise_goal
 
 
 class GoalRulesTest(unittest.TestCase):
@@ -87,3 +87,24 @@ class GoalRulesTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GoalWeekTest(unittest.TestCase):
+    def test_week_marks_met_under_and_gap_days(self):
+        days = [{"matches": 4}, {"matches": 10}, {"matches": None},
+                {"matches": 11}, {"matches": 0}, {"matches": 10}]
+        week = goal_week(days, 10)
+        self.assertEqual(week["met"], 3)
+        self.assertEqual(len(week["cells"]), 6)
+        self.assertEqual([c["state"] for c in week["cells"]],
+                         ["under", "met", "gap", "met", "under", "met"])
+        self.assertEqual(week["label"], "3 of 6 at goal")
+
+    def test_week_keeps_seven_days_and_named_states(self):
+        days = [{"matches": i} for i in range(1, 10)]
+        week = goal_week(days, 5)
+        self.assertEqual(len(week["cells"]), 7)
+        self.assertEqual(week["cells"][0]["count"], 3)
+        self.assertEqual(week["cells"][-1]["count"], 9)
+        self.assertEqual(goal_week([], 5)["known"], False)
+        self.assertEqual(goal_week([{"matches": 1}], 0)["cells"], [])

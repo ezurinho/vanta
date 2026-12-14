@@ -1,18 +1,10 @@
-# VANTA 0.5.51
+# VANTA 0.5.52
 
-The daily goal now says what the rest of the day must hold:
+The daily goal now shows the shape of the week, not only the streak:
 
-- A new `1.4/h to goal` word sits next to `7 to go`. It is the remaining
-  matches divided by the hours left before local midnight. It is a required
-  rate, not a forecast.
-- A met goal says `goal reached` and has no pace. An off goal, an unread
-  history and a closed day each have their own words. The pace hides with
-  the note and the bar under 420 px; the number and the goal button stay.
-- The release ships `VANTA.exe` only. The `win64.zip` is gone: it repeated
-  the same one-file exe and made the asset list longer for no gain.
-- **Check my setup** keeps its six read-only rows, including `Goal streak`,
-  and their tests.
-
-No live match has run on an emulator or a phone. The line reads the saved
-match count the Home already has. The app does not start a match, send input
-or change a file.
+- Seven flat cells show the last seven saved days. A filled cell met the
+  goal, a hollow cell stayed under it, and an empty cell is a gap.
+- A `5 of 7 at goal` word carries the same count in text.
+- The strip hides under 420 px with the bar and the note. The number, the
+  streak word and the goal button stay.
+- The release ships `VANTA.exe` only, plus `LICENSE` and `SHA256SUMS.txt`.

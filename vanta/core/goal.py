@@ -101,3 +101,32 @@ def goal_state(matches, goal):
         "reached": (not missing) and count >= goal,
         "missing": missing,
     }
+
+def goal_week(days, goal):
+    """The last seven saved days and whether each met the goal.
+
+    The last row is today. A day with no readable count is a gap, not zero.
+    An off goal has no cells. A missing list is unknown, not an empty week.
+    """
+    goal = normalise_goal(goal)
+    rows = list(days or [])[-7:]
+    if goal == 0:
+        return {"goal": 0, "cells": [], "met": 0, "known": bool(rows),
+                "label": "goal off"}
+    if not rows:
+        return {"goal": goal, "cells": [], "met": 0, "known": False,
+                "label": "not read yet"}
+    cells = []
+    for row in rows:
+        matches = row.get("matches") if isinstance(row, dict) else None
+        try:
+            count = int(matches)
+        except (TypeError, ValueError):
+            cells.append({"state": "gap", "count": None})
+            continue
+        cells.append({"state": "met" if count >= goal else "under",
+                      "count": count})
+    met = sum(1 for cell in cells if cell["state"] == "met")
+    return {"goal": goal, "cells": cells, "met": met, "known": True,
+            "label": "%d of %d at goal" % (met, len(cells))}
+
