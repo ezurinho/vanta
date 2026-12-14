@@ -1,5 +1,28 @@
 # The interface: one flat, quiet theme
 
+## Round 55: the daily goal in the session card
+
+The Home strip now carries one flat goal line under the mode and Start row.
+It is not a second card: the target belongs to the session the button starts.
+The line shows `daily goal`, a 18 pt `3 / 10`, the remaining words, a 4 px
+determinate bar and a ghost `goal 10` button at the right. The button cycles
+off, 5, 10, 20 and 50, and saves the choice as `match_goal` in the settings
+file. The line reads today's decided matches from the same `week_brief` that
+feeds the seven-day cells; it adds no folder scan.
+
+The states are named, not inferred from colour: `reading history…`,
+`history is not readable`, `goal off`, `no matches today`, `7 to go` and
+`goal reached`. A missing read is a dash. The bar is a flat accent fill on a
+`SURFACE3` track and turns `OK` at the goal; the value and note carry the
+same answer. The button is the existing focusable `T.Button`, so Tab reaches
+it and Space runs it. Under 420 px the bar and note go first; the label, the
+number and the button stay.
+
+The line lives in `vanta/ui/pages/home.py` (`GoalLine`) and the rules in
+`vanta/core/goal.py`. The settings key is in `vanta/core/resources.py` and
+the copy in `vanta/ui/i18n.py`. The desktop window keeps its 1120x700 floor;
+360 px is not a supported window width for this app.
+
 ## Round 54: the week brief on Home
 
 Home keeps its one hero, one strip, one band and one rail. The hero's copy

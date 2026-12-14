@@ -18,6 +18,7 @@ import time
 import tkinter as tk
 
 from ...core.brawlers import ROLE_COLOR
+from ...core.goal import goal_state, next_goal, normalise_goal
 from ...core.history import week_brief
 from ...core.modes import MODES, get
 from .. import theme as T
@@ -163,6 +164,125 @@ class WeekBrief(tk.Frame):
             self.app.show_page("history")
 
 
+class GoalLine(tk.Frame):
+    """Today's match goal inside the session card: one target, one bar.
+
+    The line is part of the strip, not a second card: the target belongs to
+    the session the button starts. The words carry the state; the flat bar
+    is support only. A missing history read is a dash, never a zero.
+    """
+
+    def __init__(self, master, app, *, save):
+        super().__init__(master, bg=T.SURFACE)
+        self.app = app
+        self._save = save
+        self._matches = None
+        self._error = False
+        self._ratio = 0.0
+        row = tk.Frame(self, bg=T.SURFACE)
+        row.pack(fill="x")
+        self.row = row
+        self.label = T.label(row, app.t("home.goal.label"), size=T.EYEBROW,
+                             weight="bold", fg=T.DIM, bg=T.SURFACE)
+        self.label.pack(side="left")
+        self.value = T.label(row, "\u2014", size=T.TITLE, weight="bold",
+                             fg=T.TEXT, bg=T.SURFACE)
+        self.value.pack(side="left", padx=(T.GAP_CONTROL, 0))
+        self.note = T.label(row, "", size=T.SMALL, fg=T.MUTED, bg=T.SURFACE)
+        self.note.pack(side="left", padx=(T.GAP_CONTROL, 0))
+        self.button = T.Button(row, app.t("home.goal.off"), self._cycle,
+                               variant="ghost", width=88,
+                               height=T.BUTTON_H_TINY, font_size=T.EYEBROW,
+                               bg=T.SURFACE)
+        self.button.pack(side="right")
+        self.bar = tk.Canvas(self, height=4, bg=T.SURFACE,
+                             highlightthickness=0, bd=0)
+        self.bar.pack(fill="x", pady=(T.GAP_CONTROL, 0))
+        self.bar.bind("<Configure>", lambda _event: self._draw_bar())
+        self.bind("<Configure>", self._fit, add="+")
+        self.refresh()
+
+    def _goal(self):
+        return normalise_goal(self.app.settings.get("match_goal", 0))
+
+    def _cycle(self):
+        self.app.settings["match_goal"] = next_goal(self._goal())
+        self._save()
+        self.refresh()
+
+    def set_matches(self, matches):
+        self._error = False
+        self._matches = matches
+        self.refresh()
+
+    def set_waiting(self):
+        self._error = False
+        self._matches = None
+        self.refresh()
+
+    def set_unknown(self):
+        self._error = True
+        self._matches = None
+        self.refresh()
+
+    def refresh(self):
+        goal = self._goal()
+        state = goal_state(self._matches, goal)
+        self._ratio = state["ratio"]
+        if self._error:
+            value, note, tone = "\u2014", self.app.t("home.goal.unknown"), T.BAD
+        elif state["missing"]:
+            value, note, tone = "\u2014", self.app.t("home.goal.waiting"), T.DIM
+        elif goal == 0:
+            value = str(state["count"])
+            note = self.app.t("home.goal.today")
+            tone = T.TEXT if state["count"] else T.DIM
+        elif state["count"] == 0:
+            value = self.app.t("home.goal.value", done=0, goal=goal)
+            note = self.app.t("home.goal.none")
+            tone = T.MUTED
+        elif state["reached"]:
+            value = self.app.t("home.goal.value", done=goal, goal=goal)
+            note = self.app.t("home.goal.reached")
+            tone = T.OK
+        else:
+            value = self.app.t("home.goal.value", done=state["count"], goal=goal)
+            note = self.app.t("home.goal.left", count=state["left"])
+            tone = T.TEXT
+        self.value.configure(text=value, fg=tone)
+        self.note.configure(text=note)
+        self.button.set_label(self.app.t("home.goal.set", goal=goal)
+                              if goal else self.app.t("home.goal.off"))
+        self._draw_bar()
+
+    def _draw_bar(self):
+        self.bar.delete("all")
+        width = max(1, self.bar.winfo_width())
+        T.rounded(self.bar, 0, 0, width, 3, 2, fill=T.SURFACE3, outline="")
+        if self._ratio > 0:
+            fill = max(3, (width - 1) * self._ratio)
+            T.rounded(self.bar, 0, 0, fill, 3, 2,
+                      fill=T.OK if self._ratio >= 1.0 else T.ACCENT,
+                      outline="")
+
+    def _fit(self, event=None):
+        """The bar and the note give way first; the number and button stay."""
+        width = event.width if event is not None else self.winfo_width()
+        if width <= 1:
+            return
+        if width < 420:
+            if self.note.winfo_manager():
+                self.note.pack_forget()
+            if self.bar.winfo_manager():
+                self.bar.pack_forget()
+        else:
+            if not self.note.winfo_manager():
+                self.note.pack(side="left", padx=(T.GAP_CONTROL, 0),
+                               before=self.button)
+            if not self.bar.winfo_manager():
+                self.bar.pack(fill="x", pady=(T.GAP_CONTROL, 0))
+
+
 class HomePage(tk.Frame):
     """The whole app in one screen: a greeting, a mode, one button and the queue.
 
@@ -294,6 +414,8 @@ class HomePage(tk.Frame):
                                height=56, icon_name="play",
                                font_size=T.TITLE, bg=T.SURFACE)
         self.button.pack(side="left")
+        self.goal = GoalLine(control.body, self.app, save=self._save_goal)
+        self.goal.pack(fill="x", pady=(T.GAP_CARD, 0))
         # A full-width card keeps the canvas' own 1 px height until it is
         # asked for its content's: without the fit the strip is a line.
         control.fit()
@@ -498,13 +620,22 @@ class HomePage(tk.Frame):
     def _refresh_brief(self):
         """Read the week off the paint path and show the waiting line."""
         self.brief.set_loading()
+        self.goal.set_waiting()
         self.jobs.submit(week_brief, apply=self._brief_loaded)
 
     def _brief_loaded(self, result, error):
         if error is not None or result is None:
             self.brief.set_error()
+            self.goal.set_unknown()
         else:
             self.brief.set_brief(result)
+            days = (result or {}).get("days") or []
+            today = days[-1].get("matches", 0) if days else 0
+            self.goal.set_matches(today)
+
+    def _save_goal(self):
+        """Save the goal through the same settings writer as every control."""
+        self.app._save()
 
     # -------------------------------------------------------- the arrival
     def _on_map(self, _event=None):
