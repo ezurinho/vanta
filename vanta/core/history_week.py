@@ -630,6 +630,37 @@ def week_win_trend(now: float | None = None, days: int = 14) -> dict:
     return win_trend(_cached_entries(), now=now, days=days)
 
 
+def week_brief(entries=None, trophies=None, now: float | None = None) -> dict:
+    """A small, honest read of the last seven local days.
+
+    The Home asks one question that the session panels do not answer: how
+    did this week go? The answer is seven daily cells, the record and the
+    net trophies. A day with no decided match is a gap, not a zero, and a
+    missing trophy ledger is not a zero either. The caller can pass the
+    parsed entries and trophy rows, so the function stays testable without
+    a data folder.
+    """
+    if entries is None:
+        entries = _cached_entries()
+    if trophies is None:
+        trophies = summarize_trophies(
+            _read_trophy_ledger(_trophy_ledger_path()), now=now, days=7)
+    trend = win_trend(entries, now=now, days=14)
+    days = trend["rows"][-7:]
+    summary = _window_summary(days)
+    known = [row for row in trophies or [] if row.get("known")]
+    net = sum(int(row.get("net") or 0) for row in known)
+    return {
+        "days": days,
+        "wins": summary["wins"],
+        "losses": summary["losses"],
+        "matches": summary["matches"],
+        "rate": summary["rate"],
+        "net": net if known else None,
+        "known_days": len(known),
+    }
+
+
 def trophy_weekday_rows(rows, now: float | None = None,
                         days: int = 28) -> list:
     """Average net trophies per match for each weekday.

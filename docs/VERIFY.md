@@ -113,3 +113,14 @@ The one real-account step: start MuMu, connect ADB and play one match. Then run 
 * Downloaded `VANTA.exe` (91,060,095 bytes), `VANTA-0.5.47-win64.zip` (113,697,790 bytes), `LICENSE` and `SHA256SUMS.txt` with curl. `sha256sum -c SHA256SUMS.txt` passed for the three listed files.
 * `VANTA.exe` `015a6720fefb0550b50f120371a16d9d85110ffc8b4d52e416aee7c3c3b34dcf`; zip `ac6e83d9aff99bb7032e18d1a44124ceb7fada7628d8639a93ced5d9ec794777`.
 * Not run: a live match on an emulator or a phone. The 0.5.46 window and card notes above still apply.
+
+## Round 54: the Home week brief (0.5.48)
+
+* `python3 -m unittest tests.test_week_brief tests.test_ui_home_brief tests.test_ui_home` -> 14 tests, OK.
+* `python3 -m ruff check vanta tests scripts run_gui.py` -> pass.
+* `DISPLAY=:99 python3 scripts/headless_suite.py` with Tk 8.6 under Xvfb -> 2073 tests, OK; 57 tests skipped and two window modules skipped by design.
+* The 1440x900 capture in `docs/screenshots/vanta-1440x900.png` was opened and checked: the brief shows 67%, 4W · 2L, +38 cups and seven day cells. The same capture writes `docs/home.webp`.
+* Layout measured on a hidden window: at 1120x700 the rail ends at 640 px, at 1280x720 at 650 px and at 1440x900 at 740 px. The brief ends at 236, 270 and 360 px from the page top. No overlap.
+* The 1120x700 floor is the smallest supported window. 360 px is not a supported window width for this desktop app; the brief drops its cell strip under 420 px and keeps the words.
+* Not run: a live match on an emulator or a phone. Not run: the full Tk windowed suite on this host; the packaged `VANTA.exe --ui-smoke` maps the real window in the Windows release job.
+* Windows release run and downloaded asset hashes: see the 0.5.48 gate below.

@@ -18,9 +18,11 @@ import time
 import tkinter as tk
 
 from ...core.brawlers import ROLE_COLOR
+from ...core.history import week_brief
 from ...core.modes import MODES, get
 from .. import theme as T
 from ..ui_hero import HeroStage, HomeBackdrop
+from ..ui_jobs import PageJobs
 from ..ui_tokens import HOME_STAGE_W, fit, greet
 from ..ui_widgets import ModeRow
 
@@ -31,6 +33,134 @@ GREETING_WRAP = HOME_STAGE_W + 160   # the first guess: the copy column
 WORDS_W = 240         # below this the words, not the stage, give way
 HINT_WRAP = HOME_STAGE_W - 86
 RAIL_CARDS = 5   # the five modes the session plays after the one now
+
+
+class WeekBrief(tk.Frame):
+    """The last seven days in one quiet line under the ready pill.
+
+    The first screen answers what the next press does. This line answers
+    the other question a player asks before pressing: how did the week go?
+    One cell is one day; a day with no decided match is a flat gap, not a
+    loss. The record and the rate are words and numbers, so the strip is
+    never the only way to read it.
+    """
+
+    CELLS = 7
+
+    def __init__(self, master, app, *, reload):
+        super().__init__(master, bg=T.STAGE)
+        self.app = app
+        self._reload = reload
+        self._error = False
+        self._data = None
+        self.rule = tk.Frame(self, bg=T.LINE_SOFT, height=1)
+        self.rule.pack(fill="x", pady=(0, T.GAP_CONTROL))
+        row = tk.Frame(self, bg=T.STAGE)
+        row.pack(fill="x")
+        self.row = row
+        self.eyebrow = T.label(row, app.t("home.brief.label"),
+                               size=T.EYEBROW, weight="bold", fg=T.DIM,
+                               bg=T.STAGE)
+        self.eyebrow.pack(side="left")
+        self.strip = tk.Canvas(row, width=self.CELLS * 11, height=12,
+                               bg=T.STAGE, highlightthickness=0, bd=0)
+        self.strip.pack(side="left", padx=(T.GAP_CONTROL, 0))
+        self.rate = T.label(row, "", size=T.TITLE, weight="bold",
+                            fg=T.TEXT, bg=T.STAGE)
+        self.rate.pack(side="left", padx=(T.GAP_CONTROL, 0))
+        self.record = T.label(row, "", size=T.SMALL, fg=T.MUTED, bg=T.STAGE)
+        self.record.pack(side="left", padx=(T.GAP_CONTROL, 0))
+        self.net = T.label(row, "", size=T.SMALL, fg=T.DIM, bg=T.STAGE)
+        self.net.pack(side="left", padx=(T.GAP_CONTROL, 0))
+        self.link = T.Button(row, app.t("home.brief.history"), self._action,
+                             variant="ghost", width=74,
+                             height=T.BUTTON_H_TINY, font_size=T.EYEBROW,
+                             bg=T.STAGE)
+        self.link.pack(side="right")
+        self.bind("<Configure>", self._fit, add="+")
+        self.set_loading()
+
+    def _fit(self, event=None):
+        """The strip gives way first in a narrow pane; the words stay."""
+        width = event.width if event is not None else self.winfo_width()
+        if width <= 1:
+            return
+        shown = bool(self.strip.winfo_manager())
+        if width < 420 and shown:
+            self.strip.pack_forget()
+        elif width >= 420 and not shown:
+            self.strip.pack(side="left", padx=(T.GAP_CONTROL, 0),
+                            before=self.rate)
+
+    def _draw_days(self, days):
+        self.strip.delete("all")
+        for index, day in enumerate(days[:self.CELLS]):
+            if not day.get("matches"):
+                fill = T.SURFACE3
+            elif day.get("wins", 0) > day.get("losses", 0):
+                fill = T.OK
+            elif day.get("losses", 0) > day.get("wins", 0):
+                fill = T.BAD
+            else:
+                fill = T.mix(T.SURFACE3, T.ACCENT, 0.25)
+            x = index * 11.0
+            T.rounded(self.strip, x, 2, x + 8, 10, 2, fill=fill, outline="")
+
+    def set_loading(self):
+        self._error = False
+        self._data = None
+        self.rate.configure(text="\u2026", fg=T.DIM)
+        self.record.configure(text=self.app.t("home.brief.loading"), fg=T.MUTED)
+        self.net.configure(text="", fg=T.DIM)
+        self.strip.delete("all")
+        self.link.set_label(self.app.t("home.brief.history"))
+        self.link.set_enabled(True)
+
+    def set_brief(self, data):
+        self._error = False
+        self._data = data or {}
+        self._draw_days(self._data.get("days") or [])
+        if not self._data.get("matches"):
+            self.rate.configure(text="\u2014", fg=T.DIM)
+            self.record.configure(text=self.app.t("home.brief.empty"),
+                                  fg=T.MUTED)
+            self.net.configure(text="", fg=T.DIM)
+        else:
+            rate = int(round((self._data.get("rate") or 0.0) * 100))
+            self.rate.configure(text="%d%%" % rate, fg=T.TEXT)
+            self.record.configure(
+                text=self.app.t("home.brief.record",
+                                wins=self._data.get("wins", 0),
+                                losses=self._data.get("losses", 0)),
+                fg=T.MUTED)
+            net = self._data.get("net")
+            if net is None:
+                self.net.configure(text="", fg=T.DIM)
+            else:
+                sign = "+" if net > 0 else ""
+                tone = T.OK if net > 0 else (T.BAD if net < 0 else T.DIM)
+                self.net.configure(
+                    text=self.app.t("home.brief.net",
+                                    value="%s%d" % (sign, net)),
+                    fg=tone)
+        self.link.set_label(self.app.t("home.brief.history"))
+        self.link.set_enabled(True)
+
+    def set_error(self):
+        self._error = True
+        self._data = None
+        self.rate.configure(text="!", fg=T.BAD)
+        self.record.configure(text=self.app.t("home.brief.error"), fg=T.MUTED)
+        self.net.configure(text="", fg=T.DIM)
+        self.strip.delete("all")
+        self.link.set_label(self.app.t("home.brief.retry"))
+        self.link.set_enabled(True)
+
+    def _action(self):
+        if self._error:
+            self._reload()
+        else:
+            self.app.show_page("history")
 
 
 class HomePage(tk.Frame):
@@ -49,6 +179,7 @@ class HomePage(tk.Frame):
         self._reveal_job = None
         self._compact = False
         self._layout_job = None
+        self.jobs = PageJobs(self)
         self.bind("<Map>", self._on_map, add="+")
         self.bind("<Destroy>", self._stop_reveal, add="+")
         self.bind("<Destroy>", self._stop_layout, add="+")
@@ -109,6 +240,8 @@ class HomePage(tk.Frame):
         self.status = T.Pill(copy, self.app.t("home.ready"), tone=T.MUTED,
                              bg=T.STAGE)
         self.status.pack(anchor="w", pady=(T.PAD_CARD, 0))
+        self.brief = WeekBrief(copy, self.app, reload=self._refresh_brief)
+        self.brief.pack(anchor="w", fill="x", pady=(T.PAD_CARD, 0))
         # A column that changes size re-wraps the words once. A label alone
         # does not clip: it would push the stage, so the width is a promise.
         copy.bind("<Configure>", self._wrap_greeting, add="+")
@@ -355,10 +488,23 @@ class HomePage(tk.Frame):
         self.stage.resume()
         self.sync()
         self._start_reveal()
+        self._refresh_brief()
 
     def on_hide(self):
         self.stage.pause()
         self._stop_reveal()
+        self.jobs.stop()
+
+    def _refresh_brief(self):
+        """Read the week off the paint path and show the waiting line."""
+        self.brief.set_loading()
+        self.jobs.submit(week_brief, apply=self._brief_loaded)
+
+    def _brief_loaded(self, result, error):
+        if error is not None or result is None:
+            self.brief.set_error()
+        else:
+            self.brief.set_brief(result)
 
     # -------------------------------------------------------- the arrival
     def _on_map(self, _event=None):

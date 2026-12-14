@@ -1,5 +1,36 @@
 # The interface: one flat, quiet theme
 
+## Round 54: the week brief on Home
+
+Home keeps its one hero, one strip, one band and one rail. The hero's copy
+now carries a `last 7 days` line under the ready pill. It is one row: the
+8 pt eyebrow, seven flat day cells, the 18 pt win rate, the 9 pt record and
+the net trophies, and a 24 px `history` button at the right. A 1 px
+`LINE_SOFT` rule separates it from the status pill. Nothing glows and no
+cell casts a shadow.
+
+The seven cells are one per local day, oldest to newest. Green is a winning
+day, red is a losing day, a neutral surface is a day with no decided match
+or an even split. The cells are support only: the same line states the
+record and the rate, and the button is a normal focusable control with the
+shared two-tone ring. The strip gives way under 420 px; the words stay.
+
+The line has three states. `reading this week…` is the loading state. `No
+decided matches in the last 7 days.` is the empty state and draws no cell.
+`History is not readable.` is the error state; the button says `retry` and
+runs the same read again. A missing trophy ledger leaves the net blank, not
+zero. The read runs through `PageJobs`, so the Tk thread never waits for the
+logs.
+
+The desktop window keeps its 1120x700 floor. At 360 px the app is not a
+supported window; an embedder that gives the line less room loses the cells
+first. The measured layout at 1120x700 leaves the rail 60 px above the
+bottom edge.
+
+The line lives in `vanta/ui/pages/home.py` (`WeekBrief`) and reads
+`vanta/core/history_week.py` (`week_brief`). The palette, type and spacing
+are the existing tokens; no new colour or font size was added.
+
 ## Round 53: the 14-day trend
 
 History gained a `win rate trend` card between `win rate by weekday` and
