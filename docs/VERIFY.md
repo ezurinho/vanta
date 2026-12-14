@@ -145,7 +145,7 @@ The one real-account step: start MuMu, connect ADB and play one match. Then run 
 * `python3 -m ruff check vanta tests scripts run_gui.py` -> pass.
 * `python3 -m unittest tests.test_ui_home_goal` -> skipped on this host because Tk is not installed. The same file runs on the Windows and Ubuntu release jobs. It checks the words, the fold at 420 px and the saved cycle.
 * `python3 -m unittest tests.test_i18n` -> not run on this host for the same missing Tk import; it runs in the release jobs.
-* Not run: the goal line in a mapped window on this machine; the 0.5.49 Windows release and `--ui-smoke`; a live match on an emulator or phone. The app still keeps its 1120x700 floor; the goal line itself drops its bar and note under 420 px, but the whole window is not a 360 px target.
+* Not run: the goal line in a mapped window on this Linux host; a live match on an emulator or phone. The 0.5.49 Windows release and its `--ui-smoke` ran; the asset check is below. The app still keeps its 1120x700 floor; the goal line itself drops its bar and note under 420 px, but the whole window is not a 360 px target.
 
 ## 0.5.49 gate
 
@@ -154,4 +154,7 @@ The one real-account step: start MuMu, connect ADB and play one match. Then run 
 * `python3 -m ruff check vanta tests scripts run_gui.py` -> pass.
 * `python3 tools/check_readme_cli.py` -> the README commands and the version agree.
 * Not run on this host: the Tk window, `tests.test_ui_home_goal`, `tests.test_i18n` and a real app start; Tk is not installed. The Windows and Ubuntu release jobs run the window suite.
-* Not run: the Windows exe build, `VANTA.exe --ui-smoke` and the asset download until the 0.5.49 release exists.
+* Windows release run [49222771708](https://github.com/ezurinho/vanta/actions/runs/49222771708) -> success. `Release end to end` [49222772304](https://github.com/ezurinho/vanta/actions/runs/49222772304), `quality` [49222199754](https://github.com/ezurinho/vanta/actions/runs/49222199754) and `Windows workload capture` [49222199750](https://github.com/ezurinho/vanta/actions/runs/49222199750) also passed for v0.5.49. The Windows job built the exe, ran `VANTA.exe --ui-smoke` on it and uploaded the assets.
+* Downloaded `VANTA.exe` (91,068,383 bytes), `VANTA-0.5.49-win64.zip` (113,706,581 bytes), `LICENSE` and `SHA256SUMS.txt` with curl. `sha256sum -c SHA256SUMS.txt` passed for all three listed files.
+* `VANTA.exe` `8062f7ac762f86987832118ba9f1ae7de57cc1cba7b990417d2906cdb9d422ad`; zip `01145869fc987c3857ba3164e3778037804d1ae2fbca11618305469e6bd7bc69`; licence `05544486234d5e69b0a7fd9b8b0066e96422baa2e174a9afaada54fd0cb333c4`.
+* Not run: the goal line in a mapped window on this Linux host; a live match on an emulator or phone. The packaged `--ui-smoke` mapped the real window in the Windows release job.
