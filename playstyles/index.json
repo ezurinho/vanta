@@ -45,6 +45,15 @@
       "author": "Luigi11Pro & Community",
       "active": false,
       "summary": "Community Pyla 1.1 edition of Trio Hybrid Pro: tile pathfinding, wall-breaker supers and water detours."
+    },
+    {
+      "name": "Pyla Ball Hawk v2.33 (upstream)",
+      "file": "pyla_ball_hawk.pyla",
+      "version": "2.33",
+      "mode": "brawl ball",
+      "author": "ezur (pyla-playstyles)",
+      "active": false,
+      "summary": "Upstream pyla-playstyles BALL HAWK, kept beside the VANTA build so both pass the same loader."
     }
   ]
 }
