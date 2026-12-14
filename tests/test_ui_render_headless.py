@@ -7,7 +7,10 @@ Windows test: Linux keeps `test_ui_xvfb.py`, which needs a display server.
 The screenshot goes to `build/ui-render/` as a test artifact. The assertions
 are geometry (a widget outside its page, a zero-height control, two cards on
 top of each other) and pixels (a blank or single-colour frame), so a layout
-that breaks fails the test instead of only changing the picture.
+that breaks fails the test instead of only changing the picture. PrintWindow
+draws the top-level surface and the standard child controls; the custom
+button canvas does not appear in that frame, so the test also captures the
+start strip on its own and checks its drawn items.
 """
 
 from __future__ import annotations
@@ -108,6 +111,15 @@ class HeadlessRenderTest(unittest.TestCase):
         self.assertTrue(path.exists(), f"no artifact at {path}")
         return image
 
+    def _capture_widget(self, widget, name: str):
+        """A control's own surface, for widgets the top-level frame omits."""
+        self._settle()
+        image = _capture(widget.winfo_id(), widget.winfo_width(),
+                         widget.winfo_height())
+        path = self.artifacts / f"{name}.png"
+        image.save(path)
+        return image
+
     def _assert_rendered(self, image, name: str) -> None:
         self.assertEqual(image.size, (self.width, self.height), name)
         colors = image.getcolors(maxcolors=100_000) or []
@@ -118,6 +130,7 @@ class HeadlessRenderTest(unittest.TestCase):
                         f"{name}: one colour fills {dominant:.0%} of the frame")
 
     def _assert_inside(self, widget, page, label: str) -> None:
+        self.assertTrue(widget.winfo_ismapped(), f"{label} is not mapped")
         self.assertGreater(widget.winfo_width(), 1, f"{label} has no width")
         self.assertGreater(widget.winfo_height(), 1, f"{label} has no height")
         left = widget.winfo_rootx() - page.winfo_rootx()
@@ -137,10 +150,17 @@ class HeadlessRenderTest(unittest.TestCase):
                               (page.band, "band"), (page.hero, "hero")):
             self._assert_inside(widget, page, label)
         self.assertGreaterEqual(page.button.winfo_width(), 180)
+        self.assertGreater(len(page.button.find_all()), 0,
+                           "the start button has nothing drawn on it")
         strip_bottom = page.control.winfo_rooty() + page.control.winfo_height()
         self.assertLessEqual(strip_bottom, page.band.winfo_rooty() + 2,
                              "the band overlaps the start strip")
         self._assert_rendered(self._capture("home"), "home")
+        # The top-level frame misses the custom button canvas; the strip does
+        # render, so a control that paints nothing fails here.
+        strip = self._capture_widget(page.control, "home-strip")
+        self.assertGreater(len(strip.getcolors(maxcolors=100_000) or []), 10,
+                           "the start strip painted a blank frame")
 
     def test_history_renders_its_cards_without_overlap(self) -> None:
         from vanta.ui.pages import history as history_page
@@ -156,7 +176,7 @@ class HeadlessRenderTest(unittest.TestCase):
             cards = list(page.summary_cards.values())
             for card in cards:
                 self._assert_inside(card, page, "summary card")
-            for first, second in zip(cards, cards[1:]):
+            for first, second in zip(cards, cards[1:], strict=False):
                 first_right = first.winfo_rootx() + first.winfo_width()
                 self.assertLessEqual(first_right, second.winfo_rootx() + 1,
                                      "two summary cards overlap")
