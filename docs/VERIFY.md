@@ -146,3 +146,12 @@ The one real-account step: start MuMu, connect ADB and play one match. Then run 
 * `python3 -m unittest tests.test_ui_home_goal` -> skipped on this host because Tk is not installed. The same file runs on the Windows and Ubuntu release jobs. It checks the words, the fold at 420 px and the saved cycle.
 * `python3 -m unittest tests.test_i18n` -> not run on this host for the same missing Tk import; it runs in the release jobs.
 * Not run: the goal line in a mapped window on this machine; the 0.5.49 Windows release and `--ui-smoke`; a live match on an emulator or phone. The app still keeps its 1120x700 floor; the goal line itself drops its bar and note under 420 px, but the whole window is not a 360 px target.
+
+## 0.5.49 gate
+
+* `python3 -m unittest tests.test_goal tests.test_doctor tests.test_release_doc` -> 17 tests, OK.
+* `python3 -m py_compile vanta/core/goal.py vanta/ui/pages/home.py vanta/ui/i18n.py vanta/core/resources.py tests/test_goal.py tests/test_ui_home_goal.py` -> pass.
+* `python3 -m ruff check vanta tests scripts run_gui.py` -> pass.
+* `python3 tools/check_readme_cli.py` -> the README commands and the version agree.
+* Not run on this host: the Tk window, `tests.test_ui_home_goal`, `tests.test_i18n` and a real app start; Tk is not installed. The Windows and Ubuntu release jobs run the window suite.
+* Not run: the Windows exe build, `VANTA.exe --ui-smoke` and the asset download until the 0.5.49 release exists.
