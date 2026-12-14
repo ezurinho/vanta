@@ -207,3 +207,11 @@ DISPLAY=:99 python3 -m unittest tests.test_goal tests.test_ui_home_goal
 Result: 15 tests, all pass. The pace test sets 300 minutes left and reads
 `1.4/h to goal`; the fold test checks that the pace label hides at 300 px
 and returns at 600 px.
+
+## 0.5.51 gate
+
+* `python3 -m ruff check vanta tests` -> pass. `python3 tools/check_readme_cli.py` -> 73 flags, 5 commands and version 0.5.51 agree.
+* `python3 -m unittest tests.test_release_doc tests.test_goal tests.test_doctor tests.test_docs_numbers` -> 32 tests, OK (4 skipped by design).
+* Windows release run [49268354117](https://github.com/ezurinho/vanta/actions/runs/49268354117) -> success: gate on Ubuntu and Windows, headless suite, exe built, `--ui-smoke` passed, assets uploaded and their digests checked.
+* Downloaded `VANTA.exe` (91,072,118 bytes), `LICENSE` and `SHA256SUMS.txt` with curl. `sha256sum -c` passed. The release has no zip.
+* `VANTA.exe` sha256 `d2bac87c19e90497108777b76a475288d8e0b76a762df9fcff0eced7a167f769`.
