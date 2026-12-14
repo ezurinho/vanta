@@ -100,6 +100,52 @@ class PlaystyleRunsTest(unittest.TestCase):
         self.assertEqual(rec.attacks, 0)
 
 
+class BundledPlaystylesTest(unittest.TestCase):
+    """Every bundled .pyla loads and runs one frame on the real engine."""
+
+    def test_every_bundled_style_runs_without_exceptions(self):
+        from vanta.core.sandbox import read_meta
+
+        folder = os.path.join(HERE, "..", "playstyles")
+        paths = sorted(name for name in os.listdir(folder)
+                       if name.endswith(".pyla"))
+        self.assertIn("ball_hawk.pyla", paths)
+        for name in paths:
+            with self.subTest(playstyle=name):
+                path = os.path.join(folder, name)
+                meta, _code = read_meta(path)
+                modes = meta.get("gamemodes") or ["brawl_ball"]
+                mode = str(modes[0]).replace(" ", "_")
+                w = make_world(ball=(930.0, 540.0))
+                rec, acts = as_recorder()
+                song = load(path)
+                api = PlaystyleAPI(w, {"bull": dict(BULL)}, acts, mode=mode)
+                api.last_movement = (0.0, 0.0)
+                song.run(api.globals())
+                self.assertEqual(song.exceptions, 0, "%s: %s" % (name, song.last_error))
+
+    def test_upstream_ball_hawk_survives_helpers_that_fail(self):
+        # The v2.33 upstream guards: a helper that raises or returns a short
+        # range must not kill the frame before the first decision.
+        w = make_world(ball=(930.0, 540.0))
+        rec, acts = as_recorder()
+        song = load(PLAYSTYLE)
+        api = PlaystyleAPI(w, {"bull": dict(BULL)}, acts, mode="brawl_ball")
+        globals_ = api.globals()
+
+        def boom(*_a, **_k):
+            raise RuntimeError("engine read failed")
+
+        globals_["get_brawler_range"] = lambda _name: (None,)
+        globals_["must_brawler_hold_attack"] = boom
+        globals_["is_path_blocked"] = boom
+        globals_["find_closest_teammate"] = boom
+        for _ in range(3):
+            move = song.run(globals_)
+            self.assertEqual(validate_movement(move), move)
+        self.assertEqual(song.exceptions, 0, song.last_error)
+
+
 class GuardTest(unittest.TestCase):
     """An unsafe playstyle is refused before one frame of it runs."""
 

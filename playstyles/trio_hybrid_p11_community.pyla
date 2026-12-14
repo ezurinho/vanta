@@ -1,4 +1,128 @@
-{"name": "Trio Hybrid Pro v3.5 (Pyla 1.1) - COMMUNITY", "version": "3.5 (for Pyla 1.1.x)", "description": "Dedicated lightweight Pyla 1.1.x Edition of Trio Showdown Hybrid Pro v3.5: zero 1.2.0 overhead, tile-accurate terrain pathfinding, Wall-Breaker Supers, Hank dynamic bubble pop, water detours, Endgame Alpha Strike & 1000+ toggle.", "brawlers": ["all"], "gamemodes": ["trio showdown"], "author": "Luigi11Pro & Community", "date": "2026-12-01", "options": [{"key": "aimbot", "type": "toggle", "label": "Predictive Aim", "default": true, "help": "Predicts enemy movement to intercept shots accurately instead of relying on auto-aim."}, {"key": "collect_cubes", "type": "toggle", "label": "Collect Power Cubes", "default": true, "help": "Aggressively scoops up energy cubes from kills and fallen teammates."}, {"key": "special_rush", "type": "toggle", "label": "Special Skills Rush", "default": true, "help": "Aggressively press forward during Hypercharge and offensive area Supers."}, {"key": "extreme_1000plus", "type": "toggle", "label": "1000+ Extreme Ladder Mode", "default": false, "help": "High-trophy survival mode: +0.8 tile safe spacing, conservative super usage, anti-pinch repulsion, and top-3 placement focus."}, {"key": "anti_isolation", "type": "toggle", "label": "Anti-Isolation Leash", "default": true, "help": "Maintains close formation with alive teammates to prevent getting pinched alone."}, {"key": "bush_camper", "type": "toggle", "label": "Bush Camouflage", "default": true, "help": "Takes cover in nearby bushes and holds position when waiting or resetting."}, {"key": "dodge_skills", "type": "toggle", "label": "Micro-Dodge Skillshots", "default": true, "help": "Evasive weaving fallback when Projectile Detection is Off."}]}
+{"name": "Trio Hybrid Pro v3.5 (Pyla 1.1) - COMMUNITY", "description": "Dedicated lightweight Pyla 1.1.x Edition of Trio Showdown Hybrid Pro v3.5: zero 1.2.0 overhead, tile-accurate terrain pathfinding, Wall-Breaker Supers, Hank dynamic bubble pop, water detours, Endgame Alpha Strike & 1000+ toggle.", "brawlers": ["all"], "gamemodes": ["trio showdown"], "author": "Luigi11Pro & Community", "date": "2026-12-01", "options": [{"key": "aimbot", "type": "toggle", "label": "Predictive Aim", "default": true, "help": "Predicts enemy movement to intercept shots accurately instead of relying on auto-aim."}, {"key": "collect_cubes", "type": "toggle", "label": "Collect Power Cubes", "default": true, "help": "Aggressively scoops up energy cubes from kills and fallen teammates."}, {"key": "special_rush", "type": "toggle", "label": "Special Skills Rush", "default": true, "help": "Aggressively press forward during Hypercharge and offensive area Supers."}, {"key": "extreme_1000plus", "type": "toggle", "label": "1000+ Extreme Ladder Mode", "default": false, "help": "High-trophy survival mode: +0.8 tile safe spacing, conservative super usage, anti-pinch repulsion, and top-3 placement focus."}, {"key": "anti_isolation", "type": "toggle", "label": "Anti-Isolation Leash", "default": true, "help": "Maintains close formation with alive teammates to prevent getting pinched alone."}, {"key": "bush_camper", "type": "toggle", "label": "Bush Camouflage", "default": true, "help": "Takes cover in nearby bushes and holds position when waiting or resetting."}, {"key": "dodge_skills", "type": "toggle", "label": "Micro-Dodge Skillshots", "default": true, "help": "Evasive weaving fallback when Projectile Detection is Off."}]}
+
+# VANTA does not expose every Pyla 1.1 helper. A missing read costs its
+# answer, not the whole frame: the community file was written for an engine
+# with bushes, boxes and gas helpers that this one may not have.
+try:
+    _engine_s2j = screen_to_joystick
+except:
+    _engine_s2j = None
+
+
+def screen_to_joystick(origin, point=None):
+    """VANTA takes the target point; the Pyla file passes origin and point."""
+    if _engine_s2j is None:
+        return (0.0, 0.0)
+    return _engine_s2j(origin if point is None else point)
+
+
+try:
+    _engine_move_towards = move_towards
+except:
+    _engine_move_towards = None
+
+
+def move_towards(target, **_kwargs):
+    """VANTA's path helper takes only the target; drop Pyla's gas margin."""
+    if _engine_move_towards is None:
+        return (0.0, 0.0)
+    return _engine_move_towards(target)
+
+
+try:
+    _engine_find_path = find_path
+except:
+    _engine_find_path = None
+
+
+def find_path(goal, **_kwargs):
+    if _engine_find_path is None:
+        return None
+    return _engine_find_path(goal)
+
+
+try:
+    _engine_wall_blocked = is_wall_blocked
+except:
+    _engine_wall_blocked = None
+
+
+def is_wall_blocked(point, margin=0.0):
+    """VANTA's wall probe takes one point; the Pyla file passes a margin."""
+    if _engine_wall_blocked is None:
+        return False
+    try:
+        return _engine_wall_blocked(point, margin)
+    except TypeError:
+        return _engine_wall_blocked(point)
+
+
+try:
+    find_bushes
+except:
+    find_bushes = lambda *a, **k: []
+if find_bushes is None:
+    find_bushes = lambda *a, **k: []
+try:
+    nearest_bush
+except:
+    nearest_bush = lambda *a, **k: (None, None)
+if nearest_bush is None:
+    nearest_bush = lambda *a, **k: (None, None)
+try:
+    escape_poison_gas
+except:
+    escape_poison_gas = lambda *a, **k: None
+if escape_poison_gas is None:
+    escape_poison_gas = lambda *a, **k: None
+try:
+    poison_gas_info
+except:
+    poison_gas_info = lambda *a, **k: {}
+if poison_gas_info is None:
+    poison_gas_info = lambda *a, **k: {}
+try:
+    is_there_poison_gas
+except:
+    is_there_poison_gas = lambda *a, **k: {}
+if is_there_poison_gas is None:
+    is_there_poison_gas = lambda *a, **k: {}
+try:
+    teammate_indicator_point
+except:
+    teammate_indicator_point = lambda *a, **k: None
+if teammate_indicator_point is None:
+    teammate_indicator_point = lambda *a, **k: None
+try:
+    find_teammate_indicators
+except:
+    find_teammate_indicators = lambda *a, **k: []
+if find_teammate_indicators is None:
+    find_teammate_indicators = lambda *a, **k: []
+try:
+    find_boxes
+except:
+    find_boxes = lambda *a, **k: []
+if find_boxes is None:
+    find_boxes = lambda *a, **k: []
+try:
+    world_point
+except:
+    world_point = lambda p: p
+if world_point is None:
+    world_point = lambda p: p
+try:
+    screen_point
+except:
+    screen_point = lambda p: p
+if screen_point is None:
+    screen_point = lambda p: p
+try:
+    power_cube_to_collect
+except:
+    power_cube_to_collect = lambda *a, **k: None
+if power_cube_to_collect is None:
+    power_cube_to_collect = lambda *a, **k: None
 
 _brawler_name = brawler or current_brawler
 brawler_info = brawlers_info.get(_brawler_name)
@@ -130,6 +254,14 @@ except:
     _raw_players = []
     _raw_enemies = []
 
+def _in_bush_safe(point):
+    """The engine may not expose bushes; an absent read is not a bush."""
+    try:
+        return bool(is_in_bush(point))
+    except:
+        return False
+
+
 _is_tracking_enemy_as_player = False
 if not _raw_players and player_pos != (0.0, 0.0):
     for _e in _raw_enemies:
@@ -138,10 +270,13 @@ if not _raw_players and player_pos != (0.0, 0.0):
             if abs(_ebox[0] - player_data[0]) < 35 and abs(_ebox[1] - player_data[1]) < 35:
                 _is_tracking_enemy_as_player = True
                 break
-    if not _is_tracking_enemy_as_player and not is_in_bush(player_pos):
+    if not _is_tracking_enemy_as_player and not _in_bush_safe(player_pos):
         _is_tracking_enemy_as_player = True
 
-tm_indicator_pt = teammate_indicator_point()
+try:
+    tm_indicator_pt = teammate_indicator_point()
+except:
+    tm_indicator_pt = None
 _has_alive_teammates = (len(teammate_data) > 0 or tm_indicator_pt is not None)
 if len(teammate_data) == 0 and tm_indicator_pt is None:
     persistent_data["no_tm_accum"] = persistent_data["no_tm_accum"] + frame_dt
@@ -268,7 +403,11 @@ def is_wall_blocked(move, check_tiles=0.9):
         return True
     if is_dir_recently_stuck(move):
         return True
-    return is_path_blocked(player_data, move, walls, check_tiles)
+    try:
+        return is_path_blocked(player_data, move, walls, check_tiles)
+    except TypeError:
+        # VANTA's probe takes three arguments; the Pyla file passes a radius.
+        return is_path_blocked(player_data, move, walls)
 
 
 def is_gas_direction(move, custom_gas_dict=None):

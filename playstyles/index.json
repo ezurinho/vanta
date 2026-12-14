@@ -11,9 +11,9 @@
       "summary": "One brain for every mode: follows the mode layer and falls back to brawl ball when the engine has none."
     },
     {
-      "name": "BALL HAWK v2.29",
+      "name": "BALL HAWK v2.33",
       "file": "ball_hawk.pyla",
-      "version": "2.29",
+      "version": "2.33",
       "mode": "brawl ball",
       "author": "VANTA",
       "active": false,

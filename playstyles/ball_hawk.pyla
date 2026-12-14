@@ -1,4 +1,4 @@
-{"name": "BALL HAWK v2.29", "description": "Native Brawl Ball for Pyla 1.1: keeps the ball at its feet - it only kicks at the goal within 8 tiles or under pressure, and the 2 s escape checks the whole lane (bodies plus an exact wall test) and prefers a pass, then a reset backwards, before kicking at all, takes a free ball even when the walk around walls is long (a mate's lane no longer wins over possession), smarter shooting - never fires through a wall (Liang-Barsky with projectile margin, throwers exempt), never through a teammate (clearance matches the 53px hit circle), never at the far edge of a shotgun's reach (12.7% fewer wasted attacks on 51k replayed frames), never with no target; keeper recovers a dead ball on its own half, last-command fail-safe survives the whole frame, goal probes cached per frame, dribbles instead of kicking the ball away every second, possession fallback, movement validated before it leaves the frame, sidestep off a blocking teammate and map-free edge guard.", "brawlers": ["all"], "gamemodes": ["brawl ball"], "author": "VANTA", "date": "2026-11-29", "options": [{"key": "aimbot", "type": "toggle", "label": "Predictive aimbot", "default": true, "help": "Aims at the intercept point when the target moves instead of auto-aim."}, {"key": "pass_first", "type": "toggle", "label": "Forced pass", "default": false, "help": "With the ball, pass to a teammate ahead with a clear line before shooting at the goal."}, {"key": "chase_ball", "type": "toggle", "label": "Chase free ball", "default": true, "help": "Goes for the ball when it is close and not clearly lost."}, {"key": "defend_tiles", "type": "number", "label": "Defence radius", "default": 3, "min": 1, "max": 8, "step": 0.5, "unit": "tiles"}]}
+{"name": "BALL HAWK v2.33", "description": "Native Brawl Ball for Pyla 1.1: keeps the ball at its feet - it only kicks at the goal within 8 tiles or under pressure, and the 2 s escape checks the whole lane (bodies plus an exact wall test) and prefers a pass, then a reset backwards, before kicking at all, takes a free ball even when the walk around walls is long (a mate's lane no longer wins over possession), smarter shooting - never fires through a wall (Liang-Barsky with projectile margin, throwers exempt), never through a teammate (clearance matches the 53px hit circle), never at the far edge of a shotgun's reach (12.7% fewer wasted attacks on 51k replayed frames), never with no target; keeper recovers a dead ball on its own half, last-command fail-safe survives the whole frame, goal probes cached per frame, dribbles instead of kicking the ball away every second, possession fallback, movement validated before it leaves the frame, sidestep off a blocking teammate and map-free edge guard.", "brawlers": ["all"], "gamemodes": ["brawl ball"], "author": "VANTA", "date": "2026-11-29", "options": [{"key": "aimbot", "type": "toggle", "label": "Predictive aimbot", "default": true, "help": "Aims at the intercept point when the target moves instead of auto-aim."}, {"key": "pass_first", "type": "toggle", "label": "Forced pass", "default": false, "help": "With the ball, pass to a teammate ahead with a clear line before shooting at the goal."}, {"key": "chase_ball", "type": "toggle", "label": "Chase free ball", "default": true, "help": "Goes for the ball when it is close and not clearly lost."}, {"key": "defend_tiles", "type": "number", "label": "Defence radius", "default": 3, "min": 1, "max": 8, "step": 0.5, "unit": "tiles"}]}
 
 # ======================================================================
 #  BALL HAWK - BRAWL BALL  (Pyla 1.1 native API: every distance in TILES)
@@ -79,8 +79,18 @@ except:
     DEFEND_TILES = 3.0
 
 _super_type = info.get("super_type", "damage")
-must_hold = must_brawler_hold_attack(_name, brawlers_info)
-safe_range, attack_range, super_range = get_brawler_range(_name)
+# A helper that raises must not take the whole frame down before the first
+# decision: the upstream v2.33 guard, kept alongside VANTA's engine view.
+try:
+    must_hold = must_brawler_hold_attack(_name, brawlers_info)
+except:
+    must_hold = False
+try:
+    _ranges = get_brawler_range(_name)
+    safe_range, attack_range, super_range = (
+        float(_ranges[0]), float(_ranges[1]), float(_ranges[2]))
+except:
+    safe_range, attack_range, super_range = 0.0, 0.0, 0.0
 
 # Ranges come in tiles; fallbacks in case the brawler is new.
 if not attack_range or attack_range <= 0:
@@ -219,7 +229,20 @@ def clamp_move(vx, vy):
 
 
 def blocked(m):
-    return is_path_blocked(player_data, m, walls)
+    # A wall read that fails says nothing about the direction, and a dead
+    # frame costs more than a step the engine will refuse anyway.
+    try:
+        return is_path_blocked(player_data, m, walls)
+    except:
+        return False
+
+
+def closest_mate(*args):
+    """A teammate read that fails costs its answer, never the frame."""
+    try:
+        return find_closest_teammate(*args)
+    except:
+        return (None, None)
 
 
 def first_free(cands, fallback):
@@ -405,7 +428,7 @@ def retreat_vector():
         return away_from(enemy_coords[0], enemy_coords[1])
 
     flee = clamp_move(vx, vy)
-    tm, tm_dist = find_closest_teammate(teammate_data, player_pos, walls)
+    tm, tm_dist = closest_mate(teammate_data, player_pos, walls)
     if tm is not None and tm_dist is not None and tm_dist < 12.0:
         pull = clamp_move(tm[0] - player_pos[0], tm[1] - player_pos[1])
         flee = clamp_move(flee[0] * 0.75 + pull[0] * 0.25,
@@ -725,7 +748,7 @@ def press_spot(ball_pt):
 def lane_push():
     """Hold your lane instead of everyone collapsing to mid: push up your own
     column, drifting a couple of tiles towards the ball's side."""
-    tm, tm_dist = find_closest_teammate(teammate_data, player_pos, walls)
+    tm, tm_dist = closest_mate(teammate_data, player_pos, walls)
     if tm is not None and tm_dist is not None and tm_dist < 10.0:
         if tm_dist < FOLLOW_TILES * 0.8:
             return strafe(tm[0], tm[1])
@@ -1338,10 +1361,7 @@ elif is_there_enemy(enemy_data):
 # Peel: an enemy diving your teammate is worth more than the closest one, as
 # long as it is inside your own range and you can actually hit it. Killing the
 # diver is also the fastest way to keep the ball out of your half.
-try:
-    peel_tm, peel_tm_dist = find_closest_teammate(teammate_data, player_pos, walls)
-except:
-    peel_tm, peel_tm_dist = (None, None)
+peel_tm, peel_tm_dist = closest_mate(teammate_data, player_pos, walls)
 
 if peel_tm is not None and enemy_coords is not None:
     peel_best = None
@@ -1379,10 +1399,7 @@ if not ball_in_hand and carry_fallback(_seen_ball):
     kick_pt = safe_kick_point()
 
 # Track the closest teammate too: a pass to a running ally has to lead him.
-try:
-    _tm_now, _tm_gap = find_closest_teammate(teammate_data, player_pos, walls)
-except:
-    _tm_now, _tm_gap = (None, None)
+_tm_now, _tm_gap = closest_mate(teammate_data, player_pos, walls)
 if _tm_now is not None:
     _mh = persistent_data.get("bb_mate_hist") or []
     _mh = [(t, p) for (t, p) in _mh if now - t <= 0.5]
@@ -1545,7 +1562,7 @@ else:
                 pass
 
         mate_near = False
-        tm, tm_dist = find_closest_teammate(teammate_data, player_pos, walls)
+        tm, tm_dist = closest_mate(teammate_data, player_pos, walls)
         if tm is not None and tm_dist is not None and tm_dist <= attack_range * 1.6:
             mate_near = True
 
