@@ -1,0 +1,175 @@
+"""Render the real window off-screen and fail when its layout collapses.
+
+PrintWindow draws a mapped window into a bitmap even when the window sits
+outside the desktop, so this test never shows a window to the user. It is a
+Windows test: Linux keeps `test_ui_xvfb.py`, which needs a display server.
+
+The screenshot goes to `build/ui-render/` as a test artifact. The assertions
+are geometry (a widget outside its page, a zero-height control, two cards on
+top of each other) and pixels (a blank or single-colour frame), so a layout
+that breaks fails the test instead of only changing the picture.
+"""
+
+from __future__ import annotations
+
+import ctypes
+import sys
+import unittest
+from ctypes import byref, sizeof
+from ctypes.wintypes import DWORD, LONG
+from pathlib import Path
+from unittest import mock
+
+try:
+    from PIL import Image
+except ImportError:  # pragma: no cover - the test extra installs it
+    Image = None
+
+IS_WINDOWS = sys.platform == "win32"
+
+
+class _BITMAPINFOHEADER(ctypes.Structure):
+    _fields_ = [
+        ("biSize", DWORD), ("biWidth", LONG), ("biHeight", LONG),
+        ("biPlanes", ctypes.c_ushort), ("biBitCount", ctypes.c_ushort),
+        ("biCompression", DWORD), ("biSizeImage", DWORD),
+        ("biXPelsPerMeter", LONG), ("biYPelsPerMeter", LONG),
+        ("biClrUsed", DWORD), ("biClrImportant", DWORD),
+    ]
+
+
+class _BITMAPINFO(ctypes.Structure):
+    _fields_ = [("bmiHeader", _BITMAPINFOHEADER), ("bmiColors", DWORD * 3)]
+
+
+def _capture(hwnd: int, width: int, height: int):
+    """The window pixels, without mapping it on the desktop."""
+    user32 = ctypes.windll.user32
+    gdi32 = ctypes.windll.gdi32
+    window_dc = user32.GetWindowDC(hwnd)
+    memory_dc = gdi32.CreateCompatibleDC(window_dc)
+    bitmap = gdi32.CreateCompatibleBitmap(window_dc, width, height)
+    gdi32.SelectObject(memory_dc, bitmap)
+    try:
+        # Flag 0 asks the window to draw itself; flag 2 needs DWM content and
+        # returns an all-black frame for a Tk window.
+        if not user32.PrintWindow(hwnd, memory_dc, 0):
+            raise AssertionError("PrintWindow refused to draw the window")
+        info = _BITMAPINFO()
+        info.bmiHeader.biSize = sizeof(_BITMAPINFOHEADER)
+        info.bmiHeader.biWidth = width
+        info.bmiHeader.biHeight = -height
+        info.bmiHeader.biPlanes = 1
+        info.bmiHeader.biBitCount = 32
+        buffer = ctypes.create_string_buffer(width * height * 4)
+        lines = gdi32.GetDIBits(memory_dc, bitmap, 0, height, buffer,
+                                byref(info), 0)
+        if lines != height:
+            raise AssertionError(f"GetDIBits returned {lines} of {height} lines")
+        # Tk writes RGB and leaves the alpha byte at zero: drop it instead of
+        # treating the whole frame as transparent.
+        return Image.frombuffer("RGBA", (width, height), buffer.raw,
+                                "raw", "BGRA", 0, 1).convert("RGB")
+    finally:
+        gdi32.DeleteObject(bitmap)
+        gdi32.DeleteDC(memory_dc)
+        user32.ReleaseDC(hwnd, window_dc)
+
+
+@unittest.skipUnless(IS_WINDOWS, "PrintWindow is a Windows API")
+@unittest.skipUnless(Image is not None, "Pillow is needed to save the frame")
+class HeadlessRenderTest(unittest.TestCase):
+    width = 1280
+    height = 800
+
+    def setUp(self) -> None:
+        from vanta.ui import app as ui
+
+        self.ui = ui
+        self.artifacts = Path(__file__).resolve().parent.parent / "build" / "ui-render"
+        self.artifacts.mkdir(parents=True, exist_ok=True)
+        self.app = ui.App("bounty", persist=False, hidden=True, language="en")
+        self.addCleanup(self.app.destroy)
+        self.app.overrideredirect(True)
+        self.app.geometry(f"{self.width}x{self.height}-4000-4000")
+        self.app.deiconify()
+        self._settle()
+
+    def _settle(self, rounds: int = 6) -> None:
+        for _ in range(rounds):
+            self.app.update()
+
+    def _capture(self, name: str):
+        self._settle()
+        hwnd = ctypes.windll.user32.GetAncestor(self.app.winfo_id(), 2)
+        image = _capture(hwnd, self.width, self.height)
+        path = self.artifacts / f"{name}.png"
+        image.save(path)
+        self.assertTrue(path.exists(), f"no artifact at {path}")
+        return image
+
+    def _assert_rendered(self, image, name: str) -> None:
+        self.assertEqual(image.size, (self.width, self.height), name)
+        colors = image.getcolors(maxcolors=100_000) or []
+        self.assertGreater(len(colors), 40,
+                           f"{name}: only {len(colors)} colours, the frame is blank")
+        dominant = max(count for count, _color in colors) / (self.width * self.height)
+        self.assertLess(dominant, 0.97,
+                        f"{name}: one colour fills {dominant:.0%} of the frame")
+
+    def _assert_inside(self, widget, page, label: str) -> None:
+        self.assertGreater(widget.winfo_width(), 1, f"{label} has no width")
+        self.assertGreater(widget.winfo_height(), 1, f"{label} has no height")
+        left = widget.winfo_rootx() - page.winfo_rootx()
+        top = widget.winfo_rooty() - page.winfo_rooty()
+        self.assertGreaterEqual(left, -1, f"{label} starts left of the page")
+        self.assertGreaterEqual(top, -1, f"{label} starts above the page")
+        self.assertLessEqual(left + widget.winfo_width(), page.winfo_width() + 1,
+                             f"{label} ends right of the page")
+        self.assertLessEqual(top + widget.winfo_height(), page.winfo_height() + 1,
+                             f"{label} ends below the page")
+
+    def test_home_renders_and_keeps_its_bands_apart(self) -> None:
+        self.app.show_page("home")
+        self._settle()
+        page = self.app.pages["home"]
+        for widget, label in ((page.button, "start"), (page.control, "strip"),
+                              (page.band, "band"), (page.hero, "hero")):
+            self._assert_inside(widget, page, label)
+        self.assertGreaterEqual(page.button.winfo_width(), 180)
+        strip_bottom = page.control.winfo_rooty() + page.control.winfo_height()
+        self.assertLessEqual(strip_bottom, page.band.winfo_rooty() + 2,
+                             "the band overlaps the start strip")
+        self._assert_rendered(self._capture("home"), "home")
+
+    def test_history_renders_its_cards_without_overlap(self) -> None:
+        from vanta.ui.pages import history as history_page
+
+        totals = {"sessions": 3, "seconds": 620.0, "frames": 900,
+                  "size": 4096, "damaged": 1}
+        with mock.patch.object(history_page, "scan_history",
+                               return_value=([], totals)):
+            self.app.show_page("history")
+            page = self.app.pages["history"]
+            page.reload()
+            self._settle()
+            cards = list(page.summary_cards.values())
+            for card in cards:
+                self._assert_inside(card, page, "summary card")
+            for first, second in zip(cards, cards[1:]):
+                first_right = first.winfo_rootx() + first.winfo_width()
+                self.assertLessEqual(first_right, second.winfo_rootx() + 1,
+                                     "two summary cards overlap")
+            self.assertIn("1", page.damaged.cget("text"))
+            self._assert_rendered(self._capture("history"), "history")
+
+    def test_settings_renders_without_a_widget_outside_the_page(self) -> None:
+        self.app.show_page("settings")
+        self._settle()
+        page = self.app.pages["settings"]
+        self._assert_inside(page.about_note, page, "about note")
+        self._assert_rendered(self._capture("settings"), "settings")
+
+
+if __name__ == "__main__":
+    unittest.main()
