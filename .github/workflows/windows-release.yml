@@ -87,9 +87,11 @@ jobs:
           if ($ui.ExitCode -ne 0) {
             throw "VANTA.exe --ui-smoke failed with exit code $($ui.ExitCode)"
           }
-          python scripts/package_release.py
-          $zip = "dist/VANTA-$version-win64.zip"
-          foreach ($file in @($exe, $zip, "dist/SHA256SUMS.txt")) {
+          # The release ships the one-file exe only. A zip repeats the same
+          # bytes and makes the asset list longer for no gain.
+          $hash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
+          "$hash  VANTA.exe" | Set-Content -Encoding ascii dist/SHA256SUMS.txt
+          foreach ($file in @($exe, "dist/SHA256SUMS.txt")) {
             if (-not (Test-Path $file)) { throw "Missing release asset: $file" }
           }
           Get-Content dist/SHA256SUMS.txt
@@ -109,7 +111,6 @@ jobs:
           $notes | Set-Content -Encoding utf8 dist/RELEASE_NOTES.txt
           $files = @(
             "dist/VANTA.exe",
-            "dist/VANTA-$version-win64.zip",
             "dist/SHA256SUMS.txt",
             "LICENSE"
           )
@@ -128,11 +129,8 @@ jobs:
           $tag = "v$version"
           $folder = Join-Path $env:RUNNER_TEMP "published"
           New-Item -ItemType Directory -Force -Path $folder | Out-Null
-          $zip = "VANTA-$version-win64.zip"
-          gh release download $tag --pattern VANTA.exe --pattern $zip --pattern SHA256SUMS.txt --dir $folder --clobber
+          gh release download $tag --pattern VANTA.exe --pattern SHA256SUMS.txt --dir $folder --clobber
           $release = gh api "repos/${{ github.repository }}/releases/tags/$tag" | ConvertFrom-Json
           $exeDigest = ($release.assets | Where-Object name -eq "VANTA.exe").digest
-          $zipDigest = ($release.assets | Where-Object name -eq $zip).digest
           if (-not $exeDigest) { throw "GitHub reports no digest for VANTA.exe" }
-          if (-not $zipDigest) { throw "GitHub reports no digest for $zip" }
-          python scripts/verify_release_assets.py --folder $folder --sums dist/SHA256SUMS.txt --published-sums (Join-Path $folder "SHA256SUMS.txt") --asset VANTA.exe --api-digest $exeDigest --asset $zip --api-digest $zipDigest
+          python scripts/verify_release_assets.py --folder $folder --sums dist/SHA256SUMS.txt --published-sums (Join-Path $folder "SHA256SUMS.txt") --asset VANTA.exe --api-digest $exeDigest

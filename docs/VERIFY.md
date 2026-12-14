@@ -180,3 +180,30 @@ The one real-account step: start MuMu, connect ADB and play one match. Then run 
 * Downloaded `VANTA.exe` (91,070,800 bytes), `VANTA-0.5.50-win64.zip` (113,707,629 bytes), `LICENSE` and `SHA256SUMS.txt` with curl. `sha256sum -c SHA256SUMS.txt` passed for all three listed files.
 * `VANTA.exe` `bfde5f2b95e9fecf0c77319d7c9fdcc9fd3972dac7e9125db0345eabca3a4653`; zip hash is in `SHA256SUMS.txt` and matches the downloaded file.
 * Not run: a live match on an emulator or a phone. The window was mapped by `--ui-smoke`; the streak line was not operated by hand on a Windows desktop.
+
+## Round 57: the goal pace (0.5.51)
+
+1. Set a goal of 10 and open Home before midnight. With 3 matches today the
+   line must read `1.4/h to goal` beside `7 to go` when about five hours
+   remain. The number is required matches per hour, not a forecast.
+2. A met goal must say `goal reached` with no pace. An off goal, an unread
+   history and a closed day must show none of the three invented rates.
+3. Under 420 px the pace, the note and the bar hide. The big number, the
+   streak word and the goal button stay.
+4. The release now ships `VANTA.exe`, `LICENSE` and `SHA256SUMS.txt` only.
+   The `win64.zip` is not built and is not attached. The workflow writes the
+   one-line checksum file itself.
+
+The rules live in `vanta/core/goal.py` (`goal_pace`). The window checks run
+with a real Tk 8.6 under Xvfb, not a skip:
+
+```
+PYTHONPATH=/tmp/tkroot/usr/lib/python3.12:/tmp/tkroot/usr/lib/python3.12/lib-dynload \
+TCL_LIBRARY=/usr/share/tcltk/tcl8.6 TK_LIBRARY=/tmp/tkroot/usr/share/tcltk/tk8.6 \
+LD_LIBRARY_PATH=/tmp/tkroot/usr/lib:/tmp/tkroot/usr/lib/x86_64-linux-gnu \
+DISPLAY=:99 python3 -m unittest tests.test_goal tests.test_ui_home_goal
+```
+
+Result: 15 tests, all pass. The pace test sets 300 minutes left and reads
+`1.4/h to goal`; the fold test checks that the pace label hides at 300 px
+and returns at 600 px.

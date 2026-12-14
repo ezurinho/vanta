@@ -43,6 +43,9 @@ class HomeGoalTest(unittest.TestCase):
             self.assertEqual(str(goal.streak.cget("text")), "2d at goal")
             self.assertEqual(str(goal.value.cget("text")), "3 / 10")
             self.assertEqual(str(goal.note.cget("text")), "7 to go")
+            goal._minutes_left = 300
+            goal.refresh()
+            self.assertEqual(str(goal.pace.cget("text")), "1.4/h to goal")
             self.assertEqual(goal.button.text, "goal 10")
             self.assertAlmostEqual(goal._ratio, 0.3)
             goal.button.invoke()
@@ -75,9 +78,11 @@ class HomeGoalTest(unittest.TestCase):
             self.assertEqual(goal.button.text, "goal off")
             goal._fit(type("Event", (), {"width": 300})())
             self.assertEqual(goal.note.winfo_manager(), "")
+            self.assertEqual(goal.pace.winfo_manager(), "")
             self.assertEqual(goal.bar.winfo_manager(), "")
             goal._fit(type("Event", (), {"width": 600})())
             self.assertEqual(goal.note.winfo_manager(), "pack")
+            self.assertEqual(goal.pace.winfo_manager(), "pack")
             self.assertEqual(goal.bar.winfo_manager(), "pack")
         finally:
             app.destroy()

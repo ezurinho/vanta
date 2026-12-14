@@ -18,7 +18,7 @@ import time
 import tkinter as tk
 
 from ...core.brawlers import ROLE_COLOR
-from ...core.goal import goal_state, goal_streak, next_goal, normalise_goal
+from ...core.goal import goal_pace, goal_state, goal_streak, next_goal, normalise_goal
 from ...core.history import week_brief
 from ...core.modes import MODES, get
 from .. import theme as T
@@ -180,6 +180,7 @@ class GoalLine(tk.Frame):
         self._days = None
         self._error = False
         self._ratio = 0.0
+        self._minutes_left = None
         row = tk.Frame(self, bg=T.SURFACE)
         row.pack(fill="x")
         self.row = row
@@ -193,6 +194,8 @@ class GoalLine(tk.Frame):
         self.note.pack(side="left", padx=(T.GAP_CONTROL, 0))
         self.streak = T.label(row, "", size=T.SMALL, fg=T.DIM, bg=T.SURFACE)
         self.streak.pack(side="left", padx=(T.GAP_CONTROL, 0))
+        self.pace = T.label(row, "", size=T.SMALL, fg=T.DIM, bg=T.SURFACE)
+        self.pace.pack(side="left", padx=(T.GAP_CONTROL, 0))
         self.button = T.Button(row, app.t("home.goal.off"), self._cycle,
                                variant="ghost", width=88,
                                height=T.BUTTON_H_TINY, font_size=T.EYEBROW,
@@ -277,6 +280,19 @@ class GoalLine(tk.Frame):
                                   fg=T.DIM)
         self.button.set_label(self.app.t("home.goal.set", goal=goal)
                               if goal else self.app.t("home.goal.off"))
+        minutes = self._minutes_left
+        if minutes is None:
+            now = time.localtime()
+            minutes = 24 * 60 - (now.tm_hour * 60 + now.tm_min)
+        state = goal_pace(self._matches, goal, minutes)
+        if state["state"] == "open":
+            text = self.app.t("home.goal.pace.need",
+                              rate="%.1f" % state["per_hour"])
+        elif state["state"] == "late":
+            text = self.app.t("home.goal.pace.late")
+        else:
+            text = ""
+        self.pace.configure(text=text)
         self._draw_bar()
 
     def _draw_bar(self):
@@ -297,6 +313,8 @@ class GoalLine(tk.Frame):
         if width < 420:
             if self.note.winfo_manager():
                 self.note.pack_forget()
+            if self.pace.winfo_manager():
+                self.pace.pack_forget()
             if self.streak.winfo_manager():
                 self.streak.pack_forget()
             if self.bar.winfo_manager():
@@ -308,6 +326,9 @@ class GoalLine(tk.Frame):
             if not self.streak.winfo_manager():
                 self.streak.pack(side="left", padx=(T.GAP_CONTROL, 0),
                                  before=self.button)
+            if not self.pace.winfo_manager():
+                self.pace.pack(side="left", padx=(T.GAP_CONTROL, 0),
+                               before=self.button)
             if not self.bar.winfo_manager():
                 self.bar.pack(fill="x", pady=(T.GAP_CONTROL, 0))
 

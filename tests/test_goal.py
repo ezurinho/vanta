@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import unittest
 
-from vanta.core.goal import goal_state, goal_streak, next_goal, normalise_goal
+from vanta.core.goal import goal_pace, goal_state, goal_streak, next_goal, normalise_goal
 
 
 class GoalRulesTest(unittest.TestCase):
@@ -55,6 +55,27 @@ class GoalRulesTest(unittest.TestCase):
         self.assertTrue(goal_streak([{"matches": 10}], 0)["known"])
         self.assertFalse(goal_streak([], 10)["known"])
         self.assertEqual(goal_streak([], 10)["days"], 0)
+
+    def test_the_pace_is_the_rate_still_needed_before_the_day_ends(self):
+        pace = goal_pace(3, 10, 300)
+        self.assertEqual(pace["state"], "open")
+        self.assertEqual(pace["left"], 7)
+        self.assertAlmostEqual(pace["per_hour"], 1.4)
+
+    def test_a_met_goal_has_no_pace_and_an_off_goal_has_none_either(self):
+        self.assertEqual(goal_pace(10, 10, 300)["state"], "done")
+        self.assertEqual(goal_pace(0, 0, 300)["state"], "off")
+
+    def test_a_missing_read_is_unknown_not_a_rate(self):
+        pace = goal_pace(None, 10, 300)
+        self.assertEqual(pace["state"], "unknown")
+        self.assertEqual(pace["per_hour"], 0.0)
+
+    def test_a_closed_day_says_late_and_never_divides_by_zero(self):
+        pace = goal_pace(3, 10, 0)
+        self.assertEqual(pace["state"], "late")
+        self.assertEqual(pace["left"], 7)
+        self.assertEqual(pace["per_hour"], 0.0)
 
     def test_a_goal_off_keeps_today_count_without_a_bar(self):
         state = goal_state(4, 0)

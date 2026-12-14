@@ -45,6 +45,33 @@ def goal_streak(days, goal):
     return {"goal": goal, "days": count, "known": bool(rows)}
 
 
+def goal_pace(matches, goal, minutes_left):
+    """The matches per hour still needed before the local day ends.
+
+    This is a required rate, not a forecast. A missing read is unknown, a
+    met goal is done, and a closed day is late. An off goal has no pace.
+    """
+    goal = normalise_goal(goal)
+    if goal == 0:
+        return {"state": "off", "per_hour": 0.0, "left": 0}
+    if matches is None:
+        return {"state": "unknown", "per_hour": 0.0, "left": 0}
+    try:
+        left = max(0, goal - int(matches or 0))
+    except (TypeError, ValueError):
+        return {"state": "unknown", "per_hour": 0.0, "left": 0}
+    if left == 0:
+        return {"state": "done", "per_hour": 0.0, "left": 0}
+    try:
+        minutes = int(minutes_left)
+    except (TypeError, ValueError):
+        minutes = 0
+    if minutes <= 0:
+        return {"state": "late", "per_hour": 0.0, "left": left}
+    return {"state": "open", "per_hour": left / (minutes / 60.0),
+            "left": left}
+
+
 def goal_state(matches, goal):
     """The words and the bar value for today's matches.
 

@@ -101,14 +101,14 @@ class ReleaseDocTest(unittest.TestCase):
                          "docs/RELEASES.md repeats %s" % ", ".join(duplicates))
 
     def test_the_readme_names_the_assets_the_release_publishes(self):
-        shipped = _version("pyproject.toml", VERSION)
         line = re.search(r"^Release \[.*$", _read("README.md"), re.MULTILINE)
         self.assertIsNotNone(line, "README.md has no release line")
         text = line.group(0)
-        for asset in ("VANTA.exe", "VANTA-%s-win64.zip" % shipped,
-                      "LICENSE", "SHA256SUMS.txt"):
+        for asset in ("VANTA.exe", "LICENSE", "SHA256SUMS.txt"):
             with self.subTest(asset=asset):
                 self.assertIn("`%s`" % asset, text)
+        # The release ships the one-file exe only: no zip repeats the bytes.
+        self.assertNotIn("win64.zip", text)
         # These two were promised but never published.
         self.assertNotIn("VANTA-Launcher.exe", text)
         self.assertNotIn("per-user installer", text)
