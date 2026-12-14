@@ -102,10 +102,13 @@ class HeadlessRenderTest(unittest.TestCase):
         for _ in range(rounds):
             self.app.update()
 
-    def _capture(self, name: str):
+    def _capture(self, name: str, width: int | None = None,
+                 height: int | None = None):
         self._settle()
+        width = self.app.winfo_width() if width is None else width
+        height = self.app.winfo_height() if height is None else height
         hwnd = ctypes.windll.user32.GetAncestor(self.app.winfo_id(), 2)
-        image = _capture(hwnd, self.width, self.height)
+        image = _capture(hwnd, width, height)
         path = self.artifacts / f"{name}.png"
         image.save(path)
         self.assertTrue(path.exists(), f"no artifact at {path}")
@@ -121,11 +124,11 @@ class HeadlessRenderTest(unittest.TestCase):
         return image
 
     def _assert_rendered(self, image, name: str) -> None:
-        self.assertEqual(image.size, (self.width, self.height), name)
+        width, height = image.size
         colors = image.getcolors(maxcolors=100_000) or []
         self.assertGreater(len(colors), 40,
                            f"{name}: only {len(colors)} colours, the frame is blank")
-        dominant = max(count for count, _color in colors) / (self.width * self.height)
+        dominant = max(count for count, _color in colors) / (width * height)
         self.assertLess(dominant, 0.97,
                         f"{name}: one colour fills {dominant:.0%} of the frame")
 
@@ -172,6 +175,10 @@ class HeadlessRenderTest(unittest.TestCase):
                              "the band overlaps the start strip")
         self.assertTrue(self.app.update_pill.winfo_ismapped())
         self.assertEqual(self.app.update_pill.text, "updates")
+        self.assertTrue(page.update_pill.winfo_ismapped())
+        self.assertEqual(page.update_pill.text, "updates")
+        self._assert_within(page.update_pill, page.control,
+                            "update inside the home strip")
         self._assert_rendered(self._capture("home"), "home")
         # The top-level frame misses the custom button canvas; the strip does
         # render, so a control that paints nothing fails here.
@@ -205,15 +212,18 @@ class HeadlessRenderTest(unittest.TestCase):
         self.assertEqual(calls[-1], ("apply", {"force": True,
                                                 "relaunch": True}))
 
-    def test_the_home_bands_hold_at_three_sizes(self) -> None:
+    def test_the_home_bands_hold_at_every_required_size(self) -> None:
         self.app.show_page("home")
-        for width, height in ((1120, 700), (1280, 800),
-                              (1600, 900), (1920, 1080)):
+        for width, height in ((1280, 800), (1920, 1080),
+                              (900, 520), (360, 640)):
             with self.subTest(size=f"{width}x{height}"):
                 self.app.geometry(f"{width}x{height}-4000-4000")
-                self._settle()
+                self._settle(rounds=10)
                 page = self.app.pages["home"]
-                self.assertGreaterEqual(self.app.winfo_width(), 1024)
+                self.assertLessEqual(abs(self.app.winfo_width() - width), 2,
+                                     f"the window did not take {width} px")
+                self.assertLessEqual(abs(self.app.winfo_height() - height), 2,
+                                     f"the window did not take {height} px")
                 for widget, label in ((page.button, "start"),
                                       (page.control, "strip"),
                                       (page.band, "band"),
@@ -221,21 +231,50 @@ class HeadlessRenderTest(unittest.TestCase):
                     self._assert_inside(widget, page, label)
                 self._assert_within(page.button, page.control,
                                     f"start inside the strip at {width}")
+                self._assert_within(page.pause, page.control,
+                                    f"pause inside the strip at {width}")
+                # The update action is part of the strip, not only the app
+                # header: the deliverable is the button the session starts on.
+                self._assert_within(page.update_pill, page.control,
+                                    f"update inside the strip at {width}")
+                # The inner rows, not only the cards: at 360 the actions
+                # leave the left column and share one card with it.
+                self._assert_within(page.strip_left, page.control,
+                                    f"mode column inside the strip at {width}")
+                self._assert_within(page.strip_right, page.control,
+                                    f"actions inside the strip at {width}")
+                left_bottom = (page.strip_left.winfo_rooty()
+                               + page.strip_left.winfo_height())
+                if page._narrow:
+                    self.assertLessEqual(
+                        left_bottom, page.strip_right.winfo_rooty() + 1,
+                        f"the mode column overlaps the actions at {width}")
+                update_right = (page.update_pill.winfo_rootx()
+                                + page.update_pill.winfo_width())
+                self.assertLessEqual(
+                    update_right, page.pause.winfo_rootx() + 1,
+                    f"update overlaps pause at {width}")
+                cells = list(page._band_cells)
+                for cell, _caption in cells:
+                    self._assert_within(cell, page.band,
+                                        f"band cell inside the band at {width}")
+                if page._narrow:
+                    first_bottom = (cells[0][0].winfo_rooty()
+                                    + cells[0][0].winfo_height())
+                    self.assertLessEqual(
+                        first_bottom, cells[1][0].winfo_rooty() + 1,
+                        f"the two band cells overlap at {width}")
                 strip_bottom = (page.control.winfo_rooty()
                                 + page.control.winfo_height())
                 self.assertLessEqual(strip_bottom, page.band.winfo_rooty() + 2,
                                      f"the band overlaps the strip at {width}")
-
-    def test_the_window_never_shrinks_below_its_layout_floor(self) -> None:
-        # 900x520 and 360 px are below the desktop layout's floor. The window
-        # clamps to its minimum instead of squeezing the header into overlap.
-        for width, height in ((900, 520), (360, 640)):
-            with self.subTest(size=f"{width}x{height}"):
-                self.app.geometry(f"{width}x{height}-4000-4000")
-                self._settle()
-                self.assertGreaterEqual(self.app.winfo_width(), 1120)
-                self.assertGreaterEqual(self.app.winfo_height(), 700)
-                self.assertTrue(self.app.update_pill.winfo_ismapped())
+                band_bottom = page.band.winfo_rooty() + page.band.winfo_height()
+                self.assertLessEqual(band_bottom,
+                                     page.winfo_rooty() + page.winfo_height(),
+                                     f"the band runs out of the page at {width}")
+                self._assert_rendered(
+                    self._capture(f"home-{width}x{height}"),
+                    f"home {width}x{height}")
 
     def test_history_renders_its_cards_without_overlap(self) -> None:
         from vanta.ui.pages import history as history_page

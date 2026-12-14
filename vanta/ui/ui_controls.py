@@ -170,6 +170,23 @@ class Button(tk.Canvas, DipMotion):
                              font=font(self.font_size, weight))
         draw_ring(self, self.w, self.h)
 
+    def resize(self, width: int):
+        """Fit the canvas to a column, keeping the label's own floor.
+
+        The primary action was a fixed 340 px, so a stacked strip on a
+        narrow window was wider than its card. The narrow layout asks for
+        the body's width; the label still sets the minimum.
+        """
+        weight = "bold" if self.variant == "primary" else "normal"
+        need = measure(self.text, self.font_size, weight) + (
+            36 if self.icon_name else 16)
+        width = max(need, int(width))
+        if width == self.w:
+            return
+        self.w = width
+        self.configure(width=width)
+        self._draw()
+
     def invoke(self):
         """What a click and Space both do: run the command when enabled."""
         if self._enabled and self.command:
@@ -415,15 +432,19 @@ class NavItem(tk.Canvas):
         tone = mix(rest, ACCENT, a)
         if hover > a:
             tone = mix(tone, TEXT, 0.55 * hover)
+        # A folded rail is 64 px: the icon is the row. The label and the
+        # badge would be cut by the edge, so they are dropped, not clipped.
+        folded = w < 90
         icon(self, self.icon_name, 21, h / 2, size=16 if self.quiet else 17,
              color=mix(tone, ACCENT, a), width=1.6)
-        self.create_text(38, h / 2 + 0.5, text=self.text, anchor="w",
-                         fill=mix(rest, TEXT, max(a, hover * 0.85)),
-                         font=font(SMALL if self.quiet else BODY,
-                               "bold" if a > 0.5 else "normal"))
-        if self.badge:
-            self.create_text(w - 12, h / 2, text=self.badge, anchor="e",
-                             fill=DIM, font=font(SMALL, face=MONO))
+        if not folded:
+            self.create_text(38, h / 2 + 0.5, text=self.text, anchor="w",
+                             fill=mix(rest, TEXT, max(a, hover * 0.85)),
+                             font=font(SMALL if self.quiet else BODY,
+                                   "bold" if a > 0.5 else "normal"))
+            if self.badge:
+                self.create_text(w - 12, h / 2, text=self.badge, anchor="e",
+                                 fill=DIM, font=font(SMALL, face=MONO))
         draw_ring(self, w, h, 9)
 
 

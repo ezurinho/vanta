@@ -47,7 +47,9 @@ class HomePage(tk.Frame):
         self.app = app
         self._reveal_job = None
         self._compact = False
+        self._narrow = False
         self._layout_job = None
+        self._strip_job = None
         self.bind("<Map>", self._on_map, add="+")
         self.bind("<Destroy>", self._stop_reveal, add="+")
         self.bind("<Destroy>", self._stop_layout, add="+")
@@ -124,8 +126,10 @@ class HomePage(tk.Frame):
         control.pack(fill="x")
         self.control = control
         body = control.body
+        self.strip_body = body
         left = tk.Frame(body, bg=T.SURFACE)
         left.pack(side="left")
+        self.strip_left = left
         T.label(left, self.app.t("home.mode"), size=T.EYEBROW,
                 weight="bold", fg=T.DIM, bg=T.SURFACE).pack(anchor="w")
         switch = tk.Frame(left, bg=T.SURFACE)
@@ -143,8 +147,19 @@ class HomePage(tk.Frame):
 
         right = tk.Frame(body, bg=T.SURFACE)
         right.pack(side="right")
+        self.strip_right = right
         actions = tk.Frame(right, bg=T.SURFACE)
         actions.pack()
+        self.strip_actions = actions
+        # The heart of the strip carries the update action as well: the
+        # header pill is the app-wide entry, and this one is the same check
+        # where the session starts, beside stop and start.
+        self.update_pill = T.Pill(actions, self.app.t("updates.button"),
+                                  tone=T.MUTED, dot=False, bg=T.SURFACE)
+        self.update_pill.configure(cursor="hand2")
+        self.update_pill.bind("<Button-1>",
+                              lambda _event: self.app.update_button())
+        self.update_pill.pack(side="left", padx=(0, T.GAP_CONTROL))
         # The pause is the dashboard's second action, not a Home invention:
         # a session that can be held says so here as well, and an idle shell
         # has nothing to hold, so the action starts switched off. It sits on
@@ -175,6 +190,8 @@ class HomePage(tk.Frame):
         self.band = band
         grid = tk.Frame(band.body, bg=T.SURFACE)
         grid.pack(fill="x")
+        self.band_grid = grid
+        self._band_cells = []
         for column in range(2):
             grid.columnconfigure(column, weight=1)
         pick_cell, pick_caption = self._cell(
@@ -191,6 +208,8 @@ class HomePage(tk.Frame):
         self._pick_photo = None
         style_cell, style_caption, self.band_playstyle = self._cell(
             grid, 1, self.app.t("home.band.playstyle"))
+        self._band_cells = [(pick_cell, pick_caption),
+                            (style_cell, style_caption)]
         self._bind_cell(pick_cell, pick_caption, "brawlers")
         self._bind_cell(style_cell, style_caption, "playstyles")
         # A full-width card keeps the canvas' own 1 px height until it is
@@ -404,9 +423,13 @@ class HomePage(tk.Frame):
         # A hidden test window is 1 px tall before it is mapped: compacting
         # there would hide the queue the test is about to press. Only a
         # window that is really on screen gives up its theatre and rail.
-        compact = self.winfo_ismapped() and self.winfo_height() < 600
-        if compact != self._compact:
+        width = self.winfo_width()
+        narrow = width < 620
+        compact = self.winfo_ismapped() and (
+            self.winfo_height() < 600 or narrow)
+        if (compact, narrow) != (self._compact, self._narrow):
             self._compact = compact
+            self._narrow = narrow
             self.greeting.configure(text=self._greeting())
             if compact:
                 self.stage.pack_forget()
@@ -416,9 +439,86 @@ class HomePage(tk.Frame):
                                 before=self.copy)
                 self.rail.pack(fill="x", pady=(T.GAP_SECTION, 0),
                                after=self.band)
+            # A short or narrow page cannot hold the theatre's 200 px: the
+            # words keep the band's top and the strip comes up under them.
+            self.hero.configure(
+                height=120 if (compact and not narrow) else
+                (132 if narrow else HERO_BAND_H))
+            self._apply_strip_layout(narrow)
+            self._apply_band_layout(narrow)
             self._fit_tagline()
             self._wrap_greeting(self.copy.winfo_width())
         self._fit_tagline()
+        if narrow or width < 1000:
+            # The stacked or shortened body is only measurable after Tk has
+            # laid it out.
+            T.cancel(self, self._strip_job)
+            self._strip_job = self.after_idle(self._size_strip)
+
+    def _apply_strip_layout(self, narrow: bool):
+        """One row on a wide page, a stack on a narrow one.
+
+        The 340 px primary action and the pause beside it cannot share a
+        360 px card: below 760 px the mode moves above the actions and the
+        button takes the card's full width, with update and pause above it.
+        """
+        if narrow:
+            self.strip_left.pack_forget()
+            self.strip_right.pack_forget()
+            self.strip_left.pack(fill="x", anchor="w")
+            self.strip_right.pack(fill="x", anchor="w",
+                                  pady=(T.GAP_CONTROL, 0))
+            self.strip_actions.pack(fill="x")
+            # The button takes a row of its own. Packing it by `bottom`
+            # before the two chips keeps it out of the cavity they leave:
+            # a later top-pack would be squeezed into 50 px beside them.
+            self.button.pack_forget()
+            self.update_pill.pack_forget()
+            self.pause.pack_forget()
+            self.button.pack(side="bottom", fill="x", pady=(T.GAP_ROW, 0))
+            self.update_pill.pack(side="left", padx=(0, T.GAP_ROW))
+            self.pause.pack(side="left", padx=(0, T.GAP_ROW))
+        else:
+            self.strip_left.pack_forget()
+            self.strip_right.pack_forget()
+            self.strip_left.pack(side="left")
+            self.strip_right.pack(side="right")
+            self.strip_actions.pack()
+            self.update_pill.pack(side="left", padx=(0, T.GAP_CONTROL))
+            self.pause.pack(side="left", padx=(0, T.GAP_CONTROL))
+            self.button.pack_forget()
+            self.button.pack(side="left")
+            self.button.resize(HOME_STAGE_W)
+        self.control.fit()
+
+    def _size_strip(self):
+        """Give the stacked button the card's width once Tk knows it."""
+        self._strip_job = None
+        if not self.button.winfo_exists():
+            return
+        if self._narrow:
+            room = self.strip_actions.winfo_width()
+        else:
+            body = self.control.body.winfo_width()
+            room = (body - self.strip_left.winfo_reqwidth()
+                    - self.update_pill.winfo_reqwidth()
+                    - self.pause.winfo_reqwidth() - 4 * T.GAP_CONTROL)
+            room = min(room, HOME_STAGE_W)
+        if room > 1:
+            self.button.resize(room)
+            self.control.fit()
+
+    def _apply_band_layout(self, narrow: bool):
+        """Two readings side by side, or one above the other at 360 px."""
+        if narrow:
+            for row, (cell, _caption) in enumerate(self._band_cells):
+                cell.grid_configure(row=row, column=0, sticky="w",
+                                    padx=0, pady=(0, T.GAP_CARD))
+        else:
+            for column, (cell, _caption) in enumerate(self._band_cells):
+                cell.grid_configure(row=0, column=column, sticky="nw",
+                                    padx=(0, T.GAP_CARD), pady=0)
+        self.band.fit()
 
     def _stop_layout(self, event=None):
         if event is not None and event.widget is not self:

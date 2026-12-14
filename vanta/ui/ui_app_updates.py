@@ -21,7 +21,7 @@ del _key, _page
 
 # The layout's floor, in px at 100 %, and the desk margin the restore keeps
 # around a window. The default size and the saved size use the same pair.
-WINDOW_MIN = (1120, 700)
+WINDOW_MIN = (360, 480)
 DESK_MARGIN = (80, 120)
 
 

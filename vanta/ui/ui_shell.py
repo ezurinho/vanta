@@ -606,6 +606,8 @@ class Shell:
     status_pill: T.Pill
     update_pill: T.Pill
     content: tk.Frame
+    rail: tk.Frame
+    narrow: bool = False
 
 
 def build_shell(app):
@@ -778,8 +780,9 @@ def build_shell(app):
 
     actions = tk.Frame(top, bg=T.STAGE)
     actions.grid(row=0, column=1, sticky="e", padx=GUTTER_X, pady=(16, 0))
-    CommandPill(actions, app.toggle_palette,
-                app.t("home.commands")).pack(side="left", padx=(0, 10))
+    command_pill = CommandPill(actions, app.toggle_palette,
+                               app.t("home.commands"))
+    command_pill.pack(side="left", padx=(0, 10))
     # The update action is always visible: a release notice that only
     # appears after a background check is a button nobody knows to look
     # for. One click checks, downloads, or applies, then opens the page
@@ -806,7 +809,59 @@ def build_shell(app):
     content.grid_rowconfigure(0, weight=1)
     content.grid_columnconfigure(0, weight=1)
 
+    # A 360 px window cannot hold the 224 px rail, the command pill and
+    # the status chip at their desktop widths. Below 620 px the rail folds
+    # to its icons, the page keeps its title, and only the update action
+    # stays beside it: the chrome gives way, the action does not.
+    nav_items = list(nav.values())
+    chrome = {"narrow": None}
+
+    def fit_chrome(_event=None):
+        narrow = app.winfo_width() < 620
+        if narrow == chrome["narrow"]:
+            return
+        chrome["narrow"] = narrow
+        rail.configure(width=64 if narrow else RAIL_W)
+        if narrow:
+            tagline.pack_forget()
+            names.pack_forget()
+            play_label.pack_forget()
+            divider.pack_forget()
+            system_label.pack_forget()
+            bottom.pack_forget()
+            for item in nav_items:
+                item.pack_configure(padx=8)
+            badge.grid_remove()
+            title_rule.pack_forget()
+            titles.grid_configure(padx=(12, 4))
+            command_pill.pack_forget()
+            status_pill.pack_forget()
+            actions.grid_configure(padx=12, pady=(12, 0))
+        else:
+            names.pack(side="left", padx=(10, 0))
+            tagline.pack(anchor="w")
+            play_label.pack(anchor="w", padx=22, pady=(0, 8),
+                            before=nav_items[0])
+            divider.pack(fill="x", padx=20, pady=(16, 10),
+                         before=nav_items[NAV_SPLIT])
+            system_label.pack(anchor="w", padx=22, pady=(0, 8),
+                              before=nav_items[NAV_SPLIT])
+            bottom.pack(side="bottom", fill="x", padx=14, pady=(0, 16))
+            for item in nav_items:
+                item.pack_configure(padx=10)
+            badge.grid(row=0, column=0, sticky="n", padx=(0, 9))
+            title_rule.pack(anchor="w", pady=(3, 0))
+            titles.grid_configure(padx=GUTTER_X)
+            command_pill.pack(side="left", padx=(0, 10), before=update_pill)
+            status_pill.pack(side="left")
+            actions.grid_configure(padx=GUTTER_X, pady=(16, 0))
+        app.narrow_chrome = narrow
+
+    app.bind("<Configure>", fit_chrome, add="+")
+    app.after_idle(fit_chrome)
+
     return Shell(
+        rail=rail,
         content=content,
         nav=nav,
         page_icon=page_icon,
