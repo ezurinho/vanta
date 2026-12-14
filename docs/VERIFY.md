@@ -34,11 +34,11 @@ The card reads saved logs only. It does not start a match.
 
 1. Open the Updates page.
 2. Press **Check my setup**.
-3. The screen must show five lines: installed version, new release, account and browser, missing data, last error.
+3. The screen must show six lines: installed version, new release, account and browser, missing data, last error and goal streak.
 4. With a complete link, the headline says `Setup ready. The five checks have what they need.` Otherwise it says `Action needed: N checks.` in orange.
 5. A complete sandbox says `Nothing. The app has the frame it needs.`
 6. If the screen says `Start the emulator`, start MuMu and open Brawl Stars. Run it again.
-7. Press **Copy report**. The five lines go to the clipboard and `Report copied.` appears. Press Escape to close.
+7. Press **Copy report**. The six lines go to the clipboard and `Report copied.` appears. Press Escape to close.
 
 The screen is read-only. It does not start the emulator and it does not change a file.
 
@@ -158,3 +158,12 @@ The one real-account step: start MuMu, connect ADB and play one match. Then run 
 * Downloaded `VANTA.exe` (91,068,383 bytes), `VANTA-0.5.49-win64.zip` (113,706,581 bytes), `LICENSE` and `SHA256SUMS.txt` with curl. `sha256sum -c SHA256SUMS.txt` passed for all three listed files.
 * `VANTA.exe` `8062f7ac762f86987832118ba9f1ae7de57cc1cba7b990417d2906cdb9d422ad`; zip `01145869fc987c3857ba3164e3778037804d1ae2fbca11618305469e6bd7bc69`; licence `05544486234d5e69b0a7fd9b8b0066e96422baa2e174a9afaada54fd0cb333c4`.
 * Not run: the goal line in a mapped window on this Linux host; a live match on an emulator or phone. The packaged `--ui-smoke` mapped the real window in the Windows release job.
+
+## Round 56: the goal streak (0.5.50)
+
+* `python3 -m unittest tests.test_goal tests.test_doctor tests.test_ui_home_goal tests.test_i18n` -> 31 tests, OK.
+* `tests.test_ui_home_goal` now runs, not skips. Tk 8.6 was installed without sudo from the `python3-tk`, `tk8.6` and `tk8.6-blt2.5` packages, extracted under `/tmp/tkroot`; `libtk8.6` came from the same set. Xvfb was extracted the same way and ran on `:99`.
+* The two window tests check the streak word `2d at goal`, the saved goal cycle, the off goal (no streak), the empty and missing reads and the fold at 420 px.
+* `python3 -m ruff check vanta tests` -> pass.
+* `python3 tools/check_readme_cli.py` -> the README commands and version 0.5.50 agree.
+* The streak reads the seven days the Home brief already loads. It adds no scan and no request. A missing read is a dash, not zero.

@@ -472,10 +472,22 @@ def doctor_headline(rows) -> str:
     if not rows:
         return "Action needed: no setup facts were read."
     if not blocked:
-        return "Setup ready. The five checks have what they need."
+        words = {5: "five", 6: "six"}.get(len(rows), str(len(rows)))
+        return "Setup ready. The %s checks have what they need." % words
     if len(blocked) == 1:
         return "Action needed: 1 check. Read the red line below."
     return "Action needed: %d checks. Read the red lines below." % len(blocked)
+
+
+def _goal_line(snapshot) -> str:
+    """The goal row's words: the streak, an off goal, or an unread one."""
+    if not snapshot or not snapshot.get("known"):
+        return "not read yet"
+    goal = int(snapshot.get("goal") or 0)
+    if goal == 0:
+        return "goal off"
+    days = int(snapshot.get("days") or 0)
+    return "%d %s at goal %d" % (days, "day" if days == 1 else "days", goal)
 
 
 def rows_for_app(app) -> list[dict]:
@@ -486,13 +498,20 @@ def rows_for_app(app) -> list[dict]:
     handoff = getattr(app, "_last_handoff", None)
     if handoff is not None and getattr(handoff, "error", ""):
         last = str(handoff.error)
-    return doctor_rows(
+    rows = doctor_rows(
         installed=getattr(app, "version", __version__),
         latest=str(getattr(state, "latest", "") or ""),
         update_error=str(getattr(state, "error", "") or ""),
         engine=engine_status(),
         last_error=last,
     )
+    pages = getattr(app, "pages", None)
+    page = pages.get("home") if isinstance(pages, dict) else None
+    goal = getattr(page, "goal", None)
+    snapshot = goal.snapshot() if hasattr(goal, "snapshot") else None
+    rows.append({"label": "Goal streak", "value": _goal_line(snapshot),
+                 "ok": True})
+    return rows
 
 
 def doctor_text(rows) -> str:

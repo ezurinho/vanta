@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import unittest
 
-from vanta.core.goal import goal_state, next_goal, normalise_goal
+from vanta.core.goal import goal_state, goal_streak, next_goal, normalise_goal
 
 
 class GoalRulesTest(unittest.TestCase):
@@ -37,6 +37,24 @@ class GoalRulesTest(unittest.TestCase):
         self.assertTrue(state["missing"])
         self.assertEqual(state["count"], 0)
         self.assertEqual(state["ratio"], 0.0)
+
+    def test_the_streak_counts_the_recent_days_at_the_goal(self):
+        days = [{"matches": 12}, {"matches": 4}, {"matches": 10},
+                {"matches": 11}]
+        state = goal_streak(days, 10)
+        self.assertEqual(state["days"], 2)
+        self.assertTrue(state["known"])
+
+    def test_a_gap_or_a_day_under_the_goal_stops_the_streak(self):
+        self.assertEqual(goal_streak([{"matches": 10}, {"matches": 0}], 10)["days"], 0)
+        self.assertEqual(goal_streak([{"matches": 10}, {"matches": None}], 10)["days"], 0)
+        self.assertEqual(goal_streak([{"matches": 10}, {"matches": 20}], 10)["days"], 2)
+
+    def test_an_off_goal_has_no_streak_and_an_empty_list_is_unknown(self):
+        self.assertEqual(goal_streak([{"matches": 10}], 0)["days"], 0)
+        self.assertTrue(goal_streak([{"matches": 10}], 0)["known"])
+        self.assertFalse(goal_streak([], 10)["known"])
+        self.assertEqual(goal_streak([], 10)["days"], 0)
 
     def test_a_goal_off_keeps_today_count_without_a_bar(self):
         state = goal_state(4, 0)

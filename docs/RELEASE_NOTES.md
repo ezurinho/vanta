@@ -1,23 +1,18 @@
-# VANTA 0.5.49
+# VANTA 0.5.50
 
-Home's session card now has an optional daily match goal:
+The daily goal now shows the run behind it:
 
-- A new flat line under the mode and Start row shows `daily goal`, the big
-  `3 / 10`, the remaining count, a determinate 4 px bar and a `goal 10`
-  button. The button cycles off, 5, 10, 20 and 50 matches.
-- The value is saved in `settings.json` as `match_goal`. It survives a
-  restart and needs no new file or network call.
-- The line has named states: `reading history…`, `history is not readable`,
-  `goal off`, `no matches today`, `7 to go` and `goal reached`. A missing
-  read is a dash, not a false zero. When the goal is off, the line still
-  shows today's decided matches.
-- The bar is support only; the words carry the state and the button is a
-  normal focusable control. Under 420 px the bar and note give way first;
-  the number and button stay.
+- A new `2d at goal` word sits next to `3 / 10`. It counts the recent saved
+  days that met the same goal, ending today. A gap or a day under the target
+  stops the run, and an off goal has no streak.
+- The count uses the seven days the Home already reads for the week brief.
+  It adds no scan and no network call.
+- Under 420 px the streak gives way with the note and the bar; the number
+  and the goal button stay.
+- **Check my setup** has a sixth read-only row, `Goal streak`. It names the
+  run, `goal off` or `not read yet`, and it never prints a false zero.
+- The setup headline now counts its own rows, so a later row cannot make
+  "five checks" wrong.
 
-The goal reads the same saved history as the Home week brief. It does not
-start a match or send input. No live match has run on an emulator or a phone.
-
-The 0.5.48 window check, the History cards and the 1120x700 floor stay as
-they were. `VANTA.exe` is an unsigned Windows preview. Windows SmartScreen
-may warn.
+No live match has run on an emulator or a phone. The card reads saved logs
+only. The app does not start a match, send input or change a file.

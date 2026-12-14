@@ -39,6 +39,8 @@ class HomeGoalTest(unittest.TestCase):
             home.jobs.stop()
             goal = home.goal
             goal.set_matches(3)
+            goal.set_days([{"matches": 4}, {"matches": 10}, {"matches": 11}])
+            self.assertEqual(str(goal.streak.cget("text")), "2d at goal")
             self.assertEqual(str(goal.value.cget("text")), "3 / 10")
             self.assertEqual(str(goal.note.cget("text")), "7 to go")
             self.assertEqual(goal.button.text, "goal 10")
@@ -65,7 +67,9 @@ class HomeGoalTest(unittest.TestCase):
             self.assertEqual(str(goal.value.cget("text")), "\u2014")
             self.assertEqual(str(goal.note.cget("text")), "reading history\u2026")
             app.settings["match_goal"] = 0
+            goal.set_days([{"matches": 4}])
             goal.set_matches(4)
+            self.assertEqual(str(goal.streak.cget("text")), "")
             self.assertEqual(str(goal.value.cget("text")), "4")
             self.assertEqual(str(goal.note.cget("text")), "matches today")
             self.assertEqual(goal.button.text, "goal off")

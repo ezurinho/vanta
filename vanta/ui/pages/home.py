@@ -18,7 +18,7 @@ import time
 import tkinter as tk
 
 from ...core.brawlers import ROLE_COLOR
-from ...core.goal import goal_state, next_goal, normalise_goal
+from ...core.goal import goal_state, goal_streak, next_goal, normalise_goal
 from ...core.history import week_brief
 from ...core.modes import MODES, get
 from .. import theme as T
@@ -177,6 +177,7 @@ class GoalLine(tk.Frame):
         self.app = app
         self._save = save
         self._matches = None
+        self._days = None
         self._error = False
         self._ratio = 0.0
         row = tk.Frame(self, bg=T.SURFACE)
@@ -190,6 +191,8 @@ class GoalLine(tk.Frame):
         self.value.pack(side="left", padx=(T.GAP_CONTROL, 0))
         self.note = T.label(row, "", size=T.SMALL, fg=T.MUTED, bg=T.SURFACE)
         self.note.pack(side="left", padx=(T.GAP_CONTROL, 0))
+        self.streak = T.label(row, "", size=T.SMALL, fg=T.DIM, bg=T.SURFACE)
+        self.streak.pack(side="left", padx=(T.GAP_CONTROL, 0))
         self.button = T.Button(row, app.t("home.goal.off"), self._cycle,
                                variant="ghost", width=88,
                                height=T.BUTTON_H_TINY, font_size=T.EYEBROW,
@@ -214,6 +217,17 @@ class GoalLine(tk.Frame):
         self._error = False
         self._matches = matches
         self.refresh()
+
+    def set_days(self, days):
+        """The saved seven days, newest last; a gap stops the streak."""
+        self._days = list(days or [])
+        self.refresh()
+
+    def snapshot(self):
+        """The goal and its streak for the read-only setup screen."""
+        state = goal_streak(self._days, self._goal())
+        return {"goal": state["goal"], "days": state["days"],
+                "known": state["known"]}
 
     def set_waiting(self):
         self._error = False
@@ -251,6 +265,16 @@ class GoalLine(tk.Frame):
             tone = T.TEXT
         self.value.configure(text=value, fg=tone)
         self.note.configure(text=note)
+        streak = goal_streak(self._days, goal)
+        if streak["goal"] == 0 or not streak["known"]:
+            self.streak.configure(text="")
+        elif streak["days"]:
+            self.streak.configure(
+                text=self.app.t("home.goal.streak", days=streak["days"]),
+                fg=T.OK if streak["days"] >= 2 else T.DIM)
+        else:
+            self.streak.configure(text=self.app.t("home.goal.streak.none"),
+                                  fg=T.DIM)
         self.button.set_label(self.app.t("home.goal.set", goal=goal)
                               if goal else self.app.t("home.goal.off"))
         self._draw_bar()
@@ -273,12 +297,17 @@ class GoalLine(tk.Frame):
         if width < 420:
             if self.note.winfo_manager():
                 self.note.pack_forget()
+            if self.streak.winfo_manager():
+                self.streak.pack_forget()
             if self.bar.winfo_manager():
                 self.bar.pack_forget()
         else:
             if not self.note.winfo_manager():
                 self.note.pack(side="left", padx=(T.GAP_CONTROL, 0),
                                before=self.button)
+            if not self.streak.winfo_manager():
+                self.streak.pack(side="left", padx=(T.GAP_CONTROL, 0),
+                                 before=self.button)
             if not self.bar.winfo_manager():
                 self.bar.pack(fill="x", pady=(T.GAP_CONTROL, 0))
 
@@ -631,6 +660,7 @@ class HomePage(tk.Frame):
             self.brief.set_brief(result)
             days = (result or {}).get("days") or []
             today = days[-1].get("matches", 0) if days else 0
+            self.goal.set_days(days)
             self.goal.set_matches(today)
 
     def _save_goal(self):

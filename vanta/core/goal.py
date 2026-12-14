@@ -22,6 +22,29 @@ def next_goal(value):
     return GOAL_STEPS[(index + 1) % len(GOAL_STEPS)]
 
 
+def goal_streak(days, goal):
+    """How many recent days met the goal, ending with today.
+
+    The last row is today. A day under the target or a gap stops the run.
+    An off goal has no streak, and a missing list is unknown, not zero.
+    """
+    goal = normalise_goal(goal)
+    rows = list(days or [])
+    if goal == 0:
+        return {"goal": 0, "days": 0, "known": bool(rows)}
+    count = 0
+    for row in reversed(rows):
+        matches = row.get("matches") if isinstance(row, dict) else None
+        try:
+            matches = int(matches)
+        except (TypeError, ValueError):
+            break
+        if matches < goal:
+            break
+        count += 1
+    return {"goal": goal, "days": count, "known": bool(rows)}
+
+
 def goal_state(matches, goal):
     """The words and the bar value for today's matches.
 

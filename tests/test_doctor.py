@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import types
 import unittest
+from unittest import mock
 
-from vanta.core.doctor import doctor_headline, doctor_rows, doctor_text
+from vanta.core.doctor import doctor_headline, doctor_rows, doctor_text, rows_for_app
 
 
 class DoctorTest(unittest.TestCase):
@@ -60,6 +62,43 @@ class DoctorTest(unittest.TestCase):
         rows[3] = {"label": "Missing data", "value": "ok", "ok": True}
         self.assertEqual(doctor_headline(rows),
                          "Action needed: 1 check. Read the red line below.")
+
+
+class GoalRowTest(unittest.TestCase):
+    def _app(self, snapshot):
+        home = types.SimpleNamespace(
+            goal=types.SimpleNamespace(snapshot=lambda: snapshot))
+        return types.SimpleNamespace(updates=None, version="0.5.50",
+                                     pages={"home": home})
+
+    def test_the_setup_screen_names_the_goal_streak(self):
+        with mock.patch("vanta.core.resources.engine_status", return_value={}):
+            rows = rows_for_app(self._app(
+                {"goal": 10, "days": 3, "known": True}))
+        self.assertEqual(rows[-1]["label"], "Goal streak")
+        self.assertEqual(rows[-1]["value"], "3 days at goal 10")
+        self.assertEqual(len(rows), 6)
+
+    def test_the_headline_counts_six_rows(self):
+        rows = [{"label": "row", "value": "ok", "ok": True}
+                for _index in range(6)]
+        self.assertEqual(doctor_headline(rows),
+                         "Setup ready. The six checks have what they need.")
+
+    def test_an_unread_goal_is_not_zero(self):
+        with mock.patch("vanta.core.resources.engine_status", return_value={}):
+            rows = rows_for_app(self._app(
+                {"goal": 10, "days": 0, "known": False}))
+        self.assertEqual(rows[-1]["value"], "not read yet")
+
+    def test_an_off_goal_says_off_and_a_single_day_is_singular(self):
+        with mock.patch("vanta.core.resources.engine_status", return_value={}):
+            rows = rows_for_app(self._app(
+                {"goal": 0, "days": 0, "known": True}))
+            self.assertEqual(rows[-1]["value"], "goal off")
+            rows = rows_for_app(self._app(
+                {"goal": 5, "days": 1, "known": True}))
+            self.assertEqual(rows[-1]["value"], "1 day at goal 5")
 
 
 if __name__ == "__main__":
