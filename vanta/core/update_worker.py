@@ -5,6 +5,7 @@ small state machine and a queue; the app polls it from its normal tick and
 paints the result. Nothing here calls a widget, so a test can drive it with
 fakes without creating a window.
 """
+
 from __future__ import annotations
 
 import os
@@ -26,7 +27,9 @@ from .updates import (
     compare_versions,
     download_update,
     pending_update,
+    read_cached_check,
     stage_update,
+    write_cached_check,
 )
 
 MODES = ("notify", "stage")
@@ -59,14 +62,21 @@ class UpdateState:
 class UpdateController:
     """One check or download at a time, never on the caller's thread."""
 
-    def __init__(self, *, current: str, repo: str, mode: str = "notify",
-                 data_dir: str | None = None, target: str | None = None,
-                 opener=None):
+    def __init__(
+        self,
+        *,
+        current: str,
+        repo: str,
+        mode: str = "notify",
+        data_dir: str | None = None,
+        target: str | None = None,
+        opener=None,
+    ):
         self.current = current
         try:
             from .updates import normalise_repo
-            self.repo = normalise_repo(os.environ.get("VANTA_UPDATE_REPO")
-                                       or repo or DEFAULT_REPO)
+
+            self.repo = normalise_repo(os.environ.get("VANTA_UPDATE_REPO") or repo or DEFAULT_REPO)
         except UpdateError:
             self.repo = str(repo or "")
         self.mode = mode if mode in MODES else "notify"
@@ -104,8 +114,7 @@ class UpdateController:
     def _start(self, work) -> bool:
         if self.busy:
             return False
-        self._thread = threading.Thread(target=work, daemon=True,
-                                        name="vanta-updates")
+        self._thread = threading.Thread(target=work, daemon=True, name="vanta-updates")
         self._thread.start()
         return True
 
@@ -115,14 +124,34 @@ class UpdateController:
         self.mode = mode
         if mode == "stage" and self.state.phase == "available":
             self._download_requested = True
-        if (mode == "stage" and self.state.phase == "available"
-                and not self.busy):
+        if mode == "stage" and self.state.phase == "available" and not self.busy:
             self.start_download()
 
     # ---------- check ----------
-    def start_check(self) -> bool:
+    def _adopt_check(self, check: UpdateCheck) -> bool:
+        """Paint a check the caller already has (cache or a finished fetch)."""
+        self.state.check = check
+        self.state.error = ""
+        self.state.progress = 0.0
+        if check.available and self.mode == "stage":
+            self._download_requested = False
+            return self.start_download()
+        self.state.phase = "available" if check.available else "uptodate"
+        return True
+
+    def start_check(self, *, force: bool = False, background: bool = False) -> bool:
+        """Ask GitHub, or adopt the six-hour cache unless this is a click.
+
+        `background` is the automatic launch check. Its failure is silence:
+        no sentence, no notice; the page stays "not checked yet" instead of
+        claiming either an update or an error it cannot see.
+        """
         if self.busy:
             return False
+        if not force:
+            cached = read_cached_check(self.current, repo=self.repo, data_dir=self.data_dir)
+            if cached is not None:
+                return self._adopt_check(cached)
         self.state.phase = "checking"
         self.state.error = ""
         self.state.progress = 0.0
@@ -130,16 +159,18 @@ class UpdateController:
 
         def work():
             try:
-                result = check_for_update(self.current, repo=self.repo,
-                                          opener=self.opener)
-            except UpdateNetworkError as exc:
-                self._queue.put(("error", "network", str(exc)))
-            except ReleaseError as exc:
-                self._queue.put(("error", "release", str(exc)))
-            except UpdateError as exc:
-                self._queue.put(("error", "release", str(exc)))
+                result = check_for_update(self.current, repo=self.repo, opener=self.opener)
+            except (UpdateNetworkError, ReleaseError, UpdateError) as exc:
+                if background:
+                    self._queue.put(("quiet",))
+                else:
+                    kind = "network" if isinstance(exc, UpdateNetworkError) else "release"
+                    self._queue.put(("error", kind, str(exc)))
             except Exception as exc:  # a worker must not kill the app
-                self._queue.put(("error", "unexpected", str(exc)))
+                if background:
+                    self._queue.put(("quiet",))
+                else:
+                    self._queue.put(("error", "unexpected", str(exc)))
             else:
                 self._queue.put(("check", result))
 
@@ -169,10 +200,8 @@ class UpdateController:
         def work():
             downloaded: Downloaded | None = None
             try:
-                downloaded = download_update(
-                    check, opener=self.opener, progress=progress)
-                manifest = stage_update(downloaded, data_dir=self.data_dir,
-                                        target=self.target)
+                downloaded = download_update(check, opener=self.opener, progress=progress)
+                manifest = stage_update(downloaded, data_dir=self.data_dir, target=self.target)
             except ChecksumError as exc:
                 self._queue.put(("error", "checksum", str(exc)))
             except ReleaseError as exc:
@@ -202,21 +231,26 @@ class UpdateController:
             kind = event[0]
             if kind == "check":
                 check = event[1]
+                write_cached_check(check, repo=self.repo, data_dir=self.data_dir)
                 requested = self._download_requested
                 self.state.check = check
                 # A click may have asked for the download while the check
                 # thread was still leaving; keep that request here instead of
                 # painting "available" and forgetting it.
                 self._download_requested = bool(
-                    check.available and (requested or self.mode == "stage"))
-                self.state.phase = ("downloading" if self._download_requested
-                                    else ("available" if check.available
-                                          else "uptodate"))
+                    check.available and (requested or self.mode == "stage")
+                )
+                self.state.phase = (
+                    "downloading"
+                    if self._download_requested
+                    else ("available" if check.available else "uptodate")
+                )
                 changed = True
             elif kind == "progress":
                 done, total = int(event[1]), int(event[2])
-                self.state.progress = ((done / total) if total > 0
-                                       else min(0.95, self.state.progress + 0.01))
+                self.state.progress = (
+                    (done / total) if total > 0 else min(0.95, self.state.progress + 0.01)
+                )
                 changed = True
             elif kind == "ready":
                 manifest = event[1]
@@ -225,13 +259,26 @@ class UpdateController:
                 self.state.progress = 1.0
                 self._remember_pending(manifest)
                 changed = True
+            elif kind == "quiet":
+                # The automatic check failed. Keep any check already on the
+                # page; otherwise go back to the honest resting state.
+                self._download_requested = False
+                self.state.error = ""
+                if self.state.check is None:
+                    self.state.phase = "idle"
+                else:
+                    self.state.phase = "available" if self.state.check.available else "uptodate"
+                changed = True
             elif kind == "error":
                 self._download_requested = False
                 self.state.phase = "error"
                 self.state.error = str(event[2])
                 changed = True
-        if (self._download_requested and not self.busy
-                and self.state.phase in ("available", "downloading")):
+        if (
+            self._download_requested
+            and not self.busy
+            and self.state.phase in ("available", "downloading")
+        ):
             self._download_requested = False
             if self.start_download():
                 changed = True
@@ -240,12 +287,12 @@ class UpdateController:
     # ---------- apply ----------
     def _failed(self, message: str):
         from .update_handoff import Handoff
+
         self.state.phase = "error"
         self.state.error = message
         return Handoff(False, error=message)
 
-    def apply_staged(self, *, relaunch: bool = False,
-                     parent_pid: int | None = None):
+    def apply_staged(self, *, relaunch: bool = False, parent_pid: int | None = None):
         """Apply the staged files, with the app itself as the last resort.
 
         The helper is tried twice. If it cannot start, a frozen app replaces
@@ -256,22 +303,21 @@ class UpdateController:
         """
         from .update_handoff import Handoff, launch_helper_result
         from .updates import launched_by_launcher, mark_pending, pending_update
+
         if launched_by_launcher():
             # The stable launcher started this window and waits for it. It
             # will apply the files once this process is gone, so there is no
             # reason to try the helper or rename a running exe in place.
             if pending_update(self.data_dir) is None:
                 return self._failed("there is no staged update")
-            if not mark_pending(approved=True, relaunch=relaunch,
-                                data_dir=self.data_dir):
-                return self._failed(
-                    "could not mark the update for the launcher")
+            if not mark_pending(approved=True, relaunch=relaunch, data_dir=self.data_dir):
+                return self._failed("could not mark the update for the launcher")
             return Handoff(True, helper="launcher", deferred=True)
         helper_error = "the helper did not start"
         for _attempt in range(2):
-            result = launch_helper_result(parent_pid=parent_pid,
-                                          relaunch=relaunch,
-                                          data_dir=self.data_dir)
+            result = launch_helper_result(
+                parent_pid=parent_pid, relaunch=relaunch, data_dir=self.data_dir
+            )
             if result.ok:
                 return result
             helper_error = result.error or helper_error
@@ -281,11 +327,12 @@ class UpdateController:
         if payload is None:
             return self._failed(helper_error + "; there is no staged update")
         from .updates import install_root, swap_in_place
-        swap = swap_in_place(os.path.join(payload["folder"], "payload"),
-                             payload.get("target") or install_root(),
-                             data_dir=self.data_dir)
+
+        swap = swap_in_place(
+            os.path.join(payload["folder"], "payload"),
+            payload.get("target") or install_root(),
+            data_dir=self.data_dir,
+        )
         if not swap.ok:
-            return self._failed("helper: %s; in-place: %s"
-                                % (helper_error, swap.error))
-        return Handoff(True, helper="in-place", error=helper_error,
-                       in_place=True)
+            return self._failed("helper: %s; in-place: %s" % (helper_error, swap.error))
+        return Handoff(True, helper="in-place", error=helper_error, in_place=True)

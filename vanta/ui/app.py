@@ -3,6 +3,7 @@
 The engine in this package plays; this file only looks at it. Every card is
 drawn from the frame the loop really produced, so the window can never show a
 number the bot did not just compute."""
+
 from __future__ import annotations
 
 import ctypes
@@ -149,13 +150,16 @@ def dark_title_bar(win):
         pass
 
 
-
-
-
 class App(UpdateFlowMixin, NavigationMixin, ActionsMixin, LifecycleMixin, tk.Tk):
-    def __init__(self, mode_id: str | None = None, *, persist: bool = True,
-                 hidden: bool = False, language: str | None = None,
-                 auto_update: bool | None = None):
+    def __init__(
+        self,
+        mode_id: str | None = None,
+        *,
+        persist: bool = True,
+        hidden: bool = False,
+        language: str | None = None,
+        auto_update: bool | None = None,
+    ):
         # Before Tk exists: when Windows thinks the process cannot see its
         # real DPI, it draws the window at 96 dpi and stretches the bitmap,
         # and every hairline, card edge and letter comes out soft. Tk reads
@@ -190,8 +194,9 @@ class App(UpdateFlowMixin, NavigationMixin, ActionsMixin, LifecycleMixin, tk.Tk)
         # The minimum follows too, so a 150% laptop cannot drag the floor
         # down to a size its type no longer fits; it never exceeds the
         # size the window can actually open with.
-        self.minsize(min(round(WINDOW_MIN[0] * scale), width),
-                     min(round(WINDOW_MIN[1] * scale), height))
+        self.minsize(
+            min(round(WINDOW_MIN[0] * scale), width), min(round(WINDOW_MIN[1] * scale), height)
+        )
         self.configure(bg=T.BG)
         dark_title_bar(self)
 
@@ -199,8 +204,9 @@ class App(UpdateFlowMixin, NavigationMixin, ActionsMixin, LifecycleMixin, tk.Tk)
         # A hidden window is a test, the selftest or a background start. Only
         # the normal app and the explicit background launch ask GitHub; a
         # test that builds the shell never reaches the network.
-        self._auto_update = (bool(persist and not hidden)
-                             if auto_update is None else bool(auto_update))
+        self._auto_update = (
+            bool(persist and not hidden) if auto_update is None else bool(auto_update)
+        )
         # Set once per window: a staged update is applied on launch at most once.
         self._auto_applied = False
         self._last_handoff = None
@@ -217,13 +223,15 @@ class App(UpdateFlowMixin, NavigationMixin, ActionsMixin, LifecycleMixin, tk.Tk)
         self.updates = UpdateController(
             current=__version__,
             repo=str(self.settings.get("update_repo") or ""),
-            mode=str(self.settings.get("update_mode") or "notify"))
+            mode=str(self.settings.get("update_mode") or "notify"),
+        )
         self._restore_geometry()
         # A forced language is for tests and the selftest; the app reads the
         # saved one. It is fixed for the life of the window: changing it saves
         # the choice and restarts, instead of rebuilding every label in place.
         self.language = normalise_language(
-            language if language is not None else self.settings.get("language"))
+            language if language is not None else self.settings.get("language")
+        )
         override = mode_id is not None
         chosen = mode_id or self.settings.get("mode") or DEFAULT_MODE
         self.mode_id = chosen if chosen in MODES else DEFAULT_MODE
@@ -252,9 +260,9 @@ class App(UpdateFlowMixin, NavigationMixin, ActionsMixin, LifecycleMixin, tk.Tk)
             self.pinned = ""
         # Do not keep a pin in the file that the running app is ignoring.
         self.settings["pinned"] = self.pinned
-        self.pick = self.picker.choose(self.mode_id, pinned=self.pinned,
-                                       auto=self.autopick,
-                                       learning=self.learning)
+        self.pick = self.picker.choose(
+            self.mode_id, pinned=self.pinned, auto=self.autopick, learning=self.learning
+        )
 
         self.events: queue.Queue = queue.Queue()
         self.runner: Runner | None = None
@@ -310,11 +318,9 @@ class App(UpdateFlowMixin, NavigationMixin, ActionsMixin, LifecycleMixin, tk.Tk)
         # The rail's order is the number: Ctrl 1 is Home, Ctrl 9 Settings
         # and Ctrl 0 the tenth page, Debug.
         for _number, (_key, _icon) in enumerate(NAV[:9], start=1):
-            self.bind("<Control-Key-%d>" % _number,
-                       lambda event, key=_key: self._jump_page(key))
+            self.bind("<Control-Key-%d>" % _number, lambda event, key=_key: self._jump_page(key))
         if len(NAV) > 9:
-            self.bind("<Control-Key-0>",
-                      lambda event, key=NAV[9][0]: self._jump_page(key))
+            self.bind("<Control-Key-0>", lambda event, key=NAV[9][0]: self._jump_page(key))
         self.bind_all("<Control-k>", lambda e: self.toggle_palette())
         self.bind("<Escape>", lambda e: self.palette_open and self.close_palette())
         self.controller = SessionController(self)
@@ -324,7 +330,8 @@ class App(UpdateFlowMixin, NavigationMixin, ActionsMixin, LifecycleMixin, tk.Tk)
         self._tick_job = self.after(50, self._tick)
         self._paint_update_state()
         if self._auto_update and self.updates.state.phase != "ready":
-            self.updates.start_check()
+            self.updates.start_check(background=True)
+
 
 def run_ui(mode_id: str | None = None, background: bool = False) -> int:
     previous = 0
@@ -344,7 +351,7 @@ def run_ui(mode_id: str | None = None, background: bool = False) -> int:
             hwnd = ctypes.windll.user32.GetParent(app.winfo_id())
             if not hwnd:
                 raise OSError("no window frame")
-            ctypes.windll.user32.ShowWindow(hwnd, 7)   # SW_SHOWMINNOACTIVE
+            ctypes.windll.user32.ShowWindow(hwnd, 7)  # SW_SHOWMINNOACTIVE
         except Exception:
             app.deiconify()
             app.iconify()
@@ -359,7 +366,6 @@ def run_ui(mode_id: str | None = None, background: bool = False) -> int:
         app.start_update_check()
     app.mainloop()
     return 0
-
 
 
 def selftest_ui(out_path: str = "ui-selftest.txt") -> int:
