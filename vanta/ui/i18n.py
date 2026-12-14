@@ -130,6 +130,12 @@ STRINGS = {
               "it and keeps it for the next start.",
         "pt": "apenas avisar verifica a vers\u00e3o; baixar para reiniciar "
               "valida o zip e o guarda para a pr\u00f3xima abertura."},
+    "updates.button": {"es": "actualizaciones", "en": "updates",
+                       "pt": "atualiza\u00e7\u00f5es"},
+    "updates.button_checking": {"es": "consultando", "en": "checking",
+                               "pt": "verificando"},
+    "updates.button_error": {"es": "reintentar", "en": "retry update",
+                            "pt": "tentar de novo"},
     "updates.check": {"es": "comprobar", "en": "check now",
                        "pt": "verificar"},
     "updates.check_again": {"es": "comprobar de nuevo", "en": "check again",

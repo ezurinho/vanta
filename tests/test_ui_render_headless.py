@@ -170,6 +170,8 @@ class HeadlessRenderTest(unittest.TestCase):
         strip_bottom = page.control.winfo_rooty() + page.control.winfo_height()
         self.assertLessEqual(strip_bottom, page.band.winfo_rooty() + 2,
                              "the band overlaps the start strip")
+        self.assertTrue(self.app.update_pill.winfo_ismapped())
+        self.assertEqual(self.app.update_pill.text, "updates")
         self._assert_rendered(self._capture("home"), "home")
         # The top-level frame misses the custom button canvas; the strip does
         # render, so a control that paints nothing fails here.
@@ -177,9 +179,23 @@ class HeadlessRenderTest(unittest.TestCase):
         self.assertGreater(len(strip.getcolors(maxcolors=100_000) or []), 10,
                            "the start strip painted a blank frame")
 
+    def test_the_header_update_button_checks_and_opens_the_page(self) -> None:
+        calls = []
+
+        def check():
+            calls.append("check")
+            return True
+
+        self.app.updates.start_check = check
+        self.app.updates.state.phase = "idle"
+        self.app.update_button()
+        self.assertEqual(calls, ["check"])
+        self.assertEqual(self.app.current_page, "updates")
+
     def test_the_home_bands_hold_at_three_sizes(self) -> None:
         self.app.show_page("home")
-        for width, height in ((1024, 720), (1280, 800), (1600, 900)):
+        for width, height in ((1120, 700), (1280, 800),
+                              (1600, 900), (1920, 1080)):
             with self.subTest(size=f"{width}x{height}"):
                 self.app.geometry(f"{width}x{height}-4000-4000")
                 self._settle()
@@ -196,6 +212,17 @@ class HeadlessRenderTest(unittest.TestCase):
                                 + page.control.winfo_height())
                 self.assertLessEqual(strip_bottom, page.band.winfo_rooty() + 2,
                                      f"the band overlaps the strip at {width}")
+
+    def test_the_window_never_shrinks_below_its_layout_floor(self) -> None:
+        # 900x520 and 360 px are below the desktop layout's floor. The window
+        # clamps to its minimum instead of squeezing the header into overlap.
+        for width, height in ((900, 520), (360, 640)):
+            with self.subTest(size=f"{width}x{height}"):
+                self.app.geometry(f"{width}x{height}-4000-4000")
+                self._settle()
+                self.assertGreaterEqual(self.app.winfo_width(), 1120)
+                self.assertGreaterEqual(self.app.winfo_height(), 700)
+                self.assertTrue(self.app.update_pill.winfo_ismapped())
 
     def test_history_renders_its_cards_without_overlap(self) -> None:
         from vanta.ui.pages import history as history_page

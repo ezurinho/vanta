@@ -32,7 +32,8 @@ gpu = ["numpy>=1.26", "mss>=9.0", "opencv-python>=4.9", "pillow>=10.0",
 gpu-cuda = ["numpy>=1.26", "mss>=9.0", "opencv-python>=4.9",
             "pillow>=10.0", "onnxruntime-gpu>=1.17"]
 # The real-frame tests decode captures and read pixels: numpy + Pillow.
-test = ["numpy>=1.26", "pillow>=10.0", "opencv-python>=4.9"]
+test = ["numpy>=1.26", "pillow>=10.0", "opencv-python>=4.9",
+        "pyyaml>=6.0"]
 train = ["ultralytics>=8.2"]
 # The gate: lint and the tests, pinned so a new ruff cannot move the bar on
 # its own. Coverage is measured locally with the full suite.

@@ -41,16 +41,19 @@ class UpdateFlowMixin:
     """Update state, staged handoff and update policy."""
 
     def _paint_update_state(self):
-        """The header notice is one chip, and it is only there when useful."""
+        """The header action names the phase and stays in one place."""
         updates = getattr(self, "updates", None)
         pill = getattr(self, "update_pill", None)
         if updates is None or pill is None:
             return
         state = updates.state
-        text = ""
-        tone = T.ACCENT
-        if state.phase == "available":
+        text = self.t("updates.button")
+        tone = T.MUTED
+        if state.phase == "checking":
+            text = self.t("updates.button_checking")
+        elif state.phase == "available":
             text = self.t("updates.notice_available", version=state.latest)
+            tone = T.ACCENT
         elif state.phase == "downloading":
             text = self.t("updates.notice_downloading",
                           percent=int(round(state.progress * 100)))
@@ -58,16 +61,25 @@ class UpdateFlowMixin:
         elif state.phase == "ready":
             text = self.t("updates.notice_ready")
             tone = T.OK
-        if text:
-            pill.set(text, tone=tone)
-            if not pill.winfo_manager():
-                pill.pack(side="left", padx=(0, 10), before=self.status_pill)
-        elif pill.winfo_manager():
-            pill.pack_forget()
+        elif state.phase == "error":
+            text = self.t("updates.button_error")
+            tone = T.BAD
+        pill.set(text, tone=tone)
         if getattr(self, "current_page", None) == "updates":
             page = getattr(self, "pages", {}).get("updates")
             if page is not None:
                 page.render()
+
+    def update_button(self):
+        """One visible action: check, download, apply, then show the notes."""
+        state = self.updates.state
+        if state.phase in ("idle", "error"):
+            self.updates.start_check()
+        elif state.phase == "available":
+            self.updates.start_download()
+        elif state.phase == "ready":
+            self._apply_staged_update(force=True, relaunch=True)
+        self.show_page("updates")
 
     def start_update_check(self):
         """The background launch asks once even though its window is hidden."""

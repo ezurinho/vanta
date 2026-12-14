@@ -56,9 +56,17 @@ jobs:
           $exe = Join-Path $folder "VANTA.exe"
           $stdout = Join-Path $folder "version.txt"
           $stderr = Join-Path $folder "version.err.txt"
+          # No -Wait here: it waits for the process and every inherited
+          # output handle, so a late child can hold the step past its timeout.
+          # WaitForExit(ms) bounds the wait; the second call flushes the pipes.
           $process = Start-Process -FilePath $exe -ArgumentList "--version" `
-            -WorkingDirectory $folder -PassThru -Wait `
+            -WorkingDirectory $folder -PassThru `
             -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+          if (-not $process.WaitForExit(30000)) {
+            Stop-Process -Id $process.Id -Force
+            throw "VANTA.exe --version did not exit within 30 seconds"
+          }
+          $process.WaitForExit()
           $out = (Get-Content $stdout -Raw -ErrorAction SilentlyContinue) + `
             (Get-Content $stderr -Raw -ErrorAction SilentlyContinue)
           if ($process.ExitCode -ne 0) {
@@ -73,7 +81,7 @@ jobs:
           $selftestOut = Join-Path $folder "selftest.txt"
           $selftestErr = Join-Path $folder "selftest.err.txt"
           $process = Start-Process -FilePath $exe `
-            -ArgumentList @("--selftest", "--out", $report) `
+            -ArgumentList @("--selftest", "--out=$report") `
             -WorkingDirectory $folder -PassThru `
             -RedirectStandardOutput $selftestOut -RedirectStandardError $selftestErr
           $finished = $process.WaitForExit(180000)
@@ -83,6 +91,7 @@ jobs:
             Stop-Process -Id $process.Id -Force
             throw "VANTA.exe --selftest did not exit within 180 seconds: $out"
           }
+          $process.WaitForExit()
           if ($process.ExitCode -ne 0) {
             throw "VANTA.exe --selftest exited $($process.ExitCode): $out"
           }

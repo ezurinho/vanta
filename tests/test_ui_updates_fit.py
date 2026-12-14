@@ -182,7 +182,9 @@ class UpdatesFitTest(unittest.TestCase):
             app.destroy()
 
     def test_the_short_labels_are_lowercase(self):
-        keys = ("updates.status", "updates.changes", "updates.check",
+        keys = ("updates.button", "updates.button_checking",
+                "updates.button_error", "updates.status",
+                "updates.changes", "updates.check",
                 "updates.download", "updates.restart", "updates.mode",
                 "updates.mode.notify", "updates.mode.stage",
                 "updates.state.idle", "updates.state.available",
