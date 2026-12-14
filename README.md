@@ -36,6 +36,10 @@ Release [0.5.53](https://github.com/ezurinho/vanta/releases/tag/v0.5.53) (2026-1
 
 `setup` adds `--profile-dir`. `capture` adds `--record`, `--replay`, `--seconds` and `--max-frames`. `bench` adds `--pipeline`, `--seconds`, `--moving`, `--fixture`, `--scenarios`, `--sizes` and `--budget-ms`.
 
+## Updates
+
+The **Updates** page shows the installed, latest and published versions, the changelog, a release link, **check now** and, when the policy allows it, **download update** and **restart VANTA**. The automatic launch check reuses a six-hour cache under the app data folder, so a launch does not wait on GitHub; a click on **check now** always asks. A failed background check keeps the last good answer and names the failure in its own line. A download verifies the published size and SHA-256 before it is staged, and a staged update is applied on restart. With the policy set to **notify only**, nothing downloads until the button is pressed.
+
 ## What it does not do
 
 - No armed full-auto session has run against Brawl Stars. The lobby, brawler, result and disconnect rules are tested on drawn frames.
