@@ -7,10 +7,12 @@ Windows test: Linux keeps `test_ui_xvfb.py`, which needs a display server.
 The screenshot goes to `build/ui-render/` as a test artifact. The assertions
 are geometry (a widget outside its page, a zero-height control, two cards on
 top of each other) and pixels (a blank or single-colour frame), so a layout
-that breaks fails the test instead of only changing the picture. PrintWindow
-draws the top-level surface and the standard child controls; the custom
-button canvas does not appear in that frame, so the test also captures the
-start strip on its own and checks its drawn items.
+that breaks fails the test instead of only changing the picture. A window
+mapped at the desktop origin with zero alpha is never visible and takes no
+focus, and its frame carries the custom canvases too: the start button and
+the update pill are in the saved pixels, which is what the copper check
+proves. The strip is cropped from that same painted frame, because
+PrintWindow on a plain Tk frame draws its background and nothing else.
 """
 
 from __future__ import annotations
@@ -79,6 +81,9 @@ def _capture(hwnd: int, width: int, height: int):
         user32.ReleaseDC(hwnd, window_dc)
 
 
+CANVAS_ACCENT = "#FF6A3D"   # the start button's copper
+
+
 @unittest.skipUnless(IS_WINDOWS, "PrintWindow is a Windows API")
 @unittest.skipUnless(Image is not None, "Pillow is needed to save the frame")
 class HeadlessRenderTest(unittest.TestCase):
@@ -94,7 +99,11 @@ class HeadlessRenderTest(unittest.TestCase):
         self.app = ui.App("bounty", persist=False, hidden=True, language="en")
         self.addCleanup(self.app.destroy)
         self.app.overrideredirect(True)
-        self.app.geometry(f"{self.width}x{self.height}-4000-4000")
+        # At the desktop origin with zero alpha: Windows does not compose the
+        # paint of a window outside the desktop, and an off-screen window came
+        # back as a black frame with no canvases in it.
+        self.app.attributes("-alpha", 0.0)
+        self.app.geometry(f"{self.width}x{self.height}+0+0")
         self.app.deiconify()
         self._settle()
 
@@ -115,13 +124,38 @@ class HeadlessRenderTest(unittest.TestCase):
         return image
 
     def _capture_widget(self, widget, name: str):
-        """A control's own surface, for widgets the top-level frame omits."""
+        """A control's own pixels, cropped from the same painted frame.
+
+        PrintWindow on a plain Tk frame draws its background and nothing
+        else, so the crop comes from the top-level capture: the strip, its
+        start button and its pills are the pixels the player sees.
+        """
         self._settle()
-        image = _capture(widget.winfo_id(), widget.winfo_width(),
-                         widget.winfo_height())
+        width = widget.winfo_width()
+        height = widget.winfo_height()
+        hwnd = ctypes.windll.user32.GetAncestor(self.app.winfo_id(), 2)
+        frame = _capture(hwnd, self.app.winfo_width(), self.app.winfo_height())
+        left = widget.winfo_rootx() - self.app.winfo_rootx()
+        top = widget.winfo_rooty() - self.app.winfo_rooty()
+        image = frame.crop((left, top, left + width, top + height))
         path = self.artifacts / f"{name}.png"
         image.save(path)
         return image
+
+    def _assert_canvas_layer(self, image, name: str) -> None:
+        """A frame that draws its own canvases: colour and the copper accent."""
+        colors = image.getcolors(maxcolors=100_000) or []
+        # The strip is a flat dark surface with one copper control: a painted
+        # frame has a handful of colours, a blank one has one or two.
+        self.assertGreater(len(colors), 5,
+                           f"{name}: only {len(colors)} colours, the canvas "
+                           "layer was not drawn")
+        accent = tuple(int(CANVAS_ACCENT[index:index + 2], 16)
+                       for index in (1, 3, 5))
+        self.assertTrue(
+            any(all(abs(pixel[channel] - accent[channel]) <= 12
+                    for channel in range(3)) for _count, pixel in colors),
+            f"{name}: the start button's copper {CANVAS_ACCENT} is missing")
 
     def _assert_rendered(self, image, name: str) -> None:
         width, height = image.size
@@ -186,8 +220,7 @@ class HeadlessRenderTest(unittest.TestCase):
         # The top-level frame misses the custom button canvas; the strip does
         # render, so a control that paints nothing fails here.
         strip = self._capture_widget(page.control, "home-strip")
-        self.assertGreater(len(strip.getcolors(maxcolors=100_000) or []), 10,
-                           "the start strip painted a blank frame")
+        self._assert_canvas_layer(strip, "home-strip")
 
     def test_the_header_update_button_checks_and_opens_the_page(self) -> None:
         calls = []
@@ -317,9 +350,12 @@ class HeadlessRenderTest(unittest.TestCase):
                 self.assertLessEqual(band_bottom,
                                      page.winfo_rooty() + page.winfo_height(),
                                      f"the band runs out of the page at {width}")
-                self._assert_rendered(
-                    self._capture(f"home-{width}x{height}"),
-                    f"home {width}x{height}")
+                frame = self._capture(f"home-{width}x{height}")
+                self._assert_rendered(frame, f"home {width}x{height}")
+                # The canvas layer is what the user presses: the copper of
+                # Start has to be in the saved frame at every size, not only
+                # in the item list.
+                self._assert_canvas_layer(frame, f"home {width}x{height}")
 
     def test_history_renders_its_cards_without_overlap(self) -> None:
         from vanta.ui.pages import history as history_page
