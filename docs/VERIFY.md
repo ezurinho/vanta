@@ -124,3 +124,16 @@ The one real-account step: start MuMu, connect ADB and play one match. Then run 
 * The 1120x700 floor is the smallest supported window. 360 px is not a supported window width for this desktop app; the brief drops its cell strip under 420 px and keeps the words.
 * Not run: a live match on an emulator or a phone. Not run: the full Tk windowed suite on this host; the packaged `VANTA.exe --ui-smoke` maps the real window in the Windows release job.
 * Windows release run and downloaded asset hashes: see the 0.5.48 gate below.
+
+## 0.5.48 gate
+
+* `python3 tools/check_readme_cli.py` -> 73 flags, 5 commands and version 0.5.48 agree.
+* `python3 -m ruff check vanta tests scripts run_gui.py` -> pass.
+* `python3 -m unittest tests.test_week_brief tests.test_ui_home_brief tests.test_ui_home` -> 14 tests, OK.
+* `DISPLAY=:99 python3 scripts/headless_suite.py` with Tk 8.6 under Xvfb -> 2073 tests, OK; 57 skipped, two window modules skipped by design.
+* `DISPLAY=:99 python3 -m vanta.gui --ui-smoke` -> `UI OK 1376x780`, exit 0.
+* Windows release run [49188618438](https://github.com/ezurinho/vanta/actions/runs/49188618438) -> success. The gate passed on Ubuntu and Windows, the release job built the exe, ran `VANTA.exe --ui-smoke` on it, uploaded the assets and verified their hashes.
+* Quality run [49188576770](https://github.com/ezurinho/vanta/actions/runs/49188576770) -> success: `full-windows`, `headless` on Windows and Ubuntu, `metrics` and `action-pins`.
+* Downloaded `VANTA.exe` (91,064,584 bytes), `VANTA-0.5.48-win64.zip` (113,702,737 bytes), `LICENSE` and `SHA256SUMS.txt` with curl. `sha256sum -c SHA256SUMS.txt` passed for the three listed files.
+* `VANTA.exe` `d8486de3047d2586111b8fdeef07c6cf3df582eb2c03759de2e9233374f91301`; zip `50e4e75cb1be8b13b724d29e4fdd0d3c0eeaa3ab828f2eec15e4e029477dfbd4`; licence `05544486234d5e69b0a7fd9b8b0066e96422baa2e174a9afaada54fd0cb333c4`.
+* Not run: a live match on an emulator or a phone. The brief was tested on saved entries and a fixture for the capture. The packaged window was mapped by `--ui-smoke`; the new line was not operated on a Windows desktop by hand.
