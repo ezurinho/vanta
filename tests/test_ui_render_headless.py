@@ -383,6 +383,12 @@ class HeadlessRenderTest(unittest.TestCase):
         self._settle()
         page = self.app.pages["settings"]
         self._assert_inside(page.about_note, page, "about note")
+        # The dark-theme row is the one control a fresh install may change
+        # first: it has to sit inside the session card, under the record row.
+        self._assert_inside(page.theme_row, page, "theme row")
+        self.assertGreaterEqual(page.theme_row.winfo_rooty(),
+                                page.record.winfo_rooty(),
+                                "the theme row rides over the record row")
         self._assert_rendered(self._capture("settings"), "settings")
 
 

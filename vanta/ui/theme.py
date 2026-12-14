@@ -49,6 +49,63 @@ BAD = "#FF6262"
 INFO = "#A4A9B0"         # a neutral, so the accent stays singular
 FOCUS = "#FF6A3D"
 
+# The palette is one table per theme, and the names above are its dark row.
+# A theme switch reassigns those module names; every page reads them through
+# `T.` at build time, so a window built after the switch is already in the
+# new theme. The app saves the choice and starts with it, like the language.
+_COLOR_NAMES = ("BG", "STAGE", "RAIL", "SURFACE", "SURFACE2", "SURFACE3",
+                "LINE", "LINE_SOFT", "EDGE", "CONTROL", "TEXT", "MUTED",
+                "DIM", "ACCENT", "ACCENT_HI", "ACCENT_INK", "ACCENT_TINT",
+                "OK", "BAD", "INFO", "FOCUS")
+
+_PALETTE_DARK = {name: globals()[name] for name in _COLOR_NAMES}
+
+# The light row keeps the same meaning for every name: the page is the paper,
+# the card is white and one step of grey separates the rows. The accent is a
+# deeper orange, because the dark one on white fails contrast for small text.
+_PALETTE_LIGHT = {
+    "BG": "#F5F6F8",
+    "STAGE": "#F5F6F8",
+    "RAIL": "#ECEEF2",
+    "SURFACE": "#FFFFFF",
+    "SURFACE2": "#F1F3F6",
+    "SURFACE3": "#E6EAEF",
+    "LINE": "#D2D8DF",
+    "LINE_SOFT": "#E2E6EB",
+    "EDGE": "#B7BFC8",
+    "CONTROL": "#5B636C",
+    "TEXT": "#14171A",
+    "MUTED": "#3E454D",
+    "DIM": "#5A626B",
+    "ACCENT": "#C2410C",
+    "ACCENT_HI": "#DC5314",
+    "ACCENT_INK": "#FFFFFF",
+    "ACCENT_TINT": "#FDE8DE",
+    "OK": "#12703C",
+    "BAD": "#B42318",
+    "INFO": "#5A626B",
+    "FOCUS": "#C2410C",
+}
+
+PALETTE = "dark"       # what the next window is built in
+PALETTES = ("dark", "light")
+
+
+def use_palette(name: str) -> str:
+    """Make `name` the palette for every widget built after this call."""
+    global PALETTE, RAISED
+    chosen = "light" if str(name).strip().lower() == "light" else "dark"
+    row = _PALETTE_LIGHT if chosen == "light" else _PALETTE_DARK
+    for key, value in row.items():
+        globals()[key] = value
+    RAISED = SURFACE3
+    PALETTE = chosen
+    return chosen
+
+
+def is_dark() -> bool:
+    return PALETTE == "dark"
+
 # One family for the whole window: titles, body, controls and numbers.
 # FALLBACK is the Windows 10 substitute.
 FONT = "Segoe UI Variable"

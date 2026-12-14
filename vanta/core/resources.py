@@ -25,6 +25,9 @@ SETTINGS_DEFAULTS = {
     "autopick": True,
     "pinned": "",
     "language": "en",
+    # The window starts dark. The light row exists, but it is opt-in and
+    # saved here; nothing reads the Windows light/dark setting on its own.
+    "theme": "dark",
     # ONNX Runtime device: auto picks CUDA, then DirectML, then CPU.
     "device": "auto",
     # Updates: the GitHub owner/repo and the two honest policies. `notify`

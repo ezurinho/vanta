@@ -216,6 +216,11 @@ class App(UpdateFlowMixin, NavigationMixin, ActionsMixin, LifecycleMixin, tk.Tk)
         self.animations = not hidden
         self._portraits = {}
         self.settings = load_settings()
+        # Before the first widget: Tk paints a frame as soon as it is built,
+        # so the palette has to be the saved one or the window flashes dark
+        # and repaints. A missing or odd value starts dark.
+        self.theme = T.use_palette(self.settings.get("theme", "dark"))
+        self.dark_mode = self.theme == "dark"
         # A staged zip is not copied over the running process: it is applied
         # on the way out (or before a restart), so the next process imports
         # the new files from its first line. The page shows it as ready until

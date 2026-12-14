@@ -833,6 +833,16 @@ STRINGS = {
         "en": "JSONL in the data folder",
         "pt": "JSONL na pasta de dados",
     },
+    "settings.dark": {
+        "es": "tema oscuro",
+        "en": "dark theme",
+        "pt": "tema escuro",
+    },
+    "settings.dark_hint": {
+        "es": "Desact\u00edvalo para el tema claro; reinicia para aplicarlo",
+        "en": "Turn it off for the light theme; restart to apply",
+        "pt": "Desligue-o para o tema claro; reinicie para aplicar",
+    },
     "settings.auto_next": {
         "es": "siguiente partida autom\u00e1tica",
         "en": "auto next match",
@@ -1118,6 +1128,16 @@ STRINGS = {
         "es": "elecci\u00f3n autom\u00e1tica desactivada \u00b7 elige Bull",
         "en": "auto pick off \u00b7 Bull plays",
         "pt": "escolha autom\u00e1tica desativada \u00b7 Bull escolhe",
+    },
+    "log.theme_dark": {
+        "es": "tema oscuro \u00b7 reinicia para aplicarlo",
+        "en": "dark theme \u00b7 restart to apply",
+        "pt": "tema escuro \u00b7 reinicie para aplicar",
+    },
+    "log.theme_light": {
+        "es": "tema claro \u00b7 reinicia para aplicarlo",
+        "en": "light theme \u00b7 restart to apply",
+        "pt": "tema claro \u00b7 reinicie para aplicar",
     },
     "log.language": {
         "es": "idioma {code} \u00b7 reinicia para aplicarlo",
