@@ -2,7 +2,16 @@ from __future__ import annotations
 
 import unittest
 
-from vanta.core.goal import goal_pace, goal_state, goal_streak, goal_week, next_goal, normalise_goal
+from vanta.core.goal import (
+    goal_forecast,
+    goal_minutes_text,
+    goal_pace,
+    goal_state,
+    goal_streak,
+    goal_week,
+    next_goal,
+    normalise_goal,
+)
 
 
 class GoalRulesTest(unittest.TestCase):
@@ -108,3 +117,28 @@ class GoalWeekTest(unittest.TestCase):
         self.assertEqual(week["cells"][-1]["count"], 9)
         self.assertEqual(goal_week([], 5)["known"], False)
         self.assertEqual(goal_week([{"matches": 1}], 0)["cells"], [])
+
+
+class GoalForecastTest(unittest.TestCase):
+    def test_the_forecast_divides_todays_matches_by_the_elapsed_day(self):
+        self.assertEqual(goal_forecast(9, 10, 300, 1140),
+                         {"state": "eta", "minutes": 127})
+        # The same pace cannot finish before midnight: no promise is printed.
+        self.assertEqual(goal_forecast(3, 10, 300, 1140),
+                         {"state": "out", "minutes": 2660})
+
+    def test_off_missing_done_and_empty_days_have_named_states(self):
+        self.assertEqual(goal_forecast(9, 0, 300, 1140)["state"], "off")
+        self.assertEqual(goal_forecast(None, 10, 300, 1140)["state"], "unknown")
+        self.assertEqual(goal_forecast("bad", 10, 300, 1140)["state"], "unknown")
+        self.assertEqual(goal_forecast(10, 10, 300, 1140)["state"], "done")
+        self.assertEqual(goal_forecast(0, 10, 300, 1140)["state"], "none")
+        self.assertEqual(goal_forecast(9, 10, 300, 0)["state"], "none")
+        self.assertEqual(goal_forecast(9, 10, 300, "bad")["state"], "unknown")
+
+    def test_a_duration_is_short_and_never_negative(self):
+        self.assertEqual(goal_minutes_text(5), "5m")
+        self.assertEqual(goal_minutes_text(60), "1h")
+        self.assertEqual(goal_minutes_text(127), "2h 7m")
+        self.assertEqual(goal_minutes_text(-4), "0m")
+        self.assertEqual(goal_minutes_text(None), "0m")

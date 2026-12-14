@@ -18,7 +18,16 @@ import time
 import tkinter as tk
 
 from ...core.brawlers import ROLE_COLOR
-from ...core.goal import goal_pace, goal_state, goal_streak, goal_week, next_goal, normalise_goal
+from ...core.goal import (
+    goal_forecast,
+    goal_minutes_text,
+    goal_pace,
+    goal_state,
+    goal_streak,
+    goal_week,
+    next_goal,
+    normalise_goal,
+)
 from ...core.history import week_brief
 from ...core.modes import MODES, get
 from .. import theme as T
@@ -180,6 +189,7 @@ class GoalLine(tk.Frame):
         self._error = False
         self._ratio = 0.0
         self._minutes_left = None
+        self._minutes_elapsed = None
         row = tk.Frame(self, bg=T.SURFACE)
         row.pack(fill="x")
         self.row = row
@@ -294,14 +304,22 @@ class GoalLine(tk.Frame):
                                   fg=T.DIM)
         self.button.set_label(self.app.t("home.goal.set", goal=goal)
                               if goal else self.app.t("home.goal.off"))
+        now = time.localtime()
         minutes = self._minutes_left
         if minutes is None:
-            now = time.localtime()
             minutes = 24 * 60 - (now.tm_hour * 60 + now.tm_min)
+        elapsed = self._minutes_elapsed
+        if elapsed is None:
+            elapsed = now.tm_hour * 60 + now.tm_min
         state = goal_pace(self._matches, goal, minutes)
         if state["state"] == "open":
             text = self.app.t("home.goal.pace.need",
                               rate="%.1f" % state["per_hour"])
+            forecast = goal_forecast(self._matches, goal, minutes, elapsed)
+            if forecast["state"] == "eta":
+                text += " \u00b7 " + self.app.t(
+                    "home.goal.eta",
+                    time=goal_minutes_text(forecast["minutes"]))
         elif state["state"] == "late":
             text = self.app.t("home.goal.pace.late")
         else:
@@ -714,7 +732,11 @@ class HomePage(tk.Frame):
         else:
             self.brief.set_brief(result)
             days = (result or {}).get("days") or []
-            today = days[-1].get("matches", 0) if days else 0
+            # A damaged last row is unknown, not zero: `.get` used to raise
+            # when the newest entry was not a mapping.
+            last = days[-1] if days else None
+            today = last.get("matches", 0) if isinstance(last, dict) else (
+                0 if not days else None)
             self.goal.set_days(days)
             self.goal.set_matches(today)
 

@@ -307,6 +307,11 @@ STRINGS = {
         "en": "the day is closed",
         "pt": "o dia terminou",
     },
+    "home.goal.eta": {
+        "es": "~{time} para la meta",
+        "en": "~{time} to goal",
+        "pt": "~{time} para a meta",
+    },
     "home.running": {"es": "en marcha", "en": "running", "pt": "em execu\u00e7\u00e3o"},
     "home.paused": {"es": "en pausa", "en": "paused", "pt": "em pausa"},
     "home.start": {"es": "empezar", "en": "start", "pt": "iniciar"},

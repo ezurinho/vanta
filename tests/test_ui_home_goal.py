@@ -55,6 +55,7 @@ class HomeGoalTest(unittest.TestCase):
             self.assertEqual(str(goal.value.cget("text")), "3 / 10")
             self.assertEqual(str(goal.note.cget("text")), "7 to go")
             goal._minutes_left = 300
+            goal._minutes_elapsed = 1140
             goal.refresh()
             self.assertEqual(str(goal.pace.cget("text")), "1.4/h to goal")
             self.assertEqual(goal.button.text, "goal 10")
@@ -97,6 +98,26 @@ class HomeGoalTest(unittest.TestCase):
             self.assertEqual(goal.pace.winfo_manager(), "pack")
             self.assertEqual(goal.bar.winfo_manager(), "pack")
             self.assertEqual(goal.week_line.winfo_manager(), "pack")
+        finally:
+            app.destroy()
+
+
+    def test_the_forecast_joins_the_pace_when_today_reaches_the_goal(self):
+        app = ui.App(None, persist=False, hidden=True, language="en")
+        try:
+            home = app.pages["home"]
+            home.jobs.stop()
+            goal = home.goal
+            goal._minutes_left = 300
+            goal._minutes_elapsed = 1140
+            goal.set_matches(9)
+            # Nine matches in nineteen hours: the last one lands before midnight.
+            self.assertEqual(str(goal.pace.cget("text")),
+                             "0.2/h to goal \u00b7 ~2h 7m to goal")
+            goal.set_matches(0)
+            self.assertEqual(str(goal.pace.cget("text")), "2.0/h to goal")
+            goal.set_matches(10)
+            self.assertEqual(str(goal.pace.cget("text")), "")
         finally:
             app.destroy()
 

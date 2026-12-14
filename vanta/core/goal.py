@@ -130,3 +130,49 @@ def goal_week(days, goal):
     return {"goal": goal, "cells": cells, "met": met, "known": True,
             "label": "%d of %d at goal" % (met, len(cells))}
 
+
+
+def goal_forecast(matches, goal, minutes_left, minutes_elapsed):
+    """When today's own pace reaches the goal, not the rate still needed.
+
+    The forecast divides the matches already logged today by the minutes
+    that have passed. An off goal, a missing read or a day without matches
+    has no forecast; a finish after midnight is ``out`` and is not promised.
+    """
+    goal = normalise_goal(goal)
+    if goal == 0:
+        return {"state": "off", "minutes": 0}
+    if matches is None:
+        return {"state": "unknown", "minutes": 0}
+    try:
+        count = max(0, int(matches or 0))
+        elapsed = int(minutes_elapsed)
+    except (TypeError, ValueError):
+        return {"state": "unknown", "minutes": 0}
+    if count >= goal:
+        return {"state": "done", "minutes": 0}
+    if count == 0 or elapsed <= 0:
+        return {"state": "none", "minutes": 0}
+    left = goal - count
+    minutes = -(-left * elapsed // count)
+    try:
+        room = int(minutes_left)
+    except (TypeError, ValueError):
+        room = 0
+    if minutes > room:
+        return {"state": "out", "minutes": minutes}
+    return {"state": "eta", "minutes": minutes}
+
+
+def goal_minutes_text(minutes):
+    """A short duration: 45m, 2h or 2h 6m. A damaged value reads 0m."""
+    try:
+        total = max(0, int(minutes))
+    except (TypeError, ValueError):
+        total = 0
+    hours, rest = divmod(total, 60)
+    if hours and rest:
+        return "%dh %dm" % (hours, rest)
+    if hours:
+        return "%dh" % hours
+    return "%dm" % rest
