@@ -7,6 +7,7 @@ import tkinter as tk
 from ...core.history_week import (
     best_brawler,
     best_trophy_weekday,
+    summarize_trophy_underwater,
     worst_trophy_weekday,
 )
 from .. import theme as T
@@ -18,9 +19,42 @@ from ..ui_tokens import (
 from .history_charts import (
     BrawlerWeekChart,
     HourWeekChart,
+    ModeWeekChart,
+    RecentFormChart,
+    TrophyDrawdownChart,
     TrophyHourHeatmap,
+    TrophyUnderwaterChart,
     TrophyWeekChart,
+    WinTrendChart,
+    WinWeekdayChart,
 )
+
+
+def mode_summary(app, rows) -> str:
+    """The one sentence above the mode chart: the takeaway, not the title.
+
+    A mode needs three decided matches before it can be called best; a
+    single lucky match would otherwise wear the label. With no such mode,
+    the line states how many modes and matches the bars cover. The chart is
+    the only visual carrier, so this line is also its text alternative.
+    """
+    rows = [row for row in rows or [] if int(row.get("matches") or 0) > 0]
+    if not rows:
+        return app.t("history.modes.none")
+    total = sum(int(row.get("matches") or 0) for row in rows)
+    best = None
+    for row in rows:
+        if int(row["matches"]) < 3:
+            continue
+        if best is None or (float(row.get("rate") or 0),
+                            int(row["matches"])) > (
+                                float(best.get("rate") or 0),
+                                int(best["matches"])):
+            best = row
+    if best is None:
+        return app.t("history.modes.count", modes=len(rows), matches=total)
+    return app.t("history.modes.best", mode=best["mode"],
+                 rate=round(float(best["rate"]) * 100), matches=total)
 
 
 class TrophyWeekCard(T.Panel):
@@ -39,6 +73,63 @@ class TrophyWeekCard(T.Panel):
 
     def set_rows(self, rows):
         self.chart.set_rows(rows)
+
+
+class TrophyDrawdownCard(T.Panel):
+    """The cumulative trophy line and its fall from the running peak."""
+
+    def __init__(self, master, app):
+        super().__init__(master, pad=T.PAD_TIGHT)
+        self.app = app
+        head = tk.Frame(self.body, bg=T.SURFACE)
+        head.pack(fill="x")
+        card_title(head, app.t("history.drawdown.title"))
+        self.sub = tk.Label(head, text=app.t("history.drawdown.sub"),
+                            bg=T.SURFACE, fg=T.DIM,
+                            font=T.font(T.EYEBROW))
+        self.sub.pack(side="right")
+        self.chart = TrophyDrawdownChart(self.body, app)
+        self.chart.pack(fill="x", pady=(2, 0))
+
+    def set_rows(self, data):
+        data = data if isinstance(data, dict) else {}
+        self.chart.set_data(data)
+        if not data.get("known_days"):
+            self.sub.config(text=self.app.t("history.drawdown.none"))
+            return
+        self.sub.config(
+            text=self.app.t("history.drawdown.sub")
+            + " \u00b7 max " + "%+d" % int(data.get("max_drawdown") or 0)
+            + " \u00b7 now " + "%+d" % int(data.get("current_drawdown") or 0))
+
+
+class TrophyUnderwaterCard(T.Panel):
+    """The time and depth the farm ledger spent below its running peak."""
+
+    def __init__(self, master, app):
+        super().__init__(master, pad=T.PAD_TIGHT)
+        self.app = app
+        head = tk.Frame(self.body, bg=T.SURFACE)
+        head.pack(fill="x")
+        card_title(head, app.t("history.underwater.title"))
+        tk.Label(head, text=app.t("history.underwater.sub"), bg=T.SURFACE,
+                 fg=T.DIM, font=T.font(T.EYEBROW)).pack(side="right")
+        self.sub = tk.Label(self.body, text="", bg=T.SURFACE, fg=T.MUTED,
+                            anchor="w", font=T.font(T.SMALL))
+        self.sub.pack(fill="x", pady=(4, 0))
+        self.chart = TrophyUnderwaterChart(self.body, app)
+        self.chart.pack(fill="x", pady=(2, 0))
+
+    def set_rows(self, data):
+        summary = summarize_trophy_underwater(data)
+        self.chart.set_data(summary)
+        if not summary["known_days"]:
+            self.sub.config(text=self.app.t("history.underwater.none"))
+            return
+        self.sub.config(text=self.app.t(
+            "history.underwater.summary",
+            days=summary["underwater_days"], known=summary["known_days"],
+            longest=summary["longest_days"], current=summary["current_days"]))
 
 
 class TrophyWeekdayCard(T.Panel):
@@ -129,6 +220,281 @@ class BrawlerWeekCard(T.Panel):
         if best:
             text += " · " + self.app.t("history.brawlers.best", brawler=best["brawler"],
                                        rate=int(round((best["rate"] or 0) * 100)))
+        self.sub.config(text=text)
+
+
+class WinWeekdayCard(T.Panel):
+    """Win rate by weekday, with the best day in the header."""
+
+    def __init__(self, master, app):
+        super().__init__(master, pad=T.PAD_TIGHT)
+        self.app = app
+        head = tk.Frame(self.body, bg=T.SURFACE)
+        head.pack(fill="x")
+        card_title(head, "win rate by weekday")
+        self.sub = tk.Label(head, text="last 7 days \u00b7 local", bg=T.SURFACE,
+                            fg=T.DIM, font=T.font(T.EYEBROW))
+        self.sub.pack(side="right")
+        self.chart = WinWeekdayChart(self.body, app)
+        self.chart.pack(fill="x", pady=(2, 0))
+
+    def set_rows(self, rows):
+        self.chart.set_rows(rows)
+        best = None
+        for row in rows or []:
+            if row.get("matches") and row.get("rate") is not None:
+                if best is None or float(row["rate"]) > float(best["rate"]):
+                    best = row
+        text = "last 7 days \u00b7 local"
+        if best is not None:
+            text += " \u00b7 best %s %d%%" % (best["label"], round(float(best["rate"]) * 100))
+        self.sub.config(text=text)
+
+
+class ModeWeekCard(T.Panel):
+    """Win rate by mode, with the saved rows as a keyboard table.
+
+    The chart is the fast read; the table is the same data in text, opened
+    by its own button and closed with the same button or Escape. The table
+    is not a decoration: it is the accessible alternative to the bars.
+    """
+
+    def __init__(self, master, app):
+        super().__init__(master, pad=T.PAD_TIGHT)
+        self.app = app
+        self._rows = []
+        self._table_on = False
+        head = tk.Frame(self.body, bg=T.SURFACE)
+        head.pack(fill="x")
+        card_title(head, app.t("history.modes.title"))
+        self.table_button = T.Button(
+            head, app.t("history.modes.table"), self._toggle_table,
+            variant="ghost", width=58, height=T.BUTTON_H_TINY,
+            icon_name="logs", font_size=T.EYEBROW)
+        self.table_button.pack(side="right")
+        self.table_button.bind("<Escape>", self._hide_table, add="+")
+        self.sub = tk.Label(self.body, text=app.t("history.modes.sub"),
+                            bg=T.SURFACE, fg=T.MUTED, anchor="w",
+                            justify="left", font=T.font(T.EYEBROW))
+        self.sub.pack(fill="x", pady=(4, 0))
+        self.chart = ModeWeekChart(self.body, app)
+        self.chart.pack(fill="x", pady=(2, 0))
+        self.table = tk.Frame(self.body, bg=T.SURFACE)
+        self.table.grid_columnconfigure(0, weight=1)
+        for column in (1, 2, 3):
+            self.table.grid_columnconfigure(column, minsize=54)
+
+    def set_rows(self, rows):
+        self._rows = list(rows or [])
+        self.chart.set_rows(self._rows)
+        self.sub.config(text=mode_summary(self.app, self._rows))
+        if self._table_on:
+            self._fill_table()
+
+    def _toggle_table(self):
+        if self._table_on:
+            self._hide_table()
+        else:
+            self._show_table()
+
+    def _show_table(self):
+        self._table_on = True
+        self._fill_table()
+        self.table_button.set_label(self.app.t("history.modes.hide"))
+        self.table.pack(fill="x", pady=(4, 0))
+        self.fit()
+
+    def _hide_table(self, _event=None):
+        self._table_on = False
+        self.table.pack_forget()
+        self.table_button.set_label(self.app.t("history.modes.table"))
+        self.fit()
+
+    def _fill_table(self):
+        for child in self.table.winfo_children():
+            child.destroy()
+        headers = (self.app.t("history.modes.mode"),
+                   self.app.t("history.modes.matches"),
+                   self.app.t("history.modes.wins"),
+                   self.app.t("history.modes.rate"))
+        for column, text in enumerate(headers):
+            tk.Label(self.table, text=text, bg=T.SURFACE, fg=T.DIM,
+                     anchor="w" if column == 0 else "e",
+                     font=T.font(T.EYEBROW, "bold")).grid(
+                         row=0, column=column, sticky="ew", padx=(0, 6))
+        rule = tk.Frame(self.table, bg=T.LINE_SOFT, height=1)
+        rule.grid(row=1, column=0, columnspan=4, sticky="ew", pady=(2, 2))
+        if not self._rows:
+            tk.Label(self.table, text=self.app.t("history.modes.none"),
+                     bg=T.SURFACE, fg=T.DIM, anchor="w",
+                     font=T.font(T.EYEBROW)).grid(
+                         row=2, column=0, columnspan=4, sticky="ew")
+            return
+        for index, row in enumerate(self._rows, start=2):
+            rate = round(float(row.get("rate") or 0) * 100)
+            values = (row.get("mode", ""), int(row.get("matches") or 0),
+                      int(row.get("wins") or 0), "%d%%" % rate)
+            for column, value in enumerate(values):
+                tk.Label(self.table, text=str(value), bg=T.SURFACE,
+                         fg=T.TEXT if column == 0 else T.MUTED,
+                         anchor="w" if column == 0 else "e",
+                         font=T.font(T.EYEBROW)).grid(
+                             row=index, column=column, sticky="ew",
+                             padx=(0, 6))
+
+
+class WinTrendCard(T.Panel):
+    """The last 14 days as a line, with a text table for the same rows.
+
+    The header says the two-week comparison in words. The table lists every
+    day, including a quiet one, so the chart is never the only carrier of
+    the data.
+    """
+
+    def __init__(self, master, app):
+        super().__init__(master, pad=T.PAD_TIGHT)
+        self.app = app
+        self._data = {}
+        self._table_on = False
+        head = tk.Frame(self.body, bg=T.SURFACE)
+        head.pack(fill="x")
+        card_title(head, app.t("history.trend.title"))
+        self.table_button = T.Button(
+            head, app.t("history.modes.table"), self._toggle_table,
+            variant="ghost", width=58, height=T.BUTTON_H_TINY,
+            icon_name="logs", font_size=T.EYEBROW)
+        self.table_button.pack(side="right")
+        self.table_button.bind("<Escape>", self._hide_table, add="+")
+        self.sub = tk.Label(self.body, text=app.t("history.trend.none"),
+                            bg=T.SURFACE, fg=T.MUTED, anchor="w",
+                            justify="left", font=T.font(T.EYEBROW))
+        self.sub.pack(fill="x", pady=(4, 0))
+        self.chart = WinTrendChart(self.body, app)
+        self.chart.pack(fill="x", pady=(2, 0))
+        self.table = tk.Frame(self.body, bg=T.SURFACE)
+        self.table.grid_columnconfigure(0, weight=1)
+        for column in (1, 2, 3):
+            self.table.grid_columnconfigure(column, minsize=54)
+
+    def set_data(self, data):
+        self._data = data if isinstance(data, dict) else {}
+        self.chart.set_rows(self._data.get("rows") or [])
+        self.sub.config(text=self._summary())
+        if self._table_on:
+            self._fill_table()
+
+    def _summary(self):
+        this = self._data.get("this_week") or {}
+        last = self._data.get("last_week") or {}
+        this_rate = this.get("rate")
+        last_rate = last.get("rate")
+        if this_rate is None and last_rate is None:
+            return self.app.t("history.trend.none")
+        if this_rate is None:
+            return self.app.t("history.trend.none_this",
+                              last=round(float(last_rate) * 100))
+        if last_rate is None:
+            return self.app.t("history.trend.single",
+                              this=round(float(this_rate) * 100),
+                              matches=int(this.get("matches") or 0))
+        delta = float(this_rate) - float(last_rate)
+        points = int(round(delta * 100))
+        if points == 0:
+            change = self.app.t("history.trend.same")
+        else:
+            change = self.app.t("history.trend.points",
+                                value="%+d" % points)
+        return self.app.t("history.trend.compare",
+                          this=round(float(this_rate) * 100),
+                          last=round(float(last_rate) * 100),
+                          change=change)
+
+    def _toggle_table(self):
+        if self._table_on:
+            self._hide_table()
+        else:
+            self._show_table()
+
+    def _show_table(self):
+        self._table_on = True
+        self._fill_table()
+        self.table_button.set_label(self.app.t("history.modes.hide"))
+        self.table.pack(fill="x", pady=(4, 0))
+        self.fit()
+
+    def _hide_table(self, _event=None):
+        self._table_on = False
+        self.table.pack_forget()
+        self.table_button.set_label(self.app.t("history.modes.table"))
+        self.fit()
+
+    def _fill_table(self):
+        for child in self.table.winfo_children():
+            child.destroy()
+        headers = (self.app.t("history.trend.day"),
+                   self.app.t("history.modes.matches"),
+                   self.app.t("history.modes.wins"),
+                   self.app.t("history.modes.rate"))
+        for column, text in enumerate(headers):
+            tk.Label(self.table, text=text, bg=T.SURFACE, fg=T.DIM,
+                     anchor="w" if column == 0 else "e",
+                     font=T.font(T.EYEBROW, "bold")).grid(
+                         row=0, column=column, sticky="ew", padx=(0, 6))
+        tk.Frame(self.table, bg=T.LINE_SOFT, height=1).grid(
+            row=1, column=0, columnspan=4, sticky="ew", pady=(2, 2))
+        rows = self._data.get("rows") or []
+        if not rows:
+            tk.Label(self.table, text=self.app.t("history.trend.none"),
+                     bg=T.SURFACE, fg=T.DIM, anchor="w",
+                     font=T.font(T.EYEBROW)).grid(
+                         row=2, column=0, columnspan=4, sticky="ew")
+            return
+        for index, row in enumerate(rows, start=2):
+            rate = row.get("rate")
+            values = ("%s %s" % (row.get("weekday", ""), row.get("label", "")),
+                      int(row.get("matches") or 0),
+                      int(row.get("wins") or 0),
+                      "\u2014" if rate is None else "%d%%" % round(float(rate) * 100))
+            for column, value in enumerate(values):
+                tk.Label(self.table, text=str(value), bg=T.SURFACE,
+                         fg=T.TEXT if row.get("matches") else T.DIM,
+                         anchor="w" if column == 0 else "e",
+                         font=T.font(T.EYEBROW)).grid(
+                             row=index, column=column, sticky="ew", padx=(0, 6))
+
+
+class RecentFormCard(T.Panel):
+    """The last ten decided matches as a flat W/L strip."""
+
+    def __init__(self, master, app):
+        super().__init__(master, pad=T.PAD_TIGHT)
+        self.app = app
+        head = tk.Frame(self.body, bg=T.SURFACE)
+        head.pack(fill="x")
+        card_title(head, app.t("history.recent.title"))
+        self.sub = tk.Label(head, text=app.t("history.recent.sub"),
+                            bg=T.SURFACE, fg=T.DIM,
+                            font=T.font(T.EYEBROW))
+        self.sub.pack(side="right")
+        self.chart = RecentFormChart(self.body, app)
+        self.chart.pack(fill="x", pady=(2, 0))
+
+    def set_rows(self, form):
+        form = form if isinstance(form, dict) else {}
+        rows = form.get("rows") or []
+        self.chart.set_rows(rows)
+        if not rows:
+            self.sub.config(text=self.app.t("history.recent.none"))
+            return
+        rate = form.get("rate")
+        text = self.app.t(
+            "history.recent.score", wins=form.get("wins", 0),
+            losses=form.get("losses", 0),
+            rate=round(float(rate) * 100) if rate is not None else 0)
+        streak = form.get("streak")
+        if streak:
+            text += " \u00b7 " + self.app.t("history.recent.streak",
+                                           streak=streak)
         self.sub.config(text=text)
 
 

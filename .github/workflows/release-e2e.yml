@@ -28,6 +28,19 @@ jobs:
           if (-not $tag) {
             $tag = (gh release view -R "${{ github.repository }}" --json tagName -q .tagName)
           }
+          # `release: published` can fire before the build job uploads the
+          # assets. Wait for the two files instead of failing on the first
+          # empty download. The job timeout still bounds a stuck build.
+          $deadline = (Get-Date).AddMinutes(10)
+          while ($true) {
+            $assets = @(gh release view $tag -R "${{ github.repository }}" `
+              --json assets --jq '.assets[].name' 2>$null)
+            if ($assets -contains "VANTA.exe" -and $assets -contains "SHA256SUMS.txt") { break }
+            if ((Get-Date) -gt $deadline) {
+              throw "release $tag has no VANTA.exe and SHA256SUMS.txt after 10 minutes"
+            }
+            Start-Sleep -Seconds 20
+          }
           $folder = Join-Path $env:RUNNER_TEMP "vanta-e2e"
           Remove-Item $folder -Recurse -Force -ErrorAction SilentlyContinue
           New-Item -ItemType Directory -Force -Path $folder | Out-Null

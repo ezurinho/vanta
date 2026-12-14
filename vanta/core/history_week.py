@@ -6,12 +6,45 @@ import math
 import os
 import time
 
-from .history import _CACHE, _entry, _load_index
 from .resources import base_dir, logs_dir
 
 HOUR_BANDS = (("00-05", 0, 5), ("06-11", 6, 11),
               ("12-17", 12, 17), ("18-23", 18, 23))
 WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+_ENTRY_CACHE = None
+_ENTRY_CACHE_KEY = None
+# None means "use the live cache in history". Tests replace it with a dict.
+_CACHE = None
+
+
+def _load_index():
+    """Load the history index without importing history at module load."""
+    from .history import _load_index as load
+
+    return load()
+
+
+def _entry(path, data):
+    """Build one History row through the history module's parser."""
+    from .history import _entry as entry
+
+    return entry(path, data)
+
+
+def index_state():
+    """Read the history index stamp without importing it at module load."""
+    from .history import index_state as history_state
+
+    return history_state()
+
+
+def _cache():
+    """The test cache when one is set, else the live history cache."""
+    if _CACHE is not None:
+        return _CACHE
+    from .history import _CACHE as live
+
+    return live
 
 
 def today_week_seconds(entries, now: float | None = None) -> tuple[float, float | None]:
@@ -40,6 +73,40 @@ def today_week_seconds(entries, now: float | None = None) -> tuple[float, float 
             today += seconds
     average = sum(by_day.values()) / len(by_day) if by_day else None
     return today, average
+
+
+def week_win_weekday_rows_cached(entries, now: float | None = None,
+                                 days: int = 7) -> list:
+    """Win rate for decided matches on each local weekday.
+
+    A draw, a failed run or a missing stamp is not a match. Every weekday is
+    returned, so the chart keeps the same seven rows on a quiet week.
+    """
+    end = time.time() if now is None else float(now)
+    cutoff = end - max(1, int(days)) * 86400
+    rows = {label: {"label": label, "wins": 0, "losses": 0}
+            for label in WEEKDAYS}
+    for entry in entries or []:
+        result = entry.get("result")
+        when = entry.get("when")
+        if result not in ("win", "loss") or when is None:
+            continue
+        try:
+            stamp = (time.mktime(when) if isinstance(when, time.struct_time)
+                     else float(when))
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if stamp < cutoff:
+            continue
+        label = WEEKDAYS[time.localtime(stamp).tm_wday]
+        rows[label]["wins" if result == "win" else "losses"] += 1
+    out = []
+    for label in WEEKDAYS:
+        row = rows[label]
+        decided = row["wins"] + row["losses"]
+        out.append({**row, "matches": decided,
+                    "rate": row["wins"] / decided if decided else None})
+    return out
 
 
 def summarize_hours(entries, now: float | None = None, days: int = 7) -> list:
@@ -155,6 +222,116 @@ def summarize_trophies(rows, now: float | None = None,
     return buckets
 
 
+def summarize_trophy_drawdown(rows, now: float | None = None,
+                              days: int = 28) -> dict:
+    """Cumulative net trophies and the drawdown from the running peak.
+
+    Every day in the window is returned, so a quiet day is a gap, not a
+    zero. The peak starts at zero: a ledger that only loses money has a
+    drawdown from the starting point, not from an invented winning day.
+    """
+    daily = summarize_trophies(rows, now=now, days=days)
+    points = []
+    cumulative = 0
+    peak = 0
+    peak_day = None
+    max_drawdown = 0
+    current = None
+    known_days = 0
+    for row in daily:
+        if row.get("known"):
+            cumulative += int(row.get("trophies") or 0)
+            known_days += 1
+            if cumulative > peak:
+                peak = cumulative
+                peak_day = row.get("date")
+            current = cumulative - peak
+            if current < max_drawdown:
+                max_drawdown = current
+            value = cumulative
+            drawdown = current
+        else:
+            value = None
+            drawdown = None
+        points.append({**row, "cumulative": value, "drawdown": drawdown})
+    return {
+        "points": points,
+        "peak": peak,
+        "peak_day": peak_day,
+        "max_drawdown": max_drawdown,
+        "current_drawdown": current,
+        "net": cumulative,
+        "known_days": known_days,
+        "days": max(1, int(days)),
+    }
+
+
+def summarize_trophy_underwater(data) -> dict:
+    """How often, how long and how deep the ledger sat below its peak.
+
+    A day counts when it has a recorded drawdown below zero. A missing day
+    breaks a run because there is no evidence for it; a day at zero is a new
+    peak and also ends the run. The current run ends at the last recorded
+    day. Trailing quiet days do not hide a run that is still open.
+    """
+    points = list((data or {}).get("points") or [])
+    bars = []
+    runs = []
+    run = 0
+    underwater_days = 0
+    known_days = 0
+    deepest = 0
+    deepest_label = None
+    last_known = -1
+    for index, point in enumerate(points):
+        if not isinstance(point, dict):
+            point = {}
+        known = bool(point.get("known"))
+        drawdown = point.get("drawdown") if known else None
+        if not isinstance(drawdown, (int, float)) or isinstance(drawdown, bool):
+            drawdown = None
+        if known and drawdown is not None:
+            known_days += 1
+            last_known = index
+            if drawdown < 0:
+                underwater_days += 1
+                run += 1
+                if drawdown < deepest:
+                    deepest = int(drawdown)
+                    deepest_label = point.get("label")
+            else:
+                if run:
+                    runs.append(run)
+                run = 0
+        else:
+            if run:
+                runs.append(run)
+            run = 0
+        bars.append({"label": point.get("label", ""),
+                     "known": known,
+                     "drawdown": drawdown})
+    if run:
+        runs.append(run)
+    current_days = 0
+    for point in reversed(points[:last_known + 1] if last_known >= 0 else []):
+        drawdown = point.get("drawdown") if isinstance(point, dict) else None
+        if not isinstance(drawdown, (int, float)) or isinstance(drawdown, bool):
+            break
+        if drawdown >= 0:
+            break
+        current_days += 1
+    return {
+        "bars": bars,
+        "known_days": known_days,
+        "underwater_days": underwater_days,
+        "longest_days": max(runs or [0]),
+        "current_days": current_days,
+        "deepest": deepest,
+        "deepest_label": deepest_label,
+        "days": len(points),
+    }
+
+
 def trophy_hour_rows(rows, now: float | None = None, days: int = 7) -> list:
     """Net trophies by local hour for each of the last whole days.
 
@@ -232,16 +409,195 @@ def summarize_brawlers(entries, now: float | None = None, days: int = 7,
     return out[:max(1, int(limit))]
 
 
+def summarize_modes(entries, now: float | None = None, days: int = 7,
+                    limit: int = 5) -> list:
+    """Decided matches by mode for the last whole days.
+
+    A missing mode or an unknown result is not counted. The list is sorted
+    by matches, then wins, so the mode played most comes first. The bar
+    chart needs the zero baseline: a mode with no decided match is absent,
+    not a zero-rate bar.
+    """
+    end = time.time() if now is None else float(now)
+    cutoff = end - max(1, int(days)) * 86400
+    rows = {}
+    for entry in entries or []:
+        mode = entry.get("mode")
+        result = entry.get("result")
+        when = entry.get("when")
+        if not isinstance(mode, str) or not mode.strip():
+            continue
+        if result not in ("win", "loss") or when is None:
+            continue
+        try:
+            stamp = (time.mktime(when) if isinstance(when, time.struct_time)
+                     else float(when))
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if stamp < cutoff:
+            continue
+        key = mode.strip().casefold()
+        row = rows.setdefault(key, {"mode": mode.strip(),
+                                    "wins": 0, "losses": 0})
+        row["wins" if result == "win" else "losses"] += 1
+    out = []
+    for row in rows.values():
+        decided = row["wins"] + row["losses"]
+        out.append({**row, "matches": decided,
+                    "rate": row["wins"] / decided if decided else None})
+    out.sort(key=lambda row: (-row["matches"], -row["wins"],
+                              row["mode"].casefold()))
+    return out[:max(1, int(limit))]
+
+
 def _cached_entries() -> list:
-    """Every parsed log as a History row, once per open."""
+    """Every parsed log as a History row, once per open.
+
+    The page reads five summaries from the same index in one paint. Building
+    the row list again for each card was thousands of dict copies on a full
+    folder; this keeps one snapshot until the index or its state changes.
+    """
+    global _ENTRY_CACHE, _ENTRY_CACHE_KEY
     _load_index()
+    cache = _cache()
+    key = (len(cache), index_state())
+    if _ENTRY_CACHE is not None and key == _ENTRY_CACHE_KEY:
+        return list(_ENTRY_CACHE)
     entries = []
-    for path, (_key, data) in _CACHE.items():
+    for path, (_key, data) in cache.items():
         try:
             entries.append(_entry(path, data))
         except (KeyError, TypeError, ValueError):
             continue
+    _ENTRY_CACHE = tuple(entries)
+    _ENTRY_CACHE_KEY = key
     return entries
+
+
+def _when_stamp(entry):
+    """The match start as a local timestamp, or None when it is unreadable."""
+    when = entry.get("when") or entry.get("started")
+    if isinstance(when, time.struct_time):
+        return time.mktime(when)
+    if isinstance(when, str):
+        try:
+            return time.mktime(time.strptime(when[:19], "%Y-%m-%d %H:%M:%S"))
+        except ValueError:
+            return None
+    if isinstance(when, (int, float)) and not isinstance(when, bool):
+        return float(when)
+    return None
+
+
+def _window_summary(rows) -> dict:
+    """Wins, losses and rate for one slice of the daily trend."""
+    wins = sum(int(row.get("wins") or 0) for row in rows)
+    losses = sum(int(row.get("losses") or 0) for row in rows)
+    matches = wins + losses
+    return {"wins": wins, "losses": losses, "matches": matches,
+            "rate": wins / matches if matches else None}
+
+
+def win_trend(entries, now: float | None = None, days: int = 14) -> dict:
+    """Win rate for each local day, plus this week against the one before.
+
+    The chart needs every day in the window, including a quiet day: a gap
+    is not a zero-rate day. A draw, a failed run and a row without a
+    readable start are not counted. The last seven days and the seven
+    before them are summarized from the same one pass, so the header and
+    the line cannot disagree.
+    """
+    end = time.time() if now is None else float(now)
+    span = max(2, int(days))
+    today = time.localtime(end)
+    rows = []
+    by_date = {}
+    for offset in range(span - 1, -1, -1):
+        # `tm_mday - offset` lets mktime roll into the previous month, so
+        # every day starts at its own local midnight across a DST change.
+        start = time.mktime((today.tm_year, today.tm_mon,
+                             today.tm_mday - offset, 0, 0, 0, 0, 0, -1))
+        local = time.localtime(start)
+        key = time.strftime("%Y-%m-%d", local)
+        row = {"date": key,
+               "label": time.strftime("%d/%m", local),
+               "weekday": WEEKDAYS[local.tm_wday],
+               "wins": 0, "losses": 0, "matches": 0, "rate": None}
+        rows.append(row)
+        by_date[key] = row
+    for entry in entries or []:
+        if not isinstance(entry, dict):
+            continue
+        result = entry.get("result")
+        if result not in ("win", "loss"):
+            continue
+        stamp = _when_stamp(entry)
+        if stamp is None:
+            continue
+        row = by_date.get(time.strftime("%Y-%m-%d", time.localtime(stamp)))
+        if row is None:
+            continue
+        row["wins" if result == "win" else "losses"] += 1
+    for row in rows:
+        decided = row["wins"] + row["losses"]
+        row["matches"] = decided
+        row["rate"] = row["wins"] / decided if decided else None
+    half = span // 2
+    this_rows = rows[-half:]
+    last_rows = rows[:-half]
+    this_week = _window_summary(this_rows)
+    last_week = _window_summary(last_rows)
+    rate_delta = None
+    if this_week["rate"] is not None and last_week["rate"] is not None:
+        rate_delta = this_week["rate"] - last_week["rate"]
+    return {
+        "rows": rows,
+        "this_week": this_week,
+        "last_week": last_week,
+        "rate_delta": rate_delta,
+        "matches_delta": this_week["matches"] - last_week["matches"],
+        "known_days": sum(1 for row in rows if row["matches"]),
+        "days": span,
+    }
+
+
+def recent_form(entries, limit: int = 10) -> dict:
+    """The last decided matches, oldest first in `rows`.
+
+    A draw, a failed run and a row without a readable start are not a match.
+    The chart can then show the exact form a player would read: W/L strips,
+    the win rate and the current streak. No result is invented for a gap.
+    """
+    count = max(1, min(50, int(limit)))
+    decided = []
+    for entry in entries or []:
+        if not isinstance(entry, dict):
+            continue
+        result = entry.get("result")
+        if result not in ("win", "loss"):
+            continue
+        stamp = _when_stamp(entry)
+        if stamp is None:
+            continue
+        decided.append((stamp, result))
+    decided.sort(key=lambda item: item[0])
+    recent = decided[-count:]
+    wins = sum(1 for _stamp, result in recent if result == "win")
+    losses = len(recent) - wins
+    rate = wins / len(recent) if recent else None
+    streak = None
+    if recent:
+        last = recent[-1][1]
+        run = 0
+        for _stamp, result in reversed(recent):
+            if result != last:
+                break
+            run += 1
+        streak = ("W" if last == "win" else "L") + str(run)
+    rows = [{"result": result, "when": stamp}
+            for stamp, result in reversed(recent)]
+    return {"rows": rows, "wins": wins, "losses": losses,
+            "matches": len(recent), "rate": rate, "streak": streak}
 
 
 def week_brawler_rows(now: float | None = None, days: int = 7,
@@ -257,6 +613,58 @@ def week_brawler_rows(now: float | None = None, days: int = 7,
 def week_hour_rows(now: float | None = None, days: int = 7) -> list:
     """Decided matches by time band from the same indexed logs."""
     return summarize_hours(_cached_entries(), now=now, days=days)
+
+
+def week_win_weekday_rows(now: float | None = None, days: int = 7) -> list:
+    """Win rate by local weekday from the same indexed logs."""
+    return week_win_weekday_rows_cached(_cached_entries(), now=now, days=days)
+
+
+def week_mode_rows(now: float | None = None, days: int = 7,
+                   limit: int = 5) -> list:
+    """Win rate by mode from the same indexed logs."""
+    return summarize_modes(_cached_entries(), now=now, days=days, limit=limit)
+
+
+def week_recent_form(limit: int = 10) -> dict:
+    """The last decided matches from the same indexed logs."""
+    return recent_form(_cached_entries(), limit=limit)
+
+
+def week_win_trend(now: float | None = None, days: int = 14) -> dict:
+    """The last days' win rate and the two-week comparison."""
+    return win_trend(_cached_entries(), now=now, days=days)
+
+
+def week_brief(entries=None, trophies=None, now: float | None = None) -> dict:
+    """A small, honest read of the last seven local days.
+
+    The Home asks one question that the session panels do not answer: how
+    did this week go? The answer is seven daily cells, the record and the
+    net trophies. A day with no decided match is a gap, not a zero, and a
+    missing trophy ledger is not a zero either. The caller can pass the
+    parsed entries and trophy rows, so the function stays testable without
+    a data folder.
+    """
+    if entries is None:
+        entries = _cached_entries()
+    if trophies is None:
+        trophies = summarize_trophies(
+            _read_trophy_ledger(_trophy_ledger_path()), now=now, days=7)
+    trend = win_trend(entries, now=now, days=14)
+    days = trend["rows"][-7:]
+    summary = _window_summary(days)
+    known = [row for row in trophies or [] if row.get("known")]
+    net = sum(int(row.get("net") or 0) for row in known)
+    return {
+        "days": days,
+        "wins": summary["wins"],
+        "losses": summary["losses"],
+        "matches": summary["matches"],
+        "rate": summary["rate"],
+        "net": net if known else None,
+        "known_days": len(known),
+    }
 
 
 def trophy_weekday_rows(rows, now: float | None = None,
@@ -376,6 +784,13 @@ def week_trophy_rows(now: float | None = None, days: int = 7,
     """Read the farm ledger and total trophies for each of the last days."""
     target = path or _trophy_ledger_path()
     return summarize_trophies(_read_trophy_ledger(target), now=now, days=days)
+
+
+def week_trophy_drawdown(now: float | None = None, days: int = 28,
+                         path: str | None = None) -> dict:
+    """Read the farm ledger and measure the 28-day trophy drawdown."""
+    target = path or _trophy_ledger_path()
+    return summarize_trophy_drawdown(_read_trophy_ledger(target), now=now, days=days)
 
 
 def week_trophy_hour_rows(now: float | None = None, days: int = 7,

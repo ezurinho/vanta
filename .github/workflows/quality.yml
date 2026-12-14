@@ -94,7 +94,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          python -m coverage run --append --source=vanta scripts/windowed_suite.py tests.test_ui_app tests.test_ui_updates_fit tests.test_ui_home tests.test_ui_live_panel tests.test_ui_live_route tests.test_ui_structure 2>&1 | tee windowed-suite.txt
+          python -m coverage run --append --source=vanta scripts/windowed_suite.py tests.test_ui_app tests.test_ui_updates_fit tests.test_ui_home tests.test_ui_home_brief tests.test_ui_live_panel tests.test_ui_live_route tests.test_ui_structure 2>&1 | tee windowed-suite.txt
         env:
           VANTA_TK: "1"
           OPENBLAS_NUM_THREADS: "1"

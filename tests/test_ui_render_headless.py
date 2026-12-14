@@ -222,11 +222,18 @@ class HeadlessRenderTest(unittest.TestCase):
         one window is resized through four sizes, so the artifact looked like
         duplicated bands even when the geometry was correct. A fresh window
         per size keeps the saved frame honest.
+
+        The window is mapped at the desktop origin with zero alpha, not moved
+        off-screen: Windows does not compose the paint of a window outside the
+        desktop, so the old frame drew the labels and left every canvas black.
+        Zero alpha is invisible on screen and takes no focus, and the paint
+        path is the same one a player sees.
         """
         app = self.ui.App("bounty", persist=False, hidden=True, language="en")
         self.addCleanup(app.destroy)
         app.overrideredirect(True)
-        app.geometry(f"{width}x{height}-4000-4000")
+        app.attributes("-alpha", 0.0)
+        app.geometry(f"{width}x{height}+0+0")
         app.deiconify()
         for _ in range(10):
             app.update()

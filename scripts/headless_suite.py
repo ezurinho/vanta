@@ -1,14 +1,13 @@
-"""The headless gate: every test except the three that build a Tk window.
+"""The headless gate: every test except the four that build a Tk window.
 
 The CI workflow runs this headless slice on Windows and Ubuntu. It does not
-run the full `discover`: `test_ui_app`, `test_persistence_ui` and `test_mark`
-build a Tk root, and those windowed checks are not part of the headless gate.
-The rule
-lives here, once, where a test can read it
-(`tests/test_headless_suite.py`): a gate that silently listed nothing would
-exit 5, and a gate that listed the window modules would run them. A run where
-every module skipped itself also exits 5: no test verified anything, and a
-missing dependency must not turn the gate green.
+run the full `discover`: `test_ui_app`, `test_persistence_ui`, `test_mark`
+and `test_ui_home_brief` build a Tk root, and those windowed checks are not
+part of the headless gate. The rule lives here, once, where a test can read
+it (`tests/test_headless_suite.py`): a gate that silently listed nothing
+would exit 5, and a gate that listed the window modules would run them. A run
+where every module skipped itself also exits 5: no test verified anything,
+and a missing dependency must not turn the gate green.
 """
 from __future__ import annotations
 
@@ -17,8 +16,9 @@ import sys
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-# The three modules that build a real window; everything else is headless.
-WINDOW_MODULES = ("test_ui_app", "test_persistence_ui", "test_mark")
+# The four modules that build a real window; everything else is headless.
+WINDOW_MODULES = ("test_ui_app", "test_persistence_ui", "test_mark",
+                  "test_ui_home_brief")
 
 
 def names(root: str = ROOT) -> list:

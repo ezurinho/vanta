@@ -1,5 +1,105 @@
 # The interface: one flat, quiet theme
 
+## Round 55: the daily goal in the session card
+
+The Home strip now carries one flat goal line under the mode and Start row.
+It is not a second card: the target belongs to the session the button starts.
+The line shows `daily goal`, a 18 pt `3 / 10`, the remaining words, a 4 px
+determinate bar and a ghost `goal 10` button at the right. The button cycles
+off, 5, 10, 20 and 50, and saves the choice as `match_goal` in the settings
+file. The line reads today's decided matches from the same `week_brief` that
+feeds the seven-day cells; it adds no folder scan.
+
+The states are named, not inferred from colour: `reading history…`,
+`history is not readable`, `goal off`, `no matches today`, `7 to go` and
+`goal reached`. A missing read is a dash. The bar is a flat accent fill on a
+`SURFACE3` track and turns `OK` at the goal; the value and note carry the
+same answer. The button is the existing focusable `T.Button`, so Tab reaches
+it and Space runs it. Under 420 px the bar and note go first; the label, the
+number and the button stay.
+
+The line lives in `vanta/ui/pages/home.py` (`GoalLine`) and the rules in
+`vanta/core/goal.py`. The settings key is in `vanta/core/resources.py` and
+the copy in `vanta/ui/i18n.py`. The desktop window keeps its 1120x700 floor;
+360 px is not a supported window width for this app.
+
+## Round 54: the week brief on Home
+
+Home keeps its one hero, one strip, one band and one rail. The hero's copy
+now carries a `last 7 days` line under the ready pill. It is one row: the
+8 pt eyebrow, seven flat day cells, the 18 pt win rate, the 9 pt record and
+the net trophies, and a 24 px `history` button at the right. A 1 px
+`LINE_SOFT` rule separates it from the status pill. Nothing glows and no
+cell casts a shadow.
+
+The seven cells are one per local day, oldest to newest. Green is a winning
+day, red is a losing day, a neutral surface is a day with no decided match
+or an even split. The cells are support only: the same line states the
+record and the rate, and the button is a normal focusable control with the
+shared two-tone ring. The strip gives way under 420 px; the words stay.
+
+The line has three states. `reading this week…` is the loading state. `No
+decided matches in the last 7 days.` is the empty state and draws no cell.
+`History is not readable.` is the error state; the button says `retry` and
+runs the same read again. A missing trophy ledger leaves the net blank, not
+zero. The read runs through `PageJobs`, so the Tk thread never waits for the
+logs.
+
+The desktop window keeps its 1120x700 floor. At 360 px the app is not a
+supported window; an embedder that gives the line less room loses the cells
+first. The measured layout at 1120x700 leaves the rail 60 px above the
+bottom edge.
+
+The line lives in `vanta/ui/pages/home.py` (`WeekBrief`) and reads
+`vanta/core/history_week.py` (`week_brief`). The palette, type and spacing
+are the existing tokens; no new colour or font size was added.
+
+## Round 53: the 14-day trend
+
+History gained a `win rate trend` card between `win rate by weekday` and
+`win rate by mode`. It is one flat line over the last 14 local days. A day
+with a decided match is a point; a day without one is a gap, so the line
+breaks instead of falling to a false zero. The only rule is a dashed 50%
+line, because break-even is the reference a player reads. The last point is
+ringed and labelled with its rate. The first and last dates sit under the
+line.
+
+The header states the two-week comparison in words: `this week 62% · prior
+55% · +7 pts`. When the prior week has no decided match, it says `no prior
+sample` and keeps the match count. The `table` button is the same focusable
+control as the mode card; it lists every day, its matches, wins and rate,
+and Escape closes it. A quiet day uses an em dash, not 0%.
+
+The window smoke is not a page. `--ui-smoke` opens the real App, waits for
+Tk to map it, reads its size and closes it. It is the check the release
+workflow runs on the packaged exe.
+
+## Round 52: the mode card and its table
+
+History gained a `win rate by mode` card. It is a flat horizontal bar chart:
+zero at the left edge, one bar per mode, the label at the left and the rate
+plus match count at the right. The list is sorted by matches, then wins, so
+the most played mode comes first. The bar of the best rate with at least
+three decided matches uses the full accent; the other bars use the same accent
+mixed towards the surface.
+
+The card's header states the takeaway in words (`best Brawl Ball 67% · 12
+decided`). Its `table` button is a normal focusable control; Space or Return
+opens a text table with the same rows, and Escape closes it. This gives the
+chart a text version without a second window.
+
+The History page had outgrown its window: the card stack requested 2,546 px
+in a 692 px list, so every card after the fourth was clipped. The list now
+lives in a canvas viewport with the shared `ScrollRail`. The header and the
+four totals stay fixed. The wheel scrolls only while the pointer is over the
+list; Tab reaches the viewport, and the arrows, Page Up/Down, Home and End
+move it. The rail hides when the stack fits.
+
+All History charts now coalesce their `<Configure>` redraws through
+`vanta/ui/ui_redraw.py`: a resize burst schedules one idle draw for the final
+size instead of drawing once per event. The chart still draws immediately when
+its data changes.
+
 The window is one dark neutral ramp with a single orange accent. Cards are
 flat surfaces with a 1 px border. Nothing glows, nothing fades from one tone
 to another, and no page paints a gradient or a shadow. The type is one family

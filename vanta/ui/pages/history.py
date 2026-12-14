@@ -7,9 +7,14 @@ from ...core.history import (
     scan_history,
     week_brawler_rows,
     week_hour_rows,
+    week_mode_rows,
+    week_recent_form,
+    week_trophy_drawdown,
     week_trophy_hour_rows,
     week_trophy_rows,
     week_trophy_weekday_rows,
+    week_win_trend,
+    week_win_weekday_rows,
 )
 from ...core.history_rows import write_history_csv
 from ...core.resources import logs_dir
@@ -23,9 +28,15 @@ from .history_cards import (
     BrawlerWeekCard,
     HourWeekCard,
     LiveHistoryCard,
+    ModeWeekCard,
+    RecentFormCard,
+    TrophyDrawdownCard,
     TrophyHourCard,
+    TrophyUnderwaterCard,
     TrophyWeekCard,
     TrophyWeekdayCard,
+    WinTrendCard,
+    WinWeekdayCard,
 )
 from .history_charts import (
     SessionChart,
@@ -84,13 +95,46 @@ class HistoryPage(tk.Frame):
         self.damaged.grid(row=1, column=0, columnspan=7, sticky="w")
         self.damaged.grid_remove()
 
-        self.list = tk.Frame(self, bg=T.STAGE)
-        self.list.grid(row=2, column=0, sticky="nsew", padx=gx,
-                        pady=(0, pad))
+        # The cards outgrow the 700 px window: 2,546 px of them in a 522 px
+        # list. The list is a real viewport now: the canvas owns the scroll,
+        # the rail shows where the reader is, and the wheel and the keyboard
+        # move the same region. The header and the totals stay in place.
+        self.scroll = tk.Frame(self, bg=T.STAGE)
+        self.scroll.grid(row=2, column=0, sticky="nsew", padx=gx,
+                         pady=(0, pad))
+        self.rail = T.ScrollRail(self.scroll, self._scroll_cards, width=10,
+                                 bg=T.STAGE)
+        self.rail.pack(side="right", fill="y")
+        self.view = tk.Canvas(self.scroll, bg=T.STAGE, highlightthickness=1,
+                              highlightbackground=T.STAGE,
+                              highlightcolor=T.FOCUS, bd=0, height=1,
+                              takefocus=True, yscrollcommand=self.rail.set)
+        self.view.pack(side="left", fill="both", expand=True)
+        self.list = tk.Frame(self.view, bg=T.STAGE)
+        self._list_window = self.view.create_window(0, 0, window=self.list,
+                                                    anchor="nw")
+        self.view.bind("<Configure>", self._resize_cards, add="+")
+        self.list.bind("<Configure>",
+                       lambda _e: self._scroll_region(), add="+")
+        for sequence in ("<Down>", "<Up>", "<Next>", "<Prior>",
+                         "<Home>", "<End>"):
+            self.view.bind(sequence, self._key_cards, add="+")
+        self.view.bind("<Button-1>", lambda _e: self.view.focus_set(),
+                       add="+")
+        # The wheel fires on the child under the pointer, not on this page.
+        # One window binding checks the pointer against the viewport, so the
+        # cards need no per-widget copy and no other page steals the notch.
+        top = self.winfo_toplevel()
+        for sequence in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
+            top.bind(sequence, self._wheel_cards, add="+")
         self.live_card = LiveHistoryCard(self.list, app)
         self.live_card.pack(fill="x", pady=(0, T.GAP_ROW))
         self.trophy_card = TrophyWeekCard(self.list, app)
         self.trophy_card.pack(fill="x", pady=(0, T.GAP_ROW))
+        self.drawdown_card = TrophyDrawdownCard(self.list, app)
+        self.drawdown_card.pack(fill="x", pady=(0, T.GAP_ROW))
+        self.underwater_card = TrophyUnderwaterCard(self.list, app)
+        self.underwater_card.pack(fill="x", pady=(0, T.GAP_ROW))
         self.trophy_hour_card = TrophyHourCard(self.list, app)
         self.trophy_hour_card.pack(fill="x", pady=(0, T.GAP_ROW))
         self.trophy_weekday_card = TrophyWeekdayCard(self.list, app)
@@ -99,6 +143,14 @@ class HistoryPage(tk.Frame):
         self.brawler_card.pack(fill="x", pady=(0, T.GAP_ROW))
         self.hour_card = HourWeekCard(self.list, app)
         self.hour_card.pack(fill="x", pady=(0, T.GAP_ROW))
+        self.win_weekday_card = WinWeekdayCard(self.list, app)
+        self.win_weekday_card.pack(fill="x", pady=(0, T.GAP_ROW))
+        self.trend_card = WinTrendCard(self.list, app)
+        self.trend_card.pack(fill="x", pady=(0, T.GAP_ROW))
+        self.mode_card = ModeWeekCard(self.list, app)
+        self.mode_card.pack(fill="x", pady=(0, T.GAP_ROW))
+        self.recent_card = RecentFormCard(self.list, app)
+        self.recent_card.pack(fill="x", pady=(0, T.GAP_ROW))
         self.chart_card = T.Panel(self.list, pad=T.PAD_TIGHT)
         chart_head = tk.Frame(self.chart_card.body, bg=T.SURFACE)
         chart_head.pack(fill="x")
@@ -143,6 +195,51 @@ class HistoryPage(tk.Frame):
         self.error.pack_forget()
         self.loading.pack(fill="x")
         self.reload_async()
+    def _scroll_cards(self, *args):
+        self.view.yview(*args)
+
+    def _scroll_region(self):
+        """The canvas region is the card stack, not the viewport."""
+        if not self.list.winfo_exists():
+            return
+        width = max(self.view.winfo_width(), self.list.winfo_reqwidth())
+        self.view.configure(scrollregion=(
+            0, 0, width, max(1, self.list.winfo_reqheight())))
+
+    def _resize_cards(self, event):
+        self.view.itemconfigure(self._list_window, width=max(1, event.width))
+        self._scroll_region()
+
+    def _wheel_cards(self, event):
+        """Scroll only while the pointer is over the visible History list."""
+        if self.app.current_page != "history" or not self.winfo_ismapped():
+            return None
+        left, top = self.view.winfo_rootx(), self.view.winfo_rooty()
+        right = left + self.view.winfo_width()
+        bottom = top + self.view.winfo_height()
+        if not (left <= event.x_root < right and top <= event.y_root < bottom):
+            return None
+        if getattr(event, "num", None) == 4:
+            step = -1
+        elif getattr(event, "num", None) == 5:
+            step = 1
+        else:
+            step = -1 if getattr(event, "delta", 0) > 0 else 1
+        self.view.yview_scroll(3 * step, "units")
+        return "break"
+
+    def _key_cards(self, event):
+        """Arrows, Page Up/Down, Home and End move the same list."""
+        key = event.keysym
+        if key == "Home":
+            self.view.yview_moveto(0.0)
+        elif key == "End":
+            self.view.yview_moveto(1.0)
+        else:
+            step = {"Down": 1, "Up": -1, "Next": 6, "Prior": -6}.get(key, 0)
+            if step:
+                self.view.yview_scroll(step, "units")
+        return "break"
 
     def on_show(self):
         self._reading = True
@@ -206,6 +303,11 @@ class HistoryPage(tk.Frame):
         self.live_card.fit()
         self.trophy_card.set_rows(week_trophy_rows())
         self.trophy_card.fit()
+        drawdown = week_trophy_drawdown()
+        self.drawdown_card.set_rows(drawdown)
+        self.drawdown_card.fit()
+        self.underwater_card.set_rows(drawdown)
+        self.underwater_card.fit()
         self.trophy_hour_card.set_rows(week_trophy_hour_rows())
         self.trophy_hour_card.fit()
         self.trophy_weekday_card.set_rows(week_trophy_weekday_rows())
@@ -214,6 +316,14 @@ class HistoryPage(tk.Frame):
         self.brawler_card.fit()
         self.hour_card.set_rows(week_hour_rows())
         self.hour_card.fit()
+        self.win_weekday_card.set_rows(week_win_weekday_rows())
+        self.win_weekday_card.fit()
+        self.trend_card.set_data(week_win_trend())
+        self.trend_card.fit()
+        self.mode_card.set_rows(week_mode_rows())
+        self.mode_card.fit()
+        self.recent_card.set_rows(week_recent_form())
+        self.recent_card.fit()
         T.fit_stat_row(self.summary_cards.values())
         self.empty.pack_forget()
         if entries:
@@ -229,3 +339,7 @@ class HistoryPage(tk.Frame):
             row.pack(fill="x", pady=2)
             row.set_entry(entry)
             self.rows.append(row)
+        # The cards were fitted above; the stack's own request is the scroll
+        # region, so a reload cannot leave the viewport at the old height.
+        self.list.update_idletasks()
+        self._scroll_region()

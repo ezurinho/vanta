@@ -18,9 +18,12 @@ import time
 import tkinter as tk
 
 from ...core.brawlers import ROLE_COLOR
+from ...core.goal import goal_pace, goal_state, goal_streak, goal_week, next_goal, normalise_goal
+from ...core.history import week_brief
 from ...core.modes import MODES, get
 from .. import theme as T
 from ..ui_hero import HeroStage, HomeBackdrop
+from ..ui_jobs import PageJobs
 from ..ui_tokens import HOME_STAGE_W, fit, greet
 from ..ui_widgets import ModeRow
 
@@ -30,6 +33,340 @@ HERO_BAND_H = 200     # the hero's own height, so the strip cannot ride up
 GREETING_WRAP = HOME_STAGE_W + 160   # the first guess: the copy column
 WORDS_W = 240         # below this the words, not the stage, give way
 RAIL_CARDS = 5   # the five modes the session plays after the one now
+
+
+class WeekBrief(tk.Frame):
+    """The last seven days in one quiet line under the ready pill.
+
+    The first screen answers what the next press does. This line answers
+    the other question a player asks before pressing: how did the week go?
+    One cell is one day; a day with no decided match is a flat gap, not a
+    loss. The record and the rate are words and numbers, so the strip is
+    never the only way to read it.
+    """
+
+    CELLS = 7
+
+    def __init__(self, master, app, *, reload):
+        super().__init__(master, bg=T.STAGE)
+        self.app = app
+        self._reload = reload
+        self._error = False
+        self._data = None
+        self.rule = tk.Frame(self, bg=T.LINE_SOFT, height=1)
+        self.rule.pack(fill="x", pady=(0, T.GAP_CONTROL))
+        row = tk.Frame(self, bg=T.STAGE)
+        row.pack(fill="x")
+        self.row = row
+        self.eyebrow = T.label(row, app.t("home.brief.label"),
+                               size=T.EYEBROW, weight="bold", fg=T.DIM,
+                               bg=T.STAGE)
+        self.eyebrow.pack(side="left")
+        self.strip = tk.Canvas(row, width=self.CELLS * 11, height=12,
+                               bg=T.STAGE, highlightthickness=0, bd=0)
+        self.strip.pack(side="left", padx=(T.GAP_CONTROL, 0))
+        self.rate = T.label(row, "", size=T.TITLE, weight="bold",
+                            fg=T.TEXT, bg=T.STAGE)
+        self.rate.pack(side="left", padx=(T.GAP_CONTROL, 0))
+        self.record = T.label(row, "", size=T.SMALL, fg=T.MUTED, bg=T.STAGE)
+        self.record.pack(side="left", padx=(T.GAP_CONTROL, 0))
+        self.net = T.label(row, "", size=T.SMALL, fg=T.DIM, bg=T.STAGE)
+        self.net.pack(side="left", padx=(T.GAP_CONTROL, 0))
+        self.link = T.Button(row, app.t("home.brief.history"), self._action,
+                             variant="ghost", width=74,
+                             height=T.BUTTON_H_TINY, font_size=T.EYEBROW,
+                             bg=T.STAGE)
+        self.link.pack(side="right")
+        self.bind("<Configure>", self._fit, add="+")
+        self.set_loading()
+
+    def _fit(self, event=None):
+        """The strip gives way first in a narrow pane; the words stay."""
+        width = event.width if event is not None else self.winfo_width()
+        if width <= 1:
+            return
+        shown = bool(self.strip.winfo_manager())
+        if width < 420 and shown:
+            self.strip.pack_forget()
+        elif width >= 420 and not shown:
+            self.strip.pack(side="left", padx=(T.GAP_CONTROL, 0),
+                            before=self.rate)
+
+    def _draw_days(self, days):
+        self.strip.delete("all")
+        for index, day in enumerate(days[:self.CELLS]):
+            if not day.get("matches"):
+                fill = T.SURFACE3
+            elif day.get("wins", 0) > day.get("losses", 0):
+                fill = T.OK
+            elif day.get("losses", 0) > day.get("wins", 0):
+                fill = T.BAD
+            else:
+                fill = T.mix(T.SURFACE3, T.ACCENT, 0.25)
+            x = index * 11.0
+            T.rounded(self.strip, x, 2, x + 8, 10, 2, fill=fill, outline="")
+
+    def set_loading(self):
+        self._error = False
+        self._data = None
+        self.rate.configure(text="\u2026", fg=T.DIM)
+        self.record.configure(text=self.app.t("home.brief.loading"), fg=T.MUTED)
+        self.net.configure(text="", fg=T.DIM)
+        self.strip.delete("all")
+        self.link.set_label(self.app.t("home.brief.history"))
+        self.link.set_enabled(True)
+
+    def set_brief(self, data):
+        self._error = False
+        self._data = data or {}
+        self._draw_days(self._data.get("days") or [])
+        if not self._data.get("matches"):
+            self.rate.configure(text="\u2014", fg=T.DIM)
+            self.record.configure(text=self.app.t("home.brief.empty"),
+                                  fg=T.MUTED)
+            self.net.configure(text="", fg=T.DIM)
+        else:
+            rate = int(round((self._data.get("rate") or 0.0) * 100))
+            self.rate.configure(text="%d%%" % rate, fg=T.TEXT)
+            self.record.configure(
+                text=self.app.t("home.brief.record",
+                                wins=self._data.get("wins", 0),
+                                losses=self._data.get("losses", 0)),
+                fg=T.MUTED)
+            net = self._data.get("net")
+            if net is None:
+                self.net.configure(text="", fg=T.DIM)
+            else:
+                sign = "+" if net > 0 else ""
+                tone = T.OK if net > 0 else (T.BAD if net < 0 else T.DIM)
+                self.net.configure(
+                    text=self.app.t("home.brief.net",
+                                    value="%s%d" % (sign, net)),
+                    fg=tone)
+        self.link.set_label(self.app.t("home.brief.history"))
+        self.link.set_enabled(True)
+
+    def set_error(self):
+        self._error = True
+        self._data = None
+        self.rate.configure(text="!", fg=T.BAD)
+        self.record.configure(text=self.app.t("home.brief.error"), fg=T.MUTED)
+        self.net.configure(text="", fg=T.DIM)
+        self.strip.delete("all")
+        self.link.set_label(self.app.t("home.brief.retry"))
+        self.link.set_enabled(True)
+
+    def _action(self):
+        if self._error:
+            self._reload()
+        else:
+            self.app.show_page("history")
+
+
+class GoalLine(tk.Frame):
+    """Today's match goal inside the session card: one target, one bar.
+
+    The line is part of the strip, not a second card: the target belongs to
+    the session the button starts. The words carry the state; the flat bar
+    is support only. A missing history read is a dash, never a zero.
+    """
+
+    def __init__(self, master, app, *, save):
+        super().__init__(master, bg=T.SURFACE)
+        self.app = app
+        self._save = save
+        self._matches = None
+        self._days = None
+        self._error = False
+        self._ratio = 0.0
+        self._minutes_left = None
+        row = tk.Frame(self, bg=T.SURFACE)
+        row.pack(fill="x")
+        self.row = row
+        self.label = T.label(row, app.t("home.goal.label"), size=T.EYEBROW,
+                             weight="bold", fg=T.DIM, bg=T.SURFACE)
+        self.label.pack(side="left")
+        self.value = T.label(row, "\u2014", size=T.TITLE, weight="bold",
+                             fg=T.TEXT, bg=T.SURFACE)
+        self.value.pack(side="left", padx=(T.GAP_CONTROL, 0))
+        self.note = T.label(row, "", size=T.SMALL, fg=T.MUTED, bg=T.SURFACE)
+        self.note.pack(side="left", padx=(T.GAP_CONTROL, 0))
+        self.streak = T.label(row, "", size=T.SMALL, fg=T.DIM, bg=T.SURFACE)
+        self.streak.pack(side="left", padx=(T.GAP_CONTROL, 0))
+        self.pace = T.label(row, "", size=T.SMALL, fg=T.DIM, bg=T.SURFACE)
+        self.pace.pack(side="left", padx=(T.GAP_CONTROL, 0))
+        self.button = T.Button(row, app.t("home.goal.off"), self._cycle,
+                               variant="ghost", width=88,
+                               height=T.BUTTON_H_TINY, font_size=T.EYEBROW,
+                               bg=T.SURFACE)
+        self.button.pack(side="right")
+        self.bar = tk.Canvas(self, height=4, bg=T.SURFACE,
+                             highlightthickness=0, bd=0)
+        self.bar.pack(fill="x", pady=(T.GAP_CONTROL, 0))
+        self.bar.bind("<Configure>", lambda _event: self._draw_bar())
+        self.week_line = tk.Frame(self, bg=T.SURFACE)
+        self.week = tk.Frame(self.week_line, bg=T.SURFACE)
+        self.week.pack(side="left")
+        self.week_cells = []
+        for _ in range(7):
+            cell = tk.Frame(self.week, width=14, height=6, bg=T.SURFACE3,
+                            bd=0, highlightthickness=1,
+                            highlightbackground=T.SURFACE3)
+            cell.pack(side="left", padx=(0, 3))
+            cell.pack_propagate(False)
+            self.week_cells.append(cell)
+        self.week_note = T.label(self.week_line, "", size=T.SMALL,
+                                 fg=T.DIM, bg=T.SURFACE)
+        self.week_note.pack(side="left", padx=(T.GAP_CONTROL, 0))
+        self.week_line.pack(fill="x", pady=(T.GAP_CONTROL, 0))
+        self.bind("<Configure>", self._fit, add="+")
+        self.refresh()
+
+    def _goal(self):
+        return normalise_goal(self.app.settings.get("match_goal", 0))
+
+    def _cycle(self):
+        self.app.settings["match_goal"] = next_goal(self._goal())
+        self._save()
+        self.refresh()
+
+    def set_matches(self, matches):
+        self._error = False
+        self._matches = matches
+        self.refresh()
+
+    def set_days(self, days):
+        """The saved seven days, newest last; a gap stops the streak."""
+        self._days = list(days or [])
+        self.refresh()
+
+    def snapshot(self):
+        """The goal and its streak for the read-only setup screen."""
+        state = goal_streak(self._days, self._goal())
+        return {"goal": state["goal"], "days": state["days"],
+                "known": state["known"]}
+
+    def set_waiting(self):
+        self._error = False
+        self._matches = None
+        self.refresh()
+
+    def set_unknown(self):
+        self._error = True
+        self._matches = None
+        self.refresh()
+
+    def refresh(self):
+        goal = self._goal()
+        state = goal_state(self._matches, goal)
+        self._ratio = state["ratio"]
+        if self._error:
+            value, note, tone = "\u2014", self.app.t("home.goal.unknown"), T.BAD
+        elif state["missing"]:
+            value, note, tone = "\u2014", self.app.t("home.goal.waiting"), T.DIM
+        elif goal == 0:
+            value = str(state["count"])
+            note = self.app.t("home.goal.today")
+            tone = T.TEXT if state["count"] else T.DIM
+        elif state["count"] == 0:
+            value = self.app.t("home.goal.value", done=0, goal=goal)
+            note = self.app.t("home.goal.none")
+            tone = T.MUTED
+        elif state["reached"]:
+            value = self.app.t("home.goal.value", done=goal, goal=goal)
+            note = self.app.t("home.goal.reached")
+            tone = T.OK
+        else:
+            value = self.app.t("home.goal.value", done=state["count"], goal=goal)
+            note = self.app.t("home.goal.left", count=state["left"])
+            tone = T.TEXT
+        self.value.configure(text=value, fg=tone)
+        self.note.configure(text=note)
+        streak = goal_streak(self._days, goal)
+        if streak["goal"] == 0 or not streak["known"]:
+            self.streak.configure(text="")
+        elif streak["days"]:
+            self.streak.configure(
+                text=self.app.t("home.goal.streak", days=streak["days"]),
+                fg=T.OK if streak["days"] >= 2 else T.DIM)
+        else:
+            self.streak.configure(text=self.app.t("home.goal.streak.none"),
+                                  fg=T.DIM)
+        self.button.set_label(self.app.t("home.goal.set", goal=goal)
+                              if goal else self.app.t("home.goal.off"))
+        minutes = self._minutes_left
+        if minutes is None:
+            now = time.localtime()
+            minutes = 24 * 60 - (now.tm_hour * 60 + now.tm_min)
+        state = goal_pace(self._matches, goal, minutes)
+        if state["state"] == "open":
+            text = self.app.t("home.goal.pace.need",
+                              rate="%.1f" % state["per_hour"])
+        elif state["state"] == "late":
+            text = self.app.t("home.goal.pace.late")
+        else:
+            text = ""
+        self.pace.configure(text=text)
+        week = goal_week(self._days, goal)
+        if goal == 0 or not week["known"]:
+            self.week_note.configure(text="")
+            for cell in self.week_cells:
+                cell.configure(bg=T.SURFACE, highlightbackground=T.SURFACE3)
+        else:
+            self.week_note.configure(
+                text=self.app.t("home.goal.week", met=week["met"],
+                                total=len(week["cells"])))
+            cells = week["cells"]
+            for index, cell in enumerate(self.week_cells):
+                if index < len(cells):
+                    state = cells[index]["state"]
+                    cell.configure(bg=T.OK if state == "met" else T.SURFACE3,
+                                   highlightbackground=T.SURFACE3)
+                else:
+                    cell.configure(bg=T.SURFACE,
+                                   highlightbackground=T.SURFACE3)
+        self._draw_bar()
+
+    def _draw_bar(self):
+        self.bar.delete("all")
+        width = max(1, self.bar.winfo_width())
+        T.rounded(self.bar, 0, 0, width, 3, 2, fill=T.SURFACE3, outline="")
+        if self._ratio > 0:
+            fill = max(3, (width - 1) * self._ratio)
+            T.rounded(self.bar, 0, 0, fill, 3, 2,
+                      fill=T.OK if self._ratio >= 1.0 else T.ACCENT,
+                      outline="")
+
+    def _fit(self, event=None):
+        """The bar and the note give way first; the number and button stay."""
+        width = event.width if event is not None else self.winfo_width()
+        if width <= 1:
+            return
+        if width < 420:
+            if self.note.winfo_manager():
+                self.note.pack_forget()
+            if self.pace.winfo_manager():
+                self.pace.pack_forget()
+            if self.streak.winfo_manager():
+                self.streak.pack_forget()
+            if self.bar.winfo_manager():
+                self.bar.pack_forget()
+            if self.week_line.winfo_manager():
+                self.week_line.pack_forget()
+        else:
+            if not self.note.winfo_manager():
+                self.note.pack(side="left", padx=(T.GAP_CONTROL, 0),
+                               before=self.button)
+            if not self.streak.winfo_manager():
+                self.streak.pack(side="left", padx=(T.GAP_CONTROL, 0),
+                                 before=self.button)
+            if not self.pace.winfo_manager():
+                self.pace.pack(side="left", padx=(T.GAP_CONTROL, 0),
+                               before=self.button)
+            if not self.bar.winfo_manager():
+                self.bar.pack(fill="x", pady=(T.GAP_CONTROL, 0))
+            if not self.week_line.winfo_manager():
+                self.week_line.pack(fill="x", pady=(T.GAP_CONTROL, 0))
 
 
 class HomePage(tk.Frame):
@@ -50,6 +387,7 @@ class HomePage(tk.Frame):
         self._narrow = False
         self._layout_job = None
         self._strip_job = None
+        self.jobs = PageJobs(self)
         self.bind("<Map>", self._on_map, add="+")
         self.bind("<Destroy>", self._stop_reveal, add="+")
         self.bind("<Destroy>", self._stop_layout, add="+")
@@ -109,6 +447,8 @@ class HomePage(tk.Frame):
         self.status = T.Pill(copy, self.app.t("home.ready"), tone=T.MUTED,
                              bg=T.STAGE)
         self.status.pack(anchor="w", pady=(T.PAD_CARD, 0))
+        self.brief = WeekBrief(copy, self.app, reload=self._refresh_brief)
+        self.brief.pack(anchor="w", fill="x", pady=(T.PAD_CARD, 0))
         # A column that changes size re-wraps the words once. A label alone
         # does not clip: it would push the stage, so the width is a promise.
         copy.bind("<Configure>", self._wrap_greeting, add="+")
@@ -174,6 +514,8 @@ class HomePage(tk.Frame):
                                height=56, icon_name="play",
                                font_size=T.TITLE, bg=T.SURFACE)
         self.button.pack(side="left")
+        self.goal = GoalLine(control.body, self.app, save=self._save_goal)
+        self.goal.pack(fill="x", pady=(T.GAP_CARD, 0))
         # A full-width card keeps the canvas' own 1 px height until it is
         # asked for its content's: without the fit the strip is a line.
         control.fit()
@@ -352,10 +694,33 @@ class HomePage(tk.Frame):
         self.stage.resume()
         self.sync()
         self._start_reveal()
+        self._refresh_brief()
 
     def on_hide(self):
         self.stage.pause()
         self._stop_reveal()
+        self.jobs.stop()
+
+    def _refresh_brief(self):
+        """Read the week off the paint path and show the waiting line."""
+        self.brief.set_loading()
+        self.goal.set_waiting()
+        self.jobs.submit(week_brief, apply=self._brief_loaded)
+
+    def _brief_loaded(self, result, error):
+        if error is not None or result is None:
+            self.brief.set_error()
+            self.goal.set_unknown()
+        else:
+            self.brief.set_brief(result)
+            days = (result or {}).get("days") or []
+            today = days[-1].get("matches", 0) if days else 0
+            self.goal.set_days(days)
+            self.goal.set_matches(today)
+
+    def _save_goal(self):
+        """Save the goal through the same settings writer as every control."""
+        self.app._save()
 
     # -------------------------------------------------------- the arrival
     def _on_map(self, _event=None):
@@ -441,9 +806,27 @@ class HomePage(tk.Frame):
                                after=self.band)
             # A short or narrow page cannot hold the theatre's 200 px: the
             # words keep the band's top and the strip comes up under them.
+            # At 360x640 there is no room for the greeting, the tagline,
+            # the week strip, the goal and the band: the narrow page keeps
+            # the greeting and the state, and the goal stays in the strip
+            # area the dashboard and the setup screen already own.
+            if narrow:
+                self.tagline.pack_forget()
+                self.brief.pack_forget()
+                self.goal.pack_forget()
+                # 30 px keeps "Good morning" on one line in the 246 px the
+                # copy column keeps at 360; 40 wrapped and clipped.
+                self.greeting.configure(font=T.font(30, "bold"))
+            else:
+                self.tagline.pack(anchor="w", pady=(T.GAP_ROW, 0),
+                                  before=self.status)
+                self.brief.pack(anchor="w", fill="x",
+                                pady=(T.PAD_CARD, 0))
+                self.goal.pack(fill="x", pady=(T.GAP_CARD, 0))
+                self.greeting.configure(font=T.font(T.GREETING, "bold"))
             self.hero.configure(
                 height=120 if (compact and not narrow) else
-                (132 if narrow else HERO_BAND_H))
+                (112 if narrow else HERO_BAND_H))
             self._apply_strip_layout(narrow)
             self._apply_band_layout(narrow)
             self._fit_tagline()
@@ -518,7 +901,16 @@ class HomePage(tk.Frame):
             for column, (cell, _caption) in enumerate(self._band_cells):
                 cell.grid_configure(row=0, column=column, sticky="nw",
                                     padx=(0, T.GAP_CARD), pady=0)
+        # The grid re-flows on the idle pass that follows the re-grid, so a
+        # fit here would size the card to the row it no longer has: the
+        # stacked card came out 7 px short of its own second cell at 360.
         self.band.fit()
+        self.after_idle(self._fit_band)
+
+    def _fit_band(self):
+        """Size the band after the stacked rows have re-flowed."""
+        if self.winfo_exists():
+            self.band.fit()
 
     def _stop_layout(self, event=None):
         if event is not None and event.widget is not self:

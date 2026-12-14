@@ -1,18 +1,10 @@
-# VANTA 0.5.38
+# VANTA 0.5.52
 
-The brawler week card now names the best brawler by win rate. It needs at least
-three decided matches in the last seven days, so one lucky match cannot win.
-The label shows the brawler and the whole win rate next to the subtext. The card
-stays flat and keeps the `made by ezur` line.
+The daily goal now shows the shape of the week, not only the streak:
 
-The release workflow no longer creates a release. It runs only by hand and
-attaches the files to a release that `ezurinho` already created. This keeps the
-release author `ezurinho`.
-
-The executable is an unsigned Windows preview. GitHub Releases carries
-`VANTA.exe`, `VANTA-0.5.38-win64.zip`, `LICENSE` and `SHA256SUMS.txt`.
-Windows SmartScreen may warn because no trusted code-signing certificate is
-configured.
-
-The live route is still unfinished. No armed session has run against Brawl
-Stars. The new label is tested on saved entries, not on a live match.
+- Seven flat cells show the last seven saved days. A filled cell met the
+  goal, a hollow cell stayed under it, and an empty cell is a gap.
+- A `5 of 7 at goal` word carries the same count in text.
+- The strip hides under 420 px with the bar and the note. The number, the
+  streak word and the goal button stay.
+- The release ships `VANTA.exe` only, plus `LICENSE` and `SHA256SUMS.txt`.

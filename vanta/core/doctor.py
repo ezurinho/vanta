@@ -17,6 +17,7 @@ import os
 import sys
 from dataclasses import dataclass, field, replace
 
+from .. import __version__
 from . import emulators, format, live, profiles, setup
 from .brawlers import known
 from .pyla import resolve_path
@@ -422,3 +423,121 @@ def main(argv=None) -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
+
+
+def _ok(value):
+    """engine_status() stores (ok, key, args) tuples."""
+    return bool(value and value[0])
+
+
+def doctor_rows(*, installed: str = "", latest: str = "", update_error: str = "",
+                engine: dict | None = None, last_error: str = "") -> list[dict]:
+    """Build the five lines the Check my setup screen shows.
+
+    The caller passes values it already has. This function does not read the
+    network, start the emulator, load settings or write a file.
+    """
+    engine = engine or {}
+    capture = _ok(engine.get("capture"))
+    device = _ok(engine.get("device"))
+    installed = str(installed or __version__)
+    latest = str(latest or "")
+
+    if latest and latest != installed:
+        release = "New release %s is ready." % latest
+    elif latest:
+        release = "%s is the newest release." % installed
+    elif update_error:
+        release = "Could not check for a release."
+    else:
+        release = "No release check yet."
+
+    if capture and device:
+        connected = "Game window and device are connected."
+    elif capture:
+        connected = "Game window is connected. Device is not."
+    elif device:
+        connected = "Device is connected. Game window is not."
+    else:
+        connected = "Game window is not connected."
+
+    missing = []
+    if not capture:
+        missing.append("Start the emulator and open Brawl Stars.")
+    if not device:
+        missing.append("Connect ADB to the emulator.")
+    if not missing:
+        missing.append("Nothing. The app has the frame it needs.")
+    if update_error:
+        missing.append("Release check: %s" % update_error)
+    error = str(last_error or update_error or "").strip()
+
+    return [
+        {"label": "Installed version", "value": installed, "ok": True},
+        {"label": "New release", "value": release,
+         "ok": bool(latest and latest == installed)},
+        {"label": "Account and browser", "value": connected,
+         "ok": capture and device},
+        {"label": "Missing data", "value": " ".join(missing),
+         "ok": not missing or missing == ["Nothing. The app has the frame it needs."]},
+        {"label": "Last error", "value": error or "None.",
+         "ok": not error},
+    ]
+
+
+def doctor_headline(rows) -> str:
+    """One plain sentence above the five saved facts.
+
+    A newer release is useful news, not a reason the game cannot start, so
+    it does not count as a blocked check. Every other false row does.
+    """
+    blocked = [row for row in rows or []
+               if not row.get("ok") and row.get("label") != "New release"]
+    if not rows:
+        return "Action needed: no setup facts were read."
+    if not blocked:
+        words = {5: "five", 6: "six"}.get(len(rows), str(len(rows)))
+        return "Setup ready. The %s checks have what they need." % words
+    if len(blocked) == 1:
+        return "Action needed: 1 check. Read the red line below."
+    return "Action needed: %d checks. Read the red lines below." % len(blocked)
+
+
+def _goal_line(snapshot) -> str:
+    """The goal row's words: the streak, an off goal, or an unread one."""
+    if not snapshot or not snapshot.get("known"):
+        return "not read yet"
+    goal = int(snapshot.get("goal") or 0)
+    if goal == 0:
+        return "goal off"
+    days = int(snapshot.get("days") or 0)
+    return "%d %s at goal %d" % (days, "day" if days == 1 else "days", goal)
+
+
+def rows_for_app(app) -> list[dict]:
+    """Read the live app's saved state; never call the network."""
+    state = getattr(getattr(app, "updates", None), "state", None)
+    from .resources import engine_status
+    last = ""
+    handoff = getattr(app, "_last_handoff", None)
+    if handoff is not None and getattr(handoff, "error", ""):
+        last = str(handoff.error)
+    rows = doctor_rows(
+        installed=getattr(app, "version", __version__),
+        latest=str(getattr(state, "latest", "") or ""),
+        update_error=str(getattr(state, "error", "") or ""),
+        engine=engine_status(),
+        last_error=last,
+    )
+    pages = getattr(app, "pages", None)
+    page = pages.get("home") if isinstance(pages, dict) else None
+    goal = getattr(page, "goal", None)
+    snapshot = goal.snapshot() if hasattr(goal, "snapshot") else None
+    rows.append({"label": "Goal streak", "value": _goal_line(snapshot),
+                 "ok": True})
+    return rows
+
+
+def doctor_text(rows) -> str:
+    """Plain text for the copy button and for a terminal check."""
+    return "\n".join("%s: %s" % (row["label"], row["value"]) for row in rows)

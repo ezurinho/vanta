@@ -7,8 +7,9 @@ the exe's properties say what it is. Run from anywhere:
 
 By default the build ends by launching the new exe with ``--selftest``. Pass
 ``--no-smoke`` on a machine where nothing may be opened. The release workflow
-uses ``--no-smoke`` and checks only the packaged ``--version`` output; it never
-opens the Tk window.
+uses ``--no-smoke`` for the build step, then runs the packaged ``--version``
+and ``--ui-smoke`` checks itself. ``--ui-smoke`` opens the real window, proves
+Tk mapped it and closes it; a build that cannot show a window is not shipped.
 """
 from __future__ import annotations
 

@@ -1,13 +1,27 @@
 # Releases
 
 GitHub release titles use `VANTA X.Y.Z`; tags use `vX.Y.Z`. The current release
-is **v0.5.38**. `tests/test_release_doc.py` fails when this page and the version
+is **v0.5.52**. `tests/test_release_doc.py` fails when this page and the version
 in `pyproject.toml` disagree.
 
 ## Tags
 
 | Tag | Commit | GitHub release |
 | --- | --- | --- |
+| v0.5.52 | `868147d9c144` | VANTA 0.5.52 |
+| v0.5.51 | `4c7c2a5dcab8` | VANTA 0.5.51 |
+| v0.5.50 | `cf311ace5204` | VANTA 0.5.50 |
+| v0.5.49 | `057332081268` | VANTA 0.5.49 |
+| v0.5.48 | `c31b982aaea7` | VANTA 0.5.48 |
+| v0.5.47 | `716edd4d208f` | VANTA 0.5.47 |
+| v0.5.46 | `543a51e17d90` | VANTA 0.5.46 |
+| v0.5.45 | `af7ae57fbe4a` | VANTA 0.5.45 |
+| v0.5.44 | `2f4573467218` | VANTA 0.5.44 |
+| v0.5.43 | `20086f74fbc6` | VANTA 0.5.43 |
+| v0.5.42 | `4612fbc7d177` | VANTA 0.5.42 |
+| v0.5.41 | `d0b2dbffe548` | VANTA 0.5.41 |
+| v0.5.40 | `0ba681445760` | VANTA 0.5.40 |
+| v0.5.39 | `5c72cd67cc51` | VANTA 0.5.39 |
 | v0.5.38 | `364eab2f5938` | VANTA 0.5.38 |
 | v0.5.36 | `6c68afa0a35c` | VANTA 0.5.36 |
 | v0.5.33 | `34a211a62167` | VANTA 0.5.33 |

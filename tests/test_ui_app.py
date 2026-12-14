@@ -1055,6 +1055,101 @@ class ShellTest(unittest.TestCase):
         finally:
             app.destroy()
 
+    def test_the_underwater_card_draws_a_bar_for_each_recorded_day(self):
+        """The underwater card shows depth, gaps and the recovered days."""
+        app = ui.App("brawl_ball", persist=False, hidden=True, language="en")
+        try:
+            app.show_page("history")
+            app.update()
+            card = app.pages["history"].underwater_card
+            chart = card.chart
+            chart.place(x=0, y=0, width=520, height=chart.H)
+            app.update()
+            card.set_rows({"points": [
+                {"label": "01/12", "known": True, "drawdown": 0},
+                {"label": "02/12", "known": True, "drawdown": -5},
+                {"label": "03/12", "known": True, "drawdown": -15},
+                {"label": "04/12", "known": False, "drawdown": None},
+                {"label": "05/12", "known": True, "drawdown": -2},
+            ]})
+            chart._draw()
+            texts = [chart.itemcget(item, "text") for item in chart.find_all()
+                     if chart.type(item) == "text"]
+            self.assertIn("01/12", texts)
+            self.assertIn("05/12", texts)
+            self.assertIn("peak 0", texts)
+            self.assertIn("deep -15", texts)
+            self.assertEqual(sum(1 for item in chart.find_all()
+                                 if chart.type(item) == "rectangle"), 4)
+            self.assertIn("underwater 3/4 recorded \u00b7 longest 2d \u00b7 now 1d",
+                          card.sub.cget("text"))
+        finally:
+            app.destroy()
+
+    def test_history_cards_scroll_instead_of_clipping_the_last_ones(self):
+        """At the minimum window the card stack is taller than the page."""
+        app = ui.App("brawl_ball", persist=False, hidden=True, language="en")
+        try:
+            app.geometry("1120x700")
+            app.show_page("history")
+            for _ in range(10):
+                app.update()
+            page = app.pages["history"]
+            page.jobs.stop()
+            # The scan is a worker on the real page; read it here so every
+            # card is laid out before the viewport is measured.
+            page.reload()
+            app.update()
+            region = [int(float(value)) for value in
+                      str(page.view.cget("scrollregion")).split()]
+            self.assertGreater(region[3], page.view.winfo_height(),
+                               "the card stack fits, so this test proves nothing")
+            self.assertGreater(page.mode_card.winfo_y(), page.view.winfo_height())
+            page.view.yview_moveto(1.0)
+            app.update()
+            self.assertAlmostEqual(page.view.yview()[1], 1.0, places=2)
+        finally:
+            app.destroy()
+
+    def test_the_mode_card_draws_bars_and_opens_a_text_table(self):
+        """The mode card has a real chart and the same rows as a table."""
+        app = ui.App("brawl_ball", persist=False, hidden=True, language="en")
+        try:
+            app.show_page("history")
+            app.update()
+            # Stop the page's async scan: it would replace the rows this test
+            # sets, and the table is the thing under test.
+            app.pages["history"].jobs.stop()
+            card = app.pages["history"].mode_card
+            chart = card.chart
+            chart.place(x=0, y=0, width=520, height=chart.H)
+            app.update()
+            card.set_rows([
+                {"mode": "Brawl Ball", "matches": 3, "wins": 2, "losses": 1,
+                 "rate": 2 / 3},
+                {"mode": "Gem Grab", "matches": 2, "wins": 1, "losses": 1,
+                 "rate": 0.5},
+            ])
+            chart._draw()
+            texts = [chart.itemcget(item, "text") for item in chart.find_all()
+                     if chart.type(item) == "text"]
+            self.assertIn("Brawl Ball", texts)
+            self.assertIn("67% \u00b7 3", texts)
+            self.assertIn("best Brawl Ball 67% \u00b7 5 decided",
+                          card.sub.cget("text"))
+            card._show_table()
+            app.update()
+            labels = [child.cget("text") for child in card.table.winfo_children()
+                      if child.winfo_class() == "Label"]
+            self.assertIn("Brawl Ball", labels)
+            self.assertIn("67%", labels)
+            self.assertEqual(card.table_button.text, "hide")
+            card._hide_table()
+            self.assertFalse(card.table.winfo_manager())
+            self.assertEqual(card.table_button.text, "table")
+        finally:
+            app.destroy()
+
     def test_the_weekday_card_draws_one_flat_bar_per_day(self):
         """The weekday average uses the same flat bar chart as the day total."""
         app = ui.App("brawl_ball", persist=False, hidden=True, language="en")

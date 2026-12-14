@@ -35,6 +35,8 @@ SETTINGS_DEFAULTS = {
     # Width x height + x + y, saved when the window closes. Empty until the
     # first close, so a fresh install opens at the layout's own size.
     "window": "",
+    # Daily decided-match goal: 0 is off, 5/10/20/50 are the four targets.
+    "match_goal": 0,
 }
 
 # The last settings write that failed, for the Settings page. A failed write
@@ -141,6 +143,8 @@ def load_settings() -> dict:
         data["update_mode"] = stored["update_mode"]
     if window_geometry(stored.get("window")) is not None:
         data["window"] = stored["window"]
+    if stored.get("match_goal") in (0, 5, 10, 20, 50):
+        data["match_goal"] = stored["match_goal"]
     return data
 
 
