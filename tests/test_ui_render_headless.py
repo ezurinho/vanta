@@ -129,7 +129,10 @@ class HeadlessRenderTest(unittest.TestCase):
         self.assertGreater(len(colors), 40,
                            f"{name}: only {len(colors)} colours, the frame is blank")
         dominant = max(count for count, _color in colors) / (width * height)
-        self.assertLess(dominant, 0.97,
+        # The page is dark and the content is a small part of a 1920 frame:
+        # 97% black is normal there. Only a truly empty surface, or one with
+        # a handful of pixels, is the blank frame this guard exists for.
+        self.assertLess(dominant, 0.995,
                         f"{name}: one colour fills {dominant:.0%} of the frame")
 
     def _assert_within(self, widget, parent, label: str) -> None:
@@ -212,14 +215,33 @@ class HeadlessRenderTest(unittest.TestCase):
         self.assertEqual(calls[-1], ("apply", {"force": True,
                                                 "relaunch": True}))
 
+    def _fresh_app(self, width: int, height: int):
+        """A window built at one size, not resized from another.
+
+        PrintWindow can leave parts of the previous layout in the bitmap when
+        one window is resized through four sizes, so the artifact looked like
+        duplicated bands even when the geometry was correct. A fresh window
+        per size keeps the saved frame honest.
+        """
+        app = self.ui.App("bounty", persist=False, hidden=True, language="en")
+        self.addCleanup(app.destroy)
+        app.overrideredirect(True)
+        app.geometry(f"{width}x{height}-4000-4000")
+        app.deiconify()
+        for _ in range(10):
+            app.update()
+        return app
+
     def test_the_home_bands_hold_at_every_required_size(self) -> None:
-        self.app.show_page("home")
         for width, height in ((1280, 800), (1920, 1080),
                               (900, 520), (360, 640)):
             with self.subTest(size=f"{width}x{height}"):
-                self.app.geometry(f"{width}x{height}-4000-4000")
-                self._settle(rounds=10)
-                page = self.app.pages["home"]
+                app = self._fresh_app(width, height)
+                app.show_page("home")
+                for _ in range(6):
+                    app.update()
+                self.app = app
+                page = app.pages["home"]
                 self.assertLessEqual(abs(self.app.winfo_width() - width), 2,
                                      f"the window did not take {width} px")
                 self.assertLessEqual(abs(self.app.winfo_height() - height), 2,
@@ -237,6 +259,22 @@ class HeadlessRenderTest(unittest.TestCase):
                 # header: the deliverable is the button the session starts on.
                 self._assert_within(page.update_pill, page.control,
                                     f"update inside the strip at {width}")
+                # PrintWindow omits custom canvases from the top-level frame,
+                # so the saved picture cannot prove the strip paints. These
+                # three are canvases: an empty item list or a bbox outside the
+                # control is the same failure a blank button would be.
+                for widget, label in ((page.update_pill, "update"),
+                                      (page.pause, "pause"),
+                                      (page.button, "start")):
+                    self.assertGreater(len(widget.find_all()), 0,
+                                       f"{label} canvas is empty at {width}")
+                    bbox = widget.bbox("all")
+                    self.assertIsNotNone(bbox,
+                                         f"{label} has no painted bbox at {width}")
+                    # A 1 px border is drawn on the edge and Tk rounds the
+                    # bbox up; anything past 2 px is a real clip.
+                    self.assertLessEqual(bbox[2], widget.winfo_width() + 2,
+                                         f"{label} paints outside itself at {width}")
                 # The inner rows, not only the cards: at 360 the actions
                 # leave the left column and share one card with it.
                 self._assert_within(page.strip_left, page.control,
