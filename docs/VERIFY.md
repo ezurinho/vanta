@@ -167,3 +167,16 @@ The one real-account step: start MuMu, connect ADB and play one match. Then run 
 * `python3 -m ruff check vanta tests` -> pass.
 * `python3 tools/check_readme_cli.py` -> the README commands and version 0.5.50 agree.
 * The streak reads the seven days the Home brief already loads. It adds no scan and no request. A missing read is a dash, not zero.
+
+## 0.5.50 gate
+
+* `tests.test_ui_home_goal` runs on this host, not skipped: Tk 8.6 and `libtk8.6` were extracted from the Ubuntu packages under `/tmp/tkroot`, Xvfb from the same kind of extraction on `:99`. The two window tests pass.
+* `python3 -m unittest tests.test_goal tests.test_doctor tests.test_ui_home_goal tests.test_i18n` -> 31 tests, OK.
+* `DISPLAY=:99 VANTA_TK=1 python3 -m unittest tests.test_ui_live_panel tests.test_ui_updates_fit` -> 18 tests, OK.
+* `DISPLAY=:99 python3 scripts/headless_suite.py` -> 2088 tests, OK; 57 skipped and two window modules skipped by design in that mode.
+* `python3 -m vanta.gui --ui-smoke` -> `UI OK 1376x780`, exit 0.
+* `python3 -m ruff check vanta tests` -> pass. `python3 tools/check_readme_cli.py` -> 73 flags, 5 commands and version 0.5.50 agree.
+* Windows release run [49238677126](https://github.com/ezurinho/vanta/actions/runs/49238677126) -> success: gate on Ubuntu and Windows, exe built, `--ui-smoke` passed, assets uploaded and their hashes checked. `Release end to end` [49238677744](https://github.com/ezurinho/vanta/actions/runs/49238677744) and `Windows workload capture` [49238676213](https://github.com/ezurinho/vanta/actions/runs/49238676213) also passed for v0.5.50.
+* Downloaded `VANTA.exe` (91,070,800 bytes), `VANTA-0.5.50-win64.zip` (113,707,629 bytes), `LICENSE` and `SHA256SUMS.txt` with curl. `sha256sum -c SHA256SUMS.txt` passed for all three listed files.
+* `VANTA.exe` `bfde5f2b95e9fecf0c77319d7c9fdcc9fd3972dac7e9125db0345eabca3a4653`; zip hash is in `SHA256SUMS.txt` and matches the downloaded file.
+* Not run: a live match on an emulator or a phone. The window was mapped by `--ui-smoke`; the streak line was not operated by hand on a Windows desktop.
