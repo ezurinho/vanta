@@ -192,6 +192,19 @@ class HeadlessRenderTest(unittest.TestCase):
         self.assertEqual(calls, ["check"])
         self.assertEqual(self.app.current_page, "updates")
 
+    def test_the_header_update_button_downloads_and_applies(self) -> None:
+        calls = []
+        self.app.updates.start_download = lambda: calls.append("download") or True
+        self.app._apply_staged_update = (
+            lambda **kwargs: calls.append(("apply", kwargs)) or True)
+        self.app.updates.state.phase = "available"
+        self.app.update_button()
+        self.assertEqual(calls, ["download"])
+        self.app.updates.state.phase = "ready"
+        self.app.update_button()
+        self.assertEqual(calls[-1], ("apply", {"force": True,
+                                                "relaunch": True}))
+
     def test_the_home_bands_hold_at_three_sizes(self) -> None:
         self.app.show_page("home")
         for width, height in ((1120, 700), (1280, 800),
