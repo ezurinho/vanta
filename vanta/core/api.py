@@ -278,15 +278,29 @@ class PlaystyleAPI:
                        if abs(info[side]) > 0.0), default=float("inf"))
         if not info["in_gas"] and nearest > margin_tiles:
             return None
+        if info["in_gas"]:
+            # Already inside the cloud: the only useful step is towards the
+            # centre of the map, not away from a far front on one axis.
+            cx, cy = self._map_center()
+            dx, dy = cx - me[0], cy - me[1]
+            mag = math.hypot(dx, dy) or 1.0
+            return (dx / mag * MAX_JOY, dy / mag * MAX_JOY)
         # Away from the nearest gas front: a step towards the map's centre on
         # the axis the gas is on, never a straight dive through the cloud.
         x, y = 0.0, 0.0
         up, down = info["up"], info["down"]
         left, right = info["left"], info["right"]
-        if min(up, down) <= min(left, right):
-            y = MAX_JOY if up < down else -MAX_JOY
-        if min(left, right) < min(up, down):
-            x = MAX_JOY if left < right else -MAX_JOY
+        # A zero side is open, not a gas front at zero distance. Comparing it
+        # as if it were gas made the body step along the open axis, and the
+        # sign of the other axis could point into the cloud.
+        if up > 0.0 and (down <= 0.0 or up < down):
+            y = MAX_JOY
+        elif down > 0.0:
+            y = -MAX_JOY
+        if right > 0.0 and (left <= 0.0 or right < left):
+            x = -MAX_JOY
+        elif left > 0.0:
+            x = MAX_JOY
         if x == 0.0 and y == 0.0:
             cx, cy = self._map_center()
             dx, dy = cx - me[0], cy - me[1]

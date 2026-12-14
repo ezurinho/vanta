@@ -211,7 +211,9 @@ class ApiGeometryTest(unittest.TestCase):
         world.player = None
         self.assertIsNone(play._escape_gas())
         world.player = Rect(150, 150, 250, 250)
-        self.assertEqual(play._escape_gas(), (0.0, 75.0))
+        step = play._escape_gas()
+        self.assertGreater(step[0], 0.0, "the body leaves the corner towards the centre")
+        self.assertGreater(step[1], 0.0)
         world.player = Rect(400, 400, 600, 600)
         self.assertEqual(play._escape_gas(), None)
         self.assertEqual(play._safe_cubes(), [])
@@ -223,7 +225,7 @@ class ApiGeometryTest(unittest.TestCase):
         world.gas = [Rect(450, 0, 550, 300)]
         world.player = Rect(480, 330, 520, 370)
         step = play._escape_gas()
-        self.assertEqual(step[1], -75.0)
+        self.assertEqual(step[1], 75.0, "gas above: the step goes down")
         world.gas = [Rect(0, 0, 200, 1000), Rect(550, 0, 750, 1000),
                      Rect(0, 300, 1000, 400), Rect(0, 600, 1000, 700)]
         world.player = Rect(400, 480, 600, 520)

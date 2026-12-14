@@ -1,0 +1,121 @@
+{"schema":"vanta.pyla","schema_version":1,"id":"bush_camper","name":"Bush Camper v1","description":"Showdown: holds a bush, leaves when the gas arrives, and fights only what comes close. Based on the bush-camper and survivor behavior in PylaAI's public playstyles.","author":"ezurinho","date":"2026-12-14","brawlers":["all"],"gamemodes":["showdown_solo","showdown_duo","showdown_trio"],"pyla":"1.1","parameters":{"aggression":0.6}}
+
+MAX_JOY = 75.0
+try:
+    TILE = float(TILE_SIZE)
+except:
+    TILE = 36.0
+
+try:
+    _PERSIST = persistent_data
+except:
+    _PERSIST = {}
+_TICKS = _PERSIST.get("ticks", 0) + 1
+_PERSIST["ticks"] = _TICKS
+
+
+def _unit(x, y):
+    mag = math.hypot(x, y)
+    if mag < 1e-6:
+        return (0.0, 0.0)
+    return (x / mag, y / mag)
+
+
+def _step(target):
+    """A joystick step toward a point, with a free side as the fallback."""
+    if target is None:
+        return (0.0, 0.0)
+    me = get_entity_pos(player_data)
+    u = _unit(target[0] - me[0], target[1] - me[1])
+    move = (u[0] * MAX_JOY, u[1] * MAX_JOY)
+    try:
+        if not is_path_blocked(player_data, move, walls):
+            return move
+    except:
+        return move
+    for alt in ((0.0, -MAX_JOY), (-MAX_JOY, 0.0), (0.0, MAX_JOY), (MAX_JOY, 0.0)):
+        try:
+            if not is_path_blocked(player_data, alt, walls):
+                return alt
+        except:
+            return alt
+    return move
+
+
+movement = (0.0, 0.0)
+me = get_entity_pos(player_data)
+
+# Gas is the first rule: standing in it loses the match without a fight.
+try:
+    escape = escape_poison_gas(2.0)
+except:
+    escape = None
+if escape is not None and escape != (0.0, 0.0):
+    movement = escape
+
+try:
+    enemy, gap = find_closest_enemy(enemy_data, me, walls, "attack")
+except:
+    enemy, gap = None, None
+try:
+    safe_range, attack_range, super_range = get_brawler_range(brawler)
+except:
+    safe_range, attack_range, super_range = 4.0, 5.0, 8.0
+try:
+    in_bush = bool(is_in_bush(me))
+except:
+    in_bush = False
+
+if enemy is not None and gap is not None:
+    hittable = False
+    try:
+        hittable = bool(is_enemy_hittable(me, enemy, walls, "attack"))
+    except:
+        hittable = False
+    if hittable and gap <= attack_range:
+        try:
+            attack(x=enemy[0] - me[0], y=enemy[1] - me[1], relative=True)
+        except:
+            pass
+    if is_super_ready and gap <= super_range:
+        try:
+            if is_enemy_hittable(me, enemy, walls, "super"):
+                use_super(x=enemy[0] - me[0], y=enemy[1] - me[1],
+                          relative=True)
+        except:
+            pass
+    # A body inside the safe range is a trade this playstyle does not take:
+    # step away instead of standing in the fire.
+    if gap < safe_range * 0.9 and movement == (0.0, 0.0):
+        away = _unit(me[0] - enemy[0], me[1] - enemy[1])
+        movement = (away[0] * MAX_JOY, away[1] * MAX_JOY)
+
+# No enemy in reach: hold the bush. Every few seconds shift to the nearest
+# bush so the inactivity rule and a closing front do not catch a still body.
+if movement == (0.0, 0.0) and enemy is None:
+    if in_bush and _TICKS % 150 >= 30:
+        movement = (0.0, 0.0)
+    else:
+        target = None
+        try:
+            bush, _gap = nearest_bush(me)
+            target = bush
+        except:
+            target = None
+        if target is None:
+            try:
+                target = map_center_point()
+            except:
+                target = None
+        movement = _step(target)
+
+# A far enemy is not a reason to leave cover: walk back to the bush, not at
+# the body. The attack above still fires when it is in range and visible.
+if movement == (0.0, 0.0) and enemy is not None:
+    target = None
+    try:
+        bush, _gap = nearest_bush(me)
+        target = bush
+    except:
+        target = None
+    movement = _step(target)

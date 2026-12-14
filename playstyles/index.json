@@ -20,6 +20,15 @@
       "summary": "Brawl Ball with the ball at its feet: kicks only at the goal or under pressure, and never shoots through a wall or a teammate."
     },
     {
+      "name": "Bush Camper v1",
+      "file": "bush_camper.pyla",
+      "version": "1",
+      "mode": "showdown",
+      "author": "ezurinho",
+      "active": false,
+      "summary": "Showdown: holds a bush, leaves when the gas arrives and fights only what comes close."
+    },
+    {
       "name": "Trio Showdown v4 - tiles + native nav",
       "file": "trio_showdown_v4.pyla",
       "version": "4",
