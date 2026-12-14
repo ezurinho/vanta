@@ -29,7 +29,6 @@ GREETING_MS = 16      # one of those frames
 HERO_BAND_H = 200     # the hero's own height, so the strip cannot ride up
 GREETING_WRAP = HOME_STAGE_W + 160   # the first guess: the copy column
 WORDS_W = 240         # below this the words, not the stage, give way
-HINT_WRAP = HOME_STAGE_W - 86
 RAIL_CARDS = 5   # the five modes the session plays after the one now
 
 
@@ -67,7 +66,6 @@ class HomePage(tk.Frame):
         tk.Frame(page, bg=T.STAGE).pack(fill="both", expand=True)
         self._build_hero()
         self._build_strip()
-        self._build_hints()
         self._build_band()
         self._build_rail()
         tk.Frame(page, bg=T.STAGE).pack(fill="both", expand=True)
@@ -165,31 +163,6 @@ class HomePage(tk.Frame):
         # asked for its content's: without the fit the strip is a line.
         control.fit()
 
-    # ------------------------------------------------------------- hints
-    def _build_hints(self):
-        # The keyboard is not the only way in, so the link to the dashboard
-        # is the quiet one on the left and the key that starts a session is
-        # the printed one on the right.
-        hints = tk.Frame(self.page, bg=T.STAGE)
-        hints.pack(fill="x", pady=(T.GAP_CONTROL, 0))
-        advanced = tk.Frame(hints, bg=T.STAGE, cursor="hand2")
-        advanced.pack(side="left")
-        link = T.label(advanced, self.app.t("home.advanced"), size=T.BODY,
-                       fg=T.DIM, bg=T.STAGE)
-        link.pack()
-        keys = tk.Frame(hints, bg=T.STAGE)
-        keys.pack(side="right")
-        self.space_key = T.Keycap(keys, self.app.t("key.space"),
-                                  font_size=T.EYEBROW)
-        self.space_key.pack(side="left", anchor="n", pady=(T.GAP_ROW, 0))
-        self._space_key_shown = True
-        self.space_hint = T.label(keys, self.app.t("home.space"), size=T.EYEBROW,
-                                  fg=T.DIM, wraplength=HINT_WRAP,
-                                  justify="left", bg=T.STAGE)
-        self.space_hint.pack(side="left", anchor="n", padx=(T.GAP_CONTROL, 0),
-                             pady=(T.GAP_ROW, 0))
-        self._bind_advanced(advanced, link)
-
     # -------------------------------------------------------------- band
     def _build_band(self):
         # One band, three readings: the brawler the mode picked, the queue it
@@ -202,9 +175,10 @@ class HomePage(tk.Frame):
         self.band = band
         grid = tk.Frame(band.body, bg=T.SURFACE)
         grid.pack(fill="x")
-        for column in range(3):
+        for column in range(2):
             grid.columnconfigure(column, weight=1)
-        pick_cell = self._cell(grid, 0, self.app.t("home.band.pick"), None)[0]
+        pick_cell, pick_caption = self._cell(
+            grid, 0, self.app.t("home.band.pick"), None)[:2]
         avatar = tk.Frame(pick_cell, bg=T.SURFACE)
         avatar.pack(anchor="w", pady=(T.GAP_CONTROL, 0))
         self.pick_avatar = tk.Canvas(avatar, width=26, height=26,
@@ -215,11 +189,10 @@ class HomePage(tk.Frame):
                                  fg=T.TEXT, bg=T.SURFACE)
         self.pick_name.pack(side="left", padx=(T.GAP_CONTROL, 0))
         self._pick_photo = None
-        self.band_queue = self._cell(grid, 1, self.app.t("home.band.queue"))[1]
-        self.band_playstyle = self._cell(
-            grid, 2, self.app.t("home.band.playstyle"))[1]
-        self.band_queue.configure(
-            text=self.app.t("home.queued", count=len(MODES)))
+        style_cell, style_caption, self.band_playstyle = self._cell(
+            grid, 1, self.app.t("home.band.playstyle"))
+        self._bind_cell(pick_cell, pick_caption, "brawlers")
+        self._bind_cell(style_cell, style_caption, "playstyles")
         # A full-width card keeps the canvas' own 1 px height until it is
         # asked for its content's: without the fit the band is a line.
         band.fit()
@@ -266,35 +239,40 @@ class HomePage(tk.Frame):
         """
         cell = tk.Frame(grid, bg=T.SURFACE)
         cell.grid(row=0, column=column, sticky="nw", padx=(0, T.GAP_CARD))
-        T.label(cell, caption, size=T.EYEBROW, weight="bold", fg=T.DIM,
-                bg=T.SURFACE).pack(anchor="w")
+        cap = T.label(cell, caption, size=T.EYEBROW, weight="bold", fg=T.DIM,
+                      bg=T.SURFACE)
+        cap.pack(anchor="w")
         if text is None:
-            return cell, None
+            return cell, cap
         value = T.label(cell, text, size=T.TITLE, weight="bold", fg=T.TEXT,
                         bg=T.SURFACE)
         value.pack(anchor="w", pady=(T.GAP_CONTROL, 0))
-        return cell, value
+        return cell, cap, value
 
-    def _bind_advanced(self, advanced, link):
-        """The link is a control, not a canvas: Space runs it like a click."""
+    def _bind_cell(self, cell, caption, page):
+        """A band reading opens the page that can change it.
 
-        def open_advanced(_event=None):
-            self.app.show_page("dashboard")
+        The band answers what the next press will play; clicking its pick or
+        its playstyle is the shortest path to the page that owns that value.
+        The caption answers the pointer and the keyboard, so the cell reads
+        as a control without a second button on Home.
+        """
+        def open_page(_event=None):
+            self.app.show_page(page)
             return "break"
 
         def mark(on):
-            link.configure(fg=T.ACCENT if on else T.DIM)
+            caption.configure(fg=T.ACCENT if on else T.DIM)
 
-        advanced.configure(takefocus=True)
-        for widget in (advanced, link):
-            widget.bind("<Button-1>", open_advanced)
+        cell.configure(takefocus=True, cursor="hand2")
+        for widget in (cell, caption):
+            widget.bind("<Button-1>", open_page)
             widget.bind("<Enter>", lambda e: mark(True))
             widget.bind("<Leave>", lambda e: mark(False))
-        advanced.bind("<FocusIn>", lambda e: mark(True))
-        advanced.bind("<FocusOut>", lambda e: mark(False))
-        advanced.bind("<space>", open_advanced)
-        advanced.bind("<Return>", open_advanced)
-
+        cell.bind("<FocusIn>", lambda e: mark(True))
+        cell.bind("<FocusOut>", lambda e: mark(False))
+        cell.bind("<space>", open_page)
+        cell.bind("<Return>", open_page)
     # ------------------------------------------------------------ state
     def _greeting(self) -> str:
         return greet(self.app, time.localtime().tm_hour)
@@ -527,24 +505,6 @@ class HomePage(tk.Frame):
                               "power" if stalled else ("stop" if running
                                                        else "play"))
         self.button.set_enabled(not stopping)
-        # Space cannot stop a blocked source, so the keycap would be a
-        # promise it cannot keep. The line names the real way to the
-        # Close button instead; every other state keeps its key.
-        if stalled:
-            if self._space_key_shown:
-                self.space_key.pack_forget()
-                self._space_key_shown = False
-            self.space_hint.configure(text=self.app.t("session.close_hint"))
-        else:
-            if not self._space_key_shown:
-                self.space_key.pack(side="left", anchor="n", pady=(T.GAP_ROW, 0),
-                                    before=self.space_hint)
-                self._space_key_shown = True
-            # An idle shell has nothing to pause: the hint only promises
-            # the second key once a session exists to hold.
-            self.space_hint.configure(
-                text=self.app.t("home.space" if running
-                                else "session.space_hint"))
         if stalled:
             self.status.set(self.app.t("state.stalled"), tone=T.BAD,
                             fill=T.mix(T.SURFACE, T.BAD, 0.10),
