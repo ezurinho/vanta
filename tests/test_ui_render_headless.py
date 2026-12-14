@@ -129,6 +129,19 @@ class HeadlessRenderTest(unittest.TestCase):
         self.assertLess(dominant, 0.97,
                         f"{name}: one colour fills {dominant:.0%} of the frame")
 
+    def _assert_within(self, widget, parent, label: str) -> None:
+        self.assertTrue(widget.winfo_ismapped(), f"{label} is not mapped")
+        left = widget.winfo_rootx() - parent.winfo_rootx()
+        top = widget.winfo_rooty() - parent.winfo_rooty()
+        self.assertGreaterEqual(left, -1, f"{label} starts left of its parent")
+        self.assertGreaterEqual(top, -1, f"{label} starts above its parent")
+        self.assertLessEqual(left + widget.winfo_width(),
+                             parent.winfo_width() + 1,
+                             f"{label} ends right of its parent")
+        self.assertLessEqual(top + widget.winfo_height(),
+                             parent.winfo_height() + 1,
+                             f"{label} ends below its parent")
+
     def _assert_inside(self, widget, page, label: str) -> None:
         self.assertTrue(widget.winfo_ismapped(), f"{label} is not mapped")
         self.assertGreater(widget.winfo_width(), 1, f"{label} has no width")
@@ -152,6 +165,8 @@ class HeadlessRenderTest(unittest.TestCase):
         self.assertGreaterEqual(page.button.winfo_width(), 180)
         self.assertGreater(len(page.button.find_all()), 0,
                            "the start button has nothing drawn on it")
+        self._assert_within(page.button, page.control, "start inside the strip")
+        self._assert_within(page.pause, page.control, "pause inside the strip")
         strip_bottom = page.control.winfo_rooty() + page.control.winfo_height()
         self.assertLessEqual(strip_bottom, page.band.winfo_rooty() + 2,
                              "the band overlaps the start strip")
@@ -161,6 +176,26 @@ class HeadlessRenderTest(unittest.TestCase):
         strip = self._capture_widget(page.control, "home-strip")
         self.assertGreater(len(strip.getcolors(maxcolors=100_000) or []), 10,
                            "the start strip painted a blank frame")
+
+    def test_the_home_bands_hold_at_three_sizes(self) -> None:
+        self.app.show_page("home")
+        for width, height in ((1024, 720), (1280, 800), (1600, 900)):
+            with self.subTest(size=f"{width}x{height}"):
+                self.app.geometry(f"{width}x{height}-4000-4000")
+                self._settle()
+                page = self.app.pages["home"]
+                self.assertGreaterEqual(self.app.winfo_width(), 1024)
+                for widget, label in ((page.button, "start"),
+                                      (page.control, "strip"),
+                                      (page.band, "band"),
+                                      (page.hero, "hero")):
+                    self._assert_inside(widget, page, label)
+                self._assert_within(page.button, page.control,
+                                    f"start inside the strip at {width}")
+                strip_bottom = (page.control.winfo_rooty()
+                                + page.control.winfo_height())
+                self.assertLessEqual(strip_bottom, page.band.winfo_rooty() + 2,
+                                     f"the band overlaps the strip at {width}")
 
     def test_history_renders_its_cards_without_overlap(self) -> None:
         from vanta.ui.pages import history as history_page
