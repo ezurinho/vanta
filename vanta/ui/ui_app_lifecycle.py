@@ -3,6 +3,7 @@
 The engine in this package plays; this file only looks at it. Every card is
 drawn from the frame the loop really produced, so the window can never show a
 number the bot did not just compute."""
+
 from __future__ import annotations
 
 import ctypes
@@ -58,7 +59,6 @@ def dark_title_bar(win):
         pass
 
 
-
 class LifecycleMixin:
     """Animation, logs, links, close and geometry."""
 
@@ -98,8 +98,7 @@ class LifecycleMixin:
             # A live match only needs 60 Hz when its field is on screen. On
             # Home the engine keeps running, but repainting a hidden pitch is
             # wasted work and made the whole app feel heavy.
-            fast = (self.runner is not None and self.current_page == "dashboard"
-                    and visible)
+            fast = self.runner is not None and self.current_page == "dashboard" and visible
             self._tick_job = self.after(16 if fast else 50, self._tick)
 
     def _stalled(self) -> bool:
@@ -117,7 +116,6 @@ class LifecycleMixin:
         if gap < STALL_SECONDS:
             return False
         return bool(getattr(runner, "is_alive", lambda: True)())
-
 
     def _ease_view(self, snap):
         """The field's view: positions glide, readings ease, keys are declared.
@@ -137,12 +135,12 @@ class LifecycleMixin:
 
         eased = {}
         if snap.get("player"):
-            eased["player"] = (glide(v["player"], snap["player"])
-                              if v.get("player") else snap["player"])
+            eased["player"] = (
+                glide(v["player"], snap["player"]) if v.get("player") else snap["player"]
+            )
         else:
             eased["player"] = None
-        eased["enemies"] = ease_enemies(v.get("enemies") or [],
-                                        snap.get("enemies") or [], k=k)
+        eased["enemies"] = ease_enemies(v.get("enemies") or [], snap.get("enemies") or [], k=k)
 
         ball = snap.get("ball")
         eased["ball"] = glide(v["ball"], ball) if ball and v.get("ball") else ball
@@ -151,16 +149,18 @@ class LifecycleMixin:
         for key in ("hp", "ammo", "super"):
             value = snap.get(key)
             old = v.get(key)
-            eased[key] = (value if value is None or old is None
-                          else old + (value - old) * k)
+            eased[key] = value if value is None or old is None else old + (value - old) * k
         v.clear()
         v.update(field_view(snap))
         v.update(eased)
         v["move"] = snap.get("move") or (0.0, 0.0)
 
     def _ease_stats(self):
-        for key, card in (("fps", self.stat_cards[0]), ("frames", self.stat_cards[1]),
-                          ("actions", self.stat_cards[2])):
+        for key, card in (
+            ("fps", self.stat_cards[0]),
+            ("frames", self.stat_cards[1]),
+            ("actions", self.stat_cards[2]),
+        ):
             self.shown[key] += (self.targets[key] - self.shown[key]) * 0.28
             value = int(round(self.shown[key]))
             card.set(fmt_count(value) if key != "fps" else str(value))
@@ -172,15 +172,13 @@ class LifecycleMixin:
         # Breathe the chip's own dot, in its own colour: a paused session must
         # not pulse green just because a thread exists.
         wave = 0.5 + 0.5 * math.sin(time.perf_counter() * 4.0)
-        self.status_pill.set_dot_tone(T.mix(self.status_pill.tone, T.TEXT,
-                                            0.32 * wave))
+        self.status_pill.set_dot_tone(T.mix(self.status_pill.tone, T.TEXT, 0.32 * wave))
         self.status_pill.beat(time.perf_counter())
 
     # ---------- logging ----------
     def _log(self, key, level="txt", **fmt):
         """A `log.*` key translates here: no caller writes a sentence."""
-        self._log_text(self.t(key, **fmt) if key.startswith("log.") else key,
-                       level)
+        self._log_text(self.t(key, **fmt) if key.startswith("log.") else key, level)
 
     def _log_text(self, text, level="txt"):
         """The engine's own line, relayed as written."""
@@ -244,6 +242,13 @@ class LifecycleMixin:
     def open_repo(self):
         webbrowser.open(REPO_URL)
 
+    def open_release(self, url: str = ""):
+        """Open the latest release's notes, or the releases list before a check."""
+        target = str(url or "").strip()
+        if not target.startswith("https://github.com/ezurinho/vanta/releases"):
+            target = REPO_URL + "/releases/latest"
+        webbrowser.open(target)
+
     # ---------- command palette ----------
     def toggle_palette(self):
         if self.palette_open:
@@ -268,10 +273,12 @@ class LifecycleMixin:
 
     def destroy(self):
         self._slide_id += 1
-        for job in (getattr(self, "_poll_job", None),
-                    getattr(self, "_tick_job", None),
-                    getattr(self, "_restart_job", None),
-                    getattr(self, "_mode_job", None)):
+        for job in (
+            getattr(self, "_poll_job", None),
+            getattr(self, "_tick_job", None),
+            getattr(self, "_restart_job", None),
+            getattr(self, "_mode_job", None),
+        ):
             if job:
                 try:
                     self.after_cancel(job)
@@ -316,16 +323,12 @@ class LifecycleMixin:
         vy = self.winfo_vrooty()
         vw = self.winfo_vrootwidth() or self.winfo_screenwidth()
         vh = self.winfo_vrootheight() or self.winfo_screenheight()
-        saved_w = min(max(saved_w, min(WINDOW_MIN[0], vw - DESK_MARGIN[0])),
-                      vw - DESK_MARGIN[0])
-        saved_h = min(max(saved_h, min(WINDOW_MIN[1], vh - DESK_MARGIN[1])),
-                      vh - DESK_MARGIN[1])
-        saved_x = min(max(saved_x, vx - saved_w + DESK_MARGIN[0]),
-                      vx + vw - DESK_MARGIN[0])
+        saved_w = min(max(saved_w, min(WINDOW_MIN[0], vw - DESK_MARGIN[0])), vw - DESK_MARGIN[0])
+        saved_h = min(max(saved_h, min(WINDOW_MIN[1], vh - DESK_MARGIN[1])), vh - DESK_MARGIN[1])
+        saved_x = min(max(saved_x, vx - saved_w + DESK_MARGIN[0]), vx + vw - DESK_MARGIN[0])
         # A monitor above the primary has a negative y; `vy` is the top of the
         # virtual desktop, not the primary's 0, so a window there stays there.
-        saved_y = min(max(saved_y, vy - saved_h + DESK_MARGIN[1]),
-                      vy + vh - DESK_MARGIN[1])
+        saved_y = min(max(saved_y, vy - saved_h + DESK_MARGIN[1]), vy + vh - DESK_MARGIN[1])
         # `%+d` writes -1050, not +-1050: a window on a left or top monitor
         # has a negative position, and the saved string has to parse next run.
         self.geometry("%dx%d%+d%+d" % (saved_w, saved_h, saved_x, saved_y))
@@ -361,6 +364,3 @@ class LifecycleMixin:
         # applies the verified files. In notify mode it leaves them staged.
         self._apply_staged_update()
         self.destroy()
-
-
-

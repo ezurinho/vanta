@@ -9,6 +9,7 @@ a session or an armed bot is using the app.
 No Tk and no Windows APIs live here: the CLI and the UI both use these
 functions, and the tests use the same functions with a fake response.
 """
+
 from __future__ import annotations
 
 import errno
@@ -35,14 +36,18 @@ REQUEST_TIMEOUT = 8
 DOWNLOAD_TIMEOUT = 30
 CHUNK = 64 * 1024
 MAX_CHANGELOG = 6000
+# One GitHub call per six hours is enough: a release is not a stock price,
+# and an offline start must not turn the Updates page into an error report.
+CACHE_MAX_AGE = 6 * 60 * 60
+CACHE_SCHEMA = 1
+CACHE_FILE = "latest.json"
 
 # User data is written under the app-data folder, not the install folder, but
 # an update zip is a file from the network: never let it replace these names
 # even if a release was built wrongly and put them in the archive. Bundled
 # `playstyles` are program files; the user's own live in the data folder and
 # are skipped by the data-dir rule below.
-PROTECTED_TOP = ("settings.json", "learning.json", "profiles", "logs",
-                 "vanta-launcher.exe")
+PROTECTED_TOP = ("settings.json", "learning.json", "profiles", "logs", "vanta-launcher.exe")
 
 # The launcher is the stable entry point: it starts the app and waits for it
 # before it swaps the payload. A release carries the same file twice so the
@@ -99,7 +104,8 @@ class SemVer:
 _VERSION_RE = re.compile(
     r"^[vV]?(\d+)\.(\d+)\.(\d+)"
     r"(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?"
-    r"(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$")
+    r"(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$"
+)
 
 
 def parse_version(value: object) -> SemVer | None:
@@ -122,7 +128,7 @@ def _compare_prerelease(left: tuple[str, ...], right: tuple[str, ...]) -> int:
     if not left and not right:
         return 0
     if not left:
-        return 1          # a release is newer than any prerelease
+        return 1  # a release is newer than any prerelease
     if not right:
         return -1
     for a, b in zip(left, right, strict=False):
@@ -152,8 +158,11 @@ def compare_versions(left: object, right: object) -> int:
         raise UpdateError("not a semver version: %r" % (left,))
     if second is None:
         raise UpdateError("not a semver version: %r" % (right,))
-    for a, b in zip((first.major, first.minor, first.patch),
-                    (second.major, second.minor, second.patch), strict=True):
+    for a, b in zip(
+        (first.major, first.minor, first.patch),
+        (second.major, second.minor, second.patch),
+        strict=True,
+    ):
         if a != b:
             return 1 if a > b else -1
     return _compare_prerelease(first.prerelease, second.prerelease)
@@ -236,9 +245,9 @@ def normalise_repo(value: object) -> str:
     """Accept `owner/repo` or a GitHub URL; reject anything that is not one."""
     repo = str(value or "").strip()
     if repo.startswith("https://github.com/"):
-        repo = repo[len("https://github.com/"):]
+        repo = repo[len("https://github.com/") :]
     elif repo.startswith("http://github.com/"):
-        repo = repo[len("http://github.com/"):]
+        repo = repo[len("http://github.com/") :]
     repo = repo.rstrip("/")
     if repo.endswith(".git"):
         repo = repo[:-4]
@@ -267,7 +276,10 @@ def _checksum_from_text(text: str, filename: str) -> str:
             continue
         match = re.match(
             r"^(?:(?:sha-?256|hash)\s*:\s*)?([0-9a-fA-F]{64})"
-            r"(?:\s+\*?(.+))?$", line, re.IGNORECASE)
+            r"(?:\s+\*?(.+))?$",
+            line,
+            re.IGNORECASE,
+        )
         if match is None:
             continue
         digest = match.group(1).lower()
@@ -279,8 +291,7 @@ def _checksum_from_text(text: str, filename: str) -> str:
 
 def _asset(dict_value: Mapping) -> ReleaseAsset | None:
     name = str(dict_value.get("name") or "").strip()
-    url = str(dict_value.get("browser_download_url")
-              or dict_value.get("url") or "").strip()
+    url = str(dict_value.get("browser_download_url") or dict_value.get("url") or "").strip()
     if not name or not url.startswith("https://"):
         return None
     try:
@@ -321,21 +332,25 @@ def parse_release(payload: Mapping, current: object, repo: str = DEFAULT_REPO) -
     # A source snapshot can never update an installed program; GitHub also
     # exposes one outside `assets`, but a release that uploads it as a file
     # must not win over the Windows build.
-    zips = [item for item in zips
-            if "source" not in item.name.lower()
-            and not item.name.lower().startswith("vanta-source")]
+    zips = [
+        item
+        for item in zips
+        if "source" not in item.name.lower() and not item.name.lower().startswith("vanta-source")
+    ]
     # Prefer the Windows build when a release also ships other zips.
-    zips.sort(key=lambda item: (0 if "windows" in item.name.lower()
-                                or "win" in item.name.lower() else 1,
-                                item.name.lower()))
+    zips.sort(
+        key=lambda item: (
+            0 if "windows" in item.name.lower() or "win" in item.name.lower() else 1,
+            item.name.lower(),
+        )
+    )
     asset = zips[0] if zips else None
     checksum_asset = None
     for item in assets:
         lower = item.name.lower()
         if item is asset:
             continue
-        if ("sha256" in lower or "checksum" in lower
-                or lower.endswith(".sha256")):
+        if "sha256" in lower or "checksum" in lower or lower.endswith(".sha256"):
             checksum_asset = item
             break
     body = str(payload.get("body") or payload.get("changelog") or "")
@@ -357,7 +372,8 @@ def parse_release(payload: Mapping, current: object, repo: str = DEFAULT_REPO) -
         changelog=changelog,
         release_url=str(payload.get("html_url") or ""),
         asset=ReleaseAsset(asset.name, asset.url, asset.size, digest)
-        if asset is not None else None,
+        if asset is not None
+        else None,
         checksum_asset=checksum_asset,
     )
 
@@ -376,23 +392,29 @@ def _read(response, limit: int = 2 * 1024 * 1024) -> bytes:
 
 
 def _request(url: str) -> urllib.request.Request:
-    return urllib.request.Request(url, headers={
-        "Accept": "application/vnd.github+json",
-        "User-Agent": USER_AGENT,
-    })
+    return urllib.request.Request(
+        url,
+        headers={
+            "Accept": "application/vnd.github+json",
+            "User-Agent": USER_AGENT,
+        },
+    )
 
 
-def check_for_update(current: object, *, repo: object = None,
-                     opener: Callable | None = None,
-                     timeout: float = REQUEST_TIMEOUT) -> UpdateCheck:
+def check_for_update(
+    current: object,
+    *,
+    repo: object = None,
+    opener: Callable | None = None,
+    timeout: float = REQUEST_TIMEOUT,
+) -> UpdateCheck:
     """Read the latest release from a public GitHub repository.
 
     No token is read and no token is sent. A missing network, a 404, a rate
     limit or malformed JSON all come back as an `UpdateNetworkError` or
     `ReleaseError` with a short sentence, never a traceback.
     """
-    wanted = normalise_repo(repo or os.environ.get("VANTA_UPDATE_REPO")
-                            or DEFAULT_REPO)
+    wanted = normalise_repo(repo or os.environ.get("VANTA_UPDATE_REPO") or DEFAULT_REPO)
     opener = opener or urllib.request.urlopen
     url = RELEASE_API % wanted
     try:
@@ -403,17 +425,16 @@ def check_for_update(current: object, *, repo: object = None,
         if exc.code == 404:
             raise UpdateNetworkError(
                 "GitHub returned 404: the repository or its latest release "
-                "does not exist (%s)" % wanted) from exc
+                "does not exist (%s)" % wanted
+            ) from exc
         if exc.code in (403, 429):
             raise UpdateNetworkError(
-                "GitHub rate limit reached (HTTP %s); try again later"
-                % exc.code) from exc
-        raise UpdateNetworkError(
-            "GitHub returned HTTP %s for %s" % (exc.code, wanted)) from exc
+                "GitHub rate limit reached (HTTP %s); try again later" % exc.code
+            ) from exc
+        raise UpdateNetworkError("GitHub returned HTTP %s for %s" % (exc.code, wanted)) from exc
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
         reason = getattr(exc, "reason", exc)
-        raise UpdateNetworkError(
-            "could not reach GitHub: %s" % reason) from exc
+        raise UpdateNetworkError("could not reach GitHub: %s" % reason) from exc
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise ReleaseError("GitHub returned invalid JSON") from exc
     return parse_release(payload, current, wanted)
@@ -423,28 +444,31 @@ def format_check(check: UpdateCheck, language: str = "en") -> str:
     """The console report, in the same two languages as the page."""
     spanish = str(language).lower().startswith("es")
     if check.available:
-        first = ("Actualización disponible: %s -> %s"
-                 if spanish else "Update available: %s -> %s")
+        first = "Actualización disponible: %s -> %s" if spanish else "Update available: %s -> %s"
         first = first % (check.current, check.version)
     else:
-        first = ("VANTA %s está al día" % check.current
-                 if spanish else "VANTA %s is up to date" % check.current)
+        first = (
+            "VANTA %s está al día" % check.current
+            if spanish
+            else "VANTA %s is up to date" % check.current
+        )
     lines = [first]
     if check.published:
-        lines.append(("Publicada: %s" % check.date if spanish
-                      else "Published: %s" % check.date))
+        lines.append(("Publicada: %s" % check.date if spanish else "Published: %s" % check.date))
     if check.available and check.changelog:
         lines.append("")
         lines.append("Cambios:" if spanish else "Changes:")
         lines.append(check.changelog)
     if check.available and check.asset is None:
-        lines.append("No zip asset was published." if not spanish
-                     else "La release no publica ningún zip.")
+        lines.append(
+            "No zip asset was published." if not spanish else "La release no publica ningún zip."
+        )
     return "\n".join(lines)
 
 
-def expected_sha256(check: UpdateCheck, *, opener: Callable | None = None,
-                    timeout: float = REQUEST_TIMEOUT) -> str:
+def expected_sha256(
+    check: UpdateCheck, *, opener: Callable | None = None, timeout: float = REQUEST_TIMEOUT
+) -> str:
     """The hash the release publishes for its zip, or raise."""
     if check.asset is None:
         raise ReleaseError("the release has no zip asset")
@@ -453,20 +477,18 @@ def expected_sha256(check: UpdateCheck, *, opener: Callable | None = None,
     if check.checksum_asset is not None:
         opener = opener or urllib.request.urlopen
         try:
-            response = opener(_request(check.checksum_asset.url),
-                              timeout=timeout)
+            response = opener(_request(check.checksum_asset.url), timeout=timeout)
             text = _read(response, 1024 * 1024).decode("utf-8", "replace")
         except urllib.error.HTTPError as exc:
             raise UpdateNetworkError(
-                "could not download the SHA-256 file: HTTP %s" % exc.code) from exc
+                "could not download the SHA-256 file: HTTP %s" % exc.code
+            ) from exc
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
-            raise UpdateNetworkError(
-                "could not download the SHA-256 file: %s" % exc) from exc
+            raise UpdateNetworkError("could not download the SHA-256 file: %s" % exc) from exc
         digest = _checksum_from_text(text, check.asset.name)
         if digest:
             return digest
-    raise ReleaseError("the release does not publish a SHA-256 for %s"
-                       % check.asset.name)
+    raise ReleaseError("the release does not publish a SHA-256 for %s" % check.asset.name)
 
 
 def sha256_file(path: str) -> str:
@@ -486,8 +508,9 @@ def _payload_name(check: UpdateCheck) -> str:
     return name
 
 
-def _copy_response(response, path: str, total_hint: int = 0,
-                   progress: Callable[[int, int], None] | None = None) -> int:
+def _copy_response(
+    response, path: str, total_hint: int = 0, progress: Callable[[int, int], None] | None = None
+) -> int:
     total = total_hint
     header = getattr(response, "headers", None)
     if header is not None:
@@ -527,18 +550,14 @@ def extract_zip(archive: str, destination: str) -> str:
         for info in bundle.infolist():
             raw = info.filename.replace("\\", "/")
             parts = PurePosixPath(raw).parts
-            if (not parts or raw.startswith("/") or ".." in parts
-                    or (parts and ":" in parts[0])):
-                raise ReleaseError("the update zip contains an unsafe path: %s"
-                                   % info.filename)
+            if not parts or raw.startswith("/") or ".." in parts or (parts and ":" in parts[0]):
+                raise ReleaseError("the update zip contains an unsafe path: %s" % info.filename)
             mode = info.external_attr >> 16
             if stat.S_ISLNK(mode):
-                raise ReleaseError("the update zip contains a symlink: %s"
-                                   % info.filename)
+                raise ReleaseError("the update zip contains a symlink: %s" % info.filename)
             target = os.path.abspath(os.path.join(root, *parts))
             if os.path.commonpath((root, target)) != root:
-                raise ReleaseError("the update zip escapes its folder: %s"
-                                   % info.filename)
+                raise ReleaseError("the update zip escapes its folder: %s" % info.filename)
             if info.is_dir():
                 os.makedirs(target, exist_ok=True)
                 continue
@@ -551,8 +570,7 @@ def extract_zip(archive: str, destination: str) -> str:
 def payload_root(folder: str) -> str:
     """The folder that holds the program, skipping a single wrapper dir."""
     try:
-        entries = [item for item in os.listdir(folder)
-                   if item not in ("__MACOSX", ".DS_Store")]
+        entries = [item for item in os.listdir(folder) if item not in ("__MACOSX", ".DS_Store")]
     except OSError:
         return folder
     visible = [item for item in entries if not item.startswith(".")]
@@ -563,10 +581,14 @@ def payload_root(folder: str) -> str:
     return folder
 
 
-def download_update(check: UpdateCheck, *, opener: Callable | None = None,
-                    timeout: float = DOWNLOAD_TIMEOUT,
-                    progress: Callable[[int, int], None] | None = None,
-                    temp_dir: str | None = None) -> Downloaded:
+def download_update(
+    check: UpdateCheck,
+    *,
+    opener: Callable | None = None,
+    timeout: float = DOWNLOAD_TIMEOUT,
+    progress: Callable[[int, int], None] | None = None,
+    temp_dir: str | None = None,
+) -> Downloaded:
     """Download, hash and only then extract one release zip.
 
     A missing or different SHA-256 throws the downloaded files away. The
@@ -583,21 +605,16 @@ def download_update(check: UpdateCheck, *, opener: Callable | None = None,
             response = opener(_request(check.asset.url), timeout=timeout)
             _copy_response(response, archive, check.asset.size, progress)
         except urllib.error.HTTPError as exc:
-            raise UpdateNetworkError(
-                "could not download the update: HTTP %s" % exc.code) from exc
+            raise UpdateNetworkError("could not download the update: HTTP %s" % exc.code) from exc
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
             reason = getattr(exc, "reason", exc)
-            raise UpdateNetworkError(
-                "could not download the update: %s" % reason) from exc
+            raise UpdateNetworkError("could not download the update: %s" % reason) from exc
         actual = sha256_file(archive)
         expected = expected_sha256(check, opener=opener, timeout=timeout)
         if actual != expected:
-            raise ChecksumError(
-                "SHA-256 does not match: expected %s, got %s"
-                % (expected, actual))
+            raise ChecksumError("SHA-256 does not match: expected %s, got %s" % (expected, actual))
         root = extract_zip(archive, extracted)
-        return Downloaded(check=check, archive=archive, root=root,
-                          sha256=actual, temp_dir=folder)
+        return Downloaded(check=check, archive=archive, root=root, sha256=actual, temp_dir=folder)
     except Exception:
         shutil.rmtree(folder, ignore_errors=True)
         raise
@@ -607,6 +624,7 @@ def _data_dir(value: str | None = None) -> str:
     if value:
         return os.path.abspath(value)
     from .resources import app_data_dir
+
     return app_data_dir()
 
 
@@ -614,14 +632,140 @@ def install_root() -> str:
     """Where the program itself lives, apart from the data folder."""
     if getattr(sys, "frozen", False):
         return os.path.dirname(os.path.abspath(sys.executable))
-    return os.path.dirname(os.path.dirname(os.path.dirname(
-        os.path.abspath(__file__))))
+    return os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
 def update_dir(data_dir: str | None = None) -> str:
     path = os.path.join(_data_dir(data_dir), "updates")
     os.makedirs(path, exist_ok=True)
     return path
+
+
+def _asset_payload(asset: ReleaseAsset | None) -> dict | None:
+    if asset is None:
+        return None
+    return {
+        "name": asset.name,
+        "url": asset.url,
+        "size": int(asset.size or 0),
+        "sha256": asset.sha256,
+    }
+
+
+def _asset_from(value: object) -> ReleaseAsset | None:
+    """A cached asset is only trusted when its URL is the published HTTPS one."""
+    if not isinstance(value, dict):
+        return None
+    name = value.get("name")
+    url = value.get("url")
+    if not isinstance(name, str) or not name:
+        return None
+    if not isinstance(url, str) or not url.startswith("https://"):
+        return None
+    try:
+        size = max(0, int(value.get("size") or 0))
+    except (TypeError, ValueError):
+        return None
+    return ReleaseAsset(name=name, url=url, size=size, sha256=_sha(value.get("sha256")))
+
+
+def read_cached_check(
+    current: object,
+    *,
+    repo: object = DEFAULT_REPO,
+    data_dir: str | None = None,
+    max_age: float = CACHE_MAX_AGE,
+    now: float | None = None,
+) -> UpdateCheck | None:
+    """The last GitHub answer, when it is this repo's and younger than six hours.
+
+    A missing, corrupt, stale or foreign cache returns None. The caller then
+    asks GitHub or leaves the page in its resting state; no stale number is
+    painted as the latest release.
+    """
+    try:
+        wanted = normalise_repo(repo or DEFAULT_REPO)
+        path = os.path.join(update_dir(data_dir), CACHE_FILE)
+        with open(path, encoding="utf-8") as handle:
+            payload = json.load(handle)
+    except (OSError, ValueError, UpdateError):
+        return None
+    if not isinstance(payload, dict) or payload.get("schema") != CACHE_SCHEMA:
+        return None
+    if payload.get("repo") != wanted:
+        return None
+    try:
+        checked_at = float(payload.get("checked_at"))
+        stamp = time.time() if now is None else float(now)
+    except (TypeError, ValueError):
+        return None
+    age = stamp - checked_at
+    if age < 0 or age > max_age:
+        return None
+    version = payload.get("version")
+    if not isinstance(version, str) or not version:
+        return None
+    try:
+        available = compare_versions(version, current) > 0
+    except UpdateError:
+        return None
+
+    def text(key: str) -> str:
+        value = payload.get(key)
+        return value if isinstance(value, str) else ""
+
+    release_url = text("release_url")
+    if release_url and not release_url.startswith("https://"):
+        release_url = ""
+    return UpdateCheck(
+        current=str(current),
+        version=version,
+        available=available,
+        published=text("published"),
+        changelog=text("changelog")[:MAX_CHANGELOG],
+        release_url=release_url,
+        asset=_asset_from(payload.get("asset")),
+        checksum_asset=_asset_from(payload.get("checksum_asset")),
+    )
+
+
+def write_cached_check(
+    check: UpdateCheck,
+    *,
+    repo: object = DEFAULT_REPO,
+    data_dir: str | None = None,
+    now: float | None = None,
+) -> bool:
+    """Write the last answer atomically. A read-only disk is not an error."""
+    try:
+        wanted = normalise_repo(repo or DEFAULT_REPO)
+        payload = {
+            "schema": CACHE_SCHEMA,
+            "repo": wanted,
+            "checked_at": time.time() if now is None else float(now),
+            "version": check.version,
+            "published": check.published,
+            "changelog": check.changelog,
+            "release_url": check.release_url,
+            "asset": _asset_payload(check.asset),
+            "checksum_asset": _asset_payload(check.checksum_asset),
+        }
+        folder = update_dir(data_dir)
+        fd, temp = tempfile.mkstemp(prefix=".latest-", suffix=".tmp", dir=folder)
+    except (OSError, TypeError, ValueError, UpdateError):
+        return False
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(payload, handle, ensure_ascii=False)
+        os.replace(temp, os.path.join(folder, CACHE_FILE))
+        return True
+    except (OSError, TypeError, ValueError):
+        return False
+    finally:
+        try:
+            os.unlink(temp)
+        except OSError:
+            pass
 
 
 def pending_update(data_dir: str | None = None) -> dict | None:
@@ -659,10 +803,8 @@ def exe_looks_valid(path: str) -> bool:
 def log_update(message: str, data_dir: str | None = None) -> None:
     """One line in the same apply log the helper and the launcher write."""
     try:
-        with open(os.path.join(update_dir(data_dir), "apply.log"), "a",
-                  encoding="utf-8") as handle:
-            handle.write("%s update: %s\n"
-                         % (time.strftime("%Y-%m-%d %H:%M:%S"), message))
+        with open(os.path.join(update_dir(data_dir), "apply.log"), "a", encoding="utf-8") as handle:
+            handle.write("%s update: %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), message))
     except OSError:
         pass
 
@@ -683,8 +825,7 @@ def installed_version(data_dir: str | None = None) -> str:
     return version if parse_version(version) is not None else ""
 
 
-def mark_installed(version: object, *, exe_sha256: str = "",
-                   data_dir: str | None = None) -> bool:
+def mark_installed(version: object, *, exe_sha256: str = "", data_dir: str | None = None) -> bool:
     """Record the version and hash that now run from the install folder."""
     text = str(version or "")
     if parse_version(text) is None:
@@ -693,18 +834,21 @@ def mark_installed(version: object, *, exe_sha256: str = "",
     temporary = path + ".tmp"
     try:
         with open(temporary, "w", encoding="utf-8") as handle:
-            json.dump({"version": text, "exe_sha256": exe_sha256,
-                       "at": time.time()}, handle, ensure_ascii=False)
+            json.dump(
+                {"version": text, "exe_sha256": exe_sha256, "at": time.time()},
+                handle,
+                ensure_ascii=False,
+            )
         os.replace(temporary, path)
         return True
     except OSError as exc:
-        log_update("could not record the installed version: %s" % exc,
-                   data_dir)
+        log_update("could not record the installed version: %s" % exc, data_dir)
         return False
 
 
-def stage_update(downloaded: Downloaded, *, data_dir: str | None = None,
-                 target: str | None = None) -> dict:
+def stage_update(
+    downloaded: Downloaded, *, data_dir: str | None = None, target: str | None = None
+) -> dict:
     """Keep a verified extraction for the next start of the app."""
     root = _data_dir(data_dir)
     updates = update_dir(root)
@@ -718,8 +862,7 @@ def stage_update(downloaded: Downloaded, *, data_dir: str | None = None,
         os.replace(pending, old)
     try:
         os.makedirs(pending, exist_ok=True)
-        shutil.copytree(downloaded.root, os.path.join(pending, "payload"),
-                        dirs_exist_ok=True)
+        shutil.copytree(downloaded.root, os.path.join(pending, "payload"), dirs_exist_ok=True)
         manifest = {
             "version": downloaded.check.version,
             "current": downloaded.check.current,
@@ -739,8 +882,7 @@ def stage_update(downloaded: Downloaded, *, data_dir: str | None = None,
         launcher = os.path.join(payload_root_dir, LAUNCHER_COPY)
         if os.path.isfile(launcher):
             manifest["launcher_sha256"] = sha256_file(launcher)
-        with open(os.path.join(pending, "pending.json"), "w",
-                  encoding="utf-8") as handle:
+        with open(os.path.join(pending, "pending.json"), "w", encoding="utf-8") as handle:
             json.dump(manifest, handle, ensure_ascii=False, indent=2)
     except Exception:
         shutil.rmtree(pending, ignore_errors=True)
@@ -753,14 +895,14 @@ def stage_update(downloaded: Downloaded, *, data_dir: str | None = None,
 
 def _inside(path: str, folder: str) -> bool:
     try:
-        return os.path.commonpath((os.path.abspath(path),
-                                   os.path.abspath(folder))) == os.path.abspath(folder)
+        return os.path.commonpath(
+            (os.path.abspath(path), os.path.abspath(folder))
+        ) == os.path.abspath(folder)
     except ValueError:
         return False
 
 
-def apply_extracted(source: str, target: str, *,
-                    data_dir: str | None = None) -> list[str]:
+def apply_extracted(source: str, target: str, *, data_dir: str | None = None) -> list[str]:
     """Copy the program files over `target` without deleting any file.
 
     User data lives in `data_dir`; a destination inside it is never written.
@@ -790,8 +932,7 @@ def apply_extracted(source: str, target: str, *,
                     continue
                 target_path = os.path.abspath(os.path.join(destination, relative))
                 if os.path.commonpath((destination, target_path)) != destination:
-                    raise ReleaseError("update file escapes the install folder: %s"
-                                       % relative)
+                    raise ReleaseError("update file escapes the install folder: %s" % relative)
                 os.makedirs(os.path.dirname(target_path), exist_ok=True)
                 backup_path = os.path.join(backup, relative)
                 if os.path.exists(target_path):
@@ -828,10 +969,13 @@ def apply_extracted(source: str, target: str, *,
     return copied
 
 
-def apply_pending_update(*, data_dir: str | None = None,
-                         target: str | None = None,
-                         guard: Callable[[], bool] | None = None,
-                         installed: object = None) -> ApplyResult | None:
+def apply_pending_update(
+    *,
+    data_dir: str | None = None,
+    target: str | None = None,
+    guard: Callable[[], bool] | None = None,
+    installed: object = None,
+) -> ApplyResult | None:
     """Apply a staged update at startup, never beside a live session.
 
     A pending zip is only useful when it is newer than the version it was
@@ -855,40 +999,34 @@ def apply_pending_update(*, data_dir: str | None = None,
     if guard is not None and guard():
         raise UpdateBlocked("a session is running or the bot is armed")
     from .session_lock import active_session, update_guard
+
     room = _data_dir(data_dir)
     try:
         with update_guard(room):
             if active_session(room) is not None:
                 raise UpdateBlocked("a session is running or the bot is armed")
             folder = payload["folder"]
-            destination = os.path.abspath(
-                target or payload.get("target") or install_root())
+            destination = os.path.abspath(target or payload.get("target") or install_root())
             payload_dir = os.path.join(folder, "payload")
             # A payload that cannot replace the program would close the app
             # and leave the same version behind. Refuse it now, with the
             # staged files still in place for a later, correct download.
-            if (os.path.isfile(os.path.join(destination, "VANTA.exe"))
-                    and not os.path.isfile(
-                        os.path.join(payload_root(payload_dir), "VANTA.exe"))):
-                raise UpdateError(
-                    "the update payload has no VANTA.exe for this install")
+            if os.path.isfile(os.path.join(destination, "VANTA.exe")) and not os.path.isfile(
+                os.path.join(payload_root(payload_dir), "VANTA.exe")
+            ):
+                raise UpdateError("the update payload has no VANTA.exe for this install")
             expected = str(payload.get("exe_sha256") or "")
             payload_exe = os.path.join(payload_root(payload_dir), "VANTA.exe")
-            if (expected and os.path.isfile(payload_exe)
-                    and sha256_file(payload_exe) != expected):
-                raise ReleaseError(
-                    "the staged VANTA.exe does not match its SHA-256")
-            copied = apply_extracted(payload_dir,
-                                     destination, data_dir=room)
+            if expected and os.path.isfile(payload_exe) and sha256_file(payload_exe) != expected:
+                raise ReleaseError("the staged VANTA.exe does not match its SHA-256")
+            copied = apply_extracted(payload_dir, destination, data_dir=room)
             installed = os.path.join(destination, "VANTA.exe")
-            if (expected and os.path.isfile(installed)
-                    and sha256_file(installed) != expected):
-                raise UpdateError(
-                    "the installed VANTA.exe does not match its SHA-256")
-            mark_installed(str(payload["version"]), exe_sha256=expected,
-                           data_dir=room)
-            result = ApplyResult(version=str(payload["version"]),
-                                 target=destination, copied=tuple(copied))
+            if expected and os.path.isfile(installed) and sha256_file(installed) != expected:
+                raise UpdateError("the installed VANTA.exe does not match its SHA-256")
+            mark_installed(str(payload["version"]), exe_sha256=expected, data_dir=room)
+            result = ApplyResult(
+                version=str(payload["version"]), target=destination, copied=tuple(copied)
+            )
             shutil.rmtree(folder, ignore_errors=True)
             return result
     except TimeoutError as exc:
@@ -915,8 +1053,14 @@ def _swap_names(target: str) -> tuple[str, str, str]:
     return exe, exe + ".old", exe + ".new"
 
 
-def _retry_io(action, *, data_dir: str | None = None, what: str = "file",
-              attempts: int = 4, base: float = 0.05):
+def _retry_io(
+    action,
+    *,
+    data_dir: str | None = None,
+    what: str = "file",
+    attempts: int = 4,
+    base: float = 0.05,
+):
     """Run one file operation again when Windows says it is busy.
 
     Antivirus scanners and the indexer hold short locks after a write. Only
@@ -929,22 +1073,22 @@ def _retry_io(action, *, data_dir: str | None = None, what: str = "file",
         except OSError as exc:
             last = exc
             winerror = getattr(exc, "winerror", None)
-            transient = (winerror in RETRY_WINERRORS
-                         or exc.errno in (errno.EACCES, errno.EBUSY,
-                                          errno.EPERM))
+            transient = winerror in RETRY_WINERRORS or exc.errno in (
+                errno.EACCES,
+                errno.EBUSY,
+                errno.EPERM,
+            )
             if not transient or attempt == attempts - 1:
                 raise
-            delay = base * (2 ** attempt)
-            log_update("retrying %s in %.2fs: %s" % (what, delay, exc),
-                       data_dir)
+            delay = base * (2**attempt)
+            log_update("retrying %s in %.2fs: %s" % (what, delay, exc), data_dir)
             time.sleep(delay)
     if last is not None:
         raise last
     raise UpdateError("could not %s" % what)
 
 
-def install_launcher(target: str | None = None, *,
-                     data_dir: str | None = None) -> str:
+def install_launcher(target: str | None = None, *, data_dir: str | None = None) -> str:
     """Put the stable launcher back if it is missing.
 
     The root launcher is never part of an update, but a release carries a
@@ -961,32 +1105,37 @@ def install_launcher(target: str | None = None, *,
         candidates.append((local, ""))
     payload = pending_update(data_dir)
     if payload is not None:
-        payload_root_dir = payload_root(os.path.join(payload["folder"],
-                                                     "payload"))
+        payload_root_dir = payload_root(os.path.join(payload["folder"], "payload"))
         expected = str(payload.get("launcher_sha256") or "")
-        for path in (os.path.join(payload_root_dir, LAUNCHER_COPY),
-                     os.path.join(payload_root_dir, LAUNCHER_NAME)):
+        for path in (
+            os.path.join(payload_root_dir, LAUNCHER_COPY),
+            os.path.join(payload_root_dir, LAUNCHER_NAME),
+        ):
             if exe_looks_valid(path):
                 candidates.append((path, expected))
     for source, expected in candidates:
         if expected and sha256_file(source) != expected:
-            log_update("ignored a launcher copy with a wrong SHA-256: %s"
-                       % source, data_dir)
+            log_update("ignored a launcher copy with a wrong SHA-256: %s" % source, data_dir)
             continue
         temporary = destination + ".repair"
         try:
-            _retry_io(lambda source=source, temporary=temporary:
-                      shutil.copy2(source, temporary),
-                      data_dir=data_dir, what="copy the launcher")
+            _retry_io(
+                lambda source=source, temporary=temporary: shutil.copy2(source, temporary),
+                data_dir=data_dir,
+                what="copy the launcher",
+            )
             if not exe_looks_valid(temporary):
                 raise UpdateError("the launcher copy is not a program")
-            _retry_io(lambda temporary=temporary, destination=destination:
-                      os.replace(temporary, destination),
-                      data_dir=data_dir, what="replace the launcher")
+            _retry_io(
+                lambda temporary=temporary, destination=destination: os.replace(
+                    temporary, destination
+                ),
+                data_dir=data_dir,
+                what="replace the launcher",
+            )
             if not exe_looks_valid(destination):
                 raise UpdateError("the restored launcher is not a program")
-            log_update("restored %s from %s" % (LAUNCHER_NAME, source),
-                       data_dir)
+            log_update("restored %s from %s" % (LAUNCHER_NAME, source), data_dir)
             return "restored %s" % LAUNCHER_NAME
         except (OSError, UpdateError) as exc:
             try:
@@ -994,18 +1143,15 @@ def install_launcher(target: str | None = None, *,
                     os.remove(temporary)
             except OSError:
                 pass
-            log_update("could not restore %s: %s" % (LAUNCHER_NAME, exc),
-                       data_dir)
+            log_update("could not restore %s: %s" % (LAUNCHER_NAME, exc), data_dir)
     return ""
 
 
-def _install_exe(source: str, exe: str, expected: str = "", *,
-                 data_dir: str | None = None) -> None:
+def _install_exe(source: str, exe: str, expected: str = "", *, data_dir: str | None = None) -> None:
     """Copy one candidate to `VANTA.exe`, verify it, and only then trust it."""
     temporary = exe + ".repair"
     try:
-        _retry_io(lambda: shutil.copy2(source, temporary),
-                  data_dir=data_dir, what="copy VANTA.exe")
+        _retry_io(lambda: shutil.copy2(source, temporary), data_dir=data_dir, what="copy VANTA.exe")
         if not exe_looks_valid(temporary):
             raise UpdateError("the candidate is not a Windows program")
         if expected and sha256_file(temporary) != expected:
@@ -1015,8 +1161,7 @@ def _install_exe(source: str, exe: str, expected: str = "", *,
                 os.replace(exe, exe + ".bad")
             except OSError:
                 pass
-        _retry_io(lambda: os.replace(temporary, exe),
-                  data_dir=data_dir, what="replace VANTA.exe")
+        _retry_io(lambda: os.replace(temporary, exe), data_dir=data_dir, what="replace VANTA.exe")
         if not exe_looks_valid(exe):
             raise UpdateError("the installed VANTA.exe is not a program")
         if expected and sha256_file(exe) != expected:
@@ -1029,8 +1174,7 @@ def _install_exe(source: str, exe: str, expected: str = "", *,
             pass
 
 
-def repair_install(target: str | None = None, *,
-                   data_dir: str | None = None) -> RepairResult:
+def repair_install(target: str | None = None, *, data_dir: str | None = None) -> RepairResult:
     """Finish a half-applied install without asking the user anything.
 
     Only an incomplete state is touched: a missing or invalid `VANTA.exe`, a
@@ -1049,30 +1193,35 @@ def repair_install(target: str | None = None, *,
         if not launcher_ok:
             launcher = install_launcher(root, data_dir=data_dir)
     if app_ok:
-        cleaned = cleanup_swap(root, data_dir=data_dir) if (
-            os.path.isfile(old) or os.path.isfile(new)) else []
+        cleaned = (
+            cleanup_swap(root, data_dir=data_dir)
+            if (os.path.isfile(old) or os.path.isfile(new))
+            else []
+        )
         action = "; ".join(["healthy"] + cleaned + ([launcher] if launcher else []))
         return RepairResult(True, root, exe, action)
     if pending is not None:
-        baseline = installed_version(data_dir) or str(
-            pending.get("current") or "")
+        baseline = installed_version(data_dir) or str(pending.get("current") or "")
         try:
-            newer = (not baseline
-                     or compare_versions(pending["version"], baseline) > 0)
+            newer = not baseline or compare_versions(pending["version"], baseline) > 0
         except UpdateError:
             newer = False
         if not newer:
-            log_update("discarded a staged update that is not newer: %s"
-                       % pending.get("version"), data_dir)
+            log_update(
+                "discarded a staged update that is not newer: %s" % pending.get("version"), data_dir
+            )
             clear_pending(data_dir)
             pending = None
     candidates: list[tuple[str, str, str]] = []
     if pending is not None:
-        source = os.path.join(payload_root(os.path.join(pending["folder"],
-                                                        "payload")),
-                              "VANTA.exe")
-        candidates.append((source, str(pending.get("exe_sha256") or ""),
-                           "installed " + str(pending.get("version"))))
+        source = os.path.join(payload_root(os.path.join(pending["folder"], "payload")), "VANTA.exe")
+        candidates.append(
+            (
+                source,
+                str(pending.get("exe_sha256") or ""),
+                "installed " + str(pending.get("version")),
+            )
+        )
     expected = str(pending.get("exe_sha256") or "") if pending else ""
     # A `.new` is only trusted with the hash from the manifest that produced
     # it. Without that hash it may be a copy that a crash left half-written.
@@ -1094,8 +1243,7 @@ def repair_install(target: str | None = None, *,
             log_update("could not use %s: %s" % (source, exc), data_dir)
             continue
         if pending is not None and source != old and digest:
-            mark_installed(str(pending["version"]), exe_sha256=digest,
-                           data_dir=data_dir)
+            mark_installed(str(pending["version"]), exe_sha256=digest, data_dir=data_dir)
         if source == new:
             try:
                 os.remove(new)
@@ -1116,9 +1264,9 @@ def repair_install(target: str | None = None, *,
     return RepairResult(False, root, exe, "failed", error)
 
 
-def mark_pending(*, approved: bool | None = None,
-                 relaunch: bool | None = None,
-                 data_dir: str | None = None) -> bool:
+def mark_pending(
+    *, approved: bool | None = None, relaunch: bool | None = None, data_dir: str | None = None
+) -> bool:
     """Write the launcher's instructions into the staged manifest.
 
     Only an approved update is applied when the app closes; a downloaded zip
@@ -1147,8 +1295,7 @@ def mark_pending(*, approved: bool | None = None,
     return True
 
 
-def cleanup_swap(target: str | None = None, *,
-                 data_dir: str | None = None) -> list[str]:
+def cleanup_swap(target: str | None = None, *, data_dir: str | None = None) -> list[str]:
     """Finish or undo a swap left by an earlier start.
 
     A crash between the rename and the replacement can leave no `VANTA.exe`
@@ -1169,22 +1316,25 @@ def cleanup_swap(target: str | None = None, *,
             os.remove(old)
             done.append("removed VANTA.exe.old")
         except OSError as exc:
-            done.append("VANTA.exe.old left for the next start: %s"
-                        % _swap_error(exc))
+            done.append("VANTA.exe.old left for the next start: %s" % _swap_error(exc))
     if os.path.isfile(new):
         try:
             os.remove(new)
             done.append("removed VANTA.exe.new")
         except OSError as exc:
-            done.append("VANTA.exe.new left for the next start: %s"
-                        % _swap_error(exc))
+            done.append("VANTA.exe.new left for the next start: %s" % _swap_error(exc))
     for line in done:
         _swap_log(line, data_dir)
     return done
 
 
-def swap_in_place(payload_folder: str, target: str | None = None, *,
-                  data_dir: str | None = None, clear: bool = True) -> SwapResult:
+def swap_in_place(
+    payload_folder: str,
+    target: str | None = None,
+    *,
+    data_dir: str | None = None,
+    clear: bool = True,
+) -> SwapResult:
     """Replace a running one-file app without a helper process.
 
     Windows lets the running image be renamed inside its volume, and one-file
@@ -1202,8 +1352,7 @@ def swap_in_place(payload_folder: str, target: str | None = None, *,
     payload = payload_root(payload_folder)
     source = os.path.join(payload, "VANTA.exe")
     if not os.path.isfile(source):
-        return SwapResult(False, destination, exe,
-                          "the staged update has no VANTA.exe")
+        return SwapResult(False, destination, exe, "the staged update has no VANTA.exe")
     try:
         if os.path.getsize(source) <= 0:
             raise OSError("the staged VANTA.exe is empty")
@@ -1251,14 +1400,12 @@ def swap_in_place(payload_folder: str, target: str | None = None, *,
         source_path = os.path.join(payload, name)
         if name == "VANTA.exe" or not os.path.isfile(source_path):
             continue
-        if name.lower() in ("settings.json", "learning.json",
-                            LAUNCHER_NAME.lower()):
+        if name.lower() in ("settings.json", "learning.json", LAUNCHER_NAME.lower()):
             continue
         try:
             shutil.copy2(source_path, os.path.join(destination, name))
         except OSError as exc:
-            _swap_log("kept the old %s: %s" % (name, _swap_error(exc)),
-                      data_dir)
+            _swap_log("kept the old %s: %s" % (name, _swap_error(exc)), data_dir)
     # The repair copy may move forward with the app; the root launcher stays.
     repair = os.path.join(payload, LAUNCHER_COPY)
     if os.path.isfile(repair):
@@ -1267,12 +1414,10 @@ def swap_in_place(payload_folder: str, target: str | None = None, *,
             os.makedirs(folder, exist_ok=True)
             shutil.copy2(repair, os.path.join(destination, LAUNCHER_COPY))
         except OSError as exc:
-            _swap_log("kept the old launcher copy: %s" % _swap_error(exc),
-                      data_dir)
+            _swap_log("kept the old launcher copy: %s" % _swap_error(exc), data_dir)
     if clear:
         clear_pending(data_dir)
-    _swap_log("replaced VANTA.exe; the next start removes VANTA.exe.old",
-              data_dir)
+    _swap_log("replaced VANTA.exe; the next start removes VANTA.exe.old", data_dir)
     return SwapResult(True, destination, exe)
 
 
@@ -1287,13 +1432,17 @@ def launched_by_launcher() -> bool:
     A copied environment variable is not enough: the launcher must exist
     beside the app, or the fallback path is still the safe one.
     """
-    return (os.environ.get(LAUNCHED_ENV) == "1"
-            and bool(getattr(sys, "frozen", False))
-            and os.path.isfile(os.path.join(install_root(), LAUNCHER_NAME)))
+    return (
+        os.environ.get(LAUNCHED_ENV) == "1"
+        and bool(getattr(sys, "frozen", False))
+        and os.path.isfile(os.path.join(install_root(), LAUNCHER_NAME))
+    )
 
 
 __all__ = [
     "ApplyResult",
+    "CACHE_FILE",
+    "CACHE_MAX_AGE",
     "SwapResult",
     "ChecksumError",
     "DEFAULT_REPO",
@@ -1337,9 +1486,11 @@ __all__ = [
     "parse_version",
     "payload_root",
     "pending_update",
+    "read_cached_check",
     "repair_install",
     "sha256_file",
     "stage_update",
     "swap_in_place",
     "update_dir",
+    "write_cached_check",
 ]

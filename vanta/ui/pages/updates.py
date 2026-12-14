@@ -1,4 +1,5 @@
 """The Updates page: what is installed, what is published and what is next."""
+
 from __future__ import annotations
 
 import tkinter as tk
@@ -31,8 +32,7 @@ class UpdateProgress(tk.Canvas):
     HEIGHT = 6
 
     def __init__(self, master, bg=T.SURFACE):
-        super().__init__(master, height=self.HEIGHT, bg=bg,
-                         highlightthickness=0, bd=0)
+        super().__init__(master, height=self.HEIGHT, bg=bg, highlightthickness=0, bd=0)
         self.value = 0.0
         self.bind("<Configure>", lambda _event: self._draw())
         self._draw()
@@ -44,12 +44,10 @@ class UpdateProgress(tk.Canvas):
     def _draw(self):
         self.delete("all")
         width = max(1, self.winfo_width())
-        T.rounded(self, 0, 0, width, self.HEIGHT - 1, 3,
-                  fill=T.SURFACE3, outline="")
+        T.rounded(self, 0, 0, width, self.HEIGHT - 1, 3, fill=T.SURFACE3, outline="")
         if self.value > 0:
             fill_width = max(3, (width - 1) * self.value)
-            T.rounded(self, 0, 0, fill_width, self.HEIGHT - 1, 3,
-                      fill=T.ACCENT, outline="")
+            T.rounded(self, 0, 0, fill_width, self.HEIGHT - 1, 3, fill=T.ACCENT, outline="")
 
 
 class UpdatesPage(tk.Frame):
@@ -65,8 +63,7 @@ class UpdatesPage(tk.Frame):
         self.grid_rowconfigure(1, weight=1)
 
         self.header = PageHeader(self, app.t("page.updates.sub"))
-        self.header.grid(row=0, column=0, sticky="ew", padx=gx,
-                         pady=(pad, T.GAP_ROW))
+        self.header.grid(row=0, column=0, sticky="ew", padx=gx, pady=(pad, T.GAP_ROW))
 
         # The body owns the two shapes. Its cards are built once and moved
         # by `pack`, never rebuilt: a resize is a layout change, not a new
@@ -78,84 +75,132 @@ class UpdatesPage(tk.Frame):
         # The facts column has a width of its own at a wide window; packed
         # full-width in the folded shape, the same canvas stretches. Its
         # height is the content's, set by `_fit_cards`.
-        self.status_panel._canvas.configure(
-            width=SIDE_WIDTH - 2 * self.status_panel.pad)
+        self.status_panel._canvas.configure(width=SIDE_WIDTH - 2 * self.status_panel.pad)
         status = self.status_panel.body
         card_title(status, app.t("updates.status"))
-        self.current_row = ReadingRow(status, app.t("updates.current"),
-                                      "\u2014", cut=True)
-        self.latest_row = ReadingRow(status, app.t("updates.latest"),
-                                     "\u2014", cut=True)
-        self.date_row = ReadingRow(status, app.t("updates.published"),
-                                   "\u2014", cut=True)
+        self.current_row = ReadingRow(status, app.t("updates.current"), "\u2014", cut=True)
+        self.latest_row = ReadingRow(status, app.t("updates.latest"), "\u2014", cut=True)
+        self.date_row = ReadingRow(status, app.t("updates.published"), "\u2014", cut=True)
         self.status_label = T.label(status, "", T.SMALL, fg=T.MUTED)
         self.status_label.pack(anchor="w", pady=(T.GAP_CONTROL, 0))
         self.progress = UpdateProgress(status, bg=T.SURFACE)
         self.progress.pack(fill="x", pady=(7, 0))
         self.action_button = T.Button(
-            status, app.t("updates.check"), self._act,
-            variant="primary", width=176, height=T.BUTTON_H,
-            font_size=T.SMALL, bg=T.SURFACE)
+            status,
+            app.t("updates.check"),
+            self._act,
+            variant="primary",
+            width=176,
+            height=T.BUTTON_H,
+            font_size=T.SMALL,
+            bg=T.SURFACE,
+        )
         self.action_button.pack(anchor="w", pady=(T.GAP_CARD, 0))
         self.doctor_button = T.Button(
-            status, "Check my setup", self.open_doctor,
-            variant="ghost", width=176, height=T.BUTTON_H_CARD,
-            font_size=T.SMALL, bg=T.SURFACE)
+            status,
+            "Check my setup",
+            self.open_doctor,
+            variant="ghost",
+            width=176,
+            height=T.BUTTON_H_CARD,
+            font_size=T.SMALL,
+            bg=T.SURFACE,
+        )
         self.doctor_button.pack(anchor="w", pady=(T.GAP_ROW, 0))
         # The wrap is the card's own width, set on the first real layout: a
         # fixed 390 px ran under the rounded border at a narrow window.
-        self.note = T.label(status, "", T.SMALL, fg=T.DIM,
-                            wraplength=260, justify="left", anchor="w")
+        self.note = T.label(
+            status, "", T.SMALL, fg=T.DIM, wraplength=260, justify="left", anchor="w"
+        )
         # The update policy sits under the facts it changes, not in a second
         # card: one column of two controls is simpler than two cards whose
         # hint can push the changelog past the page.
-        tk.Frame(status, bg=T.EDGE, height=1).pack(fill="x",
-                                                   pady=(T.GAP_CARD, T.GAP_CONTROL))
+        tk.Frame(status, bg=T.EDGE, height=1).pack(fill="x", pady=(T.GAP_CARD, T.GAP_CONTROL))
         self.policy_label = T.label(
             status,
-            "%s \u00b7 %s" % (app.t("updates.mode"),
-                              app.t("updates.mode." + app.updates.mode)),
-            T.EYEBROW, weight="bold", fg=T.DIM)
+            "%s \u00b7 %s" % (app.t("updates.mode"), app.t("updates.mode." + app.updates.mode)),
+            T.EYEBROW,
+            weight="bold",
+            fg=T.DIM,
+        )
         self.policy_label.pack(anchor="w")
         buttons = tk.Frame(status, bg=T.SURFACE)
         buttons.pack(anchor="w", pady=(T.GAP_ROW, 0))
         self.mode_notify = T.Button(
-            buttons, app.t("updates.mode.notify"),
-            lambda: self._set_mode("notify"), variant="ghost",
-            width=112, height=T.BUTTON_H_CARD, font_size=T.SMALL,
-            bg=T.SURFACE)
+            buttons,
+            app.t("updates.mode.notify"),
+            lambda: self._set_mode("notify"),
+            variant="ghost",
+            width=112,
+            height=T.BUTTON_H_CARD,
+            font_size=T.SMALL,
+            bg=T.SURFACE,
+        )
         self.mode_notify.pack(side="left")
         self.mode_stage = T.Button(
-            buttons, app.t("updates.mode.stage"),
-            lambda: self._set_mode("stage"), variant="ghost",
-            width=154, height=T.BUTTON_H_CARD, font_size=T.SMALL,
-            bg=T.SURFACE)
+            buttons,
+            app.t("updates.mode.stage"),
+            lambda: self._set_mode("stage"),
+            variant="ghost",
+            width=154,
+            height=T.BUTTON_H_CARD,
+            font_size=T.SMALL,
+            bg=T.SURFACE,
+        )
         self.mode_stage.pack(side="left", padx=(T.GAP_CONTROL, 0))
-        self.mode_hint = T.label(status, app.t("updates.mode.hint"),
-                                  T.EYEBROW, fg=T.DIM, wraplength=260,
-                                  justify="left", anchor="w")
+        self.mode_hint = T.label(
+            status,
+            app.t("updates.mode.hint"),
+            T.EYEBROW,
+            fg=T.DIM,
+            wraplength=260,
+            justify="left",
+            anchor="w",
+        )
         self.mode_hint.pack(fill="x", pady=(T.GAP_ROW, 0))
 
         self.changes_panel = T.Panel(self.body, pad=T.PAD_TIGHT)
         changes = self.changes_panel.body
-        card_title(changes, app.t("updates.changes"))
+        heading = card_title(changes, app.t("updates.changes"))
+        self.notes_link = T.label(
+            heading.master,
+            app.t("updates.notes"),
+            T.EYEBROW,
+            fg=T.ACCENT,
+            bg=T.SURFACE,
+            cursor="hand2",
+        )
+        self.notes_link.pack(side="right")
+        self.notes_link.bind("<Button-1>", self._open_notes)
         reading = tk.Frame(changes, bg=T.SURFACE)
         reading.pack(fill="both", expand=True)
         # One pixel of requested width and height: the card decides the size
         # and the Text only fills it. Its old 80x24 request was what pushed
         # the reading past the card's right edge.
         self.changelog = tk.Text(
-            reading, width=1, height=1, bg=T.SURFACE, fg=T.MUTED, bd=0,
-            relief="flat", highlightthickness=0, font=T.font(T.SMALL),
-            padx=0, pady=0, wrap="word", insertbackground=T.BG,
-            state="disabled", cursor="arrow", takefocus=0,
-            selectbackground=T.SURFACE3, selectforeground=T.TEXT)
-        self.rail = T.ScrollRail(reading, self._scroll_text,
-                                  width=10, bg=T.SURFACE)
+            reading,
+            width=1,
+            height=1,
+            bg=T.SURFACE,
+            fg=T.MUTED,
+            bd=0,
+            relief="flat",
+            highlightthickness=0,
+            font=T.font(T.SMALL),
+            padx=0,
+            pady=0,
+            wrap="word",
+            insertbackground=T.BG,
+            state="disabled",
+            cursor="arrow",
+            takefocus=0,
+            selectbackground=T.SURFACE3,
+            selectforeground=T.TEXT,
+        )
+        self.rail = T.ScrollRail(reading, self._scroll_text, width=10, bg=T.SURFACE)
         self.rail.pack(side="right", fill="y")
         self.changelog.configure(yscrollcommand=self.rail.set)
-        self.changelog.pack(side="left", fill="both", expand=True,
-                            padx=(0, T.GAP_ROW))
+        self.changelog.pack(side="left", fill="both", expand=True, padx=(0, T.GAP_ROW))
 
         self.status_panel.body.bind("<Configure>", self._schedule_fit, add="+")
         self.bind("<Configure>", self._resize, add="+")
@@ -173,27 +218,54 @@ class UpdatesPage(tk.Frame):
         win.resizable(False, False)
         body = tk.Frame(win, bg=T.STAGE, padx=18, pady=16)
         body.pack(fill="both", expand=True)
-        tk.Label(body, text="VANTA setup", bg=T.STAGE, fg=T.TEXT,
-                 font=T.font(T.TITLE, "bold"), anchor="w").pack(fill="x")
-        tk.Label(body, text="Read-only. Nothing is changed.", bg=T.STAGE,
-                 fg=T.DIM, font=T.font(T.SMALL), anchor="w").pack(
-                     fill="x", pady=(2, 8))
+        tk.Label(
+            body,
+            text="VANTA setup",
+            bg=T.STAGE,
+            fg=T.TEXT,
+            font=T.font(T.TITLE, "bold"),
+            anchor="w",
+        ).pack(fill="x")
+        tk.Label(
+            body,
+            text="Read-only. Nothing is changed.",
+            bg=T.STAGE,
+            fg=T.DIM,
+            font=T.font(T.SMALL),
+            anchor="w",
+        ).pack(fill="x", pady=(2, 8))
         rows = rows_for_app(self.app)
-        blocked = any(not row["ok"] and row["label"] != "New release"
-                      for row in rows)
-        tk.Label(body, text=doctor_headline(rows), bg=T.STAGE,
-                 fg=T.ACCENT if blocked else T.TEXT, anchor="w",
-                 font=T.font(T.SMALL, "bold")).pack(fill="x", pady=(0, 10))
+        blocked = any(not row["ok"] and row["label"] != "New release" for row in rows)
+        tk.Label(
+            body,
+            text=doctor_headline(rows),
+            bg=T.STAGE,
+            fg=T.ACCENT if blocked else T.TEXT,
+            anchor="w",
+            font=T.font(T.SMALL, "bold"),
+        ).pack(fill="x", pady=(0, 10))
         for row in rows:
             line = tk.Frame(body, bg=T.STAGE)
             line.pack(fill="x", pady=3)
-            tk.Label(line, text=row["label"], width=18, anchor="w",
-                     bg=T.STAGE, fg=T.MUTED,
-                     font=T.font(T.SMALL, "bold")).pack(side="left")
-            tk.Label(line, text=row["value"], anchor="w", justify="left",
-                     wraplength=360, bg=T.STAGE,
-                     fg=T.TEXT if row["ok"] else T.ACCENT,
-                     font=T.font(T.SMALL)).pack(side="left", fill="x", expand=True)
+            tk.Label(
+                line,
+                text=row["label"],
+                width=18,
+                anchor="w",
+                bg=T.STAGE,
+                fg=T.MUTED,
+                font=T.font(T.SMALL, "bold"),
+            ).pack(side="left")
+            tk.Label(
+                line,
+                text=row["value"],
+                anchor="w",
+                justify="left",
+                wraplength=360,
+                bg=T.STAGE,
+                fg=T.TEXT if row["ok"] else T.ACCENT,
+                font=T.font(T.SMALL),
+            ).pack(side="left", fill="x", expand=True)
         actions = tk.Frame(body, bg=T.STAGE)
         actions.pack(fill="x", pady=(14, 0))
         copied = T.label(actions, "", T.EYEBROW, fg=T.DIM)
@@ -204,14 +276,27 @@ class UpdatesPage(tk.Frame):
             win.clipboard_append(doctor_text(rows))
             copied.config(text="Report copied.")
 
-        close = T.Button(actions, "Close", win.destroy, variant="primary",
-                         width=120, height=T.BUTTON_H_CARD,
-                         font_size=T.SMALL, bg=T.STAGE)
+        close = T.Button(
+            actions,
+            "Close",
+            win.destroy,
+            variant="primary",
+            width=120,
+            height=T.BUTTON_H_CARD,
+            font_size=T.SMALL,
+            bg=T.STAGE,
+        )
         close.pack(side="right")
-        copy_button = T.Button(actions, "Copy report", copy_report,
-                               variant="ghost", width=128,
-                               height=T.BUTTON_H_CARD, font_size=T.SMALL,
-                               bg=T.STAGE)
+        copy_button = T.Button(
+            actions,
+            "Copy report",
+            copy_report,
+            variant="ghost",
+            width=128,
+            height=T.BUTTON_H_CARD,
+            font_size=T.SMALL,
+            bg=T.STAGE,
+        )
         copy_button.pack(side="right", padx=(0, T.GAP_CONTROL))
         win.bind("<Escape>", lambda _event: win.destroy())
         close.focus_set()
@@ -240,12 +325,10 @@ class UpdatesPage(tk.Frame):
             card.pack_forget()
         if folded:
             self.status_panel.pack(fill="x")
-            self.changes_panel.pack(fill="both", expand=True,
-                                    pady=(T.GAP_CARD, 0))
+            self.changes_panel.pack(fill="both", expand=True, pady=(T.GAP_CARD, 0))
         else:
             self.status_panel.pack(side="left", anchor="n")
-            self.changes_panel.pack(side="left", fill="both", expand=True,
-                                    padx=(T.GAP_CARD, 0))
+            self.changes_panel.pack(side="left", fill="both", expand=True, padx=(T.GAP_CARD, 0))
         self._schedule_fit()
 
     def _schedule_fit(self, _event=None):
@@ -311,14 +394,18 @@ class UpdatesPage(tk.Frame):
         if state.phase == "available":
             self.app.updates.start_download()
         else:
-            self.app.updates.start_check()
+            self.app.updates.start_check(force=True)
         self.render()
 
     def on_show(self):
-        if (self.app.updates.state.phase == "idle"
-                and getattr(self.app, "_auto_update", False)):
-            self.app.updates.start_check()
+        if self.app.updates.state.phase == "idle" and getattr(self.app, "_auto_update", False):
+            self.app.updates.start_check(background=True)
         self.render()
+
+    def _open_notes(self, _event=None):
+        state = self.app.updates.state
+        url = state.check.release_url if state.check is not None else ""
+        self.app.open_release(url)
 
     def _note(self, text, tone):
         """Show the card's sentence, or take its line out of the card."""
@@ -337,14 +424,17 @@ class UpdatesPage(tk.Frame):
         self.latest_row.set(state.latest or "\u2014")
         self.date_row.set((state.published or "\u2014")[:10])
         self.status_label.configure(text=self.app.t("updates.state." + state.phase))
-        self.progress.set(state.progress if state.phase == "downloading" else
-                          (1.0 if state.phase == "ready" else 0.0))
+        self.progress.set(
+            state.progress
+            if state.phase == "downloading"
+            else (1.0 if state.phase == "ready" else 0.0)
+        )
         mode = controller.mode
         # Both controls stay readable and clickable: the chosen policy is in
         # the label, not in a greyed-out button that hides its own name.
         self.policy_label.configure(
-            text="%s \u00b7 %s" % (self.app.t("updates.mode"),
-                                   self.app.t("updates.mode." + mode)))
+            text="%s \u00b7 %s" % (self.app.t("updates.mode"), self.app.t("updates.mode." + mode))
+        )
         self.mode_notify.set_enabled(True)
         self.mode_stage.set_enabled(True)
         action, enabled = self._action_for(state.phase)

@@ -3,6 +3,7 @@
 The engine in this package plays; this file only looks at it. Every card is
 drawn from the frame the loop really produced, so the window can never show a
 number the bot did not just compute."""
+
 from __future__ import annotations
 
 import ctypes
@@ -36,7 +37,6 @@ def dark_title_bar(win):
         pass
 
 
-
 class UpdateFlowMixin:
     """Update state, staged handoff and update policy."""
 
@@ -52,8 +52,7 @@ class UpdateFlowMixin:
         if state.phase == "available":
             text = self.t("updates.notice_available", version=state.latest)
         elif state.phase == "downloading":
-            text = self.t("updates.notice_downloading",
-                          percent=int(round(state.progress * 100)))
+            text = self.t("updates.notice_downloading", percent=int(round(state.progress * 100)))
             tone = T.INFO
         elif state.phase == "ready":
             text = self.t("updates.notice_ready")
@@ -72,7 +71,7 @@ class UpdateFlowMixin:
     def start_update_check(self):
         """The background launch asks once even though its window is hidden."""
         if self.updates.state.phase != "ready":
-            self.updates.start_check()
+            self.updates.start_check(background=True)
 
     def _apply_staged_update(self, *, force=False, relaunch=False):
         """Apply a staged update: helper first, in-place swap as fallback.
@@ -89,20 +88,21 @@ class UpdateFlowMixin:
             # session lock below; this runner is the sandbox match in here.
             return False
         from ..core.session_lock import active_session
+
         if active_session() is not None:
             # A live or shadow match is a different process; the file is the
             # shared truth that this window cannot see directly.
             return False
         self._last_handoff = None
         from ..core.updates import pending_update
+
         if pending_update() is None:
             return True
         if not force and self.updates.mode != "stage":
             return True
         # The controller owns the helper and keeps its reason in `state.error`,
         # so a failed handoff paints a sentence instead of a dead button.
-        result = self.updates.apply_staged(parent_pid=os.getpid(),
-                                           relaunch=relaunch)
+        result = self.updates.apply_staged(parent_pid=os.getpid(), relaunch=relaunch)
         self._last_handoff = result
         if not result.ok:
             self._log(self.t("log.update_failed", error=result.error), "err")
@@ -115,31 +115,28 @@ class UpdateFlowMixin:
             # The stable launcher started this window and is waiting for it.
             # It applies the files after the process is gone and starts the
             # new version; nothing here touches the running exe.
-            self._log("update: the launcher applies it when this window closes",
-                      "dim")
+            self._log("update: the launcher applies it when this window closes", "dim")
         elif result.in_place:
             # The helper failed, but the new exe is already on disk. This
             # window still runs the old image, so the caller must start it.
-            self._log("update: helper failed, swapped the executable in place",
-                      "dim")
+            self._log("update: helper failed, swapped the executable in place", "dim")
         return True
 
     def _start_new_exe(self) -> bool:
         """Start the executable a fallback swap just wrote."""
         from ..core.update_handoff import relaunch_in_place
         from ..core.updates import install_root
+
         if relaunch_in_place(install_root()):
             return True
-        message = ("the new version is on disk, but it did not start; "
-                   "open VANTA again")
+        message = "the new version is on disk, but it did not start; open VANTA again"
         self.updates.state.phase = "error"
         self.updates.state.error = message
         self._paint_update_state()
         page = getattr(self, "pages", {}).get("updates")
         if page is not None:
             page.render()
-        self._log("update applied, but the new app did not start; open it again",
-                  "err")
+        self._log("update applied, but the new app did not start; open it again", "err")
         return False
 
     def _maybe_apply_update(self):
@@ -154,9 +151,12 @@ class UpdateFlowMixin:
         frozen = bool(getattr(sys, "frozen", False))
         if not self._apply_staged_update(force=True, relaunch=frozen):
             return
-        if (frozen and getattr(self, "_last_handoff", None) is not None
-                and self._last_handoff.in_place
-                and not self._start_new_exe()):
+        if (
+            frozen
+            and getattr(self, "_last_handoff", None) is not None
+            and self._last_handoff.in_place
+            and not self._start_new_exe()
+        ):
             return
         self.destroy()
 
@@ -168,4 +168,3 @@ class UpdateFlowMixin:
         self._save()
         self.updates.set_mode(mode)
         self._paint_update_state()
-
