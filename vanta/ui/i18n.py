@@ -134,6 +134,12 @@ STRINGS = {
         "pt": "apenas avisar verifica a vers\u00e3o; baixar para reiniciar "
         "valida o zip e o guarda para a pr\u00f3xima abertura.",
     },
+    "updates.button": {"es": "actualizaciones", "en": "updates",
+                      "pt": "atualizações"},
+    "updates.button_checking": {"es": "consultando", "en": "checking",
+                               "pt": "verificando"},
+    "updates.button_error": {"es": "reintentar", "en": "retry update",
+                            "pt": "tentar de novo"},
     "updates.check": {"es": "comprobar", "en": "check now", "pt": "verificar"},
     "updates.check_again": {
         "es": "comprobar de nuevo",
@@ -1723,6 +1729,19 @@ STRINGS = {
         "en": "{role} \u00b7 {goals} goal{s_g} over {n} session{s}",
         "pt": "{role} \u00b7 {goals} gol{es_g} em {n} sess\u00e3o{es}",
     },
+    "page.playstyles.count": {"es": "{count} archivo{s}", "en": "{count} file{s}", "pt": "{count} arquivo{s}"},
+    "playstyles.read_failed": {"es": "no se pudo leer la carpeta: {error}", "en": "could not read the folder: {error}", "pt": "não foi possível ler a pasta: {error}"},
+    "playstyles.active_missing": {"es": "el archivo elegido ya no está: {name} · elige otro", "en": "the selected file is gone: {name} · pick another", "pt": "o arquivo escolhido sumiu: {name} · escolhe outro"},
+    "history.damaged": {"es": "sesiones con campos ilegibles: {n}", "en": "sessions with unreadable fields: {n}", "pt": "sessões com campos ilegíveis: {n}"},
+    "history.export": {"es": "exportar csv", "en": "export csv", "pt": "exportar csv"},
+    "history.weekday.worst": {"es": "peor {day} {net}", "en": "worst {day} {net}", "pt": "pior {day} {net}"},
+    "log.export_empty": {"es": "no hay sesiones que exportar", "en": "no sessions to export yet", "pt": "nenhuma sessão para exportar"},
+    "log.exported": {"es": "historial guardado en {path}", "en": "history saved to {path}", "pt": "histórico salvo em {path}"},
+    "log.export_failed": {"es": "no se pudo escribir el csv: {error}", "en": "could not write the csv: {error}", "pt": "não foi possível escrever o csv: {error}"},
+    "empty.history.error.title": {"es": "no se pudieron leer las sesiones", "en": "could not read the sessions", "pt": "não foi possível ler as sessões"},
+    "empty.history.error.hint": {"es": "La carpeta de datos no respondió. Revisa que exista y que puedas leerla; el resto de la app sigue en pie.", "en": "The data folder did not answer. Check that it exists and that you can read it; the rest of the app is fine.", "pt": "A pasta de dados não respondeu. Verifique se ela existe e se você pode lê-la; o resto do app continua."},
+    "empty.history.retry": {"es": "reintentar", "en": "retry", "pt": "tentar de novo"},
+    "palette.check_updates": {"es": "buscar actualizaciones", "en": "check for updates", "pt": "verificar atualizações"},
 }
 
 
