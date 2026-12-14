@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import os
 import unittest
 from unittest import mock
+
+if os.name != "nt" and not os.environ.get("DISPLAY"):
+    raise unittest.SkipTest("Tk needs a display")
 
 from vanta.ui import app as ui
 from vanta.ui.pages import history as history_page

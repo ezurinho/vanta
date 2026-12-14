@@ -99,6 +99,10 @@ class HeadlessRenderTest(unittest.TestCase):
         self.app = ui.App("bounty", persist=False, hidden=True, language="en")
         self.addCleanup(self.app.destroy)
         self.app.overrideredirect(True)
+        # The product floor is 1120x700 so a real window never opens smaller
+        # than its type. This test forces the documented 360x640 layout, so it
+        # drops the floor for the capture only.
+        self.app.minsize(1, 1)
         # At the desktop origin with zero alpha: Windows does not compose the
         # paint of a window outside the desktop, and an off-screen window came
         # back as a black frame with no canvases in it.
@@ -266,6 +270,9 @@ class HeadlessRenderTest(unittest.TestCase):
         self.addCleanup(app.destroy)
         app.overrideredirect(True)
         app.attributes("-alpha", 0.0)
+        # The product floor is 1120x700; this test forces the documented
+        # 900x520 and 360x640 layouts, so it drops the floor for the capture.
+        app.minsize(1, 1)
         app.geometry(f"{width}x{height}+0+0")
         app.deiconify()
         for _ in range(10):
