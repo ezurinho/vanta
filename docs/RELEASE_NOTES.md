@@ -6,7 +6,14 @@ The harness now fuzzes any playstyle, the bundled files survive it, and Gem Grab
   every bundled file with a per-file report and an exit code.
 - `universal.pyla`, `trio_hybrid_p11_community.pyla` and `trio_showdown_v4.pyla`
   no longer lose the frame on a missing helper, a dead range read or an
-  out-of-range stick vector. All eight bundled files pass fuzz --all.
+  out-of-range stick vector. All bundled files pass fuzz --all.
+- New bundled `bounty_hunter.pyla` for Bounty and Knockout: keeps a shooting
+  band of `keep_distance` tiles from the nearest enemy, fires inside attack
+  range, supers in reach and backs off below `retreat_at` health (slides
+  sideways when the map edge blocks the retreat). All nine bundled files pass
+  `fuzz --all` at 200 seeds.
+- The capture-choice test now keeps the window source mocked for both calls,
+  so the headless suite passes on a desktop with real windows.
 - New bundled `gem_grabber.pyla` for Gem Grab: chases a loose gem from
   `find_gem()` inside `gem_radius`, walks back to the centre or
   `objective_point`, shoots and supers in reach, and backs off below

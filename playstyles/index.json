@@ -72,6 +72,15 @@
       "author": "VANTA",
       "active": false,
       "summary": "Gem Grab: walks to a loose gem inside gem_radius, returns to the centre with gems in hand, shoots and supers in reach and backs off on low health."
+    },
+    {
+      "name": "VANTA BOUNTY HUNTER v1.0",
+      "file": "bounty_hunter.pyla",
+      "version": "1.0",
+      "mode": "bounty, knockout",
+      "author": "VANTA",
+      "active": false,
+      "summary": "Bounty and Knockout: holds a safe shooting band from the nearest enemy, fires inside attack range, spends the super in reach and backs off on low health."
     }
   ]
 }

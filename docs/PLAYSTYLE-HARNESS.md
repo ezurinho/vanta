@@ -63,7 +63,11 @@ Bundled playstyles now include `zone_holder.pyla` (Hot Zone / Heist: holds
 34% health) and `gem_grabber.pyla` (Gem Grab: chases a loose gem from
 `find_gem()` inside `gem_radius`, returns to the centre or `objective_point`
 with gems in hand, fights in reach and retreats below `retreat_at` health).
-Both keep a legal stick vector when a helper is missing or raises. Renders of
+`bounty_hunter.pyla` (Bounty / Knockout: keeps a shooting band of
+`keep_distance` tiles from the nearest enemy, fires inside attack range,
+spends the super inside its reach and steps away below `retreat_at` health,
+sliding sideways when the map edge blocks the retreat) joins them. All three
+keep a legal stick vector when a helper is missing or raises. Renders of
 the dark Home page at 1920x1080 and 1366x768 live in `docs/renders/` and are
 written by `python scripts/render_pages.py` on a private desktop.
 

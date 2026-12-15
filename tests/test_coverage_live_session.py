@@ -1109,15 +1109,17 @@ class CaptureChoiceCoverageTest(unittest.TestCase):
     def test_open_capture_names_each_failed_path(self):
         from vanta.core import live
         tools = live.Tools(adb=None, scrcpy=None, window=None)
+        # Both calls run under the same patch: on a desktop with real windows
+        # the second call found a window source and never reached the ADB error.
         with mock.patch.object(live, "WindowSource", side_effect=OSError("no window")):
             source, kind, notes = live.open_capture(tools, "auto")
+            with self.assertRaises(OSError):
+                live.open_source(tools, "auto")
         self.assertIsNone(source)
         self.assertIsNone(kind)
         self.assertTrue(any("scrcpy" in note for note in notes))
         self.assertTrue(any("window" in note for note in notes))
         self.assertTrue(any("adb" in note for note in notes))
-        with self.assertRaises(OSError):
-            live.open_source(tools, "auto")
 
     def test_open_capture_returns_window_and_adb_png(self):
         from vanta.core import live
