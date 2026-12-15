@@ -9,6 +9,8 @@ exercise. Nothing here opens a window, a device or the game.
 ```
 python -m vanta harness check [PLAYSTYLE]
 python -m vanta harness fuzz 200 --seed 7
+python -m vanta harness fuzz 200 --seed 7 --all
+python -m vanta harness fuzz 200 --seed 7 --playstyle playstyles/universal.pyla
 python -m vanta harness replay --list logs/before.jsonl.gz,logs/after.jsonl.gz
 python -m vanta harness validate logs/before.jsonl.gz
 python -m vanta harness doctor --offline
@@ -25,7 +27,14 @@ and no network unless it asks GitHub for the latest release.
   `--check-update` work as before.
 - `fuzz` throws random hostile match states at the bundled playstyle with a
   fixed seed. The brawler kits come from `assets/roster.json`, not from a
-  local PylaAI install.
+  local PylaAI install. `--playstyle PATH` fuzzes any other `.pyla` file and
+  `--all` fuzzes every bundled playstyle, prints one report per file and ends
+  with `SUMMARY: N files, N passed, M failed` (exit 1
+  when one fails). All seven bundled files pass fuzz --all: `universal.pyla`
+  (MODE[0] on an empty mode list, dead range reads), `trio_hybrid_p11_community.pyla`
+  and `trio_showdown_v4.pyla` (missing spawnable/teammate data, raising path,
+  hold and predict helpers, pixel vectors outside the 75 px stick) now fall
+  back on a safe value instead of losing the frame.
 - `replay` grades real match logs and compares playstyles. It writes the CSV,
   the JSON (with the `consistency` band: median, inside, scored, band, pct)
   and the flat chart with recent form, peak window, strong streak and coverage.
@@ -48,6 +57,12 @@ and no network unless it asks GitHub for the latest release.
 | `doctor.py`, `pyla_harness.py` | `vanta/harness/` |
 | `tests/test_*.py` | `tests/test_pyla_*.py` |
 | `tests/fixtures/*.jsonl` | `tests/fixtures/pyla/` |
+
+Bundled playstyles now include `zone_holder.pyla`: a Hot Zone / Heist brain that
+holds `objective_point` (or the map centre), shoots and supers when an enemy is
+in reach, backs off below 34% health and keeps a legal stick vector. Renders of
+the dark Home page at 1920x1080 and 1366x768 live in `docs/renders/` and are
+written by `python scripts/render_pages.py` on a private desktop.
 
 The release checks point at `ezurinho/vanta`: `doctor` and `update` read its
 GitHub releases and `upgrade_commands` names `VANTA-<version>-win64.zip`.

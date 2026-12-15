@@ -1,0 +1,229 @@
+{"name": "VANTA ZONE HOLDER v1.0", "description": "Objective-first brain for Hot Zone and Heist: holds objective_point (or the map centre when the engine has no point), keeps shooting distance from the nearest enemy, spends the super when the enemy is inside its reach, steps back on low health and never freezes. Falls back safely when the engine has no mode layer.", "brawlers": ["all"], "gamemodes": ["hot_zone", "heist"], "author": "VANTA", "date": "2026-12-15", "options": [{"key": "hold_bias", "type": "number", "label": "Hold bias", "default": 0.35, "min": 0.0, "max": 1.0, "step": 0.05}]}
+
+# VANTA ZONE HOLDER - one job: own the ground.
+# Written against the Pyla 1.1 API and the VANTA mode layer. Every engine read
+# is optional: a helper that is missing or fails costs that read, not the frame.
+MAX_JOY = 75.0
+try:
+    _now = float(time_now())
+except:
+    _now = 0.0
+persistent_data.setdefault("last_super", -999.0)
+persistent_data.setdefault("last_gadget", -999.0)
+
+try:
+    _hold_bias = float(options.get("hold_bias", 0.35)) if options else 0.35
+except:
+    _hold_bias = 0.35
+if not (_hold_bias == _hold_bias):
+    _hold_bias = 0.35
+
+try:
+    _tile = float(TILE_SIZE)
+except:
+    _tile = 36.0
+if not (_tile > 1.0) or not (_tile < 400.0):
+    _tile = 36.0
+
+
+def _pos(box):
+    if box is None:
+        return None
+    try:
+        p = get_entity_pos(box)
+        x = float(p[0])
+        y = float(p[1])
+        if x == x and y == y:
+            return (x, y)
+    except:
+        pass
+    return None
+
+
+def _range(name):
+    try:
+        r = get_brawler_range(name)
+        safe = float(r[0]) if r[0] is not None else 3.0
+        atk = float(r[1]) if r[1] is not None else 6.3
+        sup = float(r[2]) if r[2] is not None else 7.5
+        if safe == safe and atk == atk and sup == sup:
+            return (safe, atk, sup)
+    except:
+        pass
+    return (3.0, 6.3, 7.5)
+
+
+def _gap(a, b):
+    try:
+        d = float(tiles_between(a, b))
+        if d == d:
+            return d
+    except:
+        pass
+    try:
+        d = math.hypot(a[0] - b[0], a[1] - b[1]) / _tile
+        if d == d:
+            return d
+    except:
+        pass
+    return None
+
+
+def _unit_move(target):
+    """Fallback stick when the engine path helper declines."""
+    if target is None or me is None:
+        return (0.0, 0.0)
+    dx = target[0] - me[0]
+    dy = target[1] - me[1]
+    m = math.hypot(dx, dy)
+    if not (m > 1e-6) or not (m < 1e12):
+        return (0.0, 0.0)
+    return (dx / m * 60.0, dy / m * 60.0)
+
+
+def _go(target):
+    if target is None:
+        return (0.0, 0.0)
+    mv = None
+    try:
+        mv = move_towards(target)
+    except:
+        mv = None
+    if mv is None or len(mv) != 2:
+        return _unit_move(target)
+    try:
+        x, y = float(mv[0]), float(mv[1])
+        if x == x and y == y and (abs(x) >= 1.0 or abs(y) >= 1.0):
+            return (x, y)
+    except:
+        pass
+    return _unit_move(target)
+
+
+me = _pos(player_data) or (0.0, 0.0)
+_ranges = _range(brawler)
+safe_range, attack_range, super_range = _ranges
+scale = 1.0
+# A px build answers ranges in pixels (hundreds); a tile build answers tiles.
+if attack_range > 25.0:
+    scale = 1.0 / _tile
+    safe_range *= scale
+    attack_range *= scale
+    super_range *= scale
+
+try:
+    _mode = str(mode)
+except:
+    _mode = "hot_zone"
+try:
+    _obj = objective_point
+except:
+    _obj = None
+if _obj is not None:
+    try:
+        _obj = (float(_obj[0]), float(_obj[1]))
+        if not (_obj[0] == _obj[0]) or not (_obj[1] == _obj[1]):
+            _obj = None
+    except:
+        _obj = None
+if _obj is None:
+    try:
+        _c = map_center_point()
+        _obj = (float(_c[0]), float(_c[1])) if _c is not None else (640.0, 360.0)
+    except:
+        _obj = (640.0, 360.0)
+
+hp = None
+try:
+    if player_hp is not None:
+        hp = float(player_hp)
+        if not (hp == hp):
+            hp = None
+except:
+    hp = None
+
+enemy_pos = None
+enemy_gap = None
+try:
+    enemy_pos, enemy_gap = find_closest_enemy(enemy_data, me, walls, "attack")
+    if enemy_pos is not None:
+        enemy_pos = (float(enemy_pos[0]), float(enemy_pos[1]))
+        if enemy_gap is None:
+            enemy_gap = _gap(me, enemy_pos)
+    else:
+        enemy_gap = None
+except:
+    enemy_pos = None
+    enemy_gap = None
+
+fast_enemy = enemy_gap is not None and enemy_gap <= attack_range * 0.80
+in_super = enemy_gap is not None and enemy_gap <= super_range * 0.85
+low_hp = hp is not None and hp < 0.34
+
+# ---- fight ---------------------------------------------------------------
+if enemy_pos is not None and fast_enemy:
+    try:
+        attack(touch_up=True, touch_down=True)
+    except:
+        try:
+            attack()
+        except:
+            pass
+if enemy_pos is not None and in_super and not low_hp:
+    try:
+        _super_ready = True if is_super_ready else False
+    except:
+        _super_ready = False
+    if _super_ready and _now - persistent_data["last_super"] > 2.0:
+        try:
+            use_super()
+            persistent_data["last_super"] = _now
+        except:
+            pass
+if enemy_pos is not None and hp is not None and hp < 0.55 and enemy_gap is not None and enemy_gap <= attack_range * 0.6:
+    try:
+        _gadget_ready = True if is_gadget_ready else False
+    except:
+        _gadget_ready = False
+    if _gadget_ready and _now - persistent_data["last_gadget"] > 2.0:
+        try:
+            use_gadget()
+            persistent_data["last_gadget"] = _now
+        except:
+            pass
+
+# ---- move ----------------------------------------------------------------
+if low_hp and enemy_pos is not None:
+    # Back away from the nearest body, but stay on the objective's half.
+    dx = me[0] - enemy_pos[0]
+    dy = me[1] - enemy_pos[1]
+    m = math.hypot(dx, dy)
+    if m > 1e-6 and m < 1e12:
+        movement = _go((me[0] + dx / m * 240.0, me[1] + dy / m * 240.0))
+    else:
+        movement = _go(_obj)
+elif enemy_pos is not None and enemy_gap is not None and enemy_gap < safe_range * 0.55 and hp is None:
+    # No health read: keep the edge of the safe ring instead of hugging.
+    dx = me[0] - enemy_pos[0]
+    dy = me[1] - enemy_pos[1]
+    m = math.hypot(dx, dy)
+    if m > 1e-6 and m < 1e12:
+        movement = _go((_obj[0] + dx / m * 90.0 * _hold_bias, _obj[1] + dy / m * 90.0 * _hold_bias))
+    else:
+        movement = _go(_obj)
+else:
+    movement = _go(_obj)
+
+if movement is None or len(movement) != 2:
+    movement = (0.0, 0.0)
+
+# Final stick guard: radius 75 and finite numbers only.
+try:
+    movement = (float(movement[0]), float(movement[1]))
+    if not (movement[0] == movement[0]) or not (movement[1] == movement[1]):
+        movement = (0.0, 0.0)
+    _mlen = math.hypot(movement[0], movement[1])
+    if _mlen > MAX_JOY:
+        movement = (movement[0] / _mlen * MAX_JOY, movement[1] / _mlen * MAX_JOY)
+except:
+    movement = (0.0, 0.0)

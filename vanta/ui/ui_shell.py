@@ -713,7 +713,9 @@ def build_shell(app):
 
     def fit_rail(_event=None):
         height = rail.winfo_height()
-        want = height < 760
+        # 1366x768 is the common laptop size: compact starts at 800 so the
+        # card and both footer links stay above the bottom edge there.
+        want = height < 800
         tiny = height < 660
         if (want, tiny) == spacing["compact"]:
             return

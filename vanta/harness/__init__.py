@@ -27,3 +27,18 @@ def roster_path() -> str:
     """The brawler kits the fuzzer and the replay read."""
     root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     return os.path.join(root, "assets", "roster.json")
+
+
+def playstyles_dir() -> str:
+    """The folder that holds every bundled .pyla file."""
+    return os.path.dirname(bundled_playstyle())
+
+
+def bundled_playstyles() -> list:
+    """Every bundled .pyla file, sorted by name."""
+    folder = playstyles_dir()
+    try:
+        names = sorted(n for n in os.listdir(folder) if n.lower().endswith(".pyla"))
+    except OSError:
+        return []
+    return [os.path.join(folder, n) for n in names]

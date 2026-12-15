@@ -33,6 +33,17 @@ def build_parser():
     fuzz = commands.add_parser("fuzz", help="Run random hostile match states.")
     fuzz.add_argument("iterations", nargs="?", type=int, default=400)
     fuzz.add_argument("--seed", type=int, default=1000)
+    fuzz.add_argument(
+        "--playstyle",
+        metavar="PATH",
+        default=None,
+        help="Playstyle file to fuzz; defaults to the bundled pyla_ball_hawk.pyla.",
+    )
+    fuzz.add_argument(
+        "--all",
+        action="store_true",
+        help="Fuzz every bundled .pyla file with a summary per file.",
+    )
 
     replay = commands.add_parser("replay", help="Replay local Pyla match logs.")
     replay.add_argument("count", nargs="?", type=int, default=6)
@@ -153,7 +164,12 @@ def main(argv=None):
             argv += ["--chart", args.chart]
         return check_env.main(argv)
     if args.command == "fuzz":
-        return fuzz_env.main([str(args.iterations), "--seed", str(args.seed)])
+        argv = [str(args.iterations), "--seed", str(args.seed)]
+        if args.playstyle is not None:
+            argv += ["--playstyle", args.playstyle]
+        if args.all:
+            argv += ["--all"]
+        return fuzz_env.main(argv)
     if args.command == "validate":
         return replay_logs.main(["vanta harness replay", "--validate", args.path])
     if args.command == "update":

@@ -165,9 +165,25 @@ def _dist(a, b):
     return math.hypot(a[0] - b[0], a[1] - b[1])
 
 
+def _range_of(name):
+    """safe, attack and super reach; a dead read falls back to mid-range."""
+    try:
+        r = get_brawler_range(name)
+        safe = float(r[0]) if r[0] is not None else 3.0
+        atk = float(r[1]) if r[1] is not None else 6.3
+        sup = float(r[2]) if r[2] is not None else 7.5
+        if not (safe == safe) or not (atk == atk) or not (sup == sup):
+            return (3.0, 6.3, 7.5)
+        return (safe, atk, sup)
+    except:
+        return (3.0, 6.3, 7.5)
+
+
 def _unit(x, y):
     m = math.hypot(x, y)
-    if m < 1e-6:
+    # NaN and infinity fail both checks, so a dead read becomes a still stick
+    # instead of poisoning every vector downstream.
+    if not (m > 1e-6) or not (m < 1e12):
         return (0.0, 0.0)
     return (x / m, y / m)
 
@@ -444,7 +460,7 @@ except:
 _ball_near = (_ball_now is not None
               and _dist(me, _ball_now) <= 2.0 * TILE_SIZE)
 _solo = str(MODE) == "showdown_solo" or str(MODE) == "solo_showdown"
-attack_range_tiles = get_brawler_range(brawler)[1]
+attack_range_tiles = _range_of(brawler)[1]
 engage_px = attack_range_tiles * TILE_SIZE * 0.85 * AGGRESSION
 
 # One source of truth: when the engine names the target, this file uses it
@@ -648,7 +664,7 @@ if not retreating and SUPER_SHOT is not None:
 elif not retreating and super_charged:
     # In Heist the safe is the win condition: holding the super for an enemy
     # that never comes is a free 1,000 damage thrown away.
-    super_reach = get_brawler_range(brawler)[2] * TILE_SIZE * 0.8
+    super_reach = _range_of(brawler)[2] * TILE_SIZE * 0.8
     super_target = None
     if OBJECTIVE == "safe" and OBJ_PT is not None and _dist(me, OBJ_PT) <= super_reach:
         if is_enemy_hittable(me, OBJ_PT, walls, "super"):
@@ -725,3 +741,17 @@ if movement == (0.0, 0.0):
         movement = _walk(OBJ_PT)
     elif nearest_pos is not None:
         movement = _walk(_fight_point(nearest_pos))
+
+# Final stick guard: the engine's joystick is a circle of radius 75, and a bad
+# read can hand back a vector outside it or a NaN. A frame without a usable
+# stick is a wasted frame, so clamp instead of passing the garbage on.
+try:
+    movement = (float(movement[0]), float(movement[1]))
+    if not (movement[0] == movement[0]) or not (movement[1] == movement[1]):
+        movement = (0.0, 0.0)
+    _mlen = math.hypot(movement[0], movement[1])
+    if _mlen > 75.0:
+        movement = (movement[0] / _mlen * 75.0, movement[1] / _mlen * 75.0)
+except:
+    movement = (0.0, 0.0)
+

@@ -13,7 +13,11 @@ def screen_to_joystick(origin, point=None):
     """VANTA takes the target point; the Pyla file passes origin and point."""
     if _engine_s2j is None:
         return (0.0, 0.0)
-    return _engine_s2j(origin if point is None else point)
+    try:
+        _r = _engine_s2j(origin if point is None else point)
+        return (float(_r[0]), float(_r[1]))
+    except:
+        return (0.0, 0.0)
 
 
 try:
@@ -123,6 +127,102 @@ except:
     power_cube_to_collect = lambda *a, **k: None
 if power_cube_to_collect is None:
     power_cube_to_collect = lambda *a, **k: None
+
+# --- VANTA harness safety net -------------------------------------------------
+# The fuzzer (and a real dropped detection) can make a helper raise or answer
+# with the wrong shape. A missing answer must cost that read, not the frame.
+try:
+    _engine_hold = must_brawler_hold_attack
+except:
+    _engine_hold = None
+
+
+def must_brawler_hold_attack(*_a, **_k):
+    if _engine_hold is None:
+        return False
+    try:
+        return bool(_engine_hold(*_a, **_k))
+    except:
+        return False
+
+
+try:
+    _engine_range = get_brawler_range
+except:
+    _engine_range = None
+
+
+def get_brawler_range(_name):
+    if _engine_range is not None:
+        try:
+            _r = _engine_range(_name)
+            _safe = float(_r[0]) if _r[0] is not None else 3.0
+            _atk = float(_r[1]) if _r[1] is not None else 6.3
+            _sup = float(_r[2]) if _r[2] is not None else 7.5
+            return (_safe, _atk, _sup)
+        except:
+            pass
+    return (3.0, 6.3, 7.5)
+
+
+try:
+    _engine_teammate = find_closest_teammate
+except:
+    _engine_teammate = None
+
+
+def find_closest_teammate(*_a, **_k):
+    if _engine_teammate is None:
+        return (None, None)
+    try:
+        _r = _engine_teammate(*_a, **_k)
+        return (_r[0], _r[1])
+    except:
+        return (None, None)
+
+
+try:
+    _engine_enemy = find_closest_enemy
+except:
+    _engine_enemy = None
+
+
+def find_closest_enemy(*_a, **_k):
+    if _engine_enemy is None:
+        return (None, None)
+    try:
+        _r = _engine_enemy(*_a, **_k)
+        return (_r[0], _r[1])
+    except:
+        return (None, None)
+
+
+try:
+    enemy_brawler_data
+except:
+    enemy_brawler_data = enemy_data
+
+try:
+    _engine_path_blocked = is_path_blocked
+except:
+    _engine_path_blocked = None
+
+
+def is_path_blocked(*_a, **_k):
+    if _engine_path_blocked is None:
+        return False
+    try:
+        return bool(_engine_path_blocked(*_a, **_k))
+    except:
+        return False
+
+
+try:
+    enemy_spawnable_data
+except:
+    enemy_spawnable_data = []
+
+# --- end harness safety net ----------------------------------------------------
 
 _brawler_name = brawler or current_brawler
 brawler_info = brawlers_info.get(_brawler_name)
@@ -2723,6 +2823,19 @@ if movement is not None and (abs(movement[0]) >= 1.0 or abs(movement[1]) >= 1.0)
                 persistent_data["stuck_escape_until"] = now + 0.85
                 persistent_data["leash_returning"] = False
                 persistent_data["pos_hist"] = []
+
+# Final stick guard: the engine's joystick is a circle of radius 75, and a bad
+# read can hand back a vector outside it or a NaN. A frame without a usable
+# stick is a wasted frame, so clamp instead of passing the garbage on.
+try:
+    movement = (float(movement[0]), float(movement[1]))
+    if not (movement[0] == movement[0]) or not (movement[1] == movement[1]):
+        movement = (0.0, 0.0)
+    _mlen = math.hypot(movement[0], movement[1])
+    if _mlen > 75.0:
+        movement = (movement[0] / _mlen * 75.0, movement[1] / _mlen * 75.0)
+except:
+    movement = (0.0, 0.0)
 
 # Record sent stick direction for 1.2.0 committed_path (real projectile dodge) and directional anti-stuck
 _sent_dir = _unit_vec(movement[0], movement[1]) if movement else None

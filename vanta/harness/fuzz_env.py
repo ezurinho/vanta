@@ -23,7 +23,7 @@ import random
 import sys
 import traceback
 
-from . import bundled_playstyle, check_env, roster_path
+from . import bundled_playstyle, bundled_playstyles, check_env, roster_path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -223,9 +223,109 @@ def build(seed, info, brawler_pool):
     return ctx, calls, mode, px_build
 
 
+def playstyle_title(path, header_name=None):
+    """Short name shown above one fuzz run."""
+    if header_name:
+        return str(header_name)
+    return os.path.splitext(os.path.basename(path))[0]
+
+
+def load_playstyle_code(path):
+    """Read a .pyla file and compile its body, skipping the JSON header line."""
+    try:
+        with open(path, encoding="utf-8") as fh:
+            header_line = fh.readline()
+            body = fh.read()
+    except OSError as exc:
+        raise ValueError("cannot read %s: %s" % (path, exc)) from exc
+    try:
+        header = json.loads(header_line)
+        name = header.get("name") if isinstance(header, dict) else None
+    except Exception:
+        name = None
+    try:
+        code = compile(body, os.path.basename(path), "exec")
+    except SyntaxError as exc:
+        raise ValueError("cannot read %s: %s" % (path, exc)) from exc
+    return code, name
+
+
+def fuzz_one(path, iterations, seed_base, info):
+    """Run every seed against one playstyle. Returns a result dict."""
+    try:
+        code, header_name = load_playstyle_code(path)
+    except ValueError as exc:
+        return {"ok": False, "error": str(exc), "failures": {}}
+    rng = random.Random(seed_base)
+    pool = pick_brawlers(info, rng, 8)
+    failures = {}
+    still = total = 0
+    for i in range(iterations):
+        seed = seed_base + i
+        persistent = {}
+        for frame in range(3):
+            total += 1
+            ctx, calls, mode, px_build = build(seed + frame, info, pool)
+            ctx["persistent_data"] = persistent
+            g = dict(check_env.SAFE_GLOBALS)
+            g.update(ctx)
+            g["__builtins__"] = {}
+            try:
+                exec(code, g)
+            except Exception:
+                key = traceback.format_exc().strip().splitlines()[-1]
+                failures.setdefault(key, (seed, mode, px_build, ctx["brawler"]))
+                break
+            mv = g.get("movement")
+            ok = check_env.valid_move(mv)
+            if not ok:
+                failures.setdefault("invalid movement: %r" % (mv,), (seed, mode, px_build, ctx["brawler"]))
+            elif abs(mv[0]) < 1.0 and abs(mv[1]) < 1.0:
+                still += 1
+    return {
+        "ok": not failures,
+        "name": playstyle_title(path, header_name),
+        "path": path,
+        "failures": failures,
+        "total": total,
+        "still": still,
+        "moving": total - still,
+        "brawlers": len(pool),
+    }
+
+
+def print_one(result, iterations, label="BALL HAWK"):
+    print("%s / fuzz" % label.upper())
+    if result.get("error"):
+        print(result["error"])
+        print("-" * 72)
+        print("RESULT: FAIL / not a playable file")
+        return
+    total = result["total"]
+    moving = result["moving"]
+    still = result["still"]
+    print("%-12s %d" % ("iterations", iterations))
+    print("%-12s %d" % ("frames", total))
+    print("%-12s %d" % ("brawlers", result["brawlers"]))
+    print("-" * 72)
+    print("%-12s %d (%d%%)  %s" % ("moving", moving, round(100.0 * moving / max(1, total)),
+                                    "#" * round(28.0 * moving / max(1, total))))
+    print("%-12s %d (%d%%)  %s" % ("still", still, round(100.0 * still / max(1, total)),
+                                    "#" * round(28.0 * still / max(1, total))))
+    print("-" * 72)
+    failures = result["failures"]
+    if not failures:
+        print("RESULT: PASS / %d frames, no exceptions and no invalid movements" % total)
+        return
+    print("RESULT: FAIL / %d unique" % len(failures))
+    for msg, where in failures.items():
+        seed, mode, px_build, brawler = where
+        print("  %-60s seed=%d ball=%s px=%s brawler=%s" % (msg[:60], seed, mode, px_build, brawler))
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(
-        description="Throw random match states at the bundled playstyle and report breakage.",
+        description="Throw random match states at a playstyle and report breakage.",
     )
     parser.add_argument(
         "iterations",
@@ -240,67 +340,55 @@ def main(argv=None):
         default=1000,
         help="First seed (default: 1000).",
     )
+    parser.add_argument(
+        "--playstyle",
+        metavar="PATH",
+        default=None,
+        help="Playstyle file to fuzz; defaults to the bundled pyla_ball_hawk.pyla.",
+    )
+    parser.add_argument(
+        "--all",
+        action="store_true",
+        help="Fuzz every bundled .pyla file and print one summary line per file.",
+    )
     args = parser.parse_args(argv)
     if args.iterations < 1:
         parser.error("iterations must be at least 1")
+    if args.playstyle and args.all:
+        parser.error("choose --playstyle or --all, not both")
     iterations = args.iterations
     seed_base = args.seed
-
-    with open(bundled_playstyle(), encoding="utf-8") as fh:
-        fh.readline()
-        body = fh.read()
-    code = compile(body, "<ball_hawk>", "exec")
-
     info = load_brawlers()
-    rng = random.Random(seed_base)
-    pool = pick_brawlers(info, rng, 8)
 
-    failures = {}
-    still = total = 0
-    for i in range(iterations):
-        seed = seed_base + i
-        persistent = {}  # the engine keeps one dict for the whole match
-        for frame in range(3):  # three frames: state machines and clocks
-            total += 1
-            ctx, calls, mode, px_build = build(seed + frame, info, pool)
-            ctx["persistent_data"] = persistent
-            g = dict(check_env.SAFE_GLOBALS)
-            g.update(ctx)
-            g["__builtins__"] = {}
-            try:
-                exec(code, g)
-            except Exception:
-                key = traceback.format_exc().strip().splitlines()[-1]
-                failures.setdefault(key, (seed, mode, px_build, ctx["brawler"]))
-                break
-            mv = g.get("movement")
-            # One rule for both tools: a move the checker rejects is a move the
-            # fuzzer must report, or the two disagree about the same playstyle.
-            ok = check_env.valid_move(mv)
-            if not ok:
-                failures.setdefault("invalid movement: %r" % (mv,), (seed, mode, px_build, ctx["brawler"]))
-            elif abs(mv[0]) < 1.0 and abs(mv[1]) < 1.0:
-                still += 1
+    if args.all:
+        paths = bundled_playstyles()
+        if not paths:
+            print("no bundled playstyles found", file=sys.stderr)
+            return 2
+        results = []
+        for path in paths:
+            result = fuzz_one(path, iterations, seed_base, info)
+            results.append(result)
+            print_one(result, iterations, label=os.path.basename(path))
+            print("")
+        failed = [r for r in results if not r["ok"]]
+        print("SUMMARY: %d files, %d passed, %d failed" % (len(results), len(results) - len(failed), len(failed)))
+        for result in results:
+            mark = "PASS" if result["ok"] else "FAIL"
+            print("  %-4s %s" % (mark, os.path.basename(result.get("path", "?"))))
+        return 0 if not failed else 1
 
-    moving = total - still
-    print("BALL HAWK / fuzz")
-    print("%-12s %d" % ("iterations", iterations))
-    print("%-12s %d" % ("frames", total))
-    print("%-12s %d" % ("brawlers", len(pool)))
-    print("-" * 72)
-    print("%-12s %d (%d%%)  %s" % ("moving", moving, round(100.0 * moving / max(1, total)),
-                                    "#" * round(28.0 * moving / max(1, total))))
-    print("%-12s %d (%d%%)  %s" % ("still", still, round(100.0 * still / max(1, total)),
-                                    "#" * round(28.0 * still / max(1, total))))
-    print("-" * 72)
-    if not failures:
-        print("RESULT: PASS / %d frames, no exceptions and no invalid movements" % total)
-        return 0
-    print("RESULT: FAIL / %d unique" % len(failures))
-    for msg, where in failures.items():
-        seed, mode, px_build, brawler = where
-        print("  %-60s seed=%d ball=%s px=%s brawler=%s" % (msg[:60], seed, mode, px_build, brawler))
-    return 1
+    path = args.playstyle or bundled_playstyle()
+    if not os.path.isfile(path):
+        print("cannot read %s: file not found" % path, file=sys.stderr)
+        return 2
+    result = fuzz_one(path, iterations, seed_base, info)
+    if result.get("error"):
+        print(result["error"], file=sys.stderr)
+        return 2
+    label = "BALL HAWK" if args.playstyle is None else os.path.splitext(os.path.basename(path))[0]
+    print_one(result, iterations, label=label)
+    return 0 if result["ok"] else 1
 
 
 if __name__ == "__main__":

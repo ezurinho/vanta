@@ -54,6 +54,15 @@
       "author": "ezur (pyla-playstyles)",
       "active": false,
       "summary": "Upstream pyla-playstyles BALL HAWK, kept beside the VANTA build so both pass the same loader."
+    },
+    {
+      "name": "VANTA ZONE HOLDER v1.0",
+      "file": "zone_holder.pyla",
+      "version": "1.0",
+      "mode": "hot zone, heist",
+      "author": "VANTA",
+      "active": false,
+      "summary": "Hot Zone and Heist: holds objective_point (or the map centre), keeps shooting distance, spends the super in reach and backs off on low health."
     }
   ]
 }
