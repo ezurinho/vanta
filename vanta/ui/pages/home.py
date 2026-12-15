@@ -28,6 +28,7 @@ from ...core.goal import (
     next_goal,
     normalise_goal,
 )
+from ...core.guard import tilt_state
 from ...core.history import week_brief
 from ...core.modes import MODES, get
 from .. import theme as T
@@ -190,6 +191,7 @@ class GoalLine(tk.Frame):
         self._ratio = 0.0
         self._minutes_left = None
         self._minutes_elapsed = None
+        self._recent = None
         row = tk.Frame(self, bg=T.SURFACE)
         row.pack(fill="x")
         self.row = row
@@ -228,6 +230,11 @@ class GoalLine(tk.Frame):
         self.week_note = T.label(self.week_line, "", size=T.SMALL,
                                  fg=T.DIM, bg=T.SURFACE)
         self.week_note.pack(side="left", padx=(T.GAP_CONTROL, 0))
+        # The tilt guard reads the newest decided matches, newest first:
+        # a run inside one sitting, never losses added across two days.
+        self.tilt = T.label(self.week_line, "", size=T.SMALL, fg=T.DIM,
+                            bg=T.SURFACE)
+        self.tilt.pack(side="left", padx=(T.GAP_CONTROL, 0))
         self.week_line.pack(fill="x", pady=(T.GAP_CONTROL, 0))
         self.bind("<Configure>", self._fit, add="+")
         self.refresh()
@@ -248,6 +255,11 @@ class GoalLine(tk.Frame):
     def set_days(self, days):
         """The saved seven days, newest last; a gap stops the streak."""
         self._days = list(days or [])
+        self.refresh()
+
+    def set_recent(self, rows):
+        """The newest decided matches, newest first, for the tilt guard."""
+        self._recent = list(rows or [])
         self.refresh()
 
     def snapshot(self):
@@ -343,6 +355,18 @@ class GoalLine(tk.Frame):
                 else:
                     cell.configure(bg=T.SURFACE,
                                    highlightbackground=T.SURFACE3)
+        tilt = tilt_state(self._recent, self.app.settings.get("tilt_guard", 0))
+        if tilt["state"] == "break":
+            self.tilt.configure(
+                text=self.app.t("home.tilt.break", minutes=tilt["minutes"]),
+                fg=T.BAD)
+        elif tilt["state"] == "clear" and tilt["losses"] > 0:
+            key = "home.tilt.line_one" if tilt["losses"] == 1 else "home.tilt.line"
+            self.tilt.configure(
+                text=self.app.t(key, losses=tilt["losses"], limit=tilt["threshold"]),
+                fg=T.MUTED)
+        else:
+            self.tilt.configure(text="")
         self._draw_bar()
 
     def _draw_bar(self):
@@ -738,6 +762,7 @@ class HomePage(tk.Frame):
             today = last.get("matches", 0) if isinstance(last, dict) else (
                 0 if not days else None)
             self.goal.set_days(days)
+            self.goal.set_recent((result or {}).get("recent") or [])
             self.goal.set_matches(today)
 
     def _save_goal(self):

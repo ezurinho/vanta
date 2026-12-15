@@ -190,3 +190,16 @@ window reaches the monitor:
 The eight README screens (`docs/home.webp`, `docs/dashboard.webp`, ...) are
 the after set; they are refreshed with
 `python scripts/screenshots.py`.
+
+## Round 60: tilt guard, streaks and recap
+
+* Home goal line gains a muted tilt line (`2 losses in a row · break at 3`) and a
+  red `break suggested · 10 min` at the cap; it hides when the guard is off or
+  the last result is a win.
+* History gains a flat `streaks` card with three cells (`best win streak`,
+  `worst loss streak`, `current run`) and two ghost header buttons: `copy recap`
+  and `md summary`. All labels are lowercase.
+* Settings gains a `tilt guard` row; its ghost button cycles `guard off`,
+  `break at 2`, `break at 3`, `break at 5` and saves.
+* Transitions stay 160 ms on transform/opacity with the reduced-motion block;
+  no gradients, shadows or new hue were added.

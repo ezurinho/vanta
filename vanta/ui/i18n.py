@@ -312,6 +312,21 @@ STRINGS = {
         "en": "~{time} to goal",
         "pt": "~{time} para a meta",
     },
+    "home.tilt.line": {
+        "es": "{losses} p\u00e9rdidas seguidas \u00b7 pausa a las {limit}",
+        "en": "{losses} losses in a row \u00b7 break at {limit}",
+        "pt": "{losses} derrotas seguidas \u00b7 pausa em {limit}",
+    },
+    "home.tilt.line_one": {
+        "es": "1 p\u00e9rdida seguida \u00b7 pausa a las {limit}",
+        "en": "1 loss in a row \u00b7 break at {limit}",
+        "pt": "1 derrota seguida \u00b7 pausa em {limit}",
+    },
+    "home.tilt.break": {
+        "es": "pausa sugerida \u00b7 {minutes} min",
+        "en": "break suggested \u00b7 {minutes} min",
+        "pt": "pausa sugerida \u00b7 {minutes} min",
+    },
     "home.running": {"es": "en marcha", "en": "running", "pt": "em execu\u00e7\u00e3o"},
     "home.paused": {"es": "en pausa", "en": "paused", "pt": "em pausa"},
     "home.start": {"es": "empezar", "en": "start", "pt": "iniciar"},
@@ -715,6 +730,34 @@ STRINGS = {
     },
     "history.recent.old": {"es": "viejo", "en": "oldest", "pt": "antigo"},
     "history.recent.new": {"es": "nuevo", "en": "newest", "pt": "novo"},
+    "history.streaks.title": {"es": "rachas", "en": "streaks", "pt": "sequ\u00eancias"},
+    "history.streaks.best_win": {
+        "es": "mejor racha ganada",
+        "en": "best win streak",
+        "pt": "melhor sequ\u00eancia de vit\u00f3rias",
+    },
+    "history.streaks.worst_loss": {
+        "es": "peor racha perdida",
+        "en": "worst loss streak",
+        "pt": "pior sequ\u00eancia de derrotas",
+    },
+    "history.streaks.current": {
+        "es": "racha actual",
+        "en": "current run",
+        "pt": "sequ\u00eancia atual",
+    },
+    "history.streaks.none": {
+        "es": "A\u00fan no hay partidas decididas.",
+        "en": "No decided matches yet.",
+        "pt": "Ainda n\u00e3o h\u00e1 partidas decididas.",
+    },
+    "history.streaks.sub": {
+        "es": "decididas: {n}",
+        "en": "decided: {n}",
+        "pt": "decididas: {n}",
+    },
+    "history.recap": {"es": "copiar resumen", "en": "copy recap", "pt": "copiar resumo"},
+    "history.summary": {"es": "resumen md", "en": "md summary", "pt": "resumo md"},
     "history.live.stuck": {
         "es": "lobby lento \u00b7 %ds",
         "en": "slow lobby \u00b7 %ds",
@@ -882,6 +925,22 @@ STRINGS = {
         "es": "La siguiente partida empieza tras el resultado",
         "en": "The next match starts after the result",
         "pt": "A pr\u00f3xima partida come\u00e7a ap\u00f3s o resultado",
+    },
+    "settings.tilt": {
+        "es": "aviso de racha",
+        "en": "tilt guard",
+        "pt": "aviso de sequ\u00eancia",
+    },
+    "settings.tilt_hint": {
+        "es": "Sugiere una pausa tras perder en una misma sesi\u00f3n",
+        "en": "Suggests a break after losses in one sitting",
+        "pt": "Sugere uma pausa ap\u00f3s derrotas na mesma sess\u00e3o",
+    },
+    "settings.tilt.off": {"es": "aviso apagado", "en": "guard off", "pt": "aviso desligado"},
+    "settings.tilt.set": {
+        "es": "pausa a las {n}",
+        "en": "break at {n}",
+        "pt": "pausa em {n}",
     },
     "settings.brawler": {"es": "brawler", "en": "brawler", "pt": "brawler"},
     "settings.auto_pick": {
@@ -1797,6 +1856,31 @@ STRINGS = {
     "empty.history.error.hint": {"es": "La carpeta de datos no respondió. Revisa que exista y que puedas leerla; el resto de la app sigue en pie.", "en": "The data folder did not answer. Check that it exists and that you can read it; the rest of the app is fine.", "pt": "A pasta de dados não respondeu. Verifique se ela existe e se você pode lê-la; o resto do app continua."},
     "empty.history.retry": {"es": "reintentar", "en": "retry", "pt": "tentar de novo"},
     "palette.check_updates": {"es": "buscar actualizaciones", "en": "check for updates", "pt": "verificar atualizações"},
+    "log.recap": {
+        "es": "resumen copiado y guardado en {path}",
+        "en": "recap copied and saved to {path}",
+        "pt": "resumo copiado e salvo em {path}",
+    },
+    "log.recap_failed": {
+        "es": "no se pudo guardar el resumen: {error}",
+        "en": "could not save the recap: {error}",
+        "pt": "não foi possível salvar o resumo: {error}",
+    },
+    "log.summary_empty": {
+        "es": "no hay sesiones para resumir",
+        "en": "no sessions to summarize yet",
+        "pt": "nenhuma sessão para resumir",
+    },
+    "log.session_summary": {
+        "es": "resumen guardado en {path}",
+        "en": "summary saved to {path}",
+        "pt": "resumo salvo em {path}",
+    },
+    "log.session_summary_failed": {
+        "es": "no se pudo escribir el resumen: {error}",
+        "en": "could not write the summary: {error}",
+        "pt": "não foi possível escrever o resumo: {error}",
+    },
 }
 
 

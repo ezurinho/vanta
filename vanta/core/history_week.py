@@ -631,6 +631,13 @@ def week_recent_form(limit: int = 10) -> dict:
     return recent_form(_cached_entries(), limit=limit)
 
 
+def week_streaks() -> dict:
+    """Win and loss streaks from the same indexed logs."""
+    from .streaks import streak_stats
+
+    return streak_stats(_cached_entries())
+
+
 def week_win_trend(now: float | None = None, days: int = 14) -> dict:
     """The last days' win rate and the two-week comparison."""
     return win_trend(_cached_entries(), now=now, days=days)
@@ -664,6 +671,9 @@ def week_brief(entries=None, trophies=None, now: float | None = None) -> dict:
         "rate": summary["rate"],
         "net": net if known else None,
         "known_days": len(known),
+        # The newest decided matches, newest first, so Home can tell a
+        # losing run inside one sitting without a second scan.
+        "recent": recent_form(entries, limit=20)["rows"],
     }
 
 

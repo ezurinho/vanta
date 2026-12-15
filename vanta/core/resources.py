@@ -40,6 +40,8 @@ SETTINGS_DEFAULTS = {
     "window": "",
     # Daily decided-match goal: 0 is off, 5/10/20/50 are the four targets.
     "match_goal": 0,
+    # Tilt guard: 0 is off; 2, 3 and 5 are the loss cap in one sitting.
+    "tilt_guard": 0,
 }
 
 # The last settings write that failed, for the Settings page. A failed write
@@ -164,6 +166,8 @@ def load_settings() -> dict:
         data["window"] = stored["window"]
     if stored.get("match_goal") in (0, 5, 10, 20, 50):
         data["match_goal"] = stored["match_goal"]
+    if stored.get("tilt_guard") in (0, 2, 3, 5):
+        data["tilt_guard"] = stored["tilt_guard"]
     return data
 
 

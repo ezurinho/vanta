@@ -498,6 +498,51 @@ class RecentFormCard(T.Panel):
         self.sub.config(text=text)
 
 
+class StreaksCard(T.Panel):
+    """Best win run, worst loss run and the current streak, in three cells."""
+
+    def __init__(self, master, app):
+        super().__init__(master, pad=T.PAD_TIGHT)
+        self.app = app
+        head = tk.Frame(self.body, bg=T.SURFACE)
+        head.pack(fill="x")
+        card_title(head, app.t("history.streaks.title"))
+        self.sub = tk.Label(head, text=app.t("history.streaks.none"),
+                            bg=T.SURFACE, fg=T.DIM,
+                            font=T.font(T.EYEBROW))
+        self.sub.pack(side="right")
+        row = tk.Frame(self.body, bg=T.SURFACE)
+        row.pack(fill="x", pady=(2, 0))
+        self.cells = {}
+        for key, label_key in (("best_win", "history.streaks.best_win"),
+                               ("worst_loss", "history.streaks.worst_loss"),
+                               ("current", "history.streaks.current")):
+            cell = tk.Frame(row, bg=T.SURFACE)
+            cell.pack(side="left", fill="x", expand=True)
+            value = tk.Label(cell, text="\u2014", bg=T.SURFACE, fg=T.DIM,
+                             anchor="w", font=T.font(T.TITLE, "bold"))
+            value.pack(anchor="w")
+            tk.Label(cell, text=app.t(label_key), bg=T.SURFACE, fg=T.DIM,
+                     anchor="w", font=T.font(T.EYEBROW)).pack(anchor="w")
+            self.cells[key] = value
+
+    def set_stats(self, stats):
+        stats = stats if isinstance(stats, dict) else {}
+        if not stats.get("matches"):
+            for cell in self.cells.values():
+                cell.configure(text="\u2014", fg=T.DIM)
+            self.sub.config(text=self.app.t("history.streaks.none"))
+            return
+        self.sub.config(text=self.app.t("history.streaks.sub",
+                                        n=int(stats.get("matches") or 0)))
+        self.cells["best_win"].configure(
+            text=str(int(stats.get("best_win") or 0)), fg=T.TEXT)
+        self.cells["worst_loss"].configure(
+            text=str(int(stats.get("worst_loss") or 0)), fg=T.TEXT)
+        self.cells["current"].configure(
+            text=stats.get("current") or "\u2014", fg=T.TEXT)
+
+
 class LiveHistoryCard(T.Panel):
     """The live sessions of this run, flat and newest first."""
 

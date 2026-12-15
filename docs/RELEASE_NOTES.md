@@ -1,3 +1,13 @@
+# VANTA 0.5.54
+
+Tilt guard, streaks and shareable session recaps land in the History and Home pages.
+
+- Tilt guard: Settings row cycles off, 2, 3 or 5 losses in one sitting and saves the choice (`tilt_guard`). Home shows `N losses in a row · break at N` and, at the cap, `break suggested · 10 min`. A win or a gap over 30 minutes resets the run; unreadable rows are skipped.
+- History streaks card: best win run, worst loss run and the current run (`W3` / `L2`) from the same indexed logs.
+- History actions: `copy recap` copies a seven-day plain-text card (record, win rate, net trophies, best brawler and mode, goal days, best streak) and saves it; `md summary` writes a markdown and JSON summary of the scanned sessions, capped at 5,000 rows and counting unreadable rows.
+- Settings and History fit checks cover the new row and the four header buttons at 1366x768; labels stay lowercase and motion stays 160 ms with reduced-motion honored.
+- README no longer claims Heist and Hot Zone play without an objective: the zoned playstyles use objective geometry, still no screen read of the zone.
+
 # VANTA 0.5.53
 
 The harness now fuzzes any playstyle, the bundled files survive it, and Gem Grab plus Hot Zone / Heist brains ship with the app.

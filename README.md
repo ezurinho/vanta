@@ -2,7 +2,7 @@
 
 VANTA reads the screen and plays Brawl Stars in a local sandbox, or on an emulator or phone with an explicit command. It sends input only when you arm it.
 
-Release [0.5.53](https://github.com/ezurinho/vanta/releases/tag/v0.5.53) (2026-12-14) carries `VANTA.exe`, `LICENSE` and `SHA256SUMS.txt`. The exe is unsigned.
+Release [0.5.54](https://github.com/ezurinho/vanta/releases/tag/v0.5.54) (2026-12-15) carries `VANTA.exe`, `LICENSE` and `SHA256SUMS.txt`. The exe is unsigned.
 
 ## Install
 
@@ -22,8 +22,11 @@ Release [0.5.53](https://github.com/ezurinho/vanta/releases/tag/v0.5.53) (2026-1
 ## Features
 
 - Screen-only engine with a headless test suite and an optional ONNX model you provide.
-- Flat Home brief: last 7 days, daily match goal, goal streak and the setup checks.
-- History: win rate by brawler, weekday, hour and mode; trophy drawdown and underwater runs; a 14-day line.
+- Flat Home brief: last 7 days, daily match goal, goal streak, tilt guard line and the setup checks.
+- Tilt guard: off, 2, 3 or 5 losses in one sitting; Home says how close the next break is and suggests a 10 min pause.
+- History: win rate by brawler, weekday, hour and mode; trophy drawdown and underwater runs; a 14-day line; streaks card with best win run, worst loss run and current run.
+- History actions: **copy recap** copies a seven-day plain-text card and saves it; **md summary** writes a markdown and JSON session summary beside the logs.
+- Settings: tilt guard row cycles off, 2, 3 and 5 and saves the choice.
 - Check my setup: installed and latest version, game link, missing data and last error.
 - One-pixel rules, solid fills, no gradient or shadow. Readable at 360 px.
 
@@ -45,7 +48,7 @@ The **Updates** page shows the installed, latest and published versions, the cha
 
 - No armed full-auto session has run against Brawl Stars. The lobby, brawler, result and disconnect rules are tested on drawn frames.
 - No OCR for brawler names, popups, the mode, the score or the map.
-- No safe or zone detector, so Heist and Hot Zone play without an objective.
+- No visual safe or zone detector. Heist and Hot Zone use the objective geometry with the bundled `zone_holder` playstyle, not a screen read of the zone.
 - No model weights ship with VANTA. No account system, cloud queue or telemetry.
 
 ## Warning

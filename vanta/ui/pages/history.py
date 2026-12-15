@@ -9,6 +9,7 @@ from ...core.history import (
     week_hour_rows,
     week_mode_rows,
     week_recent_form,
+    week_streaks,
     week_trophy_drawdown,
     week_trophy_hour_rows,
     week_trophy_rows,
@@ -17,6 +18,8 @@ from ...core.history import (
     week_win_weekday_rows,
 )
 from ...core.history_rows import write_history_csv
+from ...core.recap import write_week_recap
+from ...core.report import write_session_summary
 from ...core.resources import logs_dir
 from .. import theme as T
 from ..ui_jobs import PageJobs
@@ -30,6 +33,7 @@ from .history_cards import (
     LiveHistoryCard,
     ModeWeekCard,
     RecentFormCard,
+    StreaksCard,
     TrophyDrawdownCard,
     TrophyHourCard,
     TrophyUnderwaterCard,
@@ -65,6 +69,16 @@ class HistoryPage(tk.Frame):
         T.Button(self.header.right, app.t("history.export"), self._export,
                  variant="ghost", width=108, height=T.BUTTON_H,
                  icon_name="disk", font_size=T.SMALL).pack(
+                     side="right", padx=(0, T.GAP_ROW))
+        # A short recap for the clipboard and a markdown + JSON summary of
+        # the scanned sessions; both write beside the logs and log the path.
+        T.Button(self.header.right, app.t("history.summary"), self._summary,
+                 variant="ghost", width=96, height=T.BUTTON_H,
+                 icon_name="disk", font_size=T.SMALL).pack(
+                     side="right", padx=(0, T.GAP_ROW))
+        T.Button(self.header.right, app.t("history.recap"), self._recap,
+                 variant="ghost", width=104, height=T.BUTTON_H,
+                 font_size=T.SMALL).pack(
                      side="right", padx=(0, T.GAP_ROW))
 
         # The same four cards the Profile shows, at the same size and in the
@@ -149,6 +163,8 @@ class HistoryPage(tk.Frame):
         self.trend_card.pack(fill="x", pady=(0, T.GAP_ROW))
         self.mode_card = ModeWeekCard(self.list, app)
         self.mode_card.pack(fill="x", pady=(0, T.GAP_ROW))
+        self.streaks_card = StreaksCard(self.list, app)
+        self.streaks_card.pack(fill="x", pady=(0, T.GAP_ROW))
         self.recent_card = RecentFormCard(self.list, app)
         self.recent_card.pack(fill="x", pady=(0, T.GAP_ROW))
         self.chart_card = T.Panel(self.list, pad=T.PAD_TIGHT)
@@ -190,6 +206,35 @@ class HistoryPage(tk.Frame):
             self.app._log(self.app.t("log.export_failed", error=exc), "err")
             return
         self.app._log(self.app.t("log.exported", path=path), "dim")
+
+    def _recap(self):
+        """Copy a short seven-day recap to the clipboard and save it."""
+        goal = self.app.settings.get("match_goal", 0)
+        try:
+            result = write_week_recap(self.entries, goal=goal,
+                                      directory=logs_dir())
+        except OSError as exc:
+            self.app._log(self.app.t("log.recap_failed", error=exc), "err")
+            return
+        try:
+            self.clipboard_clear()
+            self.clipboard_append(result["text"])
+            self.update_idletasks()
+        except tk.TclError:
+            pass
+        self.app._log(self.app.t("log.recap", path=result["path"]), "dim")
+
+    def _summary(self):
+        """Write a markdown and JSON summary of the sessions this page read."""
+        if not self.entries:
+            self.app._log(self.app.t("log.summary_empty"), "dim")
+            return
+        try:
+            result = write_session_summary(self.entries, logs_dir())
+        except OSError as exc:
+            self.app._log(self.app.t("log.session_summary_failed", error=exc), "err")
+            return
+        self.app._log(self.app.t("log.session_summary", path=result["markdown"]), "dim")
 
     def _retry(self):
         self.error.pack_forget()
@@ -324,6 +369,8 @@ class HistoryPage(tk.Frame):
         self.mode_card.fit()
         self.recent_card.set_rows(week_recent_form())
         self.recent_card.fit()
+        self.streaks_card.set_stats(week_streaks())
+        self.streaks_card.fit()
         T.fit_stat_row(self.summary_cards.values())
         self.empty.pack_forget()
         if entries:

@@ -7,6 +7,130 @@ device or a frame: these are the words, not the work.
 """
 from __future__ import annotations
 
+import json
+import os
+import time
+
+SUMMARY_CAP = 5000
+
+
+def session_summary(entries, totals=None) -> dict:
+    """One bounded, honest summary from the rows History already scanned.
+
+    At most SUMMARY_CAP rows are read, oldest rows ignored when the list is
+    longer. Unreadable rows are counted and skipped, never guessed. A draw,
+    a failed run and a row without a result are not wins or losses.
+    """
+    rows = entries if isinstance(entries, list) else []
+    cut = rows[-SUMMARY_CAP:]
+    sessions = len(cut)
+    wins = losses = 0
+    seconds = 0.0
+    failed = 0
+    unreadable = 0
+    modes = {}
+    brawlers = {}
+    decided_seconds = 0.0
+    for row in cut:
+        if not isinstance(row, dict):
+            unreadable += 1
+            continue
+        try:
+            seconds += float(row.get("seconds") or 0.0)
+        except (TypeError, ValueError):
+            unreadable += 1
+        if row.get("failed"):
+            failed += 1
+        result = row.get("result")
+        if result not in ("win", "loss"):
+            continue
+        try:
+            decided_seconds += float(row.get("seconds") or 0.0)
+        except (TypeError, ValueError):
+            pass
+        if result == "win":
+            wins += 1
+        else:
+            losses += 1
+        mode = row.get("mode")
+        if isinstance(mode, str) and mode.strip():
+            key = mode.strip()
+            modes[key] = modes.get(key, 0) + 1
+        brawler = row.get("brawler")
+        if isinstance(brawler, str) and brawler.strip():
+            key = brawler.strip().lower()
+            brawlers[key] = brawlers.get(key, 0) + 1
+    decided = wins + losses
+    totals = totals if isinstance(totals, dict) else {}
+    return {
+        "generated": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "sessions": sessions,
+        "truncated": max(0, len(rows) - len(cut)),
+        "unreadable": unreadable + int(totals.get("damaged") or 0),
+        "wins": wins,
+        "losses": losses,
+        "decided": decided,
+        "win_rate": (wins / decided) if decided else None,
+        "failed": failed,
+        "seconds": round(seconds, 1),
+        "avg_seconds": round(decided_seconds / decided, 1) if decided else None,
+        "modes": sorted(modes.items(), key=lambda item: (-item[1], item[0]))[:10],
+        "brawlers": sorted(brawlers.items(), key=lambda item: (-item[1], item[0]))[:10],
+    }
+
+
+def summary_markdown(data) -> str:
+    """A compact markdown sheet for the session summary."""
+    data = data if isinstance(data, dict) else {}
+    rate = data.get("win_rate")
+    lines = [
+        "# vanta session summary",
+        "",
+        "generated: %s" % data.get("generated", ""),
+        "sessions: %d" % int(data.get("sessions") or 0),
+        "decided: %d (%dW %dL, %s)" % (
+            int(data.get("decided") or 0), int(data.get("wins") or 0),
+            int(data.get("losses") or 0),
+            ("%d%%" % int(round(rate * 100))) if rate is not None else "\u2014"),
+        "failed sessions: %d" % int(data.get("failed") or 0),
+        "unreadable rows: %d" % int(data.get("unreadable") or 0),
+        "recorded time: %.1fs" % float(data.get("seconds") or 0.0),
+    ]
+    avg = data.get("avg_seconds")
+    lines.append("average decided match: %s" % ("%.1fs" % avg if avg is not None else "\u2014"))
+    if data.get("truncated"):
+        lines.append("older rows skipped: %d" % int(data["truncated"]))
+    for title, key in (("modes", "modes"), ("brawlers", "brawlers")):
+        rows = data.get(key) or []
+        lines.append("")
+        lines.append("## %s" % title)
+        if not rows:
+            lines.append("- none")
+        for name, count in rows:
+            lines.append("- %s: %d" % (name, int(count)))
+    return "\n".join(lines) + "\n"
+
+
+def write_session_summary(entries, directory, totals=None, now=None) -> dict:
+    """Write the markdown sheet and its JSON next to each other.
+
+    Returns `{"markdown": path, "json": path, "data": dict}`. The caller
+    names the folder; the filename carries the local timestamp.
+    """
+    data = session_summary(entries, totals=totals)
+    folder = directory or "."
+    os.makedirs(folder, exist_ok=True)
+    stamp = time.strftime("%Y%m%d-%H%M%S", time.localtime(now if now is not None
+                                                          else time.time()))
+    base = os.path.join(folder, "summary-%s" % stamp)
+    md_path = base + ".md"
+    json_path = base + ".json"
+    with open(md_path, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(summary_markdown(data))
+    with open(json_path, "w", encoding="utf-8", newline="\n") as handle:
+        json.dump(data, handle, indent=2)
+    return {"markdown": md_path, "json": json_path, "data": data}
+
 
 def stage(value) -> str:
     """The stage a person reads: `MATCH`, from `Stage.MATCH` or `match`."""

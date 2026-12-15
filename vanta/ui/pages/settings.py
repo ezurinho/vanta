@@ -5,6 +5,7 @@ import os
 import tkinter as tk
 
 from ... import APP_NAME, __version__
+from ...core.guard import next_tilt, normalise_tilt
 from ...core.modes import get
 from ...core.resources import (
     logs_dir,
@@ -84,6 +85,15 @@ class SettingsPage(tk.Frame):
         self.next_row = SettingRow(session.body, app.t("settings.auto_next"),
                                    app.t("settings.auto_next_hint"))
         self.next_row.attach(T.Toggle(self.next_row, app.auto_next, app.set_auto_next))
+        # Tilt guard: off, 2, 3 or 5 losses in one sitting before a break
+        # suggestion. One button cycles and saves, like the Home goal button.
+        self.tilt_row = SettingRow(session.body, app.t("settings.tilt"),
+                                   app.t("settings.tilt_hint"))
+        self.tilt_button = T.Button(self.tilt_row, self._tilt_label(),
+                                    self._cycle_tilt, variant="ghost",
+                                    width=104, height=T.BUTTON_H_CARD,
+                                    font_size=T.SMALL, bg=T.SURFACE)
+        self.tilt_row.attach(self.tilt_button)
         self.brawler_row = SettingRow(session.body, app.t("settings.brawler"),
                                        app.t("settings.auto_pick"))
         self.brawler_row.attach(T.Button(self.brawler_row, app.t("settings.change"),
@@ -107,7 +117,8 @@ class SettingsPage(tk.Frame):
                                            font_size=T.SMALL, bg=T.SURFACE))
         self.session_panel = session
         self._all_rows = (self.record, self.theme_row, self.next_row,
-                          self.brawler_row, self.mode_row, self.playstyle_row)
+                          self.tilt_row, self.brawler_row, self.mode_row,
+                          self.playstyle_row)
 
         self.play_panel = playstyle = T.Panel(left, pad=T.PAD_TIGHT)
         playstyle.pack(fill="x", pady=(T.GAP_TIGHT, 0))
@@ -485,6 +496,22 @@ class SettingsPage(tk.Frame):
             return
         job, self._fold_job = self._fold_job, None
         T.cancel(self, job)
+
+    def _tilt_label(self):
+        value = normalise_tilt(self.app.settings.get("tilt_guard", 0))
+        if value:
+            return self.app.t("settings.tilt.set", n=value)
+        return self.app.t("settings.tilt.off")
+
+    def _cycle_tilt(self):
+        value = next_tilt(self.app.settings.get("tilt_guard", 0))
+        self.app.settings["tilt_guard"] = value
+        self.app._save()
+        self.tilt_button.set_label(self._tilt_label())
+        page = getattr(self.app, "pages", {}).get("home")
+        goal = getattr(page, "goal", None)
+        if goal is not None:
+            goal.refresh()
 
     def _build_theme_buttons(self):
         """dark, light or rgb in one segmented row; the saved side is lit."""
