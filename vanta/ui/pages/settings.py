@@ -442,6 +442,9 @@ class SettingsPage(tk.Frame):
             for state in ("all", "compact", "tight"):
                 self._left_state = None
                 self._set_left_state(state)
+                # Packing new rows does not update requested sizes until the
+                # geometry manager runs; without this the "all" need is short.
+                self.left.update_idletasks()
                 gap = T.GAP_TIGHT if state == "all" else 2
                 self._left_needs[state] = (
                     self.session_panel.winfo_reqheight()
