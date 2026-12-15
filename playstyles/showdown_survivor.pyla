@@ -1,0 +1,432 @@
+{"name": "VANTA SHOWDOWN SURVIVOR v1.0", "description": "Solo Showdown brain: leaves the poison gas first, harvests power cubes while the ground is safe, keeps a shooting band from the nearest enemy, finishes a weakened enemy that is close, backs off to cover below retreat_at health or against two nearby bodies, and spends the super and gadget in reach. Every engine read is optional: a missing helper costs that read, not the frame.", "brawlers": ["all"], "gamemodes": ["showdown_solo", "solo_showdown"], "author": "VANTA", "date": "2026-12-15", "options": [{"key": "keep_distance", "type": "number", "label": "Keep distance (tiles)", "default": 4.0, "min": 1.5, "max": 9.0, "step": 0.25}, {"key": "retreat_at", "type": "number", "label": "Retreat health", "default": 0.45, "min": 0.1, "max": 0.7, "step": 0.02}, {"key": "collect_cubes", "type": "toggle", "label": "Collect power cubes", "default": true}]}
+
+# VANTA SHOWDOWN SURVIVOR - one job: be the last body standing.
+# Written against the Pyla 1.1 API and the VANTA mode layer. Every engine read
+# is optional: a helper that is missing or fails costs that read, not the frame.
+MAX_JOY = 75.0
+try:
+    _now = float(time_now())
+except:
+    _now = 0.0
+persistent_data.setdefault("last_super", -999.0)
+persistent_data.setdefault("last_gadget", -999.0)
+
+try:
+    _keep = float(options.get("keep_distance", 4.0)) if options else 4.0
+except:
+    _keep = 4.0
+if not (_keep == _keep) or _keep < 1.5 or _keep > 9.0:
+    _keep = 4.0
+try:
+    _retreat_at = float(options.get("retreat_at", 0.45)) if options else 0.45
+except:
+    _retreat_at = 0.45
+if not (_retreat_at == _retreat_at) or _retreat_at < 0.1 or _retreat_at > 0.7:
+    _retreat_at = 0.45
+try:
+    _cubes_on = (True if options.get("collect_cubes", True) else False) if options else True
+except:
+    _cubes_on = True
+
+try:
+    _tile = float(TILE_SIZE)
+except:
+    _tile = 36.0
+if not (_tile > 1.0) or not (_tile < 400.0):
+    _tile = 36.0
+
+
+def _pos(box):
+    if box is None:
+        return None
+    try:
+        p = get_entity_pos(box)
+        x = float(p[0])
+        y = float(p[1])
+        if x == x and y == y and abs(x) < 1e9 and abs(y) < 1e9:
+            return (x, y)
+    except:
+        pass
+    return None
+
+
+def _range(name):
+    try:
+        r = get_brawler_range(name)
+        safe = float(r[0]) if r[0] is not None else 3.0
+        atk = float(r[1]) if r[1] is not None else 6.3
+        sup = float(r[2]) if r[2] is not None else 7.5
+        if safe == safe and atk == atk and sup == sup:
+            if safe > 0.0 and atk > 0.0 and sup > 0.0:
+                return (safe, atk, sup)
+    except:
+        pass
+    return (3.0, 6.3, 7.5)
+
+
+def _clamp_point(p):
+    x = float(p[0])
+    y = float(p[1])
+    if x < 0.0:
+        x = 0.0
+    if x > 1280.0:
+        x = 1280.0
+    if y < 0.0:
+        y = 0.0
+    if y > 720.0:
+        y = 720.0
+    return (x, y)
+
+
+def _gap(a, b):
+    try:
+        d = float(tiles_between(a, b))
+        if d == d and d >= 0.0:
+            return d
+    except:
+        pass
+    try:
+        d = math.hypot(a[0] - b[0], a[1] - b[1]) / _tile
+        if d == d and d >= 0.0:
+            return d
+    except:
+        pass
+    return None
+
+
+def _unit_move(target):
+    if target is None or me is None:
+        return (0.0, 0.0)
+    dx = target[0] - me[0]
+    dy = target[1] - me[1]
+    m = math.hypot(dx, dy)
+    if not (m > 1e-6) or not (m < 1e12):
+        return (0.0, 0.0)
+    return (dx / m * 60.0, dy / m * 60.0)
+
+
+def _go(target):
+    if target is None:
+        return (0.0, 0.0)
+    mv = None
+    try:
+        mv = move_towards(target)
+    except:
+        mv = None
+    if mv is None or len(mv) != 2:
+        return _unit_move(target)
+    try:
+        x, y = float(mv[0]), float(mv[1])
+        if x == x and y == y and (abs(x) >= 1.0 or abs(y) >= 1.0):
+            return (x, y)
+    except:
+        pass
+    return _unit_move(target)
+
+
+def _hittable(point, skill="attack"):
+    try:
+        return True if is_enemy_hittable(me, point, walls, skill) else False
+    except:
+        return True
+
+
+def _enemy_can_hit(point):
+    try:
+        return True if is_enemy_hittable(enemy_pos, point, walls, "attack") else False
+    except:
+        return None
+
+
+def _dodge_step():
+    _closing = attack_range * _tile <= 6.0 * _tile
+    try:
+        _vec = dodge_vector(_closing)
+    except:
+        _vec = None
+    if _vec is not None:
+        try:
+            vx, vy = float(_vec[0]), float(_vec[1])
+            if vx == vx and vy == vy and (abs(vx) > 1e-6 or abs(vy) > 1e-6):
+                return _clamp_point((me[0] + vx * 100.0, me[1] + vy * 100.0))
+        except:
+            pass
+    try:
+        _pt = dodge_point(_closing)
+    except:
+        try:
+            _pt = dodge_point()
+        except:
+            _pt = None
+    if _pt is not None:
+        try:
+            px, py = float(_pt[0]), float(_pt[1])
+            if px == px and py == py:
+                return _clamp_point((px, py))
+        except:
+            pass
+    return None
+
+
+def _gas_move():
+    """A stick away from the gas, or None when the body is safe."""
+    mv = None
+    try:
+        mv = escape_poison_gas(2.0)
+    except:
+        mv = None
+    if mv is None or len(mv) != 2:
+        return None
+    try:
+        vx, vy = float(mv[0]), float(mv[1])
+        if vx == vx and vy == vy and (abs(vx) > 1e-6 or abs(vy) > 1e-6):
+            m = math.hypot(vx, vy)
+            if m > MAX_JOY:
+                vx = vx / m * MAX_JOY
+                vy = vy / m * MAX_JOY
+            return (vx, vy)
+    except:
+        pass
+    return None
+
+
+def _cube():
+    if not _cubes_on:
+        return None
+    cube = None
+    try:
+        cube = power_cube_to_collect(enemy_data, teammate_data, safe_range)
+    except:
+        cube = None
+    if cube is None:
+        try:
+            cubes = find_power_cubes() or []
+            best = None
+            best_d = None
+            for c in cubes:
+                d = math.hypot(c[0] - me[0], c[1] - me[1])
+                if best_d is None or d < best_d:
+                    best, best_d = c, d
+            cube = best
+        except:
+            cube = None
+    if cube is None:
+        return None
+    try:
+        cx, cy = float(cube[0]), float(cube[1])
+        if cx == cx and cy == cy and abs(cx) < 1e9 and abs(cy) < 1e9:
+            return (cx, cy)
+    except:
+        pass
+    return None
+
+
+def _retreat_target():
+    if enemy_pos is None:
+        return _center
+    dx = me[0] - enemy_pos[0]
+    dy = me[1] - enemy_pos[1]
+    m = math.hypot(dx, dy)
+    if not (m > 1e-6) or not (m < 1e12):
+        return _center
+    ux = dx / m
+    uy = dy / m
+    base = _clamp_point((me[0] + ux * 240.0, me[1] + uy * 240.0))
+    for ang in (0.0, 0.55, -0.55, 1.0, -1.0):
+        ca = math.cos(ang)
+        sa = math.sin(ang)
+        rx = ux * ca - uy * sa
+        ry = ux * sa + uy * ca
+        cand = _clamp_point((me[0] + rx * 240.0, me[1] + ry * 240.0))
+        if math.hypot(cand[0] - me[0], cand[1] - me[1]) < 40.0:
+            continue
+        if _enemy_can_hit(cand) is False:
+            base = cand
+            break
+    return base
+
+
+me = _pos(player_data) or (0.0, 0.0)
+safe_range, attack_range, super_range = _range(brawler)
+if attack_range > 25.0:
+    safe_range = safe_range / _tile
+    attack_range = attack_range / _tile
+    super_range = super_range / _tile
+
+_center = (640.0, 360.0)
+try:
+    _c = map_center_point()
+    if _c is not None:
+        _center = (float(_c[0]), float(_c[1]))
+        if not (_center[0] == _center[0]) or not (_center[1] == _center[1]):
+            _center = (640.0, 360.0)
+except:
+    _center = (640.0, 360.0)
+
+hp = None
+try:
+    if player_hp is not None:
+        hp = float(player_hp)
+        if not (hp == hp):
+            hp = None
+except:
+    hp = None
+
+_enemy_hp = []
+try:
+    if enemy_health is not None:
+        _enemy_hp = enemy_health
+except:
+    _enemy_hp = []
+
+enemy_pos = None
+enemy_gap = None
+enemy_idx = None
+try:
+    found = find_closest_enemy(enemy_data, me, walls, "attack")
+    if found is not None and len(found) >= 2:
+        enemy_pos, enemy_gap = found[0], found[1]
+    elif found is not None and len(found) == 1:
+        enemy_pos, enemy_gap = found[0], None
+    if enemy_pos is not None:
+        enemy_pos = (float(enemy_pos[0]), float(enemy_pos[1]))
+        if not (enemy_pos[0] == enemy_pos[0]) or not (enemy_pos[1] == enemy_pos[1]):
+            enemy_pos = None
+            enemy_gap = None
+    if enemy_pos is not None and enemy_gap is None:
+        enemy_gap = _gap(me, enemy_pos)
+    if enemy_gap is not None:
+        enemy_gap = float(enemy_gap)
+        if not (enemy_gap == enemy_gap) or enemy_gap < 0.0:
+            enemy_gap = None
+except:
+    enemy_pos = None
+    enemy_gap = None
+
+# Index of the nearest enemy in enemy_data, to read its health bar.
+try:
+    best_idx = None
+    best_d = None
+    for _i in range(len(enemy_data)):
+        _p = _pos(enemy_data[_i])
+        if _p is None:
+            continue
+        _d = math.hypot(_p[0] - me[0], _p[1] - me[1])
+        if best_d is None or _d < best_d:
+            best_idx, best_d = _i, _d
+    enemy_idx = best_idx
+except:
+    enemy_idx = None
+
+target_hp = None
+if enemy_idx is not None and enemy_idx < len(_enemy_hp):
+    try:
+        target_hp = float(_enemy_hp[enemy_idx])
+        if not (target_hp == target_hp):
+            target_hp = None
+    except:
+        target_hp = None
+
+# Bodies close enough to matter: two of them is a lost fight even above half.
+_press = 0
+try:
+    for _e in enemy_data:
+        _p = _pos(_e)
+        if _p is not None and math.hypot(_p[0] - me[0], _p[1] - me[1]) <= attack_range * _tile * 1.3:
+            _press += 1
+except:
+    _press = 1 if enemy_pos is not None else 0
+
+low_hp = hp is not None and hp < _retreat_at
+outnumbered = hp is not None and _press >= 2 and hp < 0.70
+in_attack = enemy_gap is not None and enemy_gap <= attack_range * 0.85
+in_super = enemy_gap is not None and enemy_gap <= super_range * 0.90
+band = _keep
+if safe_range > band:
+    band = safe_range
+finish = (target_hp is not None and target_hp <= 0.40
+          and enemy_gap is not None and enemy_gap <= attack_range * 0.80)
+
+# ---- fight ---------------------------------------------------------------
+if enemy_pos is not None and in_attack and _hittable(enemy_pos, "attack"):
+    try:
+        attack(touch_up=True, touch_down=True)
+    except:
+        try:
+            attack()
+        except:
+            pass
+if enemy_pos is not None and in_super and not low_hp:
+    try:
+        _super_ready = True if is_super_ready else False
+    except:
+        _super_ready = False
+    if _super_ready and _now - persistent_data["last_super"] > 2.0:
+        try:
+            use_super()
+            persistent_data["last_super"] = _now
+        except:
+            pass
+if (enemy_pos is not None and hp is not None and hp < 0.55 and enemy_gap is not None
+        and enemy_gap <= attack_range * 0.65):
+    try:
+        _gadget_ready = True if is_gadget_ready else False
+    except:
+        _gadget_ready = False
+    if _gadget_ready and _now - persistent_data["last_gadget"] > 2.0:
+        try:
+            use_gadget()
+            persistent_data["last_gadget"] = _now
+        except:
+            pass
+
+# ---- move ----------------------------------------------------------------
+cube = _cube()
+movement = (0.0, 0.0)
+if low_hp or outnumbered:
+    movement = _go(_retreat_target())
+elif finish:
+    # A weak enemy in reach is worth the trade: step in while the shots land.
+    movement = _go(enemy_pos)
+elif enemy_pos is not None and enemy_gap is not None and enemy_gap < band:
+    movement = _go(_retreat_target())
+elif cube is not None and (enemy_pos is None or enemy_gap is None or enemy_gap > attack_range * 1.4 or hp is None or hp > 0.6):
+    movement = _go(cube)
+elif enemy_pos is not None and enemy_gap is not None and enemy_gap > attack_range * 0.85 and (hp is None or hp > 0.45):
+    movement = _go(enemy_pos)
+elif cube is not None:
+    movement = _go(cube)
+else:
+    movement = _go(_center)
+
+# ---- survival overrides --------------------------------------------------
+gas = _gas_move()
+if gas is not None:
+    movement = gas
+else:
+    dodge = _dodge_step()
+    if dodge is not None:
+        movement = _go(dodge)
+
+# Never freeze: a still body in the open is the easiest shot in the mode.
+if movement is None or len(movement) != 2 or (abs(movement[0]) < 1.0 and abs(movement[1]) < 1.0):
+    if gas is not None:
+        movement = gas
+    elif cube is not None:
+        movement = _go(cube)
+    else:
+        movement = _go(_center)
+
+if movement is None or len(movement) != 2:
+    movement = (0.0, 0.0)
+
+# Final stick guard: radius 75 and finite numbers only.
+try:
+    movement = (float(movement[0]), float(movement[1]))
+    if not (movement[0] == movement[0]) or not (movement[1] == movement[1]):
+        movement = (0.0, 0.0)
+    _mlen = math.hypot(movement[0], movement[1])
+    if _mlen > MAX_JOY:
+        movement = (movement[0] / _mlen * MAX_JOY, movement[1] / _mlen * MAX_JOY)
+except:
+    movement = (0.0, 0.0)

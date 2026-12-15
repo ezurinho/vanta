@@ -1,4 +1,4 @@
-{"name": "VANTA BOUNTY HUNTER v1.0", "description": "Bounty and Knockout brain: keeps a safe shooting band from the nearest enemy, fires only inside attack range, spends the super inside its reach, backs off below retreat_at health, and falls back to objective_point or the map centre when the engine has no enemy read. Every engine read is optional: a missing helper costs that read, not the frame.", "brawlers": ["all"], "gamemodes": ["bounty", "knockout"], "author": "VANTA", "date": "2026-12-15", "options": [{"key": "keep_distance", "type": "number", "label": "Keep distance (tiles)", "default": 4.0, "min": 1.5, "max": 9.0, "step": 0.25}, {"key": "retreat_at", "type": "number", "label": "Retreat health", "default": 0.35, "min": 0.1, "max": 0.6, "step": 0.02}]}
+{"name": "VANTA BOUNTY HUNTER v1.1", "description": "Bounty and Knockout brain: keeps a safe shooting band from the nearest enemy, fires only inside attack range, spends the super inside its reach, backs off below retreat_at health, and falls back to objective_point or the map centre when the engine has no enemy read. Every engine read is optional: a missing helper costs that read, not the frame. v1.1: steps off the line of incoming shells with the engine dodge, and the low-health retreat picks cover the enemy cannot hit instead of backing straight into the open.", "brawlers": ["all"], "gamemodes": ["bounty", "knockout"], "author": "VANTA", "date": "2026-12-15", "options": [{"key": "keep_distance", "type": "number", "label": "Keep distance (tiles)", "default": 4.0, "min": 1.5, "max": 9.0, "step": 0.25}, {"key": "retreat_at", "type": "number", "label": "Retreat health", "default": 0.35, "min": 0.1, "max": 0.6, "step": 0.02}]}
 
 # VANTA BOUNTY HUNTER - one job: trade stars, never give them away.
 # Written against the Pyla 1.1 API and the VANTA mode layer. Every engine read
@@ -161,6 +161,76 @@ def _pick_target():
     return (pos, gap)
 
 
+
+
+def _hittable(point, skill="attack"):
+    try:
+        return True if is_enemy_hittable(me, point, walls, skill) else False
+    except:
+        return True
+
+
+def _enemy_can_hit(point):
+    try:
+        return True if is_enemy_hittable(enemy_pos, point, walls, "attack") else False
+    except:
+        return None
+
+
+def _dodge_step():
+    _closing = attack_range * _tile <= 6.0 * _tile
+    try:
+        _vec = dodge_vector(_closing)
+    except:
+        _vec = None
+    if _vec is not None:
+        try:
+            vx, vy = float(_vec[0]), float(_vec[1])
+            if vx == vx and vy == vy and (abs(vx) > 1e-6 or abs(vy) > 1e-6):
+                return _clamp_point((me[0] + vx * 100.0, me[1] + vy * 100.0))
+        except:
+            pass
+    try:
+        _pt = dodge_point(_closing)
+    except:
+        try:
+            _pt = dodge_point()
+        except:
+            _pt = None
+    if _pt is not None:
+        try:
+            px, py = float(_pt[0]), float(_pt[1])
+            if px == px and py == py:
+                return _clamp_point((px, py))
+        except:
+            pass
+    return None
+
+
+def _retreat_target():
+    if enemy_pos is None:
+        return _obj
+    dx = me[0] - enemy_pos[0]
+    dy = me[1] - enemy_pos[1]
+    m = math.hypot(dx, dy)
+    if not (m > 1e-6) or not (m < 1e12):
+        return _obj
+    ux = dx / m
+    uy = dy / m
+    base = _clamp_point((me[0] + ux * 260.0, me[1] + uy * 260.0))
+    for ang in (0.0, 0.55, -0.55, 1.0, -1.0):
+        ca = math.cos(ang); sa = math.sin(ang)
+        rx = ux * ca - uy * sa
+        ry = ux * sa + uy * ca
+        cand = _clamp_point((me[0] + rx * 260.0, me[1] + ry * 260.0))
+        if math.hypot(cand[0] - me[0], cand[1] - me[1]) < 40.0:
+            continue
+        if _enemy_can_hit(cand) is False:
+            base = cand
+            break
+    return base
+
+
 me = _pos(player_data) or (0.0, 0.0)
 safe_range, attack_range, super_range = _range(brawler)
 # A px build answers ranges in pixels (hundreds); a tile build answers tiles.
@@ -248,7 +318,7 @@ if enemy_pos is not None and enemy_gap is not None and (low_hp or enemy_gap < _b
     dy = me[1] - enemy_pos[1]
     m = math.hypot(dx, dy)
     if m > 1e-6 and m < 1e12:
-        _away = _clamp_point((me[0] + dx / m * 260.0, me[1] + dy / m * 260.0))
+        _away = _retreat_target()
         # If the map edge blocks the retreat, slide sideways around the enemy.
         if math.hypot(_away[0] - me[0], _away[1] - me[1]) < 40.0:
             _away = _clamp_point((me[0] - dy / m * 260.0, me[1] + dx / m * 260.0))
@@ -261,6 +331,11 @@ elif enemy_pos is not None and enemy_gap is not None and enemy_gap > attack_rang
 else:
     # No enemy in view or inside the band: hold the objective and wait for a star.
     movement = _go(_obj)
+
+# A shell in the air beats the band plan: step off its line first.
+_dodge = _dodge_step()
+if _dodge is not None:
+    movement = _go(_dodge)
 
 if movement is None or len(movement) != 2:
     movement = (0.0, 0.0)

@@ -2,6 +2,8 @@
 
 The harness now fuzzes any playstyle, the bundled files survive it, and Gem Grab plus Hot Zone / Heist brains ship with the app.
 
+- New bundled `showdown_survivor.pyla` for Solo Showdown: escapes the poison gas first, collects power cubes while safe, keeps a shooting band, finishes weak enemies in reach and backs off to cover against two nearby bodies. All ten bundled files pass `fuzz --all` at 200 seeds.
+- Stronger `zone_holder.pyla` v1.1 (shoots the enemy safe in Heist, shell dodge, cover retreat, stays on the zone), `gem_grabber.pyla` v1.2 (shell dodge, cover retreat) and `bounty_hunter.pyla` v1.1 (shell dodge, cover retreat). Sandbox bench: Heist 0% -> 100%, Hot Zone deaths 0.3 -> 0.0 and damage taken 1.70 -> 0.51, Gem Grab damage taken 0.62 -> 0.17.
 - `vanta harness fuzz --playstyle PATH` fuzzes one playstyle and `--all` fuzzes
   every bundled file with a per-file report and an exit code.
 - `universal.pyla`, `trio_hybrid_p11_community.pyla` and `trio_showdown_v4.pyla`

@@ -56,31 +56,40 @@
       "summary": "Upstream pyla-playstyles BALL HAWK, kept beside the VANTA build so both pass the same loader."
     },
     {
-      "name": "VANTA ZONE HOLDER v1.0",
+      "name": "VANTA ZONE HOLDER v1.1",
       "file": "zone_holder.pyla",
-      "version": "1.0",
+      "version": "1.1",
       "mode": "hot zone, heist",
       "author": "VANTA",
       "active": false,
       "summary": "Hot Zone and Heist: holds objective_point (or the map centre), keeps shooting distance, spends the super in reach and backs off on low health."
     },
     {
-      "name": "VANTA GEM GRABBER v1.1",
+      "name": "VANTA GEM GRABBER v1.2",
       "file": "gem_grabber.pyla",
-      "version": "1.1",
+      "version": "1.2",
       "mode": "gem grab",
       "author": "VANTA",
       "active": false,
       "summary": "Gem Grab: walks to a loose gem inside gem_radius, returns to the centre with gems in hand, shoots and supers in reach and backs off on low health."
     },
     {
-      "name": "VANTA BOUNTY HUNTER v1.0",
+      "name": "VANTA BOUNTY HUNTER v1.1",
       "file": "bounty_hunter.pyla",
-      "version": "1.0",
+      "version": "1.1",
       "mode": "bounty, knockout",
       "author": "VANTA",
       "active": false,
       "summary": "Bounty and Knockout: holds a safe shooting band from the nearest enemy, fires inside attack range, spends the super in reach and backs off on low health."
+    },
+    {
+      "name": "VANTA SHOWDOWN SURVIVOR v1.0",
+      "file": "showdown_survivor.pyla",
+      "version": "1.0",
+      "mode": "showdown solo",
+      "author": "VANTA",
+      "active": false,
+      "summary": "Solo Showdown: leaves the gas first, harvests power cubes while safe, keeps a shooting band, finishes weak enemies in reach and backs off to cover below retreat_at health."
     }
   ]
 }

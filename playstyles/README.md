@@ -10,6 +10,10 @@ user folder is `%LOCALAPPDATA%\Vanta\playstyles` on Windows.
 | file | name | version | mode | state |
 | --- | --- | --- | --- | --- |
 | `universal.pyla` | VANTA UNIVERSAL | 1.4 | all | active |
+| `showdown_survivor.pyla` | VANTA SHOWDOWN SURVIVOR | 1.0 | showdown solo | |
+| `zone_holder.pyla` | VANTA ZONE HOLDER | 1.1 | hot zone, heist | |
+| `gem_grabber.pyla` | VANTA GEM GRABBER | 1.2 | gem grab | |
+| `bounty_hunter.pyla` | VANTA BOUNTY HUNTER | 1.1 | bounty, knockout | |
 | `ball_hawk.pyla` | BALL HAWK | 2.29 | brawl ball | |
 | `trio_showdown_v4.pyla` | Trio Showdown v4 - tiles + native nav | 4 | trio showdown | |
 | `trio_hybrid_p11_community.pyla` | Trio Hybrid Pro v3.5 (Pyla 1.1) - COMMUNITY | 3.5 | trio showdown | |

@@ -1,4 +1,4 @@
-{"name": "VANTA ZONE HOLDER v1.0", "description": "Objective-first brain for Hot Zone and Heist: holds objective_point (or the map centre when the engine has no point), keeps shooting distance from the nearest enemy, spends the super when the enemy is inside its reach, steps back on low health and never freezes. Falls back safely when the engine has no mode layer.", "brawlers": ["all"], "gamemodes": ["hot_zone", "heist"], "author": "VANTA", "date": "2026-12-15", "options": [{"key": "hold_bias", "type": "number", "label": "Hold bias", "default": 0.35, "min": 0.0, "max": 1.0, "step": 0.05}]}
+{"name": "VANTA ZONE HOLDER v1.1", "description": "Objective-first brain for Hot Zone and Heist: holds objective_point (or the map centre when the engine has no point), keeps shooting distance from the nearest enemy, spends the super when the enemy is inside its reach, steps back on low health and never freezes. Falls back safely when the engine has no mode layer. v1.1: shoots the enemy safe in Heist when it is inside attack reach (it walked up and never fired at the box, so Heist timed out), steps out of incoming shells with the engine dodge, retreats to cover the enemy cannot hit instead of straight into the open, and stays within reach of the zone in Hot Zone.", "brawlers": ["all"], "gamemodes": ["hot_zone", "heist"], "author": "VANTA", "date": "2026-12-15", "options": [{"key": "hold_bias", "type": "number", "label": "Hold bias", "default": 0.35, "min": 0.0, "max": 1.0, "step": 0.05}, {"key": "retreat_at", "type": "number", "label": "Retreat health", "default": 0.34, "min": 0.1, "max": 0.6, "step": 0.02}]}
 
 # VANTA ZONE HOLDER - one job: own the ground.
 # Written against the Pyla 1.1 API and the VANTA mode layer. Every engine read
@@ -17,6 +17,12 @@ except:
     _hold_bias = 0.35
 if not (_hold_bias == _hold_bias):
     _hold_bias = 0.35
+try:
+    _retreat_at = float(options.get("retreat_at", 0.34)) if options else 0.34
+except:
+    _retreat_at = 0.34
+if not (_retreat_at == _retreat_at) or _retreat_at < 0.1 or _retreat_at > 0.6:
+    _retreat_at = 0.34
 
 try:
     _tile = float(TILE_SIZE)
@@ -100,6 +106,102 @@ def _go(target):
     return _unit_move(target)
 
 
+
+
+def _clamp_point(p):
+    x = float(p[0])
+    y = float(p[1])
+    if x < 0.0:
+        x = 0.0
+    if x > 1280.0:
+        x = 1280.0
+    if y < 0.0:
+        y = 0.0
+    if y > 720.0:
+        y = 720.0
+    return (x, y)
+
+
+def _hittable(point, skill="attack"):
+    """Can this body hit `point`? Without the helper, assume yes."""
+    try:
+        return True if is_enemy_hittable(me, point, walls, skill) else False
+    except:
+        return True
+
+
+def _enemy_can_hit(point):
+    """Can the nearest enemy hit `point`? None when the engine cannot say."""
+    try:
+        return True if is_enemy_hittable(enemy_pos, point, walls, "attack") else False
+    except:
+        return None
+
+
+def _dodge_step():
+    """A point off the line of every shell that reaches the body, or None."""
+    _closing = attack_range * _tile <= 6.0 * _tile
+    try:
+        _vec = dodge_vector(_closing)
+    except:
+        _vec = None
+    if _vec is not None:
+        try:
+            vx, vy = float(_vec[0]), float(_vec[1])
+            if vx == vx and vy == vy and (abs(vx) > 1e-6 or abs(vy) > 1e-6):
+                return _clamp_point((me[0] + vx * 100.0, me[1] + vy * 100.0))
+        except:
+            pass
+    try:
+        _pt = dodge_point(_closing)
+    except:
+        try:
+            _pt = dodge_point()
+        except:
+            _pt = None
+    if _pt is not None:
+        try:
+            px, py = float(_pt[0]), float(_pt[1])
+            if px == px and py == py:
+                return _clamp_point((px, py))
+        except:
+            pass
+    return None
+
+
+def _retreat_target():
+    """Step away from the nearest body, preferring cover it cannot hit."""
+    if enemy_pos is None:
+        return _obj
+    dx = me[0] - enemy_pos[0]
+    dy = me[1] - enemy_pos[1]
+    m = math.hypot(dx, dy)
+    if not (m > 1e-6) or not (m < 1e12):
+        return _obj
+    ux = dx / m
+    uy = dy / m
+    base = _clamp_point((me[0] + ux * 240.0, me[1] + uy * 240.0))
+    for ang in (0.0, 0.55, -0.55, 1.0, -1.0):
+        ca = math.cos(ang)
+        sa = math.sin(ang)
+        rx = ux * ca - uy * sa
+        ry = ux * sa + uy * ca
+        cand = _clamp_point((me[0] + rx * 240.0, me[1] + ry * 240.0))
+        if math.hypot(cand[0] - me[0], cand[1] - me[1]) < 40.0:
+            continue
+        if _enemy_can_hit(cand) is False:
+            base = cand
+            break
+    # Hot Zone is won on the ground: a retreat that leaves the zone hands it over.
+    if _mode == "hot_zone":
+        _md = math.hypot(me[0] - _obj[0], me[1] - _obj[1])
+        _zd = math.hypot(base[0] - _obj[0], base[1] - _obj[1])
+        if _md <= 4.0 * _tile and _zd > 3.0 * _tile:
+            k = 3.0 * _tile / _zd
+            base = (_obj[0] + (base[0] - _obj[0]) * k, _obj[1] + (base[1] - _obj[1]) * k)
+    return _clamp_point(base)
+
+
 me = _pos(player_data) or (0.0, 0.0)
 _ranges = _range(brawler)
 safe_range, attack_range, super_range = _ranges
@@ -158,7 +260,7 @@ except:
 
 fast_enemy = enemy_gap is not None and enemy_gap <= attack_range * 0.80
 in_super = enemy_gap is not None and enemy_gap <= super_range * 0.85
-low_hp = hp is not None and hp < 0.34
+low_hp = hp is not None and hp < _retreat_at
 
 # ---- fight ---------------------------------------------------------------
 if enemy_pos is not None and fast_enemy:
@@ -169,6 +271,22 @@ if enemy_pos is not None and fast_enemy:
             attack()
         except:
             pass
+# Heist: the safe is the objective. Walking to it without firing at the box
+# timed out every run, so shoot the safe whenever it is inside attack reach.
+try:
+    _is_safe = _mode in ("heist", "safe") or str(mode_objective) == "safe"
+except:
+    _is_safe = _mode == "heist"
+if _is_safe and _obj is not None:
+    _safe_gap = _gap(me, _obj)
+    if _safe_gap is not None and _safe_gap <= attack_range * 0.9 and _hittable(_obj, "attack"):
+        try:
+            attack(x=_obj[0] - me[0], y=_obj[1] - me[1], relative=True)
+        except:
+            try:
+                attack()
+            except:
+                pass
 if enemy_pos is not None and in_super and not low_hp:
     try:
         _super_ready = True if is_super_ready else False
@@ -194,14 +312,8 @@ if enemy_pos is not None and hp is not None and hp < 0.55 and enemy_gap is not N
 
 # ---- move ----------------------------------------------------------------
 if low_hp and enemy_pos is not None:
-    # Back away from the nearest body, but stay on the objective's half.
-    dx = me[0] - enemy_pos[0]
-    dy = me[1] - enemy_pos[1]
-    m = math.hypot(dx, dy)
-    if m > 1e-6 and m < 1e12:
-        movement = _go((me[0] + dx / m * 240.0, me[1] + dy / m * 240.0))
-    else:
-        movement = _go(_obj)
+    # Back away from the nearest body, behind cover when the engine lets us see it.
+    movement = _go(_retreat_target())
 elif enemy_pos is not None and enemy_gap is not None and enemy_gap < safe_range * 0.55 and hp is None:
     # No health read: keep the edge of the safe ring instead of hugging.
     dx = me[0] - enemy_pos[0]
@@ -213,6 +325,12 @@ elif enemy_pos is not None and enemy_gap is not None and enemy_gap < safe_range 
         movement = _go(_obj)
 else:
     movement = _go(_obj)
+
+# Shells in the air beat every plan above: step off the line before the shot lands.
+if not (low_hp and enemy_pos is None):
+    _dodge = _dodge_step()
+    if _dodge is not None:
+        movement = _go(_dodge)
 
 if movement is None or len(movement) != 2:
     movement = (0.0, 0.0)

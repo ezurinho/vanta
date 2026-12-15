@@ -30,7 +30,7 @@ and no network unless it asks GitHub for the latest release.
   local PylaAI install. `--playstyle PATH` fuzzes any other `.pyla` file and
   `--all` fuzzes every bundled playstyle, prints one report per file and ends
   with `SUMMARY: N files, N passed, M failed` (exit 1
-  when one fails). All seven bundled files pass fuzz --all: `universal.pyla`
+  when one fails). All ten bundled files pass fuzz --all: `universal.pyla`
   (MODE[0] on an empty mode list, dead range reads), `trio_hybrid_p11_community.pyla`
   and `trio_showdown_v4.pyla` (missing spawnable/teammate data, raising path,
   hold and predict helpers, pixel vectors outside the 75 px stick) now fall
@@ -60,14 +60,25 @@ and no network unless it asks GitHub for the latest release.
 
 Bundled playstyles now include `zone_holder.pyla` (Hot Zone / Heist: holds
 `objective_point` or the map centre, shoots and supers in reach, backs off below
-34% health) and `gem_grabber.pyla` (Gem Grab: chases a loose gem from
-`find_gem()` inside `gem_radius`, returns to the centre or `objective_point`
-with gems in hand, fights in reach and retreats below `retreat_at` health).
-`bounty_hunter.pyla` (Bounty / Knockout: keeps a shooting band of
-`keep_distance` tiles from the nearest enemy, fires inside attack range,
-spends the super inside its reach and steps away below `retreat_at` health,
-sliding sideways when the map edge blocks the retreat) joins them. All three
-keep a legal stick vector when a helper is missing or raises. Renders of
+`retreat_at` health, shoots the enemy safe in attack reach, dodges incoming
+shells and retreats to cover the enemy cannot hit) and `gem_grabber.pyla`
+(Gem Grab: chases a loose gem from `find_gem()` inside `gem_radius`, returns to
+the centre or `objective_point` with gems in hand, fights in reach, retreats
+below `retreat_at` health to cover and dodges shells). `bounty_hunter.pyla`
+(Bounty / Knockout: keeps a shooting band of `keep_distance` tiles from the
+nearest enemy, fires inside attack range, spends the super inside its reach
+and steps away below `retreat_at` health to cover, sliding sideways when the
+map edge blocks the retreat, dodging shells) joins them. `showdown_survivor.pyla`
+(Solo Showdown: leaves the poison gas first with `escape_poison_gas`, harvests
+power cubes with `power_cube_to_collect` or `find_power_cubes` while the ground
+is safe, keeps a shooting band, finishes a weakened enemy in reach, withdraws
+above half health against two nearby bodies and uses the super and gadget in
+reach) is new. All four keep a legal stick vector when a helper is missing or
+raises. Measured on the seeded sandbox (3 matches, seed 1, 1.74 s apart per
+match): `zone_holder` Heist 0% -> 100% done (taken 0.23 -> 0.11), Hot Zone
+deaths 0.3 -> 0.0 and taken 1.70 -> 0.51; `gem_grabber` taken 0.62 -> 0.17 and
+hit 29% -> 35%; `showdown_survivor` 3/3 wins in 5.8 s median with 0 deaths.
+Renders of
 the dark Home page at 1920x1080 and 1366x768 live in `docs/renders/` and are
 written by `python scripts/render_pages.py` on a private desktop.
 

@@ -121,6 +121,33 @@ class BountyHunterTest(unittest.TestCase):
         result = fuzz_env.fuzz_one(BOUNTY, 250, 1000, info)
         self.assertEqual(result["failures"], {})
 
+    def test_a_shell_dodge_overrides_the_band_plan(self) -> None:
+        mv, _ = run_bounty(dodge_point=lambda *a, **k: (640.0, 560.0))
+        self.assertTrue(check_env.valid_move(mv), mv)
+        self.assertGreater(mv[1], 10.0, "dodge point is below the body")
+
+    def test_a_dodge_vector_is_converted_to_a_step(self) -> None:
+        mv, _ = run_bounty(dodge_vector=lambda *a, **k: (-1.0, 0.0))
+        self.assertTrue(check_env.valid_move(mv), mv)
+        self.assertLess(mv[0], -10.0, "vector left becomes a left walk")
+
+    def test_a_raising_dodge_helper_is_ignored(self) -> None:
+        def boom(*a, **k):
+            raise RuntimeError("dodge failed")
+
+        mv, _ = run_bounty(dodge_point=boom)
+        self.assertTrue(check_env.valid_move(mv), mv)
+        self.assertLess(mv[1], 0.0, "objective walk survives a broken dodge helper")
+
+    def test_low_health_prefers_cover_the_enemy_cannot_hit(self) -> None:
+        def hittable(a, b, walls, skill="attack"):
+            return not (b[1] > 500.0)
+        mv, _ = run_bounty(player_hp=0.2,
+                           enemy_data=[[760.0, 400.0, 840.0, 480.0]],
+                           is_enemy_hittable=hittable)
+        self.assertTrue(check_env.valid_move(mv), mv)
+        self.assertLess(mv[0], 0.0)
+
 
 if __name__ == "__main__":
     unittest.main()

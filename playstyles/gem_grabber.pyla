@@ -1,4 +1,4 @@
-{"name": "VANTA GEM GRABBER v1.1", "description": "Gem Grab brain: chases a loose gem when find_gem() reports one inside the gem radius, walks back to the centre (or objective_point) with gems in hand, shoots and spends the super on an enemy in reach, backs away from the nearest body on low health and never freezes. Every engine read is optional: a missing helper costs that read, not the frame.", "brawlers": ["all"], "gamemodes": ["gem_grab"], "author": "VANTA", "date": "2026-12-15", "options": [{"key": "gem_radius", "type": "number", "label": "Gem radius", "default": 6.0, "min": 2.0, "max": 14.0, "step": 0.5}, {"key": "retreat_at", "type": "number", "label": "Retreat health", "default": 0.34, "min": 0.1, "max": 0.6, "step": 0.02}]}
+{"name": "VANTA GEM GRABBER v1.2", "description": "Gem Grab brain: chases a loose gem when find_gem() reports one inside the gem radius, walks back to the centre (or objective_point) with gems in hand, shoots and spends the super on an enemy in reach, backs away from the nearest body on low health and never freezes. Every engine read is optional: a missing helper costs that read, not the frame. v1.2: steps off the line of incoming shells with the engine dodge, and the low-health retreat looks for cover the enemy cannot hit instead of backing straight into the open.", "brawlers": ["all"], "gamemodes": ["gem_grab"], "author": "VANTA", "date": "2026-12-15", "options": [{"key": "gem_radius", "type": "number", "label": "Gem radius", "default": 6.0, "min": 2.0, "max": 14.0, "step": 0.5}, {"key": "retreat_at", "type": "number", "label": "Retreat health", "default": 0.34, "min": 0.1, "max": 0.6, "step": 0.02}]}
 
 # VANTA GEM GRABBER - one job: pick up the cheap gem, keep it.
 # Written against the Pyla 1.1 API and the VANTA mode layer. Every engine read
@@ -138,6 +138,76 @@ def _clamp_point(p):
     return (x, y)
 
 
+
+
+def _hittable(point, skill="attack"):
+    try:
+        return True if is_enemy_hittable(me, point, walls, skill) else False
+    except:
+        return True
+
+
+def _enemy_can_hit(point):
+    try:
+        return True if is_enemy_hittable(enemy_pos, point, walls, "attack") else False
+    except:
+        return None
+
+
+def _dodge_step():
+    _closing = attack_range * _tile <= 6.0 * _tile
+    try:
+        _vec = dodge_vector(_closing)
+    except:
+        _vec = None
+    if _vec is not None:
+        try:
+            vx, vy = float(_vec[0]), float(_vec[1])
+            if vx == vx and vy == vy and (abs(vx) > 1e-6 or abs(vy) > 1e-6):
+                return _clamp_point((me[0] + vx * 100.0, me[1] + vy * 100.0))
+        except:
+            pass
+    try:
+        _pt = dodge_point(_closing)
+    except:
+        try:
+            _pt = dodge_point()
+        except:
+            _pt = None
+    if _pt is not None:
+        try:
+            px, py = float(_pt[0]), float(_pt[1])
+            if px == px and py == py:
+                return _clamp_point((px, py))
+        except:
+            pass
+    return None
+
+
+def _retreat_target():
+    if enemy_pos is None:
+        return _obj
+    dx = me[0] - enemy_pos[0]
+    dy = me[1] - enemy_pos[1]
+    m = math.hypot(dx, dy)
+    if not (m > 1e-6) or not (m < 1e12):
+        return _obj
+    ux = dx / m
+    uy = dy / m
+    base = _clamp_point((me[0] + ux * 260.0, me[1] + uy * 260.0))
+    for ang in (0.0, 0.55, -0.55, 1.0, -1.0):
+        ca = math.cos(ang); sa = math.sin(ang)
+        rx = ux * ca - uy * sa
+        ry = ux * sa + uy * ca
+        cand = _clamp_point((me[0] + rx * 260.0, me[1] + ry * 260.0))
+        if math.hypot(cand[0] - me[0], cand[1] - me[1]) < 40.0:
+            continue
+        if _enemy_can_hit(cand) is False:
+            base = cand
+            break
+    return base
+
+
 me = _pos(player_data) or (0.0, 0.0)
 safe_range, attack_range, super_range = _range(brawler)
 # A px build answers ranges in pixels (hundreds); a tile build answers tiles.
@@ -246,19 +316,18 @@ if (enemy_pos is not None and hp is not None and hp < 0.50 and enemy_gap is not 
 
 # ---- move ----------------------------------------------------------------
 if low_hp and enemy_pos is not None and enemy_gap is not None and enemy_gap <= attack_range * 1.6:
-    # Back away from the nearest body, but stay inside the map rectangle.
-    dx = me[0] - enemy_pos[0]
-    dy = me[1] - enemy_pos[1]
-    m = math.hypot(dx, dy)
-    if m > 1e-6 and m < 1e12:
-        movement = _go(_clamp_point((me[0] + dx / m * 260.0, me[1] + dy / m * 260.0)))
-    else:
-        movement = _go(_obj)
+    # Back away from the nearest body, behind cover when the engine lets us see it.
+    movement = _go(_retreat_target())
 elif gem is not None and gem_gap is not None and gem_gap <= _gem_radius and not low_hp:
     # A loose gem is the cheapest point in the mode: walk to it first.
     movement = _go(gem)
 else:
     movement = _go(_obj)
+
+# A shell in the air beats the gem plan: step off its line first.
+_dodge = _dodge_step()
+if _dodge is not None:
+    movement = _go(_dodge)
 
 if movement is None or len(movement) != 2:
     movement = (0.0, 0.0)
