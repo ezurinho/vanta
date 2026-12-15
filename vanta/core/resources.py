@@ -99,6 +99,18 @@ def settings_path() -> str:
     return os.path.join(app_data_dir(), "settings.json")
 
 
+def config_path() -> str:
+    """The settings file the app reads and writes.
+
+    ``VANTA_CONFIG`` points at a JSON file with the same keys, so a bench, a
+    test or a second profile can run on its own settings without touching the
+    user file. Unset, it is ``settings.json`` in the app folder: the default
+    path and the default behaviour do not change.
+    """
+    override = os.environ.get("VANTA_CONFIG", "").strip()
+    return os.path.abspath(override) if override else settings_path()
+
+
 _WINDOW_RE = re.compile(r"^(\d{3,5})x(\d{3,5})([+-]\d{1,6})([+-]\d{1,6})$")
 
 
@@ -118,7 +130,7 @@ def window_geometry(value) -> tuple[int, int, int, int] | None:
 def load_settings() -> dict:
     data = dict(SETTINGS_DEFAULTS)
     try:
-        with open(settings_path(), encoding="utf-8") as fh:
+        with open(config_path(), encoding="utf-8") as fh:
             stored = json.load(fh)
     except (OSError, ValueError):
         return data
@@ -140,6 +152,10 @@ def load_settings() -> dict:
         data["language"] = stored["language"]
     if stored.get("device") in ("auto", "cpu", "dml", "cuda"):
         data["device"] = stored["device"]
+    # The theme toggle saves here; without this line a restart read the
+    # default back and the light choice was lost.
+    if stored.get("theme") in ("dark", "light"):
+        data["theme"] = stored["theme"]
     if isinstance(stored.get("update_repo"), str) and stored["update_repo"]:
         data["update_repo"] = stored["update_repo"]
     if stored.get("update_mode") in ("notify", "stage"):
@@ -161,7 +177,7 @@ def save_settings(data: dict) -> bool:
     payload = {key: data.get(key, default) for key, default in SETTINGS_DEFAULTS.items()}
     tmp = None
     try:
-        path = settings_path()
+        path = config_path()
         tmp = path + ".tmp"
         with open(tmp, "w", encoding="utf-8") as fh:
             json.dump(payload, fh, indent=2)

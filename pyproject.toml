@@ -43,6 +43,7 @@ dev = ["coverage>=7.6,<8", "ruff==0.17.6"]
 vanta = "vanta.__main__:main"
 vanta-gui = "vanta.gui:main"
 vanta-pyla = "vanta.pyla:main"
+vanta-harness = "vanta.harness.pyla_harness:main"
 
 [tool.setuptools.packages.find]
 include = ["vanta*"]

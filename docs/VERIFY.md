@@ -230,3 +230,10 @@ Pass: the strip and the word are empty.
 
 Pass: the strip, the bar and the note hide. The number, the streak word and
 the goal button stay.
+
+## Playstyle harness
+
+1. Run `python -m vanta harness check`. The last line must read `RESULT: PASS / 29 of 29 scenarios returned a valid move`.
+2. Run `python -m vanta harness doctor --offline`. The first row must read `Setup: Ready` when a log folder exists; with no logs it names one item to fix.
+3. Run `python -m vanta harness doctor --strict --offline` with an empty `PYLA_MATCH_LOGS` folder: it exits 1 and prints the one item.
+4. `VANTA_CONFIG=/path/settings.json` must load that file; unset, the app reads `%LOCALAPPDATA%\Vanta\settings.json`.

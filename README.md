@@ -15,7 +15,8 @@ Release [0.5.53](https://github.com/ezurinho/vanta/releases/tag/v0.5.53) (2026-1
 - Sandbox: set `VANTA_SIM=1` before `VANTA.exe` (PowerShell: `$env:VANTA_SIM=1; .\VANTA.exe`). Home starts a match with the bundled maps and styles and does not open Brawl Stars.
 - Live: run `vanta.cmd --check --lang en` until it says `READY`, rehearse with `vanta.cmd --shadow 20`, then arm it with `vanta.cmd --live 15 --arm --allow attack`.
 - Stop with Ctrl+C or create `%TEMP%\vanta.stop`. A second live session is refused while `session.lock` exists.
-- Helpers: `python -m vanta setup`, `python -m vanta doctor`, `python -m vanta pyla`, `python -m vanta capture` and `python -m vanta bench`.
+- Helpers: `python -m vanta setup`, `python -m vanta doctor`, `python -m vanta pyla`, `python -m vanta harness`, `python -m vanta capture` and `python -m vanta bench`.
+- The **playstyle harness** (`python -m vanta harness check`, `fuzz`, `replay`, `validate`, `doctor`, `update`) runs the checks, the fuzzer and the match-log report of the old `pyla-playstyles` repository. `VANTA_CONFIG=/path/to/config.json` runs the app on a file-based config instead of `settings.json`; every key is the same.
 - Engine check without a device: `vanta.cmd --selftest`.
 
 ## Features

@@ -1,0 +1,4 @@
+{"state":"lobby","det":{},"_brawler":"bull"}
+{"state":"match","det":{"player":[[900,500,940,540]],"enemy":[[1200,500,1240,540]],"teammate":[[820,500,860,540]]},"walls":[[0,0,120,120]],"bushes":[],"elements_view":{"ball":[{"point":[1000,500]}]},"map_position":{"col":10,"row":8},"_brawler":"bull"}
+{"state":"match","det":{"player":[[910,505,950,545]],"enemy":[[1190,505,1230,545]],"teammate":[[830,505,870,545]]},"walls":[[0,0,120,120]],"bushes":[[300,300,360,360]],"elements_view":{"ball":[{"point":[1010,505]}]},"map_position":[11,8],"_brawler":"bull"}
+{"state":"match","det":{"player":[[920,510,960,550]],"enemy":[[1180,510,1220,550]],"teammate":[[840,510,880,550]]},"walls":[[0,0,120,120]],"bushes":[],"elements_view":{"ball":[]},"map_position":{"col":12,"row":8},"_brawler":"bull"}

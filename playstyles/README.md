@@ -24,6 +24,13 @@ user folder is `%LOCALAPPDATA%\Vanta\playstyles` on Windows.
   and `python -m vanta.pyla validate playstyles/universal.pyla` checks one
   file without running it.
 
+## harness
+
+The upstream `pyla-playstyles` checks live in `vanta/harness/`:
+`python -m vanta harness check` runs the 29 scenarios, `fuzz` throws hostile
+states and `replay` grades match logs. `pyla_ball_hawk.pyla` is the bundled
+copy the harness reads by default.
+
 ## index
 
 `index.json` is the short catalogue: name, file, version, mode, author and

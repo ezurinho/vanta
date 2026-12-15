@@ -2,5 +2,6 @@
   "repo": "https://github.com/ezurinho/pyla-playstyles",
   "file": "ball_hawk.pyla",
   "name": "Pyla Ball Hawk v2.33 (upstream)",
-  "note": "One file in the upstream repo. Only the header name and author changed."
+  "note": "One file in the upstream repo. Only the header name and author changed. The repository ezurinho/pyla-playstyles is archived: the harness (check_env, fuzz_env, replay_logs, doctor) now lives in vanta/harness.",
+  "archived": true
 }
