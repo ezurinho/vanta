@@ -1,14 +1,22 @@
 # VANTA 0.5.53
 
-The harness now fuzzes any playstyle, the bundled files survive it, and a Hot Zone / Heist brain ships with the app.
+The harness now fuzzes any playstyle, the bundled files survive it, and Gem Grab plus Hot Zone / Heist brains ship with the app.
 
 - `vanta harness fuzz --playstyle PATH` fuzzes one playstyle and `--all` fuzzes
   every bundled file with a per-file report and an exit code.
 - `universal.pyla`, `trio_hybrid_p11_community.pyla` and `trio_showdown_v4.pyla`
   no longer lose the frame on a missing helper, a dead range read or an
-  out-of-range stick vector. All seven bundled files pass fuzz --all.
+  out-of-range stick vector. All eight bundled files pass fuzz --all.
+- New bundled `gem_grabber.pyla` for Gem Grab: chases a loose gem from
+  `find_gem()` inside `gem_radius`, walks back to the centre or
+  `objective_point`, shoots and supers in reach, and backs off below
+  `retreat_at` health. A missing or raising gem helper costs the gem read,
+  not the frame.
 - New bundled `zone_holder.pyla` for Hot Zone and Heist: holds the objective,
   fights in reach, supers when ready and retreats below 34% health.
+- New opt-in `rgb theme` in settings: the dark ramp with an accent that walks
+  the hue wheel every 9 s (title rule redrawn on each tick, frozen for hidden
+  windows and systems with animations off). Contrast floors hold at every hue.
 - New renders at 1920x1080 and 1366x768 in `docs/renders/`; the 1366x768 rail
   switches to compact spacing at 800 px so both footer links stay visible.
 

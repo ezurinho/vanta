@@ -302,9 +302,22 @@ class ActionsMixin:
     def set_dark_mode(self, value):
         """Save the palette. The window keeps its current one until a restart."""
         self.dark_mode = bool(value)
+        self.rgb_mode = False
         self.settings["theme"] = "dark" if self.dark_mode else "light"
         self._save()
         self._log(self.t("log.theme_dark" if self.dark_mode else "log.theme_light"),
+                  "dim")
+        page = getattr(self, "pages", {}).get("settings")
+        if page is not None and hasattr(page, "refresh_theme"):
+            page.refresh_theme()
+
+    def set_rgb_mode(self, value):
+        """Save the RGB palette: dark ramp with a hue that walks the wheel."""
+        self.rgb_mode = bool(value)
+        self.dark_mode = True
+        self.settings["theme"] = "rgb" if self.rgb_mode else "dark"
+        self._save()
+        self._log(self.t("log.theme_rgb" if self.rgb_mode else "log.theme_dark"),
                   "dim")
         page = getattr(self, "pages", {}).get("settings")
         if page is not None and hasattr(page, "refresh_theme"):

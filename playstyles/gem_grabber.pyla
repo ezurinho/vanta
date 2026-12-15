@@ -1,0 +1,275 @@
+{"name": "VANTA GEM GRABBER v1.1", "description": "Gem Grab brain: chases a loose gem when find_gem() reports one inside the gem radius, walks back to the centre (or objective_point) with gems in hand, shoots and spends the super on an enemy in reach, backs away from the nearest body on low health and never freezes. Every engine read is optional: a missing helper costs that read, not the frame.", "brawlers": ["all"], "gamemodes": ["gem_grab"], "author": "VANTA", "date": "2026-12-15", "options": [{"key": "gem_radius", "type": "number", "label": "Gem radius", "default": 6.0, "min": 2.0, "max": 14.0, "step": 0.5}, {"key": "retreat_at", "type": "number", "label": "Retreat health", "default": 0.34, "min": 0.1, "max": 0.6, "step": 0.02}]}
+
+# VANTA GEM GRABBER - one job: pick up the cheap gem, keep it.
+# Written against the Pyla 1.1 API and the VANTA mode layer. Every engine read
+# is optional: a helper that is missing or fails costs that read, not the frame.
+MAX_JOY = 75.0
+try:
+    _now = float(time_now())
+except:
+    _now = 0.0
+persistent_data.setdefault("last_super", -999.0)
+persistent_data.setdefault("last_gadget", -999.0)
+
+try:
+    _gem_radius = float(options.get("gem_radius", 6.0)) if options else 6.0
+except:
+    _gem_radius = 6.0
+if not (_gem_radius == _gem_radius) or _gem_radius < 2.0 or _gem_radius > 14.0:
+    _gem_radius = 6.0
+try:
+    _retreat_at = float(options.get("retreat_at", 0.34)) if options else 0.34
+except:
+    _retreat_at = 0.34
+if not (_retreat_at == _retreat_at) or _retreat_at < 0.1 or _retreat_at > 0.6:
+    _retreat_at = 0.34
+
+try:
+    _tile = float(TILE_SIZE)
+except:
+    _tile = 36.0
+if not (_tile > 1.0) or not (_tile < 400.0):
+    _tile = 36.0
+
+
+def _pos(box):
+    if box is None:
+        return None
+    try:
+        p = get_entity_pos(box)
+        x = float(p[0])
+        y = float(p[1])
+        if x == x and y == y and abs(x) < 1e9 and abs(y) < 1e9:
+            return (x, y)
+    except:
+        pass
+    return None
+
+
+def _range(name):
+    try:
+        r = get_brawler_range(name)
+        safe = float(r[0]) if r[0] is not None else 3.0
+        atk = float(r[1]) if r[1] is not None else 6.3
+        sup = float(r[2]) if r[2] is not None else 7.5
+        if safe == safe and atk == atk and sup == sup:
+            if safe > 0.0 and atk > 0.0 and sup > 0.0:
+                return (safe, atk, sup)
+    except:
+        pass
+    return (3.0, 6.3, 7.5)
+
+
+def _gap(a, b):
+    try:
+        d = float(tiles_between(a, b))
+        if d == d and d >= 0.0:
+            return d
+    except:
+        pass
+    try:
+        d = math.hypot(a[0] - b[0], a[1] - b[1]) / _tile
+        if d == d and d >= 0.0:
+            return d
+    except:
+        pass
+    return None
+
+
+def _unit_move(target):
+    """Fallback stick when the engine path helper declines."""
+    if target is None or me is None:
+        return (0.0, 0.0)
+    dx = target[0] - me[0]
+    dy = target[1] - me[1]
+    m = math.hypot(dx, dy)
+    if not (m > 1e-6) or not (m < 1e12):
+        return (0.0, 0.0)
+    return (dx / m * 60.0, dy / m * 60.0)
+
+
+def _go(target):
+    if target is None:
+        return (0.0, 0.0)
+    mv = None
+    try:
+        mv = move_towards(target)
+    except:
+        mv = None
+    if mv is None or len(mv) != 2:
+        return _unit_move(target)
+    try:
+        x, y = float(mv[0]), float(mv[1])
+        if x == x and y == y and (abs(x) >= 1.0 or abs(y) >= 1.0):
+            return (x, y)
+    except:
+        pass
+    return _unit_move(target)
+
+
+def _loose_gem():
+    """The nearest loose gem the engine reports, or None when it has none."""
+    try:
+        g = find_gem()
+    except:
+        g = None
+    if g is None:
+        return None
+    try:
+        x, y = float(g[0]), float(g[1])
+        if x == x and y == y and abs(x) < 1e9 and abs(y) < 1e9:
+            return (x, y)
+    except:
+        pass
+    return None
+
+
+def _clamp_point(p):
+    x = p[0]
+    y = p[1]
+    if x < 0.0:
+        x = 0.0
+    if x > 1280.0:
+        x = 1280.0
+    if y < 0.0:
+        y = 0.0
+    if y > 720.0:
+        y = 720.0
+    return (x, y)
+
+
+me = _pos(player_data) or (0.0, 0.0)
+safe_range, attack_range, super_range = _range(brawler)
+# A px build answers ranges in pixels (hundreds); a tile build answers tiles.
+if attack_range > 25.0:
+    safe_range = safe_range / _tile
+    attack_range = attack_range / _tile
+    super_range = super_range / _tile
+
+try:
+    _mode = str(mode)
+except:
+    _mode = "gem_grab"
+try:
+    _obj = objective_point
+except:
+    _obj = None
+if _obj is not None:
+    try:
+        _obj = (float(_obj[0]), float(_obj[1]))
+        if not (_obj[0] == _obj[0]) or not (_obj[1] == _obj[1]):
+            _obj = None
+    except:
+        _obj = None
+if _obj is None:
+    try:
+        _c = map_center_point()
+        _obj = (float(_c[0]), float(_c[1])) if _c is not None else (640.0, 360.0)
+        if not (_obj[0] == _obj[0]) or not (_obj[1] == _obj[1]):
+            _obj = (640.0, 360.0)
+    except:
+        _obj = (640.0, 360.0)
+
+hp = None
+try:
+    if player_hp is not None:
+        hp = float(player_hp)
+        if not (hp == hp):
+            hp = None
+except:
+    hp = None
+
+enemy_pos = None
+enemy_gap = None
+try:
+    found = find_closest_enemy(enemy_data, me, walls, "attack")
+    if found is not None and len(found) >= 2:
+        enemy_pos, enemy_gap = found[0], found[1]
+    elif found is not None and len(found) == 1:
+        enemy_pos, enemy_gap = found[0], None
+    if enemy_pos is not None:
+        enemy_pos = (float(enemy_pos[0]), float(enemy_pos[1]))
+        if not (enemy_pos[0] == enemy_pos[0]) or not (enemy_pos[1] == enemy_pos[1]):
+            enemy_pos = None
+            enemy_gap = None
+    if enemy_pos is not None and enemy_gap is None:
+        enemy_gap = _gap(me, enemy_pos)
+    if enemy_gap is not None:
+        enemy_gap = float(enemy_gap)
+        if not (enemy_gap == enemy_gap) or enemy_gap < 0.0:
+            enemy_gap = None
+except:
+    enemy_pos = None
+    enemy_gap = None
+
+gem = _loose_gem()
+gem_gap = None
+if gem is not None:
+    gem_gap = _gap(me, gem)
+
+low_hp = hp is not None and hp < _retreat_at
+in_attack = enemy_gap is not None and enemy_gap <= attack_range * 0.85
+in_super = enemy_gap is not None and enemy_gap <= super_range * 0.90
+
+# ---- fight ---------------------------------------------------------------
+if enemy_pos is not None and in_attack:
+    try:
+        attack(touch_up=True, touch_down=True)
+    except:
+        try:
+            attack()
+        except:
+            pass
+if enemy_pos is not None and in_super and not low_hp:
+    try:
+        _super_ready = True if is_super_ready else False
+    except:
+        _super_ready = False
+    if _super_ready and _now - persistent_data["last_super"] > 2.0:
+        try:
+            use_super()
+            persistent_data["last_super"] = _now
+        except:
+            pass
+if (enemy_pos is not None and hp is not None and hp < 0.50 and enemy_gap is not None
+        and enemy_gap <= attack_range * 0.65):
+    try:
+        _gadget_ready = True if is_gadget_ready else False
+    except:
+        _gadget_ready = False
+    if _gadget_ready and _now - persistent_data["last_gadget"] > 2.0:
+        try:
+            use_gadget()
+            persistent_data["last_gadget"] = _now
+        except:
+            pass
+
+# ---- move ----------------------------------------------------------------
+if low_hp and enemy_pos is not None and enemy_gap is not None and enemy_gap <= attack_range * 1.6:
+    # Back away from the nearest body, but stay inside the map rectangle.
+    dx = me[0] - enemy_pos[0]
+    dy = me[1] - enemy_pos[1]
+    m = math.hypot(dx, dy)
+    if m > 1e-6 and m < 1e12:
+        movement = _go(_clamp_point((me[0] + dx / m * 260.0, me[1] + dy / m * 260.0)))
+    else:
+        movement = _go(_obj)
+elif gem is not None and gem_gap is not None and gem_gap <= _gem_radius and not low_hp:
+    # A loose gem is the cheapest point in the mode: walk to it first.
+    movement = _go(gem)
+else:
+    movement = _go(_obj)
+
+if movement is None or len(movement) != 2:
+    movement = (0.0, 0.0)
+
+# Final stick guard: radius 75 and finite numbers only.
+try:
+    movement = (float(movement[0]), float(movement[1]))
+    if not (movement[0] == movement[0]) or not (movement[1] == movement[1]):
+        movement = (0.0, 0.0)
+    _mlen = math.hypot(movement[0], movement[1])
+    if _mlen > MAX_JOY:
+        movement = (movement[0] / _mlen * MAX_JOY, movement[1] / _mlen * MAX_JOY)
+except:
+    movement = (0.0, 0.0)

@@ -20,6 +20,7 @@ from ..core.resources import (
     settings_path,
     window_geometry,
 )
+from . import rgb_palette as _rgb
 from . import theme as T
 from .pages import PAGE_CLASSES
 from .ui_tokens import (
@@ -82,6 +83,15 @@ class LifecycleMixin:
             if self._stalled():
                 self.controller._watchdog()
             visible = self._visible()
+            if (visible and self.theme == "rgb"
+                    and getattr(self, "animations", False)
+                    and not _rgb.reduced_motion()):
+                _rgb.apply(T, _rgb.hue_at(
+                    time.monotonic() - getattr(self, "_rgb_since", 0.0)))
+                shell = getattr(self, "shell", None)
+                rule = getattr(shell, "title_rule", None)
+                if rule is not None:
+                    rule._draw()
             if self.runner and self.snaps:
                 self._ease_view(self.snaps[-1])
                 if self.current_page == "dashboard" and visible:

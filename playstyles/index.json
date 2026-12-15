@@ -63,6 +63,15 @@
       "author": "VANTA",
       "active": false,
       "summary": "Hot Zone and Heist: holds objective_point (or the map centre), keeps shooting distance, spends the super in reach and backs off on low health."
+    },
+    {
+      "name": "VANTA GEM GRABBER v1.1",
+      "file": "gem_grabber.pyla",
+      "version": "1.1",
+      "mode": "gem grab",
+      "author": "VANTA",
+      "active": false,
+      "summary": "Gem Grab: walks to a loose gem inside gem_radius, returns to the centre with gems in hand, shoots and supers in reach and backs off on low health."
     }
   ]
 }

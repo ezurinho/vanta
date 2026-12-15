@@ -90,7 +90,16 @@ def capture_pages() -> int:
 
     user32 = ctypes.windll.user32
     gdi32 = ctypes.windll.gdi32
-    ui.load_settings = shipped_settings
+    rgb = "--rgb" in sys.argv
+    prefix = "vanta-rgb" if rgb else "vanta"
+
+    def chosen_settings():
+        data = shipped_settings()
+        if rgb:
+            data["theme"] = "rgb"
+        return data
+
+    ui.load_settings = chosen_settings
     out_dir = os.path.join(ROOT, "docs", "renders")
     os.makedirs(out_dir, exist_ok=True)
     for width, height in SIZES:
@@ -113,7 +122,7 @@ def capture_pages() -> int:
             colors = image.resize((66, 43)).getcolors(66 * 43)
             if not colors or len(colors) < 8:
                 raise OSError("the %dx%d capture is blank" % (width, height))
-            path = os.path.join(out_dir, "vanta-%dx%d.png" % (width, height))
+            path = os.path.join(out_dir, "%s-%dx%d.png" % (prefix, width, height))
             image.save(path)
             print("OK: %s" % path)
         finally:
@@ -121,7 +130,7 @@ def capture_pages() -> int:
     return 0
 
 
-def on_private_desktop() -> int:
+def on_private_desktop(extra=()) -> int:
     user32 = ctypes.windll.user32
     user32.CreateDesktopW.restype = wintypes.HANDLE
     user32.CreateDesktopW.argtypes = [
@@ -140,7 +149,7 @@ def on_private_desktop() -> int:
     startup.wShowWindow = SW_HIDE
     try:
         child = subprocess.run(
-            [sys.executable, os.path.abspath(__file__), "--capture"],
+            [sys.executable, os.path.abspath(__file__), "--capture", *extra],
             startupinfo=startup, creationflags=CREATE_NO_WINDOW,
             capture_output=True, text=True, timeout=180,
         )
@@ -159,7 +168,10 @@ def main() -> int:
         return 1
     if "--capture" in sys.argv:
         return capture_pages()
-    return on_private_desktop()
+    code = on_private_desktop()
+    if code == 0:
+        code = on_private_desktop(("--rgb",))
+    return code
 
 
 if __name__ == "__main__":

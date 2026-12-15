@@ -80,6 +80,11 @@ class SettingsPage(tk.Frame):
                                     app.t("settings.dark_hint"))
         self.theme_row.attach(T.Toggle(self.theme_row, app.dark_mode,
                                        app.set_dark_mode))
+        # RGB keeps the dark ramp and lets the accent walk the hue wheel.
+        self.rgb_row = SettingRow(session.body, app.t("settings.rgb"),
+                                  app.t("settings.rgb_hint"))
+        self.rgb_row.attach(T.Toggle(self.rgb_row, getattr(app, "rgb_mode", False),
+                                     app.set_rgb_mode))
         self.next_row = SettingRow(session.body, app.t("settings.auto_next"),
                                    app.t("settings.auto_next_hint"))
         self.next_row.attach(T.Toggle(self.next_row, app.auto_next, app.set_auto_next))
@@ -105,7 +110,7 @@ class SettingsPage(tk.Frame):
                                            height=T.BUTTON_H_CARD,
                                            font_size=T.SMALL, bg=T.SURFACE))
         self.session_panel = session
-        self._all_rows = (self.record, self.theme_row, self.next_row,
+        self._all_rows = (self.record, self.theme_row, self.rgb_row, self.next_row,
                           self.brawler_row, self.mode_row, self.playstyle_row)
 
         self.play_panel = playstyle = T.Panel(left, pad=T.PAD_TIGHT)

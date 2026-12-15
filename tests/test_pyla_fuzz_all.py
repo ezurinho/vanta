@@ -41,8 +41,15 @@ class FuzzAllTest(unittest.TestCase):
     def test_all_covers_the_three_fixed_files(self) -> None:
         _, out, _ = run_fuzz("5", "--seed", "1000", "--all")
         for name in ("universal.pyla", "trio_hybrid_p11_community.pyla",
-                     "trio_showdown_v4.pyla", "zone_holder.pyla"):
+                     "trio_showdown_v4.pyla", "zone_holder.pyla",
+                     "gem_grabber.pyla"):
             self.assertIn("PASS %s" % name, out)
+
+    def test_the_gem_grab_brain_survives_hostile_states(self) -> None:
+        path = os.path.join(ROOT, "playstyles", "gem_grabber.pyla")
+        info = fuzz_env.load_brawlers()
+        result = fuzz_env.fuzz_one(path, 250, 1000, info)
+        self.assertEqual(result["failures"], {})
 
     def test_playstyle_flag_runs_only_that_file(self) -> None:
         path = os.path.join(ROOT, "playstyles", "universal.pyla")

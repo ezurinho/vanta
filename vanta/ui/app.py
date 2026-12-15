@@ -12,6 +12,7 @@ import queue
 import subprocess
 import sys
 import threading
+import time
 import tkinter as tk
 
 from .. import APP_NAME, __version__
@@ -220,7 +221,10 @@ class App(UpdateFlowMixin, NavigationMixin, ActionsMixin, LifecycleMixin, tk.Tk)
         # so the palette has to be the saved one or the window flashes dark
         # and repaints. A missing or odd value starts dark.
         self.theme = T.use_palette(self.settings.get("theme", "dark"))
-        self.dark_mode = self.theme == "dark"
+        self.dark_mode = self.theme in ("dark", "rgb")
+        self.rgb_mode = self.theme == "rgb"
+        # The RGB hue walks from this reading; hidden windows never tick it.
+        self._rgb_since = time.monotonic()
         # A staged zip is not copied over the running process: it is applied
         # on the way out (or before a restart), so the next process imports
         # the new files from its first line. The page shows it as ready until

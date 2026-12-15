@@ -848,6 +848,16 @@ STRINGS = {
         "en": "Turn it off for the light theme; restart to apply",
         "pt": "Desligue-o para o tema claro; reinicie para aplicar",
     },
+    "settings.rgb": {
+        "es": "tema rgb",
+        "en": "rgb theme",
+        "pt": "tema rgb",
+    },
+    "settings.rgb_hint": {
+        "es": "Acento animado en todo el espectro; reinicia para aplicarlo",
+        "en": "Accent walks the whole hue wheel; restart to apply",
+        "pt": "Acento animado em todo o espectro; reinicie para aplicar",
+    },
     "settings.auto_next": {
         "es": "siguiente partida autom\u00e1tica",
         "en": "auto next match",
@@ -1143,6 +1153,11 @@ STRINGS = {
         "es": "tema claro \u00b7 reinicia para aplicarlo",
         "en": "light theme \u00b7 restart to apply",
         "pt": "tema claro \u00b7 reinicie para aplicar",
+    },
+    "log.theme_rgb": {
+        "es": "tema rgb · reinicia para aplicarlo",
+        "en": "rgb theme · restart to apply",
+        "pt": "tema rgb · reinicie para aplicar",
     },
     "log.language": {
         "es": "idioma {code} \u00b7 reinicia para aplicarlo",

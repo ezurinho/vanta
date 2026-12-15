@@ -9,6 +9,8 @@ import math
 import tkinter as tk
 import tkinter.font as tkfont
 
+from . import rgb_palette as _rgb
+
 # The shapes live in their own module; the app still draws through these
 # names, so every call site keeps its import.
 from .shapes import (  # noqa: F401
@@ -88,14 +90,13 @@ _PALETTE_LIGHT = {
 }
 
 PALETTE = "dark"       # what the next window is built in
-PALETTES = ("dark", "light")
+PALETTES = ("dark", "light", "rgb")
 
 
 def use_palette(name: str) -> str:
     """Make `name` the palette for every widget built after this call."""
     global PALETTE, RAISED
-    chosen = "light" if str(name).strip().lower() == "light" else "dark"
-    row = _PALETTE_LIGHT if chosen == "light" else _PALETTE_DARK
+    chosen, row = _rgb.pick(name, _PALETTE_DARK, _PALETTE_LIGHT)
     for key, value in row.items():
         globals()[key] = value
     RAISED = SURFACE3
@@ -104,7 +105,7 @@ def use_palette(name: str) -> str:
 
 
 def is_dark() -> bool:
-    return PALETTE == "dark"
+    return PALETTE in ("dark", "rgb")
 
 # One family for the whole window: titles, body, controls and numbers.
 # FALLBACK is the Windows 10 substitute.

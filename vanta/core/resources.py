@@ -154,7 +154,7 @@ def load_settings() -> dict:
         data["device"] = stored["device"]
     # The theme toggle saves here; without this line a restart read the
     # default back and the light choice was lost.
-    if stored.get("theme") in ("dark", "light"):
+    if stored.get("theme") in ("dark", "light", "rgb"):
         data["theme"] = stored["theme"]
     if isinstance(stored.get("update_repo"), str) and stored["update_repo"]:
         data["update_repo"] = stored["update_repo"]

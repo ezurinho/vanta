@@ -58,11 +58,19 @@ and no network unless it asks GitHub for the latest release.
 | `tests/test_*.py` | `tests/test_pyla_*.py` |
 | `tests/fixtures/*.jsonl` | `tests/fixtures/pyla/` |
 
-Bundled playstyles now include `zone_holder.pyla`: a Hot Zone / Heist brain that
-holds `objective_point` (or the map centre), shoots and supers when an enemy is
-in reach, backs off below 34% health and keeps a legal stick vector. Renders of
+Bundled playstyles now include `zone_holder.pyla` (Hot Zone / Heist: holds
+`objective_point` or the map centre, shoots and supers in reach, backs off below
+34% health) and `gem_grabber.pyla` (Gem Grab: chases a loose gem from
+`find_gem()` inside `gem_radius`, returns to the centre or `objective_point`
+with gems in hand, fights in reach and retreats below `retreat_at` health).
+Both keep a legal stick vector when a helper is missing or raises. Renders of
 the dark Home page at 1920x1080 and 1366x768 live in `docs/renders/` and are
 written by `python scripts/render_pages.py` on a private desktop.
+
+The RGB palette (`theme: "rgb"` in the settings file, or the rgb theme toggle
+in settings) keeps the dark ramp and lets the accent walk the hue wheel every
+9 seconds. The title rule redraws from the hue on each tick; hidden windows and
+Windows with animations off stay frozen. Contrast floors hold at every hue.
 
 The release checks point at `ezurinho/vanta`: `doctor` and `update` read its
 GitHub releases and `upgrade_commands` names `VANTA-<version>-win64.zip`.
