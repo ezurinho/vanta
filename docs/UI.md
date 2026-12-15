@@ -105,11 +105,11 @@ flat surfaces with a 1 px border. Nothing glows, nothing fades from one tone
 to another, and no page paints a gradient or a shadow. The type is one family
 at six fixed sizes, and every distance comes from one spacing scale.
 
-Settings has an opt-in `rgb theme` row: it keeps the same dark ramp and moves
-only the accent, walking a full hue turn every 9 s (the title rule follows
-the hue; hidden windows and systems with animations off hold still). The
-saved `theme` value `rgb` survives a restart, and the accent keeps the same
-contrast floors at every hue.
+Settings has a three-way `theme` row (dark, light, rgb): the rgb option keeps
+the same dark ramp and moves only the accent, walking a full hue turn every
+9 s (the title rule follows the hue; hidden windows and systems with
+animations off hold still). The saved `theme` value `rgb` survives a restart,
+and the accent keeps the same contrast floors at every hue.
 
 Labels are lowercase: nav items, page titles, buttons, card headings, status
 pills and row labels. Proper names keep their case (`VANTA`, `Brawl Ball`, the

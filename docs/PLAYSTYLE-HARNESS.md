@@ -67,8 +67,8 @@ Both keep a legal stick vector when a helper is missing or raises. Renders of
 the dark Home page at 1920x1080 and 1366x768 live in `docs/renders/` and are
 written by `python scripts/render_pages.py` on a private desktop.
 
-The RGB palette (`theme: "rgb"` in the settings file, or the rgb theme toggle
-in settings) keeps the dark ramp and lets the accent walk the hue wheel every
+The RGB palette (`theme: "rgb"` in the settings file, or the rgb option in
+the settings theme row) keeps the dark ramp and lets the accent walk the hue wheel every
 9 seconds. The title rule redraws from the hue on each tick; hidden windows and
 Windows with animations off stay frozen. Contrast floors hold at every hue.
 

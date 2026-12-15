@@ -839,14 +839,29 @@ STRINGS = {
         "pt": "JSONL na pasta de dados",
     },
     "settings.dark": {
-        "es": "tema oscuro",
-        "en": "dark theme",
-        "pt": "tema escuro",
+        "es": "tema",
+        "en": "theme",
+        "pt": "tema",
     },
     "settings.dark_hint": {
-        "es": "Desact\u00edvalo para el tema claro; reinicia para aplicarlo",
-        "en": "Turn it off for the light theme; restart to apply",
-        "pt": "Desligue-o para o tema claro; reinicie para aplicar",
+        "es": "oscuro, claro o rgb · reinicia para aplicarlo",
+        "en": "dark, light or rgb · restart to apply",
+        "pt": "escuro, claro ou rgb · reinicie para aplicar",
+    },
+    "settings.theme_dark": {
+        "es": "oscuro",
+        "en": "dark",
+        "pt": "escuro",
+    },
+    "settings.theme_light": {
+        "es": "claro",
+        "en": "light",
+        "pt": "claro",
+    },
+    "settings.theme_rgb": {
+        "es": "rgb",
+        "en": "rgb",
+        "pt": "rgb",
     },
     "settings.rgb": {
         "es": "tema rgb",

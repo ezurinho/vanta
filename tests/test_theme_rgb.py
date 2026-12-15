@@ -143,7 +143,14 @@ class RgbThemeTest(unittest.TestCase):
                     self.assertTrue(app.rgb_mode)
                     self.assertTrue(app.dark_mode)
                     page = app.pages["settings"]
-                    self.assertTrue(page.rgb_row.winfo_exists())
+                    self.assertEqual(len(page.theme_buttons.winfo_children()), 3)
+                    self.assertEqual(page._theme_saved, "rgb")
+                    page.theme_buttons.winfo_children()[0].invoke()
+                    self.assertEqual(app.settings["theme"], "dark")
+                    self.assertFalse(app.rgb_mode)
+                    page.theme_buttons.winfo_children()[2].invoke()
+                    self.assertEqual(app.settings["theme"], "rgb")
+                    self.assertTrue(app.rgb_mode)
                 finally:
                     app.destroy()
 

@@ -78,13 +78,9 @@ class SettingsPage(tk.Frame):
         # the next start, like the language card beside it.
         self.theme_row = SettingRow(session.body, app.t("settings.dark"),
                                     app.t("settings.dark_hint"))
-        self.theme_row.attach(T.Toggle(self.theme_row, app.dark_mode,
-                                       app.set_dark_mode))
-        # RGB keeps the dark ramp and lets the accent walk the hue wheel.
-        self.rgb_row = SettingRow(session.body, app.t("settings.rgb"),
-                                  app.t("settings.rgb_hint"))
-        self.rgb_row.attach(T.Toggle(self.rgb_row, getattr(app, "rgb_mode", False),
-                                     app.set_rgb_mode))
+        self.theme_buttons = tk.Frame(self.theme_row, bg=T.SURFACE)
+        self.theme_row.attach(self.theme_buttons)
+        self._build_theme_buttons()
         self.next_row = SettingRow(session.body, app.t("settings.auto_next"),
                                    app.t("settings.auto_next_hint"))
         self.next_row.attach(T.Toggle(self.next_row, app.auto_next, app.set_auto_next))
@@ -110,7 +106,7 @@ class SettingsPage(tk.Frame):
                                            height=T.BUTTON_H_CARD,
                                            font_size=T.SMALL, bg=T.SURFACE))
         self.session_panel = session
-        self._all_rows = (self.record, self.theme_row, self.rgb_row, self.next_row,
+        self._all_rows = (self.record, self.theme_row, self.next_row,
                           self.brawler_row, self.mode_row, self.playstyle_row)
 
         self.play_panel = playstyle = T.Panel(left, pad=T.PAD_TIGHT)
@@ -489,6 +485,28 @@ class SettingsPage(tk.Frame):
             return
         job, self._fold_job = self._fold_job, None
         T.cancel(self, job)
+
+    def _build_theme_buttons(self):
+        """dark, light or rgb in one segmented row; the saved side is lit."""
+        for child in self.theme_buttons.winfo_children():
+            child.destroy()
+        saved = str((self.app.settings.get("theme") if self.app._persist
+                     else self.app.theme) or "dark").strip().lower()
+        if saved not in ("dark", "light", "rgb"):
+            saved = "dark"
+        for key, label, action in (
+                ("dark", self.app.t("settings.theme_dark"), lambda: self.app.set_dark_mode(True)),
+                ("light", self.app.t("settings.theme_light"), lambda: self.app.set_dark_mode(False)),
+                ("rgb", self.app.t("settings.theme_rgb"), lambda: self.app.set_rgb_mode(True))):
+            T.Button(self.theme_buttons, label, action,
+                     variant="primary" if key == saved else "quiet",
+                     width=46, height=T.BUTTON_H_CARD,
+                     font_size=T.EYEBROW, bg=T.SURFACE).pack(
+                side="left", padx=(0, T.GAP_ROW))
+        self._theme_saved = saved
+
+    def refresh_theme(self):
+        self._build_theme_buttons()
 
     def _build_language_buttons(self):
         """A segmented control with the saved language lit, not the live one.

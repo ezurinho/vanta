@@ -14,9 +14,10 @@ The harness now fuzzes any playstyle, the bundled files survive it, and Gem Grab
   not the frame.
 - New bundled `zone_holder.pyla` for Hot Zone and Heist: holds the objective,
   fights in reach, supers when ready and retreats below 34% health.
-- New opt-in `rgb theme` in settings: the dark ramp with an accent that walks
-  the hue wheel every 9 s (title rule redrawn on each tick, frozen for hidden
-  windows and systems with animations off). Contrast floors hold at every hue.
+- New `rgb` option in the settings theme row (next to dark and light): the
+  dark ramp with an accent that walks the hue wheel every 9 s (title rule
+  redrawn on each tick, frozen for hidden windows and systems with animations
+  off). Contrast floors hold at every hue; `theme: "rgb"` survives a restart.
 - New renders at 1920x1080 and 1366x768 in `docs/renders/`; the 1366x768 rail
   switches to compact spacing at 800 px so both footer links stay visible.
 
