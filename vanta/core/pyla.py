@@ -45,8 +45,12 @@ OPTION_TYPES = ("number", "toggle", "text", "select")
 # health fractions share one unit and one range; a file that never reads them
 # from `options` is unaffected by declaring them.
 HP_PARAMETERS = ("withdraw_hp", "gadget_hp", "super_hp")
+# `strafe` is the weave angle the brain adds to its walk while it fights, in
+# radians: 0 walks the line straight, 1.0 turns the hardest weave. It shares
+# the scalar path with `aggression` and the three health fractions.
+SCALAR_PARAMETERS = ("aggression", "strafe")
 PARAMETER_KEYS = ("aggression", "withdraw_hp", "gadget_hp", "super_hp",
-                  "dodge")
+                  "strafe", "dodge")
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
@@ -201,6 +205,12 @@ def _validate_parameters(value, path: str):
     if "aggression" in value:
         declared["aggression"] = _number(
             value["aggression"], path, "parameters.aggression", 0.0, 5.0)
+    if "strafe" in value:
+        # Radians of rotation on the fighting walk: 0.45 is the brain's own
+        # weave and both ends of the range are legal, so a header can turn
+        # the weave off or turn it all the way up.
+        declared["strafe"] = _number(
+            value["strafe"], path, "parameters.strafe", 0.0, 1.0)
     for key in HP_PARAMETERS:
         if key not in value:
             continue
@@ -592,8 +602,9 @@ def apply_playstyle_options(document: PylaDocument,
                             options: dict | None = None) -> dict:
     """Give the sandbox the parameters the header declares unless configured."""
     merged = dict(options or {})
-    if "aggression" in document.parameters:
-        merged.setdefault("aggression", document.parameters["aggression"])
+    for key in SCALAR_PARAMETERS:
+        if key in document.parameters:
+            merged.setdefault(key, document.parameters[key])
     for key in HP_PARAMETERS:
         if key in document.parameters:
             merged.setdefault(key, document.parameters[key])
@@ -613,14 +624,12 @@ def set_field(document: PylaDocument, path: str, value) -> PylaDocument:
                         "a dotted field name")
     if field_name.startswith("dodge."):
         field_name = "parameters." + field_name
-    elif field_name == "aggression" or field_name in HP_PARAMETERS:
+    elif field_name in SCALAR_PARAMETERS or field_name in HP_PARAMETERS:
         field_name = "parameters." + field_name
     if field_name.startswith("parameters."):
         parts = field_name.split(".")[1:]
-        if parts == ["aggression"]:
-            parameters = dict(document.parameters)
-            parameters["aggression"] = value
-        elif len(parts) == 1 and parts[0] in HP_PARAMETERS:
+        if len(parts) == 1 and (parts[0] in SCALAR_PARAMETERS
+                                or parts[0] in HP_PARAMETERS):
             parameters = dict(document.parameters)
             parameters[parts[0]] = value
         elif parts == ["dodge"]:
@@ -641,8 +650,8 @@ def set_field(document: PylaDocument, path: str, value) -> PylaDocument:
         else:
             raise PylaError(document.path or "<document>", field_name,
                             "parameters.aggression, parameters.withdraw_hp, "
-                            "parameters.gadget_hp, parameters.super_hp or a "
-                            "dodge field")
+                            "parameters.gadget_hp, parameters.super_hp, "
+                            "parameters.strafe or a dodge field")
     else:
         if field_name not in TOP_LEVEL_KEYS - {
                 "schema", "schema_version", "pyla", "api", "parameters"}:

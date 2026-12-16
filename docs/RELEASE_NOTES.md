@@ -1,3 +1,28 @@
+# VANTA 0.5.60
+
+A fourth playstyle parameter for the fighting walk's weave, and the Debug
+report as a file.
+
+- Playstyle parameter `parameters.strafe` (0.0 to 1.0 rad): the angle the
+  bundled `universal.pyla` (v1.8) weaves off the straight line while it
+  fights. 0 walks the line straight, 1.0 is the widest weave; omitted keeps
+  the 0.45 rad the brain always used, so existing files and bench numbers
+  are unchanged. `vanta pyla edit mine --set strafe=0.2` sets it and
+  `export` keeps a declared value. The Debug `playstyle` card shows the
+  declared `strafe` beside the health fractions, with `default` where the
+  brain's own value is in effect.
+- Debug **save**: the report the page shows is written as
+  `diagnostics-YYYYMMDD-HHMMSS.txt` under the logs folder; **copy** and
+  **save** share one builder, so both carry the same grouped text. A failed
+  write shows its own error line in the header instead of raising.
+- Regression tests: `tests/test_strafe_param.py` (16), two debug-save cases
+  in `tests/test_debug_brain.py`, the `strafe` row case there, and
+  `tests/test_playstyle_combat.py` pinned to v1.8. Headless slice 2777
+  tests, full suite 3002 tests (225 Tk-window).
+- Sources: the open screen-only bots ship scriptable playstyle files and a
+  dashboard that states what is in effect; Apple HIG on feedback; see
+  `docs/ROUND65.md`.
+
 # VANTA 0.5.59
 
 The coach now reads the playstyle a session really ran and turns the app's own

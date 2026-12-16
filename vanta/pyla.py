@@ -138,6 +138,10 @@ def _export(args) -> int:
     for key in HP_PARAMETERS:
         if key in template.parameters:
             parameters[key] = template.parameters[key]
+    # The weave angle is a playstyle choice too, not a projectile setting:
+    # a template that declares it keeps it across the export.
+    if "strafe" in template.parameters:
+        parameters["strafe"] = template.parameters["strafe"]
     document = replace(
         template,
         id=output_id,

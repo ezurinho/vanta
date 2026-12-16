@@ -1856,6 +1856,18 @@ STRINGS = {
     "palette.play": {"es": "jugar", "en": "play", "pt": "jogar"},
     "debug.copy": {"es": "copiar", "en": "copy", "pt": "copiar"},
     "debug.copied": {"es": "copiado", "en": "copied", "pt": "copiado"},
+    "debug.save": {"es": "guardar", "en": "save", "pt": "salvar"},
+    "debug.saved": {
+        "es": "guardado {name}",
+        "en": "saved {name}",
+        "pt": "salvo {name}",
+    },
+    "debug.save_failed": {
+        "es": "no se pudo guardar: {error}",
+        "en": "could not save: {error}",
+        "pt": "n\u00e3o foi poss\u00edvel salvar: {error}",
+    },
+    "debug.strafe": {"es": "strafe", "en": "strafe", "pt": "strafe"},
     "debug.runtime": {"es": "entorno", "en": "runtime", "pt": "ambiente"},
     "debug.files": {"es": "archivos", "en": "files", "pt": "arquivos"},
     "debug.engine": {"es": "motor", "en": "engine", "pt": "motor"},

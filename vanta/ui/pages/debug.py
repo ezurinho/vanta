@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import os
 import platform
+import time
 import tkinter as tk
 
 from ... import APP_NAME, __version__
@@ -69,6 +70,13 @@ class DebugPage(tk.Frame):
             variant="ghost", width=104, height=T.BUTTON_H,
             font_size=T.SMALL, icon_name="copy")
         self.copy_button.pack(side="right")
+        # The report is also a file: a reader who is pasting into a chat can
+        # copy, and a bug report carries the diagnostics text beside the log.
+        self.save_button = T.Button(
+            self.header.right, app.t("debug.save"), self.save_report,
+            variant="ghost", width=104, height=T.BUTTON_H,
+            font_size=T.SMALL, icon_name="disk")
+        self.save_button.pack(side="right", padx=(0, T.GAP_CONTROL))
         self.copy_note = T.label(self.header.right, "", T.EYEBROW, fg=T.DIM)
         self.copy_note.pack(side="right", padx=(0, T.GAP_CONTROL))
 
@@ -125,6 +133,7 @@ class DebugPage(tk.Frame):
             ("withdraw_hp", app.t("debug.withdraw_hp"), "—"),
             ("gadget_hp", app.t("debug.gadget_hp"), "—"),
             ("super_hp", app.t("debug.super_hp"), "—"),
+            ("strafe", app.t("debug.strafe"), "—"),
             ("dodge", app.t("debug.dodge"), "—"),
         ), cut=True, columns=2)
         self.brain_note = T.label(brain.body, "", T.EYEBROW, fg=T.DIM,
@@ -333,7 +342,7 @@ class DebugPage(tk.Frame):
         self.brain_rows["file"].set(os.path.basename(path) or "—")
         if not info["ok"]:
             for key in ("aggression", "withdraw_hp", "gadget_hp",
-                        "super_hp", "dodge"):
+                        "super_hp", "strafe", "dodge"):
                 self.brain_rows[key].set("—")
             if not self.brain_note.winfo_manager():
                 self.brain_note.pack(anchor="w", pady=(T.GAP_ROW, 0))
@@ -344,7 +353,8 @@ class DebugPage(tk.Frame):
             self._say(self.brain_panel, self.brain_note, "")
         default = self.app.t("debug.default")
         parameters = info["parameters"]
-        for key in ("aggression", "withdraw_hp", "gadget_hp", "super_hp"):
+        for key in ("aggression", "withdraw_hp", "gadget_hp", "super_hp",
+                    "strafe"):
             value = parameters.get(key)
             if isinstance(value, (int, float)) and not isinstance(value, bool):
                 self.brain_rows[key].set("%g" % float(value))
@@ -442,8 +452,8 @@ class DebugPage(tk.Frame):
         key = "debug.waiting" if self.app.runner else "debug.no_frame"
         self._say(self.field_panel, self.field_note, self.app.t(key))
 
-    def copy_report(self):
-        """The same lines, on the clipboard: a report is not a screenshot.
+    def report_lines(self) -> list:
+        """The report as plain lines: the page grouped by its own cards.
 
         It is grouped the way the page is, a heading per card and a blank
         line between cards. Eighteen loose lines left a reader guessing
@@ -474,10 +484,39 @@ class DebugPage(tk.Frame):
             words = note.cget("text") if note is not None else ""
             if words:
                 lines.append(words)
+        return lines
+
+    def copy_report(self):
+        """The same lines, on the clipboard: a report is not a screenshot."""
+        app = self.app
         app.clipboard_clear()
-        app.clipboard_append("\n".join(lines))
-        T.set_if_changed(self.copy_note, text=app.t("debug.copied"))
-        # A second copy replaces the first one's timer: leaving it to fire
+        app.clipboard_append("\n".join(self.report_lines()))
+        self._receipt(app.t("debug.copied"))
+
+    def save_report(self):
+        """Write the same lines under logs/, so a report travels as a file.
+
+        A failed write is a sentence in the header's receipt, never an
+        exception the click handler leaves uncaught; the page keeps the
+        rows it was already showing.
+        """
+        app = self.app
+        name = "diagnostics-%s.txt" % time.strftime("%Y%m%d-%H%M%S")
+        try:
+            folder = logs_dir()
+            path = os.path.join(folder, name)
+            with open(path, "w", encoding="utf-8", newline="\n") as handle:
+                handle.write("\n".join(self.report_lines()) + "\n")
+        except OSError as exc:
+            self._receipt(app.t("debug.save_failed",
+                                error=type(exc).__name__))
+            return
+        self._receipt(app.t("debug.saved", name=name))
+
+    def _receipt(self, text):
+        """One short word in the header that fades without moving a pixel."""
+        T.set_if_changed(self.copy_note, text=text)
+        # A second action replaces the first one's timer: leaving it to fire
         # into a deleted widget is the "invalid command name" a closed
         # window must not print.
         self._cancel_timer("_note_job")

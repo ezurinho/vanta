@@ -272,7 +272,7 @@ class BundledHeaderTest(unittest.TestCase):
         for path in (UNIVERSAL, BALL, TRIO):
             with self.subTest(path=path):
                 self.assertTrue(self.header(path)["author"].startswith("VANTA"))
-        self.assertIn("v1.7", self.header(UNIVERSAL)["name"])
+        self.assertIn("v1.8", self.header(UNIVERSAL)["name"])
 
 
 if __name__ == "__main__":

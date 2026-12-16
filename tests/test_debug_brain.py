@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 import tempfile
 import unittest
+from unittest import mock
 
 from vanta.core import pyla
 
@@ -18,7 +19,7 @@ UNIVERSAL = os.path.join(os.path.dirname(os.path.abspath(__file__)),
 
 GOOD = ('{"schema":"vanta.pyla","schema_version":1,"id":"mine",'
         '"name":"Mine","parameters":{"aggression":1.4,"withdraw_hp":0.6,'
-        '"super_hp":0.45,"dodge":{"step":0.08}}}\n\nmovement = (0.0, 0.0)\n')
+        '"super_hp":0.45,"strafe":0.3,"dodge":{"step":0.08}}}\n\nmovement = (0.0, 0.0)\n')
 BROKEN = ('{"schema":"vanta.pyla","schema_version":1,"id":"mine",'
           '"name":"Mine","parameters":{"super_hp":0.99}}\n\n'
           'movement = (0.0, 0.0)\n')
@@ -98,6 +99,7 @@ class DebugBrainRowsTest(unittest.TestCase):
             self.assertEqual(page.brain_rows["super_hp"].full, "0.45")
             self.assertEqual(page.brain_rows["gadget_hp"].full,
                              app.t("debug.default"))
+            self.assertEqual(page.brain_rows["strafe"].full, "0.3")
             self.assertEqual(page.brain_rows["dodge"].full, "step")
             self.assertEqual(page.brain_note.cget("text"), "")
             page.copy_report()
@@ -137,6 +139,56 @@ class DebugBrainRowsTest(unittest.TestCase):
             app.show_page("debug")
             app.update()
             self.assertEqual(page.brain_rows["super_hp"].full, "0.45")
+
+
+class DebugSaveReportTest(unittest.TestCase):
+    """The report is a file as well as a clipboard line."""
+
+    def _app(self):
+        try:
+            import tkinter  # noqa: F401
+        except ImportError:
+            self.skipTest("Tk is unavailable")
+        if os.name != "nt" and not os.environ.get("DISPLAY"):
+            self.skipTest("no display for the window test")
+        from vanta.ui import app as ui
+
+        app = ui.App("bounty", persist=False, hidden=True, language="en")
+        self.addCleanup(app.destroy)
+        return app
+
+    def test_save_report_writes_the_same_lines_under_logs(self):
+        app = self._app()
+        app.show_page("debug")
+        app.update()
+        page = app.pages["debug"]
+        with tempfile.TemporaryDirectory() as folder:
+            with mock.patch("vanta.ui.pages.debug.logs_dir",
+                            return_value=folder):
+                page.save_report()
+            names = os.listdir(folder)
+            self.assertEqual(len(names), 1)
+            name = names[0]
+            self.assertTrue(name.startswith("diagnostics-"), name)
+            self.assertTrue(name.endswith(".txt"), name)
+            with open(os.path.join(folder, name), encoding="utf-8") as handle:
+                saved = handle.read()
+        self.assertTrue(saved.startswith("VANTA "))
+        self.assertIn(app.t("debug.brain"), saved)
+        self.assertIn(app.t("debug.strafe") + ":", saved)
+        self.assertEqual(page.copy_note.cget("text"),
+                         app.t("debug.saved", name=name))
+
+    def test_a_failed_write_is_a_receipt_not_a_crash(self):
+        app = self._app()
+        app.show_page("debug")
+        app.update()
+        page = app.pages["debug"]
+        with mock.patch("vanta.ui.pages.debug.logs_dir",
+                        side_effect=OSError("denied")):
+            page.save_report()
+        self.assertIn("OSError", page.copy_note.cget("text"))
+        self.assertTrue(page.field_rows["stage"].full)
 
 
 if __name__ == "__main__":
