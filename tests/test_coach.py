@@ -268,6 +268,35 @@ class CoachCoreTest(unittest.TestCase):
         self.assertIn("previous 5 0% (0-5)", form["text"])
         self.assertIn("win rate +100%", form["text"])
 
+    def test_mode_brawler_report_picks_the_best_record_in_one_mode(self):
+        empty = coach.mode_brawler_report(None, "bounty")
+        self.assertFalse(empty["has_pick"])
+        self.assertIsNone(empty["pick"])
+        self.assertIn("need 2 more decided matches in bounty", empty["text"])
+        self.coach.record("bounty", "piper", 2, 60.0,
+                          finished=False, playstyle="hawk.pyla")
+        open_only = coach.mode_brawler_report(self.coach, "bounty")
+        self.assertFalse(open_only["has_pick"])
+        self.assertIsNone(open_only["rows"][0]["win_rate"])
+        self._win("bounty", "piper", "hawk.pyla", 1)
+        self._loss("bounty", "bull", "base.pyla", 1)
+        short = coach.mode_brawler_report(self.coach, "bounty")
+        self.assertFalse(short["has_pick"])
+        self.assertIn("need 1 more decided matches in bounty", short["text"])
+        self._win("bounty", "piper", "hawk.pyla", 3)
+        self._win("hot_zone", "bull", "base.pyla", 4)
+        report = coach.mode_brawler_report(self.coach, "bounty")
+        self.assertTrue(report["has_pick"])
+        self.assertEqual(report["pick"]["id"], "piper")
+        self.assertEqual((report["pick"]["wins"], report["pick"]["losses"]),
+                         (4, 0))
+        self.assertTrue(report["confident"])
+        self.assertIn("best in bounty: Piper (4-0, 100%)", report["text"])
+        zone = coach.mode_brawler_report(self.coach, "hot_zone")
+        self.assertEqual(zone["pick"]["id"], "bull")
+        self.assertEqual(coach.mode_brawler_report(None, "")["mode"], "")
+        self.assertEqual(self.coach.mode_rows("bounty")[0]["id"], "piper")
+
     def test_the_report_and_export_include_focus_form_and_matches_csv(self):
         self._win("bounty", "piper", "hawk.pyla", 3)
         self._loss("bounty", "bull", "base.pyla", 2)
@@ -275,6 +304,8 @@ class CoachCoreTest(unittest.TestCase):
             self.coach, "bounty", self.tmp.name, current_playstyle="hi.pyla",
             now=0)
         text = result["text"]
+        self.assertIn("## mode pick", text)
+        self.assertIn("best in bounty: Piper (3-0, 100%)", text)
         self.assertIn("## focus", text)
         self.assertIn("focus Bull (0-2, 0%)", text)
         self.assertIn("form: need 5 more decided matches", text)

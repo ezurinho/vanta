@@ -916,6 +916,7 @@ class ShellTest(unittest.TestCase):
             note = app.pages["profile"].coach_note.cget("text")
             self.assertIn("focus: Bull 0-5 (0%) · practice hawk.pyla", note)
             self.assertIn("form: last 5 100% vs previous 0% · +100%", note)
+            self.assertIn("best in Bounty: Piper 5-0 (100%)", note)
         finally:
             app.destroy()
 

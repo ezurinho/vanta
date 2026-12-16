@@ -962,6 +962,11 @@ STRINGS = {
         "en": "focus: {brawler} {wins}-{losses} ({rate}) · no playstyle sample yet",
         "pt": "foco: {brawler} {wins}-{losses} ({rate}) · sem amostra de playstyle",
     },
+    "profile.mode_pick": {
+        "es": "mejor en {mode}: {brawler} {wins}-{losses} ({rate})",
+        "en": "best in {mode}: {brawler} {wins}-{losses} ({rate})",
+        "pt": "melhor em {mode}: {brawler} {wins}-{losses} ({rate})",
+    },
     "profile.form_compare": {
         "es": "forma: últimas {n} {new}% vs anteriores {old}% · {delta}",
         "en": "form: last {n} {new}% vs previous {old}% · {delta}",

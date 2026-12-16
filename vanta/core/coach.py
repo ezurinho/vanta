@@ -41,7 +41,7 @@ def playstyle_report(learning, mode_id: str, current: str = "",
     rows = []
     if learning is not None:
         try:
-            rows = list(learning.playstyle_rows(mode_id))
+            rows = list(learning.playstyle_rows(mode_id or None))
         except (AttributeError, TypeError, ValueError):
             rows = []
     allowed = None
@@ -238,6 +238,68 @@ def form_comparison(learning, window: int = FORM_WINDOW) -> dict:
     }
 
 
+def mode_brawler_report(learning, mode_id: str,
+                        min_finished: int = FOCUS_MIN_FINISHED) -> dict:
+    """The brawler with the best own record in one mode, sample kept visible.
+
+    The overall brawler progress pools every mode, which can crown a brawler
+    that only wins in one of them. This report reads one mode's own rows: a
+    brawler needs at least two decided matches in that mode to be picked, a
+    brawler played only in open sessions stays listed without a rate, and an
+    empty mode says how many decided matches it still needs.
+    """
+    min_finished = max(1, int(min_finished))
+    mode_key = str(mode_id or "").strip().lower()
+    rows = []
+    if learning is not None:
+        try:
+            rows = list(learning.mode_rows(mode_key or None))
+        except (AttributeError, TypeError, ValueError):
+            rows = []
+    decorated = []
+    for row in rows:
+        finished = int(row.get("finished") or 0)
+        wins = int(row.get("wins") or 0)
+        losses = int(row.get("losses") or 0)
+        known = BY_ID.get(row["id"])
+        decorated.append({
+            "id": row["id"],
+            "name": known.name if known is not None else row["id"],
+            "sessions": int(row.get("sessions") or 0),
+            "finished": finished,
+            "wins": wins,
+            "losses": losses,
+            "win_rate": _rate(wins, finished) if finished else None,
+            "rate": float(row.get("rate") or 0.0),
+        })
+    eligible = [row for row in decorated
+                if row["finished"] >= min_finished
+                and row["win_rate"] is not None]
+    eligible.sort(key=lambda row: (-row["win_rate"], -row["finished"],
+                                   row["id"]))
+    pick = eligible[0] if eligible else None
+    confident = bool(pick is not None
+                     and pick["finished"] >= CONFIDENT_PLAYSTYLE_FINISHED
+                     and pick["win_rate"] >= CONFIDENT_PLAYSTYLE_RATE)
+    label = mode_key or "all modes"
+    if pick is None:
+        top = max((row["finished"] for row in decorated), default=0)
+        text = "need %d more decided matches in %s" % (
+            max(0, min_finished - top), label)
+    else:
+        text = "best in %s: %s (%d-%d, %s)" % (
+            label, pick["name"], pick["wins"], pick["losses"],
+            _pct(pick["win_rate"]))
+    return {
+        "mode": mode_key,
+        "rows": decorated,
+        "pick": dict(pick) if pick is not None else None,
+        "has_pick": pick is not None,
+        "confident": confident,
+        "text": text,
+    }
+
+
 def export_matches_csv(learning, directory: str, now=None, limit: int | None = None) -> dict:
     """Write the saved recent matches to a CSV file and return it."""
     os.makedirs(directory, exist_ok=True)
@@ -283,7 +345,7 @@ def coach_report_text(learning, mode_id: str, current_playstyle: str = "") -> st
     styles = playstyle_report(learning, mode_id, current=current_playstyle)
     rows = progress["rows"]
     lines = ["# VANTA coach report", "",
-             "mode: %s" % mode_id,
+             "mode: %s" % (mode_id or "all modes"),
              "generated: %s" % time.strftime("%Y-%m-%d %H:%M:%S")]
     if rows:
         finished = sum(row["finished"] for row in rows)
@@ -306,7 +368,7 @@ def coach_report_text(learning, mode_id: str, current_playstyle: str = "") -> st
                 _signed(row["win_rate"]), row["rate"], block))
     else:
         lines.append("no sessions recorded yet")
-    lines += ["", "## playstyles in %s" % mode_id, ""]
+    lines += ["", "## playstyles in %s" % (mode_id or "all modes"), ""]
     if styles["rows"]:
         lines += ["| playstyle | sessions | W-L | win rate | goals/session |",
                   "| --- | ---: | ---: | ---: | ---: |"]
@@ -319,6 +381,8 @@ def coach_report_text(learning, mode_id: str, current_playstyle: str = "") -> st
                 row["rate"]))
     else:
         lines.append("no playstyle sessions recorded for this mode yet")
+    pick = mode_brawler_report(learning, mode_id)
+    lines += ["", "## mode pick", "", pick["text"]]
     plan = training_plan(learning, mode_id)
     form = form_comparison(learning)
     lines += ["", "## focus", "", plan["text"],

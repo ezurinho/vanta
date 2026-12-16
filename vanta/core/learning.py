@@ -453,6 +453,49 @@ class Learning:
             out.sort(key=lambda row: (-row["rate"], -row["goals"], row["id"]))
         return out
 
+    def mode_rows(self, mode_id: str | None = None) -> list:
+        """One row per brawler in one mode, or across every mode.
+
+        Lifetime counters with the two rates the coach cards print; `win_rate`
+        is None until the first decided match, so a brawler played only in
+        open sessions is never shown as a 0% one. Rows with decided matches
+        come first, best rate first; open-only brawlers keep the tail.
+        """
+        totals: dict = {}
+        modes = self._modes
+        if mode_id is not None:
+            key = str(mode_id or "").strip().lower()
+            modes = {key: self._modes.get(key, {})}
+        for rows in modes.values():
+            for brawler_id, row in rows.items():
+                agg = totals.setdefault(brawler_id, {
+                    "id": brawler_id, "sessions": 0, "goals": 0,
+                    "seconds": 0.0, "best": 0, "wins": 0, "losses": 0,
+                    "finished": 0,
+                })
+                for field in ("sessions", "goals", "seconds", "wins",
+                              "losses", "finished"):
+                    agg[field] += row.get(field, 0)
+                agg["best"] = max(agg["best"], row.get("best", 0))
+        out = []
+        for agg in totals.values():
+            sessions = agg["sessions"]
+            finished = agg["finished"]
+            out.append(dict(
+                agg,
+                rate=(agg["goals"] / sessions) if sessions else 0.0,
+                win_rate=(agg["wins"] / finished) if finished else None,
+            ))
+        out.sort(key=lambda row: (
+            0 if row["finished"] else 1,
+            -(row["win_rate"] or 0.0),
+            -row["finished"],
+            -row["sessions"],
+            -row["rate"],
+            row["id"],
+        ))
+        return out
+
     def recent_rows(self, mode_id: str | None = None, limit: int | None = None,
                     decided_only: bool = False) -> list:
         """The newest sessions first, clean and ready to print or export."""

@@ -2,7 +2,7 @@
 
 VANTA reads the screen and plays Brawl Stars in a local sandbox, or on an emulator or phone with an explicit command. It sends input only when you arm it.
 
-Release [0.5.64](https://github.com/ezurinho/vanta/releases/tag/v0.5.64) (2026-12-16) carries `VANTA.exe`, `LICENSE` and `SHA256SUMS.txt`. The exe is unsigned.
+Release [0.5.65](https://github.com/ezurinho/vanta/releases/tag/v0.5.65) (2026-12-16) carries `VANTA.exe`, `LICENSE` and `SHA256SUMS.txt`. The exe is unsigned.
 
 ## Install
 
@@ -15,7 +15,7 @@ Release [0.5.64](https://github.com/ezurinho/vanta/releases/tag/v0.5.64) (2026-1
 - Sandbox: set `VANTA_SIM=1` before `VANTA.exe` (PowerShell: `$env:VANTA_SIM=1; .\VANTA.exe`). Home starts a match with the bundled maps and styles and does not open Brawl Stars.
 - Live: run `vanta.cmd --check --lang en` until it says `READY`, rehearse with `vanta.cmd --shadow 20`, then arm it with `vanta.cmd --live 15 --arm --allow attack`. Auto next has three modes in Settings: off (`--no-fullauto`), next match through the lobby (default), or rematch (`--rematch`, the result panel's PLAY AGAIN).
 - Stop with Ctrl+C or create `%TEMP%\vanta.stop`. A second live session is refused while `session.lock` exists.
-- Helpers: `python -m vanta setup`, `python -m vanta doctor`, `python -m vanta pyla`, `python -m vanta harness`, `python -m vanta capture` and `python -m vanta bench`.
+- Helpers: `python -m vanta setup`, `python -m vanta doctor`, `python -m vanta pyla`, `python -m vanta harness`, `python -m vanta capture`, `python -m vanta bench` and `python -m vanta coach`.
 - The **playstyle harness** (`python -m vanta harness check`, `fuzz`, `replay`, `validate`, `doctor`, `update`) runs the checks, the fuzzer and the match-log report of the old `pyla-playstyles` repository. `VANTA_CONFIG=/path/to/config.json` runs the app on a file-based config instead of `settings.json`; every key is the same.
 - Engine check without a device: `vanta.cmd --selftest`.
 
@@ -24,7 +24,7 @@ Release [0.5.64](https://github.com/ezurinho/vanta/releases/tag/v0.5.64) (2026-1
 - Screen-only engine with a headless test suite and an optional ONNX model you provide.
 - Flat Home brief: last 7 days, daily match goal, goal streak, tilt guard line and the setup checks.
 - Tilt guard: off, 2, 3 or 5 losses in one sitting; Home says how close the next break is and suggests a 10 min pause.
-- Coach from own matches: the playstyles page names the playstyle file with the best decided win rate in the current mode (two finished matches minimum, sample shown, one click to use it); the profile shows per-brawler win rate, five-match block progress, a pin-best action and a Markdown coach report export that names the playstyle of the ten newest matches.
+- Coach from own matches: the playstyles page names the playstyle file with the best decided win rate in the current mode (two finished matches minimum, sample shown, one click to use it); the profile shows per-brawler win rate, five-match block progress, a pin-best action and a Markdown coach report export that names the playstyle of the ten newest matches. The profile coach note also names the best own brawler in the current mode (`best in <mode>: <brawler> W-L (rate)`, two finished matches in that mode minimum, so a brawler that only wins elsewhere is never crowned). `python -m vanta coach --mode gem_grab` prints the same report on stdout without writing a file; `--mode all` (the default) pools every mode and an unknown mode id exits 2.
 - History: win rate by brawler, weekday, hour and mode; trophy drawdown and underwater runs; a 14-day line; streaks card with best win run, worst loss run and current run; records card with the all-time longest session, fastest win, most matches in a day, best win-rate day, most kills and most damage (a day needs three decided matches for the win-rate record).
 - Playstyle parameters: a `.pyla` header may declare `parameters.withdraw_hp` (0.05 to 0.95), the health fraction below which the bundled universal brain disengages, `parameters.gadget_hp` (0.05 to 0.95), the health fraction below which its one gadget charge is spent (it re-arms above that line after a heal or a new life), and `parameters.super_hp` (0.05 to 0.95), the health fraction below which the super is spent: declared, it is held above that line as a panic button and fires at or below it; omitted, the engine's own chance gate decides as before. The header may also declare `parameters.strafe` (0.0 to 1.0 rad), the angle its fighting walk weaves off the straight line: 0 walks the line straight, omitted keeps the 0.45 rad the brain always used. The header may also declare `parameters.engage` (0.25 to 1.0), the share of the brawler's own attack range the brain holds while it fights: 1.0 stands at the edge of the range, 0.5 half way in, and omitted keeps the 0.85 line and the per-pressure share the brain always used. Omitted health thresholds keep the values the brain computes from the mode, the clock and the number of enemies in reach; the `vanta pyla edit` command sets any of the three health fractions, `strafe` and `engage` in the header.
 - History actions: **copy recap** copies a seven-day plain-text card and saves it; **md summary** writes a markdown and JSON session summary beside the logs.

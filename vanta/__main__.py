@@ -152,21 +152,26 @@ def main(argv=None) -> int:
     if argv[:1] == ["bench"]:
         from .core.pipeline_bench import cli as bench_cli
         return bench_cli(argv[1:])
+    if argv[:1] == ["coach"]:
+        from .core.coach_cli import main as coach_cli
+        return coach_cli(argv[1:])
     parser = argparse.ArgumentParser(
         prog="vanta",
         epilog="vanta setup: find an emulator or USB phone and save its profile; "
                "vanta doctor: report what is missing to play; "
                "vanta capture: record frames and replay them, no input; "
                "vanta harness: check, fuzz or replay a playstyle; "
-               "vanta bench --pipeline: measure one frame per stage")
+               "vanta bench --pipeline: measure one frame per stage; "
+               "vanta coach: print the coach report from your own matches")
     parser.add_argument("command", nargs="?",
                         choices=("setup", "doctor", "pyla", "harness",
-                                 "capture", "bench"),
-                        metavar="setup|doctor|pyla|harness|capture|bench",
+                                 "capture", "bench", "coach"),
+                        metavar="setup|doctor|pyla|harness|capture|bench|coach",
                         help="setup: find a device; doctor: report setup; "
                              "pyla: edit playstyles; harness: check, fuzz or "
                              "replay a playstyle; capture: record and replay "
-                             "frames; bench: measure the pipeline")
+                             "frames; bench: measure the pipeline; coach: "
+                             "print the coach report")
     parser.add_argument("--version", action="version", version=banner())
     parser.add_argument("--selftest", action="store_true", help="run the headless engine check")
     parser.add_argument("--ui", action="store_true", help="open the desktop app")

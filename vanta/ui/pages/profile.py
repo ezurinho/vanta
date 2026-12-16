@@ -5,6 +5,7 @@ import tkinter as tk
 
 from ...core import coach as coach_core
 from ...core.brawlers import BY_ID, ROLE_COLOR
+from ...core.modes import MODES as MODE_TABLE
 from .. import folds
 from .. import theme as T
 from ..ui_section import card_title
@@ -462,6 +463,17 @@ class ProfilePage(tk.Frame):
                     "profile.focus_plain", brawler=focus["name"],
                     wins=focus["wins"], losses=focus["losses"],
                     rate=rate_text))
+        mode_pick = coach_core.mode_brawler_report(self.app.learning,
+                                                   self.app.mode_id)
+        if mode_pick["has_pick"]:
+            item = mode_pick["pick"]
+            known_mode = MODE_TABLE.get(str(self.app.mode_id or ""))
+            note_lines.append(self.app.t(
+                "profile.mode_pick",
+                mode=known_mode.name if known_mode is not None
+                else str(self.app.mode_id or "—"),
+                brawler=item["name"], wins=item["wins"], losses=item["losses"],
+                rate="%d%%" % round((item["win_rate"] or 0.0) * 100)))
         form = coach_core.form_comparison(self.app.learning)
         if form["enough"]:
             delta = int(round((form["delta_rate"] or 0.0) * 100))

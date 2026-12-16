@@ -1,3 +1,12 @@
+# VANTA 0.5.65
+
+A per-mode pick from your own matches and the coach report on the command line.
+
+- **Mode pick**: `Learning.mode_rows(mode_id)` returns one row per brawler for one mode (or every mode), and `coach.mode_brawler_report(learning, mode_id)` picks the brawler with the best decided record in that mode: two finished matches in that mode minimum, larger sample and brawler id break ties, a brawler played only in open sessions stays listed without a rate, and an empty mode says how many decided matches it still needs. Profile adds `best in <mode>: <brawler> W-L (rate)` to the coach note only when the pick exists, and the coach Markdown report adds a `## mode pick` section.
+- **Coach CLI**: `python -m vanta coach [--mode ID]` prints the same report on stdout, reads `learning.json` and writes nothing; `--mode all` (default) pools every mode and an unknown mode id exits 2 with the mode list.
+- Tests: `tests/test_coach.py` adds a mode-pick case (sample minimum, open-only rows, per-mode separation, confident flag); new `tests/test_coach_cli.py` (default, `--mode` filter and writes-nothing check, unknown mode exit 2); `tests/test_ui_app.py` checks the Profile `best in Bounty` line. Headless slice 2804 tests, full suite 3033 tests (229 Tk-window).
+- Sources: BrawlIQ (win rate by brawler and mode, sample visible), BrawlUp BrawlScore (brawlers picked against live tiers, sample size), Brawl Tools (best brawlers and results by game mode); see `docs/ROUND69.md`.
+
 # VANTA 0.5.64
 
 An own-data training focus, recent-form comparison and a matches CSV beside the coach report.
