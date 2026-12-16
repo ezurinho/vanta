@@ -186,8 +186,30 @@ def coach_report_text(learning, mode_id: str, current_playstyle: str = "") -> st
                 row["rate"]))
     else:
         lines.append("no playstyle sessions recorded for this mode yet")
+    recent = []
+    if learning is not None:
+        try:
+            recent = list(learning.recent_rows(limit=10))
+        except (AttributeError, TypeError, ValueError):
+            recent = []
+    lines += ["", "## recent matches", ""]
+    if recent:
+        lines += ["| when | mode | brawler | playstyle | result | goals | time |",
+                  "| --- | --- | --- | --- | --- | ---: | ---: |"]
+        for row in recent:
+            known = BY_ID.get(row["brawler"])
+            brawler = known.name if known is not None else (row["brawler"] or "\u2014")
+            when = (time.strftime("%Y-%m-%d %H:%M", time.localtime(row["at"]))
+                    if row["at"] else "\u2014")
+            style = row["playstyle"] or "\u2014"
+            seconds = max(0, int(round(row["seconds"])))
+            clock = "%d:%02d" % (seconds // 60, seconds % 60)
+            lines.append("| %s | %s | %s | %s | %s | %d | %s |" % (
+                when, row["mode"] or "\u2014", brawler, style,
+                row["result"], row["goals"], clock))
+    else:
+        lines.append("no recent matches recorded yet")
     return "\n".join(lines) + "\n"
-
 
 def export_coach_report(learning, mode_id: str, directory: str,
                         current_playstyle: str = "", now=None) -> dict:

@@ -325,6 +325,23 @@ class LearningTest(unittest.TestCase):
         recent = coach.summary()["recent"]
         self.assertEqual(len(recent), 25)
         self.assertEqual(recent[0]["goals"], 29 % 4)
+        coach.record("bounty", "piper", 3, 90.0, finished=True, won=True,
+                     playstyle="C:\plays\Hawk.PYLA")
+        coach.record("hot_zone", "bull", 0, 45.0, finished=False,
+                     playstyle="base.pyla")
+        coach.record("bounty", "piper", 1, 45.0, finished=True, won=False,
+                     playstyle="other.pyla")
+        rows = coach.recent_rows(limit=2)
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[0]["playstyle"], "other.pyla")
+        self.assertEqual(rows[0]["result"], "loss")
+        bounty = coach.recent_rows(mode_id="bounty", decided_only=True)
+        self.assertEqual([row["playstyle"] for row in bounty[:2]],
+                         ["other.pyla", "hawk.pyla"])
+        self.assertEqual(coach.recent_rows(limit=0), [])
+        reloaded = Learning(self.path).recent_rows(limit=3)
+        self.assertEqual(reloaded[1]["playstyle"], "base.pyla")
+        self.assertEqual(reloaded[2]["playstyle"], "hawk.pyla")
 
 
 if __name__ == "__main__":

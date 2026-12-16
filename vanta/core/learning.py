@@ -126,14 +126,21 @@ class Learning:
                 result = item.get("result")
                 if result not in ("win", "loss", "open"):
                     result = "open"
+                style = self._clean_style(item.get("playstyle"))
                 if (isinstance(mode_id, str) and isinstance(brawler_id, str)
                         and mode_id and brawler_id and seconds >= MIN_SECONDS):
                     self._recent.append({
                         "mode": mode_id, "brawler": brawler_id,
                         "goals": max(0, goals), "seconds": seconds,
                         "at": self._int(item.get("at")) or int(time.time()),
-                        "result": result,
+                        "result": result, "playstyle": style,
                     })
+
+    @staticmethod
+    def _clean_style(value) -> str:
+        """A playstyle name as the coach prints it: basename, lowercase."""
+        style = os.path.basename(str(value or "").replace("\\", "/")).strip().lower()
+        return style[:120]
 
     @staticmethod
     def _int(value) -> int:
@@ -264,8 +271,8 @@ class Learning:
                 row["rwins"] += 1.0
             else:
                 row["losses"] += 1
-        style = os.path.basename(str(playstyle or "")).strip().lower()
-        if style and len(style) <= 120:
+        style = self._clean_style(playstyle)
+        if style:
             styles = self._playstyles.setdefault(mode_id, {})
             srow = styles.setdefault(style, {
                 "sessions": 0, "finished": 0, "wins": 0, "losses": 0,
@@ -286,7 +293,7 @@ class Learning:
         self._recent.insert(0, {
             "mode": mode_id, "brawler": brawler_id, "goals": goals,
             "seconds": round(seconds, 1), "at": int(time.time()),
-            "result": result,
+            "result": result, "playstyle": style,
         })
         del self._recent[RECENT_LIMIT:]
         self._save()
@@ -444,6 +451,30 @@ class Learning:
                                       -row["rate"], row["id"]))
         else:
             out.sort(key=lambda row: (-row["rate"], -row["goals"], row["id"]))
+        return out
+
+    def recent_rows(self, mode_id: str | None = None, limit: int | None = None,
+                    decided_only: bool = False) -> list:
+        """The newest sessions first, clean and ready to print or export."""
+        out = []
+        wanted = str(mode_id or "").strip().lower() if mode_id else None
+        for item in self._recent[:RECENT_LIMIT]:
+            if wanted and item.get("mode") != wanted:
+                continue
+            if decided_only and item.get("result") not in ("win", "loss"):
+                continue
+            out.append({
+                "mode": str(item.get("mode") or ""),
+                "brawler": str(item.get("brawler") or ""),
+                "goals": max(0, self._int(item.get("goals"))),
+                "seconds": max(0.0, self._float(item.get("seconds"))),
+                "at": max(0, self._int(item.get("at"))),
+                "result": item.get("result")
+                if item.get("result") in ("win", "loss", "open") else "open",
+                "playstyle": self._clean_style(item.get("playstyle")),
+            })
+        if limit is not None and limit >= 0:
+            out = out[:int(limit)]
         return out
 
     def aggression(self, mode_id: str, brawler_id: str) -> float:

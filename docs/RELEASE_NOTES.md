@@ -1,3 +1,24 @@
+# VANTA 0.5.61
+
+Each recent session keeps its playstyle, and the coach report prints the match
+table.
+
+- `Learning` now stores the cleaned playstyle basename with every recent
+  session (`recent` rows in `learning.json`), and exposes
+  `recent_rows(mode_id=None, limit=None, decided_only=False)` with cleaned
+  lowercase names, safe types, newest first and a hard cap of 25.
+- The coach Markdown report (`export` on the Profile coach card) adds a
+  **recent matches** table for the ten newest sessions: local time, mode,
+  brawler name, playstyle, result (`win`/`loss`/`open`), goals and match time.
+  Older learning files without playstyle load as empty names; the report says
+  `no recent matches recorded yet` when there is nothing to show.
+- Tests: `tests/test_learning.py` checks playstyle cleaning, reload
+  persistence, mode filter, decided-only filter and limit; `tests/test_coach.py`
+  checks both playstyle rows in the exported Markdown. Same test counts as
+  0.5.60 (headless slice 2777, total 3002).
+- Sources: the open-source trackers that keep a per-match history beside the
+  aggregate rate; see `docs/ROUND65.md` for the coach gap notes.
+
 # VANTA 0.5.60
 
 A fourth playstyle parameter for the fighting walk's weave, and the Debug

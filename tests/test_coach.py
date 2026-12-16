@@ -171,6 +171,9 @@ class CoachCoreTest(unittest.TestCase):
         self.assertIn("| Piper | 3 | 3-0 | 100% | 2.0 | 3/5 |", text)
         self.assertIn("| Bull | 2 | 0-2 | 0% | 0.0 | 2/5 |", text)
         self.assertIn("| hawk.pyla (best) | 3 | 3-0 | 100% | 2.0 |", text)
+        self.assertIn("## recent matches", text)
+        self.assertIn("| bounty | Piper | hawk.pyla | win | 2 | 1:30 |", text)
+        self.assertIn("| bounty | Bull | base.pyla | loss | 0 | 1:30 |", text)
         with open(result["path"], encoding="utf-8") as fh:
             self.assertEqual(fh.read(), text)
 
