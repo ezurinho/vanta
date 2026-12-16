@@ -1,3 +1,13 @@
+# VANTA 0.5.64
+
+An own-data training focus, recent-form comparison and a matches CSV beside the coach report.
+
+- **Training focus**: `coach.training_plan()` picks the brawler that needs practice from decided matches only (at least two finished matches and at least one loss, lowest win rate first, larger sample breaks ties) and suggests the own-data playstyle pick when one has enough finished matches. Profile shows a `focus:` line in the coach note; a brawler that only wins is never flagged and the line stays hidden until the sample exists.
+- **Recent form**: `coach.form_comparison()` compares the newest five decided matches with the previous five (win rate, record and goals per match for each window) and adds a `form:` line only when both windows are full. The coach Markdown report adds a `## focus` section with both lines.
+- **Matches CSV**: the coach export now also writes `matches-YYYYMMDD-HHMMSS.csv` with when, mode, brawler, brawler name, playstyle, result, goals and seconds (plus `export_matches_csv()` for callers that only want the CSV). Local only, no telemetry.
+- Tests: `tests/test_coach.py` adds three cases (focus sample rules and playstyle suggestion, form window comparison, report/export CSV); `tests/test_ui_app.py` checks the Profile focus/form lines and the exported CSV. Headless slice 2800 tests, full suite 3029 tests (229 Tk-window).
+- Sources: BrawlStarsAICoach player-stats (find the pattern, choose one thing to work on, check the sample behind a win rate), BrawlUp BrawlScore (coach action plan and recent trend from real battles), Brawl Vision (unlimited per-brawler history) and Brawl Tools (battle insights: recent form, best brawlers). See `docs/ROUND68.md`.
+
 # VANTA 0.5.63
 
 A hold-line playstyle parameter and a one-file diagnostics bundle.

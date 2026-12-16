@@ -225,5 +225,70 @@ class CoachCoreTest(unittest.TestCase):
         self.assertEqual(trend["need"], 0)
 
 
+    def test_training_plan_focuses_the_worst_brawler_with_a_real_sample(self):
+        empty = coach.training_plan(None, "bounty")
+        self.assertFalse(empty["has_plan"])
+        self.assertIsNone(empty["focus"])
+        self.assertEqual(empty["need"], 2)
+        self._win("bounty", "piper", "hawk.pyla", 1)
+        short = coach.training_plan(self.coach, "bounty")
+        self.assertFalse(short["has_plan"])
+        self.assertEqual(short["need"], 1)
+        self.assertIn("need 1 more decided", short["text"])
+        self._win("bounty", "piper", "hawk.pyla", 2)
+        only_wins = coach.training_plan(self.coach, "bounty")
+        self.assertFalse(only_wins["has_plan"])
+        self.assertIn("no losing brawler", only_wins["text"])
+        self._loss("bounty", "bull", "base.pyla", 2)
+        plan = coach.training_plan(self.coach, "bounty")
+        self.assertTrue(plan["has_plan"])
+        self.assertEqual(plan["focus"]["id"], "bull")
+        self.assertEqual(plan["style"]["id"], "hawk.pyla")
+        self.assertIn("focus Bull (0-2, 0%)", plan["text"])
+        self.assertIn("practice hawk.pyla", plan["text"])
+        self.assertEqual(plan["need"], 0)
+
+    def test_form_comparison_compares_two_windows_of_decided_matches(self):
+        empty = coach.form_comparison(None)
+        self.assertFalse(empty["enough"])
+        self.assertEqual(empty["need"], 10)
+        for _ in range(5):
+            self._loss("bounty", "bull", "base.pyla")
+        for _ in range(5):
+            self._win("bounty", "piper", "hawk.pyla")
+        form = coach.form_comparison(self.coach)
+        self.assertTrue(form["enough"])
+        self.assertEqual((form["recent"]["wins"], form["recent"]["losses"]),
+                         (5, 0))
+        self.assertEqual((form["prior"]["wins"], form["prior"]["losses"]),
+                         (0, 5))
+        self.assertEqual(form["delta_rate"], 1.0)
+        self.assertEqual(form["delta_goals"], 2.0)
+        self.assertIn("last 5 100% (5-0)", form["text"])
+        self.assertIn("previous 5 0% (0-5)", form["text"])
+        self.assertIn("win rate +100%", form["text"])
+
+    def test_the_report_and_export_include_focus_form_and_matches_csv(self):
+        self._win("bounty", "piper", "hawk.pyla", 3)
+        self._loss("bounty", "bull", "base.pyla", 2)
+        result = coach.export_coach_report(
+            self.coach, "bounty", self.tmp.name, current_playstyle="hi.pyla",
+            now=0)
+        text = result["text"]
+        self.assertIn("## focus", text)
+        self.assertIn("focus Bull (0-2, 0%)", text)
+        self.assertIn("form: need 5 more decided matches", text)
+        self.assertTrue(os.path.isfile(result["csv"]))
+        self.assertEqual(result["matched"], 5)
+        with open(result["csv"], encoding="utf-8", newline="") as fh:
+            rows = fh.read().splitlines()
+        self.assertEqual(rows[0], "when,mode,brawler,brawler_name,playstyle,result,goals,seconds")
+        self.assertTrue(any(",bounty,bull,Bull,base.pyla,loss,0,90.0" in r
+                            for r in rows[1:]))
+        lone = coach.export_matches_csv(self.coach, self.tmp.name, now=0)
+        self.assertTrue(os.path.isfile(lone["path"]))
+        self.assertEqual(lone["rows"], 5)
+
+
 if __name__ == "__main__":
     unittest.main()

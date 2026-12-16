@@ -432,6 +432,7 @@ class ProfilePage(tk.Frame):
         else:
             self.trend_label.configure(text="", fg=T.DIM)
         base_note = self.app.t("profile.coach_note")
+        note_lines = []
         last = getattr(self.app, "last_session_summary", None)
         if not isinstance(last, dict):
             last = self.app.settings.get("last_session_summary")
@@ -442,13 +443,35 @@ class ProfilePage(tk.Frame):
             for row in (last.get("brawlers") or [])[:3]:
                 parts.append("%s %s" % (row.get("name") or row.get("id"),
                                          fmt_duration(row.get("seconds") or 0)))
-            line = self.app.t(
+            note_lines.append(self.app.t(
                 "profile.last_session", matches=int(last.get("matches") or 0),
                 rate=rate_text, goals=int(last.get("goals") or 0),
-                brawlers=", ".join(parts) or "\u2014")
-            self.coach_note.configure(text=line + "\n" + base_note)
-        else:
-            self.coach_note.configure(text=base_note)
+                brawlers=", ".join(parts) or "\u2014"))
+        plan = coach_core.training_plan(self.app.learning, self.app.mode_id)
+        if plan["has_plan"]:
+            focus = plan["focus"]
+            style = plan["style"]
+            rate_text = "%d%%" % round((focus["win_rate"] or 0.0) * 100)
+            if style is not None:
+                note_lines.append(self.app.t(
+                    "profile.focus", brawler=focus["name"],
+                    wins=focus["wins"], losses=focus["losses"],
+                    rate=rate_text, style=style["id"]))
+            else:
+                note_lines.append(self.app.t(
+                    "profile.focus_plain", brawler=focus["name"],
+                    wins=focus["wins"], losses=focus["losses"],
+                    rate=rate_text))
+        form = coach_core.form_comparison(self.app.learning)
+        if form["enough"]:
+            delta = int(round((form["delta_rate"] or 0.0) * 100))
+            note_lines.append(self.app.t(
+                "profile.form_compare", n=form["window"],
+                new=int(round(form["recent"]["rate"] * 100)),
+                old=int(round(form["prior"]["rate"] * 100)),
+                delta="%+d%%" % delta))
+        note_lines.append(base_note)
+        self.coach_note.configure(text="\n".join(note_lines))
 
         progress = {row["id"]: row for row in
                     coach_core.brawler_progress(self.app.learning)["rows"]}

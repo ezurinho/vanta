@@ -884,10 +884,38 @@ class ShellTest(unittest.TestCase):
             self.assertIn("| Piper | 2 | 2-0 | 100% | 2.0 | 2/5 |", report)
             self.assertIn("| universal.pyla (best) | 3 | 2-1 | 67% | 1.3 |",
                           report)
+            self.assertTrue(os.path.isfile(result["csv"]))
+            with open(result["csv"], encoding="utf-8", newline="") as fh:
+                csv_text = fh.read()
+            self.assertIn("when,mode,brawler,brawler_name,playstyle,result,goals,seconds",
+                          csv_text)
+            self.assertIn(",bounty,piper,Piper,universal.pyla,win,2,90.0", csv_text)
             self.assertEqual(app.pin_coach_best(), "piper")
             self.assertEqual(app.pinned, "piper")
             app._refresh_pick()
             self.assertEqual(app.pick.id, "piper")
+        finally:
+            app.destroy()
+
+    def test_profile_shows_focus_and_form_from_own_matches(self):
+        app = ui.App("bounty", persist=False, hidden=True, language="en")
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        try:
+            app.learning = Learning(os.path.join(tmp.name, "learning.json"))
+            for _ in range(5):
+                app.learning.record("bounty", "bull", 0, 90.0,
+                                    finished=True, won=False,
+                                    playstyle="base.pyla")
+            for _ in range(5):
+                app.learning.record("bounty", "piper", 2, 90.0,
+                                    finished=True, won=True,
+                                    playstyle="hawk.pyla")
+            app.show_page("profile")
+            app.update()
+            note = app.pages["profile"].coach_note.cget("text")
+            self.assertIn("focus: Bull 0-5 (0%) · practice hawk.pyla", note)
+            self.assertIn("form: last 5 100% vs previous 0% · +100%", note)
         finally:
             app.destroy()
 

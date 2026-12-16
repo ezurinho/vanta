@@ -952,6 +952,21 @@ STRINGS = {
         "en": "last session: {matches} matches \u00b7 {rate} \u00b7 {goals} goals \u00b7 {brawlers}",
         "pt": "\u00faltima sess\u00e3o: {matches} partidas \u00b7 {rate} \u00b7 {goals} gols \u00b7 {brawlers}",
     },
+    "profile.focus": {
+        "es": "foco: {brawler} {wins}-{losses} ({rate}) · practica {style}",
+        "en": "focus: {brawler} {wins}-{losses} ({rate}) · practice {style}",
+        "pt": "foco: {brawler} {wins}-{losses} ({rate}) · pratique {style}",
+    },
+    "profile.focus_plain": {
+        "es": "foco: {brawler} {wins}-{losses} ({rate}) · sin muestra de playstyle",
+        "en": "focus: {brawler} {wins}-{losses} ({rate}) · no playstyle sample yet",
+        "pt": "foco: {brawler} {wins}-{losses} ({rate}) · sem amostra de playstyle",
+    },
+    "profile.form_compare": {
+        "es": "forma: últimas {n} {new}% vs anteriores {old}% · {delta}",
+        "en": "form: last {n} {new}% vs previous {old}% · {delta}",
+        "pt": "forma: últimas {n} {new}% vs anteriores {old}% · {delta}",
+    },
     "profile.form_note": {
         "es": "%d sesi\u00f3n%s%s  \u00b7  las m\u00e1s nuevas primero",
         "en": "%d session%s%s  \u00b7  newest first",

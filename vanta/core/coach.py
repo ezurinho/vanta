@@ -8,6 +8,7 @@ data to a small Markdown file so it can be read outside the app.
 """
 from __future__ import annotations
 
+import csv
 import os
 import time
 
@@ -140,6 +141,138 @@ def brawler_progress(learning, limit: int | None = None) -> dict:
     }
 
 
+FOCUS_MIN_FINISHED = 2
+FORM_WINDOW = 5
+
+
+def training_plan(learning, mode_id: str, min_finished: int = FOCUS_MIN_FINISHED) -> dict:
+    """Pick the brawler that most needs practice, from decided matches only.
+
+    A brawler is a focus candidate when it has at least two finished matches
+    and at least one loss; the lowest win rate wins, with a larger sample
+    breaking ties. A brawler that only wins is never flagged. The suggested
+    playstyle comes from the same own-data playstyle report, or is empty
+    when there are not enough finished playstyle matches yet.
+    """
+    min_finished = max(FOCUS_MIN_FINISHED, int(min_finished))
+    progress = brawler_progress(learning)
+    styles = playstyle_report(learning, mode_id)
+    rows = progress["rows"]
+    candidates = [row for row in rows
+                  if row["finished"] >= min_finished
+                  and row["losses"] > 0 and row["win_rate"] is not None]
+    focus = None
+    if candidates:
+        focus = sorted(candidates, key=lambda row: (
+            row["win_rate"], -row["finished"], row["id"]))[0]
+    top_sample = max((row["finished"] for row in rows), default=0)
+    need = max(0, min_finished - top_sample)
+    style = styles.get("pick")
+    if focus is None:
+        if top_sample < min_finished:
+            text = "need %d more decided matches on one brawler" % need
+        else:
+            text = "no losing brawler to focus yet"
+    else:
+        text = "focus %s (%d-%d, %s)" % (
+            focus["name"], focus["wins"], focus["losses"],
+            _pct(focus["win_rate"]))
+        if style is not None:
+            text += " · practice %s (%s)" % (
+                style["id"], _pct(style["win_rate"]))
+        else:
+            text += " · no playstyle sample yet"
+    return {
+        "mode": mode_id,
+        "focus": dict(focus) if focus is not None else None,
+        "style": dict(style) if style is not None else None,
+        "has_plan": focus is not None,
+        "need": need,
+        "text": text,
+    }
+
+
+def form_comparison(learning, window: int = FORM_WINDOW) -> dict:
+    """Compare the newest window of decided matches with the one before it.
+
+    Both windows need `window` decided matches; below that `enough` is False
+    and `need` says how many more decided matches the history needs.
+    """
+    window = max(1, int(window))
+    rows = []
+    if learning is not None:
+        try:
+            rows = list(learning.recent_rows(decided_only=True))
+        except (AttributeError, TypeError, ValueError):
+            rows = []
+    recent = rows[:window]
+    prior = rows[window:window * 2]
+    if len(recent) < window or len(prior) < window:
+        need = max(0, window * 2 - len(rows))
+        return {
+            "enough": False, "need": need, "window": window,
+            "recent": None, "prior": None, "delta_rate": None,
+            "delta_goals": None, "text": "need %d more decided matches" % need,
+        }
+
+    def stats(chunk):
+        wins = sum(1 for row in chunk if row.get("result") == "win")
+        n = len(chunk)
+        goals = sum(float(row.get("goals") or 0) for row in chunk) / n
+        seconds = sum(float(row.get("seconds") or 0) for row in chunk) / n
+        return {"wins": wins, "losses": n - wins, "finished": n,
+                "rate": wins / n, "goals": goals, "seconds": seconds}
+
+    new, old = stats(recent), stats(prior)
+    delta_rate = new["rate"] - old["rate"]
+    delta_goals = new["goals"] - old["goals"]
+    sign_rate = "+" if delta_rate > 0 else ""
+    text = "last %d %s (%d-%d) · previous %d %s (%d-%d) · win rate %s%s" % (
+        window, _pct(new["rate"]), new["wins"], new["losses"],
+        window, _pct(old["rate"]), old["wins"], old["losses"],
+        sign_rate, _pct(delta_rate))
+    return {
+        "enough": True, "need": 0, "window": window,
+        "recent": new, "prior": old, "delta_rate": delta_rate,
+        "delta_goals": delta_goals, "text": text,
+    }
+
+
+def export_matches_csv(learning, directory: str, now=None, limit: int | None = None) -> dict:
+    """Write the saved recent matches to a CSV file and return it."""
+    os.makedirs(directory, exist_ok=True)
+    stamp = time.strftime("%Y%m%d-%H%M%S",
+                          time.localtime(now if now is not None else time.time()))
+    return _write_matches_csv(learning, directory, stamp, limit=limit)
+
+
+def _write_matches_csv(learning, directory: str, stamp: str,
+                       limit: int | None = None) -> dict:
+    rows = []
+    if learning is not None:
+        try:
+            rows = list(learning.recent_rows(limit=limit))
+        except (AttributeError, TypeError, ValueError):
+            rows = []
+    path = os.path.join(directory, "matches-%s.csv" % stamp)
+    with open(path, "w", encoding="utf-8", newline="") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(["when", "mode", "brawler", "brawler_name", "playstyle",
+                         "result", "goals", "seconds"])
+        for row in rows:
+            known = BY_ID.get(row.get("brawler"))
+            name = known.name if known is not None else (row.get("brawler") or "")
+            when = (time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(row["at"]))
+                    if row.get("at") else "")
+            writer.writerow([
+                when, row.get("mode") or "", row.get("brawler") or "", name,
+                row.get("playstyle") or "", row.get("result") or "open",
+                int(row.get("goals") or 0),
+                round(float(row.get("seconds") or 0.0), 1),
+            ])
+    return {"path": path, "rows": len(rows)}
+
+
 def _signed(rate) -> str:
     return "\u2014" if rate is None else _pct(rate)
 
@@ -186,6 +319,10 @@ def coach_report_text(learning, mode_id: str, current_playstyle: str = "") -> st
                 row["rate"]))
     else:
         lines.append("no playstyle sessions recorded for this mode yet")
+    plan = training_plan(learning, mode_id)
+    form = form_comparison(learning)
+    lines += ["", "## focus", "", plan["text"],
+              "form: %s" % form["text"]]
     recent = []
     if learning is not None:
         try:
@@ -221,7 +358,9 @@ def export_coach_report(learning, mode_id: str, directory: str,
     path = os.path.join(directory, "coach-%s.md" % stamp)
     with open(path, "w", encoding="utf-8", newline="\n") as handle:
         handle.write(text)
-    return {"path": path, "text": text}
+    csv_result = _write_matches_csv(learning, directory, stamp)
+    return {"path": path, "text": text, "csv": csv_result["path"],
+            "matched": csv_result["rows"]}
 
 
 def session_summary(rows) -> dict:
