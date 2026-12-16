@@ -14,6 +14,7 @@ from .. import theme as T
 from ..ui_section import card_title
 from ..ui_session_history import lobby_alert_seconds, record_text
 from ..ui_tokens import (
+    fmt_count,
     fmt_duration,
 )
 from .history_charts import (
@@ -541,6 +542,103 @@ class StreaksCard(T.Panel):
             text=str(int(stats.get("worst_loss") or 0)), fg=T.TEXT)
         self.cells["current"].configure(
             text=stats.get("current") or "\u2014", fg=T.TEXT)
+
+
+class RecordsCard(T.Panel):
+    """The all-time personal records from every indexed session."""
+
+    def __init__(self, master, app):
+        super().__init__(master, pad=T.PAD_TIGHT)
+        self.app = app
+        head = tk.Frame(self.body, bg=T.SURFACE)
+        head.pack(fill="x")
+        card_title(head, app.t("history.records.title"))
+        self.sub = tk.Label(head, text=app.t("history.records.none"),
+                            bg=T.SURFACE, fg=T.DIM,
+                            font=T.font(T.EYEBROW))
+        self.sub.pack(side="right")
+        grid = tk.Frame(self.body, bg=T.SURFACE)
+        grid.pack(fill="x", pady=(2, 0))
+        for column in range(3):
+            grid.columnconfigure(column, weight=1, uniform="records")
+        self.cells = {}
+        for index, (key, label_key) in enumerate((
+                ("longest", "history.records.longest"),
+                ("fastest_win", "history.records.fastest_win"),
+                ("biggest_day", "history.records.biggest_day"),
+                ("best_day", "history.records.best_day"),
+                ("most_kills", "history.records.most_kills"),
+                ("most_damage", "history.records.most_damage"))):
+            cell = tk.Frame(grid, bg=T.SURFACE)
+            cell.grid(row=index // 3, column=index % 3, sticky="nsew")
+            value = tk.Label(cell, text="—", bg=T.SURFACE, fg=T.DIM,
+                             anchor="w", font=T.font(T.TITLE, "bold"))
+            value.pack(anchor="w")
+            detail = tk.Label(cell, text="", bg=T.SURFACE, fg=T.DIM,
+                              anchor="w", font=T.font(T.EYEBROW))
+            detail.pack(anchor="w")
+            tk.Label(cell, text=app.t(label_key), bg=T.SURFACE, fg=T.DIM,
+                     anchor="w", font=T.font(T.EYEBROW)).pack(anchor="w")
+            self.cells[key] = (value, detail)
+
+    def _row(self, key, value, detail):
+        """One cell: the number and the day (and mode) it happened."""
+        value_label, detail_label = self.cells[key]
+        if value is None:
+            value_label.configure(text="—", fg=T.DIM)
+            detail_label.configure(text="")
+            return
+        value_label.configure(text=value, fg=T.TEXT)
+        detail_label.configure(
+            text=detail or "", fg=T.DIM)
+
+    def set_stats(self, stats):
+        stats = stats if isinstance(stats, dict) else {}
+        if not stats.get("matches"):
+            for value, detail in self.cells.values():
+                value.configure(text="—", fg=T.DIM)
+                detail.configure(text="")
+            self.sub.config(text=self.app.t("history.records.none"))
+            return
+        self.sub.config(text=self.app.t("history.records.sub",
+                                        n=int(stats.get("matches") or 0)))
+
+        def when(row):
+            parts = [str(row.get("date") or ""),
+                     str(row.get("mode") or "")]
+            return " · ".join(part for part in parts if part)
+
+        longest = stats.get("longest")
+        self._row("longest",
+                  fmt_duration(longest["seconds"]) if longest else None,
+                  when(longest) if longest else "")
+        fastest = stats.get("fastest_win")
+        self._row("fastest_win",
+                  fmt_duration(fastest["seconds"]) if fastest else None,
+                  when(fastest) if fastest else "")
+        biggest = stats.get("biggest_day")
+        self._row("biggest_day",
+                  fmt_count(int(biggest["matches"])) if biggest else None,
+                  self.app.t("history.records.day", date=biggest["date"],
+                             wins=int(biggest["wins"]),
+                             losses=int(biggest["losses"]))
+                  if biggest else "")
+        best = stats.get("best_day")
+        self._row("best_day",
+                  "%d%%" % round(float(best["rate"]) * 100) if best else None,
+                  self.app.t("history.records.day", date=best["date"],
+                             wins=int(best["wins"]),
+                             losses=int(best["losses"]))
+                  if best else "")
+        kills = stats.get("most_kills")
+        self._row("most_kills",
+                  fmt_count(int(kills["value"])) if kills else None,
+                  when(kills) if kills else "")
+        damage = stats.get("most_damage")
+        self._row("most_damage",
+                  fmt_count(int(damage["value"])) if damage else None,
+                  when(damage) if damage else "")
+        self.fit()
 
 
 class LiveHistoryCard(T.Panel):

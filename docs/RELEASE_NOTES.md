@@ -1,3 +1,28 @@
+# VANTA 0.5.55
+
+A playstyle health threshold and an all-time records card land in the playstyle
+header and the History page.
+
+- New validated playstyle parameter `parameters.withdraw_hp` (0.05 to 0.95, a
+  health fraction in `player_hp` units): the engine passes it to the
+  playstyle's `options` as `withdraw_hp` unless the caller set its own value.
+  `universal.pyla` v1.5 disengages below it when declared; omitted, the brain
+  keeps the computed mode, solo and pressure thresholds. The editor accepts
+  `--set withdraw_hp=0.6`, `export` keeps the value when the template declares
+  one, and a legacy file with no `parameters` changes nothing.
+- History gains an all-time `records` card: longest session, fastest win, most
+  matches in a day, best win-rate day, most kills and most damage, each with
+  the date (and mode) it happened. A day needs three decided matches for the
+  win-rate record; a draw, a failed run, a zero-second clock and a damaged row
+  are skipped, and an empty history prints dashes instead of zeros.
+- New tests: `tests/test_withdraw_param.py` (12) and `tests/test_records.py`
+  (10): parameter range, type checks, options flow, the universal retreat and
+  the records rules plus the card rendering. The headless slice is 2692 tests
+  and the tree counts 2915.
+- README, `playstyles/README.md`, `playstyles/index.json`,
+  `docs/PLAYSTYLE_FORMAT.md`, `docs/UI.md` and `docs/ROUND61.md` follow the
+  two features.
+
 # VANTA 0.5.54
 
 Tilt guard, streaks and shareable session recaps land in the History and Home pages.

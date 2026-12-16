@@ -638,6 +638,13 @@ def week_streaks() -> dict:
     return streak_stats(_cached_entries())
 
 
+def week_records() -> dict:
+    """All-time records from the same indexed logs."""
+    from .records import record_stats
+
+    return record_stats(_cached_entries())
+
+
 def week_win_trend(now: float | None = None, days: int = 14) -> dict:
     """The last days' win rate and the two-week comparison."""
     return win_trend(_cached_entries(), now=now, days=days)

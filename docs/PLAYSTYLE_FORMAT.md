@@ -27,7 +27,7 @@ These fields are **VANTA extensions**, not claims about PylaAI:
 | `schema` | `"vanta.pyla"`; its presence adds the versioned VANTA schema. Known-field and type checks apply to every header. |
 | `schema_version` | `1`; a different version is rejected with its field and line. |
 | `id` | Stable lowercase id used by discovery and `--playstyle`; if omitted, the filename stem is the id. |
-| `parameters` | VANTA's validated gameplay parameters (`aggression` and `dodge`). |
+| `parameters` | VANTA's validated gameplay parameters (`aggression`, `withdraw_hp` and `dodge`). |
 
 A file without `schema` is a legacy Pyla file. It gets the same body safety
 check and the same known-field and type checks; omitted parameters stay
@@ -51,7 +51,7 @@ change meaning.
 | `gamemodes` | list of strings | no | Defaults to `["all"]`; must be a non-empty list. |
 | `options` | list of objects | no | Validated UI options (below). |
 | `pyla` or `api` | string | no | `"1.0"` or `"1.1"`; defaults to `"1.1"`. |
-| `parameters` | object | no | `aggression` and `dodge` (below); omitted values leave the engine config untouched. |
+| `parameters` | object | no | `aggression`, `withdraw_hp` and `dodge` (below); omitted values leave the engine config untouched. |
 
 An option has `key` (a unique lowercase id), `type` (`number`, `toggle`,
 `text` or `select`), `default`, and optional `label`, `help`, `unit`, `min`,
@@ -68,6 +68,7 @@ default must be a boolean.
 | Parameter | Engine default | What it changes |
 |---|---|---|
 | `aggression` | `1.0` | Passed to the playstyle's `options` as `aggression` unless the caller supplied its own value. Range `0.0`..`5.0`. |
+| `withdraw_hp` | none | Passed to the playstyle's `options` as `withdraw_hp` unless the caller supplied its own value. A health fraction (`player_hp` units), range `0.05`..`0.95`. The bundled `universal.pyla` disengages below it when present; omitted, the brain keeps its computed mode, solo and pressure thresholds. |
 | `dodge.body_radius` | `0.024` | Body radius in normalized frame units. |
 | `dodge.step` | `0.070` | One sampled dodge step. |
 | `dodge.samples` | `16` | Directions sampled when looking for a way out. |
@@ -77,6 +78,15 @@ default must be a boolean.
 | `dodge.distance_margin` | `0.0` | Extra distance wanted from a shell line. |
 | `dodge.threat_priority` | `"worst"` | `"worst"`, `"closest"` or `"soonest"`; which shell decides. |
 | `dodge.cooldown_ms` | `0.0` | Minimum gap between dodge attempts. |
+
+`withdraw_hp` is not a dodge value: it only rides into the playstyle's
+`options` dictionary, so a file that never reads `options.get("withdraw_hp")`
+is unaffected and a legacy file with no `parameters` changes nothing. Set it
+with the editor like any other parameter:
+
+```powershell
+.\.venv\Scripts\python.exe -m vanta.pyla edit mine --set withdraw_hp=0.6
+```
 
 The engine overlays only the dodge keys the file declares onto the session's
 loaded `ProjectileConfig` before the `Bot` is built. Omitted keys keep the
@@ -184,5 +194,7 @@ export records the values that were in effect rather than relying on defaults.
 `tests/test_pyla.py` covers a valid load, a missing field, a wrong type, an
 unknown schema version, an unknown API version, duplicate ids, canonical
 round-trip, validation without execution, the editor commands and the
-pipeline using the loaded dodge and aggression values. It uses temporary files
+pipeline using the loaded dodge and aggression values. `tests/test_withdraw_param.py`
+covers the `withdraw_hp` range, type checks, the editor alias and the universal
+brain backing off earlier when the parameter is declared. It uses temporary files
 and the simulator; no network, window, emulator or game is involved.

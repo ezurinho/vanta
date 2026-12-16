@@ -9,7 +9,7 @@ user folder is `%LOCALAPPDATA%\Vanta\playstyles` on Windows.
 
 | file | name | version | mode | state |
 | --- | --- | --- | --- | --- |
-| `universal.pyla` | VANTA UNIVERSAL | 1.4 | all | active |
+| `universal.pyla` | VANTA UNIVERSAL | 1.5 | all | active |
 | `showdown_survivor.pyla` | VANTA SHOWDOWN SURVIVOR | 1.0 | showdown solo | |
 | `zone_holder.pyla` | VANTA ZONE HOLDER | 1.1 | hot zone, heist | |
 | `gem_grabber.pyla` | VANTA GEM GRABBER | 1.2 | gem grab | |

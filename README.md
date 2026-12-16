@@ -2,7 +2,7 @@
 
 VANTA reads the screen and plays Brawl Stars in a local sandbox, or on an emulator or phone with an explicit command. It sends input only when you arm it.
 
-Release [0.5.54](https://github.com/ezurinho/vanta/releases/tag/v0.5.54) (2026-12-15) carries `VANTA.exe`, `LICENSE` and `SHA256SUMS.txt`. The exe is unsigned.
+Release [0.5.55](https://github.com/ezurinho/vanta/releases/tag/v0.5.55) (2026-12-15) carries `VANTA.exe`, `LICENSE` and `SHA256SUMS.txt`. The exe is unsigned.
 
 ## Install
 
@@ -24,7 +24,8 @@ Release [0.5.54](https://github.com/ezurinho/vanta/releases/tag/v0.5.54) (2026-1
 - Screen-only engine with a headless test suite and an optional ONNX model you provide.
 - Flat Home brief: last 7 days, daily match goal, goal streak, tilt guard line and the setup checks.
 - Tilt guard: off, 2, 3 or 5 losses in one sitting; Home says how close the next break is and suggests a 10 min pause.
-- History: win rate by brawler, weekday, hour and mode; trophy drawdown and underwater runs; a 14-day line; streaks card with best win run, worst loss run and current run.
+- History: win rate by brawler, weekday, hour and mode; trophy drawdown and underwater runs; a 14-day line; streaks card with best win run, worst loss run and current run; records card with the all-time longest session, fastest win, most matches in a day, best win-rate day, most kills and most damage (a day needs three decided matches for the win-rate record).
+- Playstyle parameter: a `.pyla` header may declare `parameters.withdraw_hp` (0.05 to 0.95), the health fraction below which the bundled universal brain disengages. Omitted, the brain keeps the thresholds it computes from the mode, the clock and the number of enemies in reach; the `vanta pyla edit` command sets it in the header.
 - History actions: **copy recap** copies a seven-day plain-text card and saves it; **md summary** writes a markdown and JSON session summary beside the logs.
 - Settings: tilt guard row cycles off, 2, 3 and 5 and saves the choice.
 - Check my setup: installed and latest version, game link, missing data and last error.

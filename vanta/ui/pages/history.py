@@ -9,6 +9,7 @@ from ...core.history import (
     week_hour_rows,
     week_mode_rows,
     week_recent_form,
+    week_records,
     week_streaks,
     week_trophy_drawdown,
     week_trophy_hour_rows,
@@ -33,6 +34,7 @@ from .history_cards import (
     LiveHistoryCard,
     ModeWeekCard,
     RecentFormCard,
+    RecordsCard,
     StreaksCard,
     TrophyDrawdownCard,
     TrophyHourCard,
@@ -165,6 +167,8 @@ class HistoryPage(tk.Frame):
         self.mode_card.pack(fill="x", pady=(0, T.GAP_ROW))
         self.streaks_card = StreaksCard(self.list, app)
         self.streaks_card.pack(fill="x", pady=(0, T.GAP_ROW))
+        self.records_card = RecordsCard(self.list, app)
+        self.records_card.pack(fill="x", pady=(0, T.GAP_ROW))
         self.recent_card = RecentFormCard(self.list, app)
         self.recent_card.pack(fill="x", pady=(0, T.GAP_ROW))
         self.chart_card = T.Panel(self.list, pad=T.PAD_TIGHT)
@@ -371,6 +375,7 @@ class HistoryPage(tk.Frame):
         self.recent_card.fit()
         self.streaks_card.set_stats(week_streaks())
         self.streaks_card.fit()
+        self.records_card.set_stats(week_records())
         T.fit_stat_row(self.summary_cards.values())
         self.empty.pack_forget()
         if entries:

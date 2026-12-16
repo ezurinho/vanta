@@ -186,14 +186,21 @@ def _validate_options(value, path: str):
 def _validate_parameters(value, path: str):
     if not isinstance(value, dict):
         raise PylaError(path, "parameters", "an object", got=value)
-    unknown = sorted(set(value) - {"aggression", "dodge"})
+    unknown = sorted(set(value) - {"aggression", "withdraw_hp", "dodge"})
     if unknown:
         raise PylaError(path, "parameters." + unknown[0],
-                        "one of aggression, dodge", got=value[unknown[0]])
+                        "one of aggression, withdraw_hp, dodge",
+                        got=value[unknown[0]])
     declared = {}
     if "aggression" in value:
         declared["aggression"] = _number(
             value["aggression"], path, "parameters.aggression", 0.0, 5.0)
+    if "withdraw_hp" in value:
+        # A health fraction, not a percentage: the same 0..1 unit the HUD
+        # reports through `player_hp`. 0 and 1 are refused because a bot that
+        # never retreats or always retreats is a broken setting, not a taste.
+        declared["withdraw_hp"] = _number(
+            value["withdraw_hp"], path, "parameters.withdraw_hp", 0.05, 0.95)
     if "dodge" not in value:
         return declared
     dodge_value = value["dodge"]
@@ -549,10 +556,12 @@ def apply_dodge_config(document: PylaDocument,
 
 def apply_playstyle_options(document: PylaDocument,
                             options: dict | None = None) -> dict:
-    """Give the sandbox the aggression the header declares unless configured."""
+    """Give the sandbox the parameters the header declares unless configured."""
     merged = dict(options or {})
     if "aggression" in document.parameters:
         merged.setdefault("aggression", document.parameters["aggression"])
+    if "withdraw_hp" in document.parameters:
+        merged.setdefault("withdraw_hp", document.parameters["withdraw_hp"])
     return merged
 
 
@@ -569,13 +578,16 @@ def set_field(document: PylaDocument, path: str, value) -> PylaDocument:
                         "a dotted field name")
     if field_name.startswith("dodge."):
         field_name = "parameters." + field_name
-    elif field_name == "aggression":
-        field_name = "parameters.aggression"
+    elif field_name in ("aggression", "withdraw_hp"):
+        field_name = "parameters." + field_name
     if field_name.startswith("parameters."):
         parts = field_name.split(".")[1:]
         if parts == ["aggression"]:
             parameters = dict(document.parameters)
             parameters["aggression"] = value
+        elif parts == ["withdraw_hp"]:
+            parameters = dict(document.parameters)
+            parameters["withdraw_hp"] = value
         elif parts == ["dodge"]:
             if not isinstance(value, dict):
                 raise PylaError(document.path or "<document>",
@@ -593,7 +605,8 @@ def set_field(document: PylaDocument, path: str, value) -> PylaDocument:
             parameters["dodge"] = dodge
         else:
             raise PylaError(document.path or "<document>", field_name,
-                            "parameters.aggression or a dodge field")
+                            "parameters.aggression, parameters.withdraw_hp "
+                            "or a dodge field")
     else:
         if field_name not in TOP_LEVEL_KEYS - {
                 "schema", "schema_version", "pyla", "api", "parameters"}:

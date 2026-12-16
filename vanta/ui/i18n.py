@@ -756,6 +756,56 @@ STRINGS = {
         "en": "decided: {n}",
         "pt": "decididas: {n}",
     },
+    "history.records.title": {
+        "es": "récords",
+        "en": "records",
+        "pt": "recordes",
+    },
+    "history.records.none": {
+        "es": "Aún no hay partidas decididas.",
+        "en": "No decided matches yet.",
+        "pt": "Ainda não há partidas decididas.",
+    },
+    "history.records.sub": {
+        "es": "historial completo · decididas: {n}",
+        "en": "all-time · decided: {n}",
+        "pt": "histórico completo · decididas: {n}",
+    },
+    "history.records.longest": {
+        "es": "sesión más larga",
+        "en": "longest session",
+        "pt": "sessão mais longa",
+    },
+    "history.records.fastest_win": {
+        "es": "victoria más rápida",
+        "en": "fastest win",
+        "pt": "vitória mais rápida",
+    },
+    "history.records.biggest_day": {
+        "es": "más partidas en un día",
+        "en": "most matches in a day",
+        "pt": "mais partidas num dia",
+    },
+    "history.records.best_day": {
+        "es": "mejor día por % de victorias",
+        "en": "best win rate day",
+        "pt": "melhor dia por % de vitórias",
+    },
+    "history.records.most_kills": {
+        "es": "más bajas",
+        "en": "most kills",
+        "pt": "mais abates",
+    },
+    "history.records.most_damage": {
+        "es": "más daño",
+        "en": "most damage",
+        "pt": "mais dano",
+    },
+    "history.records.day": {
+        "es": "{date} · {wins}V {losses}D",
+        "en": "{date} · {wins}W {losses}L",
+        "pt": "{date} · {wins}V {losses}D",
+    },
     "history.recap": {"es": "copiar resumen", "en": "copy recap", "pt": "copiar resumo"},
     "history.summary": {"es": "resumen md", "en": "md summary", "pt": "resumo md"},
     "history.live.stuck": {

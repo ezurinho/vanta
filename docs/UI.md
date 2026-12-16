@@ -203,3 +203,18 @@ the after set; they are refreshed with
   `break at 2`, `break at 3`, `break at 5` and saves.
 * Transitions stay 160 ms on transform/opacity with the reduced-motion block;
   no gradients, shadows or new hue were added.
+
+## Round 61: records and withdraw_hp
+
+* History gains a flat `records` card under `streaks`: six cells in two rows
+  (`longest session`, `fastest win`, `most matches in a day`, `best win rate
+  day`, `most kills`, `most damage`), each a title-size value, the date (and
+  mode) in the eyebrow size and the lowercase label. The header states the
+  decided total (`all-time · decided: N`) or `No decided matches yet.` and
+  every cell prints an em dash, never a zero.
+* The card is a plain grid like the streaks card: no canvas chart, no new
+  colour, no new size. It sits in the History scroll stack, so the 1120x700
+  minimum window is unchanged.
+* The playstyle header accepts `parameters.withdraw_hp` (0.05 to 0.95); the
+  bundled `universal.pyla` is v1.5 and reads `options["withdraw_hp"]` when the
+  engine passes it, otherwise it keeps its computed thresholds.
