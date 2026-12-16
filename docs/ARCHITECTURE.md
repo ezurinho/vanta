@@ -124,6 +124,11 @@ included, live under `vanta/ui/`. The names below are basenames.
 - `history.py` — the History cache: newest-first session rows and disk totals.
   `history_files.py` lists the log folder and `history_rows.py` builds one row,
   so the scan, the cache and the row shape stay separate.
+- `runner.py` also carries `decision_snapshot(bot)`: the combat answer the
+  playstyle saw on the last frame (chosen target with its distance in tiles and
+  health, the super gate with its chance and reason, the shells in the air and
+  the bodies reloading), read back from `PlaystyleAPI.last_view` instead of
+  asking the policy a second time. The frame message carries it as `decision`.
 - `records.py` — all-time personal records over the decided matches in
   the indexed logs (longest session, fastest win, most matches in a day, best
   win-rate day with at least three decided matches, most kills and most
@@ -271,7 +276,7 @@ tests on any machine with `ruff` installed (it skips otherwise, and the skip is
 itself tested). `.github/workflows/quality.yml` runs the same `ruff` gate plus
 `scripts/headless_suite.py` and the documentation checks on Windows and
 Ubuntu. It does not build Tk windows and does not need an emulator, a phone or
-a visible window. The full 2915-test suite remains a local/manual check.
+a visible window. The full 2938-test suite remains a local/manual check.
 
 Line coverage of `vanta/` measured with the full suite and `coverage.py` is
 85% (the counts move with any edit, so the percentage is the durable number).

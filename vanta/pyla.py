@@ -132,10 +132,11 @@ def _export(args) -> int:
         "aggression": template.parameters.get("aggression", 1.0),
         "dodge": asdict(config.dodge),
     }
-    # A template that already chooses a withdraw threshold keeps it: the
+    # A template that already chooses a health threshold keeps it: the
     # export is a complete snapshot of what was in effect, not a reset.
-    if "withdraw_hp" in template.parameters:
-        parameters["withdraw_hp"] = template.parameters["withdraw_hp"]
+    for key in ("withdraw_hp", "gadget_hp"):
+        if key in template.parameters:
+            parameters[key] = template.parameters[key]
     document = replace(
         template,
         id=output_id,

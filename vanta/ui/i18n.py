@@ -1825,6 +1825,27 @@ STRINGS = {
     "debug.ammo": {"es": "munici\u00f3n", "en": "ammo", "pt": "muni\u00e7\u00e3o"},
     "debug.ball": {"es": "bal\u00f3n", "en": "ball", "pt": "bola"},
     "debug.enemies": {"es": "enemigos", "en": "enemies", "pt": "inimigos"},
+    "debug.target": {"es": "blanco", "en": "target", "pt": "alvo"},
+    "debug.super": {"es": "súper", "en": "super", "pt": "super"},
+    "debug.shells": {"es": "proyectiles", "en": "shells", "pt": "projéteis"},
+    "debug.none": {"es": "ninguno", "en": "none", "pt": "nenhum"},
+    "debug.fire": {"es": "disparar", "en": "fire", "pt": "disparar"},
+    "debug.hold": {"es": "guardar", "en": "hold", "pt": "guardar"},
+    "debug.tiles": {
+        "es": "{tiles} casillas",
+        "en": "{tiles} tiles",
+        "pt": "{tiles} casas",
+    },
+    "debug.hp_value": {
+        "es": "salud {hp}",
+        "en": "health {hp}",
+        "pt": "vida {hp}",
+    },
+    "debug.shells_value": {
+        "es": "{n} en el aire · {r} recargando",
+        "en": "{n} in the air · {r} reloading",
+        "pt": "{n} no ar · {r} recarregando",
+    },
     "debug.yes": {"es": "s\u00ed", "en": "yes", "pt": "sim"},
     "debug.no": {"es": "no", "en": "no", "pt": "n\u00e3o"},
     "debug.no_frame": {

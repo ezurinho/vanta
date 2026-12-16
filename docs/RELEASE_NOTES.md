@@ -1,3 +1,29 @@
+# VANTA 0.5.56
+
+A second health threshold in the playstyle header and the engine's combat
+answer on the Debug page.
+
+- New validated playstyle parameter `parameters.gadget_hp` (0.05 to 0.95, a
+  health fraction in `player_hp` units): the engine passes it to the
+  playstyle's `options` as `gadget_hp` unless the caller set its own value.
+  `universal.pyla` v1.6 spends its one gadget charge below that fraction and
+  re-arms it above (a heal or a new life); omitted, the gadget fires below the
+  withdraw threshold as before. The editor accepts `--set gadget_hp=0.45`,
+  `export` keeps a declared value, and a legacy file with no `parameters`
+  changes nothing.
+- Debug page: the `last frame` card gains three readings from the engine's own
+  combat answer: `target` (distance in tiles and health), `super` (`fire` or
+  `hold` with the hit chance) and `shells` (in the air and the bodies
+  reloading). The copy report keeps the engine's reason whole. The frame
+  message carries the block as `decision`, read back from
+  `PlaystyleAPI.last_view`; a frame without one prints dashes, never zeros.
+- New tests: `tests/test_gadget_param.py` (15) and
+  `tests/test_debug_decision.py` (8). The headless slice is 2715 tests and the
+  tree counts 2938.
+- README, `playstyles/README.md`, `playstyles/index.json`,
+  `docs/PLAYSTYLE_FORMAT.md`, `docs/ARCHITECTURE.md`, `docs/UI.md` and
+  `docs/ROUND62.md` follow the two features.
+
 # VANTA 0.5.55
 
 A playstyle health threshold and an all-time records card land in the playstyle

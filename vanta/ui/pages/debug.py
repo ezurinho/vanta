@@ -131,15 +131,27 @@ class DebugPage(tk.Frame):
             cell.grid(row=0, column=column, sticky="nsew")
             field_cols.append(cell)
         self.field_rows = {}
-        for index, (key, label_text) in enumerate((("stage", app.t("debug.stage")),
-                                ("mode", app.t("debug.mode")),
-                                ("clock", app.t("debug.clock")),
-                                ("health", app.t("debug.health")),
-                                ("ammo", app.t("debug.ammo")),
-                                ("ball", app.t("debug.ball")),
-                                ("enemies", app.t("debug.enemies")))):
-            self.field_rows[key] = ReadingRow(field_cols[index % 2],
-                                              label_text, pady=1)
+        for index, (key, label_text, cut) in enumerate((
+                ("stage", app.t("debug.stage"), False),
+                ("mode", app.t("debug.mode"), False),
+                ("clock", app.t("debug.clock"), False),
+                ("health", app.t("debug.health"), False),
+                ("ammo", app.t("debug.ammo"), False),
+                ("ball", app.t("debug.ball"), False),
+                ("enemies", app.t("debug.enemies"), False),
+                # The engine's combat answer: the chosen target, the super
+                # gate with its reason and the shells in the air. A reason
+                # can be a sentence, so these rows cut to their room and the
+                # report keeps the whole line.
+                ("target", app.t("debug.target"), True),
+                ("super", app.t("debug.super"), True),
+                ("shells", app.t("debug.shells"), True))):
+            self.field_rows[key] = ReadingRow(
+                field_cols[index % 2], label_text, pady=1, cut=cut,
+                # The decision rows are read at a glance in a half-width
+                # cell: 160 px keeps the whole short value before a window is
+                # laid out, and a real row still cuts to its own room.
+                floor=160 if cut else 60)
         # The page says what it is waiting for: a dash alone reads as a
         # field that was read and came back empty.
         self.field_note = T.label(field.body, app.t("debug.no_frame"),
@@ -191,6 +203,59 @@ class DebugPage(tk.Frame):
 
     def _set(self, key, text):
         self.field_rows[key].set(text)
+
+    def _set_decision(self, decision):
+        """Paint the engine's combat answer, or the dashes of no answer.
+
+        A frame that carried no decision (an older snapshot, a session that
+        has not stepped yet) is a dash, not a zero: the page never invents a
+        target the engine did not choose.
+        """
+        if not isinstance(decision, dict):
+            for key in ("target", "super", "shells"):
+                self._set(key, "—")
+            return
+        target = decision.get("target")
+        if isinstance(target, dict):
+            parts = []
+            tiles = target.get("tiles")
+            if isinstance(tiles, (int, float)) and not isinstance(tiles, bool):
+                parts.append(self.app.t("debug.tiles", tiles="%.1f" % tiles))
+            hp = target.get("hp")
+            if isinstance(hp, (int, float)) and not isinstance(hp, bool):
+                parts.append(self.app.t("debug.hp_value", hp=fmt_pct(hp)))
+            self._set("target", " · ".join(parts)
+                      or self.app.t("debug.none"))
+        elif "target" in decision:
+            self._set("target", self.app.t("debug.none"))
+        else:
+            self._set("target", "—")
+        sup = decision.get("super")
+        row = self.field_rows["super"]
+        if isinstance(sup, dict):
+            chance = sup.get("chance")
+            chance = (chance if isinstance(chance, (int, float))
+                      and not isinstance(chance, bool) else None)
+            word = (self.app.t("debug.fire") if sup.get("fire")
+                    else self.app.t("debug.hold"))
+            short = word if chance is None else "%s · %s" % (
+                word, fmt_pct(chance))
+            # The row paints the answer in three words; the report keeps the
+            # engine's own reason whole, because that is the line that says
+            # why the super was held.
+            reason = str(sup.get("reason") or "").strip()
+            row.set(short)
+            row.full = short if not reason else "%s · %s" % (short, reason)
+        elif "super" in decision:
+            self._set("super", self.app.t("debug.none"))
+        else:
+            self._set("super", "—")
+        if "shots" in decision or "reloading" in decision:
+            self._set("shells", self.app.t(
+                "debug.shells_value", n=fmt_count(decision.get("shots")),
+                r=fmt_count(decision.get("reloading"))))
+        else:
+            self._set("shells", "—")
 
     def _say(self, panel, note, text):
         """One sentence under a card, and the height the sentence needs.
@@ -303,6 +368,7 @@ class DebugPage(tk.Frame):
         self._set("ball", app.t("debug.yes") if snap.get("ball")
                   else app.t("debug.no"))
         self._set("enemies", fmt_count(len(snap.get("enemies") or ())))
+        self._set_decision(snap.get("decision"))
         self._say(self.field_panel, self.field_note,
                   app.t("debug.field_note"))
 

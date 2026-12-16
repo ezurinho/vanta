@@ -36,6 +36,72 @@ def held_fields(bot) -> list:
     return list(getattr(getattr(bot, "last_hud", None), "stale", ()) or ())
 
 
+def _decision_target(api, best) -> dict | None:
+    """The chosen target with its distance in ground tiles, or None."""
+    if not isinstance(best, dict):
+        return None
+    row = {"tiles": None, "hp": best.get("hp"),
+           "in_range": bool(best.get("in_range")),
+           "threat": bool(best.get("threat"))}
+    try:
+        world = api.world
+        origin = world.player_pos
+        tile_px = world.tile_px
+        if origin is not None and tile_px:
+            x = float(best["x"]) * world.width
+            y = float(best["y"]) * world.height
+            row["tiles"] = round(math.hypot(x - origin[0], y - origin[1])
+                                 / tile_px, 2)
+    except (AttributeError, KeyError, TypeError, ValueError):
+        # The view is normalised to the frame: a snapshot with no world to
+        # measure against still carries the target, just without a distance.
+        row["tiles"] = None
+    return row
+
+
+def decision_snapshot(bot) -> dict:
+    """The engine's last combat answer: target, super gate and the sky.
+
+    The Debug page reads this to answer "why did it not fire?" without
+    recomputing anything: the view is the one the playstyle saw on that
+    frame. A frame that carried no decision reports `None`, never a zero
+    the page would print as a real reading.
+    """
+    api = getattr(bot, "api", None)
+    view = getattr(api, "last_view", None)
+    view = view if isinstance(view, dict) else None
+    actions = getattr(bot, "actions", None)
+    actions = actions if isinstance(actions, dict) else {}
+
+    def count(key):
+        try:
+            return len(actions.get(key) or ())
+        except TypeError:
+            return 0
+
+    if view is None:
+        return {"target": None, "super": None, "shots": None,
+                "reloading": None}
+    sup = view.get("super")
+    if isinstance(sup, dict):
+        chance = sup.get("chance")
+        sup_row = {
+            "fire": bool(sup.get("fire")),
+            "chance": (float(chance)
+                       if isinstance(chance, (int, float))
+                       and not isinstance(chance, bool) else None),
+            "reason": str(sup.get("reason") or ""),
+        }
+    else:
+        sup_row = None
+    return {
+        "target": _decision_target(api, view.get("best")),
+        "super": sup_row,
+        "shots": count("predicted_shots"),
+        "reloading": count("reloading_enemies"),
+    }
+
+
 class Runner(threading.Thread):
     def __init__(self, mode_id: str, playstyle_file: str, out: queue.Queue,
                  stop: threading.Event, *, record: bool = True, session: int = 0,
@@ -307,4 +373,7 @@ class Runner(threading.Thread):
             "stale": held_fields(bot),
             "clock": bot.api.time_left,
             "match_len": match_len,
+            # The combat answer the playstyle saw this frame: the Debug page
+            # shows it so a hold reads as a reason, not as a missing shot.
+            "decision": decision_snapshot(bot),
         }

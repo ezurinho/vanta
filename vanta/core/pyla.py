@@ -41,6 +41,11 @@ OPTION_KEYS = {
     "help", "unit",
 }
 OPTION_TYPES = ("number", "toggle", "text", "select")
+# The parameters that ride into the playstyle's `options` dictionary. The two
+# health fractions share one unit and one range; a file that never reads them
+# from `options` is unaffected by declaring them.
+HP_PARAMETERS = ("withdraw_hp", "gadget_hp")
+PARAMETER_KEYS = ("aggression", "withdraw_hp", "gadget_hp", "dodge")
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
@@ -186,21 +191,25 @@ def _validate_options(value, path: str):
 def _validate_parameters(value, path: str):
     if not isinstance(value, dict):
         raise PylaError(path, "parameters", "an object", got=value)
-    unknown = sorted(set(value) - {"aggression", "withdraw_hp", "dodge"})
+    unknown = sorted(set(value) - set(PARAMETER_KEYS))
     if unknown:
         raise PylaError(path, "parameters." + unknown[0],
-                        "one of aggression, withdraw_hp, dodge",
+                        "one of %s" % ", ".join(PARAMETER_KEYS),
                         got=value[unknown[0]])
     declared = {}
     if "aggression" in value:
         declared["aggression"] = _number(
             value["aggression"], path, "parameters.aggression", 0.0, 5.0)
-    if "withdraw_hp" in value:
+    for key in HP_PARAMETERS:
+        if key not in value:
+            continue
         # A health fraction, not a percentage: the same 0..1 unit the HUD
         # reports through `player_hp`. 0 and 1 are refused because a bot that
         # never retreats or always retreats is a broken setting, not a taste.
-        declared["withdraw_hp"] = _number(
-            value["withdraw_hp"], path, "parameters.withdraw_hp", 0.05, 0.95)
+        # `gadget_hp` uses the same range: the gadget is one charge, and the
+        # threshold below which it is spent is read on the same bar.
+        declared[key] = _number(value[key], path, "parameters." + key,
+                                0.05, 0.95)
     if "dodge" not in value:
         return declared
     dodge_value = value["dodge"]
@@ -560,8 +569,9 @@ def apply_playstyle_options(document: PylaDocument,
     merged = dict(options or {})
     if "aggression" in document.parameters:
         merged.setdefault("aggression", document.parameters["aggression"])
-    if "withdraw_hp" in document.parameters:
-        merged.setdefault("withdraw_hp", document.parameters["withdraw_hp"])
+    for key in HP_PARAMETERS:
+        if key in document.parameters:
+            merged.setdefault(key, document.parameters[key])
     return merged
 
 
@@ -578,16 +588,16 @@ def set_field(document: PylaDocument, path: str, value) -> PylaDocument:
                         "a dotted field name")
     if field_name.startswith("dodge."):
         field_name = "parameters." + field_name
-    elif field_name in ("aggression", "withdraw_hp"):
+    elif field_name == "aggression" or field_name in HP_PARAMETERS:
         field_name = "parameters." + field_name
     if field_name.startswith("parameters."):
         parts = field_name.split(".")[1:]
         if parts == ["aggression"]:
             parameters = dict(document.parameters)
             parameters["aggression"] = value
-        elif parts == ["withdraw_hp"]:
+        elif len(parts) == 1 and parts[0] in HP_PARAMETERS:
             parameters = dict(document.parameters)
-            parameters["withdraw_hp"] = value
+            parameters[parts[0]] = value
         elif parts == ["dodge"]:
             if not isinstance(value, dict):
                 raise PylaError(document.path or "<document>",
@@ -605,8 +615,8 @@ def set_field(document: PylaDocument, path: str, value) -> PylaDocument:
             parameters["dodge"] = dodge
         else:
             raise PylaError(document.path or "<document>", field_name,
-                            "parameters.aggression, parameters.withdraw_hp "
-                            "or a dodge field")
+                            "parameters.aggression, parameters.withdraw_hp, "
+                            "parameters.gadget_hp or a dodge field")
     else:
         if field_name not in TOP_LEVEL_KEYS - {
                 "schema", "schema_version", "pyla", "api", "parameters"}:

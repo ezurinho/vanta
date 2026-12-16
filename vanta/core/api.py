@@ -102,6 +102,9 @@ class PlaystyleAPI:
         self.dodge_reporter = self.actions.get("dodge_reporter")
         self.persistent: dict = {"time_since_holding_attack": None}
         self.last_movement = (0.0, 0.0)
+        # The combat answer the playstyle saw on the last frame: the Debug
+        # page reads it back instead of asking the policy a second time.
+        self.last_view: dict | None = None
         self.time_left: float | None = None   # filled by the HUD reader
         # The game clock, set by `Bot.step`; None means the wall clock. A
         # bench plays the same seed on every machine only if playstyle timers
@@ -449,6 +452,7 @@ class PlaystyleAPI:
         rng = random.Random()
         now = self.game_time if self.game_time is not None else time.time()
         view = self._combat_view(w)
+        self.last_view = view
 
         def joystick_to(target):
             if target is None or w.player_pos is None:

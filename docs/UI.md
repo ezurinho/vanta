@@ -218,3 +218,18 @@ the after set; they are refreshed with
 * The playstyle header accepts `parameters.withdraw_hp` (0.05 to 0.95); the
   bundled `universal.pyla` is v1.5 and reads `options["withdraw_hp"]` when the
   engine passes it, otherwise it keeps its computed thresholds.
+
+## Round 62: the combat answer on Debug
+
+* The Debug page's `last frame` card gains three rows beside the frame's
+  readings: `target` (distance in tiles and the target's health, or `none`),
+  `super` (`fire` or `hold` and the hit chance) and `shells` (how many shells
+  are in the air and how many bodies are reloading). The rows sit in the same
+  two-column grid, so the card grows by two row heights and 1120x700 still
+  fits. A reason can be a sentence, so the rows cut to their room and the copy
+  report keeps the engine's own reason whole.
+* A frame that carried no decision prints an em dash in the three rows, never
+  a zero; starting a session clears them with the rest of the card.
+* The rows read the engine's answer (`best_target`, `super_shot`, the
+  predicted shots and the reloading bodies), not a second scoring pass: the
+  Debug page still reads only what the app already knows.
