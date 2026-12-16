@@ -89,9 +89,16 @@ jobs:
           }
           # The release ships the one-file exe only. A zip repeats the same
           # bytes and makes the asset list longer for no gain.
-          $hash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
-          "$hash  VANTA.exe" | Set-Content -Encoding ascii dist/SHA256SUMS.txt
-          foreach ($file in @($exe, "dist/SHA256SUMS.txt")) {
+          $hashes = foreach ($item in @(
+            @{ Path = $exe; Name = "VANTA.exe" },
+            @{ Path = "LICENSE"; Name = "LICENSE" }
+          )) {
+            $hash = (Get-FileHash $item.Path -Algorithm SHA256).Hash.ToLower()
+            "$hash  $($item.Name)"
+          }
+          # LF only: sha256sum -c on Linux and Git Bash fails on CRLF file names.
+          [System.IO.File]::WriteAllText((Join-Path $PWD "dist/SHA256SUMS.txt"), (($hashes -join "`n") + "`n"), [System.Text.Encoding]::ASCII)
+          foreach ($file in @($exe, "LICENSE", "dist/SHA256SUMS.txt")) {
             if (-not (Test-Path $file)) { throw "Missing release asset: $file" }
           }
           Get-Content dist/SHA256SUMS.txt
