@@ -22,6 +22,46 @@ from ..ui_widgets import (
 )
 
 
+class TrendSpark(tk.Canvas):
+    """A flat win-rate sparkline: one point per window of decided matches."""
+
+    def __init__(self, master, *, bg=T.SURFACE):
+        super().__init__(master, width=64, height=16, bg=bg,
+                         highlightthickness=0, bd=0)
+        self._points: list = []
+        self._enough = False
+        self.bind("<Configure>", lambda e: self._draw())
+
+    def set_data(self, trend):
+        trend = trend if isinstance(trend, dict) else {}
+        self._points = list(trend.get("points") or [])
+        self._enough = bool(trend.get("enough"))
+        self._draw()
+
+    def _draw(self):
+        self.delete("all")
+        w, h = self.winfo_width(), self.winfo_height()
+        if w <= 2:
+            w = int(float(self.cget("width")))
+        if h <= 2:
+            h = int(float(self.cget("height")))
+        if w <= 2 or h <= 2 or len(self._points) < 2:
+            return
+        pad = 3.0
+        span = max(1, len(self._points) - 1)
+        coords = []
+        for index, point in enumerate(self._points):
+            rate = max(0.0, min(1.0, float(point.get("rate") or 0.0)))
+            x = pad + (w - 2 * pad) * index / span
+            y = h - pad - (h - 2 * pad) * rate
+            coords.extend((x, y))
+        color = T.ACCENT if self._enough else T.DIM
+        self.create_line(*coords, fill=color, width=1.5, smooth=False)
+        last_x, last_y = coords[-2], coords[-1]
+        self.create_oval(last_x - 2.5, last_y - 2.5, last_x + 2.5,
+                         last_y + 2.5, fill=color, outline="")
+
+
 class ProfilePage(tk.Frame):
     """The coach: what the bot actually learned from its sessions."""
 
@@ -81,9 +121,20 @@ class ProfilePage(tk.Frame):
         form = T.Panel(left_col, pad=T.PAD_TIGHT)
         form.pack(fill="x")
         card_title(form.body, app.t("profile.form"))
-        self.form_note = tk.Label(form.body, text="", bg=T.SURFACE, fg=T.DIM,
+        note_row = tk.Frame(form.body, bg=T.SURFACE)
+        note_row.pack(fill="x", pady=(0, 5))
+        self._note_row = note_row
+        self.form_note = tk.Label(note_row, text="", bg=T.SURFACE, fg=T.DIM,
                                   font=T.font(T.EYEBROW), anchor="w")
-        self.form_note.pack(fill="x", pady=(0, 5))
+        self.form_note.pack(side="left", fill="x", expand=True)
+        self.trend_label = tk.Label(note_row, text="", bg=T.SURFACE, fg=T.DIM,
+                                    font=T.font(T.EYEBROW), anchor="e")
+        self.trend_label.pack(side="right", padx=(T.GAP_ROW, 0))
+        self.trend_spark = TrendSpark(note_row)
+        self.trend_spark.pack(side="right", padx=(T.GAP_CONTROL, 0))
+        self._trend_spark_shown = True
+        self._trend_label_shown = True
+        note_row.bind("<Configure>", self._fit_trend_row, add="+")
         self.form = FormStrip(form.body, height=30)
         self.form.pack(fill="x")
         legend = tk.Frame(form.body, bg=T.SURFACE)
@@ -239,6 +290,25 @@ class ProfilePage(tk.Frame):
         else:
             self._note_line.grid_remove()
 
+    def _fit_trend_row(self, event):
+        """The sparkline and its label give way before the session count."""
+        if event.width <= 1:
+            return
+        want_spark = event.width >= 300
+        if want_spark != self._trend_spark_shown:
+            self._trend_spark_shown = want_spark
+            if want_spark:
+                self.trend_spark.pack(side="right", padx=(T.GAP_CONTROL, 0))
+            else:
+                self.trend_spark.pack_forget()
+        want_label = event.width >= 230
+        if want_label != self._trend_label_shown:
+            self._trend_label_shown = want_label
+            if want_label:
+                self.trend_label.pack(side="right", padx=(T.GAP_ROW, 0))
+            else:
+                self.trend_label.pack_forget()
+
     def _fit_legend(self, event):
         """The window count is the legend's last line: hide it before a cut."""
         if event.width <= 1:
@@ -348,6 +418,37 @@ class ProfilePage(tk.Frame):
                 sessions, "" if sessions == 1 else "s",
                 " \u00b7 %d-%d" % (wins, losses) if finished else ""))
         self.form.set_items(summary["recent"])
+        trend = coach_core.win_trend(self.app.learning)
+        self.trend_spark.set_data(trend)
+        if trend["enough"] and trend["delta"] is not None:
+            old = int(round(trend["points"][-2]["rate"] * 100))
+            new = int(round(trend["points"][-1]["rate"] * 100))
+            tone = T.OK if trend["delta"] > 0 else (T.BAD if trend["delta"] < 0 else T.DIM)
+            self.trend_label.configure(
+                text=self.app.t("profile.trend", old=old, new=new), fg=tone)
+        elif trend["decided"]:
+            self.trend_label.configure(
+                text=self.app.t("profile.trend_need", n=trend["need"]), fg=T.DIM)
+        else:
+            self.trend_label.configure(text="", fg=T.DIM)
+        base_note = self.app.t("profile.coach_note")
+        last = getattr(self.app, "last_session_summary", None)
+        if not isinstance(last, dict):
+            last = self.app.settings.get("last_session_summary")
+        if isinstance(last, dict) and int(last.get("matches") or 0) > 0:
+            rate = last.get("win_rate")
+            rate_text = ("%d%%" % round(rate * 100)) if rate is not None else "\u2014"
+            parts = []
+            for row in (last.get("brawlers") or [])[:3]:
+                parts.append("%s %s" % (row.get("name") or row.get("id"),
+                                         fmt_duration(row.get("seconds") or 0)))
+            line = self.app.t(
+                "profile.last_session", matches=int(last.get("matches") or 0),
+                rate=rate_text, goals=int(last.get("goals") or 0),
+                brawlers=", ".join(parts) or "\u2014")
+            self.coach_note.configure(text=line + "\n" + base_note)
+        else:
+            self.coach_note.configure(text=base_note)
 
         progress = {row["id"]: row for row in
                     coach_core.brawler_progress(self.app.learning)["rows"]}

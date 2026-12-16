@@ -35,6 +35,19 @@ class PlaystyleCoachPanel(T.Panel):
         self.meta.pack(fill="x", pady=(5, 0))
         self.meta.bind("<Configure>",
                        lambda e: T.rewrap(self.meta, max(120, e.width - 2)))
+        self.notice = tk.Frame(body, bg=T.SURFACE)
+        self.notice_label = T.label(
+            self.notice, "", T.EYEBROW, fg=T.ACCENT, anchor="w", justify="left",
+            bg=T.SURFACE)
+        self.notice_label.pack(side="left", fill="x", expand=True)
+        self.notice_label.bind(
+            "<Configure>", lambda e: T.rewrap(self.notice_label,
+                                             max(120, e.width - 2)))
+        self.notice_ok = T.Button(
+            self.notice, app.t("playstyles.coach.ok"), self._dismiss_notice,
+            variant="ghost", width=42, height=T.BUTTON_H_TINY,
+            font_size=T.EYEBROW, bg=T.SURFACE)
+        self.notice_ok.pack(side="right", padx=(T.GAP_CONTROL, 0))
         self.rows_frame = tk.Frame(body, bg=T.SURFACE)
         self.rows_frame.pack(fill="x")
         self.rows = []
@@ -50,6 +63,10 @@ class PlaystyleCoachPanel(T.Panel):
     def _use(self):
         if self._best_path and hasattr(self.app, "set_playstyle"):
             self.app.set_playstyle(self._best_path)
+
+    def _dismiss_notice(self):
+        if hasattr(self.app, "dismiss_coach_notice"):
+            self.app.dismiss_coach_notice()
 
     def refresh(self, entries=None):
         self._entries = list(entries or [])
@@ -84,6 +101,20 @@ class PlaystyleCoachPanel(T.Panel):
             self.meta.configure(text=self.app.t(
                 "playstyles.coach.none", mode=self._mode_name()))
             self.use_btn.pack_forget()
+        notice = getattr(self.app, "coach_notice", None)
+        shown = (isinstance(notice, dict)
+                 and notice.get("mode") == str(getattr(self.app, "mode_id", "") or "")
+                 and pick is not None and notice.get("new") == pick["id"])
+        if shown:
+            self.notice_label.configure(text=self.app.t(
+                "playstyles.coach.changed", old=notice.get("old") or "\u2014",
+                new=notice.get("new") or "",
+                record="%d-%d" % (notice.get("wins", 0), notice.get("losses", 0)),
+                rate="%d%%" % int(round(float(notice.get("rate") or 0.0) * 100.0))))
+            if not self.notice.winfo_manager():
+                self.notice.pack(fill="x", pady=(5, 0), before=self.meta)
+        else:
+            self.notice.pack_forget()
         for label in self.rows:
             label.destroy()
         self.rows = []

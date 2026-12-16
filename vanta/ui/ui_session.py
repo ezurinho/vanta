@@ -78,6 +78,8 @@ class SessionController:
         self._stop_requested = False
         self._retry_pending = False
         self._summarized = False
+        # Matches recorded during this run, for the closing summary.
+        self.run_rows: list = []
         # One visible lifecycle: a session that is leaving is neither
         # running nor paused. Home and the cards read this instead of
         # guessing from `runner` while the thread is still alive.
@@ -665,21 +667,32 @@ class SessionController:
             # knowing it instead of learning it again from zero.
             self.app.learning.note_cadence(summary.get("mode") or self.app.mode_id,
                                        summary.get("volley"))
-        if self.app._persist and not failed and self.app.learning.record(
+        if self.app._persist and not failed:
+            run_mode = str(summary.get("mode") or self.app.mode_id or "").strip().lower()
+            run_brawler = str(summary.get("brawler") or self.app.pick.id or "").strip().lower()
+            run_style = os.path.basename(self.app.playstyle_file or "")
+            learned = self.app.learning.record(
                 summary.get("mode") or self.app.mode_id,
                 summary.get("brawler") or self.app.pick.id,
                 goals, active, frames, actions,
-                finished=finished, won=won,
-                playstyle=os.path.basename(self.app.playstyle_file or "")):
-            self.app._log(self.app.t(
-                "log.learned",
-                goals=(self.app.t("log.one_goal") if goals == 1
-                        else self.app.t("log.n_goals", count=goals,
-                                        es="es", s="s")),
-                brawler=summary.get("brawler") or self.app.pick.name), "dim")
-            self.app._refresh_pick()
-            if self.app.current_page == "profile":
-                self.app.pages["profile"].refresh()
+                finished=finished, won=won, playstyle=run_style)
+            if learned:
+                self.run_rows.append({
+                    "mode": run_mode, "brawler": run_brawler,
+                    "goals": goals, "seconds": active,
+                    "result": result, "playstyle": run_style,
+                })
+                self.app._log(self.app.t(
+                    "log.learned",
+                    goals=(self.app.t("log.one_goal") if goals == 1
+                            else self.app.t("log.n_goals", count=goals,
+                                            es="es", s="s")),
+                    brawler=summary.get("brawler") or self.app.pick.name), "dim")
+                self.app._refresh_pick()
+                if hasattr(self.app, "update_coach_notice"):
+                    self.app.update_coach_notice()
+                if self.app.current_page == "profile":
+                    self.app.pages["profile"].refresh()
         if self.app._persist:
             self.app._note_save_errors()
         if pending and not self.app.runner:

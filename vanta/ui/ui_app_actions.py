@@ -18,6 +18,7 @@ from ..core.recommend import playstyle_path_for
 from ..core.resources import (
     AUTO_NEXT_MODES,
     app_data_dir,
+    logs_dir,
     playstyles_dirs,
     save_settings,
 )
@@ -279,6 +280,9 @@ class ActionsMixin:
             playstyles_dirs()[0])
         self.settings["playstyle"] = os.path.basename(path) if bundled else path
         self.session_card.set_playstyle(os.path.basename(path))
+        notice = getattr(self, "coach_notice", None)
+        if isinstance(notice, dict) and notice.get("new") == os.path.basename(path).strip().lower():
+            self.coach_notice = None
         self._save()
         self._log(self.t("log.playstyle", file=os.path.basename(path)), "ok")
         if self.current_page == "playstyles":
@@ -293,6 +297,78 @@ class ActionsMixin:
         if self.current_page == "playstyles":
             self.pages["playstyles"].reload_async()
         self._log(self.t("log.playstyles"), "dim")
+
+    def finish_session_summary(self):
+        """Write this run's matches and keep a short summary for Profile."""
+        if not getattr(self, "_persist", False):
+            return None
+        controller = getattr(self, "controller", None)
+        rows = list(getattr(controller, "run_rows", []) or [])
+        if not rows:
+            return None
+        from ..core import coach as coach_core
+        result = coach_core.write_session_summary(rows, logs_dir())
+        if controller is not None:
+            controller.run_rows = []
+        data = result["data"]
+        self.last_session_summary = data
+        self.settings["last_session_summary"] = data
+        rate = data.get("win_rate")
+        self._log(self.t(
+            "log.session_closed", matches=data["matches"],
+            rate=("%d%%" % round(rate * 100)) if rate is not None else "\u2014",
+            goals=data["goals"], path=result["markdown"]), "ok")
+        self._save()
+        return result
+
+    def update_coach_notice(self):
+        """Flag a changed own-data playstyle pick in the Playstyles coach."""
+        if not getattr(self, "_persist", False):
+            return None
+        from ..core import coach as coach_core
+        from ..core.resources import list_playstyles
+        current = os.path.basename(self.playstyle_file or "").strip().lower()
+        names = []
+        try:
+            names = [os.path.basename(entry.get("path") or "")
+                     for entry in list_playstyles()]
+        except (OSError, TypeError, ValueError):
+            names = []
+        report = coach_core.playstyle_report(
+            self.learning, self.mode_id, current=current,
+            available=names or None)
+        rec = str(report.get("recommended") or "")
+        if not rec:
+            return None
+        seen = self.settings.get("coach_seen")
+        if not isinstance(seen, dict):
+            seen = {}
+        prev = str(seen.get(self.mode_id) or "")
+        if not prev:
+            seen[self.mode_id] = rec
+            self.settings["coach_seen"] = seen
+            return None
+        if rec == prev:
+            return None
+        seen[self.mode_id] = rec
+        self.settings["coach_seen"] = seen
+        pick = report.get("pick") or {}
+        if rec != current:
+            self.coach_notice = {
+                "mode": self.mode_id, "old": prev, "new": rec,
+                "wins": int(pick.get("wins") or 0),
+                "losses": int(pick.get("losses") or 0),
+                "finished": int(pick.get("finished") or 0),
+                "rate": pick.get("win_rate") or 0.0,
+            }
+            self._log(self.t("log.coach_changed", old=prev, new=rec), "ok")
+        return self.coach_notice
+
+    def dismiss_coach_notice(self):
+        self.coach_notice = None
+        page = getattr(self, "pages", {}).get("playstyles")
+        if page is not None and getattr(page, "coach", None) is not None:
+            page.coach.refresh()
 
     def export_coach(self):
         """Write the own-data coach report and name the file in the log."""

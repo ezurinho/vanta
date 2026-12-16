@@ -222,3 +222,174 @@ def export_coach_report(learning, mode_id: str, directory: str,
     with open(path, "w", encoding="utf-8", newline="\n") as handle:
         handle.write(text)
     return {"path": path, "text": text}
+
+
+def session_summary(rows) -> dict:
+    """One run's recorded matches: totals and time per brawler.
+
+    Only rows recorded by this app during this run are counted. A row with
+    no result stays an open match, never a win or a loss.
+    """
+    clean = []
+    for row in rows or []:
+        if not isinstance(row, dict):
+            continue
+        brawler = str(row.get("brawler") or "").strip().lower()
+        if not brawler:
+            continue
+        try:
+            goals = max(0, int(row.get("goals") or 0))
+        except (TypeError, ValueError):
+            goals = 0
+        try:
+            seconds = max(0.0, float(row.get("seconds") or 0.0))
+        except (TypeError, ValueError):
+            seconds = 0.0
+        result = row.get("result")
+        if result not in ("win", "loss", "open"):
+            result = "open"
+        clean.append({
+            "brawler": brawler,
+            "goals": goals,
+            "seconds": seconds,
+            "result": result,
+            "mode": str(row.get("mode") or "").strip().lower(),
+            "playstyle": os.path.basename(str(row.get("playstyle") or "")),
+        })
+    matches = len(clean)
+    wins = sum(1 for row in clean if row["result"] == "win")
+    losses = sum(1 for row in clean if row["result"] == "loss")
+    decided = wins + losses
+    goals = sum(row["goals"] for row in clean)
+    seconds = sum(row["seconds"] for row in clean)
+    per_brawler = {}
+    for row in clean:
+        item = per_brawler.setdefault(row["brawler"], {
+            "id": row["brawler"], "matches": 0, "wins": 0, "losses": 0,
+            "finished": 0, "goals": 0, "seconds": 0.0,
+        })
+        item["matches"] += 1
+        item["goals"] += row["goals"]
+        item["seconds"] += row["seconds"]
+        if row["result"] in ("win", "loss"):
+            item["finished"] += 1
+            if row["result"] == "win":
+                item["wins"] += 1
+            else:
+                item["losses"] += 1
+    brawlers = []
+    for item in per_brawler.values():
+        known = BY_ID.get(item["id"])
+        item["name"] = known.name if known is not None else item["id"]
+        item["win_rate"] = (item["wins"] / item["finished"]
+                             if item["finished"] else None)
+        item["seconds"] = round(item["seconds"], 1)
+        brawlers.append(item)
+    brawlers.sort(key=lambda item: (-item["matches"], -item["seconds"], item["id"]))
+    return {
+        "generated": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "matches": matches,
+        "finished": decided,
+        "wins": wins,
+        "losses": losses,
+        "win_rate": (wins / decided) if decided else None,
+        "goals": goals,
+        "seconds": round(seconds, 1),
+        "brawlers": brawlers,
+    }
+
+
+def _clock(seconds) -> str:
+    total = max(0, int(round(float(seconds or 0.0))))
+    return "%d:%02d" % (total // 60, total % 60)
+
+
+def session_summary_markdown(data) -> str:
+    data = data if isinstance(data, dict) else {}
+    rate = data.get("win_rate")
+    lines = [
+        "# VANTA session summary",
+        "",
+        "generated: %s" % data.get("generated", ""),
+        "matches: %d" % int(data.get("matches") or 0),
+        "record: %dW %dL (%s)" % (
+            int(data.get("wins") or 0), int(data.get("losses") or 0),
+            _pct(rate) if rate is not None else "\u2014"),
+        "goals: %d" % int(data.get("goals") or 0),
+        "time: %s" % _clock(data.get("seconds") or 0.0),
+        "",
+        "## time per brawler",
+        "",
+    ]
+    rows = data.get("brawlers") or []
+    if not rows:
+        lines.append("no matches recorded in this run")
+    else:
+        lines += ["| brawler | matches | W-L | win rate | goals | time |",
+                  "| --- | ---: | ---: | ---: | ---: | ---: |"]
+        for row in rows:
+            record = ("%d-%d" % (row["wins"], row["losses"])
+                      if row.get("finished") else "\u2014")
+            lines.append("| %s | %d | %s | %s | %d | %s |" % (
+                row.get("name") or row.get("id"), int(row["matches"]),
+                record, _pct(row["win_rate"]) if row.get("win_rate") is not None
+                else "\u2014", int(row["goals"]), _clock(row["seconds"])))
+    return "\n".join(lines) + "\n"
+
+
+def write_session_summary(rows, directory: str, now=None) -> dict:
+    """Write this run's summary as markdown+JSON and return both paths."""
+    import json
+    data = session_summary(rows)
+    folder = directory or "."
+    os.makedirs(folder, exist_ok=True)
+    stamp = time.strftime("%Y%m%d-%H%M%S",
+                          time.localtime(now if now is not None else time.time()))
+    base = os.path.join(folder, "session-%s" % stamp)
+    md_path = base + ".md"
+    json_path = base + ".json"
+    text = session_summary_markdown(data)
+    with open(md_path, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(text)
+    with open(json_path, "w", encoding="utf-8", newline="\n") as handle:
+        json.dump(data, handle, indent=2)
+    return {"markdown": md_path, "json": json_path, "text": text, "data": data}
+
+
+def win_trend(learning, window: int = 4, max_points: int = 6) -> dict:
+    """Decided-match win rate in windows, oldest to newest, for a sparkline.
+
+    Needs two windows (eight decided matches by default) before it calls a
+    trend; below that it returns the points it has and `enough=False`.
+    """
+    window = max(1, int(window))
+    max_points = max(1, int(max_points))
+    rows = []
+    if learning is not None:
+        try:
+            rows = list(learning.recent_rows(decided_only=True))
+        except (AttributeError, TypeError, ValueError):
+            rows = []
+    rows = rows[:window * max_points]
+    ordered = list(reversed(rows))
+    points = []
+    for start in range(0, len(ordered), window):
+        chunk = ordered[start:start + window]
+        if not chunk:
+            continue
+        wins = sum(1 for row in chunk if row.get("result") == "win")
+        points.append({"wins": wins, "finished": len(chunk),
+                       "rate": wins / len(chunk)})
+    points = points[-max_points:]
+    delta = None
+    if len(points) >= 2:
+        delta = points[-1]["rate"] - points[-2]["rate"]
+    enough = len(ordered) >= 2 * window
+    return {
+        "points": points,
+        "delta": delta,
+        "enough": enough,
+        "decided": len(ordered),
+        "window": window,
+        "need": max(0, 2 * window - len(ordered)),
+    }

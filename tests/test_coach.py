@@ -177,6 +177,53 @@ class CoachCoreTest(unittest.TestCase):
         with open(result["path"], encoding="utf-8") as fh:
             self.assertEqual(fh.read(), text)
 
+    def test_session_summary_counts_matches_and_time_per_brawler(self):
+        rows = [
+            {"mode": "bounty", "brawler": "piper", "goals": 3,
+             "seconds": 60.0, "result": "win", "playstyle": "hawk.pyla"},
+            {"mode": "bounty", "brawler": "bull", "goals": 1,
+             "seconds": 30.0, "result": "loss", "playstyle": "base.pyla"},
+            {"mode": "bounty", "brawler": "piper", "goals": 0,
+             "seconds": 15.0, "result": "open", "playstyle": "hawk.pyla"},
+            "not a row",
+        ]
+        data = coach.session_summary(rows)
+        self.assertEqual(data["matches"], 3)
+        self.assertEqual((data["wins"], data["losses"]), (1, 1))
+        self.assertEqual(data["win_rate"], 0.5)
+        self.assertEqual(data["goals"], 4)
+        self.assertEqual(data["seconds"], 105.0)
+        self.assertEqual([row["id"] for row in data["brawlers"]],
+                         ["piper", "bull"])
+        piper = data["brawlers"][0]
+        self.assertEqual((piper["matches"], piper["goals"], piper["seconds"]),
+                         (2, 3, 75.0))
+        self.assertEqual(piper["name"], "Piper")
+        result = coach.write_session_summary(rows, self.tmp.name, now=0)
+        self.assertTrue(os.path.isfile(result["markdown"]))
+        self.assertTrue(os.path.isfile(result["json"]))
+        self.assertIn("| Piper | 2 | 1-0 | 100% | 3 | 1:15 |", result["text"])
+        self.assertIn("| Bull | 1 | 0-1 | 0% | 1 | 0:30 |", result["text"])
+        with open(result["json"], encoding="utf-8") as fh:
+            self.assertEqual(json.load(fh)["matches"], 3)
+
+    def test_win_trend_needs_two_windows_and_reports_the_delta(self):
+        empty = coach.win_trend(None)
+        self.assertFalse(empty["enough"])
+        self.assertEqual(empty["points"], [])
+        self.assertEqual(empty["need"], 8)
+        for _ in range(4):
+            self._win("bounty", "piper", "hawk.pyla")
+        for _ in range(4):
+            self._loss("bounty", "piper", "hawk.pyla")
+        trend = coach.win_trend(self.coach)
+        self.assertTrue(trend["enough"])
+        self.assertEqual(trend["decided"], 8)
+        self.assertEqual([round(p["rate"], 2) for p in trend["points"]],
+                         [1.0, 0.0])
+        self.assertEqual(trend["delta"], -1.0)
+        self.assertEqual(trend["need"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()

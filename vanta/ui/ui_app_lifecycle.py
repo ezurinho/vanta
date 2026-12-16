@@ -369,6 +369,10 @@ class LifecycleMixin:
                 # Still close, but leave the failure in the log rather than
                 # losing it behind a bare except.
                 self._log(self.t("log.ui_error", error=repr(exc)), "err")
+        try:
+            self.finish_session_summary()
+        except Exception as exc:
+            self._log(self.t("log.ui_error", error=repr(exc)), "err")
         self._save()
         # The helper starts before Tk goes; it waits for this PID and then
         # applies the verified files. In notify mode it leaves them staged.

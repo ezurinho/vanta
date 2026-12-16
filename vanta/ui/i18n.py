@@ -479,6 +479,12 @@ STRINGS = {
     },
     "playstyles.coach.best": {"es": "mejor", "en": "best", "pt": "melhor"},
     "playstyles.coach.active": {"es": "activo", "en": "active", "pt": "ativo"},
+    "playstyles.coach.ok": {"es": "ok", "en": "ok", "pt": "ok"},
+    "playstyles.coach.changed": {
+        "es": "el coach cambi\u00f3 a {new} (antes {old}) \u00b7 {record} \u00b7 {rate}",
+        "en": "coach changed to {new} (was {old}) \u00b7 {record} \u00b7 {rate}",
+        "pt": "o coach mudou para {new} (antes {old}) \u00b7 {record} \u00b7 {rate}",
+    },
     "playstyles.no_description": {
         "es": "sin descripci\u00f3n",
         "en": "no description",
@@ -930,6 +936,21 @@ STRINGS = {
         "es": "todav\u00eda no hay sesiones",
         "en": "no sessions yet",
         "pt": "ainda n\u00e3o h\u00e1 sess\u00f5es",
+    },
+    "profile.trend": {
+        "es": "tendencia {old}% \u2192 {new}%",
+        "en": "trend {old}% \u2192 {new}%",
+        "pt": "tend\u00eancia {old}% \u2192 {new}%",
+    },
+    "profile.trend_need": {
+        "es": "tendencia: faltan {n}",
+        "en": "trend: {n} more",
+        "pt": "tend\u00eancia: faltam {n}",
+    },
+    "profile.last_session": {
+        "es": "\u00faltima sesi\u00f3n: {matches} partidas \u00b7 {rate} \u00b7 {goals} goles \u00b7 {brawlers}",
+        "en": "last session: {matches} matches \u00b7 {rate} \u00b7 {goals} goals \u00b7 {brawlers}",
+        "pt": "\u00faltima sess\u00e3o: {matches} partidas \u00b7 {rate} \u00b7 {goals} gols \u00b7 {brawlers}",
     },
     "profile.form_note": {
         "es": "%d sesi\u00f3n%s%s  \u00b7  las m\u00e1s nuevas primero",
@@ -2003,6 +2024,16 @@ STRINGS = {
     "log.export_empty": {"es": "no hay sesiones que exportar", "en": "no sessions to export yet", "pt": "nenhuma sessão para exportar"},
     "log.exported": {"es": "historial guardado en {path}", "en": "history saved to {path}", "pt": "histórico salvo em {path}"},
     "log.coach_exported": {"es": "reporte del coach guardado en {path}", "en": "coach report saved to {path}", "pt": "relatório do coach salvo em {path}"},
+    "log.coach_changed": {
+        "es": "coach \u00b7 playstyle recomendado cambi\u00f3 de {old} a {new}",
+        "en": "coach \u00b7 recommended playstyle changed from {old} to {new}",
+        "pt": "coach \u00b7 playstyle recomendado mudou de {old} para {new}",
+    },
+    "log.session_closed": {
+        "es": "resumen de sesi\u00f3n: {matches} partidas \u00b7 {rate} \u00b7 {goals} goles \u00b7 guardado en {path}",
+        "en": "session summary: {matches} matches \u00b7 {rate} \u00b7 {goals} goals \u00b7 saved to {path}",
+        "pt": "resumo da sess\u00e3o: {matches} partidas \u00b7 {rate} \u00b7 {goals} gols \u00b7 salvo em {path}",
+    },
     "log.export_failed": {"es": "no se pudo escribir el csv: {error}", "en": "could not write the csv: {error}", "pt": "não foi possível escrever o csv: {error}"},
     "empty.history.error.title": {"es": "no se pudieron leer las sesiones", "en": "could not read the sessions", "pt": "não foi possível ler as sessões"},
     "empty.history.error.hint": {"es": "La carpeta de datos no respondió. Revisa que exista y que puedas leerla; el resto de la app sigue en pie.", "en": "The data folder did not answer. Check that it exists and that you can read it; the rest of the app is fine.", "pt": "A pasta de dados não respondeu. Verifique se ela existe e se você pode lê-la; o resto do app continua."},

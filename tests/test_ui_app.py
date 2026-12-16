@@ -749,6 +749,85 @@ class ShellTest(unittest.TestCase):
             app.stop()
             app.destroy()
 
+    def test_closing_a_run_writes_the_summary_and_profile_shows_it(self):
+        app = ui.App("bounty", persist=True, hidden=True, language="en")
+        try:
+            for goals, won in ((3, True), (1, False)):
+                summary = {"frames": 100, "actions": 10, "errors": 0,
+                           "goals": goals, "uptime": 60.0, "active": 60.0,
+                           "fps": 60.0, "avg_fps": 60.0, "mode": "bounty",
+                           "brawler": app.pick.id, "finished": True, "won": won}
+                app.controller._finish(summary)
+                app.controller._summarized = False
+            self.assertEqual(len(app.controller.run_rows), 2)
+            with mock.patch("vanta.ui.ui_app_actions.logs_dir",
+                            return_value=self.tmp.name):
+                result = app.finish_session_summary()
+            self.assertIsNotNone(result)
+            self.assertTrue(os.path.isfile(result["markdown"]))
+            self.assertTrue(os.path.isfile(result["json"]))
+            self.assertEqual(result["data"]["matches"], 2)
+            self.assertEqual(result["data"]["win_rate"], 0.5)
+            self.assertEqual(app.controller.run_rows, [])
+            self.assertEqual(app.settings["last_session_summary"]["matches"], 2)
+            app.show_page("profile")
+            app.update()
+            note = app.pages["profile"].coach_note.cget("text")
+            self.assertIn("last session: 2 matches", note)
+            self.assertIn("50%", note)
+            self.assertIn("4 goals", note)
+            logs = app.pages["logs"].text.get("1.0", "end")
+            self.assertIn("session summary: 2 matches", logs)
+        finally:
+            app.destroy()
+
+    def test_the_coach_notice_names_a_changed_playstyle_pick(self):
+        app = ui.App("bounty", persist=True, hidden=True, language="en")
+        try:
+            for _ in range(2):
+                app.learning.record("bounty", "piper", 3, 60.0, 100, 5,
+                                    finished=True, won=True,
+                                    playstyle="universal.pyla")
+            self.assertIsNone(app.update_coach_notice())
+            for _ in range(3):
+                app.learning.record("bounty", "piper", 3, 60.0, 100, 5,
+                                    finished=True, won=True,
+                                    playstyle="ball_hawk.pyla")
+            notice = app.update_coach_notice()
+            self.assertIsNotNone(notice)
+            self.assertEqual((notice["old"], notice["new"]),
+                             ("universal.pyla", "ball_hawk.pyla"))
+            page = app.pages["playstyles"]
+            page.coach.refresh(resources.list_playstyles())
+            app.update()
+            self.assertEqual(page.coach.notice.winfo_manager(), "pack")
+            text = page.coach.notice_label.cget("text")
+            self.assertIn("coach changed to ball_hawk.pyla", text)
+            self.assertIn("was universal.pyla", text)
+            app.dismiss_coach_notice()
+            app.update()
+            self.assertIsNone(app.coach_notice)
+            self.assertEqual(page.coach.notice.winfo_manager(), "")
+        finally:
+            app.destroy()
+
+    def test_profile_shows_the_win_rate_trend_sparkline(self):
+        app = ui.App("bounty", persist=True, hidden=True, language="en")
+        try:
+            for index in range(8):
+                app.learning.record("bounty", "piper", 3, 60.0, 100, 5,
+                                    finished=True, won=index < 4,
+                                    playstyle="universal.pyla")
+            app.show_page("profile")
+            app.update()
+            page = app.pages["profile"]
+            self.assertEqual(page.trend_label.cget("text"),
+                             "trend 100% \u2192 0%")
+            self.assertEqual(page.trend_spark.winfo_manager(), "pack")
+            self.assertGreaterEqual(len(page.trend_spark.find_all()), 2)
+        finally:
+            app.destroy()
+
     def test_the_profile_reads_the_coach_and_shows_a_best_brawler(self):
         # English on purpose: this pins the copy as well as the numbers.
         app = ui.App("bounty", persist=True, hidden=True, language="en")

@@ -2,7 +2,7 @@
 
 VANTA reads the screen and plays Brawl Stars in a local sandbox, or on an emulator or phone with an explicit command. It sends input only when you arm it.
 
-Release [0.5.61](https://github.com/ezurinho/vanta/releases/tag/v0.5.61) (2026-12-16) carries `VANTA.exe`, `LICENSE` and `SHA256SUMS.txt`. The exe is unsigned.
+Release [0.5.62](https://github.com/ezurinho/vanta/releases/tag/v0.5.62) (2026-12-16) carries `VANTA.exe`, `LICENSE` and `SHA256SUMS.txt`. The exe is unsigned.
 
 ## Install
 

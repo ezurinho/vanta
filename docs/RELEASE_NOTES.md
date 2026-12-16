@@ -1,3 +1,34 @@
+# VANTA 0.5.62
+
+A closing session summary, a win-rate trend sparkline on Profile and a clear
+notice when the coach changes its playstyle pick.
+
+- **Session summary at close**: every match recorded during this run is kept
+  in `SessionController.run_rows`; closing the window writes
+  `session-YYYYMMDD-HHMMSS.md` and `.json` under the logs folder with matches,
+  W-L, win rate, goals, total time and time per brawler, logs the path, and
+  saves `last_session_summary` in settings. Profile shows the last session
+  line (matches, rate, goals, brawlers with time) above the coach note.
+- **Coach playstyle change notice**: after each learned match the app compares
+  the own-data recommendation with the last seen pick per mode
+  (`coach_seen` in settings). When it changes and differs from the active
+  file, the Playstyles coach shows `coach changed to <new> (was <old>)` with
+  its record and rate, logs the change, and offers `ok` to dismiss it. Using
+  the new pick clears it.
+- **Profile trend**: `coach.win_trend` groups decided matches into windows of
+  four (up to six windows, oldest to newest) and reports the delta between
+  the last two. Profile draws a flat sparkline beside the form note and
+  prints `trend 50% -> 75%`; with fewer than eight decided matches it says
+  how many are still needed instead of calling a trend.
+- Tests: `tests/test_coach.py` adds session summary and win-trend cases;
+  `tests/test_ui_app.py` adds the closing summary, coach notice and trend
+  sparkline checks. Headless slice 2779 tests, full suite 3007 tests
+  (228 Tk-window).
+- Sources: Brawl Planet player tracker (long-term win rates per brawler),
+  Brawl Stats Analyzer (battle history and per-brawler rates), BrawlIQ
+  (win-rate trend and tilt detection) and Brawlest methodology (sample
+  behind every rate); see `docs/ROUND66.md`.
+
 # VANTA 0.5.61
 
 Each recent session keeps its playstyle, and the coach report prints the match
