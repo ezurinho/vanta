@@ -19,6 +19,13 @@ TRACK_BLOCK = 5
 MIN_PLAYSTYLE_FINISHED = 2
 CONFIDENT_PLAYSTYLE_FINISHED = 4
 CONFIDENT_PLAYSTYLE_RATE = 0.55
+TILT_STREAK = 3
+TIME_BANDS = ((0, 6, "night 00-06"), (6, 12, "morning 06-12"),
+              (12, 18, "afternoon 12-18"), (18, 24, "evening 18-24"))
+TIME_MIN_DECIDED = 6
+TIME_MIN_BAND = 3
+STREAK_MIN_BEST = 3
+STREAK_MIN_DECIDED = 3
 
 
 def _rate(wins: int, finished: int) -> float:
@@ -492,9 +499,15 @@ def coach_report_text(learning, mode_id: str, current_playstyle: str = "") -> st
     form = form_comparison(learning)
     week = weekly_recap(learning)
     modes = mode_breakdown(learning)
+    tilt = tilt_guard(learning)
+    best_time = best_time_report(learning)
+    streaks = brawler_streaks(learning)
     lines += ["", "## focus", "", plan["text"],
               "form: %s" % form["text"],
-              "week: %s" % week["text"]]
+              "week: %s" % week["text"],
+              "tilt: %s" % tilt["text"],
+              "best time: %s" % best_time["text"],
+              "streak: %s" % streaks["text"]]
     lines += ["", "## by mode", ""]
     if modes["rows"]:
         lines += ["| mode | sessions | W-L | win rate | goals | time |",
@@ -555,6 +568,9 @@ def coach_report_html(learning, mode_id: str, current_playstyle: str = "",
     form = form_comparison(learning)
     week = weekly_recap(learning, now=now)
     modes = mode_breakdown(learning)
+    tilt = tilt_guard(learning)
+    best_time = best_time_report(learning)
+    streaks = brawler_streaks(learning)
     rows = progress["rows"]
     brawler_rows = []
     for row in rows:
@@ -630,9 +646,11 @@ def coach_report_html(learning, mode_id: str, current_playstyle: str = "",
         _html_table(("playstyle", "sessions", "W-L", "win rate",
                      "goals/session"), style_rows),
         "<h2>focus</h2><div class=\"card\"><p>%s</p><p>form: %s</p>"
-        "<p>week: %s</p></div>" % (
+        "<p>week: %s</p><p>tilt: %s</p><p>best time: %s</p>"
+        "<p>streak: %s</p></div>" % (
             html.escape(plan["text"]), html.escape(form["text"]),
-            html.escape(week["text"])),
+            html.escape(week["text"]), html.escape(tilt["text"]),
+            html.escape(best_time["text"]), html.escape(streaks["text"])),
         "<h2>by mode</h2>",
         _html_table(("mode", "sessions", "W-L", "win rate", "goals", "time"),
                     mode_rows),
@@ -844,4 +862,162 @@ def win_trend(learning, window: int = 4, max_points: int = 6) -> dict:
         "decided": len(ordered),
         "window": window,
         "need": max(0, 2 * window - len(ordered)),
+    }
+
+
+def tilt_guard(learning, streak: int = TILT_STREAK) -> dict:
+    """Warn when the newest decided matches are a losing run.
+
+    Counts only finished results from the saved history; open sessions
+    neither extend nor break the run. The warning needs `streak` losses in
+    a row at the newest end so the advice is about the last games played.
+    """
+    streak = max(1, int(streak))
+    rows = []
+    if learning is not None:
+        try:
+            rows = list(learning.recent_rows(decided_only=True))
+        except (AttributeError, TypeError, ValueError):
+            rows = []
+    losing = 0
+    for row in rows:
+        if row.get("result") == "loss":
+            losing += 1
+        else:
+            break
+    tilted = losing >= streak
+    if tilted:
+        text = "%d losses in a row \u00b7 take a break" % losing
+    elif not rows:
+        text = "no decided matches yet"
+    elif losing:
+        text = "%d loss%s, below the %d-loss warning" % (
+            losing, "" if losing == 1 else "es", streak)
+    else:
+        text = "last result win"
+    return {
+        "losing": losing,
+        "streak": streak,
+        "tilted": tilted,
+        "decided": len(rows),
+        "text": text,
+    }
+
+
+def best_time_report(learning, min_decided: int = TIME_MIN_DECIDED,
+                     min_band: int = TIME_MIN_BAND) -> dict:
+    """Win rate by local time of day in four six-hour bands.
+
+    Uses dated decided matches only. A band needs `min_band` decided games
+    and the whole history needs `min_decided` before one is named the best;
+    below that the report says how many more games it needs instead of
+    crowning a lucky hour.
+    """
+    min_decided = max(1, int(min_decided))
+    min_band = max(1, int(min_band))
+    rows = []
+    if learning is not None:
+        try:
+            rows = list(learning.recent_rows(decided_only=True))
+        except (AttributeError, TypeError, ValueError):
+            rows = []
+    dated = [row for row in rows if int(row.get("at") or 0) > 0]
+    bands = [{"band": label, "start": start, "end": end,
+              "wins": 0, "losses": 0, "decided": 0, "win_rate": None}
+             for start, end, label in TIME_BANDS]
+    for row in dated:
+        hour = time.localtime(int(row["at"])).tm_hour
+        index = min(len(bands) - 1, max(0, hour // 6))
+        band = bands[index]
+        if row.get("result") == "win":
+            band["wins"] += 1
+        else:
+            band["losses"] += 1
+        band["decided"] += 1
+    for band in bands:
+        if band["decided"]:
+            band["win_rate"] = band["wins"] / band["decided"]
+    eligible = [band for band in bands if band["decided"] >= min_band]
+    eligible.sort(key=lambda band: (-band["win_rate"], -band["decided"],
+                                    band["start"]))
+    best = eligible[0] if eligible else None
+    enough = bool(best is not None and len(dated) >= min_decided)
+    if enough:
+        need = 0
+        text = "%s (%s, %d-%d)" % (
+            best["band"], _pct(best["win_rate"]), best["wins"], best["losses"])
+    else:
+        best = None
+        if len(dated) < min_decided:
+            need = min_decided - len(dated)
+            text = "need %d more decided matches" % need
+        else:
+            top_band = max((band["decided"] for band in bands), default=0)
+            need = max(1, min_band - top_band)
+            text = "need %d more decided matches in one time band" % need
+    return {
+        "bands": bands,
+        "best": dict(best) if best is not None else None,
+        "enough": enough,
+        "dated": len(dated),
+        "need": need,
+        "text": text,
+    }
+
+
+def brawler_streaks(learning) -> dict:
+    """Current and best win streak per brawler from decided history.
+
+    Rows are read oldest to newest so a loss breaks the run. Only a brawler
+    with `STREAK_MIN_DECIDED` decided matches and a best run of at least
+    `STREAK_MIN_BEST` wins can be named the top streak.
+    """
+    rows = []
+    if learning is not None:
+        try:
+            rows = list(learning.recent_rows(decided_only=True))
+        except (AttributeError, TypeError, ValueError):
+            rows = []
+    per: dict = {}
+    for row in reversed(rows):
+        brawler_id = str(row.get("brawler") or "")
+        if not brawler_id:
+            continue
+        entry = per.setdefault(brawler_id, {
+            "id": brawler_id, "decided": 0, "wins": 0,
+            "current": 0, "best": 0, "run": 0})
+        entry["decided"] += 1
+        if row.get("result") == "win":
+            entry["wins"] += 1
+            entry["run"] += 1
+            entry["best"] = max(entry["best"], entry["run"])
+        else:
+            entry["run"] = 0
+        entry["current"] = entry["run"]
+    out = []
+    for entry in per.values():
+        known = BY_ID.get(entry["id"])
+        out.append({
+            "id": entry["id"],
+            "name": known.name if known is not None else entry["id"],
+            "decided": entry["decided"],
+            "wins": entry["wins"],
+            "current": entry["current"],
+            "best": entry["best"],
+            "win_rate": entry["wins"] / entry["decided"] if entry["decided"] else None,
+        })
+    out.sort(key=lambda row: (-row["best"], -row["current"],
+                              -row["decided"], row["id"]))
+    eligible = [row for row in out if row["best"] >= STREAK_MIN_BEST
+                and row["decided"] >= STREAK_MIN_DECIDED]
+    top = eligible[0] if eligible else None
+    if top is not None:
+        text = "%s %d wins \u00b7 %d decided" % (
+            top["name"], top["best"], top["decided"])
+    else:
+        text = "no %d-win streak yet" % STREAK_MIN_BEST
+    return {
+        "rows": out,
+        "top": dict(top) if top is not None else None,
+        "text": text,
     }

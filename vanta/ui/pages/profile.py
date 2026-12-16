@@ -518,6 +518,22 @@ class ProfilePage(tk.Frame):
                 for row in decided_modes[:3]]
             note_lines.append(self.app.t(
                 "profile.modes", modes=" \u00b7 ".join(parts)))
+        tilt = coach_core.tilt_guard(self.app.learning)
+        if tilt["tilted"]:
+            note_lines.append(self.app.t("profile.tilt", n=tilt["losing"]))
+        best_time = coach_core.best_time_report(self.app.learning)
+        if best_time["enough"] and best_time["best"] is not None:
+            band = best_time["best"]
+            note_lines.append(self.app.t(
+                "profile.best_time", band=band["band"],
+                rate="%d%%" % round((band["win_rate"] or 0.0) * 100),
+                wins=band["wins"], losses=band["losses"]))
+        streaks = coach_core.brawler_streaks(self.app.learning)
+        if streaks["top"] is not None:
+            top = streaks["top"]
+            note_lines.append(self.app.t(
+                "profile.streak_top", brawler=top["name"],
+                n=top["best"], decided=top["decided"]))
         note_lines.append(base_note)
         self.coach_note.configure(text="\n".join(note_lines))
 

@@ -987,6 +987,21 @@ STRINGS = {
         "en": "modes: {modes}",
         "pt": "modos: {modes}",
     },
+    "profile.tilt": {
+        "es": "pausa: {n} derrotas seguidas \u00b7 descansa un poco",
+        "en": "break: {n} losses in a row \u00b7 take a breather",
+        "pt": "pausa: {n} derrotas seguidas \u00b7 descanse um pouco",
+    },
+    "profile.best_time": {
+        "es": "mejor horario: {band} ({rate}, {wins}-{losses})",
+        "en": "best time: {band} ({rate}, {wins}-{losses})",
+        "pt": "melhor hor\u00e1rio: {band} ({rate}, {wins}-{losses})",
+    },
+    "profile.streak_top": {
+        "es": "racha: {brawler} {n} victorias seguidas \u00b7 {decided} partidas",
+        "en": "streak: {brawler} {n} wins in a row \u00b7 {decided} decided",
+        "pt": "sequ\u00eancia: {brawler} {n} vit\u00f3rias seguidas \u00b7 {decided} partidas",
+    },
     "profile.export_html": {"es": "html", "en": "html", "pt": "html"},
     "profile.form_note": {
         "es": "%d sesi\u00f3n%s%s  \u00b7  las m\u00e1s nuevas primero",

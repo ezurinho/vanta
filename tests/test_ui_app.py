@@ -950,6 +950,33 @@ class ShellTest(unittest.TestCase):
         finally:
             app.destroy()
 
+    def test_profile_shows_tilt_best_time_and_streak_from_own_matches(self):
+        app = ui.App("bounty", persist=False, hidden=True, language="en")
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        try:
+            app.learning = Learning(os.path.join(tmp.name, "learning.json"))
+            # oldest first: 4 wins piper at 14-17, then 3 losses bull at 18-20
+            for _hour in (14, 15, 16, 17):
+                app.learning.record("bounty", "piper", 2, 90.0,
+                                    finished=True, won=True,
+                                    playstyle="hawk.pyla")
+            for _hour in (18, 19, 20):
+                app.learning.record("bounty", "bull", 0, 90.0,
+                                    finished=True, won=False,
+                                    playstyle="base.pyla")
+            hours = [20, 19, 18, 17, 16, 15, 14]
+            for item, hour in zip(app.learning._recent, hours, strict=False):
+                item["at"] = int(time.mktime((2026, 12, 16, hour, 0, 0, 0, 0, -1)))
+            app.show_page("profile")
+            app.update()
+            note = app.pages["profile"].coach_note.cget("text")
+            self.assertIn("break: 3 losses in a row", note)
+            self.assertIn("best time: afternoon 12-18 (100%, 4-0)", note)
+            self.assertIn("streak: Piper 4 wins in a row \u00b7 4 decided", note)
+        finally:
+            app.destroy()
+
     def test_the_goal_word_agrees_with_its_number(self):
         app = ui.App("bounty", persist=False, hidden=True, language="es")
         try:

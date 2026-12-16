@@ -1,3 +1,13 @@
+# VANTA 0.5.67
+
+A tilt guard, best time to play and brawler win streaks, all from the matches this app recorded.
+
+- **Tilt guard**: `coach.tilt_guard()` counts consecutive losses at the newest end of the decided history and warns at three in a row; open sessions do not extend or break the run. Profile adds a `break:` line only when it fires; the Markdown and HTML reports add `tilt:`.
+- **Best time to play**: `coach.best_time_report()` splits dated decided matches into four local six-hour bands (night 00-06, morning 06-12, afternoon 12-18, evening 18-24). It names the best band only with six dated decided matches in total and three in that band; otherwise it says how many more games it needs. Profile shows `best time:` when the sample is enough; both reports include it.
+- **Brawler streaks**: `coach.brawler_streaks()` tracks current and best win runs per brawler from oldest to newest; a top streak needs three decided matches on that brawler and a three-win run. Profile shows `streak:`, and the reports include it.
+- Tests: 3 new `tests/test_coach.py` cases and 1 hidden Tk test in `tests/test_ui_app.py`; the HTML report test also checks the new lines. Sources: Brawl Planet, Brawlify, BrawlIQ (hour-of-day win rate and tilt detection), Brawl Vision and Brawl Insights. See `docs/ROUND71.md`.
+- Sample rules and limits: only saved local matches with a timestamp count for time bands; undated rows stay out; no external API, no telemetry, no invented rates.
+
 # VANTA 0.5.66
 
 A weekly recap, a per-mode breakdown and a self-contained HTML coach report, on top of the per-mode pick and coach CLI from 0.5.65.

@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 import tempfile
+import time
 import unittest
 
 from vanta.core import coach
@@ -366,6 +367,96 @@ class CoachCoreTest(unittest.TestCase):
                           by["brawl_ball"]["win_rate"]), (2, 1, 1.0))
         self.assertEqual(coach.mode_breakdown(None)["rows"], [])
 
+    def test_tilt_guard_counts_a_recent_losing_streak(self):
+        empty = coach.tilt_guard(self.coach)
+        self.assertFalse(empty["tilted"])
+        self.assertEqual(empty["text"], "no decided matches yet")
+        self._win("bounty", "piper", "hawk.pyla", 2)
+        self._loss("bounty", "bull", "base.pyla", 2)
+        two = coach.tilt_guard(self.coach)
+        self.assertFalse(two["tilted"])
+        self.assertEqual(two["losing"], 2)
+        self.assertIn("below the 3-loss warning", two["text"])
+        self._loss("bounty", "bull", "base.pyla", 1)
+        three = coach.tilt_guard(self.coach)
+        self.assertTrue(three["tilted"])
+        self.assertEqual(three["losing"], 3)
+        self.assertEqual(three["text"], "3 losses in a row \u00b7 take a break")
+        self.coach.record("bounty", "piper", 0, 80.0, playstyle="hawk.pyla")
+        still = coach.tilt_guard(self.coach)
+        self.assertTrue(still["tilted"])
+        self._win("bounty", "piper", "hawk.pyla", 1)
+        reset = coach.tilt_guard(self.coach)
+        self.assertFalse(reset["tilted"])
+        self.assertEqual(reset["text"], "last result win")
+
+    def test_best_time_report_groups_hours_and_honours_samples(self):
+        def stamp(hour, day=16):
+            return int(time.mktime((2026, 12, day, hour, 0, 0, 0, 0, -1)))
+        # newest first: 4 evening (3W-1L), 2 morning (0W-2L), 1 afternoon (1W)
+        plan = [
+            ("piper", True, 20), ("piper", True, 19),
+            ("piper", True, 18), ("piper", False, 18),
+            ("bull", False, 8), ("bull", False, 9),
+            ("piper", True, 14),
+        ]
+        for brawler, won, _hour in plan:
+            self.coach.record("bounty", brawler, 1, 90.0, finished=True,
+                              won=won, playstyle="hawk.pyla")
+        for item, (_, _, hour) in zip(self.coach._recent, reversed(plan), strict=False):
+            item["at"] = stamp(hour)
+        report = coach.best_time_report(self.coach)
+        self.assertTrue(report["enough"])
+        self.assertEqual(report["best"]["band"], "evening 18-24")
+        self.assertEqual((report["best"]["wins"], report["best"]["losses"]), (3, 1))
+        self.assertEqual(report["best"]["win_rate"], 0.75)
+        self.assertIn("evening 18-24 (75%, 3-1)", report["text"])
+        by = {band["band"]: band for band in report["bands"]}
+        self.assertEqual(by["morning 06-12"]["decided"], 2)
+        self.assertIsNone(by["night 00-06"]["win_rate"])
+        # undated rows stay out; five dated decided matches need one more
+        small = Learning(os.path.join(self.tmp.name, "small.json"))
+        for _hour in (9, 10, 11, 12, 13):
+            small.record("bounty", "piper", 1, 90.0, finished=True,
+                         won=True, playstyle="hawk.pyla")
+        for item, hour in zip(small._recent, (9, 10, 11, 12, 13), strict=False):
+            item["at"] = stamp(hour)
+        small._recent[0]["at"] = 0
+        part = coach.best_time_report(small)
+        self.assertFalse(part["enough"])
+        self.assertIsNone(part["best"])
+        self.assertEqual(part["need"], 2)
+        self.assertEqual(part["dated"], 4)
+        self.assertIn("need 2 more decided matches", part["text"])
+        empty = coach.best_time_report(None)
+        self.assertFalse(empty["enough"])
+        self.assertEqual(empty["dated"], 0)
+
+    def test_brawler_streaks_tracks_current_and_best_with_sample_guard(self):
+        # oldest to newest: piper W W L W W W, bull L L W W
+        for won in (True, True, False, True, True, True):
+            self.coach.record("bounty", "piper", 1, 90.0, finished=True,
+                              won=won, playstyle="hawk.pyla")
+        for won in (False, False, True, True):
+            self.coach.record("bounty", "bull", 1, 90.0, finished=True,
+                              won=won, playstyle="base.pyla")
+        data = coach.brawler_streaks(self.coach)
+        by = {row["id"]: row for row in data["rows"]}
+        self.assertEqual((by["piper"]["current"], by["piper"]["best"]), (3, 3))
+        self.assertEqual((by["bull"]["current"], by["bull"]["best"]), (2, 2))
+        self.assertEqual(data["top"]["id"], "piper")
+        self.assertEqual(data["top"]["name"], "Piper")
+        self.assertEqual(data["text"], "Piper 3 wins \u00b7 6 decided")
+        # two wins are not a streak; a short sample is not a pattern
+        small = Learning(os.path.join(self.tmp.name, "streak.json"))
+        small.record("bounty", "piper", 1, 90.0, finished=True, won=True)
+        small.record("bounty", "piper", 1, 90.0, finished=True, won=True)
+        none = coach.brawler_streaks(small)
+        self.assertIsNone(none["top"])
+        self.assertEqual(none["text"], "no 3-win streak yet")
+        empty = coach.brawler_streaks(None)
+        self.assertEqual(empty["rows"], [])
+
     def test_html_report_is_dark_self_contained_and_escaped(self):
         self._win("bounty", "piper", "hawk.pyla", 3)
         self._loss("bounty", "bull", "base.pyla", 2)
@@ -378,6 +469,9 @@ class CoachCoreTest(unittest.TestCase):
         self.assertIn("<h2>by mode</h2>", report)
         self.assertIn("<h2>focus</h2>", report)
         self.assertIn("this week:", report)
+        self.assertIn("tilt: ", report)
+        self.assertIn("best time: ", report)
+        self.assertIn("streak: ", report)
         self.assertIn("focus Bull (0-2, 0%)", report)
         self.assertNotIn("<script", report)
         self.assertNotIn("<b>.pyla", report)
