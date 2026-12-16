@@ -9,6 +9,7 @@ data to a small Markdown file so it can be read outside the app.
 from __future__ import annotations
 
 import csv
+import html
 import os
 import time
 
@@ -300,6 +301,110 @@ def mode_brawler_report(learning, mode_id: str,
     }
 
 
+def weekly_recap(learning, now=None, days: int = 7) -> dict:
+    """This week against the week before, from dated saved matches.
+
+    Reads the newest saved rows (the last 25 kept by Learning). A week with
+    no decided match has no win rate; the delta needs a decided match in
+    both weeks, and rows without a timestamp stay out instead of landing
+    in today's bucket.
+    """
+    days = max(1, int(days))
+    now_ts = float(now if now is not None else time.time())
+    span = days * 86400
+    rows = []
+    if learning is not None:
+        try:
+            rows = list(learning.recent_rows())
+        except (AttributeError, TypeError, ValueError):
+            rows = []
+    rows = [row for row in rows if int(row.get("at") or 0) > 0]
+
+    def stats(start, end):
+        chunk = [row for row in rows if start <= row["at"] < end]
+        wins = sum(1 for row in chunk if row.get("result") == "win")
+        losses = sum(1 for row in chunk if row.get("result") == "loss")
+        decided = wins + losses
+        return {
+            "matches": len(chunk),
+            "wins": wins,
+            "losses": losses,
+            "decided": decided,
+            "win_rate": (wins / decided) if decided else None,
+            "goals": sum(int(row.get("goals") or 0) for row in chunk),
+            "seconds": sum(float(row.get("seconds") or 0.0) for row in chunk),
+        }
+
+    recent = stats(now_ts - span, now_ts + 1)
+    prior = stats(now_ts - 2 * span, now_ts - span)
+    enough = bool(recent["decided"] and prior["decided"])
+    delta = (recent["win_rate"] - prior["win_rate"]) if enough else None
+    parts = ["this week: %d match%s" % (recent["matches"],
+                                        "" if recent["matches"] == 1 else "es")]
+    if recent["decided"]:
+        parts.append("%d-%d (%s)" % (recent["wins"], recent["losses"],
+                                     _pct(recent["win_rate"])))
+    parts.append("%d goal%s" % (recent["goals"],
+                                "" if recent["goals"] == 1 else "s"))
+    if enough:
+        delta_rate = recent["win_rate"] - prior["win_rate"]
+        parts.append("prev week %s (%d-%d) · %s%s" % (
+            _pct(prior["win_rate"]), prior["wins"], prior["losses"],
+            "+" if delta_rate > 0 else "", _pct(delta_rate)))
+    elif recent["matches"]:
+        parts.append("prev week: no decided sample")
+    return {
+        "days": days,
+        "rows": len(rows),
+        "matches": recent["matches"],
+        "wins": recent["wins"],
+        "losses": recent["losses"],
+        "decided": recent["decided"],
+        "win_rate": recent["win_rate"],
+        "goals": recent["goals"],
+        "seconds": recent["seconds"],
+        "recent": recent,
+        "prior": prior,
+        "enough": enough,
+        "delta_rate": delta,
+        "text": " · ".join(parts),
+    }
+
+
+def mode_breakdown(learning) -> dict:
+    """Win rate, goals and time per played mode from the recent rows."""
+    rows = []
+    if learning is not None:
+        try:
+            rows = list(learning.recent_rows())
+        except (AttributeError, TypeError, ValueError):
+            rows = []
+    modes: dict = {}
+    for row in rows:
+        mode = str(row.get("mode") or "").strip().lower() or "unknown"
+        item = modes.setdefault(mode, {
+            "mode": mode, "sessions": 0, "wins": 0, "losses": 0,
+            "decided": 0, "goals": 0, "seconds": 0.0,
+        })
+        item["sessions"] += 1
+        item["goals"] += int(row.get("goals") or 0)
+        item["seconds"] += float(row.get("seconds") or 0.0)
+        if row.get("result") == "win":
+            item["wins"] += 1
+            item["decided"] += 1
+        elif row.get("result") == "loss":
+            item["losses"] += 1
+            item["decided"] += 1
+    ordered = []
+    for item in modes.values():
+        item["seconds"] = round(item["seconds"], 1)
+        item["win_rate"] = ((item["wins"] / item["decided"])
+                             if item["decided"] else None)
+        ordered.append(item)
+    ordered.sort(key=lambda item: (-item["sessions"], item["mode"]))
+    return {"rows": ordered, "total": len(rows)}
+
+
 def export_matches_csv(learning, directory: str, now=None, limit: int | None = None) -> dict:
     """Write the saved recent matches to a CSV file and return it."""
     os.makedirs(directory, exist_ok=True)
@@ -385,8 +490,25 @@ def coach_report_text(learning, mode_id: str, current_playstyle: str = "") -> st
     lines += ["", "## mode pick", "", pick["text"]]
     plan = training_plan(learning, mode_id)
     form = form_comparison(learning)
+    week = weekly_recap(learning)
+    modes = mode_breakdown(learning)
     lines += ["", "## focus", "", plan["text"],
-              "form: %s" % form["text"]]
+              "form: %s" % form["text"],
+              "week: %s" % week["text"]]
+    lines += ["", "## by mode", ""]
+    if modes["rows"]:
+        lines += ["| mode | sessions | W-L | win rate | goals | time |",
+                  "| --- | ---: | ---: | ---: | ---: | ---: |"]
+        for row in modes["rows"]:
+            record = ("%d-%d" % (row["wins"], row["losses"])
+                      if row["decided"] else "\u2014")
+            seconds = max(0, int(round(row["seconds"])))
+            clock = "%d:%02d" % (seconds // 60, seconds % 60)
+            lines.append("| %s | %d | %s | %s | %d | %s |" % (
+                row["mode"], row["sessions"], record,
+                _signed(row["win_rate"]), row["goals"], clock))
+    else:
+        lines.append("no recent matches recorded yet")
     recent = []
     if learning is not None:
         try:
@@ -412,9 +534,134 @@ def coach_report_text(learning, mode_id: str, current_playstyle: str = "") -> st
         lines.append("no recent matches recorded yet")
     return "\n".join(lines) + "\n"
 
+def _html_table(headers, rows) -> str:
+    head = "".join("<th>%s</th>" % html.escape(str(item)) for item in headers)
+    body = []
+    for row in rows:
+        body.append("<tr>%s</tr>" % "".join(
+            "<td>%s</td>" % html.escape(str(cell)) for cell in row))
+    if not body:
+        return "<p class=\"empty\">no data yet</p>"
+    return "<table><thead><tr>%s</tr></thead><tbody>%s</tbody></table>" % (
+        head, "".join(body))
+
+
+def coach_report_html(learning, mode_id: str, current_playstyle: str = "",
+                      now=None) -> str:
+    """The same own-data report as one self-contained dark HTML page."""
+    progress = brawler_progress(learning)
+    styles = playstyle_report(learning, mode_id, current=current_playstyle)
+    plan = training_plan(learning, mode_id)
+    form = form_comparison(learning)
+    week = weekly_recap(learning, now=now)
+    modes = mode_breakdown(learning)
+    rows = progress["rows"]
+    brawler_rows = []
+    for row in rows:
+        record = ("%d-%d" % (row["wins"], row["losses"])
+                  if row["finished"] else "\u2014")
+        block = ("%d/%d" % (row["done"], row["block_size"])
+                 if row["finished"] else "no decided matches")
+        brawler_rows.append((row["name"], row["sessions"], record,
+                             _signed(row["win_rate"]), "%.1f" % row["rate"], block))
+    style_rows = []
+    for row in styles["rows"]:
+        record = ("%d-%d" % (row["wins"], row["losses"])
+                  if row["finished"] else "\u2014")
+        style_rows.append((row["id"] + (" (best)" if row.get("best") else ""),
+                           row["sessions"], record,
+                           _signed(row["win_rate"] if row["finished"] else None),
+                           "%.1f" % row["rate"]))
+    mode_rows = []
+    for row in modes["rows"]:
+        record = ("%d-%d" % (row["wins"], row["losses"])
+                  if row["decided"] else "\u2014")
+        mode_rows.append((row["mode"], row["sessions"], record,
+                          _signed(row["win_rate"]), row["goals"],
+                          _clock(row["seconds"])))
+    recent_rows = []
+    recent = []
+    if learning is not None:
+        try:
+            recent = list(learning.recent_rows(limit=10))
+        except (AttributeError, TypeError, ValueError):
+            recent = []
+    for row in recent:
+        known = BY_ID.get(row["brawler"])
+        brawler = known.name if known is not None else (row["brawler"] or "\u2014")
+        when = (time.strftime("%Y-%m-%d %H:%M", time.localtime(row["at"]))
+                if row["at"] else "\u2014")
+        recent_rows.append((when, row["mode"] or "\u2014", brawler,
+                            row["playstyle"] or "\u2014", row["result"],
+                            row["goals"], _clock(row["seconds"])))
+    generated = time.strftime("%Y-%m-%d %H:%M:%S",
+                              time.localtime(now if now is not None else time.time()))
+    overall = ("%dW %dL \u00b7 %s" % (
+        sum(row["wins"] for row in rows),
+        sum(row["finished"] for row in rows) - sum(row["wins"] for row in rows),
+        _signed(_rate(sum(row["wins"] for row in rows),
+                      sum(row["finished"] for row in rows))))
+        if rows else "no sessions yet")
+    parts = [
+        "<!doctype html>",
+        "<html lang=\"en\"><head><meta charset=\"utf-8\">",
+        "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">",
+        "<title>VANTA coach report</title>",
+        "<style>",
+        ":root{color-scheme:dark}body{margin:0;background:#0d1013;color:#e7ecef;"
+        "font:14px/1.5 ui-monospace,Consolas,monospace}main{max-width:880px;"
+        "margin:0 auto;padding:24px 16px 48px}h1{font-size:20px;margin:0 0 4px}"
+        "h2{font-size:13px;text-transform:lowercase;color:#9aa7b1;margin:26px 0 8px;"
+        "letter-spacing:.04em}p{margin:6px 0}.meta{color:#9aa7b1;font-size:12px}"
+        "table{width:100%;border-collapse:collapse;margin:8px 0;font-size:13px}"
+        "th,td{text-align:left;padding:6px 8px;border-bottom:1px solid #232b32}"
+        "th{color:#9aa7b1;font-weight:400}td:first-child{color:#f0f3f5}"
+        ".card{background:#151a1f;border:1px solid #232b32;border-radius:6px;padding:12px 14px}"
+        ".empty{color:#9aa7b1}.note{color:#9aa7b1;font-size:12px;margin-top:24px}"
+        "</style></head><body><main>",
+        "<h1>vanta coach report</h1>",
+        "<p class=\"meta\">mode: %s \u00b7 generated: %s</p>" % (
+            html.escape(str(mode_id)), html.escape(generated)),
+        "<h2>overall</h2><p>%s</p>" % html.escape(overall),
+        "<h2>brawlers</h2>",
+        _html_table(("brawler", "sessions", "W-L", "win rate",
+                     "goals/session", "block"), brawler_rows),
+        "<h2>playstyles in %s</h2>" % html.escape(str(mode_id)),
+        _html_table(("playstyle", "sessions", "W-L", "win rate",
+                     "goals/session"), style_rows),
+        "<h2>focus</h2><div class=\"card\"><p>%s</p><p>form: %s</p>"
+        "<p>week: %s</p></div>" % (
+            html.escape(plan["text"]), html.escape(form["text"]),
+            html.escape(week["text"])),
+        "<h2>by mode</h2>",
+        _html_table(("mode", "sessions", "W-L", "win rate", "goals", "time"),
+                    mode_rows),
+        "<h2>recent matches</h2>",
+        _html_table(("when", "mode", "brawler", "playstyle", "result",
+                     "goals", "time"), recent_rows),
+        "<p class=\"note\">Local history only \u00b7 W/L from finished "
+        "matches \u00b7 the coach reads what happened, it does not invent numbers.</p>",
+        "</main></body></html>",
+    ]
+    return "\n".join(parts) + "\n"
+
+
+def export_coach_html(learning, mode_id: str, directory: str,
+                      current_playstyle: str = "", now=None) -> dict:
+    """Write the report to `coach-YYYYMMDD-HHMMSS.html` and return it."""
+    text = coach_report_html(learning, mode_id, current_playstyle, now=now)
+    os.makedirs(directory, exist_ok=True)
+    stamp = time.strftime("%Y%m%d-%H%M%S",
+                          time.localtime(now if now is not None else time.time()))
+    path = os.path.join(directory, "coach-%s.html" % stamp)
+    with open(path, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(text)
+    return {"path": path, "text": text}
+
+
 def export_coach_report(learning, mode_id: str, directory: str,
                         current_playstyle: str = "", now=None) -> dict:
-    """Write the report to `coach-YYYYMMDD-HHMMSS.md` and return it."""
+    """Write the report as Markdown and HTML beside the matches CSV."""
     text = coach_report_text(learning, mode_id, current_playstyle)
     os.makedirs(directory, exist_ok=True)
     stamp = time.strftime("%Y%m%d-%H%M%S",
@@ -422,9 +669,11 @@ def export_coach_report(learning, mode_id: str, directory: str,
     path = os.path.join(directory, "coach-%s.md" % stamp)
     with open(path, "w", encoding="utf-8", newline="\n") as handle:
         handle.write(text)
+    html_result = export_coach_html(learning, mode_id, directory,
+                                    current_playstyle, now=now)
     csv_result = _write_matches_csv(learning, directory, stamp)
-    return {"path": path, "text": text, "csv": csv_result["path"],
-            "matched": csv_result["rows"]}
+    return {"path": path, "text": text, "html": html_result["path"],
+            "csv": csv_result["path"], "matched": csv_result["rows"]}
 
 
 def session_summary(rows) -> dict:

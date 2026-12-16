@@ -972,6 +972,22 @@ STRINGS = {
         "en": "form: last {n} {new}% vs previous {old}% · {delta}",
         "pt": "forma: últimas {n} {new}% vs anteriores {old}% · {delta}",
     },
+    "profile.week": {
+        "es": "semana: {matches} partidas · {wins}-{losses} ({rate}) · {goals} goles · anterior {old}% · {delta}",
+        "en": "week: {matches} matches · {wins}-{losses} ({rate}) · {goals} goals · prev {old}% · {delta}",
+        "pt": "semana: {matches} partidas · {wins}-{losses} ({rate}) · {goals} gols · anterior {old}% · {delta}",
+    },
+    "profile.week_plain": {
+        "es": "semana: {matches} partidas · {wins}-{losses} ({rate}) · {goals} goles · sin muestra previa",
+        "en": "week: {matches} matches · {wins}-{losses} ({rate}) · {goals} goals · no previous week sample",
+        "pt": "semana: {matches} partidas · {wins}-{losses} ({rate}) · {goals} gols · sem amostra anterior",
+    },
+    "profile.modes": {
+        "es": "modos: {modes}",
+        "en": "modes: {modes}",
+        "pt": "modos: {modes}",
+    },
+    "profile.export_html": {"es": "html", "en": "html", "pt": "html"},
     "profile.form_note": {
         "es": "%d sesi\u00f3n%s%s  \u00b7  las m\u00e1s nuevas primero",
         "en": "%d session%s%s  \u00b7  newest first",
@@ -2056,6 +2072,7 @@ STRINGS = {
     "log.export_empty": {"es": "no hay sesiones que exportar", "en": "no sessions to export yet", "pt": "nenhuma sessão para exportar"},
     "log.exported": {"es": "historial guardado en {path}", "en": "history saved to {path}", "pt": "histórico salvo em {path}"},
     "log.coach_exported": {"es": "reporte del coach guardado en {path}", "en": "coach report saved to {path}", "pt": "relatório do coach salvo em {path}"},
+    "log.coach_html_exported": {"es": "reporte html del coach guardado en {path}", "en": "coach html report saved to {path}", "pt": "relatório html do coach salvo em {path}"},
     "log.coach_changed": {
         "es": "coach \u00b7 playstyle recomendado cambi\u00f3 de {old} a {new}",
         "en": "coach \u00b7 recommended playstyle changed from {old} to {new}",

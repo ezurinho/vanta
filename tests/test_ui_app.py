@@ -920,6 +920,36 @@ class ShellTest(unittest.TestCase):
         finally:
             app.destroy()
 
+    def test_profile_week_modes_and_html_export_button(self):
+        app = ui.App("bounty", persist=False, hidden=True, language="en")
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        try:
+            app.learning = Learning(os.path.join(tmp.name, "learning.json"))
+            app.learning.record("bounty", "piper", 2, 90.0,
+                                finished=True, won=True, playstyle="hawk.pyla")
+            app.learning.record("brawl_ball", "bull", 1, 90.0,
+                                finished=True, won=False, playstyle="base.pyla")
+            app.show_page("profile")
+            app.update()
+            page = app.pages["profile"]
+            note = page.coach_note.cget("text")
+            self.assertIn("week: 2 matches · 1-1 (50%) · 3 goals", note)
+            self.assertIn("modes: bounty 1-0 (100%) · brawl_ball 0-1 (0%)", note)
+            with mock.patch("vanta.ui.ui_app_actions.app_data_dir",
+                            return_value=tmp.name):
+                page.html_btn.invoke()
+            files = [name for name in os.listdir(tmp.name)
+                     if name.endswith(".html")]
+            self.assertEqual(len(files), 1)
+            with open(os.path.join(tmp.name, files[0]), encoding="utf-8") as fh:
+                report = fh.read()
+            self.assertIn("<!doctype html>", report)
+            self.assertIn("by mode", report)
+            self.assertIn("week: this week:", report)
+        finally:
+            app.destroy()
+
     def test_the_goal_word_agrees_with_its_number(self):
         app = ui.App("bounty", persist=False, hidden=True, language="es")
         try:

@@ -217,6 +217,11 @@ class ProfilePage(tk.Frame):
             variant="ghost", width=74, height=T.BUTTON_H_TINY,
             font_size=T.EYEBROW, bg=T.SURFACE)
         self.export_btn.pack(side="right")
+        self.html_btn = T.Button(
+            coach_head, app.t("profile.export_html"), self._export_coach_html,
+            variant="ghost", width=52, height=T.BUTTON_H_TINY,
+            font_size=T.EYEBROW, bg=T.SURFACE)
+        self.html_btn.pack(side="right", padx=(0, T.GAP_CONTROL))
         self.pin_best_btn = T.Button(
             coach_head, app.t("brawlers.coach.pin"), self._pin_coach_best,
             variant="ghost", width=86, height=T.BUTTON_H_TINY,
@@ -370,6 +375,10 @@ class ProfilePage(tk.Frame):
         if hasattr(self.app, "export_coach"):
             self.app.export_coach()
 
+    def _export_coach_html(self):
+        if hasattr(self.app, "export_coach_html"):
+            self.app.export_coach_html()
+
     def _pin_coach_best(self):
         if hasattr(self.app, "pin_coach_best"):
             self.app.pin_coach_best()
@@ -482,6 +491,33 @@ class ProfilePage(tk.Frame):
                 new=int(round(form["recent"]["rate"] * 100)),
                 old=int(round(form["prior"]["rate"] * 100)),
                 delta="%+d%%" % delta))
+        week = coach_core.weekly_recap(self.app.learning)
+        if week["matches"]:
+            rate_text = ("%d%%" % round(week["win_rate"] * 100)
+                         if week["win_rate"] is not None else "\u2014")
+            if week["enough"]:
+                delta = int(round((week["delta_rate"] or 0.0) * 100))
+                note_lines.append(self.app.t(
+                    "profile.week", matches=week["matches"],
+                    wins=week["wins"], losses=week["losses"],
+                    rate=rate_text, goals=week["goals"],
+                    old=int(round(week["prior"]["win_rate"] * 100)),
+                    delta="%+d%%" % delta))
+            else:
+                note_lines.append(self.app.t(
+                    "profile.week_plain", matches=week["matches"],
+                    wins=week["wins"], losses=week["losses"],
+                    rate=rate_text, goals=week["goals"]))
+        modes = coach_core.mode_breakdown(self.app.learning)
+        decided_modes = [row for row in modes["rows"]
+                         if row["decided"] and row["win_rate"] is not None]
+        if len(decided_modes) >= 2:
+            parts = ["%s %d-%d (%s)" % (
+                row["mode"], row["wins"], row["losses"],
+                "%d%%" % round(row["win_rate"] * 100))
+                for row in decided_modes[:3]]
+            note_lines.append(self.app.t(
+                "profile.modes", modes=" \u00b7 ".join(parts)))
         note_lines.append(base_note)
         self.coach_note.configure(text="\n".join(note_lines))
 

@@ -1,3 +1,13 @@
+# VANTA 0.5.66
+
+A weekly recap, a per-mode breakdown and a self-contained HTML coach report, on top of the per-mode pick and coach CLI from 0.5.65.
+
+- **Weekly recap**: `coach.weekly_recap()` compares this week with the week before from dated saved matches (last 25 kept rows). A week with no decided match has no win rate, and the delta only appears when both weeks have a decided sample; rows without a timestamp stay out. Profile shows a `week:` line; the coach report adds `week:` and the HTML report includes it.
+- **Mode breakdown**: `coach.mode_breakdown()` adds sessions, W-L, win rate, goals and time per mode and the report adds a `## by mode` table; Profile shows a `modes:` line once two modes have decided matches.
+- **HTML coach report**: `coach.coach_report_html()` renders one self-contained dark HTML page (flat styling, no scripts, every cell escaped); `export_coach_html()` writes `coach-YYYYMMDD-HHMMSS.html` and the Markdown export now writes the HTML beside it. Profile has a small **html** button that exports it and logs the path.
+- Tests: 3 new `tests/test_coach.py` cases (weekly split and undated rows, mode breakdown, dark/escaped HTML export) and 1 hidden Tk test in `tests/test_ui_app.py` for the `week:`/`modes:` lines and the **html** button. Headless slice 2807 tests, full suite 3037 tests (230 Tk-window checks).
+- Sources: Brawlify player progress (battle log, brawler stats, win rate, active days, streak), BrawlPlanet (battle history and win rates per brawler), BrawlUp BrawlScore (recent trend and performance by mode), Brawl Insights (filters and long-term stats). See `docs/ROUND70.md`.
+
 # VANTA 0.5.65
 
 A per-mode pick from your own matches and the coach report on the command line.

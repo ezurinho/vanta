@@ -379,6 +379,15 @@ class ActionsMixin:
         self._log(self.t("log.coach_exported", path=result["path"]), "ok")
         return result
 
+    def export_coach_html(self):
+        """Write only the self-contained HTML report and log its path."""
+        from ..core import coach as coach_core
+        result = coach_core.export_coach_html(
+            self.learning, self.mode_id, app_data_dir(),
+            current_playstyle=os.path.basename(self.playstyle_file or ""))
+        self._log(self.t("log.coach_html_exported", path=result["path"]), "ok")
+        return result
+
     def pin_coach_best(self):
         """Pin the brawler the own-data coach trusts; no-op without data."""
         from ..core import coach as coach_core

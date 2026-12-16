@@ -321,5 +321,79 @@ class CoachCoreTest(unittest.TestCase):
         self.assertEqual(lone["rows"], 5)
 
 
+    def test_weekly_recap_splits_two_weeks_and_ignores_undated_rows(self):
+        now = 1_800_000_000.0
+        day = 86400
+        self._win("bounty", "piper", "hawk.pyla", 2)
+        self._loss("bounty", "bull", "base.pyla", 1)
+        self._win("bounty", "piper", "hawk.pyla", 1)
+        self._loss("bounty", "bull", "base.pyla", 1)
+        # newest first: one undated loss, then 2 wins this week, 1W-1L last week
+        stamps = [0, now - 3600, now - 8 * day, now - 9 * day, now - 2 * day]
+        for item, stamp in zip(self.coach._recent, stamps, strict=False):
+            item["at"] = int(stamp)
+        week = coach.weekly_recap(self.coach, now=now)
+        self.assertEqual((week["matches"], week["wins"], week["losses"]), (2, 2, 0))
+        self.assertEqual(week["win_rate"], 1.0)
+        self.assertEqual((week["prior"]["wins"], week["prior"]["losses"]), (1, 1))
+        self.assertTrue(week["enough"])
+        self.assertEqual(week["delta_rate"], 0.5)
+        self.assertIn("this week: 2 matches", week["text"])
+        self.assertIn("prev week 50% (1-1)", week["text"])
+        empty = coach.weekly_recap(None, now=now)
+        self.assertFalse(empty["enough"])
+        self.assertEqual(empty["matches"], 0)
+        self.assertIn("this week: 0 matches", empty["text"])
+        # one week alone has no prior sample, never a zero baseline
+        lone = Learning(os.path.join(self.tmp.name, "lone.json"))
+        lone.record("bounty", "piper", 2, 90.0, finished=True, won=True)
+        lone._recent[0]["at"] = int(now - day)
+        part = coach.weekly_recap(lone, now=now)
+        self.assertFalse(part["enough"])
+        self.assertIn("no decided sample", part["text"])
+
+    def test_mode_breakdown_counts_decided_and_open_rows_per_mode(self):
+        self._win("bounty", "piper", "hawk.pyla", 2)
+        self._loss("bounty", "piper", "hawk.pyla", 1)
+        self._win("brawl_ball", "bull", "base.pyla", 1)
+        self.coach.record("brawl_ball", "bull", 1, 80.0, playstyle="base.pyla")
+        data = coach.mode_breakdown(self.coach)
+        by = {row["mode"]: row for row in data["rows"]}
+        self.assertEqual(data["total"], 5)
+        self.assertEqual((by["bounty"]["sessions"], by["bounty"]["wins"],
+                          by["bounty"]["losses"], by["bounty"]["win_rate"]), (3, 2, 1, 2 / 3))
+        self.assertEqual((by["brawl_ball"]["sessions"], by["brawl_ball"]["decided"],
+                          by["brawl_ball"]["win_rate"]), (2, 1, 1.0))
+        self.assertEqual(coach.mode_breakdown(None)["rows"], [])
+
+    def test_html_report_is_dark_self_contained_and_escaped(self):
+        self._win("bounty", "piper", "hawk.pyla", 3)
+        self._loss("bounty", "bull", "base.pyla", 2)
+        self.coach.record("bounty", "piper", 1, 60.0, playstyle="<b>.pyla")
+        report = coach.coach_report_html(
+            self.coach, "bounty", current_playstyle="hi.pyla", now=0)
+        self.assertIn("<!doctype html>", report)
+        self.assertIn("color-scheme:dark", report)
+        self.assertIn("vanta coach report", report)
+        self.assertIn("<h2>by mode</h2>", report)
+        self.assertIn("<h2>focus</h2>", report)
+        self.assertIn("this week:", report)
+        self.assertIn("focus Bull (0-2, 0%)", report)
+        self.assertNotIn("<script", report)
+        self.assertNotIn("<b>.pyla", report)
+        self.assertIn("&lt;b&gt;.pyla", report)
+        lone = coach.export_coach_html(
+            self.coach, "bounty", self.tmp.name, now=0)
+        self.assertTrue(os.path.isfile(lone["path"]))
+        self.assertTrue(lone["path"].endswith(".html"))
+        result = coach.export_coach_report(
+            self.coach, "bounty", self.tmp.name, now=0)
+        self.assertTrue(os.path.isfile(result["html"]))
+        self.assertTrue(result["html"].endswith(".html"))
+        with open(result["html"], encoding="utf-8") as fh:
+            saved = fh.read()
+        self.assertIn("focus Bull", saved)
+
+
 if __name__ == "__main__":
     unittest.main()
