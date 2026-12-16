@@ -283,11 +283,11 @@ class CoachRow(tk.Canvas):
         self.bind("<Configure>", lambda e: self._draw())
 
     def set(self, rank, brawler, sessions, goals, wins, finished, rate,
-            win_rate, fraction, use_wins):
+            win_rate, fraction, use_wins, *, block_done=0, block_size=5):
         T.cancel(self, self._job)
         self._job = None
         self._data = (rank, brawler, sessions, goals, wins, finished, rate,
-                      win_rate, use_wins)
+                      win_rate, use_wins, block_done, block_size)
         self._target = max(0.0, min(1.0, fraction))
         self._animate()
 
@@ -316,7 +316,8 @@ class CoachRow(tk.Canvas):
             return
         if self._data is None:
             return
-        rank, brawler, sessions, goals, wins, finished, rate, win_rate, use_wins = self._data
+        (rank, brawler, sessions, goals, wins, finished, rate, win_rate,
+         use_wins, block_done, block_size) = self._data
         color = ROLE_COLOR.get(brawler.role, T.ACCENT)
         self.create_text(4, h / 2 - 3, text="%02d" % rank, anchor="w",
                          fill=T.DIM, font=T.font(T.EYEBROW, face=T.MONO))
@@ -347,6 +348,11 @@ class CoachRow(tk.Canvas):
         self.create_text(w - 4, h / 2 - 6, text=value, anchor="e",
                          fill=T.ACCENT if (finished or rate) else T.MUTED,
                          font=T.font(T.SMALL, "bold", face=T.MONO))
+        if finished and block_size:
+            self.create_text(w - 4, h / 2 + 8,
+                             text="%d/%d" % (block_done, block_size),
+                             anchor="e", fill=T.DIM,
+                             font=T.font(T.EYEBROW, face=T.MONO))
         T.rounded(self, 58, h - 6, w - 4, h - 2, 2,
                   fill=T.SURFACE3, outline="")
         bar = (w - 4 - 58) * self._value

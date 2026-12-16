@@ -229,7 +229,7 @@ class LearningTest(unittest.TestCase):
         coach.record("bounty", "piper", 2, 90.0)
         with open(self.path, encoding="utf-8") as fh:
             stored = json.load(fh)
-        self.assertEqual(stored["version"], 2)
+        self.assertEqual(stored["version"], 3)
         self.assertIn("bounty", stored["modes"])
         # Every version 1 field is still written, so an older build reads it.
         for key in ("sessions", "goals", "seconds", "best", "frames",
@@ -256,7 +256,7 @@ class LearningTest(unittest.TestCase):
         coach.record("hot_zone", "rosa", 0, 90.0, finished=True, won=True)
         with open(self.path, encoding="utf-8") as fh:
             stored = json.load(fh)
-        self.assertEqual(stored["version"], 2)
+        self.assertEqual(stored["version"], 3)
         self.assertIn("rwins", stored["modes"]["hot_zone"]["rosa"])
 
     def test_a_corrupt_edge_never_invents_a_sample(self):

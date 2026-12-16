@@ -449,6 +449,36 @@ STRINGS = {
     "playstyles.open_folder": {"es": "abrir carpeta", "en": "open folder", "pt": "abrir pasta"},
     "playstyles.active": {"es": "activo", "en": "active", "pt": "ativo"},
     "playstyles.use": {"es": "usar", "en": "use", "pt": "usar"},
+    "playstyles.coach.title": {"es": "coach de playstyle", "en": "playstyle coach", "pt": "coach de playstyle"},
+    "playstyles.coach.badge": {"es": "tus partidas", "en": "own data", "pt": "suas partidas"},
+    "playstyles.coach.use": {"es": "usar mejor", "en": "use best", "pt": "usar melhor"},
+    "playstyles.coach.none": {
+        "es": "sin partidas decididas en {mode} con un playstyle; juega 2 partidas terminadas para ver una recomendacion",
+        "en": "no decided playstyle matches in {mode} yet; play 2 finished matches for a recommendation",
+        "pt": "sem partidas decididas em {mode} com um playstyle; joga 2 partidas terminadas para ver uma recomendacao",
+    },
+    "playstyles.coach.pick": {
+        "es": "{mode} · el coach sugiere {style}: {record} ({rate}) en {finished} partidas terminadas",
+        "en": "{mode} · coach suggests {style}: {record} ({rate}) over {finished} finished matches",
+        "pt": "{mode} · o coach sugere {style}: {record} ({rate}) em {finished} partidas terminadas",
+    },
+    "playstyles.coach.pick.small": {
+        "es": "{mode} · muestra corta: {style} va {record} ({rate}) en {finished} partidas terminadas",
+        "en": "{mode} · small sample: {style} is {record} ({rate}) over {finished} finished matches",
+        "pt": "{mode} · amostra curta: {style} esta {record} ({rate}) em {finished} partidas terminadas",
+    },
+    "playstyles.coach.row": {
+        "es": "{style} — {record} · {rate} · {finished} terminadas",
+        "en": "{style} — {record} · {rate} · {finished} finished",
+        "pt": "{style} — {record} · {rate} · {finished} terminadas",
+    },
+    "playstyles.coach.row.open": {
+        "es": "{style} — {n} sesiones · sin partidas decididas",
+        "en": "{style} — {n} sessions · no decided matches",
+        "pt": "{style} — {n} sessoes · sem partidas decididas",
+    },
+    "playstyles.coach.best": {"es": "mejor", "en": "best", "pt": "melhor"},
+    "playstyles.coach.active": {"es": "activo", "en": "active", "pt": "ativo"},
     "playstyles.no_description": {
         "es": "sin descripci\u00f3n",
         "en": "no description",
@@ -1636,6 +1666,8 @@ STRINGS = {
         "en": "Coverage, coach and form: the lobby is read, not touched.",
         "pt": "Cobertura, coach e forma: o lobby \u00e9 lido, n\u00e3o \u00e9 tocado.",
     },
+    "brawlers.coach.export": {"es": "exportar", "en": "export", "pt": "exportar"},
+    "brawlers.coach.pin": {"es": "fijar mejor", "en": "pin best", "pt": "fixar melhor"},
     # ---- settings
     "settings.language": {"es": "idioma", "en": "language", "pt": "idioma"},
     "settings.language_hint": {
@@ -1958,6 +1990,7 @@ STRINGS = {
     "history.weekday.worst": {"es": "peor {day} {net}", "en": "worst {day} {net}", "pt": "pior {day} {net}"},
     "log.export_empty": {"es": "no hay sesiones que exportar", "en": "no sessions to export yet", "pt": "nenhuma sessão para exportar"},
     "log.exported": {"es": "historial guardado en {path}", "en": "history saved to {path}", "pt": "histórico salvo em {path}"},
+    "log.coach_exported": {"es": "reporte del coach guardado en {path}", "en": "coach report saved to {path}", "pt": "relatório do coach salvo em {path}"},
     "log.export_failed": {"es": "no se pudo escribir el csv: {error}", "en": "could not write the csv: {error}", "pt": "não foi possível escrever o csv: {error}"},
     "empty.history.error.title": {"es": "no se pudieron leer las sesiones", "en": "could not read the sessions", "pt": "não foi possível ler as sessões"},
     "empty.history.error.hint": {"es": "La carpeta de datos no respondió. Revisa que exista y que puedas leerla; el resto de la app sigue en pie.", "en": "The data folder did not answer. Check that it exists and that you can read it; the rest of the app is fine.", "pt": "A pasta de dados não respondeu. Verifique se ela existe e se você pode lê-la; o resto do app continua."},

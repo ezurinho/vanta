@@ -15,6 +15,7 @@ try:
 except ImportError as exc:  # headless: the page needs a real Tk
     raise unittest.SkipTest("Tk is unavailable") from exc
 
+from vanta.core.learning import Learning
 from vanta.ui import i18n
 from vanta.ui import theme as T
 from vanta.ui.pages.playstyles import PlaystylesPage
@@ -25,6 +26,9 @@ class _App:
 
     def __init__(self, selected: str = ""):
         self.playstyle_file = selected
+        self.mode_id = "bounty"
+        self.learning = None
+        self.selected = []
 
     def t(self, key, **fmt):
         return i18n.tr("en", key, **fmt)
@@ -34,6 +38,9 @@ class _App:
 
     def reload_playstyles(self):
         pass
+
+    def set_playstyle(self, path):
+        self.selected.append(path)
 
 
 class PlaystylesStateTest(unittest.TestCase):
@@ -83,6 +90,48 @@ class PlaystylesStateTest(unittest.TestCase):
 
         self.assertTrue(page.note.cget("text").startswith("No imports"))
         self.assertEqual(str(page.note.cget("fg")), T.DIM)
+
+    def test_the_playstyle_coach_recommends_from_own_results(self):
+        hawk = os.path.join(self.folder.name, "hawk.pyla")
+        base = os.path.join(self.folder.name, "base.pyla")
+        for path in (hawk, base):
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write("{}\n")
+        app = _App(base)
+        app.learning = Learning(os.path.join(self.folder.name, "l.json"))
+        for _ in range(4):
+            app.learning.record("bounty", "piper", 2, 90.0,
+                                finished=True, won=True, playstyle="hawk.pyla")
+            app.learning.record("bounty", "piper", 0, 90.0,
+                                finished=True, won=False, playstyle="base.pyla")
+        page = PlaystylesPage(self.root, app)
+        page._show([{"path": base}, {"path": hawk}])
+        self.assertIn("coach suggests hawk.pyla", page.coach.meta.cget("text"))
+        self.assertIn("4-0 (100%)", page.coach.meta.cget("text"))
+        self.assertTrue(page.coach.use_btn.winfo_manager())
+        self.assertEqual(page.coach._best_path, hawk)
+        page.coach._use()
+        self.assertEqual(app.selected, [hawk])
+        rows = [label.cget("text") for label in page.coach.rows]
+        self.assertTrue(any("hawk.pyla" in text and "best" in text
+                            for text in rows))
+        self.assertTrue(any("base.pyla" in text and "active" in text
+                            for text in rows))
+
+    def test_the_playstyle_coach_is_honest_without_decided_matches(self):
+        base = os.path.join(self.folder.name, "base.pyla")
+        app = _App(base)
+        app.learning = Learning(os.path.join(self.folder.name, "l.json"))
+        app.learning.record("bounty", "piper", 2, 90.0,
+                            playstyle="base.pyla")
+        page = PlaystylesPage(self.root, app)
+        page._show([{"path": base}])
+        self.assertIn("no decided playstyle matches",
+                      page.coach.meta.cget("text"))
+        self.assertFalse(page.coach.use_btn.winfo_manager())
+        self.assertTrue(page.coach.rows)
+        self.assertIn("no decided matches",
+                      page.coach.rows[0].cget("text"))
 
 
 if __name__ == "__main__":

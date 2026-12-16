@@ -1,0 +1,179 @@
+"""Own-data coach: playstyle picks, brawler progress and report export."""
+from __future__ import annotations
+
+import json
+import os
+import tempfile
+import unittest
+
+from vanta.core import coach
+from vanta.core.learning import Learning
+
+
+class CoachCoreTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.path = os.path.join(self.tmp.name, "learning.json")
+        self.coach = Learning(self.path)
+
+    def _win(self, mode, brawler, style, count=1):
+        for _ in range(count):
+            self.coach.record(mode, brawler, 2, 90.0, finished=True, won=True,
+                              playstyle=style)
+
+    def _loss(self, mode, brawler, style, count=1):
+        for _ in range(count):
+            self.coach.record(mode, brawler, 0, 90.0, finished=True, won=False,
+                              playstyle=style)
+
+    def test_playstyles_are_stored_per_mode_and_survive_reload(self):
+        self.coach.record("bounty", "piper", 3, 60.0,
+                          finished=True, won=True, playstyle="ball_hawk.pyla")
+        self.coach.record("bounty", "piper", 4, 60.0,
+                          finished=False, playstyle="ball_hawk.pyla")
+        rows = self.coach.playstyle_rows("bounty")
+        self.assertEqual(len(rows), 1)
+        row = rows[0]
+        self.assertEqual(row["id"], "ball_hawk.pyla")
+        self.assertEqual((row["sessions"], row["finished"], row["wins"],
+                          row["losses"]), (2, 1, 1, 0))
+        self.assertEqual(row["win_rate"], 1.0)
+        self.assertEqual(row["goals"], 7)
+        again = Learning(self.path)
+        self.assertEqual(again.playstyle_rows("bounty")[0]["sessions"], 2)
+        self.assertEqual(again.playstyle_rows("hot_zone"), [])
+
+    def test_an_empty_playstyle_does_not_create_a_row(self):
+        self.coach.record("bounty", "piper", 3, 60.0,
+                          finished=True, won=True)
+        self.assertEqual(self.coach.playstyle_rows("bounty"), [])
+        with open(self.path, encoding="utf-8") as fh:
+            stored = json.load(fh)
+        self.assertEqual(stored["version"], 3)
+        self.assertIn("playstyles", stored)
+
+    def test_a_version_two_file_loads_without_playstyle_rows(self):
+        row = {"sessions": 2, "goals": 4, "seconds": 120.0, "best": 2,
+               "frames": 10, "actions": 5, "wins": 2, "losses": 0,
+               "finished": 2, "rwins": 2.0, "rfinished": 2.0,
+               "rgoals": 4.0, "rsessions": 2.0}
+        with open(self.path, "w", encoding="utf-8") as fh:
+            json.dump({"version": 2, "modes": {"bounty": {"piper": row}}}, fh)
+        coach_two = Learning(self.path)
+        self.assertEqual(coach_two.summary()["sessions"], 2)
+        self.assertEqual(coach_two.playstyle_rows("bounty"), [])
+
+    def test_open_stops_do_not_count_as_decided_playstyle_results(self):
+        for _ in range(3):
+            self.coach.record("bounty", "piper", 2, 60.0,
+                              playstyle="universal.pyla")
+        report = coach.playstyle_report(self.coach, "bounty")
+        self.assertEqual(report["basis"], "none")
+        self.assertIsNone(report["pick"])
+        row = report["rows"][0]
+        self.assertEqual((row["sessions"], row["finished"]), (3, 0))
+        self.assertIsNone(row["win_rate"])
+
+    def test_two_finished_matches_are_needed_to_recommend(self):
+        self._win("bounty", "piper", "hawk.pyla", 1)
+        self._loss("bounty", "piper", "base.pyla", 1)
+        report = coach.playstyle_report(self.coach, "bounty")
+        self.assertIsNone(report["pick"])
+        self._win("bounty", "piper", "hawk.pyla", 1)
+        report = coach.playstyle_report(self.coach, "bounty")
+        self.assertEqual(report["recommended"], "hawk.pyla")
+        self.assertFalse(report["confident"])
+        self.assertEqual(report["pick"]["wins"], 2)
+
+    def test_the_best_decided_rate_wins_and_becomes_confident(self):
+        self._win("bounty", "piper", "hawk.pyla", 4)
+        self._loss("bounty", "piper", "base.pyla", 4)
+        report = coach.playstyle_report(self.coach, "bounty", current="base.pyla")
+        self.assertEqual(report["recommended"], "hawk.pyla")
+        self.assertTrue(report["confident"])
+        self.assertEqual(report["pick"]["win_rate"], 1.0)
+        best = [row for row in report["rows"] if row["best"]]
+        self.assertEqual(len(best), 1)
+        base = [row for row in report["rows"] if row["id"] == "base.pyla"][0]
+        self.assertTrue(base["active"])
+        self.assertFalse(base["best"])
+
+    def test_a_missing_file_is_never_recommended(self):
+        self._win("bounty", "piper", "gone.pyla", 4)
+        self._loss("bounty", "piper", "base.pyla", 1)
+        report = coach.playstyle_report(
+            self.coach, "bounty", available=["base.pyla"])
+        # base.pyla is on disk but has one decided match: no recommendation.
+        self.assertEqual(report["recommended"], "")
+        self.assertIsNone(report["pick"])
+        gone = [row for row in report["rows"]
+                if row["id"] == "gone.pyla"][0]
+        self.assertFalse(gone["available"])
+        self.assertFalse([row for row in report["rows"] if row["best"]])
+        # With enough decided matches the available file is picked instead.
+        self._loss("bounty", "piper", "base.pyla", 1)
+        report = coach.playstyle_report(
+            self.coach, "bounty", available=["base.pyla"])
+        self.assertEqual(report["recommended"], "base.pyla")
+
+    def test_brawler_progress_counts_blocks_and_sorts_by_rate(self):
+        self._win("bounty", "piper", "hawk.pyla", 5)
+        self._win("bounty", "piper", "hawk.pyla", 1)
+        self._loss("bounty", "bull", "hawk.pyla", 2)
+        self.coach.record("bounty", "rosa", 3, 60.0, playstyle="hawk.pyla")
+        data = coach.brawler_progress(self.coach)
+        self.assertEqual([row["id"] for row in data["rows"]],
+                         ["piper", "bull", "rosa"])
+        by_id = {row["id"]: row for row in data["rows"]}
+        self.assertEqual((by_id["piper"]["done"], by_id["piper"]["tier"],
+                          by_id["piper"]["block_size"]), (1, 2, 5))
+        self.assertEqual(by_id["piper"]["next_at"], 10)
+        self.assertEqual((by_id["bull"]["done"], by_id["bull"]["tier"]),
+                         (2, 1))
+        self.assertIsNone(by_id["rosa"]["win_rate"])
+        self.assertEqual(by_id["rosa"]["finished"], 0)
+        self.assertEqual(data["best"]["id"], "piper")
+        self.assertEqual(data["total"], 3)
+        limited = coach.brawler_progress(self.coach, limit=1)
+        self.assertEqual(len(limited["rows"]), 1)
+        self.assertEqual(limited["shown"], 1)
+        self.assertEqual(limited["total"], 3)
+
+    def test_best_needs_two_finished_matches(self):
+        self._win("bounty", "piper", "hawk.pyla", 1)
+        self.assertIsNone(coach.brawler_progress(self.coach)["best"])
+        self._win("bounty", "piper", "hawk.pyla", 1)
+        self.assertEqual(coach.brawler_progress(self.coach)["best"]["id"],
+                         "piper")
+
+    def test_empty_learning_reports_nothing_cleanly(self):
+        data = coach.brawler_progress(None)
+        self.assertEqual(data["rows"], [])
+        self.assertEqual(data["total"], 0)
+        report = coach.playstyle_report(None, "bounty")
+        self.assertEqual(report["rows"], [])
+        self.assertEqual(report["basis"], "none")
+        text = coach.coach_report_text(None, "bounty")
+        self.assertIn("no sessions yet", text)
+        self.assertIn("no playstyle sessions", text)
+
+    def test_the_report_exports_markdown_with_the_same_numbers(self):
+        self._win("bounty", "piper", "hawk.pyla", 3)
+        self._loss("bounty", "bull", "base.pyla", 2)
+        result = coach.export_coach_report(
+            self.coach, "bounty", self.tmp.name, current_playstyle="base.pyla",
+            now=0)
+        self.assertTrue(os.path.isfile(result["path"]))
+        self.assertTrue(os.path.basename(result["path"]).startswith("coach-"))
+        text = result["text"]
+        self.assertIn("# VANTA coach report", text)
+        self.assertIn("| Piper | 3 | 3-0 | 100% | 2.0 | 3/5 |", text)
+        self.assertIn("| Bull | 2 | 0-2 | 0% | 0.0 | 2/5 |", text)
+        self.assertIn("| hawk.pyla (best) | 3 | 3-0 | 100% | 2.0 |", text)
+        with open(result["path"], encoding="utf-8") as fh:
+            self.assertEqual(fh.read(), text)
+
+
+if __name__ == "__main__":
+    unittest.main()

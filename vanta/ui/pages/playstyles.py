@@ -9,6 +9,7 @@ from ...core.resources import (
     playstyles_dirs,
 )
 from .. import theme as T
+from ..ui_coach import PlaystyleCoachPanel
 from ..ui_jobs import PageJobs
 from ..ui_shell import EmptyState, PageHeader
 from ..ui_tokens import (
@@ -27,7 +28,7 @@ class PlaystylesPage(tk.Frame):
         pad = GUTTER
         gx = GUTTER_X
         self.grid_columnconfigure(0, weight=1)
-        self.grid_rowconfigure(1, weight=1)
+        self.grid_rowconfigure(2, weight=1)
 
         self.header = PageHeader(self, app.t("page.playstyles.sub"))
         self.header.grid(row=0, column=0, sticky="ew", padx=gx,
@@ -47,15 +48,17 @@ class PlaystylesPage(tk.Frame):
                             tone=T.MUTED)
         self.count.pack(side="right", padx=(0, T.GAP_CONTROL))
 
+        self.coach = PlaystyleCoachPanel(self, app)
+        self.header.body_grid(self.coach, row=1, padx=gx, bottom=0)
         self.list = tk.Frame(self, bg=T.STAGE)
-        self.header.body_grid(self.list, padx=gx, bottom=0)
+        self.header.body_grid(self.list, row=2, padx=gx, bottom=0)
         self.empty = EmptyState(
             self.list, "playstyle", app.t("empty.playstyles.title"),
             app.t("empty.playstyles.hint"), action=app.t("empty.folder"),
             command=app.open_playstyles)
         self.note = tk.Label(self, text="", bg=T.STAGE, fg=T.DIM, font=T.font(T.EYEBROW),
                              anchor="w", justify="left")
-        self.note.grid(row=2, column=0, sticky="ew", padx=gx, pady=(T.GAP_CONTROL, pad))
+        self.note.grid(row=3, column=0, sticky="ew", padx=gx, pady=(T.GAP_CONTROL, pad))
         self.note.bind("<Configure>", self._wrap_note)
         self.rows = []
         self.jobs = PageJobs(self)
@@ -100,6 +103,8 @@ class PlaystylesPage(tk.Frame):
             row.set_entry(entry, os.path.abspath(entry["path"]) == active)
             self.rows.append(row)
         self.count.set(self.app.t("page.playstyles.count", count=len(entries)))
+        if hasattr(self, "coach"):
+            self.coach.refresh(entries)
         if self.rows:
             self.empty.pack_forget()
         else:

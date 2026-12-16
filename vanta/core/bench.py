@@ -20,6 +20,7 @@ it finished 29 of 29 Heist runs, one on each seed from 1-3, 11-13, 21-23 and
 from __future__ import annotations
 
 import math
+import os
 import random
 import statistics
 from dataclasses import dataclass
@@ -170,7 +171,8 @@ def run_match(mode_id: str, playstyle_path: str, seed: int = 0,
     if learning is not None:
         learning.record(mode_id, brawler, sim.goals, min(sim.t, sim.duration),
                         bot.stats.frames, bot.stats.actions,
-                        finished=sim.finished, won=sim.won)
+                        finished=sim.finished, won=sim.won,
+                        playstyle=os.path.basename(playstyle_path or ""))
     field = getattr(sim, "field", None)
     return MatchResult(mode_id, seed, sim.won, min(sim.t, sim.duration),
                        sim.goals, sim.collected, sim.safe_hp,

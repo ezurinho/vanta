@@ -32,6 +32,7 @@ from vanta import gui
 from vanta.core import dpi, history, live, mapdata, modes, resources
 from vanta.core import runner as runner_module
 from vanta.core.brawlers import ROSTER
+from vanta.core.learning import Learning
 from vanta.ui import app as ui
 from vanta.ui import i18n, theme, ui_engine, ui_map, ui_tokens
 from vanta.ui.pages import PAGE_CLASSES
@@ -771,6 +772,46 @@ class ShellTest(unittest.TestCase):
         finally:
             app.destroy()
 
+    def test_the_coach_exports_pins_and_shows_block_progress(self):
+        app = ui.App("bounty", persist=False, hidden=True, language="en")
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        try:
+            app.learning = Learning(os.path.join(tmp.name, "learning.json"))
+            for _ in range(2):
+                app.learning.record("bounty", "piper", 2, 90.0,
+                                    finished=True, won=True,
+                                    playstyle="universal.pyla")
+            app.learning.record("bounty", "bull", 0, 90.0,
+                                finished=True, won=False,
+                                playstyle="universal.pyla")
+            app.show_page("profile")
+            app.update()
+            page = app.pages["profile"]
+            piper = next(row for row in page.rows
+                         if row._data and row._data[1].id == "piper")
+            self.assertEqual((piper._data[5], piper._data[9], piper._data[10]),
+                             (2, 2, 5))
+            bull = next(row for row in page.rows
+                        if row._data and row._data[1].id == "bull")
+            self.assertEqual((bull._data[9], bull._data[10]), (1, 5))
+            self.assertTrue(page.pin_best_btn.winfo_manager())
+            with mock.patch("vanta.ui.ui_app_actions.app_data_dir",
+                            return_value=tmp.name):
+                result = app.export_coach()
+            self.assertTrue(os.path.isfile(result["path"]))
+            with open(result["path"], encoding="utf-8") as fh:
+                report = fh.read()
+            self.assertIn("| Piper | 2 | 2-0 | 100% | 2.0 | 2/5 |", report)
+            self.assertIn("| universal.pyla (best) | 3 | 2-1 | 67% | 1.3 |",
+                          report)
+            self.assertEqual(app.pin_coach_best(), "piper")
+            self.assertEqual(app.pinned, "piper")
+            app._refresh_pick()
+            self.assertEqual(app.pick.id, "piper")
+        finally:
+            app.destroy()
+
     def test_the_goal_word_agrees_with_its_number(self):
         app = ui.App("bounty", persist=False, hidden=True, language="es")
         try:
@@ -793,6 +834,9 @@ class ShellTest(unittest.TestCase):
             self.assertEqual(app.learning.summary()["sessions"], before + 1)
             self.assertEqual(app.learning.summary()["goals"], 2)
             self.assertEqual(app.learning.summary()["wins"], 1)
+            styles = [row["id"] for row in
+                      app.learning.summary()["playstyles"]]
+            self.assertIn(os.path.basename(app.playstyle_file), styles)
             self.assertEqual(app.session_card.state.cget("text"), "won")
             self.assertEqual(app.status_pill.text, "won")
             self.assertTrue(app.session_card.stop_btn._enabled)

@@ -1,3 +1,29 @@
+# VANTA 0.5.59
+
+The coach now reads the playstyle a session really ran and turns the app's own
+finished matches into two decisions: which playstyle is working in this mode,
+and which brawler is paying off.
+
+- Playstyle coach: `Learning` version 3 stores sessions, finished matches, wins,
+  losses and goals per mode and playstyle file (version 1/2 files still load).
+  The Playstyles page shows the suggestion with its sample, lists the top
+  playstyles of the mode, and offers `use best` to switch the active file. A
+  file with fewer than two finished matches is never recommended; missing files
+  are excluded; the label says `small sample` until four finished matches and a
+  rate of at least 55%.
+- Brawler progress on the Profile page: every coach row carries its five-match
+  block progress (`3/5`), the best brawler keeps its own-data record, and the
+  coach card gains `pin best` (pins the brawler with the best decided win rate,
+  at least two finished matches) and `export` (writes `coach-YYYYMMDD-HHMMSS.md`
+  with the overall record, brawler table and playstyle table for the mode).
+- Regression tests: `tests/test_coach.py` (10), two coach cases in
+  `tests/test_ui_playstyles_state.py`, one windowed coach case in
+  `tests/test_ui_app.py`, and `tests/test_learning.py` updated to version 3.
+  Headless slice 2759 tests, full suite 2984 tests (225 Tk-window).
+- Sources: the paid client's coach is a black box; Apple HIG on feedback that
+  shows the sample behind a number, and the repo's own honesty rule for
+  `Learning` (open stops are not losses).
+
 # VANTA 0.5.58
 
 A third playstyle health threshold for the super, and the active playstyle's

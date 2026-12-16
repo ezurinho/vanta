@@ -6,6 +6,7 @@ keeps reading `app.runner` and nothing has to know this class exists.
 """
 from __future__ import annotations
 
+import os
 import queue
 import threading
 import time
@@ -668,7 +669,8 @@ class SessionController:
                 summary.get("mode") or self.app.mode_id,
                 summary.get("brawler") or self.app.pick.id,
                 goals, active, frames, actions,
-                finished=finished, won=won):
+                finished=finished, won=won,
+                playstyle=os.path.basename(self.app.playstyle_file or "")):
             self.app._log(self.app.t(
                 "log.learned",
                 goals=(self.app.t("log.one_goal") if goals == 1

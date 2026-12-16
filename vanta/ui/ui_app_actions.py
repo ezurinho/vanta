@@ -17,6 +17,7 @@ from ..core.modes import MODES, get
 from ..core.recommend import playstyle_path_for
 from ..core.resources import (
     AUTO_NEXT_MODES,
+    app_data_dir,
     playstyles_dirs,
     save_settings,
 )
@@ -292,6 +293,24 @@ class ActionsMixin:
         if self.current_page == "playstyles":
             self.pages["playstyles"].reload_async()
         self._log(self.t("log.playstyles"), "dim")
+
+    def export_coach(self):
+        """Write the own-data coach report and name the file in the log."""
+        from ..core import coach as coach_core
+        result = coach_core.export_coach_report(
+            self.learning, self.mode_id, app_data_dir(),
+            current_playstyle=os.path.basename(self.playstyle_file or ""))
+        self._log(self.t("log.coach_exported", path=result["path"]), "ok")
+        return result
+
+    def pin_coach_best(self):
+        """Pin the brawler the own-data coach trusts; no-op without data."""
+        from ..core import coach as coach_core
+        best = coach_core.brawler_progress(self.learning, limit=1).get("best")
+        if best:
+            self.set_pinned(best["id"])
+            return best["id"]
+        return ""
 
     def set_recording(self, value):
         self.recording = bool(value)

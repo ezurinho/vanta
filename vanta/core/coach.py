@@ -1,0 +1,202 @@
+"""Decision help built only from the sessions this app actually played.
+
+Two questions a player asks before a match: which brawler is working for me,
+and which playstyle file is winning in this mode. Both answers read the same
+Learning file the auto pick already uses, keep the sample visible, and refuse
+to crown a winner from one lucky result. The report export writes that same
+data to a small Markdown file so it can be read outside the app.
+"""
+from __future__ import annotations
+
+import os
+import time
+
+from .brawlers import BY_ID
+
+TRACK_BLOCK = 5
+MIN_PLAYSTYLE_FINISHED = 2
+CONFIDENT_PLAYSTYLE_FINISHED = 4
+CONFIDENT_PLAYSTYLE_RATE = 0.55
+
+
+def _rate(wins: int, finished: int) -> float:
+    return (wins / finished) if finished else 0.0
+
+
+def _pct(rate) -> str:
+    return "%d%%" % int(round(float(rate) * 100.0))
+
+
+def playstyle_report(learning, mode_id: str, current: str = "",
+                     available=None) -> dict:
+    """Rank the playstyles used in one mode by decided results.
+
+    Only a playstyle with at least two finished matches can be recommended.
+    `available` is an optional set of names on disk: a gone file is never
+    suggested. Rows without enough decided matches stay listed as evidence
+    of sessions played, never as a win rate.
+    """
+    current = os.path.basename(str(current or "")).strip().lower()
+    rows = []
+    if learning is not None:
+        try:
+            rows = list(learning.playstyle_rows(mode_id))
+        except (AttributeError, TypeError, ValueError):
+            rows = []
+    allowed = None
+    if available is not None:
+        allowed = {os.path.basename(str(name or "")).strip().lower()
+                   for name in available}
+    for row in rows:
+        row["active"] = bool(current and row["id"] == current)
+        row["available"] = allowed is None or row["id"] in allowed
+    ranked = [row for row in rows if row["available"]]
+    eligible = [row for row in ranked
+                if row["finished"] >= MIN_PLAYSTYLE_FINISHED]
+    eligible.sort(key=lambda row: (-row["win_rate"], -row["finished"],
+                                   -row["rate"], row["id"]))
+    pick = eligible[0] if eligible else None
+    for row in rows:
+        row["best"] = bool(pick is not None and row["id"] == pick["id"])
+    confident = bool(pick is not None
+                     and pick["finished"] >= CONFIDENT_PLAYSTYLE_FINISHED
+                     and pick["win_rate"] >= CONFIDENT_PLAYSTYLE_RATE)
+    return {
+        "mode": mode_id,
+        "current": current,
+        "rows": rows,
+        "pick": dict(pick) if pick is not None else None,
+        "recommended": pick["id"] if pick is not None else "",
+        "confident": confident,
+        "basis": "wins" if pick is not None else "none",
+    }
+
+
+def brawler_progress(learning, limit: int | None = None) -> dict:
+    """Per-brawler win rate and progress in five-decided-match blocks.
+
+    `progress` is 1..5 inside the current block for a brawler with decided
+    matches, and 0 with a pending label when it has only open sessions.
+    Rows are ordered by win rate (best first) once there is a decided match;
+    open-only brawlers follow in session order instead of inventing a 0% rate.
+    """
+    rows = []
+    if learning is not None:
+        try:
+            rows = list(learning.aggregate())
+        except (AttributeError, TypeError, ValueError):
+            rows = []
+    out = []
+    for row in rows:
+        finished = int(row.get("finished") or 0)
+        wins = int(row.get("wins") or 0)
+        losses = int(row.get("losses") or 0)
+        sessions = int(row.get("sessions") or 0)
+        goals = int(row.get("goals") or 0)
+        if finished:
+            tier = (finished + TRACK_BLOCK - 1) // TRACK_BLOCK
+            done = ((finished - 1) % TRACK_BLOCK) + 1
+        else:
+            tier, done = 1, 0
+        known = BY_ID.get(row["id"])
+        out.append({
+            "id": row["id"],
+            "name": known.name if known is not None else row["id"],
+            "sessions": sessions,
+            "finished": finished,
+            "wins": wins,
+            "losses": losses,
+            "win_rate": _rate(wins, finished) if finished else None,
+            "goals": goals,
+            "rate": (goals / sessions) if sessions else 0.0,
+            "tier": tier,
+            "done": done,
+            "block_size": TRACK_BLOCK,
+            "next_at": tier * TRACK_BLOCK if finished else TRACK_BLOCK,
+            "has_rate": bool(finished),
+        })
+    out.sort(key=lambda row: (
+        0 if row["finished"] else 1,
+        -(row["win_rate"] or 0.0),
+        -row["finished"],
+        -row["sessions"],
+        -row["rate"],
+        row["id"],
+    ))
+    eligible = [row for row in out if row["finished"] >= 2]
+    best = None
+    if eligible:
+        best = sorted(eligible, key=lambda row: (
+            -row["win_rate"], -row["finished"], row["id"]))[0]
+    total = len(out)
+    if limit is not None and limit >= 0:
+        out = out[:int(limit)]
+    return {
+        "rows": out,
+        "best": dict(best) if best is not None else None,
+        "total": total,
+        "shown": len(out),
+        "block_size": TRACK_BLOCK,
+    }
+
+
+def _signed(rate) -> str:
+    return "\u2014" if rate is None else _pct(rate)
+
+
+def coach_report_text(learning, mode_id: str, current_playstyle: str = "") -> str:
+    """The coach's data as a short Markdown report, no invented numbers."""
+    progress = brawler_progress(learning)
+    styles = playstyle_report(learning, mode_id, current=current_playstyle)
+    rows = progress["rows"]
+    lines = ["# VANTA coach report", "",
+             "mode: %s" % mode_id,
+             "generated: %s" % time.strftime("%Y-%m-%d %H:%M:%S")]
+    if rows:
+        finished = sum(row["finished"] for row in rows)
+        wins = sum(row["wins"] for row in rows)
+        lines.append("overall: %dW %dL \u00b7 %s" % (
+            wins, finished - wins, _signed(_rate(wins, finished) if finished else None)))
+    else:
+        lines.append("overall: no sessions yet")
+    lines += ["", "## brawlers", ""]
+    if rows:
+        lines += ["| brawler | sessions | W-L | win rate | goals/session | block |",
+                  "| --- | ---: | ---: | ---: | ---: | --- |"]
+        for row in rows:
+            record = ("%d-%d" % (row["wins"], row["losses"])
+                      if row["finished"] else "\u2014")
+            block = ("%d/%d" % (row["done"], row["block_size"])
+                     if row["finished"] else "no decided matches")
+            lines.append("| %s | %d | %s | %s | %.1f | %s |" % (
+                row["name"], row["sessions"], record,
+                _signed(row["win_rate"]), row["rate"], block))
+    else:
+        lines.append("no sessions recorded yet")
+    lines += ["", "## playstyles in %s" % mode_id, ""]
+    if styles["rows"]:
+        lines += ["| playstyle | sessions | W-L | win rate | goals/session |",
+                  "| --- | ---: | ---: | ---: | ---: |"]
+        for row in styles["rows"]:
+            record = ("%d-%d" % (row["wins"], row["losses"])
+                      if row["finished"] else "\u2014")
+            lines.append("| %s%s | %d | %s | %s | %.1f |" % (
+                row["id"], " (best)" if row.get("best") else "",
+                row["sessions"], record, _signed(row["win_rate"] if row["finished"] else None),
+                row["rate"]))
+    else:
+        lines.append("no playstyle sessions recorded for this mode yet")
+    return "\n".join(lines) + "\n"
+
+
+def export_coach_report(learning, mode_id: str, directory: str,
+                        current_playstyle: str = "", now=None) -> dict:
+    """Write the report to `coach-YYYYMMDD-HHMMSS.md` and return it."""
+    text = coach_report_text(learning, mode_id, current_playstyle)
+    os.makedirs(directory, exist_ok=True)
+    stamp = time.strftime("%Y%m%d-%H%M%S",
+                          time.localtime(now if now is not None else time.time()))
+    path = os.path.join(directory, "coach-%s.md" % stamp)
+    with open(path, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(text)
+    return {"path": path, "text": text}

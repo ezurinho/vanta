@@ -32,7 +32,7 @@ import time
 
 from .resources import app_data_dir
 
-VERSION = 2
+VERSION = 3
 MIN_SESSIONS = 2
 MIN_SECONDS = 3.0
 MIN_EDGE_SECONDS = 15.0
@@ -68,6 +68,7 @@ class Learning:
         self.path = path or os.path.join(app_data_dir(), "learning.json")
         self.last_save_error: str | None = None
         self._modes: dict = {}
+        self._playstyles: dict = {}
         self._tempo: dict = {}
         self._recent: list = []
         if self.enabled:
@@ -94,6 +95,18 @@ class Learning:
                         clean[brawler_id] = parsed
                 if clean:
                     self._modes[mode_id] = clean
+        playstyles = stored.get("playstyles")
+        if isinstance(playstyles, dict):
+            for mode_id, rows in playstyles.items():
+                if not isinstance(mode_id, str) or not isinstance(rows, dict):
+                    continue
+                clean_styles = {}
+                for name, row in rows.items():
+                    parsed = self._clean_playstyle_row(row)
+                    if parsed is not None and isinstance(name, str) and name:
+                        clean_styles[name] = parsed
+                if clean_styles:
+                    self._playstyles[mode_id] = clean_styles
         tempo = stored.get("tempo")
         if isinstance(tempo, dict):
             for mode_id, seconds in tempo.items():
@@ -167,11 +180,33 @@ class Learning:
                                               cls._float(stored)))
         return clean
 
+    @classmethod
+    def _clean_playstyle_row(cls, row) -> dict | None:
+        if not isinstance(row, dict):
+            return None
+        sessions = cls._int(row.get("sessions"))
+        if sessions <= 0:
+            return None
+        finished = max(0, cls._int(row.get("finished")))
+        wins = max(0, min(finished, cls._int(row.get("wins"))))
+        losses = max(0, min(finished, cls._int(row.get("losses"))))
+        return {
+            "sessions": sessions,
+            "finished": finished,
+            "wins": wins,
+            "losses": losses,
+            "goals": max(0, cls._int(row.get("goals"))),
+            "seconds": max(0.0, cls._float(row.get("seconds"))),
+            "best": max(0, cls._int(row.get("best"))),
+            "last_at": max(0, cls._int(row.get("last_at"))),
+        }
+
     def _save(self) -> bool:
         if not self.enabled:
             return False
         tmp = self.path + ".tmp"
         payload = {"version": VERSION, "modes": self._modes,
+                   "playstyles": self._playstyles,
                    "tempo": self._tempo, "recent": self._recent[:RECENT_LIMIT]}
         try:
             os.makedirs(os.path.dirname(self.path), exist_ok=True)
@@ -191,7 +226,7 @@ class Learning:
     # ---------- writes ----------
     def record(self, mode_id: str, brawler_id: str, goals: int, seconds: float,
                frames: int = 0, actions: int = 0, *, finished: bool = False,
-               won: bool = False) -> bool:
+               won: bool = False, playstyle: str = "") -> bool:
         """Remember a finished session. Too-short sessions teach nothing."""
         if not self.enabled:
             return False
@@ -229,6 +264,24 @@ class Learning:
                 row["rwins"] += 1.0
             else:
                 row["losses"] += 1
+        style = os.path.basename(str(playstyle or "")).strip().lower()
+        if style and len(style) <= 120:
+            styles = self._playstyles.setdefault(mode_id, {})
+            srow = styles.setdefault(style, {
+                "sessions": 0, "finished": 0, "wins": 0, "losses": 0,
+                "goals": 0, "seconds": 0.0, "best": 0, "last_at": 0,
+            })
+            srow["sessions"] += 1
+            srow["goals"] += goals
+            srow["seconds"] += seconds
+            srow["best"] = max(srow["best"], goals)
+            if finished:
+                srow["finished"] += 1
+                if won:
+                    srow["wins"] += 1
+                else:
+                    srow["losses"] += 1
+            srow["last_at"] = int(time.time())
         result = "win" if finished and won else ("loss" if finished else "open")
         self._recent.insert(0, {
             "mode": mode_id, "brawler": brawler_id, "goals": goals,
@@ -265,6 +318,7 @@ class Learning:
 
     def reset(self) -> None:
         self._modes = {}
+        self._playstyles = {}
         self._tempo = {}
         self._recent = []
         self._save()
@@ -408,6 +462,44 @@ class Learning:
         limit = EDGE_MAX if edge > 0 else -EDGE_MIN
         return max(0.92, min(1.08, 1.0 + (edge / limit) * 0.08))
 
+    def playstyle_rows(self, mode_id: str | None = None) -> list:
+        """One row per playstyle in a mode, or across every mode."""
+        totals: dict = {}
+        modes = self._playstyles
+        if mode_id is not None:
+            key = str(mode_id or "").strip().lower()
+            modes = {key: self._playstyles.get(key, {})}
+        for _mode, rows in modes.items():
+            for name, row in rows.items():
+                agg = totals.setdefault(name, {
+                    "id": name, "sessions": 0, "finished": 0, "wins": 0,
+                    "losses": 0, "goals": 0, "seconds": 0.0,
+                    "best": 0, "last_at": 0,
+                })
+                for field in ("sessions", "finished", "wins", "losses",
+                              "goals", "seconds"):
+                    agg[field] += row.get(field, 0)
+                agg["best"] = max(agg["best"], row.get("best", 0))
+                agg["last_at"] = max(agg["last_at"], row.get("last_at", 0))
+        out = []
+        for row in totals.values():
+            finished = row["finished"]
+            sessions = row["sessions"]
+            out.append(dict(
+                row,
+                win_rate=(row["wins"] / finished) if finished else None,
+                rate=(row["goals"] / sessions) if sessions else 0.0,
+            ))
+        out.sort(key=lambda row: (
+            0 if row["finished"] else 1,
+            -(row["win_rate"] or 0.0),
+            -row["finished"],
+            -row["sessions"],
+            -row["rate"],
+            row["id"],
+        ))
+        return out
+
     def summary(self) -> dict:
         rows = self.aggregate()
         sessions = sum(row["sessions"] for row in rows)
@@ -442,6 +534,7 @@ class Learning:
             "win_rate": (wins / finished) if finished else 0.0,
             "streak": streak,
             "brawlers": rows,
+            "playstyles": self.playstyle_rows(None),
             "best": best,
             "recent": [dict(item) for item in self._recent[:RECENT_LIMIT]],
         }

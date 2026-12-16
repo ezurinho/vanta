@@ -2,7 +2,7 @@
 
 VANTA reads the screen and plays Brawl Stars in a local sandbox, or on an emulator or phone with an explicit command. It sends input only when you arm it.
 
-Release [0.5.58](https://github.com/ezurinho/vanta/releases/tag/v0.5.58) (2026-12-16) carries `VANTA.exe`, `LICENSE` and `SHA256SUMS.txt`. The exe is unsigned.
+Release [0.5.59](https://github.com/ezurinho/vanta/releases/tag/v0.5.59) (2026-12-16) carries `VANTA.exe`, `LICENSE` and `SHA256SUMS.txt`. The exe is unsigned.
 
 ## Install
 
@@ -24,6 +24,7 @@ Release [0.5.58](https://github.com/ezurinho/vanta/releases/tag/v0.5.58) (2026-1
 - Screen-only engine with a headless test suite and an optional ONNX model you provide.
 - Flat Home brief: last 7 days, daily match goal, goal streak, tilt guard line and the setup checks.
 - Tilt guard: off, 2, 3 or 5 losses in one sitting; Home says how close the next break is and suggests a 10 min pause.
+- Coach from own matches: the playstyles page names the playstyle file with the best decided win rate in the current mode (two finished matches minimum, sample shown, one click to use it); the profile shows per-brawler win rate, five-match block progress, a pin-best action and a Markdown coach report export.
 - History: win rate by brawler, weekday, hour and mode; trophy drawdown and underwater runs; a 14-day line; streaks card with best win run, worst loss run and current run; records card with the all-time longest session, fastest win, most matches in a day, best win-rate day, most kills and most damage (a day needs three decided matches for the win-rate record).
 - Playstyle parameters: a `.pyla` header may declare `parameters.withdraw_hp` (0.05 to 0.95), the health fraction below which the bundled universal brain disengages, `parameters.gadget_hp` (0.05 to 0.95), the health fraction below which its one gadget charge is spent (it re-arms above that line after a heal or a new life), and `parameters.super_hp` (0.05 to 0.95), the health fraction below which the super is spent: declared, it is held above that line as a panic button and fires at or below it; omitted, the engine's own chance gate decides as before. Omitted health thresholds keep the values the brain computes from the mode, the clock and the number of enemies in reach; the `vanta pyla edit` command sets any of the three in the header.
 - History actions: **copy recap** copies a seven-day plain-text card and saves it; **md summary** writes a markdown and JSON session summary beside the logs.

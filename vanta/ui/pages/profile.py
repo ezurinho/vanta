@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import tkinter as tk
 
+from ...core import coach as coach_core
 from ...core.brawlers import BY_ID, ROLE_COLOR
 from .. import folds
 from .. import theme as T
@@ -154,7 +155,20 @@ class ProfilePage(tk.Frame):
 
         coach = T.Panel(body, pad=T.PAD_TIGHT)
         coach.grid(row=0, column=1, sticky="nsew", padx=(T.GAP_CARD // 2, 0))
-        card_title(coach.body, app.t("profile.learned"))
+        coach_head = tk.Frame(coach.body, bg=T.SURFACE)
+        coach_head.pack(fill="x")
+        title_wrap = tk.Frame(coach_head, bg=T.SURFACE)
+        title_wrap.pack(side="left", fill="x", expand=True)
+        card_title(title_wrap, app.t("profile.learned"))
+        self.export_btn = T.Button(
+            coach_head, app.t("brawlers.coach.export"), self._export_coach,
+            variant="ghost", width=74, height=T.BUTTON_H_TINY,
+            font_size=T.EYEBROW, bg=T.SURFACE)
+        self.export_btn.pack(side="right")
+        self.pin_best_btn = T.Button(
+            coach_head, app.t("brawlers.coach.pin"), self._pin_coach_best,
+            variant="ghost", width=86, height=T.BUTTON_H_TINY,
+            font_size=T.EYEBROW, bg=T.SURFACE)
         self.coach_note = tk.Label(
             coach.body, text=app.t("profile.coach_note"),
             bg=T.SURFACE, fg=T.DIM, font=T.font(T.EYEBROW), anchor="w")
@@ -281,6 +295,15 @@ class ProfilePage(tk.Frame):
                 self.edge_copy.pack_forget()
             self.edge_panel.fit()
 
+    def _export_coach(self):
+        if hasattr(self.app, "export_coach"):
+            self.app.export_coach()
+
+    def _pin_coach_best(self):
+        if hasattr(self.app, "pin_coach_best"):
+            self.app.pin_coach_best()
+            self.refresh()
+
     def _show_rows(self, show: bool):
         if show == self._rows_shown:
             return
@@ -326,7 +349,15 @@ class ProfilePage(tk.Frame):
                 " \u00b7 %d-%d" % (wins, losses) if finished else ""))
         self.form.set_items(summary["recent"])
 
+        progress = {row["id"]: row for row in
+                    coach_core.brawler_progress(self.app.learning)["rows"]}
         best = summary["best"]
+        if best is not None and hasattr(self.app, "learning"):
+            if not self.pin_best_btn.winfo_manager():
+                self.pin_best_btn.pack(side="right", padx=(0, T.GAP_CONTROL),
+                                       before=self.export_btn)
+        else:
+            self.pin_best_btn.pack_forget()
         brawler = BY_ID.get(best["id"]) if best else None
         if best is None or brawler is None:
             self.best_name.configure(text="\u2014")
@@ -378,9 +409,12 @@ class ProfilePage(tk.Frame):
                             if row["finished"] else 0.0)
             else:
                 fraction = row["rate"] / top_metric
+            block = progress.get(row["id"])
             widget.set(index + 1, brawler, row["sessions"], row["goals"],
                        row["wins"], row["finished"], row["rate"],
-                       row["win_rate"], fraction, use_wins)
+                       row["win_rate"], fraction, use_wins,
+                       block_done=(block["done"] if block else 0),
+                       block_size=(block["block_size"] if block else 5))
         if rows:
             self.empty.pack_forget()
             self._show_rows(True)

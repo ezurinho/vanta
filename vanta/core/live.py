@@ -3228,7 +3228,8 @@ class LiveSession:
                 frames=max(0, self.frames - self._match_frames),
                 actions=max(0, actions - self._match_actions),
                 finished=outcome in ("victory", "defeat", "draw"),
-                won=outcome == "victory")
+                won=outcome == "victory",
+                playstyle=os.path.basename(str(getattr(self.bot, "playstyle_file", "") or "")))
         except (AttributeError, TypeError, ValueError):
             pass
         self._match_started = None
@@ -3349,6 +3350,7 @@ def build_session(source, layout: Layout, playstyle_path: str, brawler: str = "b
                     projectile_config=projectile_config,
                     options=playstyle_options,
                     enforce_viewport=not shadow)
+    bot.playstyle_file = playstyle_path
     return song, detector, bot, adb_device, (width, height)
 
 
