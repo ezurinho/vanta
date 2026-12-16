@@ -1,3 +1,13 @@
+# VANTA 0.5.68
+
+A local draft co-pilot on the History page: own matches, map picks and an optional meta snapshot, with the reason on every row.
+
+- **Draft co-pilot card**: `vanta/core/draft.py` ranks the roster for the current mode and map from the picker's fit, the coach's edge, a local meta score (at most +0.12) and the map's pick order (+0.10, +0.07, +0.04). Every pick keeps the components: base fit, own W-L (two decided matches minimum), meta tier/score, map pick rank, counters and synergy. History adds the card at the top of its scroll stack with flat dark rows, lowercase labels and three 1920/1440/390 renders.
+- **Local meta snapshot**: `draft-meta.json` in the logs folder is a version 1 JSON object with `source`, `updated`, optional `owned` filter, `brawlers` (tier S-D, score 0-1, counters, synergy) and `maps` (picks). **meta** writes the loaded snapshot or a starter template for the current map, **load** reads it and reports missing or invalid files in the card and the log; unknown brawler ids and maps are ignored, scores clamp to 0..1 and duplicate ids collapse.
+- **Fits the shell**: dark by default, short hover motion from the shared buttons, RGB accent follows the theme, labels stay lowercase, the panel re-fits when narrow rows wrap, and the map button cycles only the maps of the current mode. Renders: `docs/renders/draft-1920x1080.png`, `draft-1440x900.png`, `draft-390x844.png`.
+- Tests: 8 new `tests/test_draft.py` cases (snapshot cleaning, template round trip, missing/broken files, sample rules, meta lift and reasons, owned filter, map resolution) plus 1 hidden Tk test in `tests/test_ui_app.py` (load, template export, meta rows, reasoning line, map cycle). The headless slice is 2818 tests; the full tree is 3050 tests (232 Tk-window checks). Sources: Draft Lookout (draft board with picks, counters and reasons), BrawlVision (per-map/per-mode battle history), Brawlify (brawler stats and streaks), PylaAI (local dashboard). See `docs/ROUND72.md`.
+- Sample rules and limits: local files and saved matches only; no external API, no telemetry, no screen OCR. A snapshot is the player's own notes, not live game data; the picker's base fit stays shown beside the draft score.
+
 # VANTA 0.5.67
 
 A tilt guard, best time to play and brawler win streaks, all from the matches this app recorded.

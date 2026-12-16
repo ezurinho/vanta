@@ -237,3 +237,12 @@ the goal button stay.
 2. Run `python -m vanta harness doctor --offline`. The first row must read `Setup: Ready` when a log folder exists; with no logs it names one item to fix.
 3. Run `python -m vanta harness doctor --strict --offline` with an empty `PYLA_MATCH_LOGS` folder: it exits 1 and prints the one item.
 4. `VANTA_CONFIG=/path/settings.json` must load that file; unset, the app reads `%LOCALAPPDATA%\Vanta\settings.json`.
+
+## Draft co-pilot
+
+1. Open History and find the `draft co-pilot` card above the live sessions card.
+2. Without `draft-meta.json` in the logs folder the status says `local fit only · no meta snapshot`; the top three rows come from the picker and show `fit` plus the trait reasons.
+3. Press **meta**: it writes `draft-meta.json` to the logs folder and the card says `meta saved: draft-meta.json`.
+4. Edit `draft-meta.json` (tier, score, counters, synergy, map picks, optional owned list), press **load**, and the top rows change with `meta` and `map pick` reasons. Unknown brawler ids and maps are ignored; a broken file shows `invalid meta: ...` in the card.
+5. Press **map**: the subtitle cycles through the maps of the current mode and the picks re-rank from that map's entries.
+6. With fewer than two decided matches for a brawler, its own line shows `own N/2 decided`; with two or more it shows `own W-L`. Open sessions never count as losses.

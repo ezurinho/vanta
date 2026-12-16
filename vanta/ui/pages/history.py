@@ -28,6 +28,7 @@ from ..ui_section import card_title
 from ..ui_shell import EmptyState, PageHeader
 from ..ui_tokens import GUTTER, GUTTER_X, fmt_count, fmt_duration, fmt_size
 from ..ui_widgets import HistoryRow
+from .draft_card import DraftCard
 from .history_cards import (
     BrawlerWeekCard,
     HourWeekCard,
@@ -143,6 +144,8 @@ class HistoryPage(tk.Frame):
         top = self.winfo_toplevel()
         for sequence in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
             top.bind(sequence, self._wheel_cards, add="+")
+        self.draft_card = DraftCard(self.list, app)
+        self.draft_card.pack(fill="x", pady=(0, T.GAP_ROW))
         self.live_card = LiveHistoryCard(self.list, app)
         self.live_card.pack(fill="x", pady=(0, T.GAP_ROW))
         self.trophy_card = TrophyWeekCard(self.list, app)
@@ -347,6 +350,8 @@ class HistoryPage(tk.Frame):
             self.damaged.grid()
         else:
             self.damaged.grid_remove()
+        self.draft_card.refresh()
+        self.draft_card.fit()
         self.live_card.set_entries(entries)
         self.live_card.refresh()
         self.live_card.fit()

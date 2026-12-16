@@ -861,6 +861,94 @@ STRINGS = {
     "history.live.ended": {"es": "terminada", "en": "ended", "pt": "terminada"},
     "logs.clear": {"es": "limpiar", "en": "clear", "pt": "limpar"},
     "logs.open_folder": {"es": "abrir carpeta", "en": "open folder", "pt": "abrir pasta"},
+    # ---- the draft co-pilot card
+    "draft.title": {
+        "es": "copiloto de draft", "en": "draft co-pilot", "pt": "copiloto de draft",
+    },
+    "draft.map": {"es": "mapa", "en": "map", "pt": "mapa"},
+    "draft.export": {"es": "meta", "en": "meta", "pt": "meta"},
+    "draft.load": {"es": "cargar", "en": "load", "pt": "carregar"},
+    "draft.no_snapshot": {
+        "es": "solo ajuste local · sin snapshot meta",
+        "en": "local fit only · no meta snapshot",
+        "pt": "apenas ajuste local · sem snapshot meta",
+    },
+    "draft.meta_line": {
+        "es": "meta local: {source} · {brawlers} brawlers · {maps} mapas",
+        "en": "local meta: {source} · {brawlers} brawlers · {maps} maps",
+        "pt": "meta local: {source} · {brawlers} brawlers · {maps} mapas",
+    },
+    "draft.owned": {
+        "es": "grupo propio: {n}", "en": "owned pool: {n}", "pt": "grupo próprio: {n}",
+    },
+    "draft.loaded": {
+        "es": "meta cargada: {brawlers} brawlers · {maps} mapas",
+        "en": "meta loaded: {brawlers} brawlers · {maps} maps",
+        "pt": "meta carregada: {brawlers} brawlers · {maps} mapas",
+    },
+    "draft.saved": {
+        "es": "meta guardada: {name}", "en": "meta saved: {name}",
+        "pt": "meta salva: {name}",
+    },
+    "draft.save_failed": {
+        "es": "no se pudo guardar la meta: {error}",
+        "en": "could not save the meta: {error}",
+        "pt": "não foi possível salvar a meta: {error}",
+    },
+    "draft.missing": {
+        "es": "no hay draft-meta.json en la carpeta de registros · pulsa meta para crear la plantilla",
+        "en": "no draft-meta.json in the logs folder · press meta to write a template",
+        "pt": "não há draft-meta.json na pasta de registros · aperte meta para criar o modelo",
+    },
+    "draft.invalid": {
+        "es": "meta inválida: {error}", "en": "invalid meta: {error}",
+        "pt": "meta inválida: {error}",
+    },
+    "draft.fit_only": {
+        "es": "solo ajuste local", "en": "local fit only", "pt": "apenas ajuste local",
+    },
+    "draft.own": {
+        "es": "propio {wins}-{losses} en {mode}",
+        "en": "own {wins}-{losses} in {mode}",
+        "pt": "próprio {wins}-{losses} em {mode}",
+    },
+    "draft.own_need": {
+        "es": "propio {finished}/{need} decididas",
+        "en": "own {finished}/{need} decided",
+        "pt": "próprio {finished}/{need} decididas",
+    },
+    "draft.meta_tier": {
+        "es": "meta {tier}", "en": "meta {tier}", "pt": "meta {tier}",
+    },
+    "draft.meta_score": {
+        "es": "meta {score}%", "en": "meta {score}%", "pt": "meta {score}%",
+    },
+    "draft.map_pick": {
+        "es": "pick de mapa #{rank}", "en": "map pick #{rank}",
+        "pt": "pick de mapa #{rank}",
+    },
+    "draft.counters": {
+        "es": "contra: {names}", "en": "counters: {names}", "pt": "contra: {names}",
+    },
+    "draft.synergy": {
+        "es": "sinergia: {names}", "en": "synergy: {names}", "pt": "sinergia: {names}",
+    },
+    "draft.tag_meta": {
+        "es": "meta {tier}", "en": "meta {tier}", "pt": "meta {tier}",
+    },
+    "draft.tag_map": {
+        "es": "mapa #{rank}", "en": "map #{rank}", "pt": "mapa #{rank}",
+    },
+    "draft.fit": {
+        "es": "{match}% ajuste", "en": "{match}% fit", "pt": "{match}% ajuste",
+    },
+    "draft.score": {
+        "es": "{score}%", "en": "{score}%", "pt": "{score}%",
+    },
+    "draft.no_map": {
+        "es": "sin mapa para este modo", "en": "no map for this mode",
+        "pt": "sem mapa para este modo",
+    },
     # ---- the profile page
     "profile.sessions": {"es": "sesiones", "en": "sessions", "pt": "sess\u00f5es"},
     "profile.won": {"es": "ganadas", "en": "won", "pt": "vencidas"},
@@ -2127,6 +2215,35 @@ STRINGS = {
         "es": "no se pudo escribir el resumen: {error}",
         "en": "could not write the summary: {error}",
         "pt": "não foi possível escrever o resumo: {error}",
+    },
+    "log.draft_meta_saved": {
+        "es": "meta del draft guardada en {path}",
+        "en": "draft meta saved to {path}",
+        "pt": "meta do draft salva em {path}",
+    },
+    "log.draft_meta_loaded": {
+        "es": "meta del draft cargada: {brawlers} brawlers · {maps} mapas",
+        "en": "draft meta loaded: {brawlers} brawlers · {maps} maps",
+        "pt": "meta do draft carregada: {brawlers} brawlers · {maps} mapas",
+    },
+    "log.draft_meta_missing": {
+        "es": "no hay draft-meta.json en la carpeta de registros",
+        "en": "no draft-meta.json in the logs folder",
+        "pt": "não há draft-meta.json na pasta de registros",
+    },
+    "log.draft_meta_invalid": {
+        "es": "meta del draft inválida: {error}",
+        "en": "invalid draft meta: {error}",
+        "pt": "meta do draft inválida: {error}",
+    },
+    "log.draft_meta_failed": {
+        "es": "no se pudo guardar la meta del draft: {error}",
+        "en": "could not save the draft meta: {error}",
+        "pt": "não foi possível salvar a meta do draft: {error}",
+    },
+    "log.draft_map": {
+        "es": "mapa del draft: {map}", "en": "draft map: {map}",
+        "pt": "mapa do draft: {map}",
     },
 }
 

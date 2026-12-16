@@ -977,6 +977,72 @@ class ShellTest(unittest.TestCase):
         finally:
             app.destroy()
 
+    def test_the_history_draft_card_loads_meta_and_cycles_the_map(self):
+        app = ui.App("bounty", persist=False, hidden=True, language="en")
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        logs = os.path.join(tmp.name, "logs")
+        os.makedirs(logs)
+        try:
+            app.learning = Learning(os.path.join(tmp.name, "learning.json"))
+            for _ in range(2):
+                app.learning.record("bounty", "piper", 2, 90.0,
+                                    finished=True, won=True)
+            totals = {"sessions": 0, "seconds": 0.0, "frames": 0,
+                      "size": 0, "damaged": 0}
+            with mock.patch.object(history_page, "scan_history",
+                                   return_value=([], totals)),                     mock.patch("vanta.ui.pages.draft_card.logs_dir",
+                               return_value=logs):
+                app.show_page("history")
+                page = app.pages["history"]
+                page.jobs.stop()
+                page.reload()
+                app.update()
+                card = page.draft_card
+                self.assertIn("Bounty", card.sub.cget("text"))
+                self.assertEqual(card.export_btn.text, "meta")
+                self.assertEqual(card.load_btn.text, "load")
+                self.assertEqual(card.map_btn.text, "map")
+                self.assertIn("no meta snapshot", card.status.cget("text"))
+                card._load_meta()
+                self.assertIn("no draft-meta.json", card.status.cget("text"))
+                card._export_meta()
+                self.assertIn("meta saved: draft-meta.json", card.status.cget("text"))
+                path = os.path.join(logs, "draft-meta.json")
+                self.assertTrue(os.path.isfile(path))
+                first_map = card.map_id
+                snapshot = {
+                    "version": 1,
+                    "source": "local notes",
+                    "updated": "2026-12-16",
+                    "brawlers": {
+                        "piper": {
+                            "tier": "S", "score": 0.9,
+                            "counters": ["bull"], "synergy": ["poco"],
+                        },
+                    },
+                    "maps": {first_map: {"picks": ["piper"]}},
+                }
+                with open(path, "w", encoding="utf-8") as handle:
+                    json.dump(snapshot, handle)
+                card._load_meta()
+                app.update()
+                self.assertIn("meta loaded: 1 brawlers", card.status.cget("text"))
+                self.assertEqual(card.rows[0]["name"].cget("text"), "Piper")
+                self.assertIn("meta S", card.rows[0]["tag"].cget("text"))
+                self.assertIn("map #1", card.rows[0]["tag"].cget("text"))
+                why = card.rows[0]["why"].cget("text")
+                self.assertIn("own 2-0 in Bounty", why)
+                self.assertIn("meta 90%", why)
+                self.assertIn("counters: Bull", why)
+                self.assertIn("synergy: Poco", why)
+                card._cycle_map()
+                self.assertNotEqual(card.map_id, first_map)
+                self.assertIn(mapdata.by_id(card.map_id).name,
+                              card.sub.cget("text"))
+        finally:
+            app.destroy()
+
     def test_the_goal_word_agrees_with_its_number(self):
         app = ui.App("bounty", persist=False, hidden=True, language="es")
         try:
