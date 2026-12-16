@@ -13,7 +13,7 @@ Release [0.5.57](https://github.com/ezurinho/vanta/releases/tag/v0.5.57) (2026-1
 ## Use
 
 - Sandbox: set `VANTA_SIM=1` before `VANTA.exe` (PowerShell: `$env:VANTA_SIM=1; .\VANTA.exe`). Home starts a match with the bundled maps and styles and does not open Brawl Stars.
-- Live: run `vanta.cmd --check --lang en` until it says `READY`, rehearse with `vanta.cmd --shadow 20`, then arm it with `vanta.cmd --live 15 --arm --allow attack`.
+- Live: run `vanta.cmd --check --lang en` until it says `READY`, rehearse with `vanta.cmd --shadow 20`, then arm it with `vanta.cmd --live 15 --arm --allow attack`. Auto next has three modes in Settings: off (`--no-fullauto`), next match through the lobby (default), or rematch (`--rematch`, the result panel's PLAY AGAIN).
 - Stop with Ctrl+C or create `%TEMP%\vanta.stop`. A second live session is refused while `session.lock` exists.
 - Helpers: `python -m vanta setup`, `python -m vanta doctor`, `python -m vanta pyla`, `python -m vanta harness`, `python -m vanta capture` and `python -m vanta bench`.
 - The **playstyle harness** (`python -m vanta harness check`, `fuzz`, `replay`, `validate`, `doctor`, `update`) runs the checks, the fuzzer and the match-log report of the old `pyla-playstyles` repository. `VANTA_CONFIG=/path/to/config.json` runs the app on a file-based config instead of `settings.json`; every key is the same.
@@ -36,7 +36,7 @@ Release [0.5.57](https://github.com/ezurinho/vanta/releases/tag/v0.5.57) (2026-1
 
 `python -m vanta` accepts `--version`, `--selftest`, `--ui`, `--input-bench`, `--bench`, `--practice`, `--map`, `--no-record`, `--bench-aim`, `--update`, `--check`, `--repo`, `--lang`, `--matches`, `--mode`, `--seed`, `--playstyle`, `--no-lead`, `--solo`, `--brawler` and `--frames`.
 
-`python -m vanta.live` accepts `--version`, `--check`, `--bench`, `--bench-out`, `--shot`, `--step`, `--replay`, `--dodge-replay`, `--dodge-report`, `--crop`, `--shadow`, `--live`, `--arm`, `--allow`, `--max-actions`, `--source`, `--max-size`, `--max-fps`, `--bit-rate`, `--window`, `--serial`, `--layout`, `--hud-layout`, `--playstyle`, `--playstyle-dir`, `--brawler`, `--mode`, `--fps`, `--warmup`, `--slow-capture`, `--keep-playing`, `--full-auto`, `--brawlers`, `--auto-pick`, `--touch-limit`, `--menu-layout`, `--auto-log`, `--model`, `--model-classes`, `--device`, `--json` and `--lang`.
+`python -m vanta.live` accepts `--version`, `--check`, `--bench`, `--bench-out`, `--shot`, `--step`, `--replay`, `--dodge-replay`, `--dodge-report`, `--crop`, `--shadow`, `--live`, `--arm`, `--allow`, `--max-actions`, `--source`, `--max-size`, `--max-fps`, `--bit-rate`, `--window`, `--serial`, `--layout`, `--hud-layout`, `--playstyle`, `--playstyle-dir`, `--brawler`, `--mode`, `--fps`, `--warmup`, `--slow-capture`, `--keep-playing`, `--full-auto`, `--no-fullauto`, `--rematch`, `--brawlers`, `--auto-pick`, `--touch-limit`, `--menu-layout`, `--auto-log`, `--model`, `--model-classes`, `--device`, `--json` and `--lang`.
 
 `python -m vanta.gui` accepts `--version`, `--selftest`, `--out`, `--mode`, `--background`, `--minimized`, `--silent` and `--ui-smoke`. The live command also accepts `--no-overlay` and `--ui-status PATH`.
 
