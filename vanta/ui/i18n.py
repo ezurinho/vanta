@@ -976,6 +976,24 @@ STRINGS = {
         "en": "The next match starts after the result",
         "pt": "A pr\u00f3xima partida come\u00e7a ap\u00f3s o resultado",
     },
+    "settings.next.off": {"es": "apagado", "en": "off", "pt": "desligado"},
+    "settings.next.next": {"es": "siguiente", "en": "next match", "pt": "pr\u00f3xima"},
+    "settings.next.rematch": {"es": "revancha", "en": "rematch", "pt": "revanche"},
+    "settings.next_hint.off": {
+        "es": "Una sola partida; no se encola otra al terminar",
+        "en": "One match; nothing queues after the result",
+        "pt": "Uma partida; nada entra na fila ap\u00f3s o resultado",
+    },
+    "settings.next_hint.next": {
+        "es": "Vuelve al lobby y pulsa jugar para la siguiente partida",
+        "en": "Returns to the lobby and plays again for the next match",
+        "pt": "Volta ao lobby e joga de novo para a pr\u00f3xima partida",
+    },
+    "settings.next_hint.rematch": {
+        "es": "Pulsa revancha en el resultado y juega la partida siguiente",
+        "en": "Presses PLAY AGAIN on the result and plays the next match",
+        "pt": "Pressiona JOGAR DE NOVO no resultado e joga a pr\u00f3xima partida",
+    },
     "settings.tilt": {
         "es": "aviso de racha",
         "en": "tilt guard",
@@ -1257,6 +1275,16 @@ STRINGS = {
         "es": "auto siguiente desactivado",
         "en": "auto next off",
         "pt": "auto seguinte desativado",
+    },
+    "log.next_mode": {
+        "es": "auto siguiente: {mode}",
+        "en": "auto next: {mode}",
+        "pt": "auto seguinte: {mode}",
+    },
+    "log.rematch_in": {
+        "es": "revancha en {seconds} s \u00b7 auto siguiente",
+        "en": "rematch in {seconds} s \u00b7 auto next",
+        "pt": "revanche em {seconds} s \u00b7 auto seguinte",
     },
     "log.autopick_on": {
         "es": "elecci\u00f3n autom\u00e1tica activada",

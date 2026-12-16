@@ -90,6 +90,21 @@ class CommandTests(unittest.TestCase):
             command[command.index("--ui-status") + 1]
             .endswith(ui_live.STATUS_NAME))
 
+    def test_auto_next_flow_reaches_the_live_command(self):
+        app = fake_app()
+        app.auto_next = True
+        app.auto_next_mode = "next"
+        command = ui_live.live_command(app)
+        self.assertNotIn("--rematch", command)
+        self.assertNotIn("--no-fullauto", command)
+        app.auto_next_mode = "rematch"
+        self.assertIn("--rematch", ui_live.live_command(app))
+        app.auto_next_mode = "off"
+        app.auto_next = False
+        command = ui_live.live_command(app)
+        self.assertIn("--no-fullauto", command)
+        self.assertNotIn("--rematch", command)
+
     def test_frozen_build_reuses_its_own_entry(self):
         import sys
         with mock.patch.object(sys, "frozen", True, create=True):

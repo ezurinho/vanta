@@ -314,9 +314,49 @@ class ShellTest(unittest.TestCase):
 
     def test_auto_next_setting_round_trips(self):
         resources.save_settings(dict(resources.SETTINGS_DEFAULTS, auto_next=False))
-        self.assertFalse(resources.load_settings()["auto_next"])
+        loaded = resources.load_settings()
+        self.assertFalse(loaded["auto_next"])
+        self.assertEqual(loaded["auto_next_mode"], "off")
         resources.save_settings(dict(resources.SETTINGS_DEFAULTS, auto_next=True))
-        self.assertTrue(resources.load_settings()["auto_next"])
+        loaded = resources.load_settings()
+        self.assertTrue(loaded["auto_next"])
+        self.assertEqual(loaded["auto_next_mode"], "next")
+        for mode in ("off", "next", "rematch"):
+            resources.save_settings(dict(resources.SETTINGS_DEFAULTS,
+                                         auto_next_mode=mode))
+            loaded = resources.load_settings()
+            self.assertEqual(loaded["auto_next_mode"], mode)
+            self.assertEqual(loaded["auto_next"], mode != "off")
+
+    def test_settings_cycle_switches_auto_next_flow_and_saves(self):
+        resources.save_settings(dict(resources.SETTINGS_DEFAULTS,
+                                     auto_next_mode="next"))
+        app = ui.App("bounty", persist=True, hidden=True, language="en")
+        try:
+            app.show_page("settings")
+            app.update()
+            page = app.pages["settings"]
+            self.assertEqual(app.auto_next_mode, "next")
+            self.assertEqual(page.next_button.text, "next match")
+            page.next_button.invoke()
+            app.update()
+            self.assertEqual(app.auto_next_mode, "rematch")
+            self.assertTrue(app.auto_next)
+            self.assertEqual(page.next_button.text, "rematch")
+            page.next_button.invoke()
+            app.update()
+            self.assertEqual(app.auto_next_mode, "off")
+            self.assertFalse(app.auto_next)
+            self.assertEqual(page.next_button.text, "off")
+            stored = resources.load_settings()
+            self.assertEqual(stored["auto_next_mode"], "off")
+            self.assertFalse(stored["auto_next"])
+            page.next_button.invoke()
+            app.update()
+            self.assertEqual(app.auto_next_mode, "next")
+            self.assertEqual(resources.load_settings()["auto_next_mode"], "next")
+        finally:
+            app.destroy()
 
     def test_the_brawlers_page_pins_and_starts_with_the_pick(self):
         resources.save_settings(dict(resources.SETTINGS_DEFAULTS, mode="bounty",

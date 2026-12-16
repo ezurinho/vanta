@@ -1,3 +1,31 @@
+# VANTA 0.5.57
+
+The auto next row in Settings becomes a three-way flow: off, next match or rematch.
+
+- Settings → auto next is a cycling ghost button with three saved modes:
+  `off` (one match, nothing queues after the result), `next match` (the
+  default: the lobby route with `PROCEED` and `PLAY`), and `rematch` (the
+  result panel's `PLAY AGAIN`, with the new match owned by the same cycle).
+  The hint under the row follows the mode. Old settings files with only the
+  boolean keep working: `false` reads as off, `true` as next match.
+- `FarmCycle` gains `rematch=False`. With the flag off it never taps
+  `PLAY AGAIN` (the 08:41/08:44 idle-kick signature stays closed); with the
+  flag on it taps `PLAY AGAIN` once after the result, retries if the panel
+  stays, falls back to `PROCEED` if the tap is refused, and keeps combat
+  ownership across the next match frame.
+- Live route: `--rematch` selects the rematch flow and `--no-fullauto` plays
+  one match; `live_command` maps the saved mode to those flags. The queue
+  countdown log says `rematch in N s` or `next in N s`.
+- Shadow proof: `RematchFlowTest` drives a `ShadowDevice` through lobby,
+  match, victory panel and the next match; two captured taps reach the
+  shadow command log and nothing is sent to a real device. Settings tests
+  cover the round-trip of all three modes and the cycle order
+  off → next → rematch → off. The Home renders are refreshed at 1920x1080
+  and 1366x768 (dark and rgb).
+- Sources: Apple HIG Toggles (radio buttons for more than two exclusive
+  options) and USWDS segmented button guidance (make the current state
+  unambiguous); see `docs/ROUND63.md`.
+
 # VANTA 0.5.56
 
 A second health threshold in the playstyle header and the engine's combat

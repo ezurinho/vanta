@@ -555,9 +555,10 @@ Suite: 1695 tests, 4 skipped, OK.
 
 ## Decimosexta tanda, 09:00-09:20
 
-The result panel no longer presses the rematch button.  `_step_result` always
-leaves through the lobby (`continue_result`), and the next match starts from
-the farm's own lobby PLAY.  The two idle kicks after the 08:39:46 panel row
+The result panel no longer presses the rematch button by default.  `_step_result`
+leaves through the lobby (`continue_result`) unless the saved flow is the
+explicit `rematch` mode (round 63, off by default), and the next match starts
+from the farm's own lobby PLAY.  The two idle kicks after the 08:39:46 panel row
 (08:41:40 and 08:44:25) match the rematch signature: a battle started outside
 the live prewarm, only the anti-idle ran (0 playstyle moves) and the game
 kicked the idle player.  The log at the time showed the lobby PLAY, `state

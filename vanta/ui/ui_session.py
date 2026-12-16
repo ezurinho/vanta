@@ -456,7 +456,10 @@ class SessionController:
                 pass
         self._auto_job = self.app.after(delay_ms, self._auto_start)
         if message is None:
-            message = self.app.t("log.next_in", seconds="%.1f" % (delay_ms / 1000.0))
+            key = ("log.rematch_in"
+                   if getattr(self.app, "auto_next_mode", "next") == "rematch"
+                   else "log.next_in")
+            message = self.app.t(key, seconds="%.1f" % (delay_ms / 1000.0))
         self.app._log(message, "dim")
 
     def _auto_start(self):

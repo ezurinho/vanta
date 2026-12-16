@@ -17,11 +17,16 @@ APP_DIR = "Vanta"
 # install to someone who has played for months.
 LEGACY_APP_DIRS = ("Wraith", "BrawlWraith")
 
+AUTO_NEXT_MODES = ("off", "next", "rematch")
+
 SETTINGS_DEFAULTS = {
     "mode": DEFAULT_MODE,
     "playstyle": "universal.pyla",
     "record": True,
     "auto_next": True,
+    # What happens after a result: off, next match through the lobby, or a
+    # direct rematch with the result panel's PLAY AGAIN button.
+    "auto_next_mode": "next",
     "autopick": True,
     "pinned": "",
     "language": "en",
@@ -144,8 +149,21 @@ def load_settings() -> dict:
         data["playstyle"] = stored["playstyle"]
     if isinstance(stored.get("record"), bool):
         data["record"] = stored["record"]
-    if isinstance(stored.get("auto_next"), bool):
-        data["auto_next"] = stored["auto_next"]
+    raw_mode = stored.get("auto_next_mode")
+    if raw_mode not in AUTO_NEXT_MODES:
+        raw_mode = None
+    # Older settings files only have the boolean. A stored `auto_next: false`
+    # with the old default mode means off; the new writer keeps both in sync.
+    if stored.get("auto_next") is False and raw_mode in (None, "next"):
+        mode = "off"
+    elif raw_mode is not None:
+        mode = raw_mode
+    elif isinstance(stored.get("auto_next"), bool):
+        mode = "next" if stored["auto_next"] else "off"
+    else:
+        mode = data["auto_next_mode"]
+    data["auto_next_mode"] = mode
+    data["auto_next"] = mode != "off"
     if isinstance(stored.get("autopick"), bool):
         data["autopick"] = stored["autopick"]
     if isinstance(stored.get("pinned"), str):
@@ -179,6 +197,15 @@ def save_settings(data: dict) -> bool:
     """
     global LAST_SAVE_ERROR
     payload = {key: data.get(key, default) for key, default in SETTINGS_DEFAULTS.items()}
+    mode = payload.get("auto_next_mode")
+    if mode not in AUTO_NEXT_MODES:
+        mode = "next" if payload.get("auto_next") else "off"
+    # A caller that only changed the old boolean (auto_next=False on top of
+    # the defaults) must still turn the flow off, not keep the default mode.
+    if payload.get("auto_next") is False and mode == "next":
+        mode = "off"
+    payload["auto_next_mode"] = mode
+    payload["auto_next"] = mode != "off"
     tmp = None
     try:
         path = config_path()

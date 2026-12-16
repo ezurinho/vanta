@@ -4324,6 +4324,10 @@ def _main(argv=None) -> int:
                         help="keep watching after a match ends; the next one starts when the player bar appears")
     parser.add_argument("--full-auto", action="store_true",
                         help="rehearse the lobby -> brawler -> match -> result -> requeue cycle; an armed --live run enables it anyway")
+    parser.add_argument("--rematch", action="store_true",
+                        help="after a result, tap PLAY AGAIN and own the new match instead of returning through the lobby")
+    parser.add_argument("--no-fullauto", action="store_true",
+                        help="play one match without menu taps; the same switch as VANTA_NO_FULLAUTO=1")
     parser.add_argument("--brawlers", default="bull", metavar="A,B",
                         help="brawler candidates in order (default: bull)")
     parser.add_argument("--auto-pick", action="store_true",
@@ -4371,8 +4375,9 @@ def _main(argv=None) -> int:
     # one-match behaviour.
     # A combat-only run is useful when the menu cycle is being calibrated:
     # the brain still plays the match, but no menu tap can leave it.
-    no_menu = os.environ.get("VANTA_NO_FULLAUTO", "").strip().lower() in (
-        "1", "true", "yes", "on")
+    no_menu = bool(getattr(args, "no_fullauto", False)) or (
+        os.environ.get("VANTA_NO_FULLAUTO", "").strip().lower() in (
+            "1", "true", "yes", "on"))
     full_auto_enabled = bool((args.full_auto or args.step
                               or (args.live is not None and args.arm))
                              and not no_menu)
@@ -4811,7 +4816,8 @@ def _main(argv=None) -> int:
                     pick_point=saved_pick, on_pick_point=save_pick,
                     capture_frame=getattr(bot, "capture", None),
                     combat_source=bot,
-                    cup_watcher=live_route)
+                    cup_watcher=live_route,
+                    rematch=bool(getattr(args, "rematch", False)))
             except (OSError, ValueError):
                 auto_log.close()
                 raise

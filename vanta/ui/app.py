@@ -262,7 +262,11 @@ class App(UpdateFlowMixin, NavigationMixin, ActionsMixin, LifecycleMixin, tk.Tk)
         # With persist off (tests and the selftest) the coach stays empty and
         # writes nothing; the real app loads the saved learning file.
         self.learning = Learning(enabled=self._persist)
-        self.auto_next = bool(self.settings.get("auto_next", True))
+        mode = self.settings.get("auto_next_mode")
+        if mode not in ("off", "next", "rematch"):
+            mode = "next" if self.settings.get("auto_next", True) else "off"
+        self.auto_next_mode = mode
+        self.auto_next = mode != "off"
         self.autopick = bool(self.settings.get("autopick", True))
         self.pinned = str(self.settings.get("pinned") or "") if self.autopick else ""
         if self.pinned not in BY_ID:

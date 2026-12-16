@@ -16,6 +16,7 @@ from ..core.brawlers import BY_ID
 from ..core.modes import MODES, get
 from ..core.recommend import playstyle_path_for
 from ..core.resources import (
+    AUTO_NEXT_MODES,
     playstyles_dirs,
     save_settings,
 )
@@ -323,14 +324,29 @@ class ActionsMixin:
         if page is not None and hasattr(page, "refresh_theme"):
             page.refresh_theme()
 
-    def set_auto_next(self, value):
-        """Run the next sandbox match after a result, until the user stops it."""
-        self.auto_next = bool(value)
+    def set_auto_next_mode(self, mode):
+        """Choose what follows a result: off, next match, or a direct rematch.
+
+        One setter owns the boolean, the three-way mode and the pending timer,
+        so the window cannot save `off` while a queued match is still armed.
+        """
+        mode = mode if mode in AUTO_NEXT_MODES else "next"
+        self.auto_next_mode = mode
+        self.auto_next = mode != "off"
+        self.settings["auto_next_mode"] = mode
         self.settings["auto_next"] = self.auto_next
         self._save()
         if not self.auto_next and self.controller._auto_job:
             self.controller._cancel_next()
-        self._log(self.t("log.next_on" if value else "log.next_off"), "dim")
+        self._log(self.t("log.next_mode", mode=self.t("settings.next." + mode)),
+                  "dim")
+        page = getattr(self, "pages", {}).get("settings")
+        if page is not None and hasattr(page, "refresh_next_mode"):
+            page.refresh_next_mode()
+
+    def set_auto_next(self, value):
+        """Backward-compatible boolean switch: off or next match."""
+        self.set_auto_next_mode("next" if value else "off")
 
 
 

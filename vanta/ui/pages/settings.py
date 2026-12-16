@@ -83,8 +83,12 @@ class SettingsPage(tk.Frame):
         self.theme_row.attach(self.theme_buttons)
         self._build_theme_buttons()
         self.next_row = SettingRow(session.body, app.t("settings.auto_next"),
-                                   app.t("settings.auto_next_hint"))
-        self.next_row.attach(T.Toggle(self.next_row, app.auto_next, app.set_auto_next))
+                                   self._next_hint())
+        self.next_button = T.Button(self.next_row, self._next_label(),
+                                    self._cycle_next, variant="ghost",
+                                    width=104, height=T.BUTTON_H_CARD,
+                                    font_size=T.SMALL, bg=T.SURFACE)
+        self.next_row.attach(self.next_button)
         # Tilt guard: off, 2, 3 or 5 losses in one sitting before a break
         # suggestion. One button cycles and saves, like the Home goal button.
         self.tilt_row = SettingRow(session.body, app.t("settings.tilt"),
@@ -500,6 +504,31 @@ class SettingsPage(tk.Frame):
         job, self._fold_job = self._fold_job, None
         T.cancel(self, job)
 
+    def _next_label(self):
+        mode = getattr(self.app, "auto_next_mode", "next")
+        if mode not in ("off", "next", "rematch"):
+            mode = "next" if getattr(self.app, "auto_next", True) else "off"
+        return self.app.t("settings.next." + mode)
+
+    def _next_hint(self):
+        mode = getattr(self.app, "auto_next_mode", "next")
+        if mode not in ("off", "next", "rematch"):
+            mode = "next"
+        return self.app.t("settings.next_hint." + mode)
+
+    def refresh_next_mode(self):
+        self.next_button.set_label(self._next_label())
+        self.next_row.set(self._next_hint())
+
+    def _cycle_next(self):
+        current = getattr(self.app, "auto_next_mode", "next")
+        order = ("off", "next", "rematch")
+        try:
+            following = order[(order.index(current) + 1) % len(order)]
+        except ValueError:
+            following = "next"
+        self.app.set_auto_next_mode(following)
+
     def _tilt_label(self):
         value = normalise_tilt(self.app.settings.get("tilt_guard", 0))
         if value:
@@ -575,7 +604,7 @@ class SettingsPage(tk.Frame):
         self.playstyle_row.set(os.path.basename(self.app.playstyle_file))
         self._paint_playstyle()
         self.record.control.set(self.app.recording)
-        self.next_row.control.set(self.app.auto_next)
+        self.refresh_next_mode()
         self.refresh_brawler()
         self._logs_dir = _shown_dir(logs_dir())
         # The body's Configure cuts the line to the real width; this is the

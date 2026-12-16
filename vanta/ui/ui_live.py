@@ -89,6 +89,15 @@ def live_command(app, *, seconds: float = 86400.0) -> list[str]:
         "--auto-log", auto_log,
         "--ui-status", status_log,
     ]
+    flow = getattr(app, "auto_next_mode", None)
+    if flow is None:
+        flow = "next" if getattr(app, "auto_next", True) else "off"
+    if flow == "off":
+        # Auto next off means one match: the live child may play combat but
+        # must not tap menus to requeue on its own.
+        command += ["--no-fullauto"]
+    elif flow == "rematch":
+        command += ["--rematch"]
     if playstyle:
         command += ["--playstyle", playstyle]
         command += ["--playstyle-dir", os.path.dirname(playstyle)]

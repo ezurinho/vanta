@@ -102,6 +102,92 @@ def obs(screen, outcome=None, selection_changed=None, signals=None,
                              selection_changed, action=action)
 
 
+class RematchFlowTest(unittest.TestCase):
+    def make(self, rematch=True):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        actions = FakeActions()
+        vision = FakeVision()
+        auto = FarmCycle(actions, brawlers=("hank",), vision=vision,
+                         root=self.tmp.name, clock=lambda: 0.0,
+                         mode="Brawl Ball", rematch=rematch)
+        auto.ocr = FakeOCR()
+        return auto, actions, vision
+
+    def feed(self, auto, vision, screen, now, outcome=None, signals=None):
+        vision.next = obs(screen, outcome, None, signals)
+        return auto.observe(_FRAME, now=now)
+
+    def test_rematch_taps_play_again_and_owns_the_next_match(self):
+        auto, actions, vision = self.make(rematch=True)
+        self.feed(auto, vision, Screen.LOBBY, 0)
+        self.feed(auto, vision, Screen.MATCH, 1)
+        self.feed(auto, vision, Screen.RESULT, 2, outcome="victory",
+                  signals={"result_buttons": 1})
+        self.assertEqual(actions.calls, ["play", "result_again"])
+        self.assertNotIn("continue_result", actions.calls)
+        self.assertTrue(auto._play_owned)
+        self.feed(auto, vision, Screen.MATCH, 3)
+        self.assertEqual(auto.phase, FarmPhase.MATCH)
+        self.assertTrue(auto._play_owned,
+                        "the rematch frame must keep combat ownership")
+        self.assertEqual(auto.summary()["flow"], "rematch")
+        events = [event for event in auto.events
+                  if event.get("event") == "result_action"]
+        self.assertEqual(events[0]["action"], "result_again")
+
+    def test_rematch_retries_play_again_when_the_panel_stays(self):
+        auto, actions, vision = self.make(rematch=True)
+        self.feed(auto, vision, Screen.LOBBY, 0)
+        self.feed(auto, vision, Screen.MATCH, 1)
+        self.feed(auto, vision, Screen.RESULT, 2, outcome="defeat",
+                  signals={"result_buttons": 1})
+        self.feed(auto, vision, Screen.RESULT, 3.2, outcome="defeat",
+                  signals={"result_buttons": 1})
+        self.assertEqual(actions.calls.count("result_again"), 2)
+        self.assertNotIn("continue_result", actions.calls)
+
+    def test_a_refused_rematch_falls_back_to_continue_result(self):
+        auto, actions, vision = self.make(rematch=True)
+        actions.result_again = lambda: actions._call("result_again", False)
+        self.feed(auto, vision, Screen.LOBBY, 0)
+        self.feed(auto, vision, Screen.MATCH, 1)
+        self.feed(auto, vision, Screen.RESULT, 2, outcome="victory",
+                  signals={"result_buttons": 1})
+        self.assertEqual(actions.calls, ["play", "result_again",
+                                         "continue_result"])
+        self.assertFalse(auto._play_owned)
+
+    def test_rematch_shadow_rehearsal_records_taps_and_sends_nothing(self):
+        from vanta.core.fullauto import MenuActions, MenuLayout
+        from vanta.core.live import Layout, ShadowDevice
+
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        shadow = ShadowDevice(Layout(), 1280, 720)
+        layout = MenuLayout()
+        vision = FakeVision()
+        auto = FarmCycle(MenuActions(shadow, layout, 1280, 720),
+                         brawlers=("hank",), vision=vision, root=tmp.name,
+                         clock=lambda: 0.0, mode="Brawl Ball", rematch=True)
+        auto.ocr = FakeOCR()
+        for screen, now, extra in (
+                (Screen.LOBBY, 0, {}),
+                (Screen.MATCH, 1, {}),
+                (Screen.RESULT, 2, {"outcome": "victory"}),
+                (Screen.MATCH, 3, {})):
+            signals = {"result_buttons": 1} if extra else None
+            vision.next = obs(screen, extra.get("outcome"), None, signals)
+            auto.observe(_FRAME, now=now)
+        self.assertEqual(shadow.actions, 2)
+        self.assertEqual(shadow.total, 2)
+        expected = "tap %d,%d" % (int(layout.result_again[0] * 1280),
+                                  int(layout.result_again[1] * 720))
+        self.assertIn(expected, shadow.commands)
+        self.assertEqual(auto.phase, FarmPhase.MATCH)
+        self.assertTrue(auto._play_owned)
+
+
 class FarmCycleTest(unittest.TestCase):
     def make(self, policy=None):
         self.tmp = tempfile.TemporaryDirectory()

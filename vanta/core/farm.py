@@ -577,13 +577,17 @@ class FarmCycle:
                  mode: str = "auto", pick_point: tuple[float, float] | None = None,
                  on_pick_point=None, pick_capture_dir: str | None = None,
                  capture_frame=None, cup_watcher: bool = False,
-                 combat_source=None):
+                 combat_source=None, rematch: bool = False):
         names = tuple(str(name).strip().lower() for name in brawlers
                       if str(name).strip())
         if not names:
             raise ValueError("at least one brawler is required")
         self.actions = actions
         self.brawlers = names
+        # False leaves the result through PROCEED + a lobby PLAY (the default).
+        # True taps PLAY AGAIN once after the result and owns the match that
+        # starts straight from the panel.
+        self.rematch = bool(rematch)
         self.policy = policy or FarmPolicy()
         self.vision = vision or ScreenVision()
         self.clock = clock
@@ -753,6 +757,7 @@ class FarmCycle:
             "session": self.stats.snapshot(self.clock()),
             "state": self.state.value,
             "phase": self.phase.value,
+            "flow": "rematch" if self.rematch else "next",
             "recoveries": self.recoveries,
             "recovery_cases": dict(self.recovery_cases),
             "bad_frames": self.bad_frames,
@@ -2256,25 +2261,36 @@ class FarmCycle:
                                    "result_buttons")))
                     return
                 buttons = bool(observation.signals.get("result_buttons"))
-                # Leave through the lobby, never the rematch.  PLAY AGAIN
-                # starts a battle the live prewarm does not own: the farm's
-                # lobby PLAY never runs, the brain stays half-gated and the
-                # game kicked an idle player twice in a row (08:41:40 and
-                # 08:44:25).  The lobby PLAY then owns the next match.
-                name = "continue_result"
-                action = self.actions.continue_result
+                # Default: leave through the lobby.  PLAY AGAIN starts a
+                # battle the live prewarm does not own unless this cycle owns
+                # the rematch, so only the explicit rematch flow taps it and
+                # then marks the new match as owned.
+                expected = (Screen.LOBBY, Screen.MATCHMAKING,
+                            Screen.LOADING, Screen.MATCH, Screen.COUNTDOWN)
+                if self.rematch and hasattr(self.actions, "result_again"):
+                    name, action = "result_again", self.actions.result_again
+                else:
+                    name, action = "continue_result", self.actions.continue_result
                 self._result_sent = True
                 self._result_started_at = now
                 self._result_stage = 1
                 self._last_result_action = name
                 self._result_actions += 1
                 self._last_result_elapsed = 0.0
-                self._act(name, action,
-                          (Screen.LOBBY, Screen.MATCHMAKING,
-                           Screen.LOADING, Screen.MATCH), now,
-                          timeout=0.9)
+                ok = self._act(name, action, expected, now, timeout=0.9)
+                if not ok and name == "result_again":
+                    # A device without the rematch control still gets the
+                    # safe route: PROCEED and let the lobby own the next one.
+                    name = "continue_result"
+                    action = self.actions.continue_result
+                    self._last_result_action = name
+                    self._emit("result_fallback", reason="rematch refused",
+                               action=name)
+                    ok = self._act(name, action, expected, now, timeout=0.9)
+                if name == "result_again" and ok:
+                    self._play_owned = True
                 self._emit("result_action", action=name, primary=True,
-                           buttons=buttons, elapsed=0.0)
+                           buttons=buttons, elapsed=0.0, ok=ok)
                 return
             elapsed = now - self._result_started_at
             if (observation.screen == Screen.RESULT
@@ -2285,13 +2301,17 @@ class FarmCycle:
                 # tell the primary from the retries; the animation swallowed
                 # taps at 0 and 3.55 s, a steady press is tried first.
                 self._result_stage += 1
-                label = "continue_result_%ds" % (self._result_stage - 1)
+                retry_name, retry_action = (
+                    ("result_again", self.actions.result_again)
+                    if self.rematch and hasattr(self.actions, "result_again")
+                    else ("continue_result", self.actions.continue_result))
+                label = "%s_%ds" % (retry_name, self._result_stage - 1)
                 self._last_result_action = label
                 self._last_result_elapsed = round(elapsed, 2)
                 self._result_actions += 1
-                self._act(label, self.actions.continue_result,
+                self._act(label, retry_action,
                           (Screen.LOBBY, Screen.MATCHMAKING,
-                           Screen.LOADING, Screen.MATCH), now,
+                           Screen.LOADING, Screen.MATCH, Screen.COUNTDOWN), now,
                           timeout=0.9)
                 self._emit("result_action", action=label,
                            elapsed=round(elapsed, 2))

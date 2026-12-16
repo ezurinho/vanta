@@ -233,3 +233,15 @@ the after set; they are refreshed with
 * The rows read the engine's answer (`best_target`, `super_shot`, the
   predicted shots and the reloading bodies), not a second scoring pass: the
   Debug page still reads only what the app already knows.
+
+
+## Round 63: auto next as a three-way control
+
+* Settings gains a cycling ghost button on the `auto next` row: `off`,
+  `next match`, `rematch`. The hint under it explains each mode and the choice
+  saves at once. A three-state setting uses a labelled cycle instead of a
+  boolean toggle so the current state never reads as ambiguous.
+* The queue countdown names the flow (`next in 10.0 s` or `rematch in
+  10.0 s`); lower-case labels only, 160 ms transitions unchanged.
+* The Home render refreshes (`docs/renders/vanta-*.png`) keep the dark and rgb
+  skins at 1920x1080 and 1366x768.
