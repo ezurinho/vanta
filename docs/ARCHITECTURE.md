@@ -32,10 +32,13 @@ included, live under `vanta/ui/`. The names below are basenames.
   clamped, two numbers).
 - `pyla.py` — the strict playstyle document layer: one-line JSON header,
   canonical writer, discovery by id, duplicate detection and the `parameters`
-  object that carries `aggression` and the dodge thresholds into `session`.
-  Legacy files without a `schema` marker still load; a marked file rejects an
-  unknown field or version before the bot is built. The console editor in
-  `vanta/pyla.py` uses the same functions, so a GUI only has to paint them.
+  object that carries `aggression`, the three health fractions (`withdraw_hp`,
+  `gadget_hp`, `super_hp`) and the dodge thresholds into `session`.
+  `describe_file` returns those declared values, or the validation error, for
+  the Debug page without executing the body. Legacy files without a `schema`
+  marker still load; a marked file rejects an unknown field or version before
+  the bot is built. The console editor in `vanta/pyla.py` uses the same
+  functions, so a GUI only has to paint them.
 - `humanize.py` — reaction delay, tremor, curved swipes.
 - `vision.py` — detection dataclass, class-wise NMS, YOLO decoder, world
   assembly.
@@ -276,7 +279,7 @@ tests on any machine with `ruff` installed (it skips otherwise, and the skip is
 itself tested). `.github/workflows/quality.yml` runs the same `ruff` gate plus
 `scripts/headless_suite.py` and the documentation checks on Windows and
 Ubuntu. It does not build Tk windows and does not need an emulator, a phone or
-a visible window. The full 2938-test suite remains a local/manual check.
+a visible window. The full 2970-test suite remains a local/manual check.
 
 Line coverage of `vanta/` measured with the full suite and `coverage.py` is
 85% (the counts move with any edit, so the percentage is the durable number).

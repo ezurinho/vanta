@@ -27,7 +27,7 @@ These fields are **VANTA extensions**, not claims about PylaAI:
 | `schema` | `"vanta.pyla"`; its presence adds the versioned VANTA schema. Known-field and type checks apply to every header. |
 | `schema_version` | `1`; a different version is rejected with its field and line. |
 | `id` | Stable lowercase id used by discovery and `--playstyle`; if omitted, the filename stem is the id. |
-| `parameters` | VANTA's validated gameplay parameters (`aggression`, `withdraw_hp`, `gadget_hp` and `dodge`). |
+| `parameters` | VANTA's validated gameplay parameters (`aggression`, `withdraw_hp`, `gadget_hp`, `super_hp` and `dodge`). |
 
 A file without `schema` is a legacy Pyla file. It gets the same body safety
 check and the same known-field and type checks; omitted parameters stay
@@ -51,7 +51,7 @@ change meaning.
 | `gamemodes` | list of strings | no | Defaults to `["all"]`; must be a non-empty list. |
 | `options` | list of objects | no | Validated UI options (below). |
 | `pyla` or `api` | string | no | `"1.0"` or `"1.1"`; defaults to `"1.1"`. |
-| `parameters` | object | no | `aggression`, `withdraw_hp`, `gadget_hp` and `dodge` (below); omitted values leave the engine config untouched. |
+| `parameters` | object | no | `aggression`, `withdraw_hp`, `gadget_hp`, `super_hp` and `dodge` (below); omitted values leave the engine config untouched. |
 
 An option has `key` (a unique lowercase id), `type` (`number`, `toggle`,
 `text` or `select`), `default`, and optional `label`, `help`, `unit`, `min`,
@@ -70,6 +70,7 @@ default must be a boolean.
 | `aggression` | `1.0` | Passed to the playstyle's `options` as `aggression` unless the caller supplied its own value. Range `0.0`..`5.0`. |
 | `withdraw_hp` | none | Passed to the playstyle's `options` as `withdraw_hp` unless the caller supplied its own value. A health fraction (`player_hp` units), range `0.05`..`0.95`. The bundled `universal.pyla` disengages below it when present; omitted, the brain keeps its computed mode, solo and pressure thresholds. |
 | `gadget_hp` | none | Passed to the playstyle's `options` as `gadget_hp` unless the caller supplied its own value. A health fraction, range `0.05`..`0.95`. The bundled `universal.pyla` spends its one gadget charge below it and re-arms the charge above it (a heal or a new life); omitted, the gadget fires below the withdraw threshold as before. |
+| `super_hp` | none | Passed to the playstyle's `options` as `super_hp` unless the caller supplied its own value. A health fraction, range `0.05`..`0.95`. The bundled `universal.pyla` holds the super above it and spends it at or below it, on both the engine-gated and the fallback super paths, so the super becomes a panic button instead of a trade-opener; a frame with no health read never vetoes the super. Omitted, the engine's hit-chance gate alone decides as before. |
 | `dodge.body_radius` | `0.024` | Body radius in normalized frame units. |
 | `dodge.step` | `0.070` | One sampled dodge step. |
 | `dodge.samples` | `16` | Directions sampled when looking for a way out. |
@@ -80,15 +81,16 @@ default must be a boolean.
 | `dodge.threat_priority` | `"worst"` | `"worst"`, `"closest"` or `"soonest"`; which shell decides. |
 | `dodge.cooldown_ms` | `0.0` | Minimum gap between dodge attempts. |
 
-`withdraw_hp` and `gadget_hp` are not dodge values: they only ride into the
-playstyle's `options` dictionary, so a file that never reads
-`options.get("withdraw_hp")` or `options.get("gadget_hp")` is unaffected and a
-legacy file with no `parameters` changes nothing. Set either with the editor
-like any other parameter:
+`withdraw_hp`, `gadget_hp` and `super_hp` are not dodge values: they only
+ride into the playstyle's `options` dictionary, so a file that never reads
+`options.get("withdraw_hp")`, `options.get("gadget_hp")` or
+`options.get("super_hp")` is unaffected and a legacy file with no `parameters`
+changes nothing. Set any of them with the editor like any other parameter:
 
 ```powershell
 .\.venv\Scripts\python.exe -m vanta.pyla edit mine --set withdraw_hp=0.6
 .\.venv\Scripts\python.exe -m vanta.pyla edit mine --set gadget_hp=0.45
+.\.venv\Scripts\python.exe -m vanta.pyla edit mine --set super_hp=0.4
 ```
 
 The engine overlays only the dodge keys the file declares onto the session's
@@ -197,8 +199,10 @@ export records the values that were in effect rather than relying on defaults.
 `tests/test_pyla.py` covers a valid load, a missing field, a wrong type, an
 unknown schema version, an unknown API version, duplicate ids, canonical
 round-trip, validation without execution, the editor commands and the
-pipeline using the loaded dodge and aggression values. `tests/test_withdraw_param.py` and
-`tests/test_gadget_param.py` cover the two health fractions: their range, type
-checks, the editor aliases, the export round trip and the universal brain
-backing off and spending the gadget earlier when the parameter is declared. It uses temporary files
-and the simulator; no network, window, emulator or game is involved.
+pipeline using the loaded dodge and aggression values. `tests/test_withdraw_param.py`,
+`tests/test_gadget_param.py` and `tests/test_super_param.py` cover the three
+health fractions: their range, type checks, the editor aliases, the export
+round trip and the universal brain backing off, spending the gadget earlier
+and holding the super when the parameter is declared. `tests/test_debug_brain.py`
+covers the Debug page's playstyle card and `describe_file`. They use temporary
+files and the simulator; no network, emulator or game is involved.

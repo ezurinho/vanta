@@ -235,6 +235,25 @@ the after set; they are refreshed with
   Debug page still reads only what the app already knows.
 
 
+## Round 64: the active playstyle on Debug
+
+* The Debug page gains a `playstyle` card in the left column under `files`:
+  six rows in two columns — the active file name, `aggression`, `withdraw_hp`,
+  `gadget_hp`, `super_hp` and `dodge` — showing the value the header declares
+  or `default` where the engine's own value is in effect. It reads the header
+  through `vanta.core.pyla.describe_file`, which validates and never runs the
+  body.
+* A file that does not validate (a bad threshold, a missing file, a syntax
+  error in the body) shows its own error line under the card, packed only on
+  failure like `files`; the rows print a dash and the copy report carries the
+  reason beside them. The card is re-read on every show, so switching
+  playstyle updates it without a restart.
+* The copy report gains one heading (`playstyle`) between `files` and
+  `engine`: five cards, one blank line between them. The card is two grid
+  rows tall, so 1120x700 still fits (left column requests 436 px of 734).
+* Labels are lowercase; the three parameter keys keep their header spelling in
+  every language.
+
 ## Round 63: auto next as a three-way control
 
 * Settings gains a cycling ghost button on the `auto next` row: `off`,

@@ -268,11 +268,11 @@ class BundledHeaderTest(unittest.TestCase):
                 song = load(path)
                 self.assertIsNotNone(song.code)
 
-    def test_author_is_neutral_and_universal_is_v16(self):
+    def test_author_is_neutral_and_universal_is_v17(self):
         for path in (UNIVERSAL, BALL, TRIO):
             with self.subTest(path=path):
                 self.assertTrue(self.header(path)["author"].startswith("VANTA"))
-        self.assertIn("v1.6", self.header(UNIVERSAL)["name"])
+        self.assertIn("v1.7", self.header(UNIVERSAL)["name"])
 
 
 if __name__ == "__main__":

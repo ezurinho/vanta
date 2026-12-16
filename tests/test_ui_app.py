@@ -4295,15 +4295,17 @@ class ScaledLayoutTest(unittest.TestCase):
         # before the rows it names. Eighteen loose lines made a reader
         # guess which row belonged to which card.
         order = [app.t(key) for key in ("debug.runtime", "debug.files",
-                                        "debug.engine", "debug.field")]
+                                        "debug.brain", "debug.engine",
+                                        "debug.field")]
         places = [report.index(title) for title in order]
         self.assertEqual(places, sorted(places))
         self.assertLess(places[0], report.index(app.t("debug.python") + ":"))
         self.assertLess(places[1], report.index(app.t("debug.data") + ":"))
-        self.assertLess(places[2], report.index(app.t("settings.simulator")
+        self.assertLess(places[2], report.index(app.t("debug.file") + ":"))
+        self.assertLess(places[3], report.index(app.t("settings.simulator")
                                                 + ":"))
-        self.assertLess(places[3], report.index(app.t("debug.stage") + ":"))
-        self.assertEqual(report.count("\n\n"), 4)
+        self.assertLess(places[4], report.index(app.t("debug.stage") + ":"))
+        self.assertEqual(report.count("\n\n"), 5)
         self.assertNotIn("\n\n\n", report)
         # A frame the brain read: the field card paints it and the report
         # carries the same numbers, not the dashes of the first paint.

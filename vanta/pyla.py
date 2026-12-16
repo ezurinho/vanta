@@ -22,6 +22,7 @@ from pathlib import Path
 
 from .core.projectiles import load_config
 from .core.pyla import (
+    HP_PARAMETERS,
     PylaDocument,
     PylaError,
     discover,
@@ -134,7 +135,7 @@ def _export(args) -> int:
     }
     # A template that already chooses a health threshold keeps it: the
     # export is a complete snapshot of what was in effect, not a reset.
-    for key in ("withdraw_hp", "gadget_hp"):
+    for key in HP_PARAMETERS:
         if key in template.parameters:
             parameters[key] = template.parameters[key]
     document = replace(

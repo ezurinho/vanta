@@ -13,7 +13,7 @@ worth. "Today" means this commit, not the roadmap.
 | Match logs | JSONL | JSONL (`logger.py`), replayable | Frame, HP, ammo, ball, enemies, movement, stage |
 | Home queue | brawler carousel at the foot of its Home | the five modes after the one now, as cards (map, name, the objective's bar); a press switches the mode | The band counts the queue and the rail says which modes |
 | Home greeting | none | the part of the day, with no account name | The same words greet every user; the app never addresses the machine's owner |
-| Debug page | detection overlay during a live match | the sandbox's own Debug page (runtime, engine, folders, the last frame, a copyable report) | No overlay and no client: it reads only what the app already knows, and needs no credentials |
+| Debug page | detection overlay during a live match | the sandbox's own Debug page (runtime, engine, folders, the active playstyle's declared thresholds, the last frame, a copyable report) | No overlay and no client: it reads only what the app already knows, and needs no credentials |
 | Lobby / result | menu automation | `stage.py` state machine + commands | Playstyle is gated to MATCH only |
 | Playstyle format | `.pyla`, JSON header + Python | same | Existing playstyles run unchanged |
 | Playstyle sandbox | exec with `__builtins__ = {}` | same, audited whitelist | `bool` is missing there too; we match it on purpose |
@@ -36,6 +36,7 @@ worth. "Today" means this commit, not the roadmap.
 | **Crossfire dodge** | perpendicular to the nearest shell | the worst shell decides; `dodge_vector` samples 16 directions at one body step, checks the whole step against walls, and keeps the legacy pixel helper as a fallback | Two crossing lines have no single perpendicular |
 | **Measured dodge** | none | per-threat events with source frame, decision latency, direction, execution and HP outcome; success rate, p95 and classified failures; local `--dodge-report`; model-free `--dodge-replay` trace | `impact` is its own reason; a late dodge that got lucky still counts as failed |
 | **Gadget** | never exposed to a playstyle | spent once below the withdraw threshold, re-armed by a heal | One charge, remembered per life |
+| **Super threshold** | never exposed to a playstyle | `parameters.super_hp` holds the super above a declared health fraction and spends it at or below it | Omitted, the engine's hit-chance gate alone decides |
 | **Live bar identity** | — | `Bar.id`/`frames`, 3-frame hold, never across colours | A cyan teammate and a red enemy are separate bodies |
 | **HUD hold** | — | 12 frames (~0.4 s) marked `Hud.stale`, then `None` | An effect over a bar is not a reload |
 | **Live preflight** | — | every check carries a next step; input round-trip measured | `--check` names the knob, not just the failure |
@@ -45,7 +46,7 @@ worth. "Today" means this commit, not the roadmap.
 | **Coach confidence** | — | edge shrunk by sample, decayed by age, with its evidence on the card | Two lucky wins are not knowledge |
 | **Field detail** | — | green player ring, red enemy numbers, blue super halo, ammo pips under the body | The rings are the HUD's numbers, drawn where the eye already is, in shades derived from the palette; the numbers stay legible and move clear of the bar at the arena's edge, unknown health or super draws no gauge (zero draws an empty one), a held reading is dashed, dimmed and named by the card beside it even at zero, and an enemy never wears the player's green; the mark key takes whichever side (below or beside) leaves the bigger arena for the card's shape |
 | **Close reason** | — | the live strip reads the child's own `reason` after victory, defeat, draw, ended or stopped | Known codes are translated (`tiempo agotado`, `salida manual`, `pantalla de resultado`); an unknown code is shown lowercased and short, never replaced by a guess |
-| **Offline test suite** | none public | 2938 tests: 2715 headless checks, 295 across the touched modules green in this pass; the 223 Tk-window checks were not opened for the zero-window rule; runs a real playstyle and three real captures | The point of this repo |
+| **Offline test suite** | none public | 2970 tests: 2746 headless checks, 295 across the touched modules green in this pass; the 224 Tk-window checks were not opened for the zero-window rule; runs a real playstyle and three real captures | The point of this repo |
 | **Lint gate** | — | `ruff` (`E4,E7,E9,F,I,B`) inside the suite | Imports, unused names, exception chaining and bugbear, in `pyproject.toml` |
 | **Simulation harness** | no | yes (`--selftest`, `--bench-aim`) | Develop without the game; shots have real flight time, so the lead can be scored |
 

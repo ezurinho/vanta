@@ -8,12 +8,14 @@ carries the state instead of a screenshot.
 """
 from __future__ import annotations
 
+import os
 import platform
 import tkinter as tk
 
 from ... import APP_NAME, __version__
 from ...core.format import banner
 from ...core.modes import get
+from ...core.pyla import describe_file
 from ...core.resources import app_data_dir, logs_dir, playstyles_dirs
 from .. import theme as T
 from ..i18n import LANGUAGES
@@ -109,6 +111,25 @@ class DebugPage(tk.Frame):
         self.files_note = T.label(files.body, "", T.EYEBROW, fg=T.DIM,
                                    wraplength=300, justify="left")
 
+        # The active playstyle's declared thresholds: the brain's own settings
+        # are read from the header (no body is executed) so a value the user
+        # set can be compared with what the debug rows and the combat report
+        # say the brain actually did. A file that does not validate shows its
+        # own error line under the card instead of a blank field.
+        brain = self.brain_panel = T.Panel(left, pad=T.PAD_TIGHT)
+        brain.pack(fill="x", pady=(T.GAP_TIGHT, 0))
+        card_title(brain.body, app.t("debug.brain"))
+        self.brain_rows = self._rows(brain.body, (
+            ("file", app.t("debug.file"), "—"),
+            ("aggression", app.t("debug.aggression"), "—"),
+            ("withdraw_hp", app.t("debug.withdraw_hp"), "—"),
+            ("gadget_hp", app.t("debug.gadget_hp"), "—"),
+            ("super_hp", app.t("debug.super_hp"), "—"),
+            ("dodge", app.t("debug.dodge"), "—"),
+        ), cut=True, columns=2)
+        self.brain_note = T.label(brain.body, "", T.EYEBROW, fg=T.DIM,
+                                   wraplength=300, justify="left")
+
         # The four engine rows are the ones Settings shows: one card owns
         # the probe, the cut and the guard; the page that promised to
         # explain owns the sentence about it.
@@ -161,7 +182,7 @@ class DebugPage(tk.Frame):
         self._field_note_shown = True
         self.bind("<Configure>", self._fit_field_note, add="+")
 
-        for panel in (runtime, files, self.engine.panel, field):
+        for panel in (runtime, files, brain, self.engine.panel, field):
             panel.fit()
 
     def _rows(self, parent, spec, cut=False, columns=1):
@@ -300,10 +321,47 @@ class DebugPage(tk.Frame):
                       self.app.t("debug.files_unreadable",
                                  error=", ".join(sorted(set(failures)))))
 
+    def _fill_brain(self):
+        """The active playstyle's declared thresholds, or why it cannot load.
+
+        One row per parameter the header may carry; a dash-word means the
+        engine default applies (the brain computes its own threshold for the
+        health fractions), never a zero the reader would take for a setting.
+        """
+        path = str(getattr(self.app, "playstyle_file", "") or "")
+        info = describe_file(path)
+        self.brain_rows["file"].set(os.path.basename(path) or "—")
+        if not info["ok"]:
+            for key in ("aggression", "withdraw_hp", "gadget_hp",
+                        "super_hp", "dodge"):
+                self.brain_rows[key].set("—")
+            if not self.brain_note.winfo_manager():
+                self.brain_note.pack(anchor="w", pady=(T.GAP_ROW, 0))
+            self._say(self.brain_panel, self.brain_note, info["error"])
+            return
+        if self.brain_note.winfo_manager():
+            self.brain_note.pack_forget()
+            self._say(self.brain_panel, self.brain_note, "")
+        default = self.app.t("debug.default")
+        parameters = info["parameters"]
+        for key in ("aggression", "withdraw_hp", "gadget_hp", "super_hp"):
+            value = parameters.get(key)
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                self.brain_rows[key].set("%g" % float(value))
+            else:
+                self.brain_rows[key].set(default)
+        dodge = parameters.get("dodge")
+        keys = sorted(dodge) if isinstance(dodge, dict) else []
+        self.brain_rows["dodge"].set(", ".join(keys) if keys else default)
+        self.brain_panel.fit()
+
     def on_show(self):
         if not self._filled:
             self._filled = True
             self._fill()
+        # The active playstyle can change between visits to the page, so its
+        # declared thresholds are read again on every show, not once.
+        self._fill_brain()
         self._follow()
         self.engine.refresh(self.jobs)
 
@@ -403,6 +461,7 @@ class DebugPage(tk.Frame):
         groups = (
             (app.t("debug.runtime"), runtime, None),
             (app.t("debug.files"), self.files_rows, self.files_note),
+            (app.t("debug.brain"), self.brain_rows, self.brain_note),
             (app.t("debug.engine"), self.engine_rows, self.engine_note),
             (app.t("debug.field"), self.field_rows, self.field_note),
         )

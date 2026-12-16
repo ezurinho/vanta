@@ -1,3 +1,26 @@
+# VANTA 0.5.58
+
+A third playstyle health threshold for the super, and the active playstyle's
+declared parameters on the Debug page.
+
+- Playstyle parameter `parameters.super_hp` (0.05 to 0.95): the health
+  fraction below which the bundled `universal.pyla` (v1.7) spends its super.
+  Declared, the super is held above that line as a panic button and spent at
+  or below it, on both the engine-gated path and the fallback super path;
+  without it the engine's hit-chance gate decides alone, as before. A frame
+  with no health reading never vetoes the super. The header validates it
+  beside `withdraw_hp` and `gadget_hp`; `vanta pyla edit mine --set
+  super_hp=0.4` sets it and `export` keeps a declared value.
+- Debug page: a `playstyle` card names the active `.pyla` file and the
+  parameters its header declares (`aggression`, `withdraw_hp`, `gadget_hp`,
+  `super_hp`, dodge overrides), with `default` where the engine's own value is
+  in effect. The header is validated without running the body; a file that
+  does not validate shows its own error line under the card and prints the
+  same lines in the copy report.
+- Sources: the HUD reports `player_hp` as a 0..1 bar, so every threshold is
+  the same unit; Apple HIG on state feedback (say the value that is in
+  effect, not a blank); see `docs/ROUND64.md`.
+
 # VANTA 0.5.57
 
 The auto next row in Settings becomes a three-way flow: off, next match or rematch.

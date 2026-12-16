@@ -41,11 +41,12 @@ OPTION_KEYS = {
     "help", "unit",
 }
 OPTION_TYPES = ("number", "toggle", "text", "select")
-# The parameters that ride into the playstyle's `options` dictionary. The two
+# The parameters that ride into the playstyle's `options` dictionary. The
 # health fractions share one unit and one range; a file that never reads them
 # from `options` is unaffected by declaring them.
-HP_PARAMETERS = ("withdraw_hp", "gadget_hp")
-PARAMETER_KEYS = ("aggression", "withdraw_hp", "gadget_hp", "dodge")
+HP_PARAMETERS = ("withdraw_hp", "gadget_hp", "super_hp")
+PARAMETER_KEYS = ("aggression", "withdraw_hp", "gadget_hp", "super_hp",
+                  "dodge")
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
@@ -206,8 +207,8 @@ def _validate_parameters(value, path: str):
         # A health fraction, not a percentage: the same 0..1 unit the HUD
         # reports through `player_hp`. 0 and 1 are refused because a bot that
         # never retreats or always retreats is a broken setting, not a taste.
-        # `gadget_hp` uses the same range: the gadget is one charge, and the
-        # threshold below which it is spent is read on the same bar.
+        # `gadget_hp` and `super_hp` use the same range: each is one charge,
+        # and the threshold below which it is spent is read on the same bar.
         declared[key] = _number(value[key], path, "parameters." + key,
                                 0.05, 0.95)
     if "dodge" not in value:
@@ -437,6 +438,30 @@ def validate_file(path: str) -> PylaDocument:
     return parse_file(path)
 
 
+def describe_file(path: str) -> dict:
+    """What one playstyle file declares, or why it cannot be used.
+
+    The Debug page prints the thresholds the engine would hand the brain
+    from this: it parses and validates the header and never executes the
+    body, so a broken file shows its own error line instead of a blank row.
+    `parameters` holds only what the file declares; a missing key means the
+    engine's own default is in effect, not zero.
+    """
+    if not path:
+        return {"ok": False, "error": "no playstyle selected", "id": "",
+                "name": "", "parameters": {}}
+    try:
+        document = parse_file(path)
+    except PylaError as error:
+        return {"ok": False, "error": str(error), "id": "", "name": "",
+                "parameters": {}}
+    parameters = {}
+    for key, value in document.parameters.items():
+        parameters[key] = dict(value) if isinstance(value, dict) else value
+    return {"ok": True, "error": "", "id": document.id,
+            "name": document.name, "parameters": parameters}
+
+
 def _assert_unique_id(path: str, document: PylaDocument) -> None:
     """A write must not create the duplicate that discovery would reject."""
     folder = os.path.dirname(os.path.abspath(path))
@@ -616,7 +641,8 @@ def set_field(document: PylaDocument, path: str, value) -> PylaDocument:
         else:
             raise PylaError(document.path or "<document>", field_name,
                             "parameters.aggression, parameters.withdraw_hp, "
-                            "parameters.gadget_hp or a dodge field")
+                            "parameters.gadget_hp, parameters.super_hp or a "
+                            "dodge field")
     else:
         if field_name not in TOP_LEVEL_KEYS - {
                 "schema", "schema_version", "pyla", "api", "parameters"}:
