@@ -1,3 +1,29 @@
+# VANTA 0.5.63
+
+A hold-line playstyle parameter and a one-file diagnostics bundle.
+
+- **Hold line**: `parameters.engage` (0.25..1.0) is the share of the brawler's
+  own attack range the universal brain holds while it fights. 1.0 stands at
+  the edge of the range, 0.5 half way in; omitted keeps the 0.85 line and the
+  per-pressure share the brain always used, and a garbage or out-of-range
+  value falls back to it. `universal.pyla` is v1.9, the parameter validates
+  beside the health fractions and `strafe`, reaches `options["engage"]`, is
+  editable with `vanta pyla edit engage=0.6`, survives `export`, and shows on
+  the Debug playstyle card.
+- **Diagnostics bundle**: Debug **bundle** writes one
+  `bundle-YYYYMMDD-HHMMSS.zip` under the logs folder with `diagnostics.txt`
+  (the same report **save** writes), `console.txt` (the last 12,000
+  characters of the console) and `settings.json` (version, active playstyle
+  and saved settings). A failed write is a sentence in the header's receipt,
+  never an uncaught exception.
+- Tests: `tests/test_engage_param.py` (16: validation, editor, export, the
+  brain's hold line at default / 0.5 / 1.0 and the fallback on garbage or an
+  out-of-range option) and two bundle cases in `tests/test_debug_brain.py`.
+  Headless slice 2797 tests, full suite 3025 tests (228 Tk-window).
+- Sources: PylaAI's playstyle options on the dashboard and its one-button
+  timing report, Alyp's Debug report beside the engine view, and brawlfarm's
+  settings panel; see `docs/ROUND67.md`.
+
 # VANTA 0.5.62
 
 A closing session summary, a win-rate trend sparkline on Profile and a clear

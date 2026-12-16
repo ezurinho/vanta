@@ -1889,6 +1889,18 @@ STRINGS = {
         "pt": "n\u00e3o foi poss\u00edvel salvar: {error}",
     },
     "debug.strafe": {"es": "strafe", "en": "strafe", "pt": "strafe"},
+    "debug.engage": {"es": "engage", "en": "engage", "pt": "engage"},
+    "debug.bundle": {"es": "paquete", "en": "bundle", "pt": "pacote"},
+    "debug.bundled": {
+        "es": "paquete {name}",
+        "en": "bundle {name}",
+        "pt": "pacote {name}",
+    },
+    "debug.bundle_failed": {
+        "es": "no se pudo empaquetar: {error}",
+        "en": "could not bundle: {error}",
+        "pt": "não foi possível empacotar: {error}",
+    },
     "debug.runtime": {"es": "entorno", "en": "runtime", "pt": "ambiente"},
     "debug.files": {"es": "archivos", "en": "files", "pt": "arquivos"},
     "debug.engine": {"es": "motor", "en": "engine", "pt": "motor"},

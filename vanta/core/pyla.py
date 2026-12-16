@@ -46,11 +46,13 @@ OPTION_TYPES = ("number", "toggle", "text", "select")
 # from `options` is unaffected by declaring them.
 HP_PARAMETERS = ("withdraw_hp", "gadget_hp", "super_hp")
 # `strafe` is the weave angle the brain adds to its walk while it fights, in
-# radians: 0 walks the line straight, 1.0 turns the hardest weave. It shares
-# the scalar path with `aggression` and the three health fractions.
-SCALAR_PARAMETERS = ("aggression", "strafe")
+# radians: 0 walks the line straight, 1.0 turns the hardest weave. `engage`
+# is the share of the brawler's attack range the brain holds while it fights,
+# so 1.0 stands at the edge of the range and 0.5 half way in. Both share the
+# scalar path with `aggression` and the three health fractions.
+SCALAR_PARAMETERS = ("aggression", "strafe", "engage")
 PARAMETER_KEYS = ("aggression", "withdraw_hp", "gadget_hp", "super_hp",
-                  "strafe", "dodge")
+                  "strafe", "engage", "dodge")
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
@@ -211,6 +213,11 @@ def _validate_parameters(value, path: str):
         # the weave off or turn it all the way up.
         declared["strafe"] = _number(
             value["strafe"], path, "parameters.strafe", 0.0, 1.0)
+    if "engage" in value:
+        # A share of the brawler's own attack range: the floor keeps the
+        # body out of the enemy's face, 1.0 is the edge of the range.
+        declared["engage"] = _number(
+            value["engage"], path, "parameters.engage", 0.25, 1.0)
     for key in HP_PARAMETERS:
         if key not in value:
             continue
@@ -651,7 +658,8 @@ def set_field(document: PylaDocument, path: str, value) -> PylaDocument:
             raise PylaError(document.path or "<document>", field_name,
                             "parameters.aggression, parameters.withdraw_hp, "
                             "parameters.gadget_hp, parameters.super_hp, "
-                            "parameters.strafe or a dodge field")
+                            "parameters.strafe, parameters.engage or a "
+                            "dodge field")
     else:
         if field_name not in TOP_LEVEL_KEYS - {
                 "schema", "schema_version", "pyla", "api", "parameters"}:

@@ -19,7 +19,8 @@ UNIVERSAL = os.path.join(os.path.dirname(os.path.abspath(__file__)),
 
 GOOD = ('{"schema":"vanta.pyla","schema_version":1,"id":"mine",'
         '"name":"Mine","parameters":{"aggression":1.4,"withdraw_hp":0.6,'
-        '"super_hp":0.45,"strafe":0.3,"dodge":{"step":0.08}}}\n\nmovement = (0.0, 0.0)\n')
+        '"super_hp":0.45,"strafe":0.3,"engage":0.55,'
+        '"dodge":{"step":0.08}}}\n\nmovement = (0.0, 0.0)\n')
 BROKEN = ('{"schema":"vanta.pyla","schema_version":1,"id":"mine",'
           '"name":"Mine","parameters":{"super_hp":0.99}}\n\n'
           'movement = (0.0, 0.0)\n')
@@ -100,12 +101,14 @@ class DebugBrainRowsTest(unittest.TestCase):
             self.assertEqual(page.brain_rows["gadget_hp"].full,
                              app.t("debug.default"))
             self.assertEqual(page.brain_rows["strafe"].full, "0.3")
+            self.assertEqual(page.brain_rows["engage"].full, "0.55")
             self.assertEqual(page.brain_rows["dodge"].full, "step")
             self.assertEqual(page.brain_note.cget("text"), "")
             page.copy_report()
             report = app.clipboard_get()
         self.assertIn(app.t("debug.brain"), report)
         self.assertIn("super_hp: 0.45", report)
+        self.assertIn("engage: 0.55", report)
 
     def test_a_broken_file_shows_its_error_under_the_card(self):
         app = self._app()
@@ -187,6 +190,70 @@ class DebugSaveReportTest(unittest.TestCase):
         with mock.patch("vanta.ui.pages.debug.logs_dir",
                         side_effect=OSError("denied")):
             page.save_report()
+        self.assertIn("OSError", page.copy_note.cget("text"))
+        self.assertTrue(page.field_rows["stage"].full)
+
+
+class DebugBundleTest(unittest.TestCase):
+    """One zip carries the report, the console tail and the settings."""
+
+    def _app(self):
+        try:
+            import tkinter  # noqa: F401
+        except ImportError:
+            self.skipTest("Tk is unavailable")
+        if os.name != "nt" and not os.environ.get("DISPLAY"):
+            self.skipTest("no display for the window test")
+        from vanta.ui import app as ui
+
+        app = ui.App("bounty", persist=False, hidden=True, language="en")
+        self.addCleanup(app.destroy)
+        return app
+
+    def test_bundle_writes_the_three_files_and_reports_the_name(self):
+        import json
+        import zipfile
+
+        app = self._app()
+        app.show_page("debug")
+        app.update()
+        page = app.pages["debug"]
+        app._log("a line the console kept", "txt")
+        with tempfile.TemporaryDirectory() as folder:
+            with mock.patch("vanta.ui.pages.debug.logs_dir",
+                            return_value=folder):
+                page.bundle_report()
+            names = os.listdir(folder)
+            self.assertEqual(len(names), 1)
+            name = names[0]
+            self.assertTrue(name.startswith("bundle-"), name)
+            self.assertTrue(name.endswith(".zip"), name)
+            with zipfile.ZipFile(os.path.join(folder, name)) as archive:
+                entries = sorted(archive.namelist())
+                diagnostics = archive.read("diagnostics.txt").decode("utf-8")
+                console = archive.read("console.txt").decode("utf-8")
+                settings = json.loads(
+                    archive.read("settings.json").decode("utf-8"))
+        self.assertEqual(entries,
+                         ["console.txt", "diagnostics.txt", "settings.json"])
+        self.assertTrue(diagnostics.startswith("VANTA "))
+        self.assertIn(app.t("debug.brain"), diagnostics)
+        self.assertIn("a line the console kept", console)
+        self.assertIn("version", settings)
+        self.assertIn("settings", settings)
+        self.assertTrue(settings["playstyle"].endswith(".pyla"),
+                        settings["playstyle"])
+        self.assertEqual(page.copy_note.cget("text"),
+                         app.t("debug.bundled", name=name))
+
+    def test_a_failed_bundle_is_a_receipt_not_a_crash(self):
+        app = self._app()
+        app.show_page("debug")
+        app.update()
+        page = app.pages["debug"]
+        with mock.patch("vanta.ui.pages.debug.logs_dir",
+                        side_effect=OSError("denied")):
+            page.bundle_report()
         self.assertIn("OSError", page.copy_note.cget("text"))
         self.assertTrue(page.field_rows["stage"].full)
 

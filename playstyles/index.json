@@ -2,13 +2,13 @@
   "active": "universal.pyla",
   "playstyles": [
     {
-      "name": "VANTA UNIVERSAL v1.8",
+      "name": "VANTA UNIVERSAL v1.9",
       "file": "universal.pyla",
-      "version": "1.8",
+      "version": "1.9",
       "mode": "all",
       "author": "VANTA",
       "active": true,
-      "summary": "One brain for every mode: follows the mode layer and falls back to brawl ball when the engine has none. Honors parameters.withdraw_hp, parameters.gadget_hp, parameters.super_hp and parameters.strafe when the header declares them."
+      "summary": "One brain for every mode: follows the mode layer and falls back to brawl ball when the engine has none. Honors parameters.withdraw_hp, parameters.gadget_hp, parameters.super_hp, parameters.strafe and parameters.engage when the header declares them."
     },
     {
       "name": "BALL HAWK v2.33",

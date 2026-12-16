@@ -8,10 +8,12 @@ carries the state instead of a screenshot.
 """
 from __future__ import annotations
 
+import json
 import os
 import platform
 import time
 import tkinter as tk
+import zipfile
 
 from ... import APP_NAME, __version__
 from ...core.format import banner
@@ -37,6 +39,9 @@ from ..ui_widgets import ReadingRow
 
 # The page's one sentence about the engine, by the state the card reports.
 _SENTENCES = {"asking": "engine.asking", "failed": "engine.failed"}
+# The console tail the bundle carries: enough for the last session, never the
+# whole history an overnight run can leave in the widget.
+CONSOLE_CHARS = 12000
 
 
 class DebugPage(tk.Frame):
@@ -77,6 +82,13 @@ class DebugPage(tk.Frame):
             variant="ghost", width=104, height=T.BUTTON_H,
             font_size=T.SMALL, icon_name="disk")
         self.save_button.pack(side="right", padx=(0, T.GAP_CONTROL))
+        # One archive a bug report can carry: the report, the console tail
+        # and the settings together, beside the plain report file.
+        self.bundle_button = T.Button(
+            self.header.right, app.t("debug.bundle"), self.bundle_report,
+            variant="ghost", width=104, height=T.BUTTON_H,
+            font_size=T.SMALL, icon_name="folder")
+        self.bundle_button.pack(side="right", padx=(0, T.GAP_CONTROL))
         self.copy_note = T.label(self.header.right, "", T.EYEBROW, fg=T.DIM)
         self.copy_note.pack(side="right", padx=(0, T.GAP_CONTROL))
 
@@ -134,6 +146,7 @@ class DebugPage(tk.Frame):
             ("gadget_hp", app.t("debug.gadget_hp"), "—"),
             ("super_hp", app.t("debug.super_hp"), "—"),
             ("strafe", app.t("debug.strafe"), "—"),
+            ("engage", app.t("debug.engage"), "—"),
             ("dodge", app.t("debug.dodge"), "—"),
         ), cut=True, columns=2)
         self.brain_note = T.label(brain.body, "", T.EYEBROW, fg=T.DIM,
@@ -342,7 +355,7 @@ class DebugPage(tk.Frame):
         self.brain_rows["file"].set(os.path.basename(path) or "—")
         if not info["ok"]:
             for key in ("aggression", "withdraw_hp", "gadget_hp",
-                        "super_hp", "strafe", "dodge"):
+                        "super_hp", "strafe", "engage", "dodge"):
                 self.brain_rows[key].set("—")
             if not self.brain_note.winfo_manager():
                 self.brain_note.pack(anchor="w", pady=(T.GAP_ROW, 0))
@@ -354,7 +367,7 @@ class DebugPage(tk.Frame):
         default = self.app.t("debug.default")
         parameters = info["parameters"]
         for key in ("aggression", "withdraw_hp", "gadget_hp", "super_hp",
-                    "strafe"):
+                    "strafe", "engage"):
             value = parameters.get(key)
             if isinstance(value, (int, float)) and not isinstance(value, bool):
                 self.brain_rows[key].set("%g" % float(value))
@@ -512,6 +525,38 @@ class DebugPage(tk.Frame):
                                 error=type(exc).__name__))
             return
         self._receipt(app.t("debug.saved", name=name))
+
+    def bundle_report(self):
+        """One zip under logs/: the report, the console tail and the settings.
+
+        A reader pasting into a chat copies the report; a bug report that
+        needs the lines the window showed and the options that produced them
+        gets one archive instead of three attachments. A failed write is a
+        sentence in the header's receipt, never an uncaught exception.
+        """
+        app = self.app
+        name = "bundle-%s.zip" % time.strftime("%Y%m%d-%H%M%S")
+        try:
+            folder = logs_dir()
+            path = os.path.join(folder, name)
+            console = app.pages["logs"].text.get("1.0", "end-1c")
+            payload = {
+                "version": __version__,
+                "playstyle": os.path.basename(
+                    str(getattr(app, "playstyle_file", "") or "")),
+                "settings": dict(getattr(app, "settings", None) or {}),
+            }
+            with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as archive:
+                archive.writestr("diagnostics.txt",
+                                 "\n".join(self.report_lines()) + "\n")
+                archive.writestr("console.txt", console[-CONSOLE_CHARS:])
+                archive.writestr("settings.json",
+                                 json.dumps(payload, indent=2, default=str))
+        except (OSError, zipfile.BadZipFile) as exc:
+            self._receipt(app.t("debug.bundle_failed",
+                                error=type(exc).__name__))
+            return
+        self._receipt(app.t("debug.bundled", name=name))
 
     def _receipt(self, text):
         """One short word in the header that fades without moving a pixel."""
