@@ -9,9 +9,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 
-from . import draft, draft_reader, mapdata
+from . import draft, draft_ocr, draft_reader, mapdata
 from .draft import normalise_snapshot
 from .learning import Learning
 from .modes import MODES
@@ -89,6 +90,16 @@ def main(argv=None) -> int:
     parser.add_argument("--first", dest="first", default="ally",
                         choices=("ally", "foe"),
                         help="which side picks first in this draft (default ally)")
+    parser.add_argument("--shot", dest="shot", default="",
+                        help="screenshot of the draft screen: read the brawler "
+                             "names from the named slots with a template bank "
+                             "and answer like --read; needs draft-layout.json "
+                             "and draft-templates/ next to the screenshot or "
+                             "given with --layout and --templates")
+    parser.add_argument("--layout", dest="layout", default="",
+                        help="path to the draft-layout.json used by --shot")
+    parser.add_argument("--templates", dest="templates", default="",
+                        help="folder of <id>.png templates used by --shot")
     args = parser.parse_args(argv)
     mode_id = str(args.mode or "").strip().lower()
     if mode_id not in MODES:
@@ -107,6 +118,26 @@ def main(argv=None) -> int:
         pass
     learning = Learning()
     snapshot, _error = draft.load_from_dir(logs_dir())
+    if str(args.shot or "").strip():
+        reader = draft_ocr
+        layout = args.layout or os.path.join(os.path.dirname(args.shot), draft_ocr.LAYOUT_NAME)
+        templates = args.templates or os.path.join(os.path.dirname(args.shot), draft_ocr.TEMPLATES_DIR)
+        read = reader.read_draft(args.shot, layout, templates)
+        if read["status"] != "ok" or not read.get("text"):
+            if args.as_json:
+                print(json.dumps(read, ensure_ascii=False))
+            else:
+                print(reader.format_read(read), end="")
+            return 0
+        result = draft_reader.live_advice(learning, mode_id, snapshot, read["text"],
+                                          map_id=map_id, first=args.first)
+        result["read"] = {"status": read["status"], "slots": read["slots"]}
+        if args.as_json:
+            print(json.dumps(result, ensure_ascii=False))
+        else:
+            print(reader.format_read(read), end="")
+            print(draft_reader.format_live(result), end="")
+        return 0
     if str(args.read or "").strip():
         reader = draft_reader
         result = reader.live_advice(learning, mode_id, snapshot, args.read,

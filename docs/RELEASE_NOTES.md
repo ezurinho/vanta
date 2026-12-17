@@ -1,3 +1,13 @@
+# VANTA 0.5.74
+
+Draft screen read: the first pixel step for the live draft.
+
+- **`draft_ocr.read_draft(shot, layout, templates)`**: opens a screenshot of the draft screen, cuts every slot named in `draft-layout.json` (normalized `rect` for each `bans` / `allies` / `foes` slot) and compares it with a bank of `draft-templates/<id>.png` thumbnails (24x24 grayscale, mean squared error, a slot over the threshold is "not matched"). The matched names go through `draft_reader`, so the reply is the same `live draft` answer as `--read`.
+- **Nothing is guessed**: with no layout the reply is `no-layout`; with an empty bank `no-templates` and a pointer to `tools/make_draft_templates.py`; without Pillow or numpy `unavailable`. No ids and no picks are returned in those cases.
+- **Template bank ships empty**: `python tools/make_draft_templates.py SHOT.png --out draft-templates --crop bull=0.05,0.10,0.08,0.06` crops a bank from a screenshot the player supplies. The layout file is the player's too (`draft-layout.json` next to the screenshot, or `--layout`).
+- **CLI**: `python -m vanta draft --mode gem_grab --shot shot.png [--layout PATH] [--templates DIR]` prints the read (`draft read · ok` and one line per slot) then the live answer; `--json` prints the live object with the read attached.
+- Tests: `tests/test_draft_ocr.py` (7 reader cases on a synthetic screenshot, 2 CLI cases).
+
 # VANTA 0.5.73
 
 Live draft read: `vanta draft --read` turns the names seen on the draft screen into the next pick.

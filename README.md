@@ -2,7 +2,7 @@
 
 VANTA reads the screen and plays Brawl Stars in a local sandbox, or on an emulator or phone with an explicit command. It sends input only when you arm it.
 
-Release [0.5.73](https://github.com/ezurinho/vanta/releases/tag/v0.5.73) (2026-12-17) adds `vanta draft --read`: give it the names seen on the draft screen (bans, allies, foes) and it prints the next pick for the side on turn, with `--first foe` when the other side picks first; assets are `VANTA.exe`, `LICENSE` and `SHA256SUMS.txt`.
+Release [0.5.74](https://github.com/ezurinho/vanta/releases/tag/v0.5.74) (2026-12-17) adds `vanta draft --shot`: a screenshot of the draft screen is matched against a template bank (`draft-templates/<id>.png`) in the slots of `draft-layout.json` and the picks follow the board as `--read` does; the bank ships empty and `tools/make_draft_templates.py` crops it; assets are `VANTA.exe`, `LICENSE` and `SHA256SUMS.txt`.
 
 Release [0.5.70](https://github.com/ezurinho/vanta/releases/tag/v0.5.70) (2026-12-17) adds the draft plan (three pick steps with reasons and fallback fills) on top of the updater fix; assets are `VANTA.exe`, `LICENSE` and `SHA256SUMS.txt`.
 
@@ -33,6 +33,7 @@ Release [0.5.70](https://github.com/ezurinho/vanta/releases/tag/v0.5.70) (2026-1
 - History actions: **copy recap** copies a seven-day plain-text card and saves it; **md summary** writes a markdown and JSON session summary beside the logs.
 - Draft answers: `python -m vanta draft --mode gem_grab --vs bull,piper` ranks the local counters to the picks the other side already took (`draft.vs_picks`), with `--json` for the same object.
 - Live draft read: `python -m vanta draft --mode gem_grab --read "bans: piper
+- Draft screen read: `python -m vanta draft --mode gem_grab --shot shot.png` matches each slot of `draft-layout.json` (normalized rectangles for `bans`, `allies`, `foes`) against `draft-templates/<id>.png` with a small grayscale thumbnail comparison, then prints the same `live draft` answer as `--read`. With no layout or no templates it says so and names no brawler. `python tools/make_draft_templates.py shot.png --out draft-templates --crop bull=0.05,0.10,0.08,0.06` crops the bank from a screenshot you supply.
 allies: shelly
 foes: bull"` turns the names seen on the draft screen into the draft state (bans, allies, foes, unknown, conflicts) and answers for the side on turn (`draft_reader`), with `--json` for the same object.
 - Draft co-pilot: History opens with three local picks for the current mode and map. Each row shows the draft score, the base fit, own W-L once two matches are decided, the local meta tier and score, map pick rank, counters, synergy and why it ranks there. `draft-meta.json` in the logs folder adds a local meta snapshot (tiers S-D, scores, map picks, counters, synergies and an optional owned pool); **meta** writes the loaded snapshot or an editable template, **load** reads it with a visible error on missing or broken files, and **map** cycles the maps of the current mode. Without a snapshot the card says `local fit only`; no network and no invented data.
@@ -43,7 +44,7 @@ foes: bull"` turns the names seen on the draft screen into the draft state (bans
 
 ## Command-line options
 
-`python -m vanta` accepts `--version`, `--selftest`, `--ui`, `--input-bench`, `--bench`, `--practice`, `--map`, `--no-record`, `--bench-aim`, `--update`, `--check`, `--repo`, `--lang`, `--matches`, `--mode`, `--seed`, `--playstyle`, `--no-lead`, `--solo`, `--brawler`, `--frames`, `--vs`, `--read` and `--first`.
+`python -m vanta` accepts `--version`, `--selftest`, `--ui`, `--input-bench`, `--bench`, `--practice`, `--map`, `--no-record`, `--bench-aim`, `--update`, `--check`, `--repo`, `--lang`, `--matches`, `--mode`, `--seed`, `--playstyle`, `--no-lead`, `--solo`, `--brawler`, `--frames`, `--vs`, `--read`, `--first`, `--shot`, `--layout` and `--templates`.
 
 `python -m vanta.live` accepts `--version`, `--check`, `--bench`, `--bench-out`, `--shot`, `--step`, `--replay`, `--dodge-replay`, `--dodge-report`, `--crop`, `--shadow`, `--live`, `--arm`, `--allow`, `--max-actions`, `--source`, `--max-size`, `--max-fps`, `--bit-rate`, `--window`, `--serial`, `--layout`, `--hud-layout`, `--playstyle`, `--playstyle-dir`, `--brawler`, `--mode`, `--fps`, `--warmup`, `--slow-capture`, `--keep-playing`, `--full-auto`, `--no-fullauto`, `--rematch`, `--brawlers`, `--auto-pick`, `--touch-limit`, `--menu-layout`, `--auto-log`, `--model`, `--model-classes`, `--device`, `--json` and `--lang`.
 
