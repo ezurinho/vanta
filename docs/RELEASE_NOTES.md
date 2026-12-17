@@ -1,3 +1,12 @@
+# VANTA 0.5.72
+
+Draft answers: `vanta draft --vs` now says how many enemy picks are covered and which ones stay open.
+
+- **Coverage**: `draft.vs_picks()` adds `covered_foes`, `uncovered_foes` and `answers_every_foe`. The names come from the same `counters_foes` rows the answer list already showed; nothing is guessed.
+- **CLI**: `python -m vanta draft --mode gem_grab --vs bull,edgar` prints one more line under the answers: `answers 1 of 2 foes; open: Edgar`, or `answers 2 of 2 foes` when every pick is covered. `--json` carries the three new fields.
+- **Same rules**: foes themselves and map bans stay out; no snapshot means the reply still says so and lists the best local fits.
+- Tests: `tests/test_draft.py` adds `test_vs_picks_names_the_covered_and_open_foes`; `tests/test_draft_cli.py` adds `test_vs_flag_prints_how_many_foes_are_answered`.
+
 # VANTA 0.5.71
 
 Draft answers: `vanta draft --vs` ranks the local counters to the picks the other side already took.

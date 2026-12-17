@@ -2,7 +2,7 @@
 
 VANTA reads the screen and plays Brawl Stars in a local sandbox, or on an emulator or phone with an explicit command. It sends input only when you arm it.
 
-Release [0.5.71](https://github.com/ezurinho/vanta/releases/tag/v0.5.71) (2026-12-17) adds `vanta draft --vs`: give the brawlers the other side already took and it ranks the snapshotted answers first; assets are `VANTA.exe`, `LICENSE` and `SHA256SUMS.txt`.
+Release [0.5.72](https://github.com/ezurinho/vanta/releases/tag/v0.5.72) (2026-12-17) makes `vanta draft --vs` say how many enemy picks the local snapshot answers and name the open ones (`answers 1 of 2 foes; open: Edgar`); assets are `VANTA.exe`, `LICENSE` and `SHA256SUMS.txt`.
 
 Release [0.5.70](https://github.com/ezurinho/vanta/releases/tag/v0.5.70) (2026-12-17) adds the draft plan (three pick steps with reasons and fallback fills) on top of the updater fix; assets are `VANTA.exe`, `LICENSE` and `SHA256SUMS.txt`.
 

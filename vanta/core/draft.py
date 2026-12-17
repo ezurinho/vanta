@@ -348,6 +348,14 @@ def vs_picks(learning, mode_id: str, map_id: str = "", snapshot=None,
             "why": row.get("why", ""),
         }
 
+    covered = []
+    for helper_names in (row.get("counters_foes") or [] for row in answers):
+        for foe_name in helper_names:
+            if foe_name not in covered:
+                covered.append(foe_name)
+    uncovered = [BY_ID[bid_].name for bid_ in enemy_ids
+                 if bid_ in BY_ID and BY_ID[bid_].name not in covered]
+    every = bool(enemy_ids) and not uncovered
     return {
         "mode": result.get("mode", mode_id),
         "map_id": result.get("map_id", ""),
@@ -357,6 +365,9 @@ def vs_picks(learning, mode_id: str, map_id: str = "", snapshot=None,
         "answers": [brief(row) for row in answers[:cap]],
         "rest": [brief(row) for row in rest[:cap]],
         "answer_count": len(answers),
+        "covered_foes": covered,
+        "uncovered_foes": uncovered,
+        "answers_every_foe": every,
         "has_meta": bool(clean["brawlers"]),
     }
 

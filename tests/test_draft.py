@@ -387,6 +387,24 @@ class DraftVsPicksTest(unittest.TestCase):
         self.assertTrue(all("Bull" in row["counters_foes"] for row in result["answers"]))
         self.assertNotIn("Bull", [row["name"] for row in result["answers"] + result["rest"]])
 
+    def test_vs_picks_names_the_covered_and_open_foes(self):
+        learning = Learning()
+        snapshot = draft.normalise_snapshot({
+            "version": 1,
+            "brawlers": {
+                "shelly": {"tier": "S", "counters": ["bull"]},
+                "piper": {"tier": "A", "counters": ["bull", "colt"]},
+            },
+        })
+        result = draft.vs_picks(learning, "gem_grab", snapshot=snapshot, foes=["bull", "colt", "edgar"])
+        self.assertEqual(result["foes"], ["Bull", "Colt", "Edgar"])
+        self.assertEqual(sorted(result["covered_foes"]), ["Bull", "Colt"])
+        self.assertEqual(result["uncovered_foes"], ["Edgar"])
+        self.assertFalse(result["answers_every_foe"])
+        one = draft.vs_picks(learning, "gem_grab", snapshot=snapshot, foes=["bull"])
+        self.assertTrue(one["answers_every_foe"])
+        self.assertEqual(one["uncovered_foes"], [])
+
     def test_vs_picks_without_a_snapshot_states_there_is_no_answer(self):
         learning = Learning()
         result = draft.vs_picks(learning, "gem_grab", foes=["bull"])

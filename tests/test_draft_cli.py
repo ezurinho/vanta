@@ -76,6 +76,14 @@ class DraftCliTest(unittest.TestCase):
         self.assertIn("answers Bull", out)
         self.assertNotIn("draft plan", out)
 
+    def test_vs_flag_prints_how_many_foes_are_answered(self):
+        with tempfile.TemporaryDirectory() as logs:
+            with open(draft.path_in(logs), "w", encoding="utf-8") as handle:
+                json.dump({"version": 1, "brawlers": {"shelly": {"tier": "S", "counters": ["bull"]}}}, handle)
+            code, out, _err = self._run(["--mode", "gem_grab", "--vs", "bull,edgar"], logs=logs)
+        self.assertEqual(code, 0, out)
+        self.assertIn("answers 1 of 2 foes; open: Edgar", out)
+
     def test_vs_flag_json_round_trips_and_unknown_foe_lists_fits(self):
         with tempfile.TemporaryDirectory() as logs:
             code, out, _err = self._run(["--mode", "gem_grab", "--vs", "shelly,piper", "--json"], logs=logs)

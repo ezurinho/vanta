@@ -55,6 +55,13 @@ def format_vs(result: dict) -> str:
         lines.append("%d %s %d%% \u00b7 answers %s"
                      % (index, row["name"], row["draft_match"],
                         ", ".join(row.get("counters_foes") or [])))
+    total = len(result.get("foes") or [])
+    covered = result.get("covered_foes") or []
+    if total:
+        lines.append("answers %d of %d foe%s%s"
+                     % (len(covered), total, "" if total == 1 else "s",
+                        "" if result.get("answers_every_foe")
+                        else "; open: " + ", ".join(result.get("uncovered_foes") or [])))
     return "\n".join(lines) + "\n"
 
 
