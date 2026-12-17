@@ -1,3 +1,13 @@
+# VANTA 0.5.70
+
+Draft plan: pick order, fallbacks and the full team plan in one call.
+
+- **Draft plan**: `draft.recommend()` now returns `plan` from `draft_plan()`: three steps with the reason each one is there (own record, meta tier, map pick, synergy, counter), three fallback fills when a top row is taken, and the first three map picks.
+- **Nothing invented**: every name and score comes from the rows the picker and the local snapshot already produced; with no snapshot the reasons fall back to "best local fit" or "fallback".
+- **Respects the draft**: `limit` trims only the shown rows, the plan still holds three steps; `banned`, `picked` and `foes` stay out of it.
+- Tests: `tests/test_draft.py` adds `DraftPlanTests` (three steps with reasons, unique ids, fills outside the steps, limit and bans, empty pool).
+- No UI change in this release; release assets are `VANTA.exe` and `SHA256SUMS.txt` from the Windows workflow.
+
 # VANTA 0.5.69
 
 Draft turn: a six-slot Ranked plan, a CLI print of it, map bans and counter picks.
