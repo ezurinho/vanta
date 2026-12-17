@@ -344,7 +344,11 @@ def parse_release(payload: Mapping, current: object, repo: str = DEFAULT_REPO) -
             item.name.lower(),
         )
     )
-    asset = zips[0] if zips else None
+    # Newer releases ship the one-file exe only (VANTA.exe + SHA256SUMS.txt).
+    # The exe is accepted when there is no zip; the zip keeps priority when
+    # both exist so an older release updates the same way it always did.
+    exes = [item for item in assets if is_exe_asset(item)]
+    asset = zips[0] if zips else (exes[0] if exes else None)
     checksum_asset = None
     for item in assets:
         lower = item.name.lower()
@@ -461,17 +465,30 @@ def format_check(check: UpdateCheck, language: str = "en") -> str:
         lines.append(check.changelog)
     if check.available and check.asset is None:
         lines.append(
-            "No zip asset was published." if not spanish else "La release no publica ningún zip."
+            "No VANTA.exe or zip asset was published."
+            if not spanish
+            else "La release no publica ningún VANTA.exe ni zip."
         )
     return "\n".join(lines)
+
+
+def is_exe_asset(asset: ReleaseAsset) -> bool:
+    """True for the one-file Windows build shipped beside SHA256SUMS.txt."""
+    name = asset.name.replace("\\", "/").rsplit("/", 1)[-1].lower()
+    return name == "vanta.exe"
+
+
+def is_binary_asset(asset: ReleaseAsset | None) -> bool:
+    """An exe asset is staged as VANTA.exe, not extracted from a zip."""
+    return asset is not None and is_exe_asset(asset)
 
 
 def expected_sha256(
     check: UpdateCheck, *, opener: Callable | None = None, timeout: float = REQUEST_TIMEOUT
 ) -> str:
-    """The hash the release publishes for its zip, or raise."""
+    """The hash the release publishes for its exe or zip, or raise."""
     if check.asset is None:
-        raise ReleaseError("the release has no zip asset")
+        raise ReleaseError("the release has no VANTA.exe or zip asset")
     if check.asset.sha256:
         return check.asset.sha256
     if check.checksum_asset is not None:
@@ -501,7 +518,9 @@ def sha256_file(path: str) -> str:
 
 def _payload_name(check: UpdateCheck) -> str:
     if check.asset is None:
-        raise ReleaseError("the release has no zip asset")
+        raise ReleaseError("the release has no VANTA.exe or zip asset")
+    if is_binary_asset(check.asset):
+        return "VANTA.exe"
     name = os.path.basename(check.asset.name.replace("\\", "/"))
     if not name or name in (".", ".."):
         raise ReleaseError("the release zip has no usable file name")
@@ -589,13 +608,15 @@ def download_update(
     progress: Callable[[int, int], None] | None = None,
     temp_dir: str | None = None,
 ) -> Downloaded:
-    """Download, hash and only then extract one release zip.
+    """Download, hash and only then unpack one release asset.
 
-    A missing or different SHA-256 throws the downloaded files away. The
-    extracted folder is for staging only; nothing in it is executed.
+    A zip is extracted; a one-file VANTA.exe is copied into the payload
+    folder under its own name, so staging and the restart swap find it the
+    same way. A missing or different SHA-256 throws the download away. The
+    folder is for staging only; nothing in it is executed.
     """
     if check.asset is None:
-        raise ReleaseError("the release has no zip asset")
+        raise ReleaseError("the release has no VANTA.exe or zip asset")
     opener = opener or urllib.request.urlopen
     folder = tempfile.mkdtemp(prefix="vanta-update-", dir=temp_dir)
     archive = os.path.join(folder, _payload_name(check))
@@ -613,7 +634,12 @@ def download_update(
         expected = expected_sha256(check, opener=opener, timeout=timeout)
         if actual != expected:
             raise ChecksumError("SHA-256 does not match: expected %s, got %s" % (expected, actual))
-        root = extract_zip(archive, extracted)
+        if is_binary_asset(check.asset):
+            os.makedirs(extracted, exist_ok=True)
+            root = extracted
+            shutil.copyfile(archive, os.path.join(root, "VANTA.exe"))
+        else:
+            root = extract_zip(archive, extracted)
         return Downloaded(check=check, archive=archive, root=root, sha256=actual, temp_dir=folder)
     except Exception:
         shutil.rmtree(folder, ignore_errors=True)
