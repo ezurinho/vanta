@@ -365,3 +365,35 @@ class DraftPlanTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DraftVsPicksTest(unittest.TestCase):
+    def test_vs_picks_puts_the_answers_to_the_foes_first(self):
+        learning = Learning()
+        snapshot = draft.normalise_snapshot({
+            "version": 1,
+            "brawlers": {
+                "shelly": {"tier": "S", "counters": ["bull"]},
+                "piper": {"tier": "S", "counters": ["bull"]},
+            },
+        })
+        result = draft.vs_picks(learning, "gem_grab", snapshot=snapshot, foes=["bull"])
+        self.assertEqual(result["foes"], ["Bull"])
+        self.assertTrue(result["known_foes"])
+        self.assertGreaterEqual(result["answer_count"], 1)
+        names = [row["name"] for row in result["answers"]]
+        self.assertIn("Shelly", names)
+        self.assertIn("Piper", names)
+        self.assertTrue(all("Bull" in row["counters_foes"] for row in result["answers"]))
+        self.assertNotIn("Bull", [row["name"] for row in result["answers"] + result["rest"]])
+
+    def test_vs_picks_without_a_snapshot_states_there_is_no_answer(self):
+        learning = Learning()
+        result = draft.vs_picks(learning, "gem_grab", foes=["bull"])
+        self.assertEqual(result["answers"], [])
+        self.assertEqual(result["answer_count"], 0)
+        self.assertFalse(result["has_meta"])
+        self.assertTrue(result["rest"])
+        empty = draft.vs_picks(learning, "gem_grab", foes=[])
+        self.assertFalse(empty["known_foes"])
+        self.assertEqual(empty["foes"], [])

@@ -313,6 +313,54 @@ def team_plan(learning, mode_id: str, map_id: str = "", snapshot=None,
             "allies": side_allies, "foes": side_foes}
 
 
+def vs_picks(learning, mode_id: str, map_id: str = "", snapshot=None,
+             foes=(), limit: int = 3, picker=None) -> dict:
+    """Rank the answers to the opposing picks already known.
+
+    `foes` names the brawlers the other side took; the local snapshot says
+    which of ours counter them (`counters`). The answer list keeps, first,
+    the brawlers that answer at least one foe, ordered by draft score, and
+    then the rest of the ranking. A snapshotted counter is a claim by the
+    player's own meta file, so the reply states when there is none instead of
+    guessing. `recommend` skips the foes themselves and the map bans.
+    """
+    clean = empty_snapshot()
+    if snapshot:
+        try:
+            clean = normalise_snapshot(snapshot)
+        except DraftError:
+            clean = empty_snapshot()
+    enemy_ids = _ids(foes)
+    names = [BY_ID[bid].name for bid in enemy_ids if bid in BY_ID]
+    result = recommend(learning, mode_id, map_id, clean, limit=None,
+                       foes=enemy_ids, picker=picker)
+    rows = list(result.get("picks") or [])
+    answers = [row for row in rows if row.get("counters_foes")]
+    rest = [row for row in rows if not row.get("counters_foes")]
+    cap = max(1, min(10, int(limit) if limit else 3))
+
+    def brief(row):
+        return {
+            "id": row["id"],
+            "name": row["name"],
+            "draft_match": row["draft_match"],
+            "counters_foes": list(row.get("counters_foes") or []),
+            "why": row.get("why", ""),
+        }
+
+    return {
+        "mode": result.get("mode", mode_id),
+        "map_id": result.get("map_id", ""),
+        "map_name": result.get("map_name", ""),
+        "foes": names,
+        "known_foes": bool(enemy_ids),
+        "answers": [brief(row) for row in answers[:cap]],
+        "rest": [brief(row) for row in rest[:cap]],
+        "answer_count": len(answers),
+        "has_meta": bool(clean["brawlers"]),
+    }
+
+
 def recommend(learning, mode_id: str, map_id: str = "", snapshot=None,
               picker=None, limit: int | None = 3,
               banned=(), picked=(), foes=()) -> dict:

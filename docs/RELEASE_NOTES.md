@@ -1,3 +1,12 @@
+# VANTA 0.5.71
+
+Draft answers: `vanta draft --vs` ranks the local counters to the picks the other side already took.
+
+- **`draft.vs_picks()`**: takes the enemy ids, runs the same `recommend()` with them as `foes`, and splits the ranking into `answers` (brawlers whose snapshot `counters` list names at least one foe, ordered by draft score) and `rest` (the best local fits). The foes themselves and the map bans stay out; every score and name comes from the picker and the local snapshot.
+- **CLI**: `python -m vanta draft --mode gem_grab --vs bull,piper` prints `vs picks` with one line per answer (`name N% · answers ...`); with no snapshotted counter it says so and lists the best local fits instead. `--json` prints the same object.
+- **Nothing invented**: with no local meta snapshot the answer list is empty and the reply says `no snapshotted counter for those picks`; an unknown foe name is left out.
+- Tests: `tests/test_draft.py` adds `DraftVsPicksTest` (answers first, foes excluded, no snapshot) and `tests/test_draft_cli.py` adds 2 CLI checks (text and JSON, empty answer path).
+
 # VANTA 0.5.70
 
 Draft plan: pick order, fallbacks and the full team plan in one call.

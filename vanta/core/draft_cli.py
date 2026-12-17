@@ -42,6 +42,22 @@ def format_plan(result: dict, snapshot: dict | None = None) -> str:
     return "\n".join(lines) + "\n"
 
 
+def format_vs(result: dict) -> str:
+    foes = ", ".join(result.get("foes") or []) or "none known"
+    lines = ["vs picks \u00b7 %s \u00b7 vs %s" % (result.get("mode", ""), foes)]
+    answers = result.get("answers") or []
+    if not answers:
+        lines.append("no snapshotted counter for those picks; best local fits instead:")
+        for row in result.get("rest") or []:
+            lines.append("  %s %d%%" % (row["name"], row["draft_match"]))
+        return "\n".join(lines) + "\n"
+    for index, row in enumerate(answers, 1):
+        lines.append("%d %s %d%% \u00b7 answers %s"
+                     % (index, row["name"], row["draft_match"],
+                        ", ".join(row.get("counters_foes") or [])))
+    return "\n".join(lines) + "\n"
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(
         prog="vanta draft",
@@ -55,6 +71,10 @@ def main(argv=None) -> int:
                         help="map id or slug of that mode; empty uses the default map")
     parser.add_argument("--json", dest="as_json", action="store_true",
                         help="print the plan as JSON")
+    parser.add_argument("--vs", dest="vs", default="",
+                        help="comma-separated brawler ids or names the other "
+                             "side already took: print the answers instead "
+                             "of the six-slot plan")
     args = parser.parse_args(argv)
     mode_id = str(args.mode or "").strip().lower()
     if mode_id not in MODES:
@@ -73,6 +93,14 @@ def main(argv=None) -> int:
         pass
     learning = Learning()
     snapshot, _error = draft.load_from_dir(logs_dir())
+    foes = [part.strip() for part in str(args.vs or "").split(",") if part.strip()]
+    if foes:
+        result = draft.vs_picks(learning, mode_id, map_id, snapshot, foes=foes)
+        if args.as_json:
+            print(json.dumps(result, ensure_ascii=False))
+        else:
+            print(format_vs(result), end="")
+        return 0
     result = draft.team_plan(learning, mode_id, map_id, snapshot)
     if args.as_json:
         print(json.dumps(result, ensure_ascii=False))
