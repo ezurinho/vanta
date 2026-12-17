@@ -26,11 +26,16 @@ from .picker import Picker, reasons_for
 
 VERSION = 1
 SNAPSHOT_NAME = "draft-meta.json"
+RANKED_MODES = ("gem_grab", "brawl_ball", "heist", "bounty", "hot_zone",
+                "knockout", "wipeout")
+RANKED_SLOTS = ((0, 1), (2, 3), (4, 5), (6, 7), (8, 9), (10, 11))
 TIERS = ("S", "A", "B", "C", "D")
 TIER_SCORE = {"S": 1.0, "A": 0.8, "B": 0.6, "C": 0.4, "D": 0.2}
 META_WEIGHT = 0.12
 MAP_PICK_BONUS = (0.10, 0.07, 0.04)
 OWN_MIN_FINISHED = 2
+SYNERGY_BONUS = 0.04
+COUNTER_BONUS = 0.04
 
 
 class DraftError(ValueError):
@@ -45,6 +50,7 @@ def empty_snapshot() -> dict:
         "owned": [],
         "brawlers": {},
         "maps": {},
+        "bans": {},
     }
 
 
@@ -117,6 +123,15 @@ def normalise_snapshot(raw) -> dict:
                 "counters": counters,
                 "synergy": synergy,
             }
+    bans = raw.get("bans")
+    if isinstance(bans, dict):
+        for key, row in bans.items():
+            found = mapdata.by_id(key) or mapdata.by_slug(key)
+            if found is None:
+                continue
+            ids = _ids(row if isinstance(row, (list, tuple)) else
+                       (row.get("ids") if isinstance(row, dict) else ()))
+            snapshot["bans"][found.id] = ids
     maps = raw.get("maps")
     if isinstance(maps, dict):
         for key, row in maps.items():
@@ -245,9 +260,70 @@ def _own(learning, mode_id: str, brawler_id: str) -> dict:
     return data
 
 
+def team_plan(learning, mode_id: str, map_id: str = "", snapshot=None,
+              picker=None, allies=(), foes=()) -> dict:
+    """A six-slot Ranked plan from the local snapshot and own record.
+
+    Ranked modes (gem_grab, brawl_ball, heist, bounty, hot_zone, knockout,
+    wipeout) get six slots: allies first, then enemies, two brawlers each,
+    so every ally slot sees the enemy answers picked before it. Each slot
+    comes from recommend() with the earlier slots already taken, plus a
+    pick in the same family as a teammate (two roles of the same group go
+    together; the second one takes the first still free in that group).
+    No Ranked mode gets an empty plan with the reason stated.
+    """
+    mode = get_mode(mode_id)
+    mode_key = mode.id
+    if mode_key not in RANKED_MODES:
+        return {"mode": mode_key, "plan": False, "reason": "mode has no ranked draft",
+                "slots": [], "allies": [], "foes": []}
+    taken = list(_ids(allies)) + list(_ids(foes))
+    slots = []
+    side_allies, side_foes = [], []
+    for index, (first, second) in enumerate(RANKED_SLOTS):
+        side = "ally" if index % 2 == 0 else "foe"
+        # The first ally slot closes on the recorded enemies of this draft:
+        # `foes` is the opposing side already known (picked or planned).
+        foe_known = list(foes) if index == 0 else []
+        result = recommend(learning, mode_key, map_id, snapshot, picker=picker,
+                           limit=None, picked=taken, foes=foe_known)
+        picks = result["picks"]
+        if not picks:
+            slots.append({"slot": index + 1, "side": side, "pick": None,
+                          "reason": "no brawler left in the pool"})
+            continue
+        pick = picks[0]
+        second_pick = picks[1] if len(picks) > 1 else None
+        if second and second_pick is not None and pick["role"]:
+            for row in picks[1:]:
+                if row["role"] == pick["role"]:
+                    second_pick = row
+                    break
+        chosen = pick if first else (second_pick or pick)
+        taken.append(chosen["id"])
+        entry = {"slot": index + 1, "side": side, "pick": {
+            "id": chosen["id"], "name": chosen["name"], "role": chosen["role"],
+            "draft_match": chosen["draft_match"], "why": chosen["why"],
+            "synergy_with": chosen.get("synergy_with") or [],
+            "counters_foes": chosen.get("counters_foes") or [],
+        }}
+        slots.append(entry)
+        (side_allies if side == "ally" else side_foes).append(chosen["id"])
+    return {"mode": mode_key, "plan": True, "reason": "", "slots": slots,
+            "allies": side_allies, "foes": side_foes}
+
+
 def recommend(learning, mode_id: str, map_id: str = "", snapshot=None,
-              picker=None, limit: int | None = 3) -> dict:
-    """Rank the roster for one mode and map using own data and the snapshot."""
+              picker=None, limit: int | None = 3,
+              banned=(), picked=(), foes=()) -> dict:
+    """Rank the roster for one mode and map using own data and the snapshot.
+
+    `picked` names the brawlers already on any side of the current draft;
+    they are not offered again. A teammate in `picked` lifts a candidate
+    through its local synergy list, an opponent through its counters list
+    (the candidate answers them). Neither lift is larger than the map pick
+    bonus: the local synergetic or countering answer, never a guess.
+    """
     mode = get_mode(mode_id)
     mode_key = mode.id
     clean = empty_snapshot()
@@ -261,10 +337,16 @@ def recommend(learning, mode_id: str, map_id: str = "", snapshot=None,
     map_picks = list((map_row or {}).get("picks") or [])
     map_rank = {bid: index + 1 for index, bid in enumerate(map_picks)}
     owned = set(clean["owned"])
+    map_banned = set((clean["bans"].get(found_map.id) if found_map is not None else None) or ())
+    team = _ids(picked)
+    enemies = _ids(foes)
+    already = set(team) | set(enemies) | set(_ids(banned)) | map_banned
     ranker = picker if picker is not None else Picker()
     rows = []
     for match, fit, brawler in ranker.ranked(mode_key, learning):
         bid = brawler.id
+        if bid in already:
+            continue
         if owned and bid not in owned:
             continue
         own = _own(learning, mode_key, bid)
@@ -280,7 +362,6 @@ def recommend(learning, mode_id: str, map_id: str = "", snapshot=None,
         rank = map_rank.get(bid, 0)
         map_bonus = (MAP_PICK_BONUS[rank - 1]
                      if 0 < rank <= len(MAP_PICK_BONUS) else 0.0)
-        total = float(fit) + edge + META_WEIGHT * meta_score + map_bonus
         meta = None
         if meta_row:
             meta = {
@@ -291,6 +372,12 @@ def recommend(learning, mode_id: str, map_id: str = "", snapshot=None,
             }
         counters = list(meta["counters"]) if meta else []
         synergy = list(meta["synergy"]) if meta else []
+        # A teammate that lists this brawler as synergy, or an opponent that
+        # this brawler counters, lifts it a little (same size as a #3 map pick).
+        allies = [bid_ for bid_ in team if bid in (clean["brawlers"].get(bid_) or {}).get("synergy", ())]
+        answers = [bid_ for bid_ in team + enemies if bid_ in counters]
+        draft_bonus = SYNERGY_BONUS * len(allies) + COUNTER_BONUS * len(answers)
+        total = float(fit) + edge + META_WEIGHT * meta_score + map_bonus + draft_bonus
         why = []
         if own["finished"] >= OWN_MIN_FINISHED:
             why.append("own %d-%d in %s" % (own["wins"], own["losses"], mode_key))
@@ -302,7 +389,11 @@ def recommend(learning, mode_id: str, map_id: str = "", snapshot=None,
             why.append("meta %d%%" % round(float(meta_row["score"]) * 100))
         if rank:
             why.append("map pick #%d" % rank)
-        if counters:
+        if allies:
+            why.append("synergy with " + ", ".join(BY_ID[bid_].name for bid_ in allies if bid_ in BY_ID))
+        if answers:
+            why.append("counters " + ", ".join(BY_ID[bid_].name for bid_ in answers if bid_ in BY_ID))
+        elif counters:
             why.append("counters " + ", ".join(counters))
         if synergy:
             why.append("synergy " + ", ".join(synergy))
@@ -324,6 +415,9 @@ def recommend(learning, mode_id: str, map_id: str = "", snapshot=None,
             "synergy": synergy,
             "counter_names": [BY_ID[item].name for item in counters if item in BY_ID],
             "synergy_names": [BY_ID[item].name for item in synergy if item in BY_ID],
+            "synergy_with": [BY_ID[bid_].name for bid_ in allies if bid_ in BY_ID],
+            "counters_foes": [BY_ID[bid_].name for bid_ in answers if bid_ in BY_ID],
+            "draft_bonus": round(draft_bonus, 4),
             "own": dict(own, enough=own["finished"] >= OWN_MIN_FINISHED),
             "reasons": reasons_for(brawler, mode_key, limit=2),
             "why": " · ".join(why),
@@ -339,6 +433,8 @@ def recommend(learning, mode_id: str, map_id: str = "", snapshot=None,
         "map_id": found_map.id if found_map is not None else "",
         "map_name": found_map.name if found_map is not None else "",
         "map_count": len(mapdata.for_mode(mode_key)),
+        "pool_count": len(ranker.ranked(mode_key, learning)),
+        "banned_count": len(already),
         "has_meta": has_meta,
         "snapshot": {
             "loaded": has_meta,
@@ -347,6 +443,7 @@ def recommend(learning, mode_id: str, map_id: str = "", snapshot=None,
             "brawlers": len(clean["brawlers"]),
             "maps": len(clean["maps"]),
             "owned": len(clean["owned"]),
+            "bans": len(map_banned),
         },
         "min_finished": OWN_MIN_FINISHED,
         "picks": rows,

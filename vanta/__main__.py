@@ -155,6 +155,9 @@ def main(argv=None) -> int:
     if argv[:1] == ["coach"]:
         from .core.coach_cli import main as coach_cli
         return coach_cli(argv[1:])
+    if argv[:1] == ["draft"]:
+        from .core.draft_cli import main as draft_cli
+        return draft_cli(argv[1:])
     parser = argparse.ArgumentParser(
         prog="vanta",
         epilog="vanta setup: find an emulator or USB phone and save its profile; "
@@ -162,16 +165,17 @@ def main(argv=None) -> int:
                "vanta capture: record frames and replay them, no input; "
                "vanta harness: check, fuzz or replay a playstyle; "
                "vanta bench --pipeline: measure one frame per stage; "
-               "vanta coach: print the coach report from your own matches")
+               "vanta coach: print the coach report from your own matches; "
+               "vanta draft: print the six-slot draft plan")
     parser.add_argument("command", nargs="?",
                         choices=("setup", "doctor", "pyla", "harness",
-                                 "capture", "bench", "coach"),
-                        metavar="setup|doctor|pyla|harness|capture|bench|coach",
+                                 "capture", "bench", "coach", "draft"),
+                        metavar="setup|doctor|pyla|harness|capture|bench|coach|draft",
                         help="setup: find a device; doctor: report setup; "
                              "pyla: edit playstyles; harness: check, fuzz or "
                              "replay a playstyle; capture: record and replay "
                              "frames; bench: measure the pipeline; coach: "
-                             "print the coach report")
+                             "print the coach report; draft: print the draft plan")
     parser.add_argument("--version", action="version", version=banner())
     parser.add_argument("--selftest", action="store_true", help="run the headless engine check")
     parser.add_argument("--ui", action="store_true", help="open the desktop app")

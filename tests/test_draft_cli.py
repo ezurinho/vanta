@@ -1,0 +1,75 @@
+"""`vanta draft`: the six-slot draft plan on stdout, no window, writes nothing."""
+from __future__ import annotations
+
+import io
+import json
+import tempfile
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from unittest import mock
+
+from vanta.core import draft, draft_cli
+
+
+class DraftCliTest(unittest.TestCase):
+    def _run(self, argv, logs=None):
+        out, err = io.StringIO(), io.StringIO()
+        logs = logs or tempfile.gettempdir()
+        with mock.patch.object(draft_cli, "logs_dir", return_value=logs), \
+                mock.patch.object(draft_cli, "Learning", return_value=mock.MagicMock()):
+            with redirect_stdout(out), redirect_stderr(err):
+                code = draft_cli.main(argv)
+        return code, out.getvalue(), err.getvalue()
+
+    def test_default_plan_names_the_mode_and_six_slots(self):
+        code, out, _err = self._run(["--mode", "gem_grab"])
+        self.assertEqual(code, 0)
+        self.assertIn("draft plan", out)
+        self.assertIn("meta: local fit only", out)
+        lines = [line for line in out.splitlines()
+                 if line[:2] in ("1 ", "2 ", "3 ", "4 ", "5 ", "6 ")]
+        self.assertEqual(len(lines), 6)
+        self.assertIn("ally", lines[0])
+        self.assertIn("foe", lines[1])
+
+    def test_json_plan_round_trips(self):
+        code, out, _err = self._run(["--mode", "bounty", "--json"])
+        self.assertEqual(code, 0)
+        data = json.loads(out)
+        self.assertTrue(data["plan"])
+        self.assertEqual(len(data["slots"]), 6)
+        self.assertEqual(data["mode"], "bounty")
+
+    def test_snapshot_in_the_logs_folder_is_read(self):
+        from vanta.core import mapdata
+        with tempfile.TemporaryDirectory() as logs:
+            snapshot = draft.normalise_snapshot({
+                "version": 1,
+                "brawlers": {"piper": {"tier": "S", "score": 1.0}},
+                "maps": {mapdata.default("gem_grab").id: {"picks": ["piper"]}},
+                "bans": {mapdata.default("gem_grab").id: ["byron"]},
+            })
+            draft.save_snapshot(draft.path_in(logs), snapshot)
+            code, out, _err = self._run(["--mode", "gem_grab"], logs)
+            self.assertEqual(code, 0)
+            self.assertIn("meta: local meta", out)
+            self.assertIn("1 bans", out)
+            self.assertNotIn("Byron", out)
+
+    def test_unknown_mode_and_foreign_map_exit_two(self):
+        code, out, err = self._run(["--mode", "nope"])
+        self.assertEqual(code, 2)
+        self.assertEqual(out, "")
+        self.assertIn("unknown mode", err)
+        code, _out, err = self._run(["--mode", "bounty", "--map", "15000010"])
+        self.assertEqual(code, 2)
+        self.assertIn("not in mode", err)
+
+    def test_mode_without_ranked_draft_says_so(self):
+        code, out, _err = self._run(["--mode", "showdown_solo"])
+        self.assertEqual(code, 0)
+        self.assertIn("no ranked draft", out)
+
+
+if __name__ == "__main__":
+    unittest.main()

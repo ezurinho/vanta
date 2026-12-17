@@ -18,6 +18,8 @@ class DraftCard(T.Panel):
     The snapshot lives in `draft-meta.json` inside the logs folder: **meta**
     writes the loaded snapshot or an editable template there, **load** reads
     it back. No network and no hidden files: the same folder History opens.
+    **plan** swaps the three rows for the six-slot Ranked plan (allies and
+    foes) and back; a snapshot may carry `bans` (map id -> brawler ids).
     """
 
     ROWS = 3
@@ -30,6 +32,8 @@ class DraftCard(T.Panel):
         self._notice = ""
         self._notice_tone = T.DIM
         self._data = None
+        self._plan = None
+        self._show_plan = False
         self._fit_job = None
         self._pool = ()
         self.map_id = ""
@@ -54,6 +58,11 @@ class DraftCard(T.Panel):
             variant="ghost", width=50, height=T.BUTTON_H_TINY,
             font_size=T.EYEBROW, bg=T.SURFACE)
         self.map_btn.pack(side="right", padx=(0, T.GAP_CONTROL))
+        self.plan_btn = T.Button(
+            head, app.t("draft.plan"), self._toggle_plan,
+            variant="ghost", width=50, height=T.BUTTON_H_TINY,
+            font_size=T.EYEBROW, bg=T.SURFACE)
+        self.plan_btn.pack(side="right", padx=(0, T.GAP_CONTROL))
 
         self.sub = tk.Label(
             self.body, text="", bg=T.SURFACE, fg=T.MUTED,
@@ -155,6 +164,9 @@ class DraftCard(T.Panel):
             text += " \u00b7 " + str(snap["updated"])
         if snap.get("owned"):
             text += " \u00b7 " + self.app.t("draft.owned", n=len(snap["owned"]))
+        count = len((snap.get("bans") or {}).get(self.map_id) or ())
+        if count:
+            text += " \u00b7 " + self.app.t("draft.bans", n=count)
         return text
 
     def _why_text(self, row, mode_name):
@@ -198,13 +210,28 @@ class DraftCard(T.Panel):
         self._pool = tuple(mapdata.for_mode(self.app.mode_id))
         self._data = draft.recommend(
             self.app.learning, self.app.mode_id, self.map_id, self._snapshot)
+        self._plan = None
+        if self._show_plan:
+            self._plan = draft.team_plan(
+                self.app.learning, self.app.mode_id, self.map_id, self._snapshot)
+            if not self._plan.get("plan"):
+                self._show_plan = False
         mode_name = get_mode(self.app.mode_id).name
         map_name = self._data.get("map_name") or self.app.t("draft.no_map")
         self.sub.configure(text="%s  \u00b7  %s" % (mode_name, map_name))
         self.status.configure(
             text=self._notice or self._meta_text(),
             fg=self._notice_tone if self._notice else T.DIM)
-        picks = self._data.get("picks") or []
+        if self._show_plan and self._plan is not None:
+            picks = [{
+                "name": (entry.get("pick") or {}).get("name") or "",
+                "draft_match": (entry.get("pick") or {}).get("draft_match", 0),
+                "why": (entry.get("pick") or {}).get("why") or entry.get("reason") or "",
+                "why_text": (entry.get("pick") or {}).get("why") or entry.get("reason") or "",
+                "tag_text": self.app.t("draft.side_%s" % entry.get("side", "ally")),
+            } for entry in self._plan.get("slots") or []]
+        else:
+            picks = self._data.get("picks") or []
         for index, widgets in enumerate(self.rows):
             if index >= len(picks):
                 widgets["frame"].pack_forget()
@@ -212,7 +239,14 @@ class DraftCard(T.Panel):
             if not widgets["frame"].winfo_manager():
                 widgets["frame"].pack(fill="x", pady=2)
             row = picks[index]
-            widgets["name"].configure(text=row["name"])
+            widgets["rank"].configure(text="%d" % (index + 1))
+            widgets["name"].configure(text=row["name"] or self.app.t("draft.none"))
+            if self._show_plan:
+                widgets["tag"].configure(text=row.get("tag_text", ""))
+                widgets["pct"].configure(text=self.app.t(
+                    "draft.score", score=row.get("draft_match") or 0))
+                widgets["why"].configure(text=row.get("why_text", ""))
+                continue
             tags = []
             meta = row.get("meta") or {}
             if meta.get("tier"):
@@ -224,8 +258,24 @@ class DraftCard(T.Panel):
                 "draft.score", score=row.get("draft_match", 0)))
             widgets["why"].configure(text=self._why_text(row, mode_name))
         self.map_btn.set_enabled(len(self._pool) > 1)
+        self.plan_btn.set_enabled(bool(self._data.get("picks"))
+                                  and self.app.mode_id in draft.RANKED_MODES)
 
     # ---------- actions ----------
+    def _toggle_plan(self):
+        if self._show_plan:
+            self._show_plan = False
+        elif (self._data or {}).get("picks") and self.app.mode_id in draft.RANKED_MODES:
+            self._show_plan = True
+        else:
+            return
+        self._notice = ""
+        self._notice_tone = T.DIM
+        self.app._log(self.app.t(
+            "log.draft_plan" if self._show_plan else "log.draft_picks"), "dim")
+        self.refresh()
+        self.fit()
+
     def _cycle_map(self):
         pool = list(mapdata.for_mode(self.app.mode_id))
         if len(pool) <= 1:

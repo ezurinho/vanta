@@ -1,3 +1,14 @@
+# VANTA 0.5.69
+
+Draft turn: a six-slot Ranked plan, a CLI print of it, map bans and counter picks.
+
+- **Updater**: the Windows release now ships only `VANTA.exe` and `SHA256SUMS.txt`; the updater accepts `VANTA.exe` (and the zip if one exists), checks the SHA-256 digest, swaps the exe and restarts. The "no zip asset" error is gone.
+- **Draft plan**: `vanta/core/draft.py` adds `team_plan()`: six slots for Ranked modes (allies first, then enemies, two brawlers each), each slot from `recommend()` with the earlier picks taken, plus a same-role partner when a teammate has the same family. Synergy and counter lifts come from the local snapshot (`SYNERGY_BONUS`, `COUNTER_BONUS`).
+- **Map bans**: `bans` per map in `draft-meta.json` removes those brawlers from the pool and is reported as `banned_count`.
+- **CLI**: `python -m vanta draft [--mode] [--map] [--json]` prints the same six-slot plan as the History card and writes nothing.
+- **History card**: the Draft card shows the six slots with the reason on every row; dark by default, short hover motion, RGB accent follows the theme.
+- Tests: `tests/test_draft.py` adds the turn cases (bans, picked/banned exclusions, counters, same-role partner, own record plus snapshot); `tests/test_draft_cli.py` covers text, JSON, unknown mode and map errors. No network calls.
+
 # VANTA 0.5.68
 
 A local draft co-pilot on the History page: own matches, map picks and an optional meta snapshot, with the reason on every row.

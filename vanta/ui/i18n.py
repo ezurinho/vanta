@@ -866,6 +866,13 @@ STRINGS = {
         "es": "copiloto de draft", "en": "draft co-pilot", "pt": "copiloto de draft",
     },
     "draft.map": {"es": "mapa", "en": "map", "pt": "mapa"},
+    "draft.plan": {"es": "plan", "en": "plan", "pt": "plano"},
+    "draft.side_ally": {"es": "aliado", "en": "ally", "pt": "aliado"},
+    "draft.side_foe": {"es": "rival", "en": "foe", "pt": "rival"},
+    "draft.none": {"es": "sin pick", "en": "no pick", "pt": "sem pick"},
+    "draft.bans": {
+        "es": "vetados: {n}", "en": "banned: {n}", "pt": "vetados: {n}",
+    },
     "draft.export": {"es": "meta", "en": "meta", "pt": "meta"},
     "draft.load": {"es": "cargar", "en": "load", "pt": "carregar"},
     "draft.no_snapshot": {
@@ -948,6 +955,14 @@ STRINGS = {
     "draft.no_map": {
         "es": "sin mapa para este modo", "en": "no map for this mode",
         "pt": "sem mapa para este modo",
+    },
+    "log.draft_plan": {
+        "es": "plan de draft: 6 turnos", "en": "draft plan: 6 slots",
+        "pt": "plano de draft: 6 turnos",
+    },
+    "log.draft_picks": {
+        "es": "vista de picks: 3 mejores", "en": "picks view: top 3",
+        "pt": "vista de picks: 3 melhores",
     },
     # ---- the profile page
     "profile.sessions": {"es": "sesiones", "en": "sessions", "pt": "sess\u00f5es"},

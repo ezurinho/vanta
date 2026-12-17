@@ -191,5 +191,148 @@ class DraftRecommendTest(unittest.TestCase):
         self.assertEqual(result["map_id"], mapdata.default("gem_grab").id)
 
 
+class DraftTurnTest(unittest.TestCase):
+    def test_map_bans_are_cleaned_and_leave_the_pool(self):
+        map_id = mapdata.default("bounty").id
+        clean = draft.normalise_snapshot({
+            "version": 1,
+            "brawlers": {"piper": {"tier": "S"}},
+            "bans": {map_id: ["piper", "piper", "nope", "bull"],
+                     "unknown-map": ["shelly"]},
+        })
+        self.assertEqual(clean["bans"], {map_id: ["piper", "bull"]})
+        result = draft.recommend(None, "bounty", snapshot=clean)
+        ids = {row["id"] for row in result["picks"]}
+        self.assertNotIn("piper", ids)
+        self.assertNotIn("bull", ids)
+        self.assertEqual(result["snapshot"]["bans"], 2)
+        self.assertEqual(result["banned_count"], 2)
+
+    def test_picked_and_banned_are_not_offered(self):
+        plain = draft.recommend(None, "bounty", limit=None)
+        top = plain["picks"][0]["id"]
+        result = draft.recommend(None, "bounty", limit=None, picked=[top],
+                                 banned=["shelly"])
+        ids = {row["id"] for row in result["picks"]}
+        self.assertNotIn(top, ids)
+        self.assertNotIn("shelly", ids)
+        self.assertEqual(result["banned_count"], 2)
+        self.assertEqual(len(result["picks"]), plain["pool_count"] - 2)
+
+    def test_picked_names_unknown_ids_stay_out(self):
+        result = draft.recommend(None, "bounty", picked=["nope", "piper", "piper"])
+        self.assertEqual(result["banned_count"], 1)
+        self.assertNotIn("piper", {row["id"] for row in result["picks"]})
+
+    def test_a_local_counter_answers_an_opponent(self):
+        snapshot = draft.normalise_snapshot({
+            "version": 1,
+            "brawlers": {
+                "piper": {"tier": "", "score": 0.0, "counters": ["bull"]},
+                "shelly": {"tier": "", "score": 0.0},
+            },
+        })
+        base = draft.recommend(None, "bounty", snapshot=snapshot, limit=None)
+        plain = self._row(base, "piper")
+        result = draft.recommend(None, "bounty", snapshot=snapshot, limit=None,
+                                 picked=["bull"])
+        lifted = self._row(result, "piper")
+        self.assertEqual(lifted["counters_foes"], ["Bull"])
+        self.assertAlmostEqual(lifted["draft_bonus"], draft.COUNTER_BONUS)
+        self.assertGreater(lifted["draft_score"], plain["draft_score"])
+        self.assertIn("counters Bull", lifted["why"])
+        self.assertNotIn("counters Bull", plain["why"])
+
+    def test_a_local_synergy_lifts_with_a_teammate(self):
+        snapshot = draft.normalise_snapshot({
+            "version": 1,
+            "brawlers": {
+                "poco": {"synergy": ["piper"]},
+                "piper": {"tier": ""},
+            },
+        })
+        plain = self._row(draft.recommend(None, "bounty", snapshot=snapshot, limit=None), "piper")
+        lifted = self._row(draft.recommend(None, "bounty", snapshot=snapshot, limit=None,
+                                            picked=["poco"]), "piper")
+        self.assertEqual(lifted["synergy_with"], ["Poco"])
+        self.assertAlmostEqual(lifted["draft_bonus"], draft.SYNERGY_BONUS)
+        self.assertGreater(lifted["draft_score"], plain["draft_score"])
+        self.assertIn("synergy with Poco", lifted["why"])
+
+    def _row(self, result, brawler_id):
+        for row in result["picks"]:
+            if row["id"] == brawler_id:
+                return row
+        self.fail("%s is not in the draft picks" % brawler_id)
+
+    def test_ranked_team_plan_has_six_distinct_slots(self):
+        plan = draft.team_plan(None, "gem_grab")
+        self.assertTrue(plan["plan"])
+        self.assertEqual(len(plan["slots"]), 6)
+        self.assertEqual([entry["side"] for entry in plan["slots"]],
+                         ["ally", "foe", "ally", "foe", "ally", "foe"])
+        ids = [entry["pick"]["id"] for entry in plan["slots"]]
+        self.assertEqual(len(set(ids)), 6)
+        self.assertNotIn(None, ids)
+        self.assertEqual(plan["allies"], [ids[i] for i in range(0, 6, 2)])
+        self.assertEqual(plan["foes"], [ids[i] for i in range(1, 6, 2)])
+        for entry in plan["slots"]:
+            self.assertTrue(0 < entry["pick"]["draft_match"] <= 100)
+
+    def test_plan_for_other_modes_names_the_reason(self):
+        for mode in ("showdown_solo", "duels", "basket_brawl"):
+            plan = draft.team_plan(None, mode)
+            self.assertFalse(plan["plan"])
+            self.assertEqual(plan["slots"], [])
+            self.assertIn("no ranked draft", plan["reason"])
+        for mode in draft.RANKED_MODES:
+            self.assertTrue(draft.team_plan(None, mode)["plan"])
+
+    def test_plan_second_slot_prefers_the_same_role_when_a_meta_asks(self):
+        snapshot = draft.normalise_snapshot({
+            "version": 1,
+            "brawlers": {"piper": {"tier": "S", "score": 1.0}},
+        })
+        plan = draft.team_plan(None, "bounty", snapshot=snapshot)
+        first = plan["slots"][0]["pick"]
+        roles = [entry["pick"]["role"] for entry in plan["slots"]]
+        self.assertTrue(first["role"])
+        self.assertIn(roles[0], roles)
+
+    def test_plan_with_a_banned_top_pick_moves_it_out(self):
+        map_id = mapdata.default("gem_grab").id
+        snapshot = draft.normalise_snapshot({
+            "version": 1,
+            "bans": {map_id: ["byron", "cosmo"]},
+        })
+        plan = draft.team_plan(None, "gem_grab", snapshot=snapshot)
+        ids = [entry["pick"]["id"] for entry in plan["slots"]]
+        self.assertNotIn("byron", ids)
+        self.assertNotIn("cosmo", ids)
+        self.assertEqual(len(set(ids)), 6)
+
+    def test_plan_uses_own_record_and_snapshot(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            learning = Learning(os.path.join(tmp, "learning.json"))
+            for _ in range(3):
+                learning.record("bounty", "piper", 2, 90.0,
+                                finished=True, won=True)
+            map_id = mapdata.default("bounty").id
+            snapshot = draft.normalise_snapshot({
+                "version": 1,
+                "source": "notes",
+                "brawlers": {"piper": {"tier": "S", "score": 1.0}},
+                "maps": {map_id: {"picks": ["piper"]}},
+            })
+            plan = draft.team_plan(learning, "bounty", map_id, snapshot)
+            # Slot 1 is the picker's own side; the recorded foe comes next.
+            first = plan["slots"][1]["pick"]
+            self.assertEqual(first["id"], "piper")
+            self.assertIn("own 3-0 in bounty", first["why"])
+            self.assertIn("meta S", first["why"])
+            self.assertIn("map pick #1", first["why"])
+            self.assertEqual(len({entry["pick"]["id"] for entry in plan["slots"]}), 6)
+
+
 if __name__ == "__main__":
     unittest.main()
