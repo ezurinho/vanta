@@ -30,6 +30,7 @@ SOURCES = (
     "vanta/core/pipeline_bench.py",
     "vanta/pyla.py",
     "vanta/gui.py",
+    "vanta/core/draft_cli.py",
 )
 FLAG = re.compile(r"(?<![\w-])(--[a-z][a-z0-9-]*)")
 
