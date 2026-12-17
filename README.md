@@ -2,7 +2,7 @@
 
 VANTA reads the screen and plays Brawl Stars in a local sandbox, or on an emulator or phone with an explicit command. It sends input only when you arm it.
 
-Release [0.5.72](https://github.com/ezurinho/vanta/releases/tag/v0.5.72) (2026-12-17) makes `vanta draft --vs` say how many enemy picks the local snapshot answers and name the open ones (`answers 1 of 2 foes; open: Edgar`); assets are `VANTA.exe`, `LICENSE` and `SHA256SUMS.txt`.
+Release [0.5.73](https://github.com/ezurinho/vanta/releases/tag/v0.5.73) (2026-12-17) adds `vanta draft --read`: give it the names seen on the draft screen (bans, allies, foes) and it prints the next pick for the side on turn, with `--first foe` when the other side picks first; assets are `VANTA.exe`, `LICENSE` and `SHA256SUMS.txt`.
 
 Release [0.5.70](https://github.com/ezurinho/vanta/releases/tag/v0.5.70) (2026-12-17) adds the draft plan (three pick steps with reasons and fallback fills) on top of the updater fix; assets are `VANTA.exe`, `LICENSE` and `SHA256SUMS.txt`.
 
@@ -32,6 +32,9 @@ Release [0.5.70](https://github.com/ezurinho/vanta/releases/tag/v0.5.70) (2026-1
 - Coach extras: Profile adds a `week:` line comparing this week with the week before (dated saved matches, no zero baseline without a decided sample), a `modes:` line with W-L per mode once two modes have decided matches, and an **html** button that writes one self-contained dark `coach-YYYYMMDD-HHMMSS.html` report (no scripts, escaped cells) beside the Markdown and CSV exports; the Markdown report adds a week line and a `## by mode` table.
 - History actions: **copy recap** copies a seven-day plain-text card and saves it; **md summary** writes a markdown and JSON session summary beside the logs.
 - Draft answers: `python -m vanta draft --mode gem_grab --vs bull,piper` ranks the local counters to the picks the other side already took (`draft.vs_picks`), with `--json` for the same object.
+- Live draft read: `python -m vanta draft --mode gem_grab --read "bans: piper
+allies: shelly
+foes: bull"` turns the names seen on the draft screen into the draft state (bans, allies, foes, unknown, conflicts) and answers for the side on turn (`draft_reader`), with `--json` for the same object.
 - Draft co-pilot: History opens with three local picks for the current mode and map. Each row shows the draft score, the base fit, own W-L once two matches are decided, the local meta tier and score, map pick rank, counters, synergy and why it ranks there. `draft-meta.json` in the logs folder adds a local meta snapshot (tiers S-D, scores, map picks, counters, synergies and an optional owned pool); **meta** writes the loaded snapshot or an editable template, **load** reads it with a visible error on missing or broken files, and **map** cycles the maps of the current mode. Without a snapshot the card says `local fit only`; no network and no invented data.
 - Settings: tilt guard row cycles off, 2, 3 and 5 and saves the choice.
 - Debug: the last frame carries the engine's combat answer as three more readings: the chosen target (distance in tiles and its health), the super gate (`fire` or `hold` with the hit chance) and the shells in the air with the bodies reloading. The copy report keeps the engine's own reason whole, and **save** writes the same report as `diagnostics-YYYYMMDD-HHMMSS.txt` under the logs folder, so a bug report travels as a file. The `playstyle` card names the active file and the parameters its header declares (`aggression`, `withdraw_hp`, `gadget_hp`, `super_hp`, `strafe`, `engage` and the dodge overrides), with `default` where the engine's own value is in effect; a file that does not validate shows its own error line under the card. **bundle** writes one `bundle-YYYYMMDD-HHMMSS.zip` under the logs folder with the report, the last console lines and the settings snapshot, so a bug report travels as a single file.
@@ -40,7 +43,7 @@ Release [0.5.70](https://github.com/ezurinho/vanta/releases/tag/v0.5.70) (2026-1
 
 ## Command-line options
 
-`python -m vanta` accepts `--version`, `--selftest`, `--ui`, `--input-bench`, `--bench`, `--practice`, `--map`, `--no-record`, `--bench-aim`, `--update`, `--check`, `--repo`, `--lang`, `--matches`, `--mode`, `--seed`, `--playstyle`, `--no-lead`, `--solo`, `--brawler`, `--frames` and `--vs`.
+`python -m vanta` accepts `--version`, `--selftest`, `--ui`, `--input-bench`, `--bench`, `--practice`, `--map`, `--no-record`, `--bench-aim`, `--update`, `--check`, `--repo`, `--lang`, `--matches`, `--mode`, `--seed`, `--playstyle`, `--no-lead`, `--solo`, `--brawler`, `--frames`, `--vs`, `--read` and `--first`.
 
 `python -m vanta.live` accepts `--version`, `--check`, `--bench`, `--bench-out`, `--shot`, `--step`, `--replay`, `--dodge-replay`, `--dodge-report`, `--crop`, `--shadow`, `--live`, `--arm`, `--allow`, `--max-actions`, `--source`, `--max-size`, `--max-fps`, `--bit-rate`, `--window`, `--serial`, `--layout`, `--hud-layout`, `--playstyle`, `--playstyle-dir`, `--brawler`, `--mode`, `--fps`, `--warmup`, `--slow-capture`, `--keep-playing`, `--full-auto`, `--no-fullauto`, `--rematch`, `--brawlers`, `--auto-pick`, `--touch-limit`, `--menu-layout`, `--auto-log`, `--model`, `--model-classes`, `--device`, `--json` and `--lang`.
 

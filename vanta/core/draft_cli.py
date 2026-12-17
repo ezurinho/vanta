@@ -11,7 +11,7 @@ import argparse
 import json
 import sys
 
-from . import draft, mapdata
+from . import draft, draft_reader, mapdata
 from .draft import normalise_snapshot
 from .learning import Learning
 from .modes import MODES
@@ -82,6 +82,13 @@ def main(argv=None) -> int:
                         help="comma-separated brawler ids or names the other "
                              "side already took: print the answers instead "
                              "of the six-slot plan")
+    parser.add_argument("--read", dest="read", default="",
+                        help="draft text seen on screen (lines like "
+                             "'bans: bull' / 'allies: shelly' / 'foes: edgar'): "
+                             "print the next pick for the side on turn")
+    parser.add_argument("--first", dest="first", default="ally",
+                        choices=("ally", "foe"),
+                        help="which side picks first in this draft (default ally)")
     args = parser.parse_args(argv)
     mode_id = str(args.mode or "").strip().lower()
     if mode_id not in MODES:
@@ -100,6 +107,15 @@ def main(argv=None) -> int:
         pass
     learning = Learning()
     snapshot, _error = draft.load_from_dir(logs_dir())
+    if str(args.read or "").strip():
+        reader = draft_reader
+        result = reader.live_advice(learning, mode_id, snapshot, args.read,
+                                    map_id=map_id, first=args.first)
+        if args.as_json:
+            print(json.dumps(result, ensure_ascii=False))
+        else:
+            print(reader.format_live(result), end="")
+        return 0
     foes = [part.strip() for part in str(args.vs or "").split(",") if part.strip()]
     if foes:
         result = draft.vs_picks(learning, mode_id, map_id, snapshot, foes=foes)

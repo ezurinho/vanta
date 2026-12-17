@@ -1,3 +1,13 @@
+# VANTA 0.5.73
+
+Live draft read: `vanta draft --read` turns the names seen on the draft screen into the next pick.
+
+- **`draft_reader.draft_state(text)`**: reads lines like `bans: bull` / `allies: shelly` / `foes: edgar` (or a plain list of names, taken as foes) and returns roster ids per side. Names match the id or the display name, case insensitive; unknown names are kept in `unknown`, a name on both sides stays on the first side and is named in `conflicts`.
+- **`draft_reader.live_advice()`**: with the six bans read and a side making a pick, it calls `vs_picks` when the foes are known and `recommend` otherwise, so the answer follows the board as it changes. With `--first foe` the other side picks first.
+- **CLI**: `python -m vanta draft --mode gem_grab --read "bans: piper, colt, edgar, crow, leon, emz` (newline) `foes: bull"` prints `live draft · gem_grab · turn: you`, the sides read, the three picks and how many foes are answered. `--json` prints the same object.
+- **No pixels**: the reader takes text; a capture/OCR step is not part of this release.
+- Tests: `tests/test_draft_reader.py` (7 reader cases and 2 CLI cases).
+
 # VANTA 0.5.72
 
 Draft answers: `vanta draft --vs` now says how many enemy picks are covered and which ones stay open.
