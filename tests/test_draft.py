@@ -334,5 +334,34 @@ class DraftTurnTest(unittest.TestCase):
             self.assertEqual(len({entry["pick"]["id"] for entry in plan["slots"]}), 6)
 
 
+class DraftPlanTests(unittest.TestCase):
+    def test_plan_has_three_steps_with_reasons_and_fills(self):
+        from vanta.core import draft
+        out = draft.recommend(None, "gem_grab", snapshot={
+            "brawlers": {"1": {"tier": "S"}, "16000000": {"tier": "S"}},
+            "owned": [],
+        })
+        plan = out["plan"]
+        self.assertEqual(plan["mode"], "gem_grab")
+        self.assertEqual(len(plan["steps"]), 3)
+        self.assertEqual([s["slot"] for s in plan["steps"]], [1, 2, 3])
+        self.assertTrue(all(s["why"] for s in plan["steps"]))
+        ids = [s["id"] for s in plan["steps"]]
+        self.assertEqual(len(set(ids)), 3)
+        self.assertTrue(all(f["id"] not in ids for f in plan["fills"]))
+        self.assertTrue(plan["steps"][0]["draft_score"] >= plan["steps"][1]["draft_score"])
+
+    def test_plan_respects_the_limit_and_the_bans(self):
+        from vanta.core import draft
+        out = draft.recommend(None, "gem_grab", snapshot=None, limit=1, banned=["1"])
+        self.assertEqual(len(out["picks"]), 1)
+        self.assertEqual(len(out["plan"]["steps"]), 3)
+        self.assertNotIn("1", [s["id"] for s in out["plan"]["steps"]])
+
+    def test_plan_is_empty_without_candidates(self):
+        from vanta.core import draft
+        self.assertEqual(draft.draft_plan([], "gem_grab")["steps"], [])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -424,6 +424,7 @@ def recommend(learning, mode_id: str, map_id: str = "", snapshot=None,
         })
     rows.sort(key=lambda row: (-row["draft_score"], -row["base_score"],
                                row["name"].lower(), row["id"]))
+    full_rows = list(rows)
     if limit is not None and limit >= 0:
         rows = rows[:int(limit)]
     has_meta = bool(clean["brawlers"] or clean["maps"])
@@ -447,4 +448,67 @@ def recommend(learning, mode_id: str, map_id: str = "", snapshot=None,
         },
         "min_finished": OWN_MIN_FINISHED,
         "picks": rows,
+        "plan": draft_plan(full_rows, mode_key, found_map, map_picks, clean),
+    }
+
+
+def draft_plan(rows, mode_id: str, found_map=None, map_picks=(),
+               snapshot=None) -> dict:
+    """A short pick order for the whole draft from the ranked rows.
+
+    The order is the draft score: the player's own record first, the local
+    meta snapshot second. `steps` has at most three entries, each one a pick
+    with the reason it is there; `fills` names the fallbacks when the top row
+    is taken by an opponent. Nothing is invented: every name comes from the
+    rows the picker and the snapshot already produced.
+    """
+    clean = snapshot or empty_snapshot()
+    primary = list(map_picks[:3])
+    steps = []
+    used = set()
+    for row in rows:
+        if len(steps) >= 3:
+            break
+        bid = row["id"]
+        if bid in used:
+            continue
+        used.add(bid)
+        reasons = []
+        if row.get("own", {}).get("enough"):
+            reasons.append("own %d-%d" % (row["own"]["wins"], row["own"]["losses"]))
+        if (row.get("meta") or {}).get("tier"):
+            reasons.append("meta %s" % row["meta"]["tier"])
+        if row.get("map_rank"):
+            reasons.append("map pick #%d" % row["map_rank"])
+        if row.get("synergy_with"):
+            reasons.append("with " + ", ".join(row["synergy_with"]))
+        if row.get("counters_foes"):
+            reasons.append("answers " + ", ".join(row["counters_foes"]))
+        if not reasons:
+            reasons.append("best local fit" if row.get("base_match") else "fallback")
+        steps.append({
+            "slot": len(steps) + 1,
+            "id": bid,
+            "name": row["name"],
+            "draft_score": row["draft_score"],
+            "draft_match": row.get("draft_match", 0),
+            "why": reasons[0],
+        })
+    fills = []
+    for row in rows:
+        if row["id"] in used:
+            continue
+        fills.append({"id": row["id"], "name": row["name"],
+                      "draft_score": row["draft_score"]})
+        used.add(row["id"])
+        if len(fills) >= 3:
+            break
+    return {
+        "mode": mode_id,
+        "map_id": found_map.id if found_map is not None else "",
+        "map_name": found_map.name if found_map is not None else "",
+        "map_picks": primary,
+        "steps": steps,
+        "fills": fills,
+        "has_meta": bool(clean["brawlers"] or clean["maps"]),
     }
