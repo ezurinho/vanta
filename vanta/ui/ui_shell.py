@@ -712,6 +712,11 @@ def build_shell(app):
     spacing = {"compact": None}
 
     def fit_rail(_event=None):
+        # The narrow chrome owns which rail blocks are mapped. pack_configure
+        # below would otherwise re-pack the footer and labels that fit_chrome
+        # just hid, leaving half-cards clipped at the 390 px render edge.
+        if getattr(app, "narrow_chrome", False):
+            return
         height = rail.winfo_height()
         # 1366x768 is the common laptop size: compact starts at 800 so the
         # card and both footer links stay above the bottom edge there.
@@ -823,6 +828,7 @@ def build_shell(app):
         if narrow == chrome["narrow"]:
             return
         chrome["narrow"] = narrow
+        app.narrow_chrome = narrow
         rail.configure(width=64 if narrow else RAIL_W)
         if narrow:
             tagline.pack_forget()
@@ -857,7 +863,8 @@ def build_shell(app):
             command_pill.pack(side="left", padx=(0, 10), before=update_pill)
             status_pill.pack(side="left")
             actions.grid_configure(padx=GUTTER_X, pady=(16, 0))
-        app.narrow_chrome = narrow
+        if not narrow:
+            fit_rail()
 
     app.bind("<Configure>", fit_chrome, add="+")
     app.after_idle(fit_chrome)

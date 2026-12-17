@@ -63,26 +63,19 @@ class HistoryPage(tk.Frame):
         self.header = PageHeader(self, app.t("page.history.sub"))
         self.header.grid(row=0, column=0, sticky="ew", padx=gx,
                          pady=(pad, T.GAP_ROW))
-        T.Button(self.header.right, app.t("history.open_folder"), app.open_logs,
-                 variant="ghost",
-                 width=108, height=T.BUTTON_H, icon_name="folder",
-                 font_size=T.SMALL).pack(side="right")
-        # The rows the page shows are also the rows a reader can take away.
-        # Packed after the folder button, so it sits to its left.
-        T.Button(self.header.right, app.t("history.export"), self._export,
-                 variant="ghost", width=108, height=T.BUTTON_H,
-                 icon_name="disk", font_size=T.SMALL).pack(
-                     side="right", padx=(0, T.GAP_ROW))
-        # A short recap for the clipboard and a markdown + JSON summary of
-        # the scanned sessions; both write beside the logs and log the path.
-        T.Button(self.header.right, app.t("history.summary"), self._summary,
-                 variant="ghost", width=96, height=T.BUTTON_H,
-                 icon_name="disk", font_size=T.SMALL).pack(
-                     side="right", padx=(0, T.GAP_ROW))
-        T.Button(self.header.right, app.t("history.recap"), self._recap,
-                 variant="ghost", width=104, height=T.BUTTON_H,
-                 font_size=T.SMALL).pack(
-                     side="right", padx=(0, T.GAP_ROW))
+        self._narrow = False
+        self._header_buttons = []
+        for text, command, width, icon_name in (
+                (app.t("history.open_folder"), app.open_logs, 108, "folder"),
+                (app.t("history.export"), self._export, 108, "disk"),
+                (app.t("history.summary"), self._summary, 96, "disk"),
+                (app.t("history.recap"), self._recap, 104, None)):
+            button = T.Button(self.header.right, text, command,
+                              variant="ghost", width=width,
+                              height=T.BUTTON_H, icon_name=icon_name,
+                              font_size=T.SMALL)
+            button.pack(side="right", padx=(0, T.GAP_ROW) if self._header_buttons else 0)
+            self._header_buttons.append(button)
 
         # The same four cards the Profile shows, at the same size and in the
         # same order: a total is a total whichever page states it.
@@ -106,6 +99,7 @@ class HistoryPage(tk.Frame):
         self.summary.bind(
             "<Configure>",
             lambda e: T.fit_stat_row(self.summary_cards.values()))
+        self.bind("<Configure>", self._fit_width, add="+")
         # A log with unreadable fields still counts as a session; say how many
         # so the totals do not look complete on damaged data.
         self.damaged = T.label(self.summary, "", T.SMALL, fg=T.MUTED, bg=T.STAGE)
@@ -257,6 +251,55 @@ class HistoryPage(tk.Frame):
         width = max(self.view.winfo_width(), self.list.winfo_reqwidth())
         self.view.configure(scrollregion=(
             0, 0, width, max(1, self.list.winfo_reqheight())))
+
+    def _fit_width(self, event=None):
+        """Fold History chrome and the totals when the page is phone-narrow.
+
+        The desktop floor is 1120 px, but the render suite also checks 390.
+        Under 560 px the four fixed header buttons and the four-up totals
+        row do not fit the 326 px content column, so the buttons step aside
+        (the command palette still reaches the actions) and the totals
+        become a 2x2 grid instead of clipping at the right edge.
+        """
+        width = int(event.width) if event is not None else self.winfo_width()
+        narrow = width < 560
+        if narrow == self._narrow:
+            return
+        self._narrow = narrow
+        for button in self._header_buttons:
+            if narrow:
+                button.pack_forget()
+            else:
+                button.pack_forget()
+        if not narrow:
+            for index, button in enumerate(self._header_buttons):
+                button.pack(side="right",
+                            padx=(0, T.GAP_ROW) if index else 0)
+        keys = ("sessions", "time", "frames", "disk")
+        for col in range(7):
+            self.summary.grid_columnconfigure(col, weight=0, minsize=0,
+                                              uniform="")
+        if narrow:
+            for col in (0, 2):
+                self.summary.grid_columnconfigure(col, weight=1, uniform="hist")
+            self.summary.grid_columnconfigure(1, minsize=T.GAP_CARD)
+            for index, key in enumerate(keys):
+                self.summary_cards[key].grid_configure(
+                    row=index // 2, column=(index % 2) * 2, sticky="nsew")
+            self.damaged.grid_configure(row=2, column=0, columnspan=3,
+                                        pady=(T.GAP_ROW, 0))
+        else:
+            for index, key in enumerate(keys):
+                self.summary.grid_columnconfigure(index * 2, weight=1,
+                                                  uniform="hist")
+                if index:
+                    self.summary.grid_columnconfigure(index * 2 - 1,
+                                                      minsize=T.GAP_CARD)
+                self.summary_cards[key].grid_configure(
+                    row=0, column=index * 2, sticky="nsew")
+            self.damaged.grid_configure(row=1, column=0, columnspan=7, pady=0)
+        self.summary.update_idletasks()
+        T.fit_stat_row(self.summary_cards.values())
 
     def _resize_cards(self, event):
         self.view.itemconfigure(self._list_window, width=max(1, event.width))
