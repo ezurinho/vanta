@@ -21,6 +21,7 @@ import time
 
 from . import mapdata
 from .brawlers import BY_ID
+from .modes import MODES as MODE_TABLE
 from .modes import get as get_mode
 from .picker import Picker, reasons_for
 
@@ -54,6 +55,7 @@ def empty_snapshot() -> dict:
         "brawlers": {},
         "maps": {},
         "bans": {},
+        "modes": {},
     }
 
 
@@ -89,6 +91,33 @@ def _score(value):
     return max(0.0, min(1.0, number))
 
 
+def _rate(value):
+    """A win rate as a 0..1 fraction, or None when it is not a real number.
+
+    Accepts a fraction (0.55), a percentage (55 or 55%) and a string with a
+    percent sign; a value below 0 or above 1.0 is read as a percentage.
+    """
+    if value is None or isinstance(value, bool):
+        return None
+    text = str(value).strip()
+    if not text:
+        return None
+    percent = text.endswith("%")
+    if percent:
+        text = text[:-1].strip()
+    try:
+        number = float(text)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(number) or number < 0:
+        return None
+    if percent or number > 1.0:
+        number = number / 100.0
+    if number > 1.0:
+        return None
+    return round(number, 4)
+
+
 def _int(value, default: int = 0) -> int:
     try:
         return int(value)
@@ -118,13 +147,16 @@ def normalise_snapshot(raw) -> dict:
             score = _score(row.get("score"))
             counters = _ids(row.get("counters"), skip=bid)
             synergy = _ids(row.get("synergy"), skip=bid)
-            if not (tier or score is not None or counters or synergy):
+            winrate = _rate(row.get("winrate"))
+            if not (tier or score is not None or counters or synergy
+                    or winrate is not None):
                 continue
             snapshot["brawlers"][bid] = {
                 "tier": tier,
                 "score": score,
                 "counters": counters,
                 "synergy": synergy,
+                "winrate": winrate,
             }
     bans = raw.get("bans")
     if isinstance(bans, dict):
@@ -143,7 +175,20 @@ def normalise_snapshot(raw) -> dict:
             found = mapdata.by_id(key) or mapdata.by_slug(key)
             if found is None:
                 continue
-            snapshot["maps"][found.id] = {"picks": _ids(row.get("picks"))}
+            snapshot["maps"][found.id] = {
+                "picks": _ids(row.get("picks")),
+                "winrate": _rate(row.get("winrate")),
+            }
+    modes = raw.get("modes")
+    if isinstance(modes, dict):
+        for key, row in modes.items():
+            key_id = str(key or "").strip().lower()
+            if key_id not in MODE_TABLE or not isinstance(row, dict):
+                continue
+            winrate = _rate(row.get("winrate"))
+            if winrate is None:
+                continue
+            snapshot["modes"][key_id] = {"winrate": winrate}
     return snapshot
 
 
@@ -488,6 +533,151 @@ def vs_picks(learning, mode_id: str, map_id: str = "", snapshot=None,
     }
 
 
+def live_draft(learning, mode_id: str, map_id: str = "", snapshot=None,
+               foes=(), limit: int = 3, picker=None) -> dict:
+    """Live draft state: each enemy added updates the answer for that pick.
+
+    `foes` is the enemy team in pick order. Every enemy gets the best
+    snapshotted answer that is still free (an earlier answer is not offered
+    twice), plus the full ranked answer list so far. A foe with no counter in
+    the snapshot says `no counter` instead of guessing. The `line` reads
+    `vs Bull: Shelly · vs Piper: no counter` and is empty without enemies.
+    """
+    clean = empty_snapshot()
+    if snapshot:
+        try:
+            clean = normalise_snapshot(snapshot)
+        except DraftError:
+            clean = empty_snapshot()
+    enemy_ids = _ids(foes)
+    pairs = []
+    taken: list = []
+    for fid in enemy_ids:
+        counter = vs_picks(learning, mode_id, map_id, clean, foes=[fid],
+                           limit=limit, picker=picker)
+        choice = None
+        for row in list(counter.get("answers") or []):
+            if row["id"] not in taken:
+                choice = row
+                break
+        if choice is None:
+            pairs.append({"foe_id": fid, "foe": BY_ID[fid].name,
+                          "answer": None, "covered": False, "why": ""})
+            continue
+        taken.append(choice["id"])
+        pairs.append({
+            "foe_id": fid,
+            "foe": BY_ID[fid].name,
+            "covered": bool(choice.get("counters_foes")),
+            "answer": {"id": choice["id"], "name": choice["name"],
+                       "draft_match": choice.get("draft_match", 0),
+                       "counters_foes": list(choice.get("counters_foes") or [])},
+            "why": choice.get("why", ""),
+        })
+    overall = vs_picks(learning, mode_id, map_id, clean, foes=enemy_ids,
+                       limit=limit, picker=picker)
+    words = []
+    for pair in pairs:
+        if pair["answer"] is not None:
+            words.append("vs %s: %s" % (pair["foe"], pair["answer"]["name"]))
+        else:
+            words.append("vs %s: no counter" % pair["foe"])
+    return {
+        "mode": overall.get("mode", mode_id),
+        "map_id": overall.get("map_id", ""),
+        "map_name": overall.get("map_name", ""),
+        "foes": [pair["foe"] for pair in pairs],
+        "pairs": pairs,
+        "answers": list(overall.get("answers") or []),
+        "uncovered_foes": list(overall.get("uncovered_foes") or []),
+        "line": " \u00b7 ".join(words),
+        "has_meta": bool(clean["brawlers"]),
+    }
+
+
+
+def winrate_table(learning, mode_id: str, map_id: str = "", snapshot=None) -> dict:
+    """Win rate by mode and map from the own record and the snapshot.
+
+    The own learning store has wins and losses per mode and brawler (no map),
+    so the mode row is the real own record when there are decided matches, and
+    a snapshot `modes` / `maps` win rate is used only when the file carries
+    one. A map without snapshot data stays None: the table says `no map data`
+    instead of inventing a number.
+    """
+    clean = empty_snapshot()
+    if snapshot:
+        try:
+            clean = normalise_snapshot(snapshot)
+        except DraftError:
+            clean = empty_snapshot()
+    mode = get_mode(mode_id)
+    mode_key = mode.id
+    found_map = resolve_map(mode_key, map_id)
+    own_wins = 0
+    own_finished = 0
+    own_map_games = 0
+    try:
+        rows = learning.mode_rows(mode_key) if learning is not None else []
+    except (AttributeError, TypeError, ValueError):
+        rows = []
+    for row in rows or ():
+        try:
+            wins = max(0, int(row.get("wins") or 0))
+            finished = max(0, int(row.get("finished") or 0))
+            games = max(0, int(row.get("games") or 0))
+        except (AttributeError, TypeError, ValueError):
+            continue
+        own_wins += wins
+        own_finished += finished
+        own_map_games += games
+    own_rate = round(own_wins / own_finished, 4) if own_finished else None
+    mode_snap = (clean["modes"].get(mode_key) or {}).get("winrate")
+    mode_rate = own_rate if own_rate is not None else mode_snap
+    mode_games = own_finished or None
+    map_row = clean["maps"].get(found_map.id) if found_map is not None else None
+    map_rate = (map_row or {}).get("winrate")
+    maps = []
+    for entry in mapdata.for_mode(mode_key):
+        rate = (clean["maps"].get(entry.id) or {}).get("winrate")
+        maps.append({"id": entry.id, "name": entry.name, "rate": rate})
+    modes = []
+    for entry in MODE_TABLE.values():
+        row = clean["modes"].get(entry.id) or {}
+        rate = row.get("winrate")
+        if rate is not None:
+            modes.append({"id": entry.id, "name": entry.name, "rate": rate,
+                          "source": "snapshot"})
+    parts = []
+    if mode_rate is not None:
+        source = "own" if own_rate is not None else "snapshot"
+        head = "mode %s %d%%" % (source, round(mode_rate * 100))
+        if mode_games:
+            head += " (%d-%d)" % (own_wins, own_finished - own_wins)
+        parts.append(head)
+    else:
+        parts.append("mode no decided games")
+    if map_rate is not None:
+        parts.append("map %d%%" % round(map_rate * 100))
+    else:
+        parts.append("map no data")
+    return {
+        "mode": mode_key,
+        "mode_name": mode.name,
+        "mode_rate": mode_rate,
+        "mode_source": ("own" if own_rate is not None else ("snapshot" if mode_snap is not None else "")),
+        "own": {"wins": own_wins, "finished": own_finished, "rate": own_rate,
+                "games": own_map_games},
+        "map_id": found_map.id if found_map is not None else "",
+        "map_name": found_map.name if found_map is not None else "",
+        "map_rate": map_rate,
+        "maps": maps,
+        "modes": modes,
+        "has_map_data": any(item["rate"] is not None for item in maps),
+        "line": " \u00b7 ".join(parts),
+    }
+
+
 def ban_advice(learning, mode_id: str, map_id: str = "", snapshot=None,
                banned=(), picked=(), limit: int = 3, picker=None) -> dict:
     """Rank the strongest threats to ban from the local snapshot.
@@ -559,20 +749,27 @@ def team_brief(learning, mode_id: str, map_id: str = "", snapshot=None,
                        limit=None, banned=banned, picked=picked, foes=foes)
     mode = result.get("mode", mode_id)
     ban = None
+    ban_why = ""
     if mode in RANKED_MODES:
         advice = ban_advice(learning, mode, map_id, clean, banned=banned,
                             picked=picked, limit=1, picker=picker)
         if advice.get("bans"):
             top = advice["bans"][0]
             ban = {"id": top["id"], "name": top["name"],
-                   "draft_match": top.get("draft_match", 0)}
+                   "draft_match": top.get("draft_match", 0),
+                   "why": top.get("why", "")}
+            ban_why = top.get("why", "")
     pick = None
+    pick_why = ""
     rows = list(result.get("picks") or [])
     if rows:
         top = rows[0]
         pick = {"id": top["id"], "name": top["name"],
-                "draft_match": top.get("draft_match", 0)}
+                "draft_match": top.get("draft_match", 0),
+                "why": top.get("why", "")}
+        pick_why = top.get("why", "")
     answer = None
+    answer_why = ""
     foe_names = _ids(foes)
     foe_hunt = [BY_ID[bid].name for bid in foe_names if bid in BY_ID]
     if foe_names:
@@ -582,7 +779,9 @@ def team_brief(learning, mode_id: str, map_id: str = "", snapshot=None,
             top = counter["answers"][0]
             answer = {"id": top["id"], "name": top["name"],
                       "draft_match": top.get("draft_match", 0),
-                      "answers": list(top.get("counters_foes") or [])}
+                      "answers": list(top.get("counters_foes") or []),
+                      "why": top.get("why", "")}
+            answer_why = top.get("why", "")
     parts = []
     if ban:
         parts.append("ban " + ban["name"])
@@ -603,6 +802,7 @@ def team_brief(learning, mode_id: str, map_id: str = "", snapshot=None,
         "answer": answer,
         "foes": foe_hunt,
         "line": " \u00b7 ".join(parts),
+        "why": {"ban": ban_why, "pick": pick_why, "answer": answer_why},
         "has_meta": bool(clean["brawlers"]),
     }
 
@@ -693,6 +893,8 @@ def recommend(learning, mode_id: str, map_id: str = "", snapshot=None,
             why.append("synergy " + ", ".join(synergy))
         if not clean["brawlers"] and not clean["maps"]:
             why.append("local fit only")
+        if not why:
+            why.append("local fit")
         rows.append({
             "id": bid,
             "name": brawler.name,

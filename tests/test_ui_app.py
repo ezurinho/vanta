@@ -1055,6 +1055,74 @@ class ShellTest(unittest.TestCase):
         finally:
             app.destroy()
 
+    def test_the_draft_card_live_enemies_why_and_winrate(self):
+        app = ui.App("bounty", persist=False, hidden=True, language="en")
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        logs = os.path.join(tmp.name, "logs")
+        os.makedirs(logs)
+        try:
+            app.learning = Learning(os.path.join(tmp.name, "learning.json"))
+            for _ in range(2):
+                app.learning.record("bounty", "piper", 2, 90.0,
+                                    finished=True, won=True)
+            app.learning.record("bounty", "piper", 0, 90.0,
+                                finished=True, won=False)
+            totals = {"sessions": 0, "seconds": 0.0, "frames": 0,
+                      "size": 0, "damaged": 0}
+            first_map = mapdata.default("bounty").id
+            snapshot = {
+                "version": 1, "source": "local notes",
+                "brawlers": {
+                    "piper": {"tier": "S", "score": 1.0},
+                    "shelly": {"tier": "A", "score": 0.8, "counters": ["bull"]},
+                    "bull": {"tier": "C", "score": 0.4},
+                },
+                "maps": {first_map: {"picks": ["piper"], "winrate": 52}},
+                "modes": {"bounty": {"winrate": 0.5}},
+            }
+            with open(os.path.join(logs, "draft-meta.json"), "w",
+                      encoding="utf-8") as handle:
+                json.dump(snapshot, handle)
+            with mock.patch.object(history_page, "scan_history",
+                                   return_value=([], totals)), \
+                    mock.patch("vanta.ui.pages.draft_card.logs_dir",
+                               return_value=logs):
+                app.show_page("history")
+                page = app.pages["history"]
+                page.jobs.stop()
+                page.reload()
+                app.update()
+                card = page.draft_card
+                card._load_meta()
+                app.update()
+                self.assertIn("why: ban ", card.why.cget("text"))
+                self.assertIn("meta S", card.why.cget("text"))
+                self.assertIn("pick ", card.why.cget("text"))
+                self.assertEqual("winrate: mode own 67% (2-1) \u00b7 map 52%",
+                                 card.winrate.cget("text"))
+                self.assertIn("add enemies", card.live.cget("text"))
+                card.foe_entry.insert(0, "bull")
+                card._add_foe()
+                app.update()
+                self.assertIn("live: vs Bull: Shelly", card.live.cget("text"))
+                self.assertIn("answer Shelly to Bull", card.brief.cget("text"))
+                self.assertIn("answer ", card.why.cget("text"))
+                self.assertIn("counters Bull", card.why.cget("text"))
+                names = [row["name"].cget("text") for row in card.rows]
+                self.assertNotIn("Bull", names)
+                self.assertEqual(card._foes, ["bull"])
+                card.foe_entry.insert(0, "bull")
+                card._add_foe()
+                self.assertEqual(card._foes, ["bull"], "a foe is not added twice")
+                card._clear_foes()
+                app.update()
+                self.assertIn("add enemies", card.live.cget("text"))
+                self.assertNotIn("answer ", card.why.cget("text"))
+                self.assertEqual(card._foes, [])
+        finally:
+            app.destroy()
+
     def test_the_goal_word_agrees_with_its_number(self):
         app = ui.App("bounty", persist=False, hidden=True, language="es")
         try:

@@ -248,3 +248,11 @@ the goal button stay.
 6. With fewer than two decided matches for a brawler, its own line shows `own N/2 decided`; with two or more it shows `own W-L`. Open sessions never count as losses.
 7. Press **ban**: the three rows become the strongest threats to ban (tag `ban`, meta tier and map rank in the reason line); `python -m vanta draft --mode bounty --ban` prints the same list on stdout and `--banned` skips names already off the board. Press **ban** or the picks to return.
 8. The card shows `brief: ban <name> · pick <name>`, and with a `--vs` foe an answer or `no counter for <foe>`; `python -m vanta draft --mode bounty --brief` prints the same line on stdout.
+
+## Draft live state, why and winrate
+
+1. Open History with `draft-meta.json` in the logs folder and press **load**. The card shows `why: ban ... · pick ...` and `winrate: mode own W% (w-l) · map N%` (or `map no data`).
+2. Type `bull` in the enemy box and press Enter. The card shows `live: vs Bull: Shelly` (when the snapshot lists `shelly` with `counters: ["bull"]`), the brief adds `answer Shelly to Bull`, `why:` adds `answer ... · counters Bull`, and Bull leaves the pick rows.
+3. Add a second enemy with no counter in the snapshot: `live:` adds `vs <foe>: no counter`.
+4. Press **clear**. The live line says `add enemies to see the answer for each one` and the brief loses the answer.
+5. Put `"maps": {"<map id>": {"winrate": 52}}` and `"modes": {"bounty": {"winrate": 0.5}}` in the snapshot, press **load**: `winrate:` reads `map 52%`; with no own decided matches the mode falls back to `snapshot 50%`.

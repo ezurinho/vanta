@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import json
 import os
 import tempfile
 import unittest
@@ -183,6 +184,59 @@ class DownloadTest(unittest.TestCase):
         with open(os.path.join(install, "settings.json"), encoding="utf-8") as handle:
             self.assertEqual(handle.read(), "keep")
         self.assertIsNone(updates.pending_update(data))
+
+
+class RealReleaseShapeTest(unittest.TestCase):
+    """The real v0.5.78 release: LICENSE, SHA256SUMS.txt and VANTA.exe only."""
+
+    def test_the_exe_only_release_offers_the_exe_for_an_older_install(self):
+        data = {
+            "tag_name": "v0.5.78",
+            "published_at": "2026-12-18T17:15:19Z",
+            "html_url": "https://github.com/ezurinho/vanta/releases/tag/v0.5.78",
+            "body": "# VANTA 0.5.78\r\n\r\nDraft history: the last ten saved draft briefs.",
+            "assets": [
+                {"name": "LICENSE", "browser_download_url": "https://example.test/LICENSE",
+                 "size": 1082},
+                {"name": "SHA256SUMS.txt",
+                 "browser_download_url": "https://example.test/SHA256SUMS.txt",
+                 "size": 150},
+                {"name": "VANTA.exe", "browser_download_url": "https://example.test/VANTA.exe",
+                 "size": 91455171},
+            ],
+        }
+        same = updates.parse_release(data, "0.5.78")
+        self.assertFalse(same.available)
+        self.assertEqual(same.version, "0.5.78")
+        self.assertEqual(same.asset.name, "VANTA.exe")
+        self.assertEqual(same.checksum_asset.name, "SHA256SUMS.txt")
+        self.assertIn("Draft history", same.changelog)
+        older = updates.parse_release(data, "0.5.77")
+        self.assertTrue(older.available)
+        self.assertEqual(older.asset.name, "VANTA.exe")
+        digest = hashlib.sha256(b"MZ" + b"\x00" * 100).hexdigest()
+        sums = ("%s  VANTA.exe\n%s  LICENSE\n" % (digest, "0" * 64)).encode()
+        opener = opener_for({"SHA256SUMS.txt": Response(sums)})
+        self.assertEqual(updates.expected_sha256(older, opener=opener), digest)
+
+    def test_check_for_update_reads_the_real_api_shape(self):
+        payload = json.dumps({
+            "tag_name": "v0.5.78",
+            "published_at": "2026-12-18T17:15:19Z",
+            "html_url": "https://github.com/ezurinho/vanta/releases/tag/v0.5.78",
+            "body": "Draft history.",
+            "assets": [
+                {"name": "LICENSE", "browser_download_url": "https://example.test/LICENSE"},
+                {"name": "SHA256SUMS.txt",
+                 "browser_download_url": "https://example.test/SHA256SUMS.txt"},
+                {"name": "VANTA.exe", "browser_download_url": "https://example.test/VANTA.exe"},
+            ],
+        }).encode()
+        opener = opener_for({"latest": Response(payload)})
+        check = updates.check_for_update("0.5.77", opener=opener)
+        self.assertTrue(check.available)
+        self.assertEqual(check.asset.name, "VANTA.exe")
+        self.assertTrue(opener.calls[0].endswith("/repos/ezurinho/vanta/releases/latest"))
 
 
 if __name__ == "__main__":

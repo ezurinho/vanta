@@ -38,6 +38,9 @@ class DraftCard(T.Panel):
         self._bans = None
         self._brief = None
         self._history_key = None
+        self._live = None
+        self._winrate = None
+        self._foes = []
         self._show_plan = False
         self._show_bans = False
         self._fit_job = None
@@ -97,6 +100,40 @@ class DraftCard(T.Panel):
             font=T.font(T.EYEBROW), anchor="w", justify="left")
         self.history.pack(fill="x", pady=(0, T.GAP_CONTROL))
         self.history.bind("<Configure>", self._wrap_history)
+        self.why = tk.Label(
+            self.body, text="", bg=T.SURFACE, fg=T.DIM,
+            font=T.font(T.EYEBROW), anchor="w", justify="left")
+        self.why.pack(fill="x", pady=(0, T.GAP_CONTROL))
+        self.why.bind("<Configure>", self._wrap_why_line)
+        self.live = tk.Label(
+            self.body, text="", bg=T.SURFACE, fg=T.MUTED,
+            font=T.font(T.EYEBROW), anchor="w", justify="left")
+        self.live.pack(fill="x", pady=(0, T.GAP_CONTROL))
+        self.live.bind("<Configure>", self._wrap_why_line)
+        self.winrate = tk.Label(
+            self.body, text="", bg=T.SURFACE, fg=T.DIM,
+            font=T.font(T.EYEBROW), anchor="w", justify="left")
+        self.winrate.pack(fill="x", pady=(0, T.GAP_CONTROL))
+        self.winrate.bind("<Configure>", self._wrap_why_line)
+        foe_row = tk.Frame(self.body, bg=T.SURFACE)
+        foe_row.pack(fill="x", pady=(0, T.GAP_CONTROL))
+        self.foe_entry = tk.Entry(
+            foe_row, bg=T.SURFACE2, fg=T.TEXT, insertbackground=T.ACCENT,
+            relief="flat", bd=0, highlightthickness=1,
+            highlightbackground=T.EDGE, highlightcolor=T.ACCENT,
+            font=T.font(T.EYEBROW))
+        self.foe_entry.pack(side="left", fill="x", expand=True, ipady=3)
+        self.foe_entry.bind("<Return>", self._add_foe)
+        self.foe_add = T.Button(
+            foe_row, app.t("draft.foe_add"), self._add_foe,
+            variant="ghost", width=44, height=T.BUTTON_H_TINY,
+            font_size=T.EYEBROW, bg=T.SURFACE)
+        self.foe_add.pack(side="left", padx=(T.GAP_CONTROL, 0))
+        self.foe_clear = T.Button(
+            foe_row, app.t("draft.foe_clear"), self._clear_foes,
+            variant="ghost", width=44, height=T.BUTTON_H_TINY,
+            font_size=T.EYEBROW, bg=T.SURFACE)
+        self.foe_clear.pack(side="left", padx=(T.GAP_CONTROL, 0))
 
         self.rows = []
         for index in range(self.ROWS):
@@ -155,6 +192,10 @@ class DraftCard(T.Panel):
 
     def _wrap_history(self, event):
         self.history.configure(wraplength=max(160, event.width - 2))
+        self._fit_soon()
+
+    def _wrap_why_line(self, event):
+        event.widget.configure(wraplength=max(160, event.width - 2))
         self._fit_soon()
 
     def _wrap_why(self, label, event):
@@ -240,7 +281,8 @@ class DraftCard(T.Panel):
             self._reset_map()
         self._pool = tuple(mapdata.for_mode(self.app.mode_id))
         self._data = draft.recommend(
-            self.app.learning, self.app.mode_id, self.map_id, self._snapshot)
+            self.app.learning, self.app.mode_id, self.map_id, self._snapshot,
+            foes=self._foes)
         self._plan = None
         self._bans = None
         if self.app.mode_id in draft.RANKED_MODES:
@@ -252,7 +294,8 @@ class DraftCard(T.Panel):
             self._show_bans = False
         if self._show_plan:
             self._plan = draft.team_plan(
-                self.app.learning, self.app.mode_id, self.map_id, self._snapshot)
+                self.app.learning, self.app.mode_id, self.map_id, self._snapshot,
+                foes=self._foes)
             if not self._plan.get("plan"):
                 self._show_plan = False
         mode_name = get_mode(self.app.mode_id).name
@@ -262,9 +305,31 @@ class DraftCard(T.Panel):
             text=self._notice or self._meta_text(),
             fg=self._notice_tone if self._notice else T.DIM)
         self._brief = draft.team_brief(
-            self.app.learning, self.app.mode_id, self.map_id, self._snapshot)
+            self.app.learning, self.app.mode_id, self.map_id, self._snapshot,
+            foes=self._foes)
         brief_line = self._brief.get("line") or self.app.t("draft.no_pick")
         self.brief.configure(text=self.app.t("draft.brief", line=brief_line))
+        why = self._brief.get("why") or {}
+        why_parts = []
+        if why.get("ban"):
+            why_parts.append("ban " + why["ban"])
+        if why.get("pick"):
+            why_parts.append("pick " + why["pick"])
+        if why.get("answer"):
+            why_parts.append("answer " + why["answer"])
+        self.why.configure(text=self.app.t(
+            "draft.why", line=" \u00b7 ".join(why_parts) or self.app.t("draft.why_none")))
+        self._live = draft.live_draft(
+            self.app.learning, self.app.mode_id, self.map_id, self._snapshot,
+            foes=self._foes)
+        live_line = self._live.get("line") or ""
+        self.live.configure(text=self.app.t(
+            "draft.live", line=live_line) if live_line else self.app.t("draft.live_none"))
+        self._winrate = draft.winrate_table(
+            self.app.learning, self.app.mode_id, self.map_id, self._snapshot)
+        self.winrate.configure(text=self.app.t(
+            "draft.winrate", line=self._winrate.get("line") or ""))
+        self.foe_clear.set_enabled(bool(self._foes))
         key = (self.app.mode_id, self.map_id, brief_line)
         if self._history_key != key:
             self._history_key = key
@@ -329,6 +394,37 @@ class DraftCard(T.Panel):
                                   and self.app.mode_id in draft.RANKED_MODES)
         self.ban_btn.set_enabled(bool((self._bans or {}).get("bans"))
                                  and self.app.mode_id in draft.RANKED_MODES)
+
+    # ---------- live enemies ----------
+    def _add_foe(self, _event=None):
+        text = str(self.foe_entry.get() or "").strip().lower()
+        if not text:
+            return "break"
+        bid = text if text in draft.BY_ID else ""
+        if not bid:
+            for brawler in draft.BY_ID.values():
+                if brawler.name.lower() == text or brawler.name.lower().startswith(text):
+                    bid = brawler.id
+                    break
+        if not bid or bid in self._foes:
+            self.foe_entry.selection_range(0, "end")
+            return "break"
+        if len(self._foes) >= 5:
+            self._foes.pop(0)
+        self._foes.append(bid)
+        self.foe_entry.delete(0, "end")
+        self._notice = ""
+        self._notice_tone = T.DIM
+        self.refresh()
+        self.fit()
+        return "break"
+
+    def _clear_foes(self):
+        if not self._foes:
+            return
+        self._foes = []
+        self.refresh()
+        self.fit()
 
     # ---------- actions ----------
     def _toggle_bans(self):

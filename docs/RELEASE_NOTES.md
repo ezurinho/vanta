@@ -1,3 +1,15 @@
+# VANTA 0.5.79
+
+Live draft state, decision why and win rate by map and mode.
+
+- **Live draft (`draft.live_draft()`)**: takes the enemy picks in order and returns, for each foe, the best snapshotted answer that is still free (an earlier answer is not offered twice), its reason and the line `vs Bull: Shelly · vs Piper: no counter`. A foe with no counter in the snapshot says `no counter` instead of guessing.
+- **Why (`draft.team_brief()`)**: the brief now carries `why` with the reason of the ban, the pick and the answer, taken from the same rows the card shows (`ban own 3-1 in bounty · meta S · map pick #1`). A row with no meta or own data says `local fit`.
+- **Win rate by mode and map (`draft.winrate_table()`)**: the mode row is the real own record from the learning store when there are decided matches (`mode own 75% (3-1)`), else a snapshot `modes` rate, else `mode no decided games`; the map row is the snapshot map rate (`map 52%`) or `map no data`. The snapshot accepts optional `winrate` on brawlers, maps and a `modes` object (fraction 0..1, percent, or `55%`). The card lists every map of the mode with its snapshot rate and the snapshot mode rates.
+- **Card**: the History draft co-pilot card adds an enemy box (name or id, then Enter, or the `enemy` button; up to five, `clear` empties them), a `why:` line, a `live:` line and a `winrate:` line. Picks and the plan skip the enemies; the brief, the live line and the why update on every enemy added. English, Spanish and Portuguese strings.
+- **Updater**: verified end to end against the real 0.5.78 release: `check_for_update` reads the API, picks `VANTA.exe` from the exe-only release beside `SHA256SUMS.txt`, downloads it and matches the SHA-256; the controller goes `available` with asset `VANTA.exe` for an installed 0.5.77. A test locks the exe-only release shape and the `hash  VANTA.exe` checksum format.
+- **Renders**: `docs/renders/draft-live-{1920x1080,1440x900,390x844}.png` (hidden zero-alpha window) show `brief`, `why`, `live`, `winrate` and the enemy box at three widths.
+- Tests: `tests/test_draft.py` (live answers in order, no-counter honesty, why per decision, rate parsing, winrate table with own record and snapshot map, empty state), `tests/test_ui_app.py` (card enemy box, live line, why, winrate, duplicate foe, clear), `tests/test_update_exe_asset.py` (real release asset shape).
+
 # VANTA 0.5.78
 
 Draft history: the last ten saved draft briefs.

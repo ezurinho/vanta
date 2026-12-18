@@ -975,6 +975,34 @@ STRINGS = {
         "es": "sin pick en el grupo", "en": "no pick in the pool",
         "pt": "sem pick no grupo",
     },
+    "draft.why": {
+        "es": "por qu\u00e9: {line}", "en": "why: {line}", "pt": "por qu\u00ea: {line}",
+    },
+    "draft.why_none": {
+        "es": "sin datos para explicar", "en": "no data to explain",
+        "pt": "sem dados para explicar",
+    },
+    "draft.live": {
+        "es": "en vivo: {line}", "en": "live: {line}", "pt": "ao vivo: {line}",
+    },
+    "draft.live_none": {
+        "es": "a\u00f1ade rivales para ver la respuesta a cada uno",
+        "en": "add enemies to see the answer for each one",
+        "pt": "adicione rivais para ver a resposta de cada um",
+    },
+    "draft.winrate": {
+        "es": "victorias: {line}", "en": "winrate: {line}", "pt": "vit\u00f3rias: {line}",
+    },
+    "draft.foe_add": {
+        "es": "rival", "en": "enemy", "pt": "rival",
+    },
+    "draft.foe_clear": {
+        "es": "limpiar", "en": "clear", "pt": "limpar",
+    },
+    "draft.foe_hint": {
+        "es": "nombre o id del rival y Enter", "en": "enemy name or id, then Enter",
+        "pt": "nome ou id do rival e Enter",
+    },
     "log.draft_plan": {
         "es": "plan de draft: 6 turnos", "en": "draft plan: 6 slots",
         "pt": "plano de draft: 6 turnos",

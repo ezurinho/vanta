@@ -39,10 +39,13 @@ class DraftSnapshotTest(unittest.TestCase):
             "score": 1.0,
             "counters": ["bull"],
             "synergy": ["poco"],
+            "winrate": None,
         })
         self.assertNotIn("bull", clean["brawlers"])
         self.assertNotIn("nope", clean["brawlers"])
-        self.assertEqual(clean["maps"], {"15000010": {"picks": ["shelly", "piper"]}})
+        self.assertEqual(clean["maps"], {"15000010": {"picks": ["shelly", "piper"],
+                                                 "winrate": None}})
+        self.assertEqual(clean["modes"], {})
 
     def test_a_broken_root_is_rejected(self):
         for raw in (None, [], {"version": 2}, {"version": 1, "brawlers": []}):
@@ -550,3 +553,144 @@ class DraftBanAdviceTest(unittest.TestCase):
             self.assertEqual(none, "no saved draft")
             self.assertEqual(draft.history_line([{"mode": "bounty", "line": ""}]),
                              "last: bounty")
+
+
+class DraftLiveTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.learning = Learning(os.path.join(self.tmp.name, "learning.json"))
+
+    def test_live_draft_answers_each_enemy_in_pick_order(self):
+        snapshot = draft.normalise_snapshot({
+            "version": 1,
+            "brawlers": {
+                "shelly": {"tier": "A", "score": 0.8, "counters": ["colt"]},
+                "piper": {"tier": "S", "score": 1.0, "counters": ["bull"]},
+                "colt": {"tier": "C", "score": 0.4},
+                "edgar": {"tier": "C", "score": 0.4},
+            },
+        })
+        live = draft.live_draft(self.learning, "gem_grab", snapshot=snapshot,
+                                foes=["bull"])
+        self.assertEqual(live["foes"], ["Bull"])
+        self.assertEqual(len(live["pairs"]), 1)
+        first = live["pairs"][0]
+        self.assertEqual(first["foe"], "Bull")
+        self.assertTrue(first["covered"])
+        self.assertEqual(first["answer"]["id"], "piper")
+        self.assertIn("vs Bull: Piper", live["line"])
+        # A second enemy updates the line and never repeats the first answer.
+        both = draft.live_draft(self.learning, "gem_grab", snapshot=snapshot,
+                                foes=["bull", "colt"])
+        self.assertEqual([pair["answer"]["id"] for pair in both["pairs"]],
+                         ["piper", "shelly"])
+        self.assertIn("vs Bull: Piper", both["line"])
+        self.assertIn("vs Colt: Shelly", both["line"])
+        self.assertNotEqual(live["line"], both["line"])
+
+    def test_live_draft_says_no_counter_instead_of_guessing(self):
+        snapshot = draft.normalise_snapshot({
+            "version": 1,
+            "brawlers": {"shelly": {"tier": "A", "counters": ["bull"]}},
+        })
+        live = draft.live_draft(self.learning, "gem_grab", snapshot=snapshot,
+                                foes=["edgar"])
+        pair = live["pairs"][0]
+        self.assertEqual(pair["foe"], "Edgar")
+        self.assertIsNone(pair["answer"])
+        self.assertFalse(pair["covered"])
+        self.assertEqual(live["line"], "vs Edgar: no counter")
+        bare = draft.live_draft(self.learning, "gem_grab", foes=["edgar"])
+        self.assertEqual(bare["line"], "vs Edgar: no counter")
+        self.assertEqual(draft.live_draft(self.learning, "gem_grab")["line"], "")
+        self.assertEqual(draft.live_draft(self.learning, "gem_grab")["pairs"], [])
+
+    def test_team_brief_carries_the_why_of_each_decision(self):
+        snapshot = draft.normalise_snapshot({
+            "version": 1,
+            "brawlers": {
+                "piper": {"tier": "S", "score": 1.0},
+                "shelly": {"tier": "A", "score": 0.8, "counters": ["bull"]},
+                "bull": {"tier": "C", "score": 0.4},
+            },
+        })
+        brief = draft.team_brief(self.learning, "bounty", snapshot=snapshot,
+                                 foes=["bull"])
+        self.assertEqual(brief["ban"]["id"], "piper")
+        self.assertEqual(brief["why"]["ban"], brief["ban"]["why"])
+        self.assertIn("meta S", brief["why"]["ban"])
+        self.assertIn("meta S", brief["why"]["pick"])
+        self.assertEqual(brief["why"]["pick"], brief["pick"]["why"])
+        self.assertTrue(brief["why"]["pick"])
+        self.assertEqual(brief["why"]["answer"], brief["answer"]["why"])
+        self.assertIn("counters Bull", brief["why"]["answer"])
+        empty = draft.team_brief(self.learning, "bounty")
+        self.assertTrue(empty["why"]["pick"])
+        self.assertEqual(empty["why"]["answer"], "")
+
+
+class DraftWinrateTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.learning = Learning(os.path.join(self.tmp.name, "learning.json"))
+
+    def test_rates_are_cleaned_to_fractions(self):
+        map_id = mapdata.default("bounty").id
+        clean = draft.normalise_snapshot({
+            "version": 1,
+            "brawlers": {"piper": {"tier": "S", "winrate": "55%"},
+                        "shelly": {"winrate": 0.4}, "bull": {"winrate": 62}},
+            "maps": {map_id: {"winrate": 52}},
+            "modes": {"bounty": {"winrate": "51%"},
+                      "nope": {"winrate": 50}, "gem_grab": {"winrate": "junk"}},
+        })
+        self.assertEqual(clean["brawlers"]["piper"]["winrate"], 0.55)
+        self.assertEqual(clean["brawlers"]["shelly"]["winrate"], 0.4)
+        self.assertEqual(clean["brawlers"]["bull"]["winrate"], 0.62)
+        self.assertEqual(clean["maps"][map_id]["winrate"], 0.52)
+        self.assertEqual(clean["modes"], {"bounty": {"winrate": 0.51}})
+        for bad in (None, "junk", -1, True, ""):
+            self.assertIsNone(draft._rate(bad))
+
+    def test_winrate_table_reads_own_mode_record_and_snapshot_map(self):
+        for _ in range(3):
+            self.learning.record("bounty", "piper", 2, 90.0,
+                                 finished=True, won=True)
+        self.learning.record("bounty", "piper", 0, 90.0,
+                             finished=True, won=False)
+        map_id = mapdata.default("bounty").id
+        snapshot = draft.normalise_snapshot({
+            "version": 1,
+            "maps": {map_id: {"picks": [], "winrate": 52}},
+            "modes": {"gem_grab": {"winrate": 48}},
+        })
+        table = draft.winrate_table(self.learning, "bounty", map_id, snapshot)
+        self.assertEqual(table["own"]["wins"], 3)
+        self.assertEqual(table["own"]["finished"], 4)
+        self.assertEqual(table["mode_rate"], 0.75)
+        self.assertEqual(table["mode_source"], "own")
+        self.assertEqual(table["map_rate"], 0.52)
+        self.assertTrue(table["has_map_data"])
+        self.assertIn("mode own 75% (3-1)", table["line"])
+        self.assertIn("map 52%", table["line"])
+        self.assertEqual([row["rate"] for row in table["maps"] if row["id"] == map_id],
+                         [0.52])
+        self.assertIn({"id": "gem_grab", "name": "Gem Grab", "rate": 0.48,
+                       "source": "snapshot"}, table["modes"])
+
+    def test_winrate_table_says_no_data_without_samples(self):
+        empty = draft.winrate_table(self.learning, "bounty")
+        self.assertIsNone(empty["mode_rate"])
+        self.assertIsNone(empty["map_rate"])
+        self.assertFalse(empty["has_map_data"])
+        self.assertEqual(empty["line"], "mode no decided games \u00b7 map no data")
+        snapshot = draft.normalise_snapshot({
+            "version": 1, "modes": {"bounty": {"winrate": 0.5}},
+        })
+        fallback = draft.winrate_table(self.learning, "bounty", snapshot=snapshot)
+        self.assertEqual(fallback["mode_rate"], 0.5)
+        self.assertEqual(fallback["mode_source"], "snapshot")
+        self.assertIn("mode snapshot 50%", fallback["line"])
+        self.assertIn("map no data", fallback["line"])
