@@ -1,7 +1,7 @@
 """The gate's rule: which test modules run without opening a window.
 
 `scripts/headless_suite.py` is the CI workflow's blocking step, and the
-modules it leaves out are the four that build a real Tk window. A change to
+modules it leaves out are the five that build a real Tk window. A change to
 that list is a change to what CI promises, so it is tested here.
 """
 import contextlib
@@ -23,7 +23,7 @@ def load():
 
 
 class HeadlessSuiteTest(unittest.TestCase):
-    def test_the_gate_is_every_module_but_the_four_window_ones(self):
+    def test_the_gate_is_every_module_but_the_five_window_ones(self):
         listed = load().names()
         # An empty gate would make `python -m unittest` exit 5 with nothing
         # run; a gate that lists a window module would run it.

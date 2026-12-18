@@ -1,4 +1,4 @@
-"""The headless gate: every test except the four that build a Tk window.
+"""The headless gate: every test except the five that build a Tk window.
 
 The CI workflow runs this headless slice on Windows and Ubuntu. It does not
 run the full `discover`: `test_ui_app`, `test_persistence_ui`, `test_mark`
