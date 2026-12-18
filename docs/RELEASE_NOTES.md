@@ -1,3 +1,13 @@
+# VANTA 0.5.78
+
+Draft history: the last ten saved draft briefs.
+
+- **`draft.history_add()`, `load_history()`, `history_result()`, `history_line()`**: keep `draft-history.json` in the logs folder with the last 10 drafts, newest first (`mode`, `map_id`, `map_name`, `ban`, `pick`, `answer`, `foes`, `line`, `result`, `at`). A repeated brief moves to the top instead of duplicating; bad JSON reads as an empty list; `result` is `w`, `l` or empty.
+- **CLI**: `python -m vanta draft --mode bounty --history [--vs bull] [--banned piper] [--result w|l] [--json]` saves the brief and prints `history · <n> drafts` then `last: <mode> · ban <name> · pick <name> · w`. `--result w` or `--result l` alone marks the newest saved draft; an unknown result exits 2.
+- **History card**: the draft co-pilot card records each new brief (once per mode, map and brief line) and shows a `history:` line under the brief, rewritten on every map cycle, reload and mode change; it wraps at 390 px.
+- **Copy**: new `draft.history` string in English, Spanish and Portuguese; README runbook and feature table updated.
+- Tests: `tests/test_draft.py` (history cap, dedupe, result and bad JSON), `tests/test_draft_cli.py` (2 `--history`/`--result` cases), `tests/test_ui_app.py` (card history line and file).
+
 # VANTA 0.5.77
 
 Draft brief: one line for the whole draft.

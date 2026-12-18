@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -143,6 +144,32 @@ class DraftCliTest(unittest.TestCase):
             self.assertEqual(data["ban"]["id"], "piper")
             self.assertIn("id", data["pick"])
             self.assertIn("line", data)
+
+    def test_history_flag_saves_the_brief_and_prints_the_line(self):
+        with tempfile.TemporaryDirectory() as logs:
+            code, out, _err = self._run(["--mode", "bounty", "--history"], logs=logs)
+            self.assertEqual(code, 0, out)
+            self.assertIn("history \u00b7 1 drafts", out)
+            self.assertIn("last: bounty", out)
+            path = draft.history_path(logs)
+            self.assertTrue(os.path.isfile(path))
+            rows = draft.load_history(path)
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["result"], "")
+            code, out, _err = self._run(["--mode", "bounty", "--history", "--result", "w"], logs=logs)
+            self.assertEqual(code, 0, out)
+            self.assertIn("\u00b7 w", out)
+            code, out, _err = self._run(["--result", "l"], logs=logs)
+            self.assertEqual(code, 0, out)
+            self.assertEqual(draft.load_history(path)[0]["result"], "l")
+            code, out, _err = self._run(["--mode", "bounty", "--history", "--result", "w", "--json"], logs=logs)
+            self.assertEqual(code, 0, out)
+            data = json.loads(out)
+            self.assertEqual(data["entry"]["result"], "w")
+            self.assertTrue(data["line"].startswith("last: bounty"))
+            code, _out, err = self._run(["--result", "q"], logs=logs)
+            self.assertEqual(code, 2)
+            self.assertIn("w or l", err)
 
     def test_mode_without_ranked_draft_says_so(self):
         code, out, _err = self._run(["--mode", "showdown_solo"])

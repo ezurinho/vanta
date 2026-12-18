@@ -92,6 +92,11 @@ def format_brief(result: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+def format_history(entries) -> str:
+    lines = ["history \u00b7 %d drafts" % len(entries), draft.history_line(entries)]
+    return "\n".join(lines) + "\n"
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(
         prog="vanta draft",
@@ -120,6 +125,13 @@ def main(argv=None) -> int:
     parser.add_argument("--brief", dest="brief", action="store_true",
                         help="print one line for the whole draft: the top ban, "
                              "the first pick and the answer to --vs foes")
+    parser.add_argument("--history", dest="history", action="store_true",
+                        help="save the draft brief to draft-history.json in the "
+                             "logs folder (last 10, newest first) and print the "
+                             "history line; add --result w|l to mark the outcome")
+    parser.add_argument("--result", dest="result", default="",
+                        help="outcome of the draft saved with --history: w or l "
+                             "(with no --history, marks the newest saved draft)")
     parser.add_argument("--banned", dest="banned", default="",
                         help="comma-separated brawlers already banned in this "
                              "draft; --ban skips them")
@@ -201,6 +213,29 @@ def main(argv=None) -> int:
             print(reader.format_live(result), end="")
         return 0
     banned = [part.strip() for part in str(args.banned or "").split(",") if part.strip()]
+    if args.history or (str(args.result or "").strip() and not args.brief):
+        logs = logs_dir()
+        if args.history:
+            foes = [part.strip() for part in str(args.vs or "").split(",") if part.strip()]
+            brief = draft.team_brief(learning, mode_id, map_id, snapshot,
+                                     banned=banned, foes=foes)
+            entry = draft.history_add(logs, brief, args.result)
+            if not entry:
+                print("could not save the draft history", file=sys.stderr)
+                return 1
+        else:
+            entry, error = draft.history_result(logs, args.result)
+            if error:
+                print("history: %s" % error, file=sys.stderr)
+                return 2
+        entries = draft.load_history(draft.history_path(logs))
+        if args.as_json:
+            print(json.dumps({"entry": entry, "entries": entries,
+                              "line": draft.history_line(entries)},
+                             ensure_ascii=False))
+        else:
+            print(format_history(entries), end="")
+        return 0
     if args.brief:
         foes = [part.strip() for part in str(args.vs or "").split(",") if part.strip()]
         result = draft.team_brief(learning, mode_id, map_id, snapshot,

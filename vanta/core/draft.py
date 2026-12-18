@@ -26,6 +26,9 @@ from .picker import Picker, reasons_for
 
 VERSION = 1
 SNAPSHOT_NAME = "draft-meta.json"
+HISTORY_NAME = "draft-history.json"
+HISTORY_MAX = 10
+HISTORY_RESULTS = ("w", "l")
 RANKED_MODES = ("gem_grab", "brawl_ball", "heist", "bounty", "hot_zone",
                 "knockout", "wipeout")
 RANKED_SLOTS = ((0, 1), (2, 3), (4, 5), (6, 7), (8, 9), (10, 11))
@@ -187,6 +190,119 @@ def export_snapshot(snapshot, directory: str) -> dict:
         "maps": len(clean["maps"]),
         "template": False,
     }
+
+
+def history_path(directory: str) -> str:
+    return os.path.join(directory, HISTORY_NAME)
+
+
+def _clean_result(value) -> str:
+    text = str(value or "").strip().lower()
+    return text if text in HISTORY_RESULTS else ""
+
+
+def load_history(path: str) -> list:
+    """Read the saved draft briefs, newest first. Bad or missing JSON is []."""
+    try:
+        with open(path, encoding="utf-8") as handle:
+            raw = json.load(handle)
+    except (OSError, ValueError):
+        return []
+    rows = raw.get("entries") if isinstance(raw, dict) else raw
+    if not isinstance(rows, list):
+        return []
+    out = []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        entry = {
+            "mode": _text(row.get("mode"), 32),
+            "map_id": _text(row.get("map_id"), 40),
+            "map_name": _text(row.get("map_name")),
+            "ban": _text(row.get("ban"), 32),
+            "pick": _text(row.get("pick"), 32),
+            "answer": _text(row.get("answer"), 32),
+            "foes": [_text(foe, 32) for foe in (row.get("foes") or []) if _text(foe, 32)],
+            "line": _text(row.get("line"), 200),
+            "result": _clean_result(row.get("result")),
+            "at": _text(row.get("at"), 32),
+        }
+        if not entry["mode"]:
+            continue
+        out.append(entry)
+    return out[:HISTORY_MAX]
+
+
+def _brief_entry(brief, result: str = "", now=None) -> dict:
+    stamp = time.strftime(
+        "%Y-%m-%d %H:%M",
+        time.localtime(now if now is not None else time.time()),
+    )
+    return {
+        "mode": _text(brief.get("mode"), 32),
+        "map_id": _text(brief.get("map_id"), 40),
+        "map_name": _text(brief.get("map_name")),
+        "ban": ((brief.get("ban") or {}).get("name") or ""),
+        "pick": ((brief.get("pick") or {}).get("name") or ""),
+        "answer": ((brief.get("answer") or {}).get("name") or ""),
+        "foes": [_text(foe, 32) for foe in (brief.get("foes") or [])],
+        "line": _text(brief.get("line"), 200),
+        "result": _clean_result(result),
+        "at": stamp,
+    }
+
+
+def history_add(directory: str, brief, result: str = "", now=None) -> dict:
+    """Prepend one brief to `draft-history.json`, keeping the last HISTORY_MAX."""
+    path = history_path(directory)
+    entry = _brief_entry(brief or {}, result, now)
+    if not entry["mode"]:
+        return {}
+    rows = [entry] + [row for row in load_history(path)
+                      if (row["mode"], row["map_id"], row["line"])
+                      != (entry["mode"], entry["map_id"], entry["line"])]
+    rows = rows[:HISTORY_MAX]
+    folder = os.path.dirname(os.path.abspath(path))
+    if folder:
+        os.makedirs(folder, exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="\n") as handle:
+        json.dump({"version": VERSION, "entries": rows}, handle,
+                  indent=2, ensure_ascii=False)
+        handle.write("\n")
+    return entry
+
+
+def history_line(entries) -> str:
+    if not entries:
+        return "no drafts yet"
+    top = entries[0]
+    parts = [top.get("mode") or "draft"]
+    if top.get("ban"):
+        parts.append("ban " + top["ban"])
+    if top.get("pick"):
+        parts.append("pick " + top["pick"])
+    elif top.get("line"):
+        parts.append(top["line"])
+    if top.get("result"):
+        parts.append(top["result"])
+    return "last: " + " \u00b7 ".join(parts)
+
+
+def history_result(directory: str, result: str) -> tuple:
+    """Set the w/l result on the newest saved draft. Returns (entry, error)."""
+    clean = _clean_result(result)
+    if not clean:
+        return {}, "result must be w or l"
+    path = history_path(directory)
+    rows = load_history(path)
+    if not rows:
+        return {}, "no saved draft"
+    rows[0] = dict(rows[0], result=clean)
+    with open(path, "w", encoding="utf-8", newline="\n") as handle:
+        json.dump({"version": VERSION, "entries": rows}, handle,
+                  indent=2, ensure_ascii=False)
+        handle.write("\n")
+    return rows[0], ""
 
 
 def write_template(directory: str, mode_id: str = "", map_id: str = "",

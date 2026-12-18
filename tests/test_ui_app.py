@@ -1029,6 +1029,8 @@ class ShellTest(unittest.TestCase):
                 app.update()
                 self.assertIn("meta loaded: 1 brawlers", card.status.cget("text"))
                 self.assertIn("brief: ban Piper", card.brief.cget("text"))
+                self.assertIn("history: last: bounty", card.history.cget("text"))
+                self.assertTrue(os.path.isfile(os.path.join(logs, "draft-history.json")))
                 self.assertEqual(card.rows[0]["name"].cget("text"), "Piper")
                 self.assertIn("meta S", card.rows[0]["tag"].cget("text"))
                 self.assertIn("map #1", card.rows[0]["tag"].cget("text"))

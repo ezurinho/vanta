@@ -508,3 +508,45 @@ class DraftBanAdviceTest(unittest.TestCase):
         self.assertIn("local fit only", result["bans"][0]["why"])
         self.assertGreater(result["bans"][0]["draft_score"],
                            result["bans"][1]["draft_score"] - 0.0001)
+
+    def test_history_keeps_the_last_ten_briefs_newest_first(self):
+        snapshot = draft.normalise_snapshot({
+            "version": 1,
+            "brawlers": {"piper": {"tier": "S", "score": 1.0}},
+        })
+        brief = draft.team_brief(self.learning, "bounty", snapshot=snapshot)
+        self.assertEqual(draft.history_line([]), "no drafts yet")
+        with tempfile.TemporaryDirectory() as logs:
+            path = draft.history_path(logs)
+            self.assertEqual(draft.load_history(path), [])
+            first = draft.history_add(logs, brief, "w", now=1766000000)
+            self.assertEqual(first["mode"], "bounty")
+            self.assertEqual(first["result"], "w")
+            self.assertIn("pick ", first["pick"] + "pick ")
+            self.assertTrue(os.path.isfile(path))
+            for index in range(12):
+                variant = dict(brief, line="line %d" % index)
+                draft.history_add(logs, variant, "", now=1766000000 + index)
+            rows = draft.load_history(path)
+            self.assertEqual(len(rows), draft.HISTORY_MAX)
+            self.assertEqual(rows[0]["line"], "line 11")
+            line = draft.history_line(rows)
+            self.assertTrue(line.startswith("last: bounty \u00b7 ban Piper \u00b7 pick "), line)
+            again = draft.history_add(logs, dict(brief, line="line 11"), "l")
+            rows = draft.load_history(path)
+            self.assertEqual(len(rows), draft.HISTORY_MAX)
+            self.assertEqual(rows[0]["result"], "l")
+            self.assertEqual(again["result"], "l")
+            updated, error = draft.history_result(logs, "w")
+            self.assertEqual(error, "")
+            self.assertEqual(updated["result"], "w")
+            self.assertEqual(draft.load_history(path)[0]["result"], "w")
+            _entry, bad = draft.history_result(logs, "x")
+            self.assertIn("w or l", bad)
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write("{broken")
+            self.assertEqual(draft.load_history(path), [])
+            _entry, none = draft.history_result(logs, "w")
+            self.assertEqual(none, "no saved draft")
+            self.assertEqual(draft.history_line([{"mode": "bounty", "line": ""}]),
+                             "last: bounty")

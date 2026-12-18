@@ -967,6 +967,10 @@ STRINGS = {
     "draft.brief": {
         "es": "resumen: {line}", "en": "brief: {line}", "pt": "resumo: {line}",
     },
+    "draft.history": {
+        "es": "historial: {line}", "en": "history: {line}",
+        "pt": "hist\u00f3rico: {line}",
+    },
     "draft.no_pick": {
         "es": "sin pick en el grupo", "en": "no pick in the pool",
         "pt": "sem pick no grupo",

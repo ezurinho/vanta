@@ -37,6 +37,7 @@ class DraftCard(T.Panel):
         self._plan = None
         self._bans = None
         self._brief = None
+        self._history_key = None
         self._show_plan = False
         self._show_bans = False
         self._fit_job = None
@@ -91,6 +92,11 @@ class DraftCard(T.Panel):
             font=T.font(T.EYEBROW), anchor="w", justify="left")
         self.brief.pack(fill="x", pady=(0, T.GAP_CONTROL))
         self.brief.bind("<Configure>", self._wrap_brief)
+        self.history = tk.Label(
+            self.body, text="", bg=T.SURFACE, fg=T.DIM,
+            font=T.font(T.EYEBROW), anchor="w", justify="left")
+        self.history.pack(fill="x", pady=(0, T.GAP_CONTROL))
+        self.history.bind("<Configure>", self._wrap_history)
 
         self.rows = []
         for index in range(self.ROWS):
@@ -145,6 +151,10 @@ class DraftCard(T.Panel):
 
     def _wrap_brief(self, event):
         self.brief.configure(wraplength=max(160, event.width - 2))
+        self._fit_soon()
+
+    def _wrap_history(self, event):
+        self.history.configure(wraplength=max(160, event.width - 2))
         self._fit_soon()
 
     def _wrap_why(self, label, event):
@@ -255,6 +265,13 @@ class DraftCard(T.Panel):
             self.app.learning, self.app.mode_id, self.map_id, self._snapshot)
         brief_line = self._brief.get("line") or self.app.t("draft.no_pick")
         self.brief.configure(text=self.app.t("draft.brief", line=brief_line))
+        key = (self.app.mode_id, self.map_id, brief_line)
+        if self._history_key != key:
+            self._history_key = key
+            draft.history_add(logs_dir(), self._brief)
+        entries = draft.load_history(draft.history_path(logs_dir()))
+        self.history.configure(text=self.app.t(
+            "draft.history", line=draft.history_line(entries)))
         if self._show_plan and self._plan is not None:
             picks = [{
                 "name": (entry.get("pick") or {}).get("name") or "",
