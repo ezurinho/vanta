@@ -249,16 +249,41 @@ class UpdatesFitTest(unittest.TestCase):
             app.update_idletasks()
             app.update()
             rail = app.nav["updates"].master
+            # Simple is the default: only the rows it shows are packed into
+            # the rail, the rest stay out of it on purpose. Every packed row
+            # must sit inside the rail; turning advanced puts them all back.
+            hidden = [key for key, item in app.nav.items()
+                      if not item.winfo_ismapped()]
+            self.assertTrue(hidden, "simple mode hides the advanced rail rows")
             for key, item in app.nav.items():
+                if key in hidden:
+                    continue
                 self.assertTrue(inside(item, rail),
                                 "the %s row left the rail" % key)
             self.assertTrue(inside(app.rail_state, rail),
                             "the version card left the rail")
             for child in rail.winfo_children():
+                if not child.winfo_ismapped():
+                    continue
                 self.assertLessEqual(
                     child.winfo_y() + child.winfo_height(),
                     rail.winfo_height(),
                     "the rail cut %s" % child.winfo_name())
+        finally:
+            app.destroy()
+        # Advanced brings every row back. At the product floor (1120x700) the
+        # full rail fits; 900x600 is below the floor and only simple fits.
+        app = self._window((1120, 700))
+        try:
+            app.toggle_ui_mode()
+            app.update_idletasks()
+            app.update()
+            rail = app.nav["updates"].master
+            for key, item in app.nav.items():
+                self.assertTrue(item.winfo_ismapped(),
+                                "the %s row is hidden in advanced" % key)
+                self.assertTrue(inside(item, rail),
+                                "the %s row left the rail in advanced" % key)
         finally:
             app.destroy()
 
