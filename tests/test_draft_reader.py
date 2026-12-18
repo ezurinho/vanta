@@ -66,6 +66,21 @@ class DraftReaderTest(unittest.TestCase):
         self.assertEqual(len(result["picks"]), 3)
         self.assertNotIn("Shelly", [row["name"] for row in result["picks"]])
 
+    def test_live_advice_answers_the_ban_phase_with_ban_targets(self):
+        snapshot = draft.normalise_snapshot({
+            "version": 1,
+            "brawlers": {"piper": {"tier": "S", "score": 1.0}},
+        })
+        result = draft_reader.live_advice(Learning(), "bounty", snapshot=snapshot,
+                                          text="bans: bull", first="ally")
+        self.assertEqual(result["turn"], "bans")
+        self.assertEqual(result["kind"], "ban")
+        self.assertEqual(result["picks"][0]["name"], "Piper")
+        self.assertNotIn("Bull", [row["name"] for row in result["picks"]])
+        text = draft_reader.format_live(result)
+        self.assertIn("turn: bans", text)
+        self.assertIn("1 ban Piper", text)
+
     def test_format_live_names_the_turn_and_unknown_names(self):
         text = draft_reader.format_live({
             "mode": "gem_grab", "turn": "ally", "bans": [], "allies": [],

@@ -246,3 +246,4 @@ the goal button stay.
 4. Edit `draft-meta.json` (tier, score, counters, synergy, map picks, optional owned list), press **load**, and the top rows change with `meta` and `map pick` reasons. Unknown brawler ids and maps are ignored; a broken file shows `invalid meta: ...` in the card.
 5. Press **map**: the subtitle cycles through the maps of the current mode and the picks re-rank from that map's entries.
 6. With fewer than two decided matches for a brawler, its own line shows `own N/2 decided`; with two or more it shows `own W-L`. Open sessions never count as losses.
+7. Press **ban**: the three rows become the strongest threats to ban (tag `ban`, meta tier and map rank in the reason line); `python -m vanta draft --mode bounty --ban` prints the same list on stdout and `--banned` skips names already off the board. Press **ban** or the picks to return.

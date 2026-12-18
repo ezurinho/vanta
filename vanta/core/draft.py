@@ -372,6 +372,56 @@ def vs_picks(learning, mode_id: str, map_id: str = "", snapshot=None,
     }
 
 
+def ban_advice(learning, mode_id: str, map_id: str = "", snapshot=None,
+               banned=(), picked=(), limit: int = 3, picker=None) -> dict:
+    """Rank the strongest threats to ban from the local snapshot.
+
+    A ban removes a brawler before any pick, so the list is what the other
+    side would gain most from: the same draft score as recommend(), over the
+    full pool (the owned filter is lifted: a ban target is the enemy's pick,
+    not ours). `banned` and `picked` drop what is already off the board. When
+    the snapshot has no brawler rows the list is the local fit only and says
+    so, like the pick card.
+    """
+    clean = empty_snapshot()
+    if snapshot:
+        try:
+            clean = normalise_snapshot(snapshot)
+        except DraftError:
+            clean = empty_snapshot()
+    full_pool = dict(clean)
+    full_pool["owned"] = []
+    result = recommend(learning, mode_id, map_id, full_pool, picker=picker,
+                       limit=None, banned=banned, picked=picked)
+    cap = max(1, min(10, int(limit) if limit else 3))
+    rows = list(result.get("picks") or [])
+
+    def brief(row):
+        return {
+            "id": row["id"],
+            "name": row["name"],
+            "role": row.get("role", ""),
+            "base_match": row.get("base_match", 0),
+            "draft_score": row.get("draft_score", 0),
+            "draft_match": row.get("draft_match", 0),
+            "map_rank": row.get("map_rank", 0),
+            "meta": row.get("meta"),
+            "counter_names": list(row.get("counter_names") or []),
+            "synergy_names": list(row.get("synergy_names") or []),
+            "own": dict(row.get("own") or {}),
+            "why": row.get("why", ""),
+        }
+
+    return {
+        "mode": result.get("mode", mode_id),
+        "map_id": result.get("map_id", ""),
+        "map_name": result.get("map_name", ""),
+        "has_meta": bool(clean["brawlers"]),
+        "bans": [brief(row) for row in rows[:cap]],
+        "pool_count": len(rows),
+    }
+
+
 def recommend(learning, mode_id: str, map_id: str = "", snapshot=None,
               picker=None, limit: int | None = 3,
               banned=(), picked=(), foes=()) -> dict:

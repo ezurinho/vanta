@@ -869,6 +869,12 @@ STRINGS = {
     },
     "draft.map": {"es": "mapa", "en": "map", "pt": "mapa"},
     "draft.plan": {"es": "plan", "en": "plan", "pt": "plano"},
+    "draft.ban": {"es": "vetar", "en": "ban", "pt": "vetar"},
+    "draft.tag_ban": {"es": "veto", "en": "ban", "pt": "veto"},
+    "log.draft_bans": {
+        "es": "vista de vetos: 3 amenazas", "en": "ban view: top 3 threats",
+        "pt": "vista de vetos: 3 ameaças",
+    },
     "draft.side_ally": {"es": "aliado", "en": "ally", "pt": "aliado"},
     "draft.side_foe": {"es": "rival", "en": "foe", "pt": "rival"},
     "draft.none": {"es": "sin pick", "en": "no pick", "pt": "sem pick"},

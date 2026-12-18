@@ -107,7 +107,16 @@ def live_advice(learning, mode_id: str, snapshot, text, map_id: str = "",
     turn = whose_turn(state, first)
     foes = list(state["foes"])
     allies = list(state["allies"])
-    if turn == "ally":
+    kind = "pick"
+    if turn == "bans":
+        # Bans come before any pick: answer the ban phase with the strongest
+        # threats on the board, not a pick that cannot be taken yet.
+        kind = "ban"
+        result = draft.ban_advice(learning, mode_id, map_id, snapshot,
+                                  banned=state["bans"], picked=allies + foes,
+                                  limit=3)
+        picks = list(result.get("bans") or [])
+    elif turn == "ally":
         if foes:
             result = draft.vs_picks(learning, mode_id, map_id, snapshot, foes=foes)
         else:
@@ -124,6 +133,7 @@ def live_advice(learning, mode_id: str, snapshot, text, map_id: str = "",
         "mode": result.get("mode", mode_id),
         "map_id": result.get("map_id", ""),
         "turn": turn,
+        "kind": kind,
         "bans": [BY_ID[bid].name for bid in state["bans"] if bid in BY_ID],
         "allies": [BY_ID[bid].name for bid in allies if bid in BY_ID],
         "foes": [BY_ID[bid].name for bid in foes if bid in BY_ID],
@@ -138,8 +148,9 @@ def live_advice(learning, mode_id: str, snapshot, text, map_id: str = "",
 
 
 def format_live(result: dict) -> str:
-    lines = ["live draft \u00b7 %s \u00b7 turn: %s" % (result.get("mode", ""),
-             "you" if result.get("turn") == "ally" else "them")]
+    turn = result.get("turn")
+    turn_name = "bans" if turn == "bans" else ("you" if turn == "ally" else "them")
+    lines = ["live draft \u00b7 %s \u00b7 turn: %s" % (result.get("mode", ""), turn_name)]
     for key, label in (("bans", "bans"), ("allies", "allies"), ("foes", "foes")):
         if result.get(key):
             lines.append("%s: %s" % (label, ", ".join(result[key])))
@@ -152,7 +163,8 @@ def format_live(result: dict) -> str:
         lines.append("no pick to suggest")
         return "\n".join(lines) + "\n"
     for index, row in enumerate(picks, 1):
-        lines.append("%d %s %d%%" % (index, row["name"], row["draft_match"]))
+        side = "ban " if result.get("kind") == "ban" else ""
+        lines.append("%d %s%s %d%%" % (index, side, row["name"], row["draft_match"]))
     if result.get("foes"):
         covered = result.get("covered_foes") or []
         open_foes = result.get("uncovered_foes") or []

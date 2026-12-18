@@ -19,7 +19,9 @@ class DraftCard(T.Panel):
     writes the loaded snapshot or an editable template there, **load** reads
     it back. No network and no hidden files: the same folder History opens.
     **plan** swaps the three rows for the six-slot Ranked plan (allies and
-    foes) and back; a snapshot may carry `bans` (map id -> brawler ids).
+    foes) and back; **ban** swaps them for the strongest threats to ban
+    (the full pool, owned filter lifted) and back; a snapshot may carry
+    `bans` (map id -> brawler ids).
     """
 
     ROWS = 3
@@ -33,7 +35,9 @@ class DraftCard(T.Panel):
         self._notice_tone = T.DIM
         self._data = None
         self._plan = None
+        self._bans = None
         self._show_plan = False
+        self._show_bans = False
         self._fit_job = None
         self._pool = ()
         self.map_id = ""
@@ -43,26 +47,33 @@ class DraftCard(T.Panel):
         head = tk.Frame(self.body, bg=T.SURFACE)
         head.pack(fill="x")
         card_title(head, app.t("draft.title"))
+        # Five header buttons have to fit the card at 390 px: 44 px each plus
+        # the 8 px gaps stays inside the 265 px card body.
         self.load_btn = T.Button(
             head, app.t("draft.load"), self._load_meta,
-            variant="ghost", width=52, height=T.BUTTON_H_TINY,
+            variant="ghost", width=44, height=T.BUTTON_H_TINY,
             font_size=T.EYEBROW, bg=T.SURFACE)
         self.load_btn.pack(side="right")
         self.export_btn = T.Button(
             head, app.t("draft.export"), self._export_meta,
-            variant="ghost", width=52, height=T.BUTTON_H_TINY,
+            variant="ghost", width=44, height=T.BUTTON_H_TINY,
             font_size=T.EYEBROW, bg=T.SURFACE)
         self.export_btn.pack(side="right", padx=(0, T.GAP_CONTROL))
         self.map_btn = T.Button(
             head, app.t("draft.map"), self._cycle_map,
-            variant="ghost", width=50, height=T.BUTTON_H_TINY,
+            variant="ghost", width=44, height=T.BUTTON_H_TINY,
             font_size=T.EYEBROW, bg=T.SURFACE)
         self.map_btn.pack(side="right", padx=(0, T.GAP_CONTROL))
         self.plan_btn = T.Button(
             head, app.t("draft.plan"), self._toggle_plan,
-            variant="ghost", width=50, height=T.BUTTON_H_TINY,
+            variant="ghost", width=44, height=T.BUTTON_H_TINY,
             font_size=T.EYEBROW, bg=T.SURFACE)
         self.plan_btn.pack(side="right", padx=(0, T.GAP_CONTROL))
+        self.ban_btn = T.Button(
+            head, app.t("draft.ban"), self._toggle_bans,
+            variant="ghost", width=44, height=T.BUTTON_H_TINY,
+            font_size=T.EYEBROW, bg=T.SURFACE)
+        self.ban_btn.pack(side="right", padx=(0, T.GAP_CONTROL))
 
         self.sub = tk.Label(
             self.body, text="", bg=T.SURFACE, fg=T.MUTED,
@@ -211,6 +222,14 @@ class DraftCard(T.Panel):
         self._data = draft.recommend(
             self.app.learning, self.app.mode_id, self.map_id, self._snapshot)
         self._plan = None
+        self._bans = None
+        if self.app.mode_id in draft.RANKED_MODES:
+            self._bans = draft.ban_advice(
+                self.app.learning, self.app.mode_id, self.map_id, self._snapshot)
+            if not self._bans.get("bans"):
+                self._show_bans = False
+        else:
+            self._show_bans = False
         if self._show_plan:
             self._plan = draft.team_plan(
                 self.app.learning, self.app.mode_id, self.map_id, self._snapshot)
@@ -230,6 +249,8 @@ class DraftCard(T.Panel):
                 "why_text": (entry.get("pick") or {}).get("why") or entry.get("reason") or "",
                 "tag_text": self.app.t("draft.side_%s" % entry.get("side", "ally")),
             } for entry in self._plan.get("slots") or []]
+        elif self._show_bans and self._bans is not None:
+            picks = list(self._bans.get("bans") or [])
         else:
             picks = self._data.get("picks") or []
         for index, widgets in enumerate(self.rows):
@@ -241,6 +262,21 @@ class DraftCard(T.Panel):
             row = picks[index]
             widgets["rank"].configure(text="%d" % (index + 1))
             widgets["name"].configure(text=row["name"] or self.app.t("draft.none"))
+            if self._show_bans and not self._show_plan:
+                tags = []
+                meta = row.get("meta") or {}
+                if meta.get("tier"):
+                    tags.append(self.app.t("draft.tag_meta", tier=meta["tier"]))
+                if row.get("map_rank"):
+                    tags.append(self.app.t("draft.tag_map", rank=row["map_rank"]))
+                widgets["tag"].configure(text=self.app.t("draft.tag_ban"))
+                widgets["pct"].configure(text=self.app.t(
+                    "draft.score", score=row.get("draft_match", 0)))
+                why = self._why_text(row, mode_name)
+                if tags:
+                    why = " \u00b7 ".join(tags) + " \u00b7 " + why
+                widgets["why"].configure(text=why)
+                continue
             if self._show_plan:
                 widgets["tag"].configure(text=row.get("tag_text", ""))
                 widgets["pct"].configure(text=self.app.t(
@@ -260,13 +296,31 @@ class DraftCard(T.Panel):
         self.map_btn.set_enabled(len(self._pool) > 1)
         self.plan_btn.set_enabled(bool(self._data.get("picks"))
                                   and self.app.mode_id in draft.RANKED_MODES)
+        self.ban_btn.set_enabled(bool((self._bans or {}).get("bans"))
+                                 and self.app.mode_id in draft.RANKED_MODES)
 
     # ---------- actions ----------
+    def _toggle_bans(self):
+        if self._show_bans:
+            self._show_bans = False
+        elif (self._bans or {}).get("bans") and self.app.mode_id in draft.RANKED_MODES:
+            self._show_bans = True
+            self._show_plan = False
+        else:
+            return
+        self._notice = ""
+        self._notice_tone = T.DIM
+        self.app._log(self.app.t(
+            "log.draft_bans" if self._show_bans else "log.draft_picks"), "dim")
+        self.refresh()
+        self.fit()
+
     def _toggle_plan(self):
         if self._show_plan:
             self._show_plan = False
         elif (self._data or {}).get("picks") and self.app.mode_id in draft.RANKED_MODES:
             self._show_plan = True
+            self._show_bans = False
         else:
             return
         self._notice = ""

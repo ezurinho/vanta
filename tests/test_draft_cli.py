@@ -97,6 +97,30 @@ class DraftCliTest(unittest.TestCase):
             self.assertIn("no snapshotted counter", out)
             self.assertIn("best local fits instead", out)
 
+    def test_ban_flag_prints_the_threats_and_skips_banned(self):
+        with tempfile.TemporaryDirectory() as logs:
+            with open(draft.path_in(logs), "w", encoding="utf-8") as handle:
+                json.dump({"version": 1, "brawlers": {
+                    "piper": {"tier": "S", "score": 1.0},
+                    "bull": {"tier": "C", "score": 0.4},
+                }}, handle)
+            code, out, _err = self._run(["--mode", "bounty", "--ban"], logs=logs)
+            self.assertEqual(code, 0, out)
+            self.assertIn("ban these", out)
+            self.assertIn("1 Piper", out)
+            self.assertIn("meta S", out)
+            self.assertNotIn("local fit only", out)
+            code, out, _err = self._run(["--mode", "bounty", "--ban", "--banned", "piper"], logs=logs)
+            self.assertEqual(code, 0, out)
+            self.assertNotIn("Piper", out)
+
+    def test_ban_flag_json_round_trips(self):
+        code, out, _err = self._run(["--mode", "gem_grab", "--ban", "--json"])
+        self.assertEqual(code, 0)
+        data = json.loads(out)
+        self.assertEqual(len(data["bans"]), 3)
+        self.assertTrue(data["map_name"])
+
     def test_mode_without_ranked_draft_says_so(self):
         code, out, _err = self._run(["--mode", "showdown_solo"])
         self.assertEqual(code, 0)

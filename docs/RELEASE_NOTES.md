@@ -1,3 +1,14 @@
+# VANTA 0.5.76
+
+Ban advice: the draft co-pilot now names the threats to ban.
+
+- **`draft.ban_advice()`**: ranks the strongest threats to ban for the mode and map from the local snapshot, over the full pool (the owned filter is lifted: a ban target is the enemy's pick, not ours); `banned` and `picked` drop what is already off the board. Without a snapshot the list is the local fit only and says so.
+- **CLI**: `python -m vanta draft --mode bounty --ban [--banned bull,piper] [--json]` prints `ban these · <mode> · <map>`, then three rows with draft score and the top reasons (`meta S`, `map pick #1`, ...).
+- **Live draft read**: `--read` with fewer than six bans read answers the ban phase with `ban <name>` targets (the header reads `turn: bans`) instead of a pick that cannot be taken yet; the `--shot` and `--grab` paths follow.
+- **History card**: the draft co-pilot card gets a **ban** button; it swaps the three rows for the ban targets, tags each row `ban` and shows the meta tier, map rank and reasons. Pressing **plan** or **ban** again returns to the picks.
+- **Copy**: new strings in English, Spanish and Portuguese; README runbook and feature table updated.
+- Tests: `tests/test_draft.py` (4 ban cases), `tests/test_draft_reader.py` (ban turn), `tests/test_draft_cli.py` (2 `--ban` cases), `tests/test_ui_app.py` (card **ban** button).
+
 # VANTA 0.5.75
 
 Draft screen grab and a real-size draft fixture; simple/advanced workspace; update chip only when newer.

@@ -43,6 +43,22 @@ def format_plan(result: dict, snapshot: dict | None = None) -> str:
     return "\n".join(lines) + "\n"
 
 
+def format_bans(result: dict) -> str:
+    lines = ["ban these \u00b7 %s \u00b7 %s"
+             % (result.get("mode", ""), result.get("map_name", "") or "no map")]
+    rows = result.get("bans") or []
+    if not rows:
+        lines.append("no ban target left in the pool")
+        return "\n".join(lines) + "\n"
+    if not result.get("has_meta"):
+        lines.append("local fit only \u00b7 add a draft-meta.json for meta bans")
+    for index, row in enumerate(rows, 1):
+        why = " \u00b7 ".join(row["why"].split(" \u00b7 ")[:2]) if row.get("why") else ""
+        lines.append("%d %s %d%%%s" % (index, row["name"], row.get("draft_match", 0),
+                                      (" \u00b7 " + why) if why else ""))
+    return "\n".join(lines) + "\n"
+
+
 def format_vs(result: dict) -> str:
     foes = ", ".join(result.get("foes") or []) or "none known"
     lines = ["vs picks \u00b7 %s \u00b7 vs %s" % (result.get("mode", ""), foes)]
@@ -87,6 +103,13 @@ def main(argv=None) -> int:
                         help="draft text seen on screen (lines like "
                              "'bans: bull' / 'allies: shelly' / 'foes: edgar'): "
                              "print the next pick for the side on turn")
+    parser.add_argument("--ban", dest="ban", action="store_true",
+                        help="print the strongest threats to ban for this mode "
+                             "and map: the full pool draft score, with the "
+                             "reason on each row")
+    parser.add_argument("--banned", dest="banned", default="",
+                        help="comma-separated brawlers already banned in this "
+                             "draft; --ban skips them")
     parser.add_argument("--first", dest="first", default="ally",
                         choices=("ally", "foe"),
                         help="which side picks first in this draft (default ally)")
@@ -163,6 +186,14 @@ def main(argv=None) -> int:
             print(json.dumps(result, ensure_ascii=False))
         else:
             print(reader.format_live(result), end="")
+        return 0
+    if args.ban:
+        banned = [part.strip() for part in str(args.banned or "").split(",") if part.strip()]
+        result = draft.ban_advice(learning, mode_id, map_id, snapshot, banned=banned)
+        if args.as_json:
+            print(json.dumps(result, ensure_ascii=False))
+        else:
+            print(format_bans(result), end="")
         return 0
     foes = [part.strip() for part in str(args.vs or "").split(",") if part.strip()]
     if foes:

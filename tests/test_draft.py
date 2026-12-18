@@ -415,3 +415,57 @@ class DraftVsPicksTest(unittest.TestCase):
         empty = draft.vs_picks(learning, "gem_grab", foes=[])
         self.assertFalse(empty["known_foes"])
         self.assertEqual(empty["foes"], [])
+
+
+class DraftBanAdviceTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.learning = Learning(os.path.join(self.tmp.name, "learning.json"))
+
+    def test_ban_advice_ranks_the_snapshot_threat_first(self):
+        snapshot = draft.normalise_snapshot({
+            "version": 1,
+            "brawlers": {
+                "piper": {"tier": "S", "score": 1.0},
+                "bull": {"tier": "C", "score": 0.4},
+            },
+        })
+        result = draft.ban_advice(self.learning, "bounty", snapshot=snapshot)
+        self.assertTrue(result["has_meta"])
+        self.assertEqual(result["mode"], "bounty")
+        self.assertEqual(result["bans"][0]["id"], "piper")
+        self.assertEqual(result["bans"][0]["name"], "Piper")
+        self.assertIn("meta S", result["bans"][0]["why"])
+        self.assertEqual(len(result["bans"]), 3)
+
+    def test_ban_advice_ignores_the_owned_filter(self):
+        snapshot = draft.normalise_snapshot({
+            "version": 1,
+            "owned": ["shelly"],
+            "brawlers": {"piper": {"tier": "S", "score": 1.0}},
+        })
+        picks = draft.recommend(self.learning, "bounty", snapshot=snapshot)
+        self.assertNotIn("piper", [row["id"] for row in picks["picks"]])
+        bans = draft.ban_advice(self.learning, "bounty", snapshot=snapshot)
+        self.assertEqual(bans["bans"][0]["id"], "piper")
+
+    def test_ban_advice_skips_banned_and_picked_brawlers(self):
+        snapshot = draft.normalise_snapshot({
+            "version": 1,
+            "brawlers": {"piper": {"tier": "S", "score": 1.0}},
+        })
+        result = draft.ban_advice(self.learning, "bounty", snapshot=snapshot,
+                                  banned=["piper"], picked=["bull"])
+        ids = [row["id"] for row in result["bans"]]
+        self.assertNotIn("piper", ids)
+        self.assertNotIn("bull", ids)
+
+    def test_ban_advice_without_meta_says_local_fit_only(self):
+        result = draft.ban_advice(self.learning, "gem_grab")
+        self.assertFalse(result["has_meta"])
+        self.assertEqual(result["map_id"], mapdata.default("gem_grab").id)
+        self.assertEqual(len(result["bans"]), 3)
+        self.assertIn("local fit only", result["bans"][0]["why"])
+        self.assertGreater(result["bans"][0]["draft_score"],
+                           result["bans"][1]["draft_score"] - 0.0001)
