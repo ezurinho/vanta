@@ -1,3 +1,14 @@
+# VANTA 0.5.75
+
+Draft screen grab and a real-size draft fixture; simple/advanced workspace; update chip only when newer.
+
+- **`vanta draft --grab [X,Y,W,H]`**: grabs the screen rectangle (or the primary monitor with no value) into a temporary PNG with Pillow's `ImageGrab` and reads it like `--shot`; `--layout` and `--templates` point at the bank when it is not next to the screenshot. A bad rectangle is a usage error (exit 2) and a failed grab prints the reason (exit 1).
+- **`vanta/core/screencap.py`**: `parse_rect("x,y,w,h")` and `grab_region(rect, path=None)`; Pillow is imported lazily and a missing Pillow or a locked display is an explicit error, never an empty screen.
+- **Real-size fixture**: `tests/fixtures/draft/` holds a 1920x1080 draft screen with twelve named slots (six bans, three allies, three foes), its layout and a template bank cropped from the screenshot itself; `tools/make_draft_fixture.py` rebuilds it. `tests/test_draft_shot.py` reads all twelve names, checks whose turn and the advice, and proves a shifted layout matches nothing and a 390-wide rescale never names the wrong brawler.
+- **Simple / advanced workspace**: the header `simple`/`advanced` pill switches the rail; simple (default) keeps the play pages, settings and updates, advanced opens every page. The choice is saved as `ui_mode` in settings.
+- **Update chip rule**: the header and Home update chips only show when a newer release exists; up to date, checking and a failed check keep them hidden.
+- Tests: `tests/test_draft_shot.py` (14 cases), `tests/test_ui_mode.py` (3 cases), the headless render suite covers the hidden update chip.
+
 # VANTA 0.5.74
 
 Draft screen read: the first pixel step for the live draft.

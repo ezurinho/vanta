@@ -201,6 +201,10 @@ class HeadlessRenderTest(unittest.TestCase):
 
     def test_home_renders_and_keeps_its_bands_apart(self) -> None:
         self.app.show_page("home")
+        # The update chip only shows when a newer release exists.
+        self.app.updates.state.phase = "available"
+        self.app.updates.state.pending_version = "9.9.9"
+        self.app._paint_update_state()
         self._settle()
         page = self.app.pages["home"]
         for widget, label in ((page.button, "start"), (page.control, "strip"),
@@ -215,9 +219,9 @@ class HeadlessRenderTest(unittest.TestCase):
         self.assertLessEqual(strip_bottom, page.band.winfo_rooty() + 2,
                              "the band overlaps the start strip")
         self.assertTrue(self.app.update_pill.winfo_ismapped())
-        self.assertEqual(self.app.update_pill.text, "updates")
+        self.assertEqual(self.app.update_pill.text, "update 9.9.9")
         self.assertTrue(page.update_pill.winfo_ismapped())
-        self.assertEqual(page.update_pill.text, "updates")
+        self.assertEqual(page.update_pill.text, "update 9.9.9")
         self._assert_within(page.update_pill, page.control,
                             "update inside the home strip")
         self._assert_rendered(self._capture("home"), "home")
@@ -225,6 +229,23 @@ class HeadlessRenderTest(unittest.TestCase):
         # render, so a control that paints nothing fails here.
         strip = self._capture_widget(page.control, "home-strip")
         self._assert_canvas_layer(strip, "home-strip")
+
+    def test_the_update_pill_only_shows_when_a_newer_release_exists(self) -> None:
+        self.app.show_page("home")
+        page = self.app.pages["home"]
+        for phase in ("idle", "checking", "error"):
+            self.app.updates.state.phase = phase
+            self.app._paint_update_state()
+            self._settle()
+            self.assertFalse(self.app.update_pill.winfo_ismapped(), phase)
+            self.assertFalse(page.update_pill.winfo_ismapped(), phase)
+        self.app.updates.state.phase = "available"
+        self.app.updates.state.pending_version = "9.9.9"
+        self.app._paint_update_state()
+        self._settle()
+        self.assertTrue(self.app.update_pill.winfo_ismapped())
+        self.assertEqual(self.app.update_pill.text, "update 9.9.9")
+        self.assertTrue(page.update_pill.winfo_ismapped())
 
     def test_the_header_update_button_checks_and_opens_the_page(self) -> None:
         calls = []
@@ -285,6 +306,9 @@ class HeadlessRenderTest(unittest.TestCase):
             with self.subTest(size=f"{width}x{height}"):
                 app = self._fresh_app(width, height)
                 app.show_page("home")
+                app.updates.state.phase = "available"
+                app.updates.state.pending_version = "9.9.9"
+                app._paint_update_state()
                 for _ in range(6):
                     app.update()
                 self.app = app

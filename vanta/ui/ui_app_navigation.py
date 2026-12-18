@@ -21,6 +21,10 @@ from .ui_tokens import (
     NAV,
 )
 
+# Pages a simple workspace keeps: the play pages, the settings and the
+# updates page. The rest of the rail opens with the advanced switch.
+SIMPLE_PAGES = ("home", "dashboard", "queue", "settings", "updates")
+
 # The page classes are exported here for the old `vanta.ui` API, but their
 # one owner is `pages.PAGE_CLASSES`; this keeps `__all__` and the bindings
 # from drifting when a page is added.
@@ -61,7 +65,48 @@ class NavigationMixin:
         self.page_icon = shell.page_icon
         self.status_pill = shell.status_pill
         self.update_pill = shell.update_pill
+        self.mode_pill = shell.mode_pill
+        self.rail_play_label = shell.rail_play_label
+        self.rail_divider = shell.rail_divider
+        self.rail_system_label = shell.rail_system_label
         self.content = shell.content
+
+    def toggle_ui_mode(self):
+        """Switch simple/advanced and remember the choice in settings."""
+        self.ui_mode = "advanced" if self.ui_mode == "simple" else "simple"
+        self.settings["ui_mode"] = self.ui_mode
+        self._save()
+        self._apply_ui_mode()
+
+    def _apply_ui_mode(self):
+        """Simple keeps the play pages and the settings; advanced shows all."""
+        simple = self.ui_mode != "advanced"
+        if getattr(self, "mode_pill", None) is not None:
+            self.mode_pill.set(self.t("mode." + ("simple" if simple else "advanced")),
+                               tone=T.MUTED if simple else T.ACCENT)
+        if getattr(self, "rail_play_label", None) is not None:
+            for widget in (self.rail_play_label, self.rail_divider,
+                           self.rail_system_label):
+                if widget is not None:
+                    widget.pack_forget()
+            for item in self.nav.values():
+                item.pack_forget()
+            self.rail_play_label.pack(anchor="w", padx=22, pady=(0, 8))
+            for key, item in self.nav.items():
+                if key in SIMPLE_PAGES[:3]:
+                    item.pack(fill="x", padx=10, pady=2)
+            if self.rail_divider is not None:
+                self.rail_divider.pack(fill="x", padx=20, pady=(16, 10))
+            if self.rail_system_label is not None:
+                self.rail_system_label.pack(anchor="w", padx=22, pady=(0, 8))
+            for key, item in self.nav.items():
+                if key in SIMPLE_PAGES[:3]:
+                    continue
+                if simple and key not in SIMPLE_PAGES:
+                    continue
+                item.pack(fill="x", padx=10, pady=2)
+        if simple and self.current_page not in SIMPLE_PAGES:
+            self.show_page("home")
 
     def _build_pages(self):
         self.pages = {key: page_class(self.content, self)

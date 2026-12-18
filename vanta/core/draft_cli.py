@@ -12,7 +12,7 @@ import json
 import os
 import sys
 
-from . import draft, draft_ocr, draft_reader, mapdata
+from . import draft, draft_ocr, draft_reader, mapdata, screencap
 from .draft import normalise_snapshot
 from .learning import Learning
 from .modes import MODES
@@ -100,6 +100,10 @@ def main(argv=None) -> int:
                         help="path to the draft-layout.json used by --shot")
     parser.add_argument("--templates", dest="templates", default="",
                         help="folder of <id>.png templates used by --shot")
+    parser.add_argument("--grab", dest="grab", nargs="?", const="", default=None,
+                        help="grab the screen into a temporary PNG and read it "
+                             "like --shot: X,Y,W,H for one rectangle, or no "
+                             "value for the primary monitor")
     args = parser.parse_args(argv)
     mode_id = str(args.mode or "").strip().lower()
     if mode_id not in MODES:
@@ -118,11 +122,24 @@ def main(argv=None) -> int:
         pass
     learning = Learning()
     snapshot, _error = draft.load_from_dir(logs_dir())
-    if str(args.shot or "").strip():
+    shot_path = str(args.shot or "").strip()
+    if args.grab is not None:
+        rect = None
+        if str(args.grab).strip():
+            rect = screencap.parse_rect(args.grab)
+            if rect is None:
+                print("bad --grab rectangle: %s (use X,Y,W,H with whole numbers)"
+                      % args.grab, file=sys.stderr)
+                return 2
+        shot_path, grab_error = screencap.grab_region(rect)
+        if grab_error:
+            print("screen capture failed: %s" % grab_error, file=sys.stderr)
+            return 1
+    if shot_path:
         reader = draft_ocr
-        layout = args.layout or os.path.join(os.path.dirname(args.shot), draft_ocr.LAYOUT_NAME)
-        templates = args.templates or os.path.join(os.path.dirname(args.shot), draft_ocr.TEMPLATES_DIR)
-        read = reader.read_draft(args.shot, layout, templates)
+        layout = args.layout or os.path.join(os.path.dirname(shot_path), draft_ocr.LAYOUT_NAME)
+        templates = args.templates or os.path.join(os.path.dirname(shot_path), draft_ocr.TEMPLATES_DIR)
+        read = reader.read_draft(shot_path, layout, templates)
         if read["status"] != "ok" or not read.get("text"):
             if args.as_json:
                 print(json.dumps(read, ensure_ascii=False))

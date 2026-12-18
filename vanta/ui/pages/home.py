@@ -427,6 +427,7 @@ class HomePage(tk.Frame):
         self._reveal_job = None
         self._compact = False
         self._narrow = False
+        self._update_visible = False
         self._layout_job = None
         self._strip_job = None
         self.jobs = PageJobs(self)
@@ -885,6 +886,15 @@ class HomePage(tk.Frame):
             T.cancel(self, self._strip_job)
             self._strip_job = self.after_idle(self._size_strip)
 
+    def set_update_visible(self, visible: bool, text: str = ""):
+        """The strip's update chip only shows when a newer release exists."""
+        self._update_visible = bool(visible)
+        if text:
+            self.update_pill.set(text, tone=T.ACCENT)
+        self._apply_strip_layout(self._narrow)
+        T.cancel(self, self._strip_job)
+        self._strip_job = self.after_idle(self._size_strip)
+
     def _apply_strip_layout(self, narrow: bool):
         """One row on a wide page, a stack on a narrow one.
 
@@ -906,7 +916,8 @@ class HomePage(tk.Frame):
             self.update_pill.pack_forget()
             self.pause.pack_forget()
             self.button.pack(side="bottom", fill="x", pady=(T.GAP_ROW, 0))
-            self.update_pill.pack(side="left", padx=(0, T.GAP_ROW))
+            if self._update_visible:
+                self.update_pill.pack(side="left", padx=(0, T.GAP_ROW))
             self.pause.pack(side="left", padx=(0, T.GAP_ROW))
         else:
             self.strip_left.pack_forget()
@@ -914,9 +925,14 @@ class HomePage(tk.Frame):
             self.strip_left.pack(side="left")
             self.strip_right.pack(side="right")
             self.strip_actions.pack()
-            self.update_pill.pack(side="left", padx=(0, T.GAP_CONTROL))
-            self.pause.pack(side="left", padx=(0, T.GAP_CONTROL))
+            # Forget first: pack() on an already-packed widget keeps its old
+            # place, so a chip that was hidden would land after the button.
+            self.update_pill.pack_forget()
+            self.pause.pack_forget()
             self.button.pack_forget()
+            if self._update_visible:
+                self.update_pill.pack(side="left", padx=(0, T.GAP_CONTROL))
+            self.pause.pack(side="left", padx=(0, T.GAP_CONTROL))
             self.button.pack(side="left")
             self.button.resize(HOME_STAGE_W)
         self.control.fit()

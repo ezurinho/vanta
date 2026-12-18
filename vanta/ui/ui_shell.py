@@ -605,6 +605,10 @@ class Shell:
     page_icon: tk.Canvas
     status_pill: T.Pill
     update_pill: T.Pill
+    mode_pill: T.Pill
+    rail_play_label: tk.Widget
+    rail_divider: tk.Widget | None
+    rail_system_label: tk.Widget | None
     content: tk.Frame
     rail: tk.Frame
     narrow: bool = False
@@ -787,6 +791,12 @@ def build_shell(app):
 
     actions = tk.Frame(top, bg=T.STAGE)
     actions.grid(row=0, column=1, sticky="e", padx=GUTTER_X, pady=(16, 0))
+    # The workspace switch: simple by default, advanced opens the full rail.
+    mode_pill = T.Pill(actions, app.t("mode." + getattr(app, "ui_mode", "simple")),
+                       tone=T.MUTED, dot=False)
+    mode_pill.configure(cursor="hand2")
+    mode_pill.bind("<Button-1>", lambda _event: app.toggle_ui_mode())
+    mode_pill.pack(side="left", padx=(0, 10))
     command_pill = CommandPill(actions, app.toggle_palette,
                                app.t("home.commands"))
     command_pill.pack(side="left", padx=(0, 10))
@@ -838,7 +848,8 @@ def build_shell(app):
             system_label.pack_forget()
             bottom.pack_forget()
             for item in nav_items:
-                item.pack_configure(padx=8)
+                if item.winfo_manager():
+                    item.pack_configure(padx=8)
             badge.grid_remove()
             title_rule.pack_forget()
             titles.grid_configure(padx=(12, 4))
@@ -848,19 +859,36 @@ def build_shell(app):
         else:
             names.pack(side="left", padx=(10, 0))
             tagline.pack(anchor="w")
-            play_label.pack(anchor="w", padx=22, pady=(0, 8),
-                            before=nav_items[0])
-            divider.pack(fill="x", padx=20, pady=(16, 10),
-                         before=nav_items[NAV_SPLIT])
-            system_label.pack(anchor="w", padx=22, pady=(0, 8),
-                              before=nav_items[NAV_SPLIT])
+            # A simple workspace hides some rail items: the labels go before
+            # the first packed item they belong to, or at the end of the rail.
+            packed = [item for item in nav_items if item.winfo_manager()]
+            first_system = next((item for item in nav_items[NAV_SPLIT:]
+                                 if item.winfo_manager()), None)
+            if packed:
+                play_label.pack(anchor="w", padx=22, pady=(0, 8),
+                                before=packed[0])
+            else:
+                play_label.pack(anchor="w", padx=22, pady=(0, 8))
+            if first_system is not None:
+                divider.pack(fill="x", padx=20, pady=(16, 10), before=first_system)
+                system_label.pack(anchor="w", padx=22, pady=(0, 8),
+                                  before=first_system)
+            else:
+                divider.pack(fill="x", padx=20, pady=(16, 10))
+                system_label.pack(anchor="w", padx=22, pady=(0, 8))
             bottom.pack(side="bottom", fill="x", padx=14, pady=(0, 16))
             for item in nav_items:
-                item.pack_configure(padx=10)
+                if item.winfo_manager():
+                    item.pack_configure(padx=10)
             badge.grid(row=0, column=0, sticky="n", padx=(0, 9))
             title_rule.pack(anchor="w", pady=(3, 0))
             titles.grid_configure(padx=GUTTER_X)
-            command_pill.pack(side="left", padx=(0, 10), before=update_pill)
+            anchor = update_pill if update_pill.winfo_manager() else (
+                status_pill if status_pill.winfo_manager() else None)
+            if anchor is not None:
+                command_pill.pack(side="left", padx=(0, 10), before=anchor)
+            else:
+                command_pill.pack(side="left", padx=(0, 10))
             status_pill.pack(side="left")
             actions.grid_configure(padx=GUTTER_X, pady=(16, 0))
         if not narrow:
@@ -879,6 +907,10 @@ def build_shell(app):
         rail_state=rail_state,
         status_pill=status_pill,
         update_pill=update_pill,
+        mode_pill=mode_pill,
+        rail_play_label=play_label,
+        rail_divider=divider,
+        rail_system_label=system_label,
         title_lbl=title_lbl,
         title_rule=title_rule,
     )

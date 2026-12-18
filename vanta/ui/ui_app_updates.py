@@ -63,7 +63,22 @@ class UpdateFlowMixin:
         elif state.phase == "error":
             text = self.t("updates.button_error")
             tone = T.BAD
-        pill.set(text, tone=tone)
+        # The update action only shows when a newer release really exists:
+        # up to date, checking and a failed check keep the header clean.
+        newer = state.phase in ("available", "downloading", "ready")
+        if newer:
+            pill.set(text, tone=tone)
+            if not pill.winfo_manager():
+                status = getattr(self, "status_pill", None)
+                if status is not None and status.winfo_manager():
+                    pill.pack(side="left", padx=(0, 10), before=status)
+                else:
+                    pill.pack(side="left", padx=(0, 10))
+        else:
+            pill.pack_forget()
+        home = getattr(self, "pages", {}).get("home")
+        if home is not None and hasattr(home, "set_update_visible"):
+            home.set_update_visible(newer, text)
         if getattr(self, "current_page", None) == "updates":
             page = getattr(self, "pages", {}).get("updates")
             if page is not None:

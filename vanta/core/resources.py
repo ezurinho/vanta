@@ -33,6 +33,9 @@ SETTINGS_DEFAULTS = {
     # The window starts dark. The light row exists, but it is opt-in and
     # saved here; nothing reads the Windows light/dark setting on its own.
     "theme": "dark",
+    # Workspace density: `simple` keeps the play pages and the settings,
+    # `advanced` opens the rest of the rail. Saved when the toggle is used.
+    "ui_mode": "simple",
     # ONNX Runtime device: auto picks CUDA, then DirectML, then CPU.
     "device": "auto",
     # Updates: the GitHub owner/repo and the two honest policies. `notify`
@@ -176,6 +179,8 @@ def load_settings() -> dict:
     # default back and the light choice was lost.
     if stored.get("theme") in ("dark", "light", "rgb"):
         data["theme"] = stored["theme"]
+    if stored.get("ui_mode") in ("simple", "advanced"):
+        data["ui_mode"] = stored["ui_mode"]
     if isinstance(stored.get("update_repo"), str) and stored["update_repo"]:
         data["update_repo"] = stored["update_repo"]
     if stored.get("update_mode") in ("notify", "stage"):

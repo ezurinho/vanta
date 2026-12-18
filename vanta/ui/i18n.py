@@ -397,6 +397,8 @@ STRINGS = {
     "rail.system": {"es": "sistema", "en": "system", "pt": "sistema"},
     "rail.license": {"es": "licencia MIT", "en": "MIT license", "pt": "licen\u00e7a MIT"},
     "rail.local": {"es": "local", "en": "local", "pt": "local"},
+    "mode.simple": {"es": "simple", "en": "simple", "pt": "simples"},
+    "mode.advanced": {"es": "avanzado", "en": "advanced", "pt": "avan\u00e7ado"},
     "situation.objective": {"es": "objetivo", "en": "objective", "pt": "objetivo"},
     "situation.threat": {"es": "amenaza", "en": "threat", "pt": "amea\u00e7a"},
     "situation.health": {"es": "salud", "en": "health", "pt": "vida"},

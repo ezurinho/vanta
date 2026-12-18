@@ -217,6 +217,9 @@ class App(UpdateFlowMixin, NavigationMixin, ActionsMixin, LifecycleMixin, tk.Tk)
         self.animations = not hidden
         self._portraits = {}
         self.settings = load_settings()
+        # Simple is the default workspace; the header toggle saves the choice.
+        self.ui_mode = ("advanced" if str(self.settings.get("ui_mode") or "simple")
+                        == "advanced" else "simple")
         # Before the first widget: Tk paints a frame as soon as it is built,
         # so the palette has to be the saved one or the window flashes dark
         # and repaints. A missing or odd value starts dark.
@@ -314,6 +317,7 @@ class App(UpdateFlowMixin, NavigationMixin, ActionsMixin, LifecycleMixin, tk.Tk)
 
         self._build_shell()
         self._build_pages()
+        self._apply_ui_mode()
         # Before the first page: a page change closes the palette, so it has
         # to exist by the time `show_page` runs.
         self.palette = CommandPalette(self)
