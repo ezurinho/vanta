@@ -32,6 +32,7 @@ class HeadlessSuiteTest(unittest.TestCase):
         self.assertNotIn("tests.test_persistence_ui", listed)
         self.assertNotIn("tests.test_mark", listed)
         self.assertNotIn("tests.test_ui_home_brief", listed)
+        self.assertNotIn("tests.test_ui_mode", listed)
         self.assertIn("tests.test_i18n", listed)
         # If one of the three is renamed, the gate would include the new
         # name silently: the module it promises to leave out must exist.

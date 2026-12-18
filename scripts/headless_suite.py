@@ -1,8 +1,8 @@
 """The headless gate: every test except the five that build a Tk window.
 
 The CI workflow runs this headless slice on Windows and Ubuntu. It does not
-run the full `discover`: `test_ui_app`, `test_persistence_ui`, `test_mark`
-and `test_ui_home_brief` build a Tk root, and those windowed checks are not
+run the full `discover`: `test_ui_app`, `test_persistence_ui`, `test_mark`,
+`test_ui_home_brief` and `test_ui_mode` build a Tk root, and those windowed checks are not
 part of the headless gate. The rule lives here, once, where a test can read
 it (`tests/test_headless_suite.py`): a gate that silently listed nothing
 would exit 5, and a gate that listed the window modules would run them. A run
@@ -16,9 +16,9 @@ import sys
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-# The four modules that build a real window; everything else is headless.
+# The five modules that build a real window; everything else is headless.
 WINDOW_MODULES = ("test_ui_app", "test_persistence_ui", "test_mark",
-                  "test_ui_home_brief")
+                  "test_ui_home_brief", "test_ui_mode")
 
 
 def names(root: str = ROOT) -> list:
