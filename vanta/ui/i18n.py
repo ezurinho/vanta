@@ -964,6 +964,13 @@ STRINGS = {
         "es": "sin mapa para este modo", "en": "no map for this mode",
         "pt": "sem mapa para este modo",
     },
+    "draft.brief": {
+        "es": "resumen: {line}", "en": "brief: {line}", "pt": "resumo: {line}",
+    },
+    "draft.no_pick": {
+        "es": "sin pick en el grupo", "en": "no pick in the pool",
+        "pt": "sem pick no grupo",
+    },
     "log.draft_plan": {
         "es": "plan de draft: 6 turnos", "en": "draft plan: 6 slots",
         "pt": "plano de draft: 6 turnos",

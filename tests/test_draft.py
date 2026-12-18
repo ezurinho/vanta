@@ -461,6 +461,45 @@ class DraftBanAdviceTest(unittest.TestCase):
         self.assertNotIn("piper", ids)
         self.assertNotIn("bull", ids)
 
+    def test_team_brief_names_ban_pick_and_answer(self):
+        snapshot = draft.normalise_snapshot({
+            "version": 1,
+            "brawlers": {
+                "piper": {"tier": "S", "score": 1.0},
+                "shelly": {"tier": "A", "score": 0.8, "counters": ["bull"]},
+                "bull": {"tier": "C", "score": 0.4},
+            },
+        })
+        brief = draft.team_brief(self.learning, "bounty", snapshot=snapshot)
+        self.assertTrue(brief["has_meta"])
+        self.assertEqual(brief["ban"]["id"], "piper")
+        self.assertIsNotNone(brief["pick"])
+        self.assertIsNone(brief["answer"])
+        self.assertIn("ban Piper", brief["line"])
+        self.assertIn("pick ", brief["line"])
+        self.assertNotIn("answer", brief["line"])
+
+    def test_team_brief_answers_known_foes_and_skips_banned(self):
+        snapshot = draft.normalise_snapshot({
+            "version": 1,
+            "brawlers": {
+                "piper": {"tier": "S", "score": 1.0},
+                "shelly": {"tier": "A", "score": 0.8, "counters": ["bull"]},
+                "bull": {"tier": "C", "score": 0.4},
+            },
+        })
+        brief = draft.team_brief(self.learning, "bounty", snapshot=snapshot,
+                                 banned=["piper"], foes=["bull"])
+        self.assertNotEqual(brief["ban"]["id"], "piper")
+        self.assertIsNotNone(brief["pick"])
+        self.assertEqual(brief["answer"]["id"], "shelly")
+        self.assertIn("answer Shelly to Bull", brief["line"])
+        self.assertEqual(brief["foes"], ["Bull"])
+        bare = draft.team_brief(self.learning, "bounty", foes=["bull"])
+        self.assertIsNone(bare["answer"])
+        self.assertIn("no counter for Bull", bare["line"])
+        self.assertFalse(bare["has_meta"])
+
     def test_ban_advice_without_meta_says_local_fit_only(self):
         result = draft.ban_advice(self.learning, "gem_grab")
         self.assertFalse(result["has_meta"])

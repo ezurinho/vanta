@@ -422,6 +422,75 @@ def ban_advice(learning, mode_id: str, map_id: str = "", snapshot=None,
     }
 
 
+def team_brief(learning, mode_id: str, map_id: str = "", snapshot=None,
+               banned=(), picked=(), foes=(), picker=None) -> dict:
+    """One line for the whole draft: the ban, the first pick and the answer.
+
+    Wraps ban_advice(), recommend() and vs_picks() so a player reads the three
+    decisions at once: the top threat to ban (ranked modes only), the best
+    first pick (owned filter and bans applied), and the top snapshotted
+    answer to the foes already known. Every name comes from those functions;
+    when there is no counter in the snapshot the answer stays empty and the
+    line says so instead of guessing.
+    """
+    clean = empty_snapshot()
+    if snapshot:
+        try:
+            clean = normalise_snapshot(snapshot)
+        except DraftError:
+            clean = empty_snapshot()
+    result = recommend(learning, mode_id, map_id, clean, picker=picker,
+                       limit=None, banned=banned, picked=picked, foes=foes)
+    mode = result.get("mode", mode_id)
+    ban = None
+    if mode in RANKED_MODES:
+        advice = ban_advice(learning, mode, map_id, clean, banned=banned,
+                            picked=picked, limit=1, picker=picker)
+        if advice.get("bans"):
+            top = advice["bans"][0]
+            ban = {"id": top["id"], "name": top["name"],
+                   "draft_match": top.get("draft_match", 0)}
+    pick = None
+    rows = list(result.get("picks") or [])
+    if rows:
+        top = rows[0]
+        pick = {"id": top["id"], "name": top["name"],
+                "draft_match": top.get("draft_match", 0)}
+    answer = None
+    foe_names = _ids(foes)
+    foe_hunt = [BY_ID[bid].name for bid in foe_names if bid in BY_ID]
+    if foe_names:
+        counter = vs_picks(learning, mode, map_id, clean, foes=foe_names,
+                           limit=1, picker=picker)
+        if counter.get("answers"):
+            top = counter["answers"][0]
+            answer = {"id": top["id"], "name": top["name"],
+                      "draft_match": top.get("draft_match", 0),
+                      "answers": list(top.get("counters_foes") or [])}
+    parts = []
+    if ban:
+        parts.append("ban " + ban["name"])
+    if pick:
+        parts.append("pick " + pick["name"])
+    if foe_names:
+        if answer:
+            parts.append("answer " + answer["name"] + " to " + ", ".join(foe_hunt))
+        else:
+            parts.append("no counter for " + ", ".join(foe_hunt))
+    return {
+        "mode": mode,
+        "mode_name": result.get("mode_name", ""),
+        "map_id": result.get("map_id", ""),
+        "map_name": result.get("map_name", ""),
+        "ban": ban,
+        "pick": pick,
+        "answer": answer,
+        "foes": foe_hunt,
+        "line": " \u00b7 ".join(parts),
+        "has_meta": bool(clean["brawlers"]),
+    }
+
+
 def recommend(learning, mode_id: str, map_id: str = "", snapshot=None,
               picker=None, limit: int | None = 3,
               banned=(), picked=(), foes=()) -> dict:

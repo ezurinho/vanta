@@ -82,6 +82,16 @@ def format_vs(result: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+def format_brief(result: dict) -> str:
+    lines = ["brief \u00b7 %s \u00b7 %s"
+             % (result.get("mode", ""), result.get("map_name", "") or "no map")]
+    line = result.get("line") or ""
+    lines.append(line if line else "no pick in the pool")
+    if not result.get("has_meta"):
+        lines.append("local fit only \u00b7 add a draft-meta.json for meta bans and counters")
+    return "\n".join(lines) + "\n"
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(
         prog="vanta draft",
@@ -107,6 +117,9 @@ def main(argv=None) -> int:
                         help="print the strongest threats to ban for this mode "
                              "and map: the full pool draft score, with the "
                              "reason on each row")
+    parser.add_argument("--brief", dest="brief", action="store_true",
+                        help="print one line for the whole draft: the top ban, "
+                             "the first pick and the answer to --vs foes")
     parser.add_argument("--banned", dest="banned", default="",
                         help="comma-separated brawlers already banned in this "
                              "draft; --ban skips them")
@@ -187,8 +200,17 @@ def main(argv=None) -> int:
         else:
             print(reader.format_live(result), end="")
         return 0
+    banned = [part.strip() for part in str(args.banned or "").split(",") if part.strip()]
+    if args.brief:
+        foes = [part.strip() for part in str(args.vs or "").split(",") if part.strip()]
+        result = draft.team_brief(learning, mode_id, map_id, snapshot,
+                                  banned=banned, foes=foes)
+        if args.as_json:
+            print(json.dumps(result, ensure_ascii=False))
+        else:
+            print(format_brief(result), end="")
+        return 0
     if args.ban:
-        banned = [part.strip() for part in str(args.banned or "").split(",") if part.strip()]
         result = draft.ban_advice(learning, mode_id, map_id, snapshot, banned=banned)
         if args.as_json:
             print(json.dumps(result, ensure_ascii=False))

@@ -1028,6 +1028,7 @@ class ShellTest(unittest.TestCase):
                 card._load_meta()
                 app.update()
                 self.assertIn("meta loaded: 1 brawlers", card.status.cget("text"))
+                self.assertIn("brief: ban Piper", card.brief.cget("text"))
                 self.assertEqual(card.rows[0]["name"].cget("text"), "Piper")
                 self.assertIn("meta S", card.rows[0]["tag"].cget("text"))
                 self.assertIn("map #1", card.rows[0]["tag"].cget("text"))

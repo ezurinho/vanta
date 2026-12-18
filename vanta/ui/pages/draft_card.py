@@ -36,6 +36,7 @@ class DraftCard(T.Panel):
         self._data = None
         self._plan = None
         self._bans = None
+        self._brief = None
         self._show_plan = False
         self._show_bans = False
         self._fit_job = None
@@ -85,6 +86,11 @@ class DraftCard(T.Panel):
             font=T.font(T.EYEBROW), anchor="w", justify="left")
         self.status.pack(fill="x", pady=(2, T.GAP_CARD // 2))
         self.status.bind("<Configure>", self._wrap_status)
+        self.brief = tk.Label(
+            self.body, text="", bg=T.SURFACE, fg=T.MUTED,
+            font=T.font(T.EYEBROW), anchor="w", justify="left")
+        self.brief.pack(fill="x", pady=(0, T.GAP_CONTROL))
+        self.brief.bind("<Configure>", self._wrap_brief)
 
         self.rows = []
         for index in range(self.ROWS):
@@ -135,6 +141,10 @@ class DraftCard(T.Panel):
 
     def _wrap_status(self, event):
         self.status.configure(wraplength=max(160, event.width - 2))
+        self._fit_soon()
+
+    def _wrap_brief(self, event):
+        self.brief.configure(wraplength=max(160, event.width - 2))
         self._fit_soon()
 
     def _wrap_why(self, label, event):
@@ -241,6 +251,10 @@ class DraftCard(T.Panel):
         self.status.configure(
             text=self._notice or self._meta_text(),
             fg=self._notice_tone if self._notice else T.DIM)
+        self._brief = draft.team_brief(
+            self.app.learning, self.app.mode_id, self.map_id, self._snapshot)
+        brief_line = self._brief.get("line") or self.app.t("draft.no_pick")
+        self.brief.configure(text=self.app.t("draft.brief", line=brief_line))
         if self._show_plan and self._plan is not None:
             picks = [{
                 "name": (entry.get("pick") or {}).get("name") or "",

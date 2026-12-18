@@ -121,6 +121,29 @@ class DraftCliTest(unittest.TestCase):
         self.assertEqual(len(data["bans"]), 3)
         self.assertTrue(data["map_name"])
 
+    def test_brief_flag_prints_one_line_with_ban_pick_and_answer(self):
+        with tempfile.TemporaryDirectory() as logs:
+            with open(draft.path_in(logs), "w", encoding="utf-8") as handle:
+                json.dump({"version": 1, "brawlers": {
+                    "piper": {"tier": "S", "score": 1.0},
+                    "shelly": {"tier": "A", "score": 0.8, "counters": ["bull"]},
+                }}, handle)
+            code, out, _err = self._run(["--mode", "bounty", "--brief"], logs=logs)
+            self.assertEqual(code, 0, out)
+            self.assertIn("brief \u00b7 bounty", out)
+            self.assertIn("ban Piper", out)
+            self.assertIn("pick ", out)
+            self.assertNotIn("local fit only", out)
+            code, out, _err = self._run(["--mode", "bounty", "--brief", "--vs", "bull"], logs=logs)
+            self.assertEqual(code, 0, out)
+            self.assertIn("answer Shelly to Bull", out)
+            code, out, _err = self._run(["--mode", "bounty", "--brief", "--json"], logs=logs)
+            self.assertEqual(code, 0, out)
+            data = json.loads(out)
+            self.assertEqual(data["ban"]["id"], "piper")
+            self.assertIn("id", data["pick"])
+            self.assertIn("line", data)
+
     def test_mode_without_ranked_draft_says_so(self):
         code, out, _err = self._run(["--mode", "showdown_solo"])
         self.assertEqual(code, 0)

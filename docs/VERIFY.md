@@ -247,3 +247,4 @@ the goal button stay.
 5. Press **map**: the subtitle cycles through the maps of the current mode and the picks re-rank from that map's entries.
 6. With fewer than two decided matches for a brawler, its own line shows `own N/2 decided`; with two or more it shows `own W-L`. Open sessions never count as losses.
 7. Press **ban**: the three rows become the strongest threats to ban (tag `ban`, meta tier and map rank in the reason line); `python -m vanta draft --mode bounty --ban` prints the same list on stdout and `--banned` skips names already off the board. Press **ban** or the picks to return.
+8. The card shows `brief: ban <name> · pick <name>`, and with a `--vs` foe an answer or `no counter for <foe>`; `python -m vanta draft --mode bounty --brief` prints the same line on stdout.

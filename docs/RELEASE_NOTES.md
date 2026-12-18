@@ -1,3 +1,13 @@
+# VANTA 0.5.77
+
+Draft brief: one line for the whole draft.
+
+- **`draft.team_brief()`**: wraps `ban_advice()`, `recommend()` and `vs_picks()` into one line: the top threat to ban (ranked modes only), the best first pick with bans and the owned filter applied, and the snapshotted answer to the foes already known. No counter in the snapshot prints `no counter for <foe>`; the line never guesses.
+- **CLI**: `python -m vanta draft --mode bounty --brief [--vs bull,edgar] [--banned piper] [--json]` prints `brief · <mode> · <map>` then the line (`ban Piper · pick Piper · answer Shelly to Bull`); without a snapshot it adds `local fit only`.
+- **History card**: the draft co-pilot card shows the same `brief:` line under the status, rewritten on every map cycle, reload and mode change; it wraps at 390 px.
+- **Copy**: new strings in English, Spanish and Portuguese; README runbook and feature table updated.
+- Tests: `tests/test_draft.py` (2 brief cases), `tests/test_draft_cli.py` (1 `--brief` case with `--vs` and `--json`), `tests/test_ui_app.py` (card brief line).
+
 # VANTA 0.5.76
 
 Ban advice: the draft co-pilot now names the threats to ban.
