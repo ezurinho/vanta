@@ -1,3 +1,12 @@
+# VANTA 0.5.83
+
+`vanta compare` now ships in a release with the release gate green.
+
+- **`vanta compare`** (new in 0.5.82, first release here): runs the headless bench for several playstyles on the same seeds and modes and prints one table (`playstyle`, `runs`, `done`, `done%`, `kills`, `deaths`, `hit%`, `obj%`) with a `best:` line. Options: `--modes gem_grab,heist`, `--matches N`, `--seed`, `--no-lead`, `--solo`, `--brawler`.
+- **Release gate fixed**: the README-flags test now scans `vanta/core/compare.py`, and `docs/RELEASES.md` and the release notes state 0.5.83, so the release workflow publishes the assets instead of failing before upload.
+- **Installer**: English-only wizard over a previous install keeps `%LOCALAPPDATA%\Vanta\settings.json` (same hash before and after the upgrade, and after uninstall).
+- Assets: `VANTA.exe`, `VANTA-Setup-0.5.83.exe`, `LICENSE`, `SHA256SUMS.txt`.
+
 # VANTA 0.5.82
 
 Compare playstyles on the same seeded matches.
