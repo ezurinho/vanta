@@ -100,6 +100,24 @@ class UpdateFlowMixin:
         if self.updates.state.phase != "ready":
             self.updates.start_check(background=True)
 
+    def auto_update_tick(self):
+        """The ten-minute automatic ask, driven by the idle tick."""
+        updates = getattr(self, "updates", None)
+        if updates is None or not getattr(self, "_auto_update", False):
+            return False
+        if updates.auto_check():
+            self._paint_update_state()
+            return True
+        return False
+
+    def _on_update_focus(self, _event=None):
+        """The window came back to the front: ask again, at most once a minute."""
+        updates = getattr(self, "updates", None)
+        if updates is None or not getattr(self, "_auto_update", False):
+            return
+        if updates.auto_check(focus=True):
+            self._paint_update_state()
+
     def _apply_staged_update(self, *, force=False, relaunch=False):
         """Apply a staged update: helper first, in-place swap as fallback.
 

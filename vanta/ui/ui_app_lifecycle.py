@@ -77,6 +77,8 @@ class LifecycleMixin:
             self._ticks += 1
             if self.updates.poll():
                 self._paint_update_state()
+            # Ten-minute automatic update ask while the window is open.
+            self.auto_update_tick()
             # A staged zip can already be ready before the first tick; this
             # runs every tick and applies it at most once (`_auto_applied`).
             self._maybe_apply_update()

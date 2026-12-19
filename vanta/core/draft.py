@@ -594,6 +594,7 @@ def live_draft(learning, mode_id: str, map_id: str = "", snapshot=None,
             words.append("vs %s: %s" % (pair["foe"], pair["answer"]["name"]))
         else:
             words.append("vs %s: no counter" % pair["foe"])
+    suggestions = pick_suggestions(overall, limit=limit)
     return {
         "mode": overall.get("mode", mode_id),
         "map_id": overall.get("map_id", ""),
@@ -603,8 +604,56 @@ def live_draft(learning, mode_id: str, map_id: str = "", snapshot=None,
         "answers": list(overall.get("answers") or []),
         "uncovered_foes": list(overall.get("uncovered_foes") or []),
         "line": " \u00b7 ".join(words),
+        "suggest": suggestions,
+        "suggest_line": suggest_line(suggestions),
         "has_meta": bool(clean["brawlers"]),
     }
+
+
+def pick_suggestions(overall, limit: int = 3) -> list:
+    """Top picks for the current enemy team, in ranked order.
+
+    Reads the already-ranked `answers` of a `vs_picks` result: each row keeps
+    its draft match, the enemies it counters and the reason, so the card can
+    say "pick X" with a real number behind it. Empty without answers.
+    """
+    rows = []
+    for row in list((overall or {}).get("answers") or [])[:max(0, int(limit))]:
+        try:
+            counters = [str(name) for name in (row.get("counters_foes") or [])]
+        except (AttributeError, TypeError):
+            counters = []
+        rows.append({
+            "id": row.get("id", ""),
+            "name": row.get("name", ""),
+            "draft_match": row.get("draft_match", 0),
+            "counters_foes": counters,
+            "why": row.get("why", ""),
+        })
+    return rows
+
+
+def suggest_line(suggestions) -> str:
+    """`pick: Shelly (draft 0.82 · counters Bull) · Piper` or empty."""
+    parts = []
+    for row in suggestions or ():
+        name = str(row.get("name") or "").strip()
+        if not name:
+            continue
+        bits = []
+        try:
+            match = float(row.get("draft_match") or 0)
+        except (TypeError, ValueError):
+            match = 0.0
+        if match > 0:
+            bits.append("draft %.2f" % match)
+        counters = list(row.get("counters_foes") or [])
+        if counters:
+            bits.append("counters " + ", ".join(str(c) for c in counters))
+        parts.append("%s (%s)" % (name, " \u00b7 ".join(bits)) if bits else name)
+    if not parts:
+        return ""
+    return "pick: " + " \u00b7 ".join(parts)
 
 
 

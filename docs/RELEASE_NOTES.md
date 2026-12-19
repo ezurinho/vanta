@@ -1,3 +1,12 @@
+# VANTA 0.5.84
+
+Updates announce themselves, and the live draft suggests picks.
+
+- **Automatic update checks**: besides the launch check, the window asks GitHub every ten minutes while it is open and again when it comes back to the front (at most once a minute); busy work, a staged update waiting for a restart and its download are never interrupted. The header pill shows the new version and short changelog only when a newer release exists; the download keeps retries, `Range` resume and SHA-256.
+- **Live draft pick suggestions**: `draft.live_draft()` now returns `suggest` (the ranked answers with `draft_match`, `counters_foes` and `why`) and `suggest_line` (`pick: Shelly (draft 0.82 · counters Bull) · Piper`), empty without answers.
+- **Tests (`tests/test_update_auto.py`, `tests/test_draft.py`)**: timer and focus rules, launch dedupe, busy/staged/disabled skips, mixin repaint, pick suggestions and `suggest_line`.
+- Assets: `VANTA.exe`, `VANTA-Setup-0.5.84.exe`, `LICENSE`, `SHA256SUMS.txt`.
+
 # VANTA 0.5.83
 
 `vanta compare` now ships in a release with the release gate green.

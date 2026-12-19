@@ -599,6 +599,37 @@ class DraftLiveTest(unittest.TestCase):
         self.assertIn("vs Colt: Shelly", both["line"])
         self.assertNotEqual(live["line"], both["line"])
 
+    def test_live_draft_ranks_pick_suggestions_with_real_numbers(self):
+        snapshot = draft.normalise_snapshot({
+            "version": 1,
+            "brawlers": {
+                "shelly": {"tier": "A", "score": 0.8, "counters": ["colt"]},
+                "piper": {"tier": "S", "score": 1.0, "counters": ["bull"]},
+                "colt": {"tier": "C", "score": 0.4},
+            },
+        })
+        live = draft.live_draft(self.learning, "gem_grab", snapshot=snapshot,
+                                foes=["bull", "colt"], limit=2)
+        self.assertEqual(len(live["suggest"]), 2)
+        self.assertEqual(live["suggest"][0]["id"], "piper")
+        self.assertIn("Bull", live["suggest"][0]["counters_foes"])
+        self.assertTrue(live["suggest_line"].startswith("pick: Piper"))
+        self.assertIn("counters Bull", live["suggest_line"])
+        bare = draft.live_draft(self.learning, "gem_grab")
+        self.assertEqual(bare["suggest"], [])
+        self.assertEqual(bare["suggest_line"], "")
+
+    def test_suggest_line_uses_draft_match_and_skips_unknown_names(self):
+        line = draft.suggest_line([
+            {"name": "Shelly", "draft_match": 0.82, "counters_foes": ["Bull"]},
+            {"name": "Piper", "draft_match": 0, "counters_foes": []},
+            {"name": "", "draft_match": 0.5, "counters_foes": ["Edgar"]},
+        ])
+        self.assertEqual(line, "pick: Shelly (draft 0.82 \u00b7 counters Bull) \u00b7 Piper")
+        self.assertEqual(draft.suggest_line([]), "")
+        self.assertEqual(draft.suggest_line(None), "")
+        self.assertEqual(draft.pick_suggestions(None), [])
+
     def test_live_draft_says_no_counter_instead_of_guessing(self):
         snapshot = draft.normalise_snapshot({
             "version": 1,

@@ -12,6 +12,7 @@ import os
 import queue
 import sys
 import threading
+import time
 from dataclasses import dataclass
 
 from .updates import (
@@ -33,6 +34,12 @@ from .updates import (
 )
 
 MODES = ("notify", "stage")
+
+# Automatic checks: one fresh GitHub ask every ten minutes while the window
+# is open, and one when the window comes back to the front, but never more
+# than once a minute from focus events (alt-tab storms would hammer the API).
+AUTO_CHECK_INTERVAL = 10 * 60.0
+AUTO_FOCUS_GAP = 60.0
 
 
 @dataclass
@@ -87,6 +94,7 @@ class UpdateController:
         self._queue: queue.Queue = queue.Queue()
         self._thread: threading.Thread | None = None
         self._download_requested = False
+        self._last_auto: float | None = None
         staged = pending_update(data_dir)
         if staged is not None:
             try:
@@ -156,6 +164,10 @@ class UpdateController:
         self.state.error = ""
         self.state.progress = 0.0
         self._download_requested = False
+        if background:
+            # A launch check counts as the last automatic one, so the first
+            # tick does not ask GitHub a second time for the same answer.
+            self._last_auto = time.monotonic()
 
         def work():
             try:
@@ -175,6 +187,29 @@ class UpdateController:
                 self._queue.put(("check", result))
 
         return self._start(work)
+
+    def auto_check(self, *, now: float | None = None, focus: bool = False,
+                   enabled: bool = True) -> bool:
+        """Automatic check: ten-minute timer, or a quicker one on focus.
+
+        Returns True when a fresh request was started. Busy work, a staged
+        update waiting for a restart and its download are never interrupted;
+        the timer is bypassed for a real ask so a stale six-hour cache cannot
+        hide a release published while the window stayed open.
+        """
+        if not enabled or self.busy:
+            return False
+        if self.state.phase in ("ready", "downloading"):
+            return False
+        stamp = time.monotonic() if now is None else float(now)
+        if self._last_auto is not None:
+            gap = AUTO_FOCUS_GAP if focus else AUTO_CHECK_INTERVAL
+            if stamp - self._last_auto < gap:
+                return False
+        started = self.start_check(force=True, background=True)
+        if started:
+            self._last_auto = stamp
+        return started
 
     # ---------- download ----------
     def start_download(self) -> bool:

@@ -344,6 +344,7 @@ class App(UpdateFlowMixin, NavigationMixin, ActionsMixin, LifecycleMixin, tk.Tk)
             self.bind("<Control-Key-0>", lambda event, key=NAV[9][0]: self._jump_page(key))
         self.bind_all("<Control-k>", lambda e: self.toggle_palette())
         self.bind("<Escape>", lambda e: self.palette_open and self.close_palette())
+        self.bind("<FocusIn>", self._on_update_focus, add="+")
         self.controller = SessionController(self)
         self._poll_job = self.after(60, self.controller._poll)
         # No session: 20 Hz is plenty for the idle shell. Starting a match
