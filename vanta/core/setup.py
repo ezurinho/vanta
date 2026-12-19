@@ -312,10 +312,6 @@ def emulator_ports(spec: Emulator, exists=os.path.isfile,
             break
         if not ports:
             ports.extend(spec.ports or mumu_ports())
-        else:
-            for port in (spec.ports or mumu_ports()):
-                if port not in ports:
-                    ports.append(port)
     elif spec.key == "bluestacks":
         for path in spec.config_paths:
             text = reader(path)

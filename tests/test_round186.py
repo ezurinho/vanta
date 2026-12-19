@@ -29,7 +29,7 @@ class MumuConfigPortsTest(unittest.TestCase):
         ports = setup.emulator_ports(spec, exists=lambda _p: False,
                                      run=lambda *a, **k: (1, ""), reader=reader)
         self.assertEqual(calls, ["C:/vm/vm_config.json"])
-        self.assertEqual(ports[:3], [17422, 16384, 16416])
+        self.assertEqual(ports, [17422])
 
 
 class MumuInstallerPathsTest(unittest.TestCase):
