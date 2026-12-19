@@ -554,6 +554,16 @@ class DraftBanAdviceTest(unittest.TestCase):
             self.assertEqual(draft.history_line([{"mode": "bounty", "line": ""}]),
                              "last: bounty")
 
+    def test_history_record_counts_wins_and_losses(self):
+        self.assertEqual(draft.history_record([]), "")
+        self.assertEqual(draft.history_record([{"result": ""}, {"result": "w"}]), "1W-0L")
+        rows = [{"mode": "bounty", "result": "l"}, {"mode": "gem_grab", "result": "w"},
+                {"mode": "brawl_ball", "result": "w"}, {"mode": "heist", "result": ""}]
+        self.assertEqual(draft.history_record(rows), "2W-1L")
+        line = draft.history_line(rows)
+        self.assertEqual(line, "last: bounty \u00b7 l \u00b7 2W-1L")
+        self.assertNotIn("W-0L", draft.history_line([{"mode": "bounty", "result": ""}]))
+
 
 class DraftLiveTest(unittest.TestCase):
     def setUp(self):

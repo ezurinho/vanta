@@ -93,7 +93,11 @@ def format_brief(result: dict) -> str:
 
 
 def format_history(entries) -> str:
-    lines = ["history \u00b7 %d drafts" % len(entries), draft.history_line(entries)]
+    head = "history \u00b7 %d drafts" % len(entries)
+    record = draft.history_record(entries)
+    if record:
+        head += " \u00b7 " + record
+    lines = [head, draft.history_line(entries)]
     return "\n".join(lines) + "\n"
 
 
@@ -231,7 +235,8 @@ def main(argv=None) -> int:
         entries = draft.load_history(draft.history_path(logs))
         if args.as_json:
             print(json.dumps({"entry": entry, "entries": entries,
-                              "line": draft.history_line(entries)},
+                              "line": draft.history_line(entries),
+                              "record": draft.history_record(entries)},
                              ensure_ascii=False))
         else:
             print(format_history(entries), end="")

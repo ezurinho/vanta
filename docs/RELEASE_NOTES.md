@@ -1,3 +1,12 @@
+# VANTA 0.5.80
+
+Per-user installer with Start Menu entries, and a resumable update download.
+
+- **Installer (`VANTA-Setup-0.5.80.exe`)**: the release now ships an Inno Setup installer beside the one-file exe. It installs per user under `%LOCALAPPDATA%\Programs\VANTA` with no administrator prompt, adds a Desktop shortcut (optional task) and a Start Menu entry, lists VANTA in Settings > Apps with Publisher, version, Install location and Uninstall, and points `Open file location` at the install folder. User data stays in `%LOCALAPPDATA%\Vanta`; an upgrade or an uninstall never touches settings, learning, profiles, logs or playstyles. `SHA256SUMS.txt` covers `VANTA.exe`, `VANTA-Setup-0.5.80.exe` and `LICENSE`, and the release workflow downloads and verifies both binaries after upload.
+- **Resumable update download (`updates.download_update`)**: a dropped connection is retried up to four times and resumes from the saved `.part` file with a `Range` request; a `206` answer appends, a `200` answer restarts cleanly, a body shorter than its `Content-Length` is resumed instead of trusted, and a 4xx answer fails at once. The SHA-256 check runs only after a complete body. The update button still shows only when the release tag is newer, and the release keeps the exe-only shape the updater prefers.
+- **Draft record (`draft.history_record()`)**: the history line now counts decided drafts (`last: bounty · pick Piper · w · 2W-1L`); `vanta draft --history` prints `history · 3 drafts · 2W-1L` and the JSON adds `record`.
+- Tests: 5 new `tests/test_update_exe_asset.py` cases (network error then success, short body resumes with Range, server ignoring Range restarts, 404 not retried, gives up after the attempts) and 1 new `tests/test_draft.py` case; the CLI history test covers the record line.
+
 # VANTA 0.5.79
 
 Live draft state, decision why and win rate by map and mode.

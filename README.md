@@ -2,6 +2,8 @@
 
 VANTA reads the screen and plays Brawl Stars in a local sandbox, or on an emulator or phone with an explicit command. It sends input only when you arm it.
 
+Release [0.5.80](https://github.com/ezurinho/vanta/releases/tag/v0.5.80) (2026-12-18) adds the per-user installer (`VANTA-Setup-0.5.80.exe`): Start Menu entry, Desktop shortcut, Settings > Apps uninstall and update without losing data; the update download now retries and resumes with Range from the partial file before the SHA-256 check; the draft history line counts wins and losses (`2W-1L`); assets are `VANTA.exe`, `VANTA-Setup-0.5.80.exe`, `LICENSE` and `SHA256SUMS.txt`.
+
 Release [0.5.79](https://github.com/ezurinho/vanta/releases/tag/v0.5.79) (2026-12-18) adds the live draft state: the History draft co-pilot card takes enemy brawlers one by one in the new enemy box (name or id, then Enter) and shows the snapshotted answer for each (`live: vs Bull: Shelly`); assets are `VANTA.exe`, `LICENSE` and `SHA256SUMS.txt`, a `why:` line explaining the ban, the pick and each answer, and a `winrate:` line by mode and map from the own record and the snapshot (`winrate: mode own 75% (3-1) · map 52%`; `map no data` when the snapshot has none). The snapshot accepts optional `winrate` values on brawlers, maps and modes (a fraction or a percent). The updater was verified end to end against the real 0.5.78 release: it checks the API, picks `VANTA.exe` (exe-only release beside `SHA256SUMS.txt`), downloads and matches the SHA-256.
 
 Release [0.5.78](https://github.com/ezurinho/vanta/releases/tag/v0.5.78) (2026-12-18) adds draft history: `vanta draft --mode bounty --history [--result w|l]` saves the draft brief to `draft-history.json` in the logs folder (last 10, newest first) and prints the history line; `--result w` or `--result l` alone marks the newest saved draft; the History draft co-pilot card shows a `history:` line under the brief; assets are `VANTA.exe`, `LICENSE` and `SHA256SUMS.txt`.
@@ -16,7 +18,7 @@ Release [0.5.70](https://github.com/ezurinho/vanta/releases/tag/v0.5.70) (2026-1
 
 ## Install
 
-1. Download `VANTA.exe` from the release page. It needs no installer.
+1. Download `VANTA-Setup-0.5.80.exe` from the release page and run it: it installs per user, adds a Start Menu entry and a Desktop shortcut, shows in Settings > Apps with Uninstall, and keeps your data on updates. `VANTA.exe` alone still runs without an installer.
 2. From a source checkout, run `install.cmd`. It creates a private Python runtime and leaves `vanta.cmd` in the folder.
 3. Run `vanta.cmd setup --lang en` to find the device, then `vanta.cmd doctor --lang en` for the environment report.
 

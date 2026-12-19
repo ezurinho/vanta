@@ -107,11 +107,13 @@ class ReleaseDocTest(unittest.TestCase):
         for asset in ("VANTA.exe", "LICENSE", "SHA256SUMS.txt"):
             with self.subTest(asset=asset):
                 self.assertIn("`%s`" % asset, text)
-        # The release ships the one-file exe only: no zip repeats the bytes.
+        # The release ships the one-file exe and the per-user installer, not a
+        # zip that repeats the same bytes.
         self.assertNotIn("win64.zip", text)
-        # These two were promised but never published.
+        # The launcher travels inside the installer, never as a separate asset.
         self.assertNotIn("VANTA-Launcher.exe", text)
-        self.assertNotIn("per-user installer", text)
+        # 0.5.80 started publishing the installer the README names.
+        self.assertRegex(text, r"`VANTA-Setup-\d+\.\d+\.\d+\.exe`")
 
 
 if __name__ == "__main__":

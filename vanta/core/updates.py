@@ -35,6 +35,10 @@ USER_AGENT = "VANTA-updater"
 REQUEST_TIMEOUT = 8
 DOWNLOAD_TIMEOUT = 30
 CHUNK = 64 * 1024
+# A dropped connection is normal on a home line. The download resumes from
+# the bytes already on disk with a Range request, up to this many attempts.
+DOWNLOAD_ATTEMPTS = 4
+RETRY_DELAY = 0.5
 MAX_CHANGELOG = 6000
 # One GitHub call per six hours is enough: a release is not a stock price,
 # and an offline start must not turn the Updates page into an error report.
@@ -528,18 +532,27 @@ def _payload_name(check: UpdateCheck) -> str:
 
 
 def _copy_response(
-    response, path: str, total_hint: int = 0, progress: Callable[[int, int], None] | None = None
+    response,
+    path: str,
+    total_hint: int = 0,
+    progress: Callable[[int, int], None] | None = None,
+    *,
+    mode: str = "wb",
+    offset: int = 0,
 ) -> int:
+    """Write one response to `path`; `mode="ab"` continues a partial file."""
     total = total_hint
     header = getattr(response, "headers", None)
     if header is not None:
         try:
-            total = max(total, int(header.get("Content-Length") or 0))
+            length = int(header.get("Content-Length") or 0)
         except (TypeError, ValueError):
-            total = total_hint
-    done = 0
+            length = 0
+        if length:
+            total = max(total, offset + length)
+    done = offset
     try:
-        with open(path, "wb") as out:
+        with open(path, mode) as out:
             while True:
                 chunk = response.read(CHUNK)
                 if not chunk:
@@ -555,6 +568,98 @@ def _copy_response(
     if progress is not None:
         progress(done, total or done)
     return done
+
+
+def _resume_request(url: str, offset: int) -> urllib.request.Request:
+    request = _request(url)
+    if offset > 0:
+        request.add_header("Range", "bytes=%d-" % offset)
+    return request
+
+
+def _download_asset(
+    asset: ReleaseAsset,
+    archive: str,
+    opener: Callable,
+    timeout: float,
+    progress: Callable[[int, int], None] | None,
+    *,
+    attempts: int = DOWNLOAD_ATTEMPTS,
+    delay: float = RETRY_DELAY,
+) -> None:
+    """Download `asset` to `archive` with retries and Range resume.
+
+    The partial file is `archive + ".part"`. A 206 answer appends to it; a
+    200 answer (the server ignored the Range header) starts again from zero.
+    A response shorter than its Content-Length is treated as a dropped line
+    and resumed, not trusted. Only after a complete body is the `.part`
+    file renamed to `archive`.
+    """
+    part = archive + ".part"
+    last: UpdateNetworkError | None = None
+    tries = max(1, attempts)
+    for attempt in range(tries):
+        offset = os.path.getsize(part) if os.path.isfile(part) else 0
+        try:
+            response = opener(_resume_request(asset.url, offset), timeout=timeout)
+        except urllib.error.HTTPError as exc:
+            if exc.code == 416 and offset:
+                try:
+                    os.remove(part)
+                except OSError:
+                    pass
+                last = UpdateNetworkError(
+                    "could not download the update: HTTP %s" % exc.code
+                )
+                continue
+            last = UpdateNetworkError("could not download the update: HTTP %s" % exc.code)
+            if 400 <= exc.code < 500 and exc.code not in (408, 429):
+                raise last from exc
+            if attempt + 1 < tries and delay > 0:
+                time.sleep(delay * (attempt + 1))
+            continue
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            reason = getattr(exc, "reason", exc)
+            last = UpdateNetworkError("could not download the update: %s" % reason)
+            if attempt + 1 < tries and delay > 0:
+                time.sleep(delay * (attempt + 1))
+            continue
+        status = getattr(response, "status", None)
+        if status is None:
+            status = getattr(response, "code", None)
+        mode = "ab" if offset and status == 206 else "wb"
+        base = offset if mode == "ab" else 0
+        header = getattr(response, "headers", None)
+        expected = 0
+        if header is not None:
+            try:
+                expected = int(header.get("Content-Length") or 0)
+            except (TypeError, ValueError):
+                expected = 0
+        try:
+            written = _copy_response(
+                response, part, asset.size, progress, mode=mode, offset=base
+            ) - base
+        except (OSError, TimeoutError) as exc:
+            last = UpdateNetworkError("could not download the update: %s" % exc)
+            if attempt + 1 < tries and delay > 0:
+                time.sleep(delay * (attempt + 1))
+            continue
+        if expected and written < expected:
+            last = UpdateNetworkError(
+                "the download stopped at %d of %d bytes" % (base + written, base + expected)
+            )
+            if attempt + 1 < tries and delay > 0:
+                time.sleep(delay * (attempt + 1))
+            continue
+        try:
+            os.replace(part, archive)
+        except OSError as exc:
+            raise UpdateNetworkError("could not save the update: %s" % exc) from exc
+        return
+    if last is not None:
+        raise last
+    raise UpdateNetworkError("could not download the update")
 
 
 def extract_zip(archive: str, destination: str) -> str:
@@ -622,14 +727,7 @@ def download_update(
     archive = os.path.join(folder, _payload_name(check))
     extracted = os.path.join(folder, "payload")
     try:
-        try:
-            response = opener(_request(check.asset.url), timeout=timeout)
-            _copy_response(response, archive, check.asset.size, progress)
-        except urllib.error.HTTPError as exc:
-            raise UpdateNetworkError("could not download the update: HTTP %s" % exc.code) from exc
-        except (urllib.error.URLError, TimeoutError, OSError) as exc:
-            reason = getattr(exc, "reason", exc)
-            raise UpdateNetworkError("could not download the update: %s" % reason) from exc
+        _download_asset(check.asset, archive, opener, timeout, progress)
         actual = sha256_file(archive)
         expected = expected_sha256(check, opener=opener, timeout=timeout)
         if actual != expected:

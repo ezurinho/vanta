@@ -14,6 +14,8 @@ import json
 import os
 import tempfile
 import unittest
+import urllib.error
+from unittest import mock
 
 from vanta.core import updates
 
@@ -241,3 +243,137 @@ class RealReleaseShapeTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class DropResponse:
+    """A response that carries fewer bytes than its Content-Length promises."""
+
+    def __init__(self, data, status=200, announced=None):
+        self._stream = io.BytesIO(data)
+        self.status = status
+        self.headers = {"Content-Length": str(announced if announced is not None else len(data))}
+
+    def read(self, amount=-1):
+        return self._stream.read(amount)
+
+    def close(self):
+        pass
+
+
+class RetryResumeTest(unittest.TestCase):
+    """A dropped line retries and resumes with Range from the bytes on disk."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.exe_bytes = b"MZ" + bytes(range(256)) * 8
+        self.digest = hashlib.sha256(self.exe_bytes).hexdigest()
+        self.sums = ("%s  VANTA.exe\n" % self.digest).encode()
+
+    def check(self):
+        return updates.parse_release(release([exe_asset(), sums_asset()]), "0.5.68")
+
+    def test_a_network_error_retries_and_succeeds(self):
+        calls = []
+
+        def opener(request, timeout=0):
+            url = getattr(request, "full_url", request)
+            calls.append((url, request.get_header("Range")))
+            if url.endswith("VANTA.exe"):
+                if len([c for c in calls if c[0].endswith("VANTA.exe")]) == 1:
+                    raise urllib.error.URLError("connection reset")
+                return Response(self.exe_bytes)
+            return Response(self.sums)
+
+        with mock.patch.object(updates.time, "sleep"):
+            downloaded = updates.download_update(
+                self.check(), opener=opener, temp_dir=self.tmp.name, timeout=0.01
+            )
+        self.addCleanup(downloaded.cleanup)
+        self.assertEqual(downloaded.sha256, self.digest)
+        exe_calls = [c for c in calls if c[0].endswith("VANTA.exe")]
+        self.assertEqual(len(exe_calls), 2)
+        self.assertIsNone(exe_calls[0][1])
+
+    def test_a_short_body_resumes_from_the_partial_file(self):
+        half = len(self.exe_bytes) // 2
+        seen = []
+
+        def opener(request, timeout=0):
+            url = getattr(request, "full_url", request)
+            if not url.endswith("VANTA.exe"):
+                return Response(self.sums)
+            header = request.get_header("Range")
+            seen.append(header)
+            if header is None:
+                # Announces the whole file, sends half, then the line drops.
+                return DropResponse(self.exe_bytes[:half], status=200,
+                                    announced=len(self.exe_bytes))
+            start = int(header.split("=")[1].rstrip("-"))
+            return DropResponse(self.exe_bytes[start:], status=206)
+
+        with mock.patch.object(updates.time, "sleep"):
+            downloaded = updates.download_update(
+                self.check(), opener=opener, temp_dir=self.tmp.name, timeout=0.01
+            )
+        self.addCleanup(downloaded.cleanup)
+        self.assertEqual(seen, [None, "bytes=%d-" % half])
+        self.assertEqual(downloaded.sha256, self.digest)
+        with open(os.path.join(downloaded.root, "VANTA.exe"), "rb") as handle:
+            self.assertEqual(handle.read(), self.exe_bytes)
+
+    def test_a_server_that_ignores_range_restarts_cleanly(self):
+        seen = []
+
+        def opener(request, timeout=0):
+            url = getattr(request, "full_url", request)
+            if not url.endswith("VANTA.exe"):
+                return Response(self.sums)
+            header = request.get_header("Range")
+            seen.append(header)
+            if header is None:
+                return DropResponse(self.exe_bytes[:10], status=200,
+                                    announced=len(self.exe_bytes))
+            # Ignores Range: answers 200 with the whole body.
+            return DropResponse(self.exe_bytes, status=200)
+
+        with mock.patch.object(updates.time, "sleep"):
+            downloaded = updates.download_update(
+                self.check(), opener=opener, temp_dir=self.tmp.name, timeout=0.01
+            )
+        self.addCleanup(downloaded.cleanup)
+        self.assertEqual(seen, [None, "bytes=10-"])
+        self.assertEqual(downloaded.sha256, self.digest)
+
+    def test_a_404_is_not_retried(self):
+        calls = []
+
+        def opener(request, timeout=0):
+            calls.append(getattr(request, "full_url", request))
+            raise urllib.error.HTTPError("u", 404, "Not Found", {}, None)
+
+        with self.assertRaises(updates.UpdateNetworkError) as caught:
+            updates.download_update(self.check(), opener=opener,
+                                    temp_dir=self.tmp.name, timeout=0.01)
+        self.assertEqual(len(calls), 1)
+        self.assertIn("HTTP 404", str(caught.exception))
+
+    def test_the_download_gives_up_after_the_attempts(self):
+        calls = []
+
+        def opener(request, timeout=0):
+            url = getattr(request, "full_url", request)
+            calls.append(url)
+            if url.endswith("VANTA.exe"):
+                raise urllib.error.URLError("offline")
+            return Response(self.sums)
+
+        with mock.patch.object(updates.time, "sleep"):
+            with self.assertRaises(updates.UpdateNetworkError) as caught:
+                updates.download_update(self.check(), opener=opener,
+                                        temp_dir=self.tmp.name, timeout=0.01)
+        self.assertEqual(len([c for c in calls if c.endswith("VANTA.exe")]),
+                         updates.DOWNLOAD_ATTEMPTS)
+        self.assertIn("offline", str(caught.exception))
+        leftovers = [name for name in os.listdir(self.tmp.name)
+                     if name.startswith("vanta-update-")]
+        self.assertEqual(leftovers, [])

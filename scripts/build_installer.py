@@ -105,6 +105,27 @@ def main(argv: list[str] | None = None) -> int:
     sums = os.path.join(dist, SETUP + ".sha256")
     with open(sums, "w", encoding="ascii", newline="\n") as handle:
         handle.write("%s  %s\n" % (digest, SETUP))
+    # The published SHA256SUMS.txt is the set the release ships: the exe, the
+    # installer and the licence. The release workflow writes the same three
+    # lines; writing them here too keeps a local build and CI in one format.
+    entries = ["%s  %s\n" % (digest, SETUP)]
+    for name in ("VANTA.exe", "LICENSE"):
+        path = os.path.join(dist if name.endswith(".exe") else ROOT, name)
+        if os.path.isfile(path):
+            entries.insert(0 if name == "VANTA.exe" else len(entries),
+                           "%s  %s\n" % (hashlib.sha256(open(path, "rb").read()).hexdigest(), name))
+    order = {"VANTA.exe": 0, SETUP: 1, "LICENSE": 2}
+    entries.sort(key=lambda line: order.get(line.split("  ", 1)[1].strip(), 9))
+    with open(os.path.join(dist, "SHA256SUMS.txt"), "w", encoding="ascii", newline="\n") as handle:
+        handle.writelines(entries)
+    # The release folder is the set the sums name: keep a copy of the licence
+    # beside the binaries so `sha256sum -c` and the verifier run in dist.
+    licence = os.path.join(ROOT, "LICENSE")
+    if os.path.isfile(licence):
+        dest = os.path.join(dist, "LICENSE")
+        if not os.path.isfile(dest):
+            with open(licence, "rb") as source_handle, open(dest, "wb") as out:
+                out.write(source_handle.read())
     print("OK: %s (%.1f MB)" % (setup, os.path.getsize(setup) / (1024 * 1024)))
     print("SHA-256: %s" % digest)
     print("sums: %s" % sums)

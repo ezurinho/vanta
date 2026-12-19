@@ -317,6 +317,15 @@ def history_add(directory: str, brief, result: str = "", now=None) -> dict:
     return entry
 
 
+def history_record(entries) -> str:
+    """Wins and losses of the saved drafts: `2W-1L`, or empty when none."""
+    wins = sum(1 for row in entries or () if (row or {}).get("result") == "w")
+    losses = sum(1 for row in entries or () if (row or {}).get("result") == "l")
+    if not wins and not losses:
+        return ""
+    return "%dW-%dL" % (wins, losses)
+
+
 def history_line(entries) -> str:
     if not entries:
         return "no drafts yet"
@@ -330,6 +339,9 @@ def history_line(entries) -> str:
         parts.append(top["line"])
     if top.get("result"):
         parts.append(top["result"])
+    record = history_record(entries)
+    if record:
+        parts.append(record)
     return "last: " + " \u00b7 ".join(parts)
 
 
