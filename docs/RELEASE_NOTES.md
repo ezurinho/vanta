@@ -1,3 +1,11 @@
+# VANTA 0.5.81
+
+English-only installer wizard.
+
+- **Installer (`VANTA-Setup-0.5.81.exe`)**: the Inno Setup script in `installer/VANTA.iss` now declares only the English language entry (`Name: "english"; MessagesFile: "compiler:Default.isl"`), so the wizard shows no Spanish language picker or Spanish text. Everything else stays as 0.5.80 shipped: per-user install, Start Menu entry, Desktop shortcut task, Settings > Apps uninstall and user data kept in `%LOCALAPPDATA%\Vanta`.
+- **Tests (`tests/test_installer.py`)**: a new case asserts the installer has an English-only language section and no Spanish language file.
+- Assets: `VANTA.exe`, `VANTA-Setup-0.5.81.exe`, `LICENSE` and `SHA256SUMS.txt`.
+
 # VANTA 0.5.80
 
 Per-user installer with Start Menu entries, and a resumable update download.
