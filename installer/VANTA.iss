@@ -37,8 +37,8 @@ VersionInfoProductName=VANTA
 VersionInfoProductVersion={#MyAppVersion}
 
 [Languages]
+; English only: every wizard page, button and message ships in English.
 Name: "english"; MessagesFile: "compiler:Default.isl"
-Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"

@@ -368,3 +368,15 @@ class WindowsReadOnlyModesTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_inno_setup_script_ships_english_only():
+    """The installer wizard, buttons and messages are English-only."""
+    script = (ROOT / "installer" / "VANTA.iss").read_text(encoding="utf-8")
+    section = script.split("[Languages]", 1)[1].split("\n[", 1)[0]
+    assert 'Name: "english"' in section
+    assert "Spanish" not in section and "spanish" not in section
+
+
+if __name__ == "__main__":
+    unittest.main()
