@@ -1,3 +1,15 @@
+# VANTA 0.5.86
+
+MuMu is found on every installer, and the device state tells the truth.
+
+- **MuMu detection**: the bundled profile now lists MuMu 12 (MuMuPlayer-12.0/shell/adb.exe), MuMu Nx / Global 15 (MuMuPlayer/nx_main/adb.exe and the nx_device/<version>/shell/adb.exe wildcard), Program Files (x86) and %LOCALAPPDATA% copies, the processes MuMuNxMain.exe, MuMuNxDevice.exe, MuMuPlayerRemoteBackend.exe, MuMuVMMHeadless.exe, NemuPlayer.exe, NemuHeadless.exe and port 5555 beside 16384+.
+- **Real forwarded ports**: setup.parse_mumu_config_ports() reads port_forward.*.host_port from each instance vms/*/configs/vm_config.json before the documented port list, because the Nx manager prints no adb_port.
+- **Capture state**: when mss is missing but ADB works, the engine card says "adb screencap ready" instead of "mss not installed"; mss is bundled explicitly in the PyInstaller spec.
+- **No stuck device row**: device_status() waits briefly for its background probe and the engine card re-asks after 1.5 s while the row still says "checking device...".
+- **Resolution guide**: doctor.resolution_guide() reads the real wm size / DPI and prints the profile to set in MuMu (device reads 1080x1920 / DPI 240 (MuMu): set MuMu to 1280x720 (DPI 240) or 1920x1080 ...); shown in vanta doctor as guide and in the JSON.
+- **Tests (tests/test_round186.py)**: config port parsing, config-first order, wildcard expansion, bundled Nx paths/processes, capture state with and without ADB, resolution guide.
+- Assets: VANTA.exe, VANTA-Setup-0.5.86.exe, LICENSE, SHA256SUMS.txt.
+
 # VANTA 0.5.85
 
 Your draft record, broken down by mode and by map.

@@ -2,7 +2,7 @@
 
 VANTA reads the screen and plays Brawl Stars in a local sandbox, or on an emulator or phone with an explicit command. It sends input only when you arm it.
 
-Release [0.5.85](https://github.com/ezurinho/vanta/releases/tag/v0.5.85) (2026-12-19): draft history now breaks down your wins and losses by mode and by map (`by mode: bounty 2W-1L (67%) · gem_grab 1W-0L (100%)`) in `vanta draft history` text and JSON (`summary`) and in the draft card; `draft.history_summary()` and `draft.history_summary_line()` count only decided drafts; assets are `VANTA.exe`, `VANTA-Setup-0.5.85.exe`, `LICENSE` and `SHA256SUMS.txt`.
+Release [0.5.86](https://github.com/ezurinho/vanta/releases/tag/v0.5.86) (2026-12-19): MuMu detection now finds every installer (MuMu Nx / Global `nx_device/<ver>/shell/adb.exe`, MuMu 12, `%LOCALAPPDATA%` copies), reads the real forwarded adb ports from each instance `vm_config.json`, shows `adb screencap ready` when ADB works without mss, stops leaving `checking device…` on screen, and prints an in-app resolution guide from the real `wm size` (`1280x720 (DPI 240) or 1920x1080`); assets are `VANTA.exe`, `VANTA-Setup-0.5.86.exe`, `LICENSE` and `SHA256SUMS.txt`.
 Release [0.5.84](https://github.com/ezurinho/vanta/releases/tag/v0.5.84) (2026-12-19): the update check now runs by itself while the window is open — at launch (six-hour cache), every ten minutes, and when the window comes back to the front (at most once a minute) — and shows the header pill with a short changelog only when a newer release exists; `draft.live_draft()` now also returns ranked `suggest` picks with `suggest_line` (`pick: Shelly (draft 0.82 · counters Bull) · Piper`); assets are `VANTA.exe`, `VANTA-Setup-0.5.84.exe`, `LICENSE` and `SHA256SUMS.txt`.
 Release [0.5.81](https://github.com/ezurinho/vanta/releases/tag/v0.5.81) (2026-12-18) makes the installer wizard English-only: the `[Languages]` section of `installer/VANTA.iss` now ships just the English entry, so the installer has no Spanish picker, and a test asserts the installer has no non-English language file; assets are `VANTA.exe`, `VANTA-Setup-0.5.82.exe`, `LICENSE` and `SHA256SUMS.txt`.
 
@@ -22,7 +22,7 @@ Release [0.5.70](https://github.com/ezurinho/vanta/releases/tag/v0.5.70) (2026-1
 
 ## Install
 
-1. Download `VANTA-Setup-0.5.85.exe` from the release page and run it: it installs per user, adds a Start Menu entry and a Desktop shortcut, shows in Settings > Apps with Uninstall, and keeps your data on updates. `VANTA.exe` alone still runs without an installer.
+1. Download `VANTA-Setup-0.5.86.exe` from the release page and run it: it installs per user, adds a Start Menu entry and a Desktop shortcut, shows in Settings > Apps with Uninstall, and keeps your data on updates. `VANTA.exe` alone still runs without an installer.
 2. From a source checkout, run `install.cmd`. It creates a private Python runtime and leaves `vanta.cmd` in the folder.
 3. Run `vanta.cmd setup --lang en` to find the device, then `vanta.cmd doctor --lang en` for the environment report.
 
