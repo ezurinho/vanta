@@ -564,6 +564,26 @@ class DraftBanAdviceTest(unittest.TestCase):
         self.assertEqual(line, "last: bounty \u00b7 l \u00b7 2W-1L")
         self.assertNotIn("W-0L", draft.history_line([{"mode": "bounty", "result": ""}]))
 
+    def test_history_summary_groups_by_mode_and_map(self):
+        rows = [
+            {"mode": "bounty", "map_id": "m1", "result": "w"},
+            {"mode": "bounty", "map_id": "m1", "result": "l"},
+            {"mode": "bounty", "map_id": "m2", "result": "w"},
+            {"mode": "gem_grab", "map_id": "m3", "result": "w"},
+            {"mode": "heist", "map_id": "m4", "result": ""},
+        ]
+        summary = draft.history_summary(rows)
+        self.assertEqual(summary["modes"][0], {
+            "name": "bounty", "wins": 2, "losses": 1, "played": 3, "winrate": 67})
+        self.assertEqual(summary["modes"][1]["name"], "gem_grab")
+        self.assertEqual([m["name"] for m in summary["modes"]], ["bounty", "gem_grab"])
+        self.assertEqual(summary["maps"][0]["name"], "m1")
+        self.assertNotIn("heist", [m["name"] for m in summary["modes"]])
+        self.assertEqual(draft.history_summary_line(rows),
+                         "by mode: bounty 2W-1L (67%) \u00b7 gem_grab 1W-0L (100%)")
+        self.assertEqual(draft.history_summary_line([]), "")
+        self.assertEqual(draft.history_summary([]), {"modes": [], "maps": []})
+
 
 class DraftLiveTest(unittest.TestCase):
     def setUp(self):

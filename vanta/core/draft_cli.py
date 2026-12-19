@@ -98,6 +98,9 @@ def format_history(entries) -> str:
     if record:
         head += " \u00b7 " + record
     lines = [head, draft.history_line(entries)]
+    by_mode = draft.history_summary_line(entries)
+    if by_mode:
+        lines.append(by_mode)
     return "\n".join(lines) + "\n"
 
 
@@ -236,7 +239,8 @@ def main(argv=None) -> int:
         if args.as_json:
             print(json.dumps({"entry": entry, "entries": entries,
                               "line": draft.history_line(entries),
-                              "record": draft.history_record(entries)},
+                              "record": draft.history_record(entries),
+                              "summary": draft.history_summary(entries)},
                              ensure_ascii=False))
         else:
             print(format_history(entries), end="")

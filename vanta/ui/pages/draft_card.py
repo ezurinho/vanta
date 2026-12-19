@@ -335,8 +335,10 @@ class DraftCard(T.Panel):
             self._history_key = key
             draft.history_add(logs_dir(), self._brief)
         entries = draft.load_history(draft.history_path(logs_dir()))
+        history_text = " \u00b7 ".join(part for part in (
+            draft.history_line(entries), draft.history_summary_line(entries)) if part)
         self.history.configure(text=self.app.t(
-            "draft.history", line=draft.history_line(entries)))
+            "draft.history", line=history_text))
         if self._show_plan and self._plan is not None:
             picks = [{
                 "name": (entry.get("pick") or {}).get("name") or "",

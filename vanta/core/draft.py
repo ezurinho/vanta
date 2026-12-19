@@ -345,6 +345,44 @@ def history_line(entries) -> str:
     return "last: " + " \u00b7 ".join(parts)
 
 
+def history_summary(entries) -> dict:
+    """Win/loss breakdown of saved drafts by mode and by map.
+
+    Only decided drafts (w/l) count; a group with no decided draft is left
+    out so an empty history prints nothing instead of zeroes.
+    """
+    def bucket(rows, key):
+        out = {}
+        for row in rows:
+            result = (row or {}).get("result")
+            if result not in ("w", "l"):
+                continue
+            name = _text((row or {}).get(key), 40)
+            if not name:
+                continue
+            slot = out.setdefault(name, {"name": name, "wins": 0, "losses": 0})
+            slot["wins" if result == "w" else "losses"] += 1
+        groups = []
+        for slot in out.values():
+            played = slot["wins"] + slot["losses"]
+            slot["played"] = played
+            slot["winrate"] = int(round(100.0 * slot["wins"] / played))
+            groups.append(slot)
+        groups.sort(key=lambda g: (-g["played"], g["name"].lower()))
+        return groups
+
+    rows = list(entries or ())
+    return {"modes": bucket(rows, "mode"), "maps": bucket(rows, "map_id")}
+
+
+def history_summary_line(entries) -> str:
+    """One line for the mode breakdown: `by mode: bounty 2W-1L (67%)`."""
+    summary = history_summary(entries)
+    parts = ["%s %dW-%dL (%d%%)" % (g["name"], g["wins"], g["losses"], g["winrate"])
+             for g in summary["modes"]]
+    return ("by mode: " + " \u00b7 ".join(parts)) if parts else ""
+
+
 def history_result(directory: str, result: str) -> tuple:
     """Set the w/l result on the newest saved draft. Returns (entry, error)."""
     clean = _clean_result(result)

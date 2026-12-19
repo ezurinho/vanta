@@ -1,3 +1,12 @@
+# VANTA 0.5.85
+
+Your draft record, broken down by mode and by map.
+
+- **History summary**: `draft.history_summary(entries)` groups the saved drafts by `mode` and by `map_id` (only decided drafts count), returning `wins`, `losses`, `played` and `winrate` per group, sorted by games played. `draft.history_summary_line(entries)` prints `by mode: bounty 2W-1L (67%) · gem_grab 1W-0L (100%)` and stays empty with no decided draft.
+- **CLI and UI**: `vanta draft history` appends the `by mode:` line and its `--json` output carries `summary`; the draft card shows the same line under the history record.
+- **Tests (`tests/test_draft.py`, `tests/test_draft_cli.py`)**: grouping, tie order, undecided drafts skipped, empty history, CLI text and JSON.
+- Assets: `VANTA.exe`, `VANTA-Setup-0.5.85.exe`, `LICENSE`, `SHA256SUMS.txt`.
+
 # VANTA 0.5.84
 
 Updates announce themselves, and the live draft suggests picks.
