@@ -158,6 +158,9 @@ def main(argv=None) -> int:
     if argv[:1] == ["draft"]:
         from .core.draft_cli import main as draft_cli
         return draft_cli(argv[1:])
+    if argv[:1] == ["compare"]:
+        from .core.compare import main as compare_main
+        return compare_main(argv[1:])
     parser = argparse.ArgumentParser(
         prog="vanta",
         epilog="vanta setup: find an emulator or USB phone and save its profile; "
@@ -166,11 +169,12 @@ def main(argv=None) -> int:
                "vanta harness: check, fuzz or replay a playstyle; "
                "vanta bench --pipeline: measure one frame per stage; "
                "vanta coach: print the coach report from your own matches; "
-               "vanta draft: print the six-slot draft plan")
+               "vanta draft: print the six-slot draft plan; "
+               "vanta compare: run the same seeded bench for several playstyles")
     parser.add_argument("command", nargs="?",
                         choices=("setup", "doctor", "pyla", "harness",
-                                 "capture", "bench", "coach", "draft"),
-                        metavar="setup|doctor|pyla|harness|capture|bench|coach|draft",
+                                 "capture", "bench", "coach", "draft", "compare"),
+                        metavar="setup|doctor|pyla|harness|capture|bench|coach|draft|compare",
                         help="setup: find a device; doctor: report setup; "
                              "pyla: edit playstyles; harness: check, fuzz or "
                              "replay a playstyle; capture: record and replay "

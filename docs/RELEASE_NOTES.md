@@ -1,3 +1,12 @@
+# VANTA 0.5.82
+
+Compare playstyles on the same seeded matches.
+
+- **New command (`vanta compare`)**: runs the headless bench for every playstyle you name (default `ball_hawk` and `universal`) with the same seed, modes, brawler and ally setting, then prints one table: `playstyle`, `runs`, `done`, `done%`, `kills`, `deaths`, `hit%`, `obj%`, plus a `best:` line. Options: `--modes gem_grab,heist` (default all four bench modes), `--matches N` (default 2 per mode), `--seed`, `--no-lead`, `--solo`, `--brawler`. Unknown modes and missing playstyles exit with code 2 and a clear message.
+- **Tests (`tests/test_compare_cli.py`)**: table formatting, empty rows, unknown mode exit code and one real bench match (`ball_hawk` on `gem_grab`) asserting the row, the percent columns and the `best:` line.
+- **Docs**: test counts in README, ARCHITECTURE, QUALITY and FEATURES updated (3150 tests, 2914 headless).
+- Assets: `VANTA.exe`, `VANTA-Setup-0.5.82.exe`, `LICENSE`, `SHA256SUMS.txt`.
+
 # VANTA 0.5.81
 
 English-only installer wizard.

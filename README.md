@@ -2,7 +2,8 @@
 
 VANTA reads the screen and plays Brawl Stars in a local sandbox, or on an emulator or phone with an explicit command. It sends input only when you arm it.
 
-Release [0.5.81](https://github.com/ezurinho/vanta/releases/tag/v0.5.81) (2026-12-18) makes the installer wizard English-only: the `[Languages]` section of `installer/VANTA.iss` now ships just the English entry, so `VANTA-Setup-0.5.81.exe` has no Spanish picker, and a test asserts the installer has no non-English language file; assets are `VANTA.exe`, `VANTA-Setup-0.5.81.exe`, `LICENSE` and `SHA256SUMS.txt`.
+Release [0.5.82](https://github.com/ezurinho/vanta/releases/tag/0.5.82) (2026-12-19) adds `vanta compare`: it runs the headless bench for several playstyles on the same seeds and modes and prints one table (`playstyle`, `runs`, `done`, `done%`, `kills`, `deaths`, `hit%`, `obj%`) with a `best:` line, so a playstyle tweak can be judged against `ball_hawk` and `universal` in one command; assets are `VANTA.exe`, `VANTA-Setup-0.5.82.exe`, `LICENSE` and `SHA256SUMS.txt`.
+Release [0.5.81](https://github.com/ezurinho/vanta/releases/tag/v0.5.81) (2026-12-18) makes the installer wizard English-only: the `[Languages]` section of `installer/VANTA.iss` now ships just the English entry, so `VANTA-Setup-0.5.82.exe` has no Spanish picker, and a test asserts the installer has no non-English language file; assets are `VANTA.exe`, `VANTA-Setup-0.5.82.exe`, `LICENSE` and `SHA256SUMS.txt`.
 
 Release [0.5.80](https://github.com/ezurinho/vanta/releases/tag/v0.5.80) (2026-12-18) adds the per-user installer (`VANTA-Setup-0.5.80.exe`): Start Menu entry, Desktop shortcut, Settings > Apps uninstall and update without losing data; the update download now retries and resumes with Range from the partial file before the SHA-256 check; the draft history line counts wins and losses (`2W-1L`); assets are `VANTA.exe`, `VANTA-Setup-0.5.80.exe`, `LICENSE` and `SHA256SUMS.txt`.
 
@@ -20,7 +21,7 @@ Release [0.5.70](https://github.com/ezurinho/vanta/releases/tag/v0.5.70) (2026-1
 
 ## Install
 
-1. Download `VANTA-Setup-0.5.81.exe` from the release page and run it: it installs per user, adds a Start Menu entry and a Desktop shortcut, shows in Settings > Apps with Uninstall, and keeps your data on updates. `VANTA.exe` alone still runs without an installer.
+1. Download `VANTA-Setup-0.5.82.exe` from the release page and run it: it installs per user, adds a Start Menu entry and a Desktop shortcut, shows in Settings > Apps with Uninstall, and keeps your data on updates. `VANTA.exe` alone still runs without an installer.
 2. From a source checkout, run `install.cmd`. It creates a private Python runtime and leaves `vanta.cmd` in the folder.
 3. Run `vanta.cmd setup --lang en` to find the device, then `vanta.cmd doctor --lang en` for the environment report.
 
@@ -58,6 +59,7 @@ foes: bull"` turns the names seen on the draft screen into the draft state (bans
 - Settings: tilt guard row cycles off, 2, 3 and 5 and saves the choice.
 - Debug: the last frame carries the engine's combat answer as three more readings: the chosen target (distance in tiles and its health), the super gate (`fire` or `hold` with the hit chance) and the shells in the air with the bodies reloading. The copy report keeps the engine's own reason whole, and **save** writes the same report as `diagnostics-YYYYMMDD-HHMMSS.txt` under the logs folder, so a bug report travels as a file. The `playstyle` card names the active file and the parameters its header declares (`aggression`, `withdraw_hp`, `gadget_hp`, `super_hp`, `strafe`, `engage` and the dodge overrides), with `default` where the engine's own value is in effect; a file that does not validate shows its own error line under the card. **bundle** writes one `bundle-YYYYMMDD-HHMMSS.zip` under the logs folder with the report, the last console lines and the settings snapshot, so a bug report travels as a single file.
 - Check my setup: installed and latest version, game link, missing data and last error.
+- Compare playstyles: `vanta.cmd compare ball_hawk universal --matches 2 --modes gem_grab,heist` prints one table with done%, kills, deaths, hit% and objective progress for each playstyle on the same seeds.
 - One-pixel rules, solid fills, no gradient or shadow. Readable at 360 px.
 
 ## Command-line options
