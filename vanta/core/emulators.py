@@ -11,6 +11,7 @@ decision is always the device's own `get-state` answer.
 """
 from __future__ import annotations
 
+import glob
 import os
 import re
 from dataclasses import dataclass
@@ -64,6 +65,32 @@ def _expand(value: str, env) -> str:
                               str(env.get(name, "") or ""))
     value = value.replace("${HOME}", str(env.get("HOME", "") or ""))
     return os.path.normpath(value)
+
+
+def _expand_paths(value: str, env) -> tuple[str, ...]:
+    """One path template, or every match when it carries a `*` wildcard.
+
+    MuMu ships adb inside `nx_device/<version>/shell/`, and the version
+    number changes between releases (12.0, 15.0, ...), so the template is a
+    glob: the first existing match (sorted, newest last) wins in find_adb.
+    """
+    path = _expand(value, env)
+    if "*" not in path and "?" not in path:
+        return (path,)
+    try:
+        matches = sorted(glob.glob(path))
+    except OSError:
+        matches = []
+    return tuple(os.path.normpath(match) for match in matches)
+
+
+def _expand_list(values, env) -> tuple[str, ...]:
+    out: list[str] = []
+    for item in values:
+        for path in _expand_paths(item, env):
+            if path not in out:
+                out.append(path)
+    return tuple(out)
 
 
 
@@ -127,11 +154,9 @@ def _profile(key: str, data, env) -> EmulatorProfile:
     return EmulatorProfile(
         key=key,
         label=label.strip(),
-        adb_paths=tuple(_expand(item, env) for item in _string_list(data, "adb_paths")),
-        manager_paths=tuple(_expand(item, env)
-                            for item in _string_list(data, "manager_paths")),
-        config_paths=tuple(_expand(item, env)
-                           for item in _string_list(data, "config_paths")),
+        adb_paths=_expand_list(_string_list(data, "adb_paths"), env),
+        manager_paths=_expand_list(_string_list(data, "manager_paths"), env),
+        config_paths=_expand_list(_string_list(data, "config_paths"), env),
         ports=_ports(data, env),
         serials=_string_list(data, "serials"),
         processes=_string_list(data, "processes"),

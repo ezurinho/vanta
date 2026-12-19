@@ -4102,6 +4102,12 @@ def device_status(max_age: float = 20.0) -> tuple[bool, str, tuple]:
                                   daemon=True)
         _DEVICE_STATUS["thread"] = thread
         thread.start()
+    if value is None:
+        # The probe is one `adb get-state` (3 s cap). Waiting a moment here
+        # means the first paint usually gets the real answer instead of a
+        # "checking device..." that no repaint would ever replace.
+        thread.join(0.9)
+        value = _DEVICE_STATUS["value"]
     return value or (False, "device.checking", ())
 
 

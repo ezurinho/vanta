@@ -15,17 +15,48 @@ schema = 1
 
 [profiles.mumu]
 label = "MuMu Player 12"
-processes = ["MuMuPlayer.exe", "MuMuNxMain.exe", "MuMuNxDevice.exe"]
-windows = ["Android Device", "MuMu"]
+processes = [
+  "MuMuPlayer.exe", "MuMuNxMain.exe", "MuMuNxDevice.exe",
+  "MuMuPlayerRemoteBackend.exe", "MuMuVMMHeadless.exe",
+  "NemuPlayer.exe", "NemuHeadless.exe", "MEmuHeadless.exe",
+]
+windows = ["Android Device", "MuMu", "MuMuPlayer", "MuMuPlayerGlobal"]
+# MuMu 12 (MuMuPlayer-12.0), MuMu Nx / Global 15 (MuMuPlayer) and older
+# installers each ship adb in a different folder. nx_device/<version>/shell
+# is a wildcard: the version number changes between releases.
 adb_paths = [
   "${ProgramFiles}/Netease/MuMuPlayer/nx_main/adb.exe",
+  "${ProgramFiles}/Netease/MuMuPlayer/nx_device/*/shell/adb.exe",
   "${ProgramFiles}/Netease/MuMuPlayer-12.0/shell/adb.exe",
   "${ProgramFiles}/Netease/MuMuPlayer-12.0/nx_main/adb.exe",
+  "${ProgramFiles}/Netease/MuMuPlayer-12.0/nx_device/*/shell/adb.exe",
+  "${ProgramFiles}/Netease/MuMuPlayerGlobal/nx_main/adb.exe",
+  "${ProgramFiles}/Netease/MuMuPlayerGlobal/nx_device/*/shell/adb.exe",
+  "${ProgramFiles}/Netease/MuMu Player 12/shell/adb.exe",
+  "${ProgramFiles}/Netease/MuMuPlayer/nx_main/adb.exe",
   "${ProgramFiles(x86)}/Netease/MuMuPlayer/nx_main/adb.exe",
+  "${ProgramFiles(x86)}/Netease/MuMuPlayer-12.0/shell/adb.exe",
+  "${LOCALAPPDATA}/Netease/MuMuPlayer/nx_main/adb.exe",
+  "${LOCALAPPDATA}/Netease/MuMuPlayer-12.0/shell/adb.exe",
+  "${LOCALAPPDATA}/Programs/Netease/MuMuPlayer/nx_main/adb.exe",
+  "${LOCALAPPDATA}/Programs/Netease/MuMuPlayer-12.0/shell/adb.exe",
 ]
 manager_paths = [
   "${ProgramFiles}/Netease/MuMuPlayer/nx_main/MuMuManager.exe",
   "${ProgramFiles}/Netease/MuMuPlayer-12.0/nx_main/MuMuManager.exe",
+  "${ProgramFiles}/Netease/MuMuPlayerGlobal/nx_main/MuMuManager.exe",
+  "${ProgramFiles}/Netease/MuMuPlayer-12.0/shell/MuMuManager.exe",
+  "${ProgramFiles(x86)}/Netease/MuMuPlayer/nx_main/MuMuManager.exe",
+  "${LOCALAPPDATA}/Netease/MuMuPlayer/nx_main/MuMuManager.exe",
+]
+# MuMu 12 / Nx write the forwarded host ports (adb 16384, 17422, ...) to each
+# instance's configs/vm_config.json. They are read before the documented list.
+config_paths = [
+  "${ProgramFiles}/Netease/MuMuPlayer/vms/*/configs/vm_config.json",
+  "${ProgramFiles}/Netease/MuMuPlayer-12.0/vms/*/configs/vm_config.json",
+  "${ProgramFiles}/Netease/MuMuPlayerGlobal/vms/*/configs/vm_config.json",
+  "${ProgramFiles(x86)}/Netease/MuMuPlayer/vms/*/configs/vm_config.json",
+  "${LOCALAPPDATA}/Netease/MuMuPlayer/vms/*/configs/vm_config.json",
 ]
 # MuMu is documented as 16384 for instance 0, then +32 per instance. A busy
 # port moves by one, and old builds used 7555. These are search candidates;
@@ -34,7 +65,7 @@ port_base = 16384
 port_step = 32
 port_instances = 12
 port_offsets = [0, 1]
-legacy_ports = [7555]
+legacy_ports = [7555, 5555]
 
 [profiles.bluestacks]
 label = "BlueStacks 5"

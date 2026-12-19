@@ -292,6 +292,11 @@ def engine_status() -> dict:
     if capture:
         status["capture"] = (True, "engine.window_adb" if adb
                              else "engine.window", ())
+    elif adb:
+        # mss only reads a desktop window; the ADB framebuffer (`exec-out
+        # screencap`) and scrcpy do not need it. Saying "mss not installed"
+        # as the whole capture state made a working MuMu look broken.
+        status["capture"] = (True, "engine.adb_capture", ())
     else:
         status["capture"] = (False, "engine.no_capture", ())
     try:

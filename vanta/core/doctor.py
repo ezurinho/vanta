@@ -122,6 +122,7 @@ class DoctorReport:
     playstyle: str | None = None
     playstyle_name: str | None = None
     profile_source: str | None = None
+    guide: str | None = None
     checks: list[live.Check] = field(default_factory=list)
     missing: list[str] = field(default_factory=list)
 
@@ -143,6 +144,7 @@ class DoctorReport:
             "model": self.model,
             "playstyle": self.playstyle,
             "playstyle_name": self.playstyle_name,
+            "guide": self.guide,
             "ready": self.ready,
             "missing": list(self.missing),
             "checks": [check.__dict__ for check in self.checks],
@@ -167,6 +169,8 @@ class DoctorReport:
                 row("playstyle", self.playstyle_name or self.playstyle),
                 row("perfil", self.profile_source or "sin perfil"),
             ]
+            if self.guide:
+                rows.append(row("guía", self.guide))
             if self.missing:
                 names = {"profile": "perfil"}
                 rows.append(row("missing", ", ".join(
@@ -188,11 +192,34 @@ class DoctorReport:
             row("playstyle", self.playstyle_name or self.playstyle),
             row("profile", self.profile_source or "no profile"),
         ]
+        if self.guide:
+            rows.append(row("guide", self.guide))
         if self.missing:
             rows.append(row("missing", ", ".join(self.missing)))
         else:
             rows.append(row("state", "READY to check a match"))
         return rows
+
+
+def resolution_guide(size, dpi=None, model: str | None = None) -> str | None:
+    """In-app resolution hint for the emulator, read from the real device.
+
+    The layout is fitted to the pixels `wm size` returns; when that size is
+    outside the checked table or the device is a portrait phone panel, the
+    user gets the exact profile to set in MuMu instead of hunting a mismatch.
+    """
+    if not size:
+        return None
+    width, height = int(size[0]), int(size[1])
+    problem = profiles.resolution_problem(width, height)
+    if problem is None and width >= height:
+        return None
+    target = "1280x720 (DPI 240) or 1920x1080"
+    return ("device reads %dx%d%s%s: set MuMu to %s in its display settings; "
+            "VANTA reads wm size and fits the HUD to that frame, a 720p "
+            "profile is the lightest and steadiest" % (
+                width, height, " / DPI %d" % dpi if dpi else "",
+                (" (%s)" % model) if model else "", target))
 
 
 def inspect(tools: live.Tools | None = None, playstyle: str | None = None,
@@ -362,6 +389,7 @@ def inspect(tools: live.Tools | None = None, playstyle: str | None = None,
         playstyle=playstyle_path,
         playstyle_name=playstyle_name,
         profile_source=(profile.source if profile is not None else None),
+        guide=resolution_guide(size, dpi, device_model),
         checks=check_list,
         missing=missing,
     )

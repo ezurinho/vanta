@@ -1349,9 +1349,19 @@ STRINGS = {
         "pt": "janela + adb prontos",
     },
     "engine.no_capture": {
-        "es": "mss no instalado",
-        "en": "mss not installed",
-        "pt": "mss n\u00e3o instalado",
+        "es": "sin captura: instala mss o conecta adb",
+        "en": "no capture backend: install mss or connect adb",
+        "pt": "sem captura: instale mss ou conecte adb",
+    },
+    "engine.adb_capture": {
+        "es": "captura por adb lista",
+        "en": "adb screencap ready",
+        "pt": "captura via adb pronta",
+    },
+    "resolution.guide": {
+        "es": "guía de resolución: en MuMu usa 1280x720 (DPI 240) o 1920x1080; VANTA se adapta a la resolución real que lea de wm size",
+        "en": "resolution guide: in MuMu use 1280x720 (DPI 240) or 1920x1080; VANTA adapts to the real size read from wm size",
+        "pt": "guia de resolução: no MuMu use 1280x720 (DPI 240) ou 1920x1080; o VANTA se adapta ao tamanho real lido de wm size",
     },
     "engine.health": {
         "es": "Barras de salud en vivo",

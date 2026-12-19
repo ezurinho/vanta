@@ -33,6 +33,9 @@ class EngineCard:
         self.state = "idle"
         self.at = 0.0
         self.on_state = on_state
+        self._jobs = None
+        self._retry_after = None
+        self._checking_text = ""
         self.panel = T.Panel(parent, pad=pad)
         self.panel.pack(fill="x", pady=pady)
         card_title(self.panel.body, title)
@@ -60,6 +63,8 @@ class EngineCard:
             text = self.app.t(state_key)
             if args:
                 text = text % args
+            if state_key == "device.checking":
+                self._checking_text = text
             self._paint_row(self.cards[key], text, ok)
 
     def _paint_row(self, row, text, ok):
@@ -84,6 +89,7 @@ class EngineCard:
         # readings under a sentence that says the manager did not answer.
         self._clear()
         self._set_state("asking")
+        self._jobs = jobs
         jobs.submit(engine_status, apply=self._ready)
 
     def _clear(self):
@@ -107,3 +113,29 @@ class EngineCard:
         self.at = time.monotonic()
         self._set_state("ready")
         self.paint(states)
+        # The device probe runs in its own thread and can still be in flight
+        # when the other rows are ready; ask again shortly instead of leaving
+        # "checking device..." on screen until the page is reopened.
+        if any(state_key == "device.checking"
+               for _ok, state_key, _args in states.values()):
+            self._schedule_recheck()
+
+    def _schedule_recheck(self):
+        if self._retry_after is not None:
+            return
+        try:
+            self._retry_after = self.panel.after(1500, self._recheck)
+        except tk.TclError:
+            self._retry_after = None
+
+    def _recheck(self):
+        self._retry_after = None
+        if self.state != "ready" or self._jobs is None:
+            return
+        row = self.cards.get("device")
+        # Only a row still reading the checking sentence triggers a re-ask.
+        checking = self._checking_text
+        text = str(row.cget("text")) if row is not None else ""
+        if checking and text == checking:
+            self.at = 0.0
+            self.refresh(self._jobs)

@@ -182,6 +182,40 @@ def parse_rotation(text: str) -> int | None:
     return int(match.group(1)) if match else None
 
 
+def parse_mumu_config_ports(text: str) -> list[int]:
+    """Forwarded host ports from MuMu's `vm_config.json` (`port_forward`).
+
+    MuMu 12 / Nx do not report `adb_port` in `MuMuManager info`: the adb port
+    lives in each instance's `configs/vm_config.json` as
+    `port_forward.<name>.host_port` (16384 for instance 0, 17422, 19480...).
+    """
+    try:
+        data = json.loads(text or "{}")
+    except ValueError:
+        return []
+    ports: list[int] = []
+
+    def add(value):
+        if isinstance(value, str) and value.isdigit():
+            value = int(value)
+        if isinstance(value, int) and not isinstance(value, bool)                 and 1 <= value <= 65535 and value not in ports:
+            ports.append(value)
+
+    def walk(value):
+        if isinstance(value, dict):
+            for key, child in value.items():
+                if key == "host_port":
+                    add(child)
+                else:
+                    walk(child)
+        elif isinstance(value, list):
+            for child in value:
+                walk(child)
+
+    walk(data)
+    return ports
+
+
 def parse_mumu_ports(text: str) -> list[int]:
     """adb_port values from `MuMuManager info -v all`, running first."""
     try:
@@ -263,6 +297,12 @@ def emulator_ports(spec: Emulator, exists=os.path.isfile,
     """A live port from the manager/config, then the documented fallbacks."""
     ports: list[int] = []
     if spec.key == "mumu":
+        # The instance configs carry the real forwarded ports for MuMu 12 and
+        # Nx; they are read first because the Nx manager prints no adb_port.
+        for path in spec.config_paths:
+            text = reader(path)
+            if text:
+                ports.extend(parse_mumu_config_ports(text))
         for manager in spec.manager_paths:
             if not exists(manager):
                 continue
@@ -272,6 +312,10 @@ def emulator_ports(spec: Emulator, exists=os.path.isfile,
             break
         if not ports:
             ports.extend(spec.ports or mumu_ports())
+        else:
+            for port in (spec.ports or mumu_ports()):
+                if port not in ports:
+                    ports.append(port)
     elif spec.key == "bluestacks":
         for path in spec.config_paths:
             text = reader(path)
