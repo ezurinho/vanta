@@ -1,3 +1,14 @@
+# VANTA 0.5.91
+
+ONNX vision entry point, credits, Settings wrap fix and an end-to-end update test.
+
+- **ONNX vision entry point**: `vanta/core/vision_onnx.py` builds the ONNX detector when a model file and onnxruntime are present, accepts an injected session for tests, and otherwise returns `None` so the game loop keeps its existing detector. `vision_status()` gives a one-line English status for Settings and doctor output.
+- **Credits**: `CREDITS.md` (simple English) credits PylaAI (https://github.com/PylaAI/PylaAI, CC BY-NC 4.0), sonREvenge/Alyp and nyavke/VvokAI for the ONNX vision, aim and game-loop ideas. VANTA is its own project, not a fork.
+- **Settings About card**: both notes now wrap from the right column width and start at a narrow wrap, so the panel shrinks and grows with the window again on every font metric (fixes the two windowed layout tests on the Windows runner).
+- **Update end to end (tests/test_update_e2e.py)**: check the latest release, show a short changelog only when newer, retry after a dropped line, reject a wrong SHA-256 and throw the download away, then stage and apply the new exe while `%LOCALAPPDATA%` user data stays.
+- **Tests (tests/test_vision_onnx.py)**: no model, empty file, injected session, broken model factory, status lines.
+- Assets: VANTA.exe, VANTA-Setup-0.5.91.exe, LICENSE, SHA256SUMS.txt.
+
 # VANTA 0.5.90
 
 The farm loop no longer closes and reopens Brawl Stars on its own.

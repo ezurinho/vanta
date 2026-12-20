@@ -256,11 +256,16 @@ class SettingsPage(tk.Frame):
         # The exact footer every VANTA window carries.
         T.label(about.body, "made by ezur", T.EYEBROW, fg=T.DIM).pack(
             anchor="w", pady=(3, 0))
-        T.label(about.body, app.t("settings.about_note"),
-                T.SMALL, fg=T.MUTED).pack(anchor="w", pady=(2, 0))
+        # Both notes start wrapped to a narrow room: a long wrap at build
+        # time would pin the column's minimum width and the wrap could then
+        # never shrink again when the window gets smaller.
+        self.about_text = T.label(
+            about.body, app.t("settings.about_note"),
+            T.SMALL, fg=T.MUTED, wraplength=220)
+        self.about_text.pack(anchor="w", pady=(2, 0))
         self.about_note = T.label(
             about.body, app.t("settings.safety"),
-            T.EYEBROW, fg=T.DIM, wraplength=400)
+            T.EYEBROW, fg=T.DIM, wraplength=220)
         self.about_note.pack(anchor="w", pady=(T.GAP_ROW, 0))
         # Wrapped to the panel body, not to the label: the label's own width
         # is its text's width, so it would only ever narrow and never expand
@@ -339,8 +344,17 @@ class SettingsPage(tk.Frame):
         name = fit(self._play_name_text, room, T.LABEL, "bold")
         T.set_if_changed(self.play_name, text=name)
 
-    def _wrap_about(self, event):
-        if not T.rewrap(self.about_note, event.width - 2):
+    def _wrap_about(self, event=None):
+        # The room is the right column's width, not the panel body's own
+        # width: the body is sized by its children, so a wrap read from it
+        # can only shrink and never grow back (or it pins the column).
+        column = self.right.winfo_width()
+        if column <= 1:
+            column = getattr(event, "width", 0) or 0
+        room = max(160, column - 2 * T.PAD_TIGHT - 6)
+        moved = T.rewrap(self.about_note, room, 120)
+        moved = T.rewrap(self.about_text, room, 120) or moved
+        if not moved:
             return
         # A panel fit inside a Configure would re-enter the idle loop that is
         # already delivering this event; defer it to the next idle pass.
@@ -359,6 +373,7 @@ class SettingsPage(tk.Frame):
                                  T.GAP_TIGHT)
 
     def _fit_right(self, event):
+        self._wrap_about()
         self._apply_right(event.height)
         self._fold_soon()
 

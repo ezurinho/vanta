@@ -1,8 +1,10 @@
 # VANTA
 
-[![Download for Windows](https://img.shields.io/badge/Download-VANTA%200.5.90-2ea44f?style=for-the-badge&logo=github)](https://github.com/ezurinho/vanta/releases/latest/download/VANTA-Setup-0.5.90.exe) [![All releases](https://img.shields.io/badge/Releases-all%20versions-1f6feb?style=for-the-badge&logo=github)](https://github.com/ezurinho/vanta/releases)
+[![Download for Windows](https://img.shields.io/badge/Download-VANTA%200.5.91-2ea44f?style=for-the-badge&logo=github)](https://github.com/ezurinho/vanta/releases/latest/download/VANTA-Setup-0.5.91.exe) [![All releases](https://img.shields.io/badge/Releases-all%20versions-1f6feb?style=for-the-badge&logo=github)](https://github.com/ezurinho/vanta/releases)
 
 VANTA reads the screen and plays Brawl Stars in a local sandbox, or on an emulator or phone with an explicit command. It sends input only when you arm it.
+
+Release [0.5.91](https://github.com/ezurinho/vanta/releases/tag/v0.5.91) (2026-12-20): ONNX vision entry point (`vanta/core/vision_onnx.py`, optional onnxruntime, injected session for tests, honest status line), `CREDITS.md` with the PylaAI (CC BY-NC 4.0), sonREvenge/Alyp and nyavke/VvokAI credits, the About card on Settings rewraps from the right column width so it shrinks and grows with the window again, and an end-to-end update test (check, short changelog only when newer, retry after a dropped line, SHA-256 mismatch rejected, apply keeps user data). Assets: `VANTA.exe`, `VANTA-Setup-0.5.91.exe`, `LICENSE`, `SHA256SUMS.txt`.
 
 Release [0.5.90](https://github.com/ezurinho/vanta/releases/tag/v0.5.90) (2026-12-20): the farm loop never closes or reopens a running Brawl Stars. On a bad frame it checks the game pid and the resumed activity: alive and in front, the reload is skipped; alive behind HOME, it comes back to the front; only a dead process is launched. The capture floor now follows the real device (35 % of the short side: 1280x720 accepts the 720x404 stream, 1920x1080 accepts 404) instead of the fixed 1080-class demand that refused every 720p frame; restarts are throttled to one per 90 s. Assets: `VANTA.exe`, `VANTA-Setup-0.5.90.exe`, `LICENSE`, `SHA256SUMS.txt`.
 
@@ -28,7 +30,7 @@ Release [0.5.70](https://github.com/ezurinho/vanta/releases/tag/v0.5.70) (2026-1
 
 ## Install
 
-1. Download `VANTA-Setup-0.5.90.exe` from the release page and run it: it installs per user, adds a Start Menu entry and a Desktop shortcut, shows in Settings > Apps with Uninstall, and keeps your data on updates. `VANTA.exe` alone still runs without an installer.
+1. Download `VANTA-Setup-0.5.91.exe` from the release page and run it: it installs per user, adds a Start Menu entry and a Desktop shortcut, shows in Settings > Apps with Uninstall, and keeps your data on updates. `VANTA.exe` alone still runs without an installer.
 2. From a source checkout, run `install.cmd`. It creates a private Python runtime and leaves `vanta.cmd` in the folder.
 3. Run `vanta.cmd setup --lang en` to find the device, then `vanta.cmd doctor --lang en` for the environment report.
 
@@ -89,6 +91,10 @@ The **Updates** page shows the installed, latest and published versions, the cha
 - No OCR for brawler names, popups, the mode, the score or the map.
 - No visual safe or zone detector. Heist and Hot Zone use the objective geometry with the bundled `zone_holder` playstyle, not a screen read of the zone.
 - No model weights ship with VANTA. No account system, cloud queue or telemetry.
+
+## Credits
+
+VANTA's vision, aim and game-loop design were inspired by PylaAI (CC BY-NC 4.0, https://github.com/PylaAI/PylaAI), sonREvenge/Alyp and nyavke/VvokAI. VANTA is its own project, not a fork. See [CREDITS.md](CREDITS.md).
 
 ## Warning
 
