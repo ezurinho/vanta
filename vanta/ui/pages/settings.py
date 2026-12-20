@@ -274,9 +274,12 @@ class SettingsPage(tk.Frame):
         self._about_fit_pending = False
         about.body.bind("<Configure>", lambda e: self._wrap_about(e))
 
-        T.Button(about.body, "GitHub", app.open_repo, variant="quiet", width=84,
-                 height=T.BUTTON_H_CARD, font_size=T.SMALL, icon_name="code",
-                 bg=T.SURFACE).pack(anchor="w", pady=(T.GAP_CARD // 2, 0))
+        self.about_button = T.Button(
+            about.body, "GitHub", app.open_repo, variant="quiet", width=84,
+            height=T.BUTTON_H_CARD, font_size=T.SMALL, icon_name="code",
+            bg=T.SURFACE)
+        self.about_button.pack(anchor="w", pady=(T.GAP_CARD // 2, 0))
+        self._about_text_shown = True
 
         for panel in (session, playstyle, shortcuts, lang, self.engine.panel,
                        data, about):
@@ -401,13 +404,26 @@ class SettingsPage(tk.Frame):
         visible = (lang.winfo_reqheight() + engine.winfo_reqheight()
                    + data.winfo_reqheight() + 2 * T.GAP_TIGHT)
         self._about_need = visible + T.GAP_TIGHT + about.winfo_reqheight()
-        want_about = height >= self._about_need
+        # When the column is a few pixels short, the About card drops its
+        # long note instead of the whole card: the status, version and the
+        # safety line stay reachable at the minimum window size.
+        text_need = self.about_text.winfo_reqheight() + 2
+        compact_need = self._about_need - text_need
+        full_about = height >= self._about_need
+        want_about = full_about or height >= compact_need
         if want_about != self._about_shown:
             self._about_shown = want_about
             if want_about:
                 about.pack(fill="x", pady=(T.GAP_TIGHT, 0))
             else:
                 about.pack_forget()
+        if want_about and full_about != self._about_text_shown:
+            self._about_text_shown = full_about
+            if full_about:
+                self.about_text.pack(anchor="w", pady=(2, 0), before=self.about_button)
+            else:
+                self.about_text.pack_forget()
+            about.fit()
         # The persistence line is the data card's quietest sentence: it
         # gives way when the column is short, before the card is cut.
         want_note = height >= need
