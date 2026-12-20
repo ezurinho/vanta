@@ -90,6 +90,14 @@ class HeadlessRenderTest(unittest.TestCase):
     width = 1280
     height = 800
 
+    def _close_app(self) -> None:
+        # Tk objects must be finalized on the main thread. On CI the garbage
+        # collector ran on a worker thread and Tcl aborted with "Tcl_AsyncDelete:
+        # async handler deleted by the wrong thread". Collect here, in order.
+        import gc
+        self.app.destroy()
+        gc.collect()
+
     def setUp(self) -> None:
         from vanta.ui import app as ui
 
@@ -97,7 +105,7 @@ class HeadlessRenderTest(unittest.TestCase):
         self.artifacts = Path(__file__).resolve().parent.parent / "build" / "ui-render"
         self.artifacts.mkdir(parents=True, exist_ok=True)
         self.app = ui.App("bounty", persist=False, hidden=True, language="en")
-        self.addCleanup(self.app.destroy)
+        self.addCleanup(self._close_app)
         self.app.overrideredirect(True)
         # The product floor is 1120x700 so a real window never opens smaller
         # than its type. This test forces the documented 360x640 layout, so it
