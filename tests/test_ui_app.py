@@ -4962,6 +4962,10 @@ class ScaledLayoutTest(unittest.TestCase):
         app.update()
         for label, name in ((page.play_desc, "play file line"),
                             (page.about_note, "about note")):
+            if not label.winfo_ismapped():
+                # The About card folds away on short columns (see the 150 %
+                # test below); an unmapped label has no column to fit.
+                continue
             self.assertLessEqual(
                 label.winfo_reqwidth(), label.winfo_width() + 2,
                 "the %s is wider than its column" % name)
