@@ -1,3 +1,14 @@
+# VANTA 0.6.2
+
+The updater, the doctor and the harness name the real release assets again.
+
+- **Updater picks VANTA.exe, never Setup**: a release ships `VANTA.exe` (one-file build), `VANTA-Setup-<version>.exe` (per-user installer), `LICENSE` and `SHA256SUMS.txt`, with no zip. `parse_release` chooses `VANTA.exe`, `expected_sha256` reads `SHA256SUMS.txt`, `download_update` stages it as `payload/VANTA.exe`; the Setup installer is never selected. New test `test_release_with_setup_and_exe_picks_the_exe_never_the_setup`.
+- **Live end-to-end proof**: a run against the real v0.6.1 release downloaded the 91,493,546-byte `VANTA.exe` in 2.4 s, matched SHA-256 `53cbb0e674609da231fb007f60060fcbda7aa3b573063512f7f940adb29c01d4`, staged it, applied it over a test install (exe hash equal to the release) and kept the user's `settings.json` byte for byte.
+- **Doctor and harness**: `upgrade_commands` prints `VANTA-Setup-<version>.exe` (installer, silent `/S`) and `VANTA.exe` (portable) from the release; the removed `VANTA-<tag>-win64.zip` is no longer named, and the doctor hints say "release" instead of "release zip".
+- **Updates hint**: Spanish and Portuguese no longer mention a zip; English is unchanged.
+- **Tests**: `tests/test_update_e2e.py` (new release-shape test), `tests/test_pyla_update.py` (expects `VANTA-Setup-<ver>.exe` and `VANTA.exe`, not `win64.zip`), `tests/test_round192.py`; 55 passed in the targeted run. `ruff` clean.
+- Assets: VANTA.exe, VANTA-Setup-0.6.2.exe, LICENSE, SHA256SUMS.txt.
+
 # VANTA 0.6.1
 
 A failure never leaves VANTA in a red `failed` state, and a running Brawl Stars is never relaunched.

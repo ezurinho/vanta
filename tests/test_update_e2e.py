@@ -118,6 +118,33 @@ class UpdateFlowTest(unittest.TestCase):
             updates.download_update(check, opener=opener, temp_dir=self.tmp.name)
         self.assertEqual(set(os.listdir(self.tmp.name)), before, "the rejected download is thrown away")
 
+    def test_release_with_setup_and_exe_picks_the_exe_never_the_setup(self):
+        # The real release ships VANTA.exe, VANTA-Setup-<ver>.exe, LICENSE and
+        # SHA256SUMS.txt, with no zip. The updater must take VANTA.exe (the
+        # one-file build), read its hash from SHA256SUMS.txt and stage it as
+        # payload/VANTA.exe; the Setup installer is never picked.
+        assets = [
+            exe_asset(),
+            exe_asset("VANTA-Setup-0.5.91.exe"),
+            {"name": "LICENSE", "browser_download_url": "https://example.test/LICENSE", "size": 0},
+            sums_asset(),
+        ]
+        check = updates.check_for_update(
+            "0.5.90", opener=opener_for({"latest": json.dumps(release(assets)).encode()}))
+        self.assertIsNotNone(check.asset)
+        self.assertEqual(check.asset.name, "VANTA.exe")
+        self.assertEqual(check.checksum_asset.name, "SHA256SUMS.txt")
+        self.assertTrue(updates.is_binary_asset(check.asset))
+        self.assertEqual(updates._payload_name(check), "VANTA.exe")
+        opener = opener_for({"VANTA.exe": Response(self.exe_bytes), "SHA256SUMS.txt": Response(self.sums)})
+        downloaded = updates.download_update(check, opener=opener, temp_dir=self.tmp.name)
+        self.addCleanup(downloaded.cleanup)
+        self.assertFalse(any("Setup" in url for url in opener.calls), opener.calls)
+        payload = os.path.join(downloaded.root, "VANTA.exe")
+        self.assertTrue(os.path.isfile(payload))
+        with open(payload, "rb") as handle:
+            self.assertEqual(handle.read(), self.exe_bytes)
+
     def test_apply_installs_the_new_exe_and_keeps_user_data(self):
         check = updates.check_for_update(
             "0.5.90", opener=opener_for({"latest": json.dumps(release([exe_asset(), sums_asset()])).encode()}))

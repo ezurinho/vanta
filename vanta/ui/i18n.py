@@ -127,12 +127,12 @@ STRINGS = {
         "pt": "baixar para reiniciar",
     },
     "updates.mode.hint": {
-        "es": "solo avisar comprueba; descargar al reiniciar verifica el zip "
-        "y lo guarda para el pr\u00f3ximo arranque.",
+        "es": "solo avisar comprueba; descargar al reiniciar verifica la "
+        "actualizaci\u00f3n y la guarda para el pr\u00f3ximo arranque.",
         "en": "notify only checks the release; download for restart verifies "
         "it and keeps it for the next start.",
         "pt": "apenas avisar verifica a vers\u00e3o; baixar para reiniciar "
-        "valida o zip e o guarda para a pr\u00f3xima abertura.",
+        "valida a atualiza\u00e7\u00e3o e a guarda para a pr\u00f3xima abertura.",
     },
     "updates.button": {"es": "actualizaciones", "en": "updates",
                       "pt": "atualizações"},

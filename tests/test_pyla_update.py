@@ -215,7 +215,9 @@ class UpdateCliTest(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn("Status: update available", result.stdout)
         self.assertIn("releases/tag/v" + NEWER, result.stdout)
-        self.assertIn("VANTA-%s-win64.zip" % NEWER, result.stdout)
+        self.assertIn("VANTA-Setup-%s.exe" % NEWER, result.stdout)
+        self.assertIn("VANTA.exe", result.stdout)
+        self.assertNotIn("win64.zip", result.stdout)
         self.assertNotIn("Traceback", result.stderr)
 
     def test_an_older_release_exits_zero(self):

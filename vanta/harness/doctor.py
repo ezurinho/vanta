@@ -116,13 +116,13 @@ def doctor_report(data):
     elif not playstyle:
         missing = "The bundled pyla_ball_hawk.pyla is missing from playstyles/."
     elif not chart:
-        missing = "Restore playstyle_chart.py from the release zip."
+        missing = "Restore playstyle_chart.py from the release."
     elif not report:
-        missing = "Use a release zip with the recent-form report."
+        missing = "Use a release with the recent-form report."
     elif not peak:
-        missing = "Use a release zip with the peak-window report."
+        missing = "Use a release with the peak-window report."
     elif not streak:
-        missing = "Use a release zip with the strong-streak report."
+        missing = "Use a release with the strong-streak report."
     elif log_dir and not log_dir_found:
         missing = "Set PYLA_MATCH_LOGS to the folder with match logs."
     elif not logs:
@@ -376,15 +376,22 @@ def update_rows(version, info):
 
 
 def upgrade_commands(tag=""):
-    """Copyable Windows zip commands for a release. It runs nothing."""
+    """Copyable Windows commands for a release. It runs nothing.
+
+    A release ships ``VANTA-Setup-<version>.exe`` (the per-user installer)
+    and ``VANTA.exe`` (the one-file build); there is no zip asset. The
+    commands download the installer for an installed copy and the exe for a
+    portable copy.
+    """
     tag = _tag(tag)
     if not tag:
-        return ["Open " + RELEASES + " and download the latest zip."]
-    zip_name = "VANTA-%s-win64.zip" % tag
-    url = RELEASES + "/download/v" + tag + "/" + zip_name
+        return ["Open " + RELEASES + " and download the latest Setup or VANTA.exe."]
+    setup = "VANTA-Setup-%s.exe" % tag
+    base = RELEASES + "/download/v" + tag + "/"
     return [
-        'curl.exe -L "%s" -o "%s"' % (url, zip_name),
-        'Expand-Archive "%s" -DestinationPath vanta-update -Force' % zip_name,
+        'curl.exe -L "%s%s" -o "%s"' % (base, setup, setup),
+        '"%s" /S' % setup,
+        'curl.exe -L "%sVANTA.exe" -o "VANTA.exe"' % base,
     ]
 
 
