@@ -1,8 +1,10 @@
 # VANTA
 
+[![Download for Windows](https://img.shields.io/badge/Download-VANTA%200.5.87-2ea44f?style=for-the-badge&logo=github)](https://github.com/ezurinho/vanta/releases/latest/download/VANTA-Setup-0.5.87.exe) [![All releases](https://img.shields.io/badge/Releases-all%20versions-1f6feb?style=for-the-badge&logo=github)](https://github.com/ezurinho/vanta/releases)
+
 VANTA reads the screen and plays Brawl Stars in a local sandbox, or on an emulator or phone with an explicit command. It sends input only when you arm it.
 
-Release [0.5.86](https://github.com/ezurinho/vanta/releases/tag/v0.5.86) (2026-12-19): MuMu detection now finds every installer (MuMu Nx / Global `nx_device/<ver>/shell/adb.exe`, MuMu 12, `%LOCALAPPDATA%` copies), reads the real forwarded adb ports from each instance `vm_config.json`, shows `adb screencap ready` when ADB works without mss, stops leaving `checking device…` on screen, and prints an in-app resolution guide from the real `wm size` (`1280x720 (DPI 240) or 1920x1080`); assets are `VANTA.exe`, `VANTA-Setup-0.5.86.exe`, `LICENSE` and `SHA256SUMS.txt`.
+Release [0.5.87](https://github.com/ezurinho/vanta/releases/tag/v0.5.87) (2026-12-20): VANTA now picks the adb of the emulator that is running (not a system adb such as scrcpy's), so MuMu is found when it is open. With MuMu running and no device yet the engine card says `MuMu Player running · waiting for device`, not "not installed". The device probe runs real discovery (`adb devices`, then `adb connect` on the MuMu config ports) and reads the real size. The resolution guide is now inside the app, under the engine rows. New `vanta.core.fullauto_plan` is the full-auto plan for all of Brawl Stars: rewards, boxes, quests, brawler, mode, play, repeat, bounded and resolution independent. Assets: `VANTA.exe`, `VANTA-Setup-0.5.87.exe`, `LICENSE`, `SHA256SUMS.txt`.
 Release [0.5.84](https://github.com/ezurinho/vanta/releases/tag/v0.5.84) (2026-12-19): the update check now runs by itself while the window is open — at launch (six-hour cache), every ten minutes, and when the window comes back to the front (at most once a minute) — and shows the header pill with a short changelog only when a newer release exists; `draft.live_draft()` now also returns ranked `suggest` picks with `suggest_line` (`pick: Shelly (draft 0.82 · counters Bull) · Piper`); assets are `VANTA.exe`, `VANTA-Setup-0.5.84.exe`, `LICENSE` and `SHA256SUMS.txt`.
 Release [0.5.81](https://github.com/ezurinho/vanta/releases/tag/v0.5.81) (2026-12-18) makes the installer wizard English-only: the `[Languages]` section of `installer/VANTA.iss` now ships just the English entry, so the installer has no Spanish picker, and a test asserts the installer has no non-English language file; assets are `VANTA.exe`, `VANTA-Setup-0.5.82.exe`, `LICENSE` and `SHA256SUMS.txt`.
 
@@ -22,7 +24,7 @@ Release [0.5.70](https://github.com/ezurinho/vanta/releases/tag/v0.5.70) (2026-1
 
 ## Install
 
-1. Download `VANTA-Setup-0.5.86.exe` from the release page and run it: it installs per user, adds a Start Menu entry and a Desktop shortcut, shows in Settings > Apps with Uninstall, and keeps your data on updates. `VANTA.exe` alone still runs without an installer.
+1. Download `VANTA-Setup-0.5.87.exe` from the release page and run it: it installs per user, adds a Start Menu entry and a Desktop shortcut, shows in Settings > Apps with Uninstall, and keeps your data on updates. `VANTA.exe` alone still runs without an installer.
 2. From a source checkout, run `install.cmd`. It creates a private Python runtime and leaves `vanta.cmd` in the folder.
 3. Run `vanta.cmd setup --lang en` to find the device, then `vanta.cmd doctor --lang en` for the environment report.
 

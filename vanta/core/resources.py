@@ -321,10 +321,16 @@ def engine_status() -> dict:
         status["detector"] = (True, "engine.sim", ())
     # The probe runs in the background: a Settings page must not block on adb.
     try:
-        from .live import device_status
+        from .live import device_size, device_status
         status["device"] = device_status()
+        size = device_size()
     except Exception:
         status["device"] = (False, "device.none", ())
+        size = None
+    # The resolution guide is read from the real device size, inside the
+    # app, not only from `vanta doctor`.
+    status["resolution"] = ((True, "resolution.read", size + ("guide",))
+                            if size else (False, "resolution.guide", ()))
     return status
 
 

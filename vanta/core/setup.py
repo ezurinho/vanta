@@ -311,6 +311,8 @@ def emulator_ports(spec: Emulator, exists=os.path.isfile,
                 ports.extend(parse_mumu_ports(text))
             break
         if not ports:
+            # A MuMu instance that is running but has no forwarded port in
+            # its config yet still listens on the documented defaults.
             ports.extend(spec.ports or mumu_ports())
     elif spec.key == "bluestacks":
         for path in spec.config_paths:
@@ -588,9 +590,6 @@ def choose_adb(env=None, exists=os.path.isfile, which=shutil.which,
     """
     env = os.environ if env is None else env
     specs = list(specs if specs is not None else emulator_specs(env))
-    system = system_adb(env, which=which, exists=exists)
-    if system:
-        return system, "path"
     installed = []
     for spec in specs:
         adb_path = find_adb(spec, exists=exists)
@@ -599,13 +598,42 @@ def choose_adb(env=None, exists=os.path.isfile, which=shutil.which,
     if running is None:
         running = running_processes(
             [name for _path, spec in installed for name in spec.processes])
+    # The emulator that is actually running ships the adb that talks to it.
+    # A system adb (scrcpy, platform-tools, a different emulator's copy)
+    # is another build: it restarts the server and does not see MuMu's
+    # ports. It is only picked when no running emulator owns an adb.
     if running:
         for adb_path, spec in installed:
             if any(name.lower() in running for name in spec.processes):
                 return adb_path, spec.key
+    system = system_adb(env, which=which, exists=exists)
+    if system:
+        return system, "path"
     if installed:
         return installed[0][0], installed[0][1].key
     return None, "missing"
+
+
+def running_emulator(env=None, specs=None, running=None,
+                     which=shutil.which, exists=os.path.isfile):
+    """The label of the emulator process that is running, or None.
+
+    MuMu open with the Android instance still booting is not "not
+    installed": it is an emulator that is running and has no adb device
+    yet. This helper names it for that message.
+    """
+    env = os.environ if env is None else env
+    specs = list(specs if specs is not None else emulator_specs(env))
+    if running is None:
+        running = running_processes(
+            [name for spec in specs for name in spec.processes]) or set()
+    if not running:
+        return None
+    lower = {name.lower() for name in running}
+    for spec in specs:
+        if any(name.lower() in lower for name in spec.processes):
+            return spec.label
+    return None
 
 
 def discover(env=None, exists=os.path.isfile, which=shutil.which,

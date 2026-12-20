@@ -4062,7 +4062,8 @@ def preflight(tools: Tools | None = None, capture_seconds: float = 0.0,
 # A status line for the app: probing adb blocks for up to a few seconds, and
 # a Tk page must never wait for that. The last answer is returned at once and
 # a daemon thread refreshes it.
-_DEVICE_STATUS: dict = {"value": None, "at": 0.0, "thread": None}
+_DEVICE_STATUS: dict = {"value": None, "at": 0.0, "thread": None,
+                        "size": None}
 
 
 def _probe_device() -> None:
@@ -4071,21 +4072,76 @@ def _probe_device() -> None:
         if not tools.adb:
             value = (False, "device.none", ())
         else:
-            adb = Adb(tools.adb, tools.serial, timeout=3.0)
-            state = adb.state()
-            if state != "device":
-                adb.connect()
-                state = adb.state()
-            if state != "device":
-                value = (False, "device.offline", (state,))
-            elif adb.game_pid():
-                value = (True, "device.live", (tools.serial or "device",))
+            serial = tools.serial
+            if not serial:
+                # A saved profile that is stale, or a MuMu started after the
+                # last scan: run the real discovery once (adb devices, then
+                # adb connect on the config/manager ports) with short
+                # timeouts. This is the path that turns "not installed"
+                # into the real serial.
+                from . import setup as _setup
+                try:
+                    found = _setup.discover(probe_ports=True, light=False,
+                                            adb_path=tools.adb)
+                except (OSError, ValueError):
+                    found = []
+                if found:
+                    serial = found[0].serial
+                    _DEVICE_STATUS["size"] = found[0].resolution
+                    _DEVICE_STATUS["at"] = time.monotonic()
+                    value = ((True, "device.live", (serial,))
+                             if _adb_game_pid(tools.adb, serial) else
+                             (True, "device.closed", (serial,)))
+                    _DEVICE_STATUS["value"] = value
+                    return
+            if not serial:
+                # No adb device, but the emulator itself is running (MuMu Nx
+                # booting, ADB not forwarded yet). That is "waiting", never
+                # "not installed".
+                running = None
+                try:
+                    running = _setup.running_emulator()
+                except (OSError, ValueError):
+                    running = None
+                value = ((False, "device.waiting", (running,))
+                         if running else (False, "device.none", ()))
             else:
-                value = (False, "device.closed", ())
+                adb = Adb(tools.adb, serial, timeout=3.0)
+                state = adb.state()
+                if state != "device":
+                    adb.connect()
+                    state = adb.state()
+                if state != "device":
+                    # A stale profile or a device that was closed: if a
+                    # known emulator process is up, this is "waiting for
+                    # device", not a dead screen.
+                    running = None
+                    try:
+                        from . import setup as _setup
+                        running = _setup.running_emulator()
+                    except (OSError, ValueError):
+                        running = None
+                    value = ((False, "device.waiting", (running,))
+                             if running else (False, "device.offline", (state,)))
+                else:
+                    size = adb.size()
+                    if size:
+                        _DEVICE_STATUS["size"] = size
+                    value = ((True, "device.live", (serial,))
+                             if adb.game_pid() else
+                             (True, "device.closed", (serial,)))
     except Exception as error:               # a probe must never break the page
         value = (False, "device.failed", (str(error),))
     _DEVICE_STATUS["value"] = value
     _DEVICE_STATUS["at"] = time.monotonic()
+
+
+def _adb_game_pid(adb_path: str, serial: str) -> bool:
+    try:
+        adb = Adb(adb_path, serial, timeout=3.0)
+        return bool(adb.game_pid())
+    except Exception:
+        return False
 
 
 def device_status(max_age: float = 20.0) -> tuple[bool, str, tuple]:
@@ -4109,6 +4165,18 @@ def device_status(max_age: float = 20.0) -> tuple[bool, str, tuple]:
         thread.join(0.9)
         value = _DEVICE_STATUS["value"]
     return value or (False, "device.checking", ())
+
+
+def device_size():
+    """The last real device size read by the probe, or None."""
+    return _DEVICE_STATUS.get("size")
+
+
+def reset_device_status() -> None:
+    """Forget the cached probe (tests and a manual refresh)."""
+    _DEVICE_STATUS["value"] = None
+    _DEVICE_STATUS["at"] = 0.0
+    _DEVICE_STATUS["size"] = None
 
 
 def _pct(value):

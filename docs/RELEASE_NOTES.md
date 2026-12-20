@@ -1,3 +1,15 @@
+# VANTA 0.5.87
+
+Real MuMu detection and the full-auto plan.
+
+- **Right adb**: `setup.choose_adb` now uses the adb of the emulator that is running before a system adb (scrcpy / platform-tools), so MuMu Nx and MuMu 12 are found when they are open. `VANTA_ADB` still wins.
+- **Never "not installed"**: when MuMu (or LDPlayer, BlueStacks) runs and no adb device answers yet, the device row says `MuMu Player running · waiting for device (enable ADB)`. `setup.running_emulator()` names the running emulator.
+- **Real discovery in the probe**: with no saved serial, `_probe_device()` runs `setup.discover` (`adb devices`, then `adb connect` on the MuMu config/manager ports) and reads the real `wm size`. Device rows now carry the serial.
+- **Guide in the app**: the resolution line sits under the engine rows in Settings and Debug, written from the real device size (`device reads 1920x1080 · use 1280x720 (DPI 240) or 1920x1080 in MuMu`).
+- **Full-auto plan**: new `vanta/core/fullauto_plan.py` with `FullAutoPlan` and `Step`: rewards -> boxes -> quests -> lobby -> brawler -> mode -> match -> result -> repeat. Fractional tap points work on any resolution; chores, unknown screens and matches are bounded so a weak PC stays idle and a run stops cleanly.
+- **Tests (tests/test_round187.py)**: adb choice, running emulator label, waiting/none/closed probe states, real size, resolution row, the full-auto plan.
+- Assets: VANTA.exe, VANTA-Setup-0.5.87.exe, LICENSE, SHA256SUMS.txt.
+
 # VANTA 0.5.86
 
 MuMu is found on every installer, and the device state tells the truth.

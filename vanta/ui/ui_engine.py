@@ -57,9 +57,26 @@ class EngineCard:
                                           cut=True, floor=48,
                                           size=(T.SMALL if columns > 1
                                                 else T.BODY))
+        # The resolution guide lives inside the app, under the four rows:
+        # written from the size the device really reported when there is one.
+        self.guide = tk.Label(self.panel.body, text=app.t("resolution.guide"),
+                              bg=T.SURFACE, fg=T.DIM, anchor="w",
+                              justify="left", wraplength=520,
+                              font=T.font(T.SMALL))
+        self.guide.pack(fill="x", pady=(6, 0))
 
     def paint(self, states):
         for key, (ok, state_key, args) in states.items():
+            if key not in self.cards:
+                if key == "resolution":
+                    text = self.app.t(state_key)
+                    if args:
+                        text = text % tuple(args[:-1]) \
+                            if state_key == "resolution.read" else text
+                    if self.guide is not None:
+                        self.guide.configure(
+                            text=text, fg=T.OK if ok else T.DIM)
+                continue
             text = self.app.t(state_key)
             if args:
                 text = text % args

@@ -1385,11 +1385,21 @@ STRINGS = {
         "pt": "Ao vivo  \u00b7  %s  \u00b7  Brawl Stars em execu\u00e7\u00e3o",
     },
     "device.closed": {
-        "es": "Dispositivo listo  \u00b7  Brawl Stars cerrado",
-        "en": "Device up  \u00b7  Brawl Stars closed",
-        "pt": "Dispositivo pronto  \u00b7  Brawl Stars fechado",
+        "es": "Dispositivo listo  \u00b7  %s  \u00b7  Brawl Stars cerrado",
+        "en": "Device up  \u00b7  %s  \u00b7  Brawl Stars closed",
+        "pt": "Dispositivo pronto  \u00b7  %s  \u00b7  Brawl Stars fechado",
+    },
+    "device.waiting": {
+        "es": "%s en marcha  \u00b7  esperando el dispositivo (activa ADB)",
+        "en": "%s running  \u00b7  waiting for device (enable ADB)",
+        "pt": "%s em execu\u00e7\u00e3o  \u00b7  aguardando dispositivo (ative o ADB)",
     },
     "device.none": {"es": "ninguno", "en": "none", "pt": "nenhum"},
+    "resolution.read": {
+        "es": "dispositivo %dx%d  \u00b7  usa 1280x720 (DPI 240) o 1920x1080 en MuMu",
+        "en": "device reads %dx%d  \u00b7  use 1280x720 (DPI 240) or 1920x1080 in MuMu",
+        "pt": "dispositivo %dx%d  \u00b7  use 1280x720 (DPI 240) ou 1920x1080 no MuMu",
+    },
     "device.checking": {
         "es": "comprobando dispositivo\u2026",
         "en": "checking device\u2026",
