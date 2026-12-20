@@ -1,3 +1,13 @@
+# VANTA 0.5.89
+
+Green CI on Windows and the real Setup installer.
+
+- **Headless gate fix**: the Windows job aborted with `Tcl_AsyncDelete: async handler deleted by the wrong thread`. The gate now switches automatic garbage collection off and collects on the test thread after every test, so Tk images and interpreters are never freed from a worker thread. `tests/test_ui_render_headless.py` keeps the setUp window apart from the per-size windows and destroys each one once (`_close_app_safely`), which also fixed a double `destroy()` error.
+- **Real installer**: `VANTA-Setup-0.5.89.exe` is built by Inno Setup in CI: per-user install under `%LOCALAPPDATA%\Programs\VANTA`, Start Menu entry, Desktop shortcut, Apps list entry with Uninstall and Open file location (`UninstallDisplayIcon={app}\VANTA.exe`), English only, updates over the old version and keeps `%LOCALAPPDATA%\Vanta` data.
+- **MuMu detection**: unchanged from 0.5.87/0.5.88; with MuMu running and no adb device the engine card says `MuMu Player 12 running · waiting for device`, the probe picks MuMu's own adb, and the resolution guide stays in Settings and Debug.
+- **Tests (tests/test_round189.py)**: gate collects on the main thread, render test never destroys a window twice, installer contract (English only, per-user, Start Menu, Apps list, uninstall, data kept), release job builds exe and installer before publishing.
+- Assets: VANTA.exe, VANTA-Setup-0.5.89.exe, LICENSE, SHA256SUMS.txt.
+
 # VANTA 0.5.88
 
 Full-auto chores in the live cycle, and MuMu port discovery.

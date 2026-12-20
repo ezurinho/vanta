@@ -11,6 +11,7 @@ and a missing dependency must not turn the gate green.
 """
 from __future__ import annotations
 
+import gc
 import os
 import sys
 import unittest
@@ -55,9 +56,35 @@ def load(root: str = ROOT) -> tuple[unittest.TestSuite, list[str]]:
     return suite, skipped
 
 
+class _MainThreadCollect(unittest.TextTestResult):
+    """Collect trash on the test thread after every test.
+
+    Tk objects and Tcl interpreters must be finalized on the thread that
+    created them. The automatic collector can run on a worker thread (the
+    device probe, the page loader), and on Windows a Tk image or interpreter
+    freed there aborts the process with "Tcl_AsyncDelete: async handler
+    deleted by the wrong thread". The suite therefore switches the automatic
+    collector off and collects here, on the main thread, between tests.
+    """
+
+    def stopTest(self, test):
+        super().stopTest(test)
+        gc.collect()
+
+
+class _Runner(unittest.TextTestRunner):
+    resultclass = _MainThreadCollect
+
+
 def main(argv=None) -> int:
     suite, skipped = load()
-    result = unittest.TextTestRunner(verbosity=1).run(suite)
+    gc.collect()
+    gc.disable()
+    try:
+        result = _Runner(verbosity=1).run(suite)
+    finally:
+        gc.enable()
+        gc.collect()
     for line in skipped:
         print("skipped module: %s" % line, file=sys.stderr)
     if not result.testsRun:

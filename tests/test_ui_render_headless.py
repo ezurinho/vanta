@@ -90,13 +90,23 @@ class HeadlessRenderTest(unittest.TestCase):
     width = 1280
     height = 800
 
-    def _close_app(self) -> None:
+    @staticmethod
+    def _close_app_safely(app) -> None:
         # Tk objects must be finalized on the main thread. On CI the garbage
         # collector ran on a worker thread and Tcl aborted with "Tcl_AsyncDelete:
-        # async handler deleted by the wrong thread". Collect here, in order.
+        # async handler deleted by the wrong thread". Collect here, in order;
+        # a window a test already destroyed is skipped instead of raising.
         import gc
-        self.app.destroy()
+        import tkinter as tk
+        try:
+            app.destroy()
+        except (tk.TclError, AttributeError):
+            pass
         gc.collect()
+
+    def _close_app(self) -> None:
+        # The setUp window, never the fresh one a test swapped into self.app.
+        self._close_app_safely(self._setUpApp)
 
     def setUp(self) -> None:
         from vanta.ui import app as ui
@@ -105,6 +115,7 @@ class HeadlessRenderTest(unittest.TestCase):
         self.artifacts = Path(__file__).resolve().parent.parent / "build" / "ui-render"
         self.artifacts.mkdir(parents=True, exist_ok=True)
         self.app = ui.App("bounty", persist=False, hidden=True, language="en")
+        self._setUpApp = self.app
         self.addCleanup(self._close_app)
         self.app.overrideredirect(True)
         # The product floor is 1120x700 so a real window never opens smaller
@@ -296,7 +307,7 @@ class HeadlessRenderTest(unittest.TestCase):
         path is the same one a player sees.
         """
         app = self.ui.App("bounty", persist=False, hidden=True, language="en")
-        self.addCleanup(app.destroy)
+        self.addCleanup(self._close_app_safely, app)
         app.overrideredirect(True)
         app.attributes("-alpha", 0.0)
         # The product floor is 1120x700; this test forces the documented
@@ -313,88 +324,94 @@ class HeadlessRenderTest(unittest.TestCase):
                               (900, 520), (360, 640)):
             with self.subTest(size=f"{width}x{height}"):
                 app = self._fresh_app(width, height)
-                app.show_page("home")
-                app.updates.state.phase = "available"
-                app.updates.state.pending_version = "9.9.9"
-                app._paint_update_state()
-                for _ in range(6):
-                    app.update()
-                self.app = app
-                page = app.pages["home"]
-                self.assertLessEqual(abs(self.app.winfo_width() - width), 2,
-                                     f"the window did not take {width} px")
-                self.assertLessEqual(abs(self.app.winfo_height() - height), 2,
-                                     f"the window did not take {height} px")
-                for widget, label in ((page.button, "start"),
-                                      (page.control, "strip"),
-                                      (page.band, "band"),
-                                      (page.hero, "hero")):
-                    self._assert_inside(widget, page, label)
-                self._assert_within(page.button, page.control,
-                                    f"start inside the strip at {width}")
-                self._assert_within(page.pause, page.control,
-                                    f"pause inside the strip at {width}")
-                # The update action is part of the strip, not only the app
-                # header: the deliverable is the button the session starts on.
-                self._assert_within(page.update_pill, page.control,
-                                    f"update inside the strip at {width}")
-                # PrintWindow omits custom canvases from the top-level frame,
-                # so the saved picture cannot prove the strip paints. These
-                # three are canvases: an empty item list or a bbox outside the
-                # control is the same failure a blank button would be.
-                for widget, label in ((page.update_pill, "update"),
-                                      (page.pause, "pause"),
-                                      (page.button, "start")):
-                    self.assertGreater(len(widget.find_all()), 0,
-                                       f"{label} canvas is empty at {width}")
-                    bbox = widget.bbox("all")
-                    self.assertIsNotNone(bbox,
-                                         f"{label} has no painted bbox at {width}")
-                    # A 1 px border is drawn on the edge and Tk rounds the
-                    # bbox up; anything past 2 px is a real clip.
-                    self.assertLessEqual(bbox[2], widget.winfo_width() + 2,
-                                         f"{label} paints outside itself at {width}")
-                # The inner rows, not only the cards: at 360 the actions
-                # leave the left column and share one card with it.
-                self._assert_within(page.strip_left, page.control,
-                                    f"mode column inside the strip at {width}")
-                self._assert_within(page.strip_right, page.control,
-                                    f"actions inside the strip at {width}")
-                left_bottom = (page.strip_left.winfo_rooty()
-                               + page.strip_left.winfo_height())
-                if page._narrow:
-                    self.assertLessEqual(
-                        left_bottom, page.strip_right.winfo_rooty() + 1,
-                        f"the mode column overlaps the actions at {width}")
-                update_right = (page.update_pill.winfo_rootx()
-                                + page.update_pill.winfo_width())
-                self.assertLessEqual(
-                    update_right, page.pause.winfo_rootx() + 1,
-                    f"update overlaps pause at {width}")
-                cells = list(page._band_cells)
-                for cell, _caption in cells:
-                    self._assert_within(cell, page.band,
-                                        f"band cell inside the band at {width}")
-                if page._narrow:
-                    first_bottom = (cells[0][0].winfo_rooty()
-                                    + cells[0][0].winfo_height())
-                    self.assertLessEqual(
-                        first_bottom, cells[1][0].winfo_rooty() + 1,
-                        f"the two band cells overlap at {width}")
-                strip_bottom = (page.control.winfo_rooty()
-                                + page.control.winfo_height())
-                self.assertLessEqual(strip_bottom, page.band.winfo_rooty() + 2,
-                                     f"the band overlaps the strip at {width}")
-                band_bottom = page.band.winfo_rooty() + page.band.winfo_height()
-                self.assertLessEqual(band_bottom,
-                                     page.winfo_rooty() + page.winfo_height(),
-                                     f"the band runs out of the page at {width}")
-                frame = self._capture(f"home-{width}x{height}")
-                self._assert_rendered(frame, f"home {width}x{height}")
-                # The canvas layer is what the user presses: the copper of
-                # Start has to be in the saved frame at every size, not only
-                # in the item list.
-                self._assert_canvas_layer(frame, f"home {width}x{height}")
+                try:
+                    self._check_home_size(width, height, app)
+                finally:
+                    self._close_app_safely(app)
+
+    def _check_home_size(self, width, height, app) -> None:
+        self.app = app
+        app.show_page("home")
+        app.updates.state.phase = "available"
+        app.updates.state.pending_version = "9.9.9"
+        app._paint_update_state()
+        for _ in range(6):
+            app.update()
+        page = app.pages["home"]
+        self.assertLessEqual(abs(self.app.winfo_width() - width), 2,
+                             f"the window did not take {width} px")
+        self.assertLessEqual(abs(self.app.winfo_height() - height), 2,
+                             f"the window did not take {height} px")
+        for widget, label in ((page.button, "start"),
+                              (page.control, "strip"),
+                              (page.band, "band"),
+                              (page.hero, "hero")):
+            self._assert_inside(widget, page, label)
+        self._assert_within(page.button, page.control,
+                            f"start inside the strip at {width}")
+        self._assert_within(page.pause, page.control,
+                            f"pause inside the strip at {width}")
+        # The update action is part of the strip, not only the app
+        # header: the deliverable is the button the session starts on.
+        self._assert_within(page.update_pill, page.control,
+                            f"update inside the strip at {width}")
+        # PrintWindow omits custom canvases from the top-level frame,
+        # so the saved picture cannot prove the strip paints. These
+        # three are canvases: an empty item list or a bbox outside the
+        # control is the same failure a blank button would be.
+        for widget, label in ((page.update_pill, "update"),
+                              (page.pause, "pause"),
+                              (page.button, "start")):
+            self.assertGreater(len(widget.find_all()), 0,
+                               f"{label} canvas is empty at {width}")
+            bbox = widget.bbox("all")
+            self.assertIsNotNone(bbox,
+                                 f"{label} has no painted bbox at {width}")
+            # A 1 px border is drawn on the edge and Tk rounds the
+            # bbox up; anything past 2 px is a real clip.
+            self.assertLessEqual(bbox[2], widget.winfo_width() + 2,
+                                 f"{label} paints outside itself at {width}")
+        # The inner rows, not only the cards: at 360 the actions
+        # leave the left column and share one card with it.
+        self._assert_within(page.strip_left, page.control,
+                            f"mode column inside the strip at {width}")
+        self._assert_within(page.strip_right, page.control,
+                            f"actions inside the strip at {width}")
+        left_bottom = (page.strip_left.winfo_rooty()
+                       + page.strip_left.winfo_height())
+        if page._narrow:
+            self.assertLessEqual(
+                left_bottom, page.strip_right.winfo_rooty() + 1,
+                f"the mode column overlaps the actions at {width}")
+        update_right = (page.update_pill.winfo_rootx()
+                        + page.update_pill.winfo_width())
+        self.assertLessEqual(
+            update_right, page.pause.winfo_rootx() + 1,
+            f"update overlaps pause at {width}")
+        cells = list(page._band_cells)
+        for cell, _caption in cells:
+            self._assert_within(cell, page.band,
+                                f"band cell inside the band at {width}")
+        if page._narrow:
+            first_bottom = (cells[0][0].winfo_rooty()
+                            + cells[0][0].winfo_height())
+            self.assertLessEqual(
+                first_bottom, cells[1][0].winfo_rooty() + 1,
+                f"the two band cells overlap at {width}")
+        strip_bottom = (page.control.winfo_rooty()
+                        + page.control.winfo_height())
+        self.assertLessEqual(strip_bottom, page.band.winfo_rooty() + 2,
+                             f"the band overlaps the strip at {width}")
+        band_bottom = page.band.winfo_rooty() + page.band.winfo_height()
+        self.assertLessEqual(band_bottom,
+                             page.winfo_rooty() + page.winfo_height(),
+                             f"the band runs out of the page at {width}")
+        frame = self._capture(f"home-{width}x{height}")
+        self._assert_rendered(frame, f"home {width}x{height}")
+        # The canvas layer is what the user presses: the copper of
+        # Start has to be in the saved frame at every size, not only
+        # in the item list.
+        self._assert_canvas_layer(frame, f"home {width}x{height}")
 
     def test_history_renders_its_cards_without_overlap(self) -> None:
         from vanta.ui.pages import history as history_page
