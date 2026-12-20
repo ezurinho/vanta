@@ -1,10 +1,10 @@
 # VANTA
 
-[![Download for Windows](https://img.shields.io/badge/Download-VANTA%200.6.0-2ea44f?style=for-the-badge&logo=github)](https://github.com/ezurinho/vanta/releases/latest/download/VANTA-Setup-0.6.0.exe) [![All releases](https://img.shields.io/badge/Releases-all%20versions-1f6feb?style=for-the-badge&logo=github)](https://github.com/ezurinho/vanta/releases)
+[![Download for Windows](https://img.shields.io/badge/Download-VANTA%200.6.1-2ea44f?style=for-the-badge&logo=github)](https://github.com/ezurinho/vanta/releases/latest/download/VANTA-Setup-0.6.1.exe) [![All releases](https://img.shields.io/badge/Releases-all%20versions-1f6feb?style=for-the-badge&logo=github)](https://github.com/ezurinho/vanta/releases)
 
 VANTA reads the screen and plays Brawl Stars in a local sandbox, or on an emulator or phone with an explicit command. It sends input only when you arm it.
 
-Release [0.6.0](https://github.com/ezurinho/vanta/releases/tag/v0.6.0) (2026-12-20): a failure never leaves VANTA in a red `failed` state. A bad frame, a stuck menu or a live engine that exits retries with a 2, 5, 15 s backoff (then every 15 s) and resets as soon as the cycle moves again; only Stop, ESC and the time limit end a run. A running Brawl Stars is never relaunched (alive in front: skip; behind HOME: back to the front; only a dead process is launched). A 1920x1080 MuMu window is read as landscape content: pillarbox and letterbox bars are trimmed before the guard and the taps see only game pixels. Assets: `VANTA.exe`, `VANTA-Setup-0.6.0.exe`, `LICENSE`, `SHA256SUMS.txt`.
+Release [0.6.1](https://github.com/ezurinho/vanta/releases/tag/v0.6.1) (2026-12-20): a failure never leaves VANTA in a red `failed` state. A bad frame, a stuck menu or a live engine that exits retries with a 2, 5, 15 s backoff (then every 15 s) and resets as soon as the cycle moves again; only Stop, ESC and the time limit end a run. A running Brawl Stars is never relaunched (alive in front: skip; behind HOME: back to the front; only a dead process is launched). A 1920x1080 MuMu window is read as landscape content: pillarbox and letterbox bars are trimmed before the guard and the taps see only game pixels. Assets: `VANTA.exe`, `VANTA-Setup-0.6.1.exe`, `LICENSE`, `SHA256SUMS.txt`. 0.6.1 fixes the older-release test that computed `v0.6.-1` after the 0.6.0 bump (it now borrows a minor: `v0.5.9`); the app code is the same as 0.6.0.
 
 Release [0.5.91](https://github.com/ezurinho/vanta/releases/tag/v0.5.91) (2026-12-20): ONNX vision entry point (`vanta/core/vision_onnx.py`, optional onnxruntime, injected session for tests, honest status line), `CREDITS.md` with the PylaAI (CC BY-NC 4.0), sonREvenge/Alyp and nyavke/VvokAI credits, the About card on Settings rewraps from the right column width so it shrinks and grows with the window again, and an end-to-end update test (check, short changelog only when newer, retry after a dropped line, SHA-256 mismatch rejected, apply keeps user data). Assets: `VANTA.exe`, `VANTA-Setup-0.5.91.exe`, `LICENSE`, `SHA256SUMS.txt`.
 
@@ -32,7 +32,7 @@ Release [0.5.70](https://github.com/ezurinho/vanta/releases/tag/v0.5.70) (2026-1
 
 ## Install
 
-1. Download `VANTA-Setup-0.6.0.exe` from the release page and run it: it installs per user, adds a Start Menu entry and a Desktop shortcut, shows in Settings > Apps with Uninstall, and keeps your data on updates. `VANTA.exe` alone still runs without an installer.
+1. Download `VANTA-Setup-0.6.1.exe` from the release page and run it: it installs per user, adds a Start Menu entry and a Desktop shortcut, shows in Settings > Apps with Uninstall, and keeps your data on updates. `VANTA.exe` alone still runs without an installer.
 2. From a source checkout, run `install.cmd`. It creates a private Python runtime and leaves `vanta.cmd` in the folder.
 3. Run `vanta.cmd setup --lang en` to find the device, then `vanta.cmd doctor --lang en` for the environment report.
 

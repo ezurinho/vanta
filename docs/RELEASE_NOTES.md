@@ -1,4 +1,4 @@
-# VANTA 0.6.0
+# VANTA 0.6.1
 
 A failure never leaves VANTA in a red `failed` state, and a running Brawl Stars is never relaunched.
 
@@ -8,7 +8,8 @@ A failure never leaves VANTA in a red `failed` state, and a running Brawl Stars 
 - **1920x1080 landscape MuMu window**: `trim_letterbox` in `vanta/core/framehealth.py` removes solid black pillarbox and letterbox bars from a window grab, so normalised taps and the HUD reader see only game pixels; a full 1920x1080 picture comes back unchanged. The 1080p device floor (378 px) accepts the full frame and the 720x404 stream.
 - **PylaAI ONNX vision**: `vanta/core/vision_onnx.py` stays optional with the existing detector as the fallback; `CREDITS.md` keeps the PylaAI (CC BY-NC 4.0), sonREvenge/Alyp and nyavke/VvokAI credits.
 - **Tests (tests/test_round192.py)**: backoff schedule, 50 failures never stop, cycle hits the recovery limit then retries and keeps logging, retry disabled keeps the old give-up, 100 bad frames with the game running never launch it, 100 match-cycle ticks never fail, live loop and window retry contract, letterbox/pillarbox trim, 1920x1080 guard acceptance, window grab trims bars.
-- Assets: VANTA.exe, VANTA-Setup-0.6.0.exe, LICENSE, SHA256SUMS.txt.
+- **Release test fix**: `tests/test_pyla_update.py` built the older release tag as `v0.6.-1` after the 0.6.0 bump, which is not a valid version and made both CI jobs fail. `bumped()` now borrows one minor (`v0.5.9`) so the older release stays a real tag. The app code is the same as 0.6.0 (tag v0.6.0 stays, its empty release is removed).
+- Assets: VANTA.exe, VANTA-Setup-0.6.1.exe, LICENSE, SHA256SUMS.txt.
 
 # VANTA 0.5.91
 

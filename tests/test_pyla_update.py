@@ -22,6 +22,11 @@ NOW = 1_800_000_000
 def bumped(version: str, step: int) -> str:
     parts = [int(part) for part in version.split(".")]
     parts[-1] += step
+    if parts[-1] < 0:
+        # 0.6.0 has no valid 0.6.-1 tag: borrow one minor so the older
+        # release stays a real version (0.5.9) instead of a broken tag.
+        parts[-2] -= 1
+        parts[-1] = 9
     return ".".join(str(part) for part in parts)
 
 NEWER = bumped(VERSION, 1)
