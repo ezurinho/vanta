@@ -61,6 +61,7 @@ from .framehealth import (
     min_short_side_for_device,
     parse_foreground_package,
     relaunch_decision,
+    trim_letterbox,
 )
 from .fullauto import (
     CycleState,
@@ -81,6 +82,7 @@ from .model import MODEL_DIR, CompositeDetector, load_into, load_model, model_cl
 from .projectiles import load_config
 from .purchaseguard import TapGuard
 from .pyla import apply_dodge_config, apply_playstyle_options, resolve_path
+from .recovery import SessionRecovery
 from .resources import asset_path, load_settings
 from .runtime import available_devices
 from .sandbox import load
@@ -1227,7 +1229,11 @@ class WindowSource:
         import numpy as np
         # mss hands back BGRA; the engine reads BGR.
         self.frames += 1
-        return np.array(shot)[:, :, :3].copy()
+        frame = np.array(shot)[:, :, :3].copy()
+        # A 1920x1080 window can carry pillarbox or letterbox bars when the
+        # guest aspect differs from the window aspect.  Bars are not game:
+        # trimming them keeps normalised taps and the HUD reader on content.
+        return trim_letterbox(frame)
 
 
 _IMAGE_SUFFIXES = (".png", ".webp", ".jpg", ".jpeg", ".bmp")
@@ -2255,6 +2261,7 @@ class LiveSession:
         self._warmup_done = self.warmup <= 0.0
         self.source_switches: list[dict] = []
         self.bad_frames = 0
+        self.recovery = SessionRecovery()
         self._bad_reload_at = 0.0
         self._bad_reloads = 0
         self._bad_skips = 0
@@ -2683,6 +2690,32 @@ class LiveSession:
                 break
             tick = time.perf_counter()
             now = tick
+            # A recoverable failure never ends the run: wait out the backoff
+            # (2, 5, 15 s, then every 15 s), then restart the cycle.  Only
+            # Stop, ESC and the time limit end the session.
+            if self.recovery.active:
+                if self.recovery.waiting(now):
+                    time.sleep(min(0.1, max(0.01, self.recovery.remaining(now))))
+                    continue
+                if self.full_auto is not None:
+                    self.full_auto.retry_failed(now)
+                if self.frame_guard is not None:
+                    self.frame_guard.reset()
+                self._bad_streak = 0
+                self._bad_grace = False
+                self._bad_skips = 0
+                self._bad_reloads = 0
+                print("  retry %d: %s" % (self.recovery.failures,
+                                         self.recovery.reason or "recovering"),
+                      flush=True)
+                if self.full_auto is not None:
+                    note = getattr(self.full_auto, "record", None)
+                    if note is not None:
+                        try:
+                            note("retry_begin", reason=self.recovery.reason,
+                                 attempt=self.recovery.failures)
+                        except Exception:
+                            pass
             capturer = getattr(self.bot, "capture", None)
             # Capture only when the cycle has a decision to make.  Menus are
             # static: four fresh decisions a second are enough.  In a match,
@@ -2782,24 +2815,46 @@ class LiveSession:
                         self.frame_guard.reset()
                         self._bad_streak = 0
                         self._bad_grace = False
+                        self._bad_skips = 0
+                        self._bad_reloads = 0
                         if acted is False:
                             # The game is alive in front: nothing was reloaded.
                             # Three skipped rounds mean the capture itself is
-                            # unusable (geometry, bars); stop with that reason
-                            # instead of relaunching the game in a loop.
+                            # unusable (geometry, bars); wait and retry instead
+                            # of relaunching the game or giving up.
                             self._bad_skips += 1
                             if self._bad_skips >= 3:
-                                self._halt(
+                                reason = (
                                     "capture unreadable while Brawl Stars is "
-                                    "already running (%s); fix the emulator "
-                                    "resolution or capture source" % bad)
-                                break
+                                    "already running (%s)" % bad)
+                                delay = self.recovery.fail(reason,
+                                                           time.monotonic())
+                                print("  %s; retrying in %.0fs (attempt %d)"
+                                      % (reason, delay, self.recovery.failures),
+                                      flush=True)
+                                if self.full_auto is not None:
+                                    note = getattr(self.full_auto, "record", None)
+                                    if note is not None:
+                                        note("retry_wait", reason=reason,
+                                             delay=delay,
+                                             attempt=self.recovery.failures)
                         else:
                             self._bad_skips = 0
                             if self._bad_reloads >= 3:
-                                self._halt("renderer stayed black after 3 reloads")
-                                break
-                            self._bad_reloads += 1
+                                reason = "renderer stayed black after 3 reloads"
+                                delay = self.recovery.fail(reason,
+                                                           time.monotonic())
+                                print("  %s; retrying in %.0fs (attempt %d)"
+                                      % (reason, delay, self.recovery.failures),
+                                      flush=True)
+                                if self.full_auto is not None:
+                                    note = getattr(self.full_auto, "record", None)
+                                    if note is not None:
+                                        note("retry_wait", reason=reason,
+                                             delay=delay,
+                                             attempt=self.recovery.failures)
+                            else:
+                                self._bad_reloads += 1
                     time.sleep(0.5)
                     continue
                 self._bad_streak = 0
@@ -3107,9 +3162,31 @@ class LiveSession:
                     self._watch_result(getattr(self.bot, "last_frame", None),
                                        time.perf_counter())
                     if self.full_auto.done:
-                        self._halt(self.full_auto.stop_reason
-                                   or "full auto stopped")
-                        break
+                        reason = (self.full_auto.stop_reason
+                                  or "full auto stopped")
+                        policy = getattr(self.full_auto, "policy", None)
+                        if getattr(policy, "retry_failures", True):
+                            delay = self.recovery.fail(reason, time.perf_counter())
+                            print("  %s; retrying in %.0fs (attempt %d)"
+                                  % (reason, delay, self.recovery.failures),
+                                  flush=True)
+                            note = getattr(self.full_auto, "record", None)
+                            if note is not None:
+                                note("retry_wait", reason=reason, delay=delay,
+                                     attempt=self.recovery.failures)
+                        else:
+                            self._halt(reason)
+                            break
+                    elif self.recovery.active and self.full_auto.state not in (
+                            CycleState.IDLE, CycleState.STUCK, CycleState.ERROR):
+                        # The cycle is moving again: reset the backoff.
+                        attempts = self.recovery.failures
+                        if self.recovery.succeeded():
+                            print("  recovered after %d retry attempts"
+                                  % attempts, flush=True)
+                            note = getattr(self.full_auto, "record", None)
+                            if note is not None:
+                                note("recovered", attempts=attempts)
             if world.player is None:
                 self.lost_at = self.lost_at or time.perf_counter()
                 if (not self.keep_playing and self.seen_player
@@ -3165,6 +3242,8 @@ class LiveSession:
             "screen_full_reads": self.full_reads,
             "reason": "stopped" if (self.stop is not None and self.stop.is_set()
                                     and self.reason == "time") else self.reason,
+            "retries": self.recovery.failures,
+            "last_recovery": self.recovery.reason,
             "seen_match": self.seen_player,
             "stage": getattr(getattr(self.bot, "stage", None), "stage", None),
             "actions": int(getattr(self.bot, "stats", None).actions) if self.bot.stats else 0,

@@ -1,3 +1,15 @@
+# VANTA 0.6.0
+
+A failure never leaves VANTA in a red `failed` state, and a running Brawl Stars is never relaunched.
+
+- **Recoverable failures retry with backoff**: the new `vanta/core/recovery.py` holds the shared schedule (2, 5, 15 s, then every 15 s). A full-auto cycle that stops (`recovery limit reached`, `stuck`, `exit dialog did not close`, `could not return to the lobby`), a capture that stays unreadable while the game is already running, or a renderer that stayed black after three reloads no longer ends the session. The live loop waits out the delay, restarts the cycle (`FullAuto.retry_failed`) and resets the backoff as soon as the cycle moves again. Only Stop, ESC and the run's time limit end a session.
+- **Window retries too**: a live engine child that exits non-zero shows `retry` and starts again after the same backoff instead of staying `failed`. The engine's plain `failed` state remains only for a stopped run or a disabled auto-next.
+- **No relaunch of a running game**: confirmed end to end. Alive and in front: skip (`reload_skipped`); alive behind HOME: back to the front; only a dead process is launched. The restart call keeps its 90 s throttle. A full-auto log stays open across a retry so the event stream has no gap.
+- **1920x1080 landscape MuMu window**: `trim_letterbox` in `vanta/core/framehealth.py` removes solid black pillarbox and letterbox bars from a window grab, so normalised taps and the HUD reader see only game pixels; a full 1920x1080 picture comes back unchanged. The 1080p device floor (378 px) accepts the full frame and the 720x404 stream.
+- **PylaAI ONNX vision**: `vanta/core/vision_onnx.py` stays optional with the existing detector as the fallback; `CREDITS.md` keeps the PylaAI (CC BY-NC 4.0), sonREvenge/Alyp and nyavke/VvokAI credits.
+- **Tests (tests/test_round192.py)**: backoff schedule, 50 failures never stop, cycle hits the recovery limit then retries and keeps logging, retry disabled keeps the old give-up, 100 bad frames with the game running never launch it, 100 match-cycle ticks never fail, live loop and window retry contract, letterbox/pillarbox trim, 1920x1080 guard acceptance, window grab trims bars.
+- Assets: VANTA.exe, VANTA-Setup-0.6.0.exe, LICENSE, SHA256SUMS.txt.
+
 # VANTA 0.5.91
 
 ONNX vision entry point, credits, Settings wrap fix and an end-to-end update test.

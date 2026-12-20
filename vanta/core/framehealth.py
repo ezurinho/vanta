@@ -40,6 +40,45 @@ def min_short_side_for_device(width, height) -> int:
     return max(CAPTURE_FLOOR_MIN, int(round(short * CAPTURE_FLOOR_SHARE)))
 
 
+def trim_letterbox(frame, threshold: int = 8, min_width: int = 320,
+                   min_height: int = 240):
+    """Crop solid black bars on the four edges of a window capture.
+
+    A 1920x1080 MuMu window can carry pillarbox or letterbox bars when the
+    guest aspect differs from the window aspect.  The bars are not game:
+    normalised taps and the HUD reader assume the frame is all content, so a
+    bar on the left shifts every target.  Only uniform, near-black edge
+    rows/columns are removed; a picture with content at its edges comes back
+    unchanged.  Without numpy the frame is returned as is.
+    """
+    try:
+        import numpy as np
+    except ImportError:
+        return frame
+    data = np.asarray(frame)
+    if data.ndim != 3 or data.shape[0] < min_height or data.shape[1] < min_width:
+        return frame
+    try:
+        bright = data[:, :, :3].max(axis=2) > int(threshold)
+    except (TypeError, ValueError):
+        return frame
+    rows = bright.any(axis=1)
+    cols = bright.any(axis=0)
+    if not rows.any() or not cols.any():
+        return frame
+    if rows.all() and cols.all():
+        return frame
+    ys = np.flatnonzero(rows)
+    xs = np.flatnonzero(cols)
+    top, bottom = int(ys[0]), int(ys[-1]) + 1
+    left, right = int(xs[0]), int(xs[-1]) + 1
+    if (bottom - top) < int(min_height) or (right - left) < int(min_width):
+        return frame
+    if top == 0 and left == 0 and bottom == data.shape[0] and right == data.shape[1]:
+        return frame
+    return data[top:bottom, left:right].copy()
+
+
 def parse_foreground_package(dumpsys_text: str) -> str | None:
     """Package in front of the screen from `dumpsys activity activities`.
 

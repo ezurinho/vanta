@@ -1670,6 +1670,11 @@ STRINGS = {
         "en": "engine retry {count}/{total} in {seconds} s",
         "pt": "nova tentativa do motor {count}/{total} em {seconds} s",
     },
+    "log.live_retry": {
+        "es": "el motor en vivo salió con código {code}; reintento {attempt} en {seconds} s",
+        "en": "live engine exited with code {code}; retry {attempt} in {seconds} s",
+        "pt": "o motor ao vivo saiu com código {code}; nova tentativa {attempt} em {seconds} s",
+    },
     "log.next_cancelled": {
         "es": "auto siguiente cancelado",
         "en": "auto next cancelled",

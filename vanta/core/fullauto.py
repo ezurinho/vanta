@@ -1858,6 +1858,10 @@ class CyclePolicy:
     recover_retry: float = 2.0
     max_action_retries: int = 2
     max_recoveries: int = 3
+    # A failure is temporary: the live loop waits and retries instead of
+    # leaving the window in a red 'failed' state.  Only Stop and the time
+    # limit end the run.  The delays are the shared recovery schedule.
+    retry_failures: bool = True
 
     def timeout(self, state: CycleState) -> float | None:
         return {
@@ -2356,6 +2360,7 @@ class FullAuto:
         self.last_observation: ScreenObservation | None = None
         self.seen_match = False
         self.recoveries = 0
+        self.retries = 0
         self.stop_reason: str | None = None
         self.events: list[dict] = []
         self._candidate = 0
@@ -2786,10 +2791,40 @@ class FullAuto:
         self.stop_reason = "full auto: %s" % reason
         self._emit("stop", reason=self.stop_reason,
                    recoveries=self.recoveries)
-        if self.log is not None:
+        # With retries enabled the log stays open: the next retry writes to
+        # the same auto log instead of losing every event after the failure.
+        if not getattr(self.policy, "retry_failures", True) and self.log is not None:
             closer = getattr(self.log, "close", None)
             if closer is not None:
                 closer()
+
+    def retry_failed(self, now: float | None = None) -> bool:
+        """Restart the cycle after a recoverable failure; never gives up.
+
+        Called by the live loop once the backoff has elapsed.  Returns False
+        when there is nothing to retry (the cycle is still running or was
+        never failed).
+        """
+        if self.state != CycleState.ERROR or self.stop_reason is None:
+            return False
+        moment = self.clock() if now is None else float(now)
+        reason = self.stop_reason
+        self.retries += 1
+        self.recoveries = 0
+        self.stop_reason = None
+        self._candidate = 0
+        self._attempts = 0
+        self._pending = None
+        self._action_at = None
+        self._select_phase = None
+        self._select_until = None
+        self._force_lobby = False
+        self._unknown_since = None
+        self._match_blind_since = None
+        self.state = CycleState.IDLE
+        self.entered_at = moment
+        self._emit("retry", previous=reason, attempt=self.retries)
+        return True
 
     def _emit(self, event: str, **fields) -> None:
         record = {"t": round(time.time(), 4), "event": event,

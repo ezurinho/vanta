@@ -13,6 +13,7 @@ import time
 
 from ..core.modes import get
 from ..core.polling import poll_delay
+from ..core.recovery import retry_delay
 from ..core.runner import Runner
 from . import theme as T
 from .ui_live import LiveRoute, LiveStartError, live_command, live_log_path, simulation_only
@@ -77,6 +78,7 @@ class SessionController:
         self._watchdogged = False
         self._stop_requested = False
         self._retry_pending = False
+        self._live_failures = 0
         self._summarized = False
         # Matches recorded during this run, for the closing summary.
         self.run_rows: list = []
@@ -93,6 +95,7 @@ class SessionController:
     def start(self, *, _auto: bool = False):
         if not _auto:
             self._failures = 0
+            self._live_failures = 0
         if self.app.runner:
             return
         # The sandbox engine is for tests and for a launch that must not touch
@@ -303,18 +306,36 @@ class SessionController:
         self._retry_pending = False
         self.app._live_ui(False)
         if self._stop_requested or code == 0:
+            self._live_failures = 0
             self.app._log(self.app.t("log.ended"), "dim")
             return
-        self.app._status(self.app.t("state.failed"), T.BAD,
-                         fill=T.mix(T.SURFACE, T.BAD, 0.10),
-                         border=T.mix(T.LINE, T.BAD, 0.35))
-        self.app.session_card.set_state("state.failed", T.BAD)
-        self.app.session_card.set_badge("badge.fail", T.BAD,
-                                        fill=T.mix(T.SURFACE, T.BAD, 0.10),
-                                        border=T.mix(T.LINE, T.BAD, 0.35))
         self.app._log_text(
             "live route stopped with code %d: check MuMu, Brawl Stars and "
             "the preflight lines above" % code, "err")
+        # A non-zero exit is a recoverable failure, not the end of the run.
+        # The window retries with the shared backoff (2, 5, 15 s, then every
+        # 15 s) until the operator presses Stop or a session runs again.
+        delay = retry_delay(self._live_failures)
+        self._live_failures += 1
+        if self.app._persist and self.app.auto_next:
+            self.app._status(self.app.t("state.retry"), T.ACCENT,
+                             fill=T.ACCENT_TINT,
+                             border=T.mix(T.LINE, T.ACCENT, 0.4))
+            self.app.session_card.set_state("state.retry", T.ACCENT)
+            self._retry_pending = True
+            self._schedule_next(
+                int(delay * 1000),
+                self.app.t("log.live_retry", code=code,
+                           seconds="%.0f" % delay,
+                           attempt=self._live_failures))
+        else:
+            self.app._status(self.app.t("state.failed"), T.BAD,
+                             fill=T.mix(T.SURFACE, T.BAD, 0.10),
+                             border=T.mix(T.LINE, T.BAD, 0.35))
+            self.app.session_card.set_state("state.failed", T.BAD)
+            self.app.session_card.set_badge("badge.fail", T.BAD,
+                                            fill=T.mix(T.SURFACE, T.BAD, 0.10),
+                                            border=T.mix(T.LINE, T.BAD, 0.35))
         self.app._sync_home()
 
     def _cancel_next(self, message: str | None = None):
