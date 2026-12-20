@@ -311,7 +311,9 @@ class HistoryRow(tk.Canvas, T.HoverMotion):
         self.create_text(14, 2, text=day, anchor="nw", fill=T.DIM,
                          font=T.font(T.EYEBROW, "bold"))
         if not self._scaled:
-            self.create_text(14, 2 + eyebrow_line + 2, text=self.entry["time"],
+            clock = self.entry.get("time") or "%02d:%02d" % (when.tm_hour,
+                                                              when.tm_min)
+            self.create_text(14, 2 + eyebrow_line + 2, text=clock,
                              anchor="nw", fill=T.MUTED,
                              font=T.font(T.SMALL, face=T.MONO))
         mode = self.entry["mode"]
@@ -321,11 +323,13 @@ class HistoryRow(tk.Canvas, T.HoverMotion):
             mode = "%s  ·  %s" % (mode, name)
         self.create_text(84, 2, text=mode, anchor="nw", fill=T.TEXT,
                          font=T.font(T.LABEL, "bold"))
+        count = self.entry.get("frames") or 0
         frames = (self.app.t("history.one_frame")
-                  if self.entry["frames"] == 1
+                  if count == 1
                   else self.app.t("history.n_frames",
-                                  count=fmt_count(self.entry["frames"])))
-        meta = self.app.t("history.row_meta") % (frames, fmt_size(self.entry["size"]))
+                                  count=fmt_count(count)))
+        meta = self.app.t("history.row_meta") % (
+            frames, fmt_size(self.entry.get("size") or 0))
         numbers = record_numbers(self.app, self.entry)
         if numbers:
             meta = "%s  \u00b7  %s" % (meta, numbers)
