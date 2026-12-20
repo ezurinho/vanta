@@ -354,6 +354,20 @@ _KNOWN_SCREEN_CACHE = None
 _LOADING_LOGO_CACHE = None
 
 
+# A restart of the game is a last resort, not a retry tick: two restarts
+# inside this window would close a game that is still loading.
+RESTART_COOLDOWN = 90.0
+_LAST_RESTART_AT = 0.0
+
+
+def restart_allowed(now_monotonic: float, last_monotonic: float,
+                    cooldown: float = RESTART_COOLDOWN) -> bool:
+    """True when no restart happened inside the cooldown window."""
+    if last_monotonic <= 0.0:
+        return True
+    return (now_monotonic - last_monotonic) >= cooldown
+
+
 def _slice(frame, box, step: int = 2):
     height, width = int(frame.shape[0]), int(frame.shape[1])
     x1, y1, x2, y2 = box
@@ -2171,12 +2185,24 @@ class MenuActions:
             return False
 
     def restart_app(self) -> bool:
-        """HOME, force-stop and relaunch Brawl Stars through hidden adb."""
+        """HOME, force-stop and relaunch Brawl Stars through hidden adb.
+
+        Throttled: a second restart request inside RESTART_COOLDOWN seconds is
+        not sent again (the previous relaunch is still loading); the caller
+        keeps waiting for the lobby and its own timeout decides.
+        """
+        global _LAST_RESTART_AT
         adb = getattr(self.device, "adb", None)
         if not adb:
             return False
+        now = time.monotonic()
+        if not restart_allowed(now, _LAST_RESTART_AT):
+            self.last_error = ("restart skipped: previous restart %.0fs ago"
+                               % (now - _LAST_RESTART_AT))
+            return True
         serial = getattr(self.device, "serial", None)
         base = [adb] + (["-s", serial] if serial else [])
+        _LAST_RESTART_AT = now
         try:
             from .input import hidden_kwargs
             subprocess.run(base + ["shell", "am", "force-stop",

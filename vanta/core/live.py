@@ -54,7 +54,14 @@ from .adbports import mumu_ports as _mumu_ports
 from .classical import ClassicalProjectileDetector
 from .dpi import aware as _dpi_aware
 from .farm import FarmCycle
-from .framehealth import CAPTURE_MIN_SHORT_SIDE, FrameGuard, black_reason
+from .framehealth import (
+    CAPTURE_MIN_SHORT_SIDE,
+    FrameGuard,
+    black_reason,
+    min_short_side_for_device,
+    parse_foreground_package,
+    relaunch_decision,
+)
 from .fullauto import (
     CycleState,
     MenuActions,
@@ -2250,6 +2257,7 @@ class LiveSession:
         self.bad_frames = 0
         self._bad_reload_at = 0.0
         self._bad_reloads = 0
+        self._bad_skips = 0
         self._bad_streak = 0
         self._bad_grace = False
         self.result_shots = 0
@@ -2365,8 +2373,9 @@ class LiveSession:
             if attempt < 2:
                 time.sleep(0.5)
         if self.on_bad_frame is not None:
-            self.on_bad_frame(bad)
-            time.sleep(20.0)
+            acted = self.on_bad_frame(bad)
+            if acted is not False:
+                time.sleep(20.0)
             self.frame_guard.reset()
             frame = capturer() if capturer is not None else frame
             bad = (self.frame_guard.check(frame)
@@ -2768,19 +2777,34 @@ class LiveSession:
                             self._bad_grace = True
                             time.sleep(5.0)
                             continue
-                        if self._bad_reloads >= 3:
-                            self._halt("renderer stayed black after 3 reloads")
-                            break
-                        self.on_bad_frame(bad)
-                        self._bad_reloads += 1
+                        acted = self.on_bad_frame(bad)
                         self._bad_reload_at = time.monotonic()
                         self.frame_guard.reset()
                         self._bad_streak = 0
                         self._bad_grace = False
+                        if acted is False:
+                            # The game is alive in front: nothing was reloaded.
+                            # Three skipped rounds mean the capture itself is
+                            # unusable (geometry, bars); stop with that reason
+                            # instead of relaunching the game in a loop.
+                            self._bad_skips += 1
+                            if self._bad_skips >= 3:
+                                self._halt(
+                                    "capture unreadable while Brawl Stars is "
+                                    "already running (%s); fix the emulator "
+                                    "resolution or capture source" % bad)
+                                break
+                        else:
+                            self._bad_skips = 0
+                            if self._bad_reloads >= 3:
+                                self._halt("renderer stayed black after 3 reloads")
+                                break
+                            self._bad_reloads += 1
                     time.sleep(0.5)
                     continue
                 self._bad_streak = 0
                 self._bad_grace = False
+                self._bad_skips = 0
             self._drain_source_events()
             if not self._warmup_done and capturer is not None:
                 stage_now = match_stage(
@@ -4943,26 +4967,63 @@ def _main(argv=None) -> int:
             print("  " + line, flush=True)
             full_auto.record("frame_refused", reason=line)
 
-        # The bar check rides with the full-size guard: a window over the top
-        # strip leaves a readable middle, and the black rule alone missed it.
+        # The floor follows the real device: a 1280x720 emulator captured at
+        # 720x404 passes; the fixed 1080-class demand refused every 720p frame
+        # and relaunched Brawl Stars every 10 seconds.
+        device_dims = None
+        if tools is not None and getattr(tools, "adb", None):
+            try:
+                device_dims = Adb(tools.adb, getattr(tools, "serial", None)).size()
+            except Exception:
+                device_dims = None
+        if not device_dims:
+            device_dims = device_size()
+        guard_floor = (min_short_side_for_device(*device_dims)
+                       if device_dims else CAPTURE_MIN_SHORT_SIDE)
+        if device_dims and guard_floor < CAPTURE_MIN_SHORT_SIDE:
+            print("  capture floor %d px for a %dx%d device"
+                  % (guard_floor, device_dims[0], device_dims[1]), flush=True)
         frame_guard = FrameGuard(repeats=20,
-                                 min_short_side=CAPTURE_MIN_SHORT_SIDE,
+                                 min_short_side=guard_floor or CAPTURE_MIN_SHORT_SIDE,
                                  check_bar=True, note=note_frame_refused)
         if tools is not None and getattr(tools, "adb", None):
-            def reload_brawl(reason: str = "bad frame") -> None:
-                print("  bad frame: %s; reloading Brawl Stars" % reason,
-                      flush=True)
+            def reload_brawl(reason: str = "bad frame") -> bool:
+                """Recover the game surface without closing a running game.
+
+                Alive and in front: skip (returns False) - a running Brawl
+                Stars is never force-closed or relaunched for a bad frame.
+                Alive but behind: bring it to the front.  Dead: launch it.
+                """
                 command = [tools.adb]
                 if getattr(tools, "serial", None):
                     command += ["-s", tools.serial]
-                # Home and back rebuilds the guest surface without closing
-                # MuMu.  A force-stop alone left the black SurfaceView in
-                # place; the launcher redraw is what recovered the renderer.
-                _run_hidden(command + ["shell", "input", "keyevent", "3"], 10)
-                time.sleep(1.0)
+                code, pid_out = _run_hidden(command + ["shell", "pidof", PACKAGE], 8)
+                alive = code == 0 and bool(pid_out.strip())
+                code, focus_out = _run_hidden(
+                    command + ["shell", "dumpsys", "activity", "activities"], 10)
+                foreground = parse_foreground_package(focus_out)
+                action = relaunch_decision(alive, foreground, PACKAGE)
+                if action == "skip":
+                    print("  bad frame: %s; Brawl Stars is already running in "
+                          "front (pid %s), not reloading" % (reason, pid_out.strip()),
+                          flush=True)
+                    if full_auto is not None:
+                        full_auto.record("reload_skipped", reason=reason,
+                                         pid=pid_out.strip(), foreground=foreground)
+                    return False
+                if action == "resume":
+                    print("  bad frame: %s; Brawl Stars is behind, bringing it "
+                          "back to the front" % reason, flush=True)
+                else:
+                    print("  bad frame: %s; Brawl Stars is not running, "
+                          "launching it" % reason, flush=True)
                 _run_hidden(command + ["shell", "monkey", "-p", PACKAGE,
                                        "-c", "android.intent.category.LAUNCHER",
                                        "1"], 15)
+                if full_auto is not None:
+                    full_auto.record("reload_" + ("resume" if action == "resume" else "launch"),
+                                     reason=reason)
+                return True
             on_bad_frame = reload_brawl
     session = LiveSession(source, detector, bot, seconds=seconds, fps=args.fps,
                           size=(width, height),

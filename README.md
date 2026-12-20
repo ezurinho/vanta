@@ -1,8 +1,10 @@
 # VANTA
 
-[![Download for Windows](https://img.shields.io/badge/Download-VANTA%200.5.89-2ea44f?style=for-the-badge&logo=github)](https://github.com/ezurinho/vanta/releases/latest/download/VANTA-Setup-0.5.89.exe) [![All releases](https://img.shields.io/badge/Releases-all%20versions-1f6feb?style=for-the-badge&logo=github)](https://github.com/ezurinho/vanta/releases)
+[![Download for Windows](https://img.shields.io/badge/Download-VANTA%200.5.90-2ea44f?style=for-the-badge&logo=github)](https://github.com/ezurinho/vanta/releases/latest/download/VANTA-Setup-0.5.90.exe) [![All releases](https://img.shields.io/badge/Releases-all%20versions-1f6feb?style=for-the-badge&logo=github)](https://github.com/ezurinho/vanta/releases)
 
 VANTA reads the screen and plays Brawl Stars in a local sandbox, or on an emulator or phone with an explicit command. It sends input only when you arm it.
+
+Release [0.5.90](https://github.com/ezurinho/vanta/releases/tag/v0.5.90) (2026-12-20): the farm loop never closes or reopens a running Brawl Stars. On a bad frame it checks the game pid and the resumed activity: alive and in front, the reload is skipped; alive behind HOME, it comes back to the front; only a dead process is launched. The capture floor now follows the real device (35 % of the short side: 1280x720 accepts the 720x404 stream, 1920x1080 accepts 404) instead of the fixed 1080-class demand that refused every 720p frame; restarts are throttled to one per 90 s. Assets: `VANTA.exe`, `VANTA-Setup-0.5.90.exe`, `LICENSE`, `SHA256SUMS.txt`.
 
 Release [0.5.89](https://github.com/ezurinho/vanta/releases/tag/v0.5.89) (2026-12-20): the Windows headless gate is green again (Tk objects are collected on the test thread, the render test no longer destroys a window twice), and the release ships the real per-user installer `VANTA-Setup-0.5.89.exe` (Start Menu, Desktop shortcut, Apps list and Uninstall, data kept on every update). MuMu detection is unchanged: MuMu running without a device shows `waiting for device`, never "not installed". Assets: `VANTA.exe`, `VANTA-Setup-0.5.89.exe`, `LICENSE`, `SHA256SUMS.txt`.
 Release [0.5.88](https://github.com/ezurinho/vanta/releases/tag/v0.5.88) (2026-12-20): the full-auto plan is now wired into the live farm cycle. With full auto on, an OFFER/shop page gets one claim tap through the tap guard before BACK, the plan tracks lobby, match and result, and every cycle logs `chores_cycle`. Discovery also adds the listening loopback ports of a running MuMu process to its `adb connect` candidates, so a forwarded port missing from `vm_config.json` is still found. MuMu running without a device still shows `waiting for device`, never "not installed". Assets: `VANTA.exe`, `VANTA-Setup-0.5.88.exe`, `LICENSE`, `SHA256SUMS.txt`.
@@ -26,7 +28,7 @@ Release [0.5.70](https://github.com/ezurinho/vanta/releases/tag/v0.5.70) (2026-1
 
 ## Install
 
-1. Download `VANTA-Setup-0.5.89.exe` from the release page and run it: it installs per user, adds a Start Menu entry and a Desktop shortcut, shows in Settings > Apps with Uninstall, and keeps your data on updates. `VANTA.exe` alone still runs without an installer.
+1. Download `VANTA-Setup-0.5.90.exe` from the release page and run it: it installs per user, adds a Start Menu entry and a Desktop shortcut, shows in Settings > Apps with Uninstall, and keeps your data on updates. `VANTA.exe` alone still runs without an installer.
 2. From a source checkout, run `install.cmd`. It creates a private Python runtime and leaves `vanta.cmd` in the folder.
 3. Run `vanta.cmd setup --lang en` to find the device, then `vanta.cmd doctor --lang en` for the environment report.
 

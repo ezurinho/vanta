@@ -16,6 +16,66 @@ import hashlib
 # is the one that tells a real capture from a shrunken window or a thumbnail.
 CAPTURE_MIN_SHORT_SIDE = 1080
 
+# A 720p emulator (1280x720) captured through the scrcpy stream arrives at
+# 720x404: the short side is 404, well under 1080.  The floor follows the
+# device it was measured on instead of a fixed 1080-class demand: 35 % of the
+# device short side, never under 240 px.  A 1280x720 device accepts 404,
+# a 1920x1080 device accepts 404 too.
+CAPTURE_FLOOR_SHARE = 0.35
+CAPTURE_FLOOR_MIN = 240
+
+
+def min_short_side_for_device(width, height) -> int:
+    """Capture short-side floor for a device of `width` x `height` pixels.
+
+    Zero means the device size is unknown: callers keep the old constant.
+    """
+    try:
+        width, height = int(width or 0), int(height or 0)
+    except (TypeError, ValueError):
+        return 0
+    if width <= 0 or height <= 0:
+        return 0
+    short = min(width, height)
+    return max(CAPTURE_FLOOR_MIN, int(round(short * CAPTURE_FLOOR_SHARE)))
+
+
+def parse_foreground_package(dumpsys_text: str) -> str | None:
+    """Package in front of the screen from `dumpsys activity activities`.
+
+    Reads the resumed activity lines first (`mResumedActivity=ActivityRecord{...
+    u0 com.pkg/.Main}`) and falls back to `mCurrentFocus`.  Returns None when
+    the dump names no activity.
+    """
+    import re
+
+    text = str(dumpsys_text or "")
+    pattern = re.compile(r"([A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)+)/[A-Za-z0-9_.$]+")
+    for key in ("mResumedActivity", "topResumedActivity", "ResumedActivity",
+                "mFocusedApp", "mCurrentFocus"):
+        for line in text.splitlines():
+            if key in line:
+                found = pattern.search(line)
+                if found:
+                    return found.group(1)
+    return None
+
+
+def relaunch_decision(pid_alive: bool, foreground: str | None,
+                      package: str) -> str:
+    """What a bad frame may do to the game: skip, resume or launch.
+
+    `skip`: the game process is alive and already in front; a HOME and a
+    monkey launch only close and reopen it (the 10-second restart loop).
+    `resume`: alive but behind (HOME pressed): bring it back without
+    force-stopping or closing it.  `launch`: the process is really gone.
+    """
+    if not pid_alive:
+        return "launch"
+    if foreground == package:
+        return "skip"
+    return "resume"
+
 # The game bar is the top strip that holds the lobby row and the match clock.
 # A window on top of the game can leave the middle of the frame readable, so
 # the black and frozen checks pass while the bar is gone.  A flat overlay has
@@ -42,9 +102,14 @@ def size_reason(frame, min_short_side: int = 0) -> str | None:
     height, width = int(data.shape[0]), int(data.shape[1])
     short = min(height, width)
     if short < int(min_short_side):
+        if int(min_short_side) == CAPTURE_MIN_SHORT_SIDE:
+            return (
+                f"frame {width}x{height} is below 1080-class: the short side is "
+                f"{short}, needs {min_short_side}"
+            )
         return (
-            f"frame {width}x{height} is below 1080-class: the short side is "
-            f"{short}, needs {min_short_side}"
+            f"frame {width}x{height} is below the capture floor for this "
+            f"device: the short side is {short}, needs {min_short_side}"
         )
     return None
 

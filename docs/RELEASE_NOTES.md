@@ -1,3 +1,14 @@
+# VANTA 0.5.90
+
+The farm loop no longer closes and reopens Brawl Stars on its own.
+
+- **No relaunch of a running game**: on a bad or refused frame the loop now asks adb for the game pid and the resumed activity first. Alive and in front: it skips the reload (`reload_skipped` in the log) and keeps waiting. Alive behind HOME: it brings the game back to the front without closing it. Only a dead process gets launched. A game is never force-closed for a frame problem.
+- **Capture floor follows the device**: the old fixed 1080-class demand refused every 720p capture (a 1280x720 MuMu streamed at 720x404 has a 404 short side), so every frame was bad and each bad frame relaunched the game. The floor is now 35 % of the device short side (1280x720 -> 252 px, 1920x1080 -> 378 px); the live log prints `capture floor 252 px for a 1280x720 device`.
+- **Clear stop reason**: three skipped rounds in a row stop with `capture unreadable while Brawl Stars is already running (...); fix the emulator resolution or capture source` instead of looping or blaming a black renderer.
+- **Restart throttle**: `restart_app` refuses a second restart inside 90 s (`restart skipped: previous restart Ns ago`), so a stuck panel cannot turn into a restart loop; the caller's lobby timeout still decides.
+- **Tests (tests/test_round190.py)**: 19 checks for the device floor, the 720x404 capture, foreground parsing, skip/resume/launch decisions and the 90 s cooldown.
+- Assets: VANTA.exe, VANTA-Setup-0.5.90.exe, LICENSE, SHA256SUMS.txt.
+
 # VANTA 0.5.89
 
 Green CI on Windows and the real Setup installer.
