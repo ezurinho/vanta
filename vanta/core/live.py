@@ -4893,7 +4893,8 @@ def _main(argv=None) -> int:
                     capture_frame=getattr(bot, "capture", None),
                     combat_source=bot,
                     cup_watcher=live_route,
-                    rematch=bool(getattr(args, "rematch", False)))
+                    rematch=bool(getattr(args, "rematch", False)),
+                    chores=True)
             except (OSError, ValueError):
                 auto_log.close()
                 raise

@@ -501,6 +501,53 @@ def running_processes(names) -> set[str] | None:
     return found
 
 
+def listen_ports_of(names, processes=None) -> list[int]:
+    """Localhost TCP ports listened on by the named processes, best effort.
+
+    A MuMu instance that forwards ADB to a port its config does not list
+    yet (or a second instance) still owns a listening loopback port on its
+    own PID. Reading it gives discovery a real candidate to `adb connect`
+    without guessing or scanning the whole range.
+    """
+    wanted = {str(name).lower() for name in names if name}
+    if not wanted:
+        return []
+    if processes is None:
+        try:
+            import psutil
+        except ImportError:
+            return []
+        try:
+            processes = list(psutil.process_iter(["name"]))
+        except Exception:
+            return []
+    ports: list[int] = []
+    for process in processes:
+        try:
+            name = str(process.info.get("name") or "").lower()
+        except Exception:
+            continue
+        if name not in wanted:
+            continue
+        connections = getattr(process, "net_connections", None)
+        if connections is None:
+            continue
+        try:
+            rows = connections(kind="tcp") or []
+        except Exception:
+            continue
+        for conn in rows:
+            try:
+                if getattr(conn, "status", "") != "LISTEN":
+                    continue
+                port = int(conn.laddr.port)
+            except (AttributeError, TypeError, ValueError):
+                continue
+            if port not in ports:
+                ports.append(port)
+    return ports
+
+
 def _classify_source(serial: str, model: str | None, hint: str | None,
                      specs, running=None) -> str:
     """The most specific profile that can explain a serial.
@@ -698,6 +745,15 @@ def discover(env=None, exists=os.path.isfile, which=shutil.which,
         if any(info.source == spec.key for info in found.values()):
             continue
         ports = emulator_ports(spec, exists=exists, run=run, reader=reader)
+        if spec.key == "mumu" and running:
+            lower = {str(name).lower() for name in running}
+            if any(name.lower() in lower for name in spec.processes):
+                # A live MuMu instance may forward ADB to a port that is not
+                # in its config yet. Its own listening loopback ports are the
+                # strongest real candidates after the declared ones.
+                for port in listen_ports_of(spec.processes):
+                    if port not in ports:
+                        ports = ports + [port]
         allowed = set(spec.serials)
         allowed.update("127.0.0.1:%d" % port for port in ports)
         serial = first_serial(

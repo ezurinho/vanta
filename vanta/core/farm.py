@@ -577,7 +577,8 @@ class FarmCycle:
                  mode: str = "auto", pick_point: tuple[float, float] | None = None,
                  on_pick_point=None, pick_capture_dir: str | None = None,
                  capture_frame=None, cup_watcher: bool = False,
-                 combat_source=None, rematch: bool = False):
+                 combat_source=None, rematch: bool = False,
+                 chores: bool = False):
         names = tuple(str(name).strip().lower() for name in brawlers
                       if str(name).strip())
         if not names:
@@ -588,6 +589,15 @@ class FarmCycle:
         # True taps PLAY AGAIN once after the result and owns the match that
         # starts straight from the panel.
         self.rematch = bool(rematch)
+        # Full-auto chore plan: on an OFFER/shop page it taps the claim
+        # button once per cycle before leaving, instead of only pressing
+        # BACK.  Off by default so every existing caller keeps its route.
+        if chores:
+            from .fullauto_plan import FullAutoPlan
+            self.chores = FullAutoPlan(brawler=names[0], mode=mode or "auto",
+                                       max_chores=1, max_unknown=0)
+        else:
+            self.chores = None
         self.policy = policy or FarmPolicy()
         self.vision = vision or ScreenVision()
         self.clock = clock
@@ -1819,11 +1829,60 @@ class FarmCycle:
         elif observation.screen in (Screen.OFFER, Screen.EVENT_SELECT):
             if self._collect_daily_wins(observation, now):
                 return
+            if self._chore_offer(observation, now):
+                return
             if self._awaiting is None:
                 self._act("back_to_lobby", self.actions.back_to_lobby,
                           (Screen.LOBBY, Screen.MATCH, Screen.UNKNOWN), now)
         else:
             self._maybe_nudge(observation, now)
+
+    def _chore_offer(self, observation, now: float) -> bool:
+        """Tap the reward button on an OFFER page once per cycle.
+
+        Returns True when the plan owns this frame (a claim tap was sent or
+        is still being confirmed); False lets the caller run its tested
+        BACK-to-lobby exit.
+        """
+        plan = self.chores
+        if plan is None:
+            return False
+        try:
+            step = plan.observe_live("offer")
+        except Exception as error:            # a plan bug must not stop play
+            self._emit("chores_error", error=str(error) or type(error).__name__)
+            return False
+        if step is None or step.action not in ("claim", "open_box",
+                                               "quest_claim"):
+            return False
+        if self._awaiting is not None:
+            return True
+        tap_at = getattr(self.actions, "tap_at", None)
+        if tap_at is None:
+            return False
+        self._emit("chores", action=step.action, reason=step.reason,
+                   point=[round(step.point[0], 3), round(step.point[1], 3)],
+                   cycle=plan.summary())
+        self._act("chores_" + step.action,
+                  lambda: tap_at(step.point),
+                  (Screen.LOBBY, Screen.OFFER, Screen.EVENT_SELECT,
+                   Screen.MATCH, Screen.UNKNOWN), now, timeout=3.0)
+        return True
+
+    def _note_chores(self, screen: str) -> None:
+        """Tell the plan which live screen the cycle just reached."""
+        plan = self.chores
+        if plan is None:
+            return
+        try:
+            step = plan.observe_live(screen)
+        except Exception as error:
+            self._emit("chores_error", error=str(error) or type(error).__name__)
+            return
+        if step is not None and screen == "result":
+            self._emit("chores_cycle", summary=plan.summary(),
+                       matches=plan.matches, done=plan.done,
+                       reason=step.reason)
 
     def _collect_daily_wins(self, observation, now: float) -> bool:
         """Tap the daily-wins star once; True when the frame is that card.
@@ -1844,6 +1903,7 @@ class FarmCycle:
 
     def _step_lobby(self, observation, now: float) -> None:
         if observation.screen == Screen.LOBBY:
+            self._note_chores("lobby")
             self._maybe_nudge(observation, now, in_match=False)
             self._read_lobby_cups(now)
             if self._cup_active and not self._cup_done:
@@ -1897,6 +1957,8 @@ class FarmCycle:
             self._maybe_nudge(observation, now, in_match=False)
         elif observation.screen in (Screen.OFFER, Screen.EVENT_SELECT):
             if self._collect_daily_wins(observation, now):
+                return
+            if self._chore_offer(observation, now):
                 return
             if self._awaiting is None:
                 self._act("back_to_lobby", self.actions.back_to_lobby,
@@ -3001,6 +3063,7 @@ class FarmCycle:
             # collapsed into one burst.  The lobby reads own the cup value.
             self._result_delta = None
             self._emit("ocr_deferred", kind="result")
+            self._note_chores("result")
             self.ledger.panel(observation,
                               trophies_after=self._result_after())
 

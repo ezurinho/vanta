@@ -33,9 +33,29 @@ MODE_SELECT = "mode_select"
 MATCH = "match"
 RESULT = "result"
 UNKNOWN = "unknown"
+OFFER = "offer"
 
 # What happens after each chore, in order. The tail repeats: play, result.
-CHORES = (REWARDS, BOXES, QUESTS, LOBBY, BRAWLER_SELECT, MODE_SELECT)
+CHORES = (OFFER, REWARDS, BOXES, QUESTS, LOBBY, BRAWLER_SELECT, MODE_SELECT)
+
+# Live `Screen` values that map to a plan screen name. Anything else is
+# returned as None by `live_screen` and never counts as an unknown tap.
+LIVE_MAP = {
+    "offer": OFFER,
+    "lobby": LOBBY,
+    "brawler_select": BRAWLER_SELECT,
+    "match": MATCH,
+    "result": RESULT,
+    "rewards": REWARDS,
+    "boxes": BOXES,
+    "quests": QUESTS,
+}
+
+
+def live_screen(name):
+    """Map a live Screen (enum or string) to a plan screen, or None."""
+    key = str(getattr(name, "value", name) or "").strip().lower()
+    return LIVE_MAP.get(key)
 
 # Relative tap points (x, y) for each named action. Fractions, not pixels:
 # the same plan works at 720p, 1080p, 1440p or a 2400x1080 phone.
@@ -94,6 +114,36 @@ class FullAutoPlan:
         return ("cycle: %d match(es) · rewards %d · boxes %d · quests %d"
                 % (self.matches, self.chores_done[REWARDS],
                    self.chores_done[BOXES], self.chores_done[QUESTS]))
+
+    # ------------------------------------------------------- live route door
+    def observe_live(self, screen):
+        """One live frame's Screen in, one Step out (None = do not touch).
+
+        The live reader names menus it can prove; every other screen (loading,
+        matchmaking, countdown, disconnect) returns None so the cycle keeps
+        its own tested handling and the plan never taps blind.
+        """
+        if self.done:
+            return Step("done", (0.0, 0.0), self.reason)
+        name = live_screen(screen)
+        if name is None:
+            return None
+        if name == OFFER:
+            if self._last != OFFER:
+                self._last = OFFER
+                self.history.append(OFFER)
+            return self._offer()
+        return self.observe(name)
+
+    def _offer(self):
+        """Shop/pass/rewards page: tap the claim button once, then leave."""
+        self.unknown = 0
+        self.phase = OFFER
+        if self.chores_done[OFFER] < self.max_chores:
+            self.chores_done[OFFER] += 1
+            return Step("claim", POINTS["claim"],
+                        "offer page · claim rewards")
+        return Step("back", POINTS["back"], "claimed · back to lobby")
 
     # ------------------------------------------------------------------ input
     def observe(self, screen: str, *, at_menu_root: bool = False) -> Step:

@@ -2023,6 +2023,21 @@ class MenuActions:
     def confirm(self) -> bool:
         return self._tap(self.layout.confirm)
 
+    def tap_at(self, point: Point) -> bool:
+        """Tap a fractional point (0..1) from the full-auto chore plan.
+
+        The point is clamped to the safe interior of the frame so a bad
+        constant can never land on an edge gesture, the status bar or the
+        Android navigation area.
+        """
+        try:
+            x = min(0.96, max(0.04, float(point[0])))
+            y = min(0.94, max(0.08, float(point[1])))
+        except (TypeError, ValueError, IndexError):
+            self.last_error = "tap_at: bad point"
+            return False
+        return self._tap((x, y))
+
     def pick_confirm(self, point: Point) -> bool:
         """Tap the measured SELECT centre, never its edge.
 

@@ -1,3 +1,13 @@
+# VANTA 0.5.88
+
+Full-auto chores in the live cycle, and MuMu port discovery.
+
+- **Chores in the farm cycle**: `FarmCycle(..., chores=True)` (the live armed route) creates a `FullAutoPlan`. On an OFFER/shop page the plan taps the claim point once per cycle through `MenuActions.tap_at` (clamped inside the frame, behind the same tap guard) and then lets the cycle press BACK. Every step logs `chores` / `chores_cycle` / `chores_error`.
+- **Live screen map**: `fullauto_plan.live_screen()` maps only proven menus (offer, lobby, brawler_select, match, result). Loading, matchmaking, countdown, exit dialog, disconnect and event_select return None, so the cycle keeps its own tested handling.
+- **MuMu ports**: `setup.listen_ports_of()` reads the listening loopback ports of the running MuMu processes (best effort, no scan) and adds them to the `adb connect` candidates.
+- **Tests (tests/test_round188.py)**: offer claim once then back, live screen map, quiet screens never tap, lobby/match/result match count, cycle chores on and off, failed tap soft, tap clamp, listening ports.
+- Assets: VANTA.exe, VANTA-Setup-0.5.88.exe, LICENSE, SHA256SUMS.txt.
+
 # VANTA 0.5.87
 
 Real MuMu detection and the full-auto plan.
