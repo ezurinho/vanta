@@ -5,6 +5,7 @@ from __future__ import annotations
 import tkinter as tk
 
 from ...core.doctor import doctor_headline, doctor_text, rows_for_app
+from ...core.updates import plain_notes
 from ...core.update_worker import UpdateController
 from .. import theme as T
 from ..ui_section import card_title
@@ -459,6 +460,10 @@ class UpdatesPage(tk.Frame):
             text = state.pending_changelog or self.app.t("updates.ready_note")
         if not text:
             text = self.app.t("updates.no_changelog")
+        # Release bodies are markdown. The reading area shows words, not
+        # `##` marks and `**` stars, so the marks are dropped here; the raw
+        # body stays untouched in the check, the cache and the log.
+        text = plain_notes(text) or text
         if text != self._shown_changelog:
             self._shown_changelog = text
             self.changelog.configure(state="normal")

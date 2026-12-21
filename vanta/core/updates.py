@@ -448,6 +448,60 @@ def check_for_update(
     return parse_release(payload, current, wanted)
 
 
+_MD_RULE = re.compile(r"^\s*(?:(?:[-*_]\s*){3,})$")
+_MD_HEADING = re.compile(r"^\s{0,3}#{1,6}\s+")
+_MD_QUOTE = re.compile(r"^\s{0,3}>\s?")
+_MD_BULLET = re.compile(r"^\s*[-*+]\s+")
+_MD_LINK = re.compile(r"\[([^\]]+)\]\(([^)]+)\)")
+_MD_BOLD = re.compile(r"\*\*(.+?)\*\*|__(.+?)__")
+_MD_CODE = re.compile(r"`([^`]+)`")
+_MD_ITALIC = re.compile(r"(?<![\w*])\*(?!\s)([^*\n]+?)\*(?![\w*])")
+
+
+def plain_notes(text: object) -> str:
+    """Release notes as plain text for the Updates page and the console.
+
+    GitHub release bodies arrive as markdown: heading marks, bold stars,
+    backticks, links and horizontal rules. The page and the console show
+    words, so the marks are dropped and the content stays: headings keep
+    their words, bullets stay as `- `, links keep only their label,
+    italic and bold keep the sentence, and rules and repeated blank lines
+    disappear. CRLF folds to LF and anything that is not text returns ''.
+    """
+    if not isinstance(text, str) or not text.strip():
+        return ""
+    cleaned = text.replace("\r\n", "\n").replace("\r", "\n")
+    lines = []
+    for raw in cleaned.split("\n"):
+        line = raw.strip()
+        if _MD_RULE.match(line):
+            lines.append("")
+            continue
+        line = _MD_QUOTE.sub("", line)
+        if _MD_HEADING.match(line):
+            line = _MD_HEADING.sub("", line)
+        elif _MD_BULLET.match(line):
+            line = _MD_BULLET.sub("- ", line)
+        line = _MD_LINK.sub(r"\1", line)
+        line = _MD_BOLD.sub(lambda m: m.group(1) or m.group(2) or "", line)
+        line = _MD_CODE.sub(r"\1", line)
+        line = _MD_ITALIC.sub(r"\1", line)
+        lines.append(line.strip())
+    out = []
+    for line in lines:
+        if line == "":
+            if out and out[-1] == "":
+                continue
+            out.append("")
+        else:
+            out.append(line)
+    while out and out[0] == "":
+        out.pop(0)
+    while out and out[-1] == "":
+        out.pop()
+    return "\n".join(out)
+
+
 def format_check(check: UpdateCheck, language: str = "en") -> str:
     """The console report, in the same two languages as the page."""
     spanish = str(language).lower().startswith("es")
@@ -466,7 +520,7 @@ def format_check(check: UpdateCheck, language: str = "en") -> str:
     if check.available and check.changelog:
         lines.append("")
         lines.append("Cambios:" if spanish else "Changes:")
-        lines.append(check.changelog)
+        lines.append(plain_notes(check.changelog) or check.changelog)
     if check.available and check.asset is None:
         lines.append(
             "No VANTA.exe or zip asset was published."
@@ -1608,6 +1662,7 @@ __all__ = [
     "exe_looks_valid",
     "parse_release",
     "parse_version",
+    "plain_notes",
     "payload_root",
     "pending_update",
     "read_cached_check",

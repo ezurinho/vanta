@@ -1,3 +1,13 @@
+# VANTA 0.7.8
+
+Release notes reach the Updates page and the console as plain text, not raw markdown.
+
+- **Reading area**: the changelog box printed GitHub markdown raw (`## VANTA 0.7.7`, `**Today line**`). Both the page and `format_check` now pass their text through `plain_notes`: heading marks go and the words stay, bold stars, backticks and link targets leave only the sentence, bullets stay as `- `, rules and repeated blank lines disappear. CRLF folds to LF and anything that is not text returns empty.
+- **Raw body kept**: the check, the cache and the log still hold the release body unchanged; only the display is cleaned. Running the helper twice changes nothing.
+- **New helper**: `plain_notes` in `vanta/core/updates.py`, exported in `__all__`.
+- **Tests**: `tests/test_round198.py` (5 checks). Docs counts updated (3184 tests, 2948 headless).
+- Assets: VANTA.exe, VANTA-Setup-0.7.8.exe, LICENSE, SHA256SUMS.txt.
+
 # VANTA 0.7.7
 
 The sitting today on the Home week brief: decided matches today, win rate and minutes.
