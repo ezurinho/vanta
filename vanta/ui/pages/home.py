@@ -82,6 +82,9 @@ class WeekBrief(tk.Frame):
         self.record.pack(side="left", padx=(T.GAP_CONTROL, 0))
         self.net = T.label(row, "", size=T.SMALL, fg=T.DIM, bg=T.STAGE)
         self.net.pack(side="left", padx=(T.GAP_CONTROL, 0))
+        # The sitting today, beside the week: wins, losses, rate and span.
+        self.today = T.label(row, "", size=T.SMALL, fg=T.DIM, bg=T.STAGE)
+        self.today.pack(side="left", padx=(T.GAP_CONTROL, 0))
         self.link = T.Button(row, app.t("home.brief.history"), self._action,
                              variant="ghost", width=74,
                              height=T.BUTTON_H_TINY, font_size=T.EYEBROW,
@@ -122,6 +125,7 @@ class WeekBrief(tk.Frame):
         self.rate.configure(text="\u2026", fg=T.DIM)
         self.record.configure(text=self.app.t("home.brief.loading"), fg=T.MUTED)
         self.net.configure(text="", fg=T.DIM)
+        self.today.configure(text="", fg=T.DIM)
         self.strip.delete("all")
         self.link.set_label(self.app.t("home.brief.history"))
         self.link.set_enabled(True)
@@ -153,8 +157,23 @@ class WeekBrief(tk.Frame):
                     text=self.app.t("home.brief.net",
                                     value="%s%d" % (sign, net)),
                     fg=tone)
+        self._paint_today()
         self.link.set_label(self.app.t("home.brief.history"))
         self.link.set_enabled(True)
+
+    def _paint_today(self):
+        today = (self._data or {}).get("today") or {}
+        if not int(today.get("matches") or 0):
+            self.today.configure(text="", fg=T.DIM)
+            return
+        rate = int(round((today.get("rate") or 0.0) * 100))
+        self.today.configure(
+            text=self.app.t("home.brief.today",
+                            wins=int(today.get("wins") or 0),
+                            losses=int(today.get("losses") or 0),
+                            rate=rate,
+                            minutes=int(today.get("minutes") or 0)),
+            fg=T.MUTED)
 
     def set_error(self):
         self._error = True
@@ -162,6 +181,7 @@ class WeekBrief(tk.Frame):
         self.rate.configure(text="!", fg=T.BAD)
         self.record.configure(text=self.app.t("home.brief.error"), fg=T.MUTED)
         self.net.configure(text="", fg=T.DIM)
+        self.today.configure(text="", fg=T.DIM)
         self.strip.delete("all")
         self.link.set_label(self.app.t("home.brief.retry"))
         self.link.set_enabled(True)

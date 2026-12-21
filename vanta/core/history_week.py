@@ -670,8 +670,11 @@ def week_brief(entries=None, trophies=None, now: float | None = None) -> dict:
     summary = _window_summary(days)
     known = [row for row in trophies or [] if row.get("known")]
     net = sum(int(row.get("net") or 0) for row in known)
+    from .session_stats import session_stats
+
     return {
         "days": days,
+        "today": session_stats(entries, now=now),
         "wins": summary["wins"],
         "losses": summary["losses"],
         "matches": summary["matches"],

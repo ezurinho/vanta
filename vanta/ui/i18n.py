@@ -267,6 +267,11 @@ STRINGS = {
         "pt": "{wins}V \u00b7 {losses}D",
     },
     "home.brief.net": {"es": "{value} copas", "en": "{value} cups", "pt": "{value} trof\u00e9us"},
+    "home.brief.today": {
+        "es": "hoy \u00b7 {wins}G {losses}P \u00b7 {rate}% \u00b7 {minutes} min",
+        "en": "today \u00b7 {wins}W {losses}L \u00b7 {rate}% \u00b7 {minutes} min",
+        "pt": "hoje \u00b7 {wins}V {losses}D \u00b7 {rate}% \u00b7 {minutes} min",
+    },
     # ---- the daily goal: a visible target for today, saved with settings
     "home.goal.label": {"es": "meta diaria", "en": "daily goal", "pt": "meta di\u00e1ria"},
     "home.goal.off": {"es": "meta apagada", "en": "goal off", "pt": "meta desligada"},

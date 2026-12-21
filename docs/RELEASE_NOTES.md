@@ -1,3 +1,15 @@
+# VANTA 0.7.5
+
+The sitting today on the Home week brief: decided matches today, win rate and minutes.
+
+- **Today line**: the Home week brief now carries `today · 2W 1L · 67% · 48 min` beside the seven-day record. It counts only decided matches of the local day; draws, failed runs, other days and unreadable rows are ignored.
+- **Span**: the minutes are the span between the first and last decided match today, at least one minute, zero without matches.
+- **Honest empty**: a day without decided matches paints nothing, never a false zero.
+- **New module**: `vanta/core/session_stats.py` (`session_stats`, `session_line`); `week_brief` carries the `today` block.
+- **Copy in three languages**: `home.brief.today`.
+- **Tests**: `tests/test_round197.py` (7 checks). Docs counts updated (3179 tests, 2943 headless).
+- Assets: VANTA.exe, VANTA-Setup-0.7.5.exe, LICENSE, SHA256SUMS.txt.
+
 # VANTA 0.7.4
 
 Start VANTA with Windows from the Settings page: one HKCU Run value, read back, no admin prompt.
