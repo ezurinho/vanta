@@ -36,6 +36,12 @@ class LogsPage(tk.Frame):
                  variant="ghost", width=88, height=T.BUTTON_H,
                  icon_name="copy",
                  font_size=T.SMALL).pack(side="right", padx=(0, T.GAP_CONTROL))
+        # 0.7.2: save the visible console as a timestamped text file in the
+        # logs folder, so a report can attach the exact lines the page shows.
+        T.Button(self.header.right, app.t("logs.save"), app.save_log,
+                 variant="ghost", width=92, height=T.BUTTON_H,
+                 icon_name="disk",
+                 font_size=T.SMALL).pack(side="right", padx=(0, T.GAP_CONTROL))
 
         wrap = tk.Frame(self, bg=T.STAGE)
         self.header.body_grid(wrap, padx=gx)

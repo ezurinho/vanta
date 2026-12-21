@@ -1,3 +1,14 @@
+# VANTA 0.7.2
+
+Save the visible log from the Logs page: one click writes the console to a timestamped file.
+
+- **Save button**: the Logs header gains `save log` (icon disk) next to `copy`. It writes the visible console to `console-<YYYYMMDD-HHMMSS>.txt` inside the logs folder and logs `log saved · console-….txt`, so a report can attach the exact lines the page shows.
+- **Empty console**: with nothing in the panel the button writes no file and logs `nothing to save yet`.
+- **Real errors**: a failed write (no permission, disk full) logs `could not save the log`; nothing is thrown.
+- **Copy in three languages**: `logs.save`, `log.saved`, `log.save_empty`, `log.save_failed` in Spanish, English and Portuguese.
+- **Tests**: `tests/test_round195.py` (5 checks: timestamped file and content, empty console, write error, header wiring and method, copy in every language). Docs counts updated (3165 tests, 2929 headless).
+- Assets: VANTA.exe, VANTA-Setup-0.7.2.exe, LICENSE, SHA256SUMS.txt.
+
 # VANTA 0.7.1
 
 Copy the visible log from the Logs page: one click puts the console on the clipboard.

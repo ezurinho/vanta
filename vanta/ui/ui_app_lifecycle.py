@@ -245,6 +245,26 @@ class LifecycleMixin:
             return
         self._log("log.copied", "ok", lines=lines)
 
+    def save_log(self):
+        """0.7.2: write the visible console to a timestamped file in the logs
+        folder. An empty console writes nothing and says so; the file name
+        carries the local time so two saves in a row never overwrite."""
+        widget = self.pages["logs"].text
+        text = widget.get("1.0", "end-1c").rstrip("\n")
+        if not text.strip():
+            self._log("log.save_empty", "dim")
+            return
+        try:
+            folder = logs_dir()
+            os.makedirs(folder, exist_ok=True)
+            name = "console-" + time.strftime("%Y%m%d-%H%M%S") + ".txt"
+            with open(os.path.join(folder, name), "w", encoding="utf-8", newline="\n") as handle:
+                handle.write(text + "\n")
+        except OSError:
+            self._log("log.save_failed", "err")
+            return
+        self._log("log.saved", "ok", name=name)
+
     # ---------- folders and links ----------
     def _open(self, path):
         try:

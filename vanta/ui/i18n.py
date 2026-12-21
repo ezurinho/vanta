@@ -864,6 +864,7 @@ STRINGS = {
     "logs.clear": {"es": "limpiar", "en": "clear", "pt": "limpar"},
     "logs.open_folder": {"es": "abrir carpeta", "en": "open folder", "pt": "abrir pasta"},
     "logs.copy": {"es": "copiar", "en": "copy", "pt": "copiar"},
+    "logs.save": {"es": "guardar", "en": "save log", "pt": "salvar"},
     # ---- the draft co-pilot card
     "draft.title": {
         "es": "copiloto de draft", "en": "draft co-pilot", "pt": "copiloto de draft",
@@ -2357,6 +2358,16 @@ STRINGS = {
         "es": "nada que copiar todavía",
         "en": "nothing to copy yet",
         "pt": "nada para copiar ainda",
+    },
+    "log.saved": {
+        "es": "registro guardado · {name}",
+        "en": "log saved · {name}",
+        "pt": "registro salvo · {name}",
+    },
+    "log.save_empty": {
+        "es": "nada que guardar todavía",
+        "en": "nothing to save yet",
+        "pt": "nada para salvar ainda",
     },
 }
 
