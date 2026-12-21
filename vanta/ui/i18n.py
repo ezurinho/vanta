@@ -1274,6 +1274,31 @@ STRINGS = {
         "en": "The session ends on its own once today reaches the daily goal",
         "pt": "A sessão termina sozinha quando hoje atinge a meta diária",
     },
+    "settings.start_with_windows": {
+        "es": "iniciar con Windows",
+        "en": "start with Windows",
+        "pt": "iniciar com o Windows",
+    },
+    "settings.start_with_windows_hint": {
+        "es": "VANTA abre minimizado al encender el PC, sin pedir administrador",
+        "en": "VANTA opens minimized at sign-in, with no admin prompt",
+        "pt": "VANTA abre minimizado ao entrar no PC, sem pedir administrador",
+    },
+    "log.startup_on": {
+        "es": "inicio con Windows activado",
+        "en": "start with Windows on",
+        "pt": "iniciar com o Windows ligado",
+    },
+    "log.startup_off": {
+        "es": "inicio con Windows desactivado",
+        "en": "start with Windows off",
+        "pt": "iniciar com o Windows desligado",
+    },
+    "log.startup_failed": {
+        "es": "no se pudo cambiar el inicio con Windows",
+        "en": "could not change start with Windows",
+        "pt": "n\u00e3o foi poss\u00edvel mudar o in\u00edcio com o Windows",
+    },
     "settings.brawler": {"es": "brawler", "en": "brawler", "pt": "brawler"},
     "settings.auto_pick": {
         "es": "elecci\u00f3n autom\u00e1tica",

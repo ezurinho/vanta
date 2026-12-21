@@ -1,3 +1,14 @@
+# VANTA 0.7.3
+
+Start VANTA with Windows from the Settings page: one HKCU Run value, read back, no admin prompt.
+
+- **Toggle**: Settings gains `start with windows` / `iniciar con Windows` / `iniciar com o Windows`. It writes `"<VANTA.exe>" --background` under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` and reads it back; no admin prompt, no scheduled task, no shortcut touched. The launch flag starts the app minimized.
+- **Honest state**: a refused write (policy, permissions, no registry) puts the toggle back and logs `could not change start with Windows`; the saved setting only turns on when the registry reads back the entry.
+- **New module**: `vanta/core/autostart.py` (`launch_command`, `is_enabled`, `set_enabled`), injectable backend for tests, no registry access in the suite.
+- **Copy in three languages**: `settings.start_with_windows`, `settings.start_with_windows_hint`, `log.startup_on`, `log.startup_off`, `log.startup_failed`.
+- **Tests**: `tests/test_round196.py` (7 checks: quoted command with `--background`, enable/disable round trip, refused registry, no registry, settings default and round trip, Settings wiring, copy in every language). Docs counts updated (3172 tests, 2936 headless).
+- Assets: VANTA.exe, VANTA-Setup-0.7.3.exe, LICENSE, SHA256SUMS.txt.
+
 # VANTA 0.7.2
 
 Save the visible log from the Logs page: one click writes the console to a timestamped file.

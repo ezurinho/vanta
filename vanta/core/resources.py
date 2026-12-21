@@ -52,6 +52,8 @@ SETTINGS_DEFAULTS = {
     "tilt_guard": 0,
     # Stop the chain once today's decided matches reach the daily goal.
     "stop_at_goal": False,
+    # Start VANTA with Windows (one HKCU Run value, no admin rights).
+    "start_with_windows": False,
 }
 
 # The last settings write that failed, for the Settings page. A failed write
@@ -195,6 +197,8 @@ def load_settings() -> dict:
         data["tilt_guard"] = stored["tilt_guard"]
     if isinstance(stored.get("stop_at_goal"), bool):
         data["stop_at_goal"] = stored["stop_at_goal"]
+    if isinstance(stored.get("start_with_windows"), bool):
+        data["start_with_windows"] = stored["start_with_windows"]
     return data
 
 

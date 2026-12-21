@@ -5,6 +5,7 @@ import os
 import tkinter as tk
 
 from ... import APP_NAME, __version__
+from ...core import autostart
 from ...core.guard import next_tilt, normalise_tilt
 from ...core.modes import get
 from ...core.resources import (
@@ -106,6 +107,14 @@ class SettingsPage(tk.Frame):
             self.goal_stop_row, bool(app.settings.get("stop_at_goal", False)),
             self._set_goal_stop)
         self.goal_stop_row.attach(self.goal_stop_toggle)
+        # Start with Windows: one HKCU Run value, read back after the write.
+        # The saved setting follows the registry, never the other way round.
+        self.startup_row = SettingRow(session.body, app.t("settings.start_with_windows"),
+                                      app.t("settings.start_with_windows_hint"))
+        self.startup_toggle = T.Toggle(
+            self.startup_row, bool(app.settings.get("start_with_windows", False)),
+            self._set_startup)
+        self.startup_row.attach(self.startup_toggle)
         self.brawler_row = SettingRow(session.body, app.t("settings.brawler"),
                                        app.t("settings.auto_pick"))
         self.brawler_row.attach(T.Button(self.brawler_row, app.t("settings.change"),
@@ -129,7 +138,7 @@ class SettingsPage(tk.Frame):
                                            font_size=T.SMALL, bg=T.SURFACE))
         self.session_panel = session
         self._all_rows = (self.record, self.theme_row, self.next_row,
-                          self.tilt_row, self.goal_stop_row,
+                          self.tilt_row, self.goal_stop_row, self.startup_row,
                           self.brawler_row, self.mode_row,
                           self.playstyle_row)
 
@@ -589,6 +598,22 @@ class SettingsPage(tk.Frame):
         """Save the stop-at-goal toggle through the one settings writer."""
         self.app.settings["stop_at_goal"] = bool(value)
         self.app._save()
+
+    def _set_startup(self, value):
+        """Write or remove the HKCU Run value, then save the matching flag.
+
+        A refused write (policy, permissions, no registry) puts the toggle
+        back and says so in the log; the saved setting never claims a start
+        entry that is not in the registry.
+        """
+        wanted = bool(value)
+        if not autostart.set_enabled(wanted):
+            self.startup_toggle.set(bool(self.app.settings.get("start_with_windows", False)))
+            self.app._log("log.startup_failed", "err")
+            return
+        self.app.settings["start_with_windows"] = wanted
+        self.app._save()
+        self.app._log("log.startup_on" if wanted else "log.startup_off", "ok")
 
     def _build_theme_buttons(self):
         """dark, light or rgb in one segmented row; the saved side is lit."""

@@ -1,8 +1,10 @@
 # VANTA
 
-[![Download for Windows](https://img.shields.io/badge/Download-VANTA%200.7.2-2ea44f?style=for-the-badge&logo=github)](https://github.com/ezurinho/vanta/releases/latest/download/VANTA-Setup-0.7.2.exe) [![All releases](https://img.shields.io/badge/Releases-all%20versions-1f6feb?style=for-the-badge&logo=github)](https://github.com/ezurinho/vanta/releases)
+[![Download for Windows](https://img.shields.io/badge/Download-VANTA%200.7.3-2ea44f?style=for-the-badge&logo=github)](https://github.com/ezurinho/vanta/releases/latest/download/VANTA-Setup-0.7.3.exe) [![All releases](https://img.shields.io/badge/Releases-all%20versions-1f6feb?style=for-the-badge&logo=github)](https://github.com/ezurinho/vanta/releases)
 
 VANTA reads the screen and plays Brawl Stars in a local sandbox, or on an emulator or phone with an explicit command. It sends input only when you arm it.
+
+Release [0.7.3](https://github.com/ezurinho/vanta/releases/tag/v0.7.3) (2026-12-21): **start with Windows**. Settings gains a `start with Windows` toggle: it writes one HKCU Run value (`"<VANTA.exe>" --background`) and reads it back, with no admin prompt and no scheduled task. A refused write puts the toggle back and logs `could not change start with Windows`; the saved flag only turns on when the registry reads back the entry. New `vanta/core/autostart.py`, tests `tests/test_round196.py` (7 checks). Copy in Spanish, English and Portuguese. Assets: `VANTA.exe`, `VANTA-Setup-0.7.3.exe`, `LICENSE`, `SHA256SUMS.txt`.
 
 Release [0.7.2](https://github.com/ezurinho/vanta/releases/tag/v0.7.2) (2026-12-21): **save the visible log**. The Logs header gains a `save log` button (icon disk): one click writes the visible console to `console-<YYYYMMDD-HHMMSS>.txt` in the logs folder and logs `log saved · console-….txt` (an empty console saves nothing and says `nothing to save yet`; a write error logs `could not save the log`). Copy in Spanish, English and Portuguese. Tests: `tests/test_round195.py` (5 checks). Assets: `VANTA.exe`, `VANTA-Setup-0.7.2.exe`, `LICENSE`, `SHA256SUMS.txt`.
 
