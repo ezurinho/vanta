@@ -1262,6 +1262,16 @@ STRINGS = {
         "en": "break at {n}",
         "pt": "pausa em {n}",
     },
+    "settings.goal_stop": {
+        "es": "parar al cumplir la meta",
+        "en": "stop at daily goal",
+        "pt": "parar ao cumprir a meta",
+    },
+    "settings.goal_stop_hint": {
+        "es": "La sesión termina sola cuando hoy llega a la meta diaria",
+        "en": "The session ends on its own once today reaches the daily goal",
+        "pt": "A sessão termina sozinha quando hoje atinge a meta diária",
+    },
     "settings.brawler": {"es": "brawler", "en": "brawler", "pt": "brawler"},
     "settings.auto_pick": {
         "es": "elecci\u00f3n autom\u00e1tica",
@@ -1750,6 +1760,11 @@ STRINGS = {
         "es": "el auto siguiente par\u00f3 tras {count} fallos del motor",
         "en": "auto next stopped after {count} engine failures",
         "pt": "a auto seguinte parou ap\u00f3s {count} falhas do motor",
+    },
+    "log.goal_stop": {
+        "es": "meta diaria cumplida · {done} / {goal} · sesión detenida",
+        "en": "daily goal reached · {done} / {goal} · session stopped",
+        "pt": "meta diária cumprida · {done} / {goal} · sessão parada",
     },
     "log.learned": {
         "es": "coach \u00b7 aprendi\u00f3 de {goals} \u00b7 {brawler}",

@@ -50,6 +50,8 @@ SETTINGS_DEFAULTS = {
     "match_goal": 0,
     # Tilt guard: 0 is off; 2, 3 and 5 are the loss cap in one sitting.
     "tilt_guard": 0,
+    # Stop the chain once today's decided matches reach the daily goal.
+    "stop_at_goal": False,
 }
 
 # The last settings write that failed, for the Settings page. A failed write
@@ -191,6 +193,8 @@ def load_settings() -> dict:
         data["match_goal"] = stored["match_goal"]
     if stored.get("tilt_guard") in (0, 2, 3, 5):
         data["tilt_guard"] = stored["tilt_guard"]
+    if isinstance(stored.get("stop_at_goal"), bool):
+        data["stop_at_goal"] = stored["stop_at_goal"]
     return data
 
 

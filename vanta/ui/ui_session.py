@@ -11,6 +11,8 @@ import queue
 import threading
 import time
 
+from ..core.goal import brief_today_matches, goal_stop_reached, normalise_goal
+from ..core.history import week_brief
 from ..core.modes import get
 from ..core.polling import poll_delay
 from ..core.recovery import retry_delay
@@ -659,6 +661,10 @@ class SessionController:
                                  and self.app.auto_next))
         if self._stop_requested:
             pending = False
+        # Stop at daily goal: a decided match that brings today to the
+        # goal ends the chain instead of starting another match.
+        if pending and finished and self._goal_stop():
+            pending = False
         self.app.session_card.set_result(result, ended=ended, pending=pending,
                                      failed=failed, summary=summary)
         if failed:
@@ -726,6 +732,27 @@ class SessionController:
             else:
                 self._schedule_next()
             self.app._resume_mode()
+
+    def _goal_stop(self):
+        """True when today's decided matches reached the daily goal.
+
+        Only stops when the goal is on and stop-at-goal is on. A failed
+        read of the history never stops a session on its own.
+        """
+        if not self.app.settings.get("stop_at_goal", False):
+            return False
+        goal = normalise_goal(self.app.settings.get("match_goal", 0))
+        if goal == 0:
+            return False
+        try:
+            today = brief_today_matches(week_brief())
+        except Exception:
+            today = None
+        if not goal_stop_reached(goal, today, True):
+            return False
+        self.app._log(self.app.t("log.goal_stop", done=int(today), goal=goal),
+                      "ok")
+        return True
 
     def _set_stalled(self, message):
         """One terminal state for a source that stopped answering.

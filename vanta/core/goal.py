@@ -176,3 +176,40 @@ def goal_minutes_text(minutes):
     if hours:
         return "%dh" % hours
     return "%dm" % rest
+
+
+def goal_stop_reached(goal, matches, enabled=True):
+    """True when a session should stop: the daily goal is on, the option is
+    on and today's decided matches (this one included) reached the goal.
+
+    A missing or damaged read never stops a session on its own.
+    """
+    if not enabled:
+        return False
+    goal = normalise_goal(goal)
+    if goal == 0 or matches is None:
+        return False
+    try:
+        count = max(0, int(matches))
+    except (TypeError, ValueError):
+        return False
+    return count >= goal
+
+
+def brief_today_matches(brief):
+    """Today's decided matches from a week brief, or None when unreadable.
+
+    The last day row is today; a missing row is unknown, not zero.
+    """
+    if not isinstance(brief, dict):
+        return None
+    days = brief.get("days")
+    if not isinstance(days, (list, tuple)) or not days:
+        return None
+    last = days[-1]
+    if not isinstance(last, dict):
+        return None
+    try:
+        return max(0, int(last.get("matches")))
+    except (TypeError, ValueError):
+        return None

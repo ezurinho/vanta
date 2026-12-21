@@ -98,6 +98,14 @@ class SettingsPage(tk.Frame):
                                     width=104, height=T.BUTTON_H_CARD,
                                     font_size=T.SMALL, bg=T.SURFACE)
         self.tilt_row.attach(self.tilt_button)
+        # Stop at daily goal: when today's decided matches reach the goal,
+        # the chain ends instead of starting another match. Off by default.
+        self.goal_stop_row = SettingRow(session.body, app.t("settings.goal_stop"),
+                                        app.t("settings.goal_stop_hint"))
+        self.goal_stop_toggle = T.Toggle(
+            self.goal_stop_row, bool(app.settings.get("stop_at_goal", False)),
+            self._set_goal_stop)
+        self.goal_stop_row.attach(self.goal_stop_toggle)
         self.brawler_row = SettingRow(session.body, app.t("settings.brawler"),
                                        app.t("settings.auto_pick"))
         self.brawler_row.attach(T.Button(self.brawler_row, app.t("settings.change"),
@@ -121,7 +129,8 @@ class SettingsPage(tk.Frame):
                                            font_size=T.SMALL, bg=T.SURFACE))
         self.session_panel = session
         self._all_rows = (self.record, self.theme_row, self.next_row,
-                          self.tilt_row, self.brawler_row, self.mode_row,
+                          self.tilt_row, self.goal_stop_row,
+                          self.brawler_row, self.mode_row,
                           self.playstyle_row)
 
         self.play_panel = playstyle = T.Panel(left, pad=T.PAD_TIGHT)
@@ -575,6 +584,11 @@ class SettingsPage(tk.Frame):
         goal = getattr(page, "goal", None)
         if goal is not None:
             goal.refresh()
+
+    def _set_goal_stop(self, value):
+        """Save the stop-at-goal toggle through the one settings writer."""
+        self.app.settings["stop_at_goal"] = bool(value)
+        self.app._save()
 
     def _build_theme_buttons(self):
         """dark, light or rgb in one segmented row; the saved side is lit."""

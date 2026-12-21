@@ -1,3 +1,14 @@
+# VANTA 0.7.0
+
+Stop at the daily goal: the chain ends on its own once today reaches the goal.
+
+- **Settings toggle**: the session card has a `stop at daily goal` switch under `tilt guard` (`stop_at_goal`, off by default). The hint reads `The session ends on its own once today reaches the daily goal`.
+- **End of the chain**: when the switch is on and a decided match (win or loss) brings today's decided matches to the daily goal (5, 10, 20 or 50, set from the Home goal line), the next-match countdown is cleared instead of scheduling another match, and the log reads `daily goal reached · 5 / 5 · session stopped`.
+- **Never stops on its own data**: a goal of zero, the switch off, an unreadable history or a damaged value return no stop. The rule is pure: `goal_stop_reached` and `brief_today_matches` in `vanta/core/goal.py`.
+- **Tests**: `tests/test_round193.py` (6 checks: the rule, the brief read, the settings round trip, the page wiring, the copy in three languages); the render test now checks the row sits inside the session card, under tilt guard and above the brawler row. Settings renders viewed at 1920x1080 and 1440x900.
+- **Docs**: test counts updated (3156 tests, 2920 headless).
+- Assets: VANTA.exe, VANTA-Setup-0.7.0.exe, LICENSE, SHA256SUMS.txt.
+
 # VANTA 0.6.2
 
 The updater, the doctor and the harness name the real release assets again.

@@ -445,6 +445,16 @@ class HeadlessRenderTest(unittest.TestCase):
         self.assertGreaterEqual(page.theme_row.winfo_rooty(),
                                 page.record.winfo_rooty(),
                                 "the theme row rides over the record row")
+        # 0.7.0: the stop-at-goal toggle sits inside the session card, under
+        # the tilt row, and its switch is mapped.
+        self._assert_inside(page.goal_stop_row, page, "goal stop row")
+        self.assertGreaterEqual(page.goal_stop_row.winfo_rooty(),
+                                page.tilt_row.winfo_rooty(),
+                                "the goal stop row rides over the tilt row")
+        self.assertLessEqual(page.goal_stop_row.winfo_rooty(),
+                             page.brawler_row.winfo_rooty(),
+                             "the goal stop row is not above the brawler row")
+        self.assertTrue(page.goal_stop_toggle.winfo_ismapped())
         self._assert_rendered(self._capture("settings"), "settings")
 
 
