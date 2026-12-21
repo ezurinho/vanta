@@ -5,8 +5,8 @@ from __future__ import annotations
 import tkinter as tk
 
 from ...core.doctor import doctor_headline, doctor_text, rows_for_app
-from ...core.updates import plain_notes
 from ...core.update_worker import UpdateController
+from ...core.updates import plain_notes
 from .. import theme as T
 from ..ui_section import card_title
 from ..ui_shell import PageHeader
