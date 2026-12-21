@@ -476,8 +476,11 @@ class SettingsPage(tk.Frame):
             gap = 2
         for row in self._all_rows:
             row.pack_forget()
+        # Two pixels, not six: eight session rows plus the shortcuts card
+        # have to share the 1320x860 column at 125%. Six px a side pushed
+        # the shortcuts out of a window the layout contract keeps them in.
         for row in rows:
-            row.pack(fill="x", pady=6)
+            row.pack(fill="x", pady=2)
         for line, want, gap_y in ((self.play_desc, desc, (2, 0)),
                                   (self.play_sandbox, sandbox, (6, 0))):
             if want:
