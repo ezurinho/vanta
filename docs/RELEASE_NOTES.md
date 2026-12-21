@@ -1,4 +1,4 @@
-# VANTA 0.7.3
+# VANTA 0.7.4
 
 Start VANTA with Windows from the Settings page: one HKCU Run value, read back, no admin prompt.
 

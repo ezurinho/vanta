@@ -107,14 +107,6 @@ class SettingsPage(tk.Frame):
             self.goal_stop_row, bool(app.settings.get("stop_at_goal", False)),
             self._set_goal_stop)
         self.goal_stop_row.attach(self.goal_stop_toggle)
-        # Start with Windows: one HKCU Run value, read back after the write.
-        # The saved setting follows the registry, never the other way round.
-        self.startup_row = SettingRow(session.body, app.t("settings.start_with_windows"),
-                                      app.t("settings.start_with_windows_hint"))
-        self.startup_toggle = T.Toggle(
-            self.startup_row, bool(app.settings.get("start_with_windows", False)),
-            self._set_startup)
-        self.startup_row.attach(self.startup_toggle)
         self.brawler_row = SettingRow(session.body, app.t("settings.brawler"),
                                        app.t("settings.auto_pick"))
         self.brawler_row.attach(T.Button(self.brawler_row, app.t("settings.change"),
@@ -138,7 +130,7 @@ class SettingsPage(tk.Frame):
                                            font_size=T.SMALL, bg=T.SURFACE))
         self.session_panel = session
         self._all_rows = (self.record, self.theme_row, self.next_row,
-                          self.tilt_row, self.goal_stop_row, self.startup_row,
+                          self.tilt_row, self.goal_stop_row,
                           self.brawler_row, self.mode_row,
                           self.playstyle_row)
 
@@ -253,6 +245,18 @@ class SettingsPage(tk.Frame):
                                    justify="left")
         self.persistence.pack(anchor="w", pady=(T.GAP_ROW, 0))
         self._persistence_shown = True
+        # Start with Windows: one HKCU Run value, read back after the write.
+        # It lives in the data card, not the session column: the session
+        # column folds rows at the minimum window and this switch must stay
+        # reachable at every size.
+        self.startup_row = tk.Frame(data.body, bg=T.SURFACE)
+        self.startup_row.pack(fill="x", pady=(T.GAP_ROW, 0))
+        self.startup_toggle = T.Toggle(
+            self.startup_row, bool(app.settings.get("start_with_windows", False)),
+            self._set_startup)
+        self.startup_toggle.pack(side="right")
+        T.label(self.startup_row, app.t("settings.start_with_windows"),
+                T.SMALL, fg=T.TEXT).pack(side="left")
         row = tk.Frame(data.body, bg=T.SURFACE)
         row.pack(fill="x", pady=(T.GAP_CONTROL, 0))
         T.Button(row, app.t("settings.open_logs"), app.open_logs,
