@@ -9,7 +9,7 @@ in `pyproject.toml` disagree.
 | Tag | Commit | GitHub release |
 | --- | --- | --- |
 | v0.7.4 | `b2a67a9232c8` | VANTA 0.7.4 |
-| v0.7.5 | `PENDING` | VANTA 0.7.5 |
+| v0.7.5 | `811f7c656abf` | VANTA 0.7.5 |
 | v0.7.3 | `43ea31d0ca4b` | none; source-only tag, empty release removed |
 | v0.7.2 | `0419f7be5bb9` | VANTA 0.7.2 |
 | v0.7.1 | `959a6f9de977` | VANTA 0.7.1 |
