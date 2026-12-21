@@ -1,4 +1,4 @@
-# VANTA 0.7.5
+# VANTA 0.7.7
 
 The sitting today on the Home week brief: decided matches today, win rate and minutes.
 
