@@ -863,6 +863,7 @@ STRINGS = {
     "history.live.ended": {"es": "terminada", "en": "ended", "pt": "terminada"},
     "logs.clear": {"es": "limpiar", "en": "clear", "pt": "limpar"},
     "logs.open_folder": {"es": "abrir carpeta", "en": "open folder", "pt": "abrir pasta"},
+    "logs.copy": {"es": "copiar", "en": "copy", "pt": "copiar"},
     # ---- the draft co-pilot card
     "draft.title": {
         "es": "copiloto de draft", "en": "draft co-pilot", "pt": "copiloto de draft",
@@ -2346,6 +2347,16 @@ STRINGS = {
     "log.draft_map": {
         "es": "mapa del draft: {map}", "en": "draft map: {map}",
         "pt": "mapa do draft: {map}",
+    },
+    "log.copied": {
+        "es": "registro copiado · {lines} líneas",
+        "en": "log copied · {lines} lines",
+        "pt": "registro copiado · {lines} linhas",
+    },
+    "log.copy_empty": {
+        "es": "nada que copiar todavía",
+        "en": "nothing to copy yet",
+        "pt": "nada para copiar ainda",
     },
 }
 

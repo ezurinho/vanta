@@ -30,6 +30,12 @@ class LogsPage(tk.Frame):
                  variant="ghost", width=108, height=T.BUTTON_H,
                  icon_name="folder",
                  font_size=T.SMALL).pack(side="right", padx=(0, T.GAP_CONTROL))
+        # 0.7.1: one click puts the visible console on the clipboard so a
+        # problem can be pasted into a report without selecting lines.
+        T.Button(self.header.right, app.t("logs.copy"), app.copy_log,
+                 variant="ghost", width=88, height=T.BUTTON_H,
+                 icon_name="copy",
+                 font_size=T.SMALL).pack(side="right", padx=(0, T.GAP_CONTROL))
 
         wrap = tk.Frame(self, bg=T.STAGE)
         self.header.body_grid(wrap, padx=gx)

@@ -1,3 +1,14 @@
+# VANTA 0.7.1
+
+Copy the visible log from the Logs page: one click puts the console on the clipboard.
+
+- **Copy button**: the Logs header gains `copy` (icon copy) between `open folder` and `clear`. It puts the visible console, from the first line to the last, on the clipboard and logs `log copied · N lines`, so a problem can be pasted into a report without selecting lines by hand.
+- **Empty console**: with nothing in the panel the button copies nothing and logs `nothing to copy yet`.
+- **Real count**: the line count is the lines kept in the panel, not the disk log; the clipboard text is trimmed of the trailing newline only.
+- **Copy in three languages**: `logs.copy`, `log.copied`, `log.copy_empty` in Spanish, English and Portuguese.
+- **Tests**: `tests/test_round194.py` (4 checks: clipboard text and line count, empty console, header wiring and method, copy in every language). Docs counts updated (3160 tests, 2924 headless).
+- Assets: VANTA.exe, VANTA-Setup-0.7.1.exe, LICENSE, SHA256SUMS.txt.
+
 # VANTA 0.7.0
 
 Stop at the daily goal: the chain ends on its own once today reaches the goal.

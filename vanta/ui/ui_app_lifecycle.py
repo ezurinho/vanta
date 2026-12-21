@@ -228,6 +228,23 @@ class LifecycleMixin:
         page.placeholder()
         self._noted_save_error = None
 
+    def copy_log(self):
+        """0.7.1: the visible console, from the first line to the last, on the
+        clipboard. An empty console copies nothing and says so; the count is
+        the real number of lines kept in the panel, not the disk log."""
+        widget = self.pages["logs"].text
+        text = widget.get("1.0", "end-1c").rstrip("\n")
+        if not text.strip():
+            self._log("log.copy_empty", "dim")
+            return
+        lines = text.count("\n") + 1
+        try:
+            self.clipboard_clear()
+            self.clipboard_append(text)
+        except tk.TclError:
+            return
+        self._log("log.copied", "ok", lines=lines)
+
     # ---------- folders and links ----------
     def _open(self, path):
         try:
