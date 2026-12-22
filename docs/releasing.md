@@ -1,10 +1,21 @@
 # Publish a release as ezurinho
 
-The Windows workflow uses `${{ github.token }}`. GitHub treats that token as
-`github-actions[bot]`. The bot can upload files, but it cannot own a release as
-`ezurinho`.
+Only `ezurinho` creates the GitHub release. The Windows release workflow uses
+`${{ github.token }}`, and GitHub treats that token as
+`github-actions[bot]`, so the workflow may build files and attach them to a
+release that already exists, but it must never create the release itself.
 
-Do this to publish as `ezurinho`:
+## Before publishing
+
+1. Bump the version in `pyproject.toml`, `vanta/__init__.py`, `.github/version`,
+   `README.md`, `docs/RELEASE_NOTES.md` and `docs/RELEASES.md`.
+2. Update the test and headless counts in `docs/FEATURES.md` and the README.
+3. Run the clean checks and push the commit to `master`. A tag whose version
+   does not match `.github/version` is refused by the release gate.
+
+## Create the release
+
+Authenticate a local shell as `ezurinho`:
 
 ```bash
 gh auth login --hostname github.com --git-protocol https
@@ -15,45 +26,53 @@ gh api user --jq .login        # must print ezurinho
 The classic token needs the `repo` scope. A fine-grained token needs
 `Contents: Read and write` and `Metadata: Read`.
 
-Build the files first. The Windows workflow is started by hand after the
-release exists; it builds the exe, runs `--ui-smoke` and uploads the assets.
-A build that cannot map a window fails before it publishes.
-
-Then create the release. This command also creates the tag on `main`:
+Create the release before starting the workflow. Replace `X.Y.Z` with the
+version in `.github/version`:
 
 ```bash
-gh release create v0.5.37 \
+gh release create vX.Y.Z \
   --repo ezurinho/vanta \
   --target master \
-  --title "VANTA 0.5.37" \
-  --notes-file docs/RELEASE_NOTES.md \
-  dist/VANTA.exe dist/VANTA-0.5.37-win64.zip LICENSE SHA256SUMS.txt
+  --title "VANTA X.Y.Z" \
+  --notes-file docs/RELEASE_NOTES.md
 ```
 
-Check the author and the hashes:
+The release must already exist when the workflow runs; a missing release makes
+the workflow stop before it uploads anything.
+
+## Run the Windows release workflow
+
+Start the workflow by hand from `master`:
 
 ```bash
-gh release view v0.5.37 --repo ezurinho/vanta --json author,tagName
-gh release download v0.5.37 --repo ezurinho/vanta --dir /tmp/vanta-check
+gh workflow run windows-release.yml --repo ezurinho/vanta --ref master
+```
+
+The gate job runs the lint, the headless suite and the documentation checks on
+Windows and Ubuntu. The release job then builds the one-file `VANTA.exe` and
+the per-user installer `VANTA-Setup-X.Y.Z.exe`, checks `VANTA.exe --version`
+and `VANTA.exe --ui-smoke`, writes `SHA256SUMS.txt` for `VANTA.exe`,
+`VANTA-Setup-X.Y.Z.exe` and `LICENSE`, uploads those four assets to the
+existing release, and replaces its title and notes with the body plus the
+checksum block. The release ships no zip and no separate launcher file.
+
+After the workflow finishes, check the author and the hashes:
+
+```bash
+gh release view vX.Y.Z --repo ezurinho/vanta --json author,tagName,assets
+gh release download vX.Y.Z --repo ezurinho/vanta --dir /tmp/vanta-check
 cd /tmp/vanta-check && sha256sum -c SHA256SUMS.txt
 ```
 
-If the tag was already pushed, the workflow may have created the release as the
-bot. In that case delete only the release (keep the tag), then run
-`gh release create v0.5.37 --repo ezurinho/vanta --verify-tag ...` as
-`ezurinho`. Do not change the workflow token.
+The `Release end to end` workflow also downloads the published `VANTA.exe` and
+installer, runs the self-test and removes its temporary folder. It fires on
+`release: published` once the release exists; start it by hand with
+`gh workflow run release-e2e.yml --repo ezurinho/vanta -f tag=vX.Y.Z` to check
+a specific release.
 
 ## Release ownership
 
-Only `ezurinho` creates a release. Run this step from a local shell with the
-owner token. A workflow may build files and attach them to a release that
-already exists. A workflow must not create a release with `GITHUB_TOKEN`,
-because that author is `github-actions[bot]`.
-
-```bash
-gh release create vX.Y.Z --verify-tag --title "PRODUCT X.Y.Z" \
-  --notes-file RELEASE_NOTES.txt
-```
-
-Then upload the checked assets with `gh release upload`. Verify the author and
-every file before you announce the release.
+A workflow may build files and upload them to a release that already exists.
+A workflow must not create a release with `GITHUB_TOKEN`, because that author
+is `github-actions[bot]`. Verify the author and every file before announcing
+the release.
