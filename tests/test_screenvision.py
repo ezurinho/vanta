@@ -820,6 +820,23 @@ class GroupingTest(unittest.TestCase):
             mask[5 + offset, 10 + offset * 4:60 + offset * 4] = True
         self.assertEqual(self.groups(mask), [])
 
+    def test_a_short_row_under_the_health_number_joins_the_bar(self):
+        # The health number covers the right end of the top rows: the left
+        # edge stays put and the right edge grows by five pixels. The bar is
+        # one group, not two short ones.
+        mask = self.empty()
+        mask[5:7, 10:20] = True
+        mask[7:9, 10:25] = True
+        self.assertEqual(self.groups(mask), [(5, 8, 10, 24)])
+
+    def test_a_growing_row_that_breaks_the_spread_starts_a_new_group(self):
+        # A wide row cannot join a group when the union would drift past
+        # SPAN_TOLERANCE; it starts its own group instead.
+        mask = self.empty()
+        mask[5:7, 10:20] = True
+        mask[7:10, 10:30] = True
+        self.assertEqual(self.groups(mask), [(7, 9, 10, 29)])
+
     def test_the_grouping_matches_a_linear_reference_on_random_masks(self):
         import numpy as np
 
@@ -852,11 +869,26 @@ class GroupingTest(unittest.TestCase):
                         if i in matched:
                             continue
                         last_y, last_x1, last_x2 = group[-1]
-                        if (y - last_y <= 2
-                                and abs(x1 - last_x1) <= ROW_TOLERANCE
-                                and abs(x2 - last_x2) <= ROW_TOLERANCE):
+                        if y - last_y > 2:
+                            continue
+                        same_span = (abs(x1 - last_x1) <= ROW_TOLERANCE
+                                     and abs(x2 - last_x2) <= ROW_TOLERANCE)
+                        if same_span:
                             chosen = i
                             break
+                        right_grows = (abs(x1 - last_x1) <= 1
+                                       and last_x2 < x2 <= last_x2 + SPAN_TOLERANCE)
+                        left_grows = (abs(x2 - last_x2) <= 1
+                                      and last_x1 - SPAN_TOLERANCE <= x1 < last_x1)
+                        if right_grows or left_grows:
+                            lefts = [row[1] for row in group]
+                            rights = [row[2] for row in group]
+                            if (max(max(rights), x2) - min(min(rights), x2)
+                                    <= SPAN_TOLERANCE
+                                    and max(max(lefts), x1) - min(min(lefts), x1)
+                                    <= SPAN_TOLERANCE):
+                                chosen = i
+                                break
                     if chosen is None:
                         groups.append([(y, x1, x2)])
                     else:
@@ -1055,6 +1087,56 @@ class RowRunsEquivalenceTest(unittest.TestCase):
             self.assertEqual(sorted(_row_runs(mask, 3)), sorted(expected))
 
 
+class WoundedEnemyBarTest(unittest.TestCase):
+    """A wounded enemy bar with its health number over the top rows.
+
+    Frame 040 of the trusted match set: the red fill is 27 px wide and the
+    number covers its right end on the top rows, so the half-scale scan used
+    to split it into two 2-row groups and drop both. The bar is about 35%
+    full and its dark track runs to 277 px.
+    """
+
+    def setUp(self):
+        try:
+            import cv2
+        except ImportError:
+            self.skipTest("needs OpenCV")
+        self.path = os.path.join(ROOT, "captures", "match",
+                                 "040-20261209-072951-063.png")
+        if not os.path.exists(self.path):
+            self.skipTest("missing the saved match frame")
+        self.frame = cv2.imread(self.path)
+
+    def test_the_wounded_enemy_bar_is_found(self):
+        bars = find_bars(self.frame)
+        enemies = [bar for bar in bars if bar.kind == "enemy"]
+        self.assertEqual(len(enemies), 1, describe(bars))
+        enemy = enemies[0]
+        self.assertAlmostEqual(enemy.rect.x1, 206, delta=3)
+        self.assertAlmostEqual(enemy.rect.x2, 277, delta=3)
+        self.assertAlmostEqual(enemy.fill, 0.36, delta=0.03)
+
+    def test_the_detector_gives_the_enemy_a_body(self):
+        from vanta.core.vision import ENEMY
+
+        detections = BarDetector(1280, 720).detect(self.frame)
+        enemies = [d for d in detections if d.cls == ENEMY]
+        self.assertEqual(len(enemies), 1)
+        self.assertAlmostEqual(enemies[0].fill, 0.36, delta=0.03)
+
+    def test_the_top_left_hud_bar_is_not_an_enemy(self):
+        # The red "0%" bar in the top-left corner is the HUD, not a body.
+        path = os.path.join(ROOT, "captures", "match",
+                            "042-live-low-player.png")
+        if not os.path.exists(path):
+            self.skipTest("missing the live low-player frame")
+        import cv2
+
+        bars = find_bars(cv2.imread(path))
+        self.assertFalse([bar for bar in bars if bar.kind == "enemy"],
+                         describe(bars))
+
+
 class FixtureReadingsTest(unittest.TestCase):
     """The six fixture/size rows keep the readings the docs publish."""
 
@@ -1074,7 +1156,10 @@ class FixtureReadingsTest(unittest.TestCase):
             ("launcher", 1920, 1080, 0, None),
             ("launcher", 1280, 720, 0, None),
             ("real", 1920, 1080, 3, 1.0),
-            ("real", 1280, 720, 2, 1.0),
+            # The old second bar at 720p was a green bush blob at the top of
+            # the frame. The wider grouping keeps its rows together and the
+            # aspect check now rejects it, so only the player bar is left.
+            ("real", 1280, 720, 1, 1.0),
             ("drawn", 1920, 1080, 3, 1.0),
             ("drawn", 1280, 720, 3, 1.0),
         ]

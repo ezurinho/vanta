@@ -309,10 +309,30 @@ def _groups(mask, min_width: int, max_width: int):
                 if i in matched:
                     continue
                 last_y, last_x1, last_x2 = groups[i][-1]
-                if (y - last_y <= 2 and abs(x1 - last_x1) <= ROW_TOLERANCE
-                        and abs(x2 - last_x2) <= ROW_TOLERANCE):
+                if y - last_y > 2:
+                    continue
+                same_span = (abs(x1 - last_x1) <= ROW_TOLERANCE
+                             and abs(x2 - last_x2) <= ROW_TOLERANCE)
+                if same_span:
                     chosen = i
                     break
+                # The health number can cover one end of a bar on some rows,
+                # so a row can be shorter on one side. A wider row continues
+                # the group when the other edge stays put, as long as the
+                # group's own spread stays inside the same bound.
+                right_grows = (abs(x1 - last_x1) <= 1
+                               and last_x2 < x2 <= last_x2 + SPAN_TOLERANCE)
+                left_grows = (abs(x2 - last_x2) <= 1
+                              and last_x1 - SPAN_TOLERANCE <= x1 < last_x1)
+                if right_grows or left_grows:
+                    lefts = [row[1] for row in groups[i]]
+                    rights = [row[2] for row in groups[i]]
+                    if (max(max(rights), x2) - min(min(rights), x2)
+                            <= SPAN_TOLERANCE
+                            and max(max(lefts), x1) - min(min(lefts), x1)
+                            <= SPAN_TOLERANCE):
+                        chosen = i
+                        break
             if chosen is None:
                 groups.append([(y, x1, x2)])
             else:
@@ -643,9 +663,21 @@ def _confirm(frame, fy1: int, fy2: int, fx1: int, fx2: int, kind: str,
     height = int(frame.shape[0])
     # The track first: it is one row scan and the strongest filter, so the map
     # slivers the loose colour mask proposes never reach the rest.
-    track_x2 = _track_end(frame, fy1, fy2, fx2,
-                          fx2 + int(MAX_BAR_WIDTH * height))
+    limit = fx2 + int(MAX_BAR_WIDTH * height)
+    track_x2 = _track_end(frame, fy1, fy2, fx2, limit)
     width_now = track_x2 - fx1
+    if width_now < floor and fx2 < frame.shape[1] and fx2 + 1 < limit:
+        # The half-scale scan ends on an even pixel, and a wounded bar's
+        # fill can end on the antialiased pixel before its dark track.
+        # Look one pixel further only when that edge pixel is not already
+        # the track, so a dark border cannot be stretched into the map.
+        y_mid = max(0, min(height - 1, (fy1 + fy2) // 2))
+        edge = frame[y_mid, fx2]
+        if not track_like(int(edge[0]), int(edge[1]), int(edge[2])):
+            extended = _track_end(frame, fy1, fy2, fx2 + 1, limit)
+            if extended > fx2 + 1:
+                track_x2 = extended
+                width_now = track_x2 - fx1
     # The track is the bar's real width. A short fill without one is a leaf
     # or a HUD sliver, and a very wide one is a panel.
     if width_now < floor or width_now > ceiling:
@@ -754,6 +786,11 @@ def _scan_regions(frame, regions, view=None):
             # is the cheaper mistake: a phantom teammate walks the brain
             # toward the HUD.
             if kind == "mate" and gx1 > swidth * 0.70 and gy2 < sheight * 0.22:
+                continue
+            # The top-left HUD draws the red team's percentage bar in the
+            # same red as an enemy bar. A real enemy under that corner is
+            # hidden by the HUD, so the corner is not a body.
+            if kind == "enemy" and gx2 < swidth * 0.12 and gy2 < sheight * 0.15:
                 continue
             # Read the edges and the pips at full resolution: the scan found
             # the candidate, `_confirm` decides whether it is real.

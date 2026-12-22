@@ -19,6 +19,10 @@ from vanta.core.stage import Stage
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LOW_PLAYER = os.path.join(ROOT, "captures", "match",
                           "042-live-low-player.png")
+# A real far enemy bar: the red "0%" bar in the top-left corner of the
+# low-player frame is the HUD, not a body, so it cannot be the target here.
+FAR_ENEMY = os.path.join(ROOT, "captures", "match",
+                         "039-20261209-072950-568.png")
 MATCH_FRAMES = sorted(glob.glob(os.path.join(ROOT, "captures", "match",
                                              "*.png")))
 
@@ -35,9 +39,9 @@ class LivePlayerTest(unittest.TestCase):
         self.assertGreater(shadow.moves, 0, "the brain proposes movement")
 
     def test_the_far_enemy_is_approached_without_firing(self):
-        if not os.path.exists(LOW_PLAYER):
-            self.skipTest("missing the live low-player frame")
-        bot, shadow, _summary = run_route(ImageSource(LOW_PLAYER), seconds=0.6)
+        if not os.path.exists(FAR_ENEMY):
+            self.skipTest("missing the far-enemy frame")
+        bot, shadow, _summary = run_route(ImageSource(FAR_ENEMY), seconds=0.6)
         world = bot.api.world
         self.assertTrue(world.enemies, "the frame has an enemy bar")
         me = world.player_pos
