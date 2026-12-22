@@ -10,6 +10,7 @@ The numbers here come from the files, not from a copy: `pyproject.toml`,
 history table have to state the same version, every row has to carry a commit,
 and the rows have to be newest first.
 """
+
 from __future__ import annotations
 
 import os
@@ -28,8 +29,7 @@ NOTES_HEADING = re.compile(r"^# VANTA (\d+\.\d+\.\d+)$", re.MULTILINE)
 # `The current release is **v0.5.8**.`, however the line wraps.
 CURRENT = re.compile(r"The current release\s+is \*\*v(\d+\.\d+\.\d+)\*\*")
 # `| v0.5.8 | `b8377a5d9ba0` | VANTA 0.5.8 |`
-ROW = re.compile(r"^\| (v\d+\.\d+\.\d+) \| `([0-9a-f]{12})` \| (.+?) \|$",
-                 re.MULTILINE)
+ROW = re.compile(r"^\| (v\d+\.\d+\.\d+) \| `([0-9a-f]{12})` \| (.+?) \|$", re.MULTILINE)
 
 
 def _read(name):
@@ -60,28 +60,30 @@ class ReleaseDocTest(unittest.TestCase):
             ".github/version": _read(".github/version").strip(),
             "vanta/__init__.py": _version("vanta/__init__.py", DUNDER),
             "README.md": _version("README.md", README_RELEASE),
-            "docs/RELEASE_NOTES.md": _version("docs/RELEASE_NOTES.md",
-                                              NOTES_HEADING),
+            "docs/RELEASE_NOTES.md": _version("docs/RELEASE_NOTES.md", NOTES_HEADING),
             "docs/RELEASES.md": _version("docs/RELEASES.md", CURRENT),
         }
         for name, version in stated.items():
             with self.subTest(page=name):
-                self.assertEqual(version, shipped,
-                                 "%s says %s, the tree ships %s"
-                                 % (name, version, shipped))
+                self.assertEqual(
+                    version, shipped, "%s says %s, the tree ships %s" % (name, version, shipped)
+                )
 
     def test_the_history_starts_with_the_current_version(self):
         shipped = _version("pyproject.toml", VERSION)
         rows = _rows()
         self.assertTrue(rows, "docs/RELEASES.md has no tag table")
-        self.assertEqual(rows[0][0], "v" + shipped,
-                         "the first row is %s, the tree ships %s"
-                         % (rows[0][0], shipped))
+        self.assertEqual(
+            rows[0][0],
+            "v" + shipped,
+            "the first row is %s, the tree ships %s" % (rows[0][0], shipped),
+        )
 
     def test_the_history_is_newest_first(self):
         keys = [_key(tag) for tag, _commit, _release in _rows()]
-        self.assertEqual(keys, sorted(keys, reverse=True),
-                         "the tag table is not in descending order")
+        self.assertEqual(
+            keys, sorted(keys, reverse=True), "the tag table is not in descending order"
+        )
 
     def test_every_row_names_the_release_it_points_at(self):
         for tag, commit, release in _rows():
@@ -92,13 +94,13 @@ class ReleaseDocTest(unittest.TestCase):
                     continue
                 self.assertTrue(
                     release.startswith("VANTA " + tag.lstrip("v")),
-                    "%s points at %r, a row for another version" % (tag, release))
+                    "%s points at %r, a row for another version" % (tag, release),
+                )
 
     def test_each_version_has_one_tag_row(self):
         tags = [tag for tag, _commit, _release in _rows()]
         duplicates = sorted({tag for tag in tags if tags.count(tag) > 1})
-        self.assertFalse(duplicates,
-                         "docs/RELEASES.md repeats %s" % ", ".join(duplicates))
+        self.assertFalse(duplicates, "docs/RELEASES.md repeats %s" % ", ".join(duplicates))
 
     def test_the_readme_names_the_assets_the_release_publishes(self):
         line = re.search(r"^Release \[.*$", _read("README.md"), re.MULTILINE)
@@ -114,6 +116,30 @@ class ReleaseDocTest(unittest.TestCase):
         self.assertNotIn("VANTA-Launcher.exe", text)
         # 0.5.80 started publishing the installer the README names.
         self.assertRegex(text, r"`VANTA-Setup-\d+\.\d+\.\d+\.exe`")
+        # Every release line and release-notes section names the installer
+        # for its own version, never the current one copied down the page.
+        readme = _read("README.md")
+        for row in re.findall(r"^Release \[.*$", readme, re.MULTILINE):
+            version = re.match(r"Release \[(\d+\.\d+\.\d+)\]", row).group(1)
+            for named in re.findall(r"VANTA-Setup-(\d+\.\d+\.\d+)\.exe", row):
+                with self.subTest(version=version, named=named, source="README.md"):
+                    self.assertEqual(named, version)
+        heading = None
+        for notes_line in _read("docs/RELEASE_NOTES.md").splitlines():
+            found = re.match(r"^# VANTA (\d+\.\d+\.\d+)$", notes_line)
+            if found:
+                heading = found.group(1)
+            elif heading and notes_line.startswith("- Assets:"):
+                for named in re.findall(r"VANTA-Setup-(\d+\.\d+\.\d+)\.exe", notes_line):
+                    with self.subTest(version=heading, named=named, source="docs/RELEASE_NOTES.md"):
+                        self.assertEqual(named, heading)
+        # The install steps point at the current release's installer.
+        version = re.search(
+            r'^__version__ = "(\d+\.\d+\.\d+)"', _read("vanta/__init__.py"), re.MULTILINE
+        ).group(1)
+        install = re.search(r"^## Install\n.*?(?=^## )", readme, re.MULTILINE | re.DOTALL)
+        self.assertIsNotNone(install, "README.md has no Install section")
+        self.assertIn("`VANTA-Setup-%s.exe`" % version, install.group(0))
 
 
 if __name__ == "__main__":

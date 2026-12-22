@@ -18,7 +18,7 @@ The sitting today on the Home week brief: decided matches today, win rate and mi
 - **New module**: `vanta/core/session_stats.py` (`session_stats`, `session_line`); `week_brief` carries the `today` block.
 - **Copy in three languages**: `home.brief.today`.
 - **Tests**: `tests/test_round197.py` (7 checks). Docs counts updated (3179 tests, 2943 headless).
-- Assets: VANTA.exe, VANTA-Setup-0.7.5.exe, LICENSE, SHA256SUMS.txt.
+- Assets: VANTA.exe, VANTA-Setup-0.7.7.exe, LICENSE, SHA256SUMS.txt.
 
 # VANTA 0.7.4
 
@@ -29,7 +29,7 @@ Start VANTA with Windows from the Settings page: one HKCU Run value, read back, 
 - **New module**: `vanta/core/autostart.py` (`launch_command`, `is_enabled`, `set_enabled`), injectable backend for tests, no registry access in the suite.
 - **Copy in three languages**: `settings.start_with_windows`, `settings.start_with_windows_hint`, `log.startup_on`, `log.startup_off`, `log.startup_failed`.
 - **Tests**: `tests/test_round196.py` (7 checks: quoted command with `--background`, enable/disable round trip, refused registry, no registry, settings default and round trip, Settings wiring, copy in every language). Docs counts updated (3172 tests, 2936 headless).
-- Assets: VANTA.exe, VANTA-Setup-0.7.3.exe, LICENSE, SHA256SUMS.txt.
+- Assets: VANTA.exe, VANTA-Setup-0.7.4.exe, LICENSE, SHA256SUMS.txt.
 
 # VANTA 0.7.2
 
