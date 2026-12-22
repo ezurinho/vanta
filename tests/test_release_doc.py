@@ -68,6 +68,11 @@ class ReleaseDocTest(unittest.TestCase):
                 self.assertEqual(
                     version, shipped, "%s says %s, the tree ships %s" % (name, version, shipped)
                 )
+        # The security policy names the release that gets fixes, so a stale
+        # floor cannot promise support for a snapshot nobody will patch.
+        current = re.search(r"currently `v(\d+\.\d+\.\d+)`", _read("SECURITY.md"))
+        self.assertIsNotNone(current, "SECURITY.md does not name the supported release")
+        self.assertEqual(current.group(1), shipped)
 
     def test_the_history_starts_with_the_current_version(self):
         shipped = _version("pyproject.toml", VERSION)
