@@ -49,6 +49,7 @@
   override; the learned row keeps that style name.
 - `vanta/ui/i18n.py`: new copy in English, Spanish and Portuguese.
 - `tests/test_round201.py`: 26 checks.
+- `tests/test_round198.py`: the release version pin now reads 0.9.0.
 - `docs/RESEARCH-0.9.0.md`: sources and design rules.
 
 ## Sample rules
