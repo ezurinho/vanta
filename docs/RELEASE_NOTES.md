@@ -1,3 +1,17 @@
+# VANTA 0.9.0
+
+Playstyle options and per-brawler playstyles.
+
+- **Playstyle options**: a `.pyla` header can declare controls (`options`): toggle, number, select and text. The Playstyles page gains a `playstyle options` card for the active file. Each row has the control its header declares: a toggle for on/off, `-` and `+` buttons for numbers, a cycling button for selects and a text field for text. Every change saves at once and logs `option <name> = <value>`; `reset` returns the file to its header defaults.
+- **Saved per playstyle**: values live in `playstyle-options.json` under the app data folder, keyed by playstyle id. Only values that differ from the header default are stored, so a new default in a playstyle update reaches everyone who never touched that control. Every value is cleaned against the header: toggles must be booleans, numbers clamp to `min`/`max`, selects must be one of the choices, text must be a string. A broken file reads as empty; a failed save logs `could not save the option <name>`.
+- **Applied at runtime**: live, sandbox and capture replay runs use the saved values. The order is declared defaults, header parameters, saved values, caller options. A saved value equal to the default never overrides a header parameter of the same name. A bench and a plain build stay on the declared defaults.
+- **Per-brawler playstyle**: the Brawlers page pick card gains a `playstyle:` button. Click it to cycle `use global` and every `.pyla` file for the picked brawler. The choice is saved as `brawler_playstyles` in the settings file. Full auto switches the brain when it picks a brawler (`style   <brawler> -> <file>` in the log); a single-brawler run starts with the brawler's own file. A missing or broken file falls back to the global playstyle.
+- **Brain swap**: `Bot.use_playstyle` swaps the playstyle, options, API version, persistent state, dodge config and shell tracker on a running bot without rebuilding the world or the HUD.
+- **New modules**: `vanta/core/playstyle_options.py`, `vanta/core/brawler_styles.py`, `vanta/ui/ui_playstyle_options.py`.
+- **Copy in three languages**: the options card, the Brawlers page button and the new log lines in English, Spanish and Portuguese.
+- **Tests**: `tests/test_round201.py` (26 checks). Docs counts updated (3384 tests, 3148 headless).
+- Assets: VANTA.exe, VANTA-Setup-0.9.0.exe, LICENSE, SHA256SUMS.txt, release-manifest.json, release-manifest.json.sig.
+
 # VANTA 0.8.0
 
 Signed updates and safe rollback.

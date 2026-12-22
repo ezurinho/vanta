@@ -507,6 +507,16 @@ STRINGS = {
         "en": "coach changed to {new} (was {old}) \u00b7 {record} \u00b7 {rate}",
         "pt": "o coach mudou para {new} (antes {old}) \u00b7 {record} \u00b7 {rate}",
     },
+    "playstyles.options.title": {
+        "es": "opciones del playstyle",
+        "en": "playstyle options",
+        "pt": "op\u00e7\u00f5es do playstyle",
+    },
+    "playstyles.options.reset": {
+        "es": "restablecer",
+        "en": "reset",
+        "pt": "redefinir",
+    },
     "playstyles.no_description": {
         "es": "sin descripci\u00f3n",
         "en": "no description",
@@ -1598,6 +1608,36 @@ STRINGS = {
         "en": "playstyles reloaded",
         "pt": "playstyles recarregados",
     },
+    "log.option_set": {
+        "es": "opci\u00f3n {name} = {value}",
+        "en": "option {name} = {value}",
+        "pt": "op\u00e7\u00e3o {name} = {value}",
+    },
+    "log.option_reset": {
+        "es": "opciones restablecidas",
+        "en": "options reset",
+        "pt": "op\u00e7\u00f5es redefinidas",
+    },
+    "log.option_failed": {
+        "es": "no se pudo guardar la opci\u00f3n {name}",
+        "en": "could not save the option {name}",
+        "pt": "n\u00e3o foi poss\u00edvel salvar a op\u00e7\u00e3o {name}",
+    },
+    "log.brawler_style": {
+        "es": "estilo de {brawler}: {file}",
+        "en": "style for {brawler}: {file}",
+        "pt": "estilo de {brawler}: {file}",
+    },
+    "log.brawler_style_global": {
+        "es": "estilo de {brawler}: usar global",
+        "en": "style for {brawler}: use global",
+        "pt": "estilo de {brawler}: usar global",
+    },
+    "log.style_override": {
+        "es": "estilo de {brawler}: {file}",
+        "en": "style for {brawler}: {file}",
+        "pt": "estilo de {brawler}: {file}",
+    },
     "log.recording_on": {
         "es": "grabaci\u00f3n activada",
         "en": "recording on",
@@ -1967,6 +2007,16 @@ STRINGS = {
         "es": "recomendado para {mode}: {playstyle}",
         "en": "recommended for {mode}: {playstyle}",
         "pt": "recomendado para {mode}: {playstyle}",
+    },
+    "brawlers.style_global": {
+        "es": "playstyle: usar global",
+        "en": "playstyle: use global",
+        "pt": "playstyle: usar global",
+    },
+    "brawlers.style_set": {
+        "es": "playstyle: {file}",
+        "en": "playstyle: {file}",
+        "pt": "playstyle: {file}",
     },
     "brawlers.hint_auto_off": {
         "es": "La elecci\u00f3n auto est\u00e1 apagada  \u00b7  juega Bull  \u00b7  toca un brawler para volver a encenderla",

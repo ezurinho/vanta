@@ -11,7 +11,7 @@ import subprocess
 import sys
 import tkinter as tk
 
-from ..core import mapdata
+from ..core import brawler_styles, mapdata
 from ..core.brawlers import BY_ID
 from ..core.modes import MODES, get
 from ..core.recommend import playstyle_path_for
@@ -210,7 +210,8 @@ class ActionsMixin:
             # there was CPU the user never saw.
             self.session_card.set_map(self.map_id)
         self._refresh_pick()
-        self.session_card.set_playstyle(os.path.basename(self.playstyle_file))
+        self.session_card.set_playstyle(
+            os.path.basename(self._effective_playstyle()))
         if self.current_page == "dashboard":
             # A hidden dashboard takes its mode strip's rows on show: a
             # refresh here decoded five map renders on the Home screen.
@@ -272,6 +273,13 @@ class ActionsMixin:
         if self.current_page == "settings":
             self.pages["settings"].refresh_mode()
 
+    def _effective_playstyle(self, brawler_id=None):
+        """The file the pick runs: its own override, else the global one."""
+        return brawler_styles.effective_playstyle(
+            (getattr(self, "settings", {}) or {}).get("brawler_playstyles"),
+            brawler_id or getattr(getattr(self, "pick", None), "id", ""),
+            self.playstyle_file)
+
     def set_playstyle(self, path):
         if not os.path.isfile(path):
             return
@@ -279,7 +287,8 @@ class ActionsMixin:
         bundled = os.path.dirname(os.path.abspath(path)) == os.path.abspath(
             playstyles_dirs()[0])
         self.settings["playstyle"] = os.path.basename(path) if bundled else path
-        self.session_card.set_playstyle(os.path.basename(path))
+        self.session_card.set_playstyle(
+            os.path.basename(self._effective_playstyle()))
         notice = getattr(self, "coach_notice", None)
         if isinstance(notice, dict) and notice.get("new") == os.path.basename(path).strip().lower():
             self.coach_notice = None
@@ -292,6 +301,49 @@ class ActionsMixin:
         if self.runner:
             self.stop()
             self.start()
+
+    def set_brawler_style(self, brawler_id, name):
+        """Save one brawler's playstyle override; empty means use global."""
+        brawler_id = str(brawler_id or "").strip().lower()
+        if brawler_id not in BY_ID:
+            return False
+        mapping = dict(brawler_styles.normalise(
+            (getattr(self, "settings", {}) or {}).get("brawler_playstyles")))
+        clean = brawler_styles.normalise({brawler_id: name})
+        if clean:
+            mapping[brawler_id] = clean[brawler_id]
+        else:
+            mapping.pop(brawler_id, None)
+        self.settings["brawler_playstyles"] = mapping
+        self._save()
+        return True
+
+    def cycle_brawler_style(self, brawler_id=None):
+        """Cycle one brawler through use global and every playstyle file."""
+        brawler_id = str(brawler_id or getattr(self.pick, "id", "")).strip().lower()
+        if brawler_id not in BY_ID:
+            return ""
+        styles = (getattr(self, "settings", {}) or {}).get(
+            "brawler_playstyles")
+        mapping = brawler_styles.normalise(styles)
+        names = brawler_styles.available_names()
+        chosen = brawler_styles.next_style(mapping, brawler_id, names)
+        self.set_brawler_style(brawler_id, chosen)
+        if chosen:
+            text = self.t("log.brawler_style", brawler=brawler_id, file=chosen)
+        else:
+            text = self.t("log.brawler_style_global", brawler=brawler_id)
+        self._log(text, "dim")
+        if hasattr(self, "session_card"):
+            self.session_card.set_playstyle(
+                os.path.basename(self._effective_playstyle()))
+        page = getattr(self, "pages", {}).get("brawlers")
+        if page is not None and self.current_page == "brawlers":
+            page.refresh_hero()
+        if self.runner:
+            self.stop()
+            self.start()
+        return chosen
 
     def reload_playstyles(self):
         if self.current_page == "playstyles":
@@ -461,6 +513,8 @@ class ActionsMixin:
                                        learning=self.learning)
         if hasattr(self, "session_card"):
             self.session_card.set_brawler(self.pick)
+            self.session_card.set_playstyle(
+                os.path.basename(self._effective_playstyle()))
         page = getattr(self, "pages", {}).get("brawlers")
         if page is not None and self.current_page == "brawlers":
             if pick_only:

@@ -301,6 +301,8 @@ def replay_session(folder: str, *, playstyle: str | None = None,
     first = read_frame(folder, manifest["frames"][0])
     width, height = frame_size(first)
     document = load(resolve_path(playstyle or DEFAULT_PLAYSTYLE))
+    from . import playstyle_options as option_store
+    saved = option_store.saved_for(document)
     layout = Layout.load(layout_path)
     detector = _detector(width, height, mode, model)
     device = ShadowDevice(layout, width, height)
@@ -308,7 +310,7 @@ def replay_session(folder: str, *, playstyle: str | None = None,
     bot = build_bot(document, SequenceSource(folder, manifest["frames"]),
                     detector, layout, width, height, brawler=brawler,
                     mode=mode, device=device, humanize=True, humanize_seed=0,
-                    clock=clock, enforce_viewport=False)
+                    clock=clock, enforce_viewport=False, saved=saved)
     vision = ScreenVision()
     stage_before = getattr(bot.stage, "stage", None)
     transitions = []

@@ -54,6 +54,9 @@ SETTINGS_DEFAULTS = {
     "stop_at_goal": False,
     # Start VANTA with Windows (one HKCU Run value, no admin rights).
     "start_with_windows": False,
+    # Per-brawler playstyle overrides: {"bull": "bush_camper.pyla"}. An
+    # empty or missing entry means the global playstyle is used.
+    "brawler_playstyles": {},
 }
 
 # The last settings write that failed, for the Settings page. A failed write
@@ -143,6 +146,10 @@ def window_geometry(value) -> tuple[int, int, int, int] | None:
 
 def load_settings() -> dict:
     data = dict(SETTINGS_DEFAULTS)
+    # A nested default must be a fresh copy: the window edits the mapping
+    # in place, and mutating SETTINGS_DEFAULTS would leak into every test
+    # and every later load in this process.
+    data["brawler_playstyles"] = dict(SETTINGS_DEFAULTS["brawler_playstyles"])
     try:
         with open(config_path(), encoding="utf-8") as fh:
             stored = json.load(fh)
@@ -199,6 +206,10 @@ def load_settings() -> dict:
         data["stop_at_goal"] = stored["stop_at_goal"]
     if isinstance(stored.get("start_with_windows"), bool):
         data["start_with_windows"] = stored["start_with_windows"]
+    if isinstance(stored.get("brawler_playstyles"), dict):
+        from .brawler_styles import normalise as _normalise_styles
+        data["brawler_playstyles"] = _normalise_styles(
+            stored["brawler_playstyles"])
     return data
 
 
@@ -219,6 +230,9 @@ def save_settings(data: dict) -> bool:
         mode = "off"
     payload["auto_next_mode"] = mode
     payload["auto_next"] = mode != "off"
+    from .brawler_styles import normalise as _normalise_styles
+    payload["brawler_playstyles"] = _normalise_styles(
+        payload.get("brawler_playstyles"))
     tmp = None
     try:
         path = config_path()

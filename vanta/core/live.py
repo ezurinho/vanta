@@ -48,7 +48,8 @@ import time
 from collections import deque
 from dataclasses import dataclass
 
-from . import format, profiles, report
+from . import brawler_styles, format, profiles, report
+from . import playstyle_options as option_store
 from .adbports import MUMU_PROBE_TIMEOUT, mumu_serials
 from .adbports import mumu_ports as _mumu_ports
 from .classical import ClassicalProjectileDetector
@@ -3358,7 +3359,7 @@ def build_bot(song, source, detector, layout: Layout, width: int, height: int,
               *, brawler: str = "bull", mode: str = LIVE_MODE, device=None,
               humanize: bool = True, humanize_seed: int | None = None,
               clock=None, projectile_config=None, options=None,
-              enforce_viewport: bool = False):
+              saved=None, enforce_viewport: bool = False):
     """The one Bot wiring for live, shadow and replay.
 
     Every caller places the joystick, the buttons, the stage machine and the
@@ -3376,7 +3377,7 @@ def build_bot(song, source, detector, layout: Layout, width: int, height: int,
                                  if projectile_config is not None
                                  else apply_dodge_config(song)),
               options=(options if options is not None
-                       else apply_playstyle_options(song)),
+                       else apply_playstyle_options(song, saved=saved)),
               # Once the player's bar is gone, three frames are enough to know
               # the body is not there: live input stops in ~0.1 s, not after
               # the two seconds a death is given in the sandbox.
@@ -3393,6 +3394,23 @@ def build_bot(song, source, detector, layout: Layout, width: int, height: int,
     for name in ("gadget", "hypercharge"):
         bot.buttons[name] = buttons.get(name, (-1.0, -1.0))
     return bot
+
+
+def apply_brawler_style(bot, wanted_path: str, base_config=None):
+    """Load one playstyle file and swap it onto a running bot.
+
+    The saved option values of the new file apply, and its dodge settings
+    are laid over the engine's own projectile config. Returns the loaded
+    playstyle. A file that does not load raises; the caller keeps the old
+    playstyle in that case.
+    """
+    song = load(wanted_path)
+    saved = option_store.saved_for(song)
+    options = apply_playstyle_options(song, saved=saved)
+    base = base_config if base_config is not None else load_config()
+    config = apply_dodge_config(song, base)
+    bot.use_playstyle(song, options, config, path=wanted_path)
+    return song
 
 
 def find_control(tools, width: int, height: int):
@@ -3418,7 +3436,7 @@ def find_control(tools, width: int, height: int):
 def build_session(source, layout: Layout, playstyle_path: str, brawler: str = "bull",
                   mode: str = LIVE_MODE, shadow: bool = True,
                   model: str | None = None, classes=None,
-                  device: str = "auto"):
+                  device: str = "auto", use_saved: bool = False):
     """Wire a real frame source to the real brain. No simulator anywhere."""
     import time as _time
 
@@ -3436,7 +3454,8 @@ def build_session(source, layout: Layout, playstyle_path: str, brawler: str = "b
     # ball, and only the mode can say the difference.
     pipeline = build_pipeline(width, height, mode, model, classes, device=device)
     projectile_config = apply_dodge_config(song, pipeline.projectile_config)
-    playstyle_options = apply_playstyle_options(song)
+    saved = option_store.saved_for(song) if use_saved else None
+    playstyle_options = apply_playstyle_options(song, saved=saved)
     detector = pipeline.as_detector()
     # `auto` is resolved by the first frame that has a player bar, not by
     # the frame the command started on: a run started in the lobby would
@@ -4941,16 +4960,25 @@ def _main(argv=None) -> int:
         args.fps = min(float(args.fps), 5.0)
     allow = tuple(part.strip() for part in args.allow.split(",") if part.strip())
     try:
+        global_playstyle = _playstyle_arg(args.playstyle, args.playstyle_dir)
+        settings_styles = brawler_styles.normalise(
+            load_settings().get("brawler_playstyles"))
+        style_path = brawler_styles.effective_playstyle(
+            settings_styles, args.brawler, global_playstyle)
         song, detector, bot, device, (width, height) = build_session(
-            source, layout, _playstyle_arg(args.playstyle, args.playstyle_dir),
+            source, layout, style_path,
             brawler=args.brawler,
             mode=args.mode, shadow=args.live is None and not args.step,
             model=args.model,
-            classes=model_classes_arg(args.model_classes), device=args.device)
+            classes=model_classes_arg(args.model_classes), device=args.device,
+            use_saved=True)
     except (OSError, RuntimeError, SyntaxError, ValueError) as error:
         source.close()
         print("cannot start: %s" % error)
         return 4
+    if os.path.abspath(style_path) != os.path.abspath(global_playstyle):
+        print("  style   %s -> %s"
+              % (args.brawler, os.path.basename(style_path)), flush=True)
     if getattr(detector, "fallback", False):
         reason = getattr(detector, "fallback_reason", None) or "provider unavailable"
         print("inference: CPU fallback (%s)" % reason)
@@ -4995,12 +5023,32 @@ def _main(argv=None) -> int:
                 print("  pick    measured at %.3f, %.3f · saved in %s"
                       % (point[0], point[1], path), flush=True)
 
+            active_style = {"path": style_path}
+
             def use_brawler(name):
                 # The playstyle's ranges and projectile speed follow the
                 # brawler that was actually selected, not the flag default.
                 bot.actions["brawler"] = name
                 bot.info.clear()
                 bot.info.update({name: brawler_kit(name)})
+                mapping = brawler_styles.normalise(
+                    load_settings().get("brawler_playstyles"))
+                wanted = brawler_styles.effective_playstyle(
+                    mapping, name, global_playstyle)
+                if os.path.abspath(wanted) == os.path.abspath(
+                        active_style["path"]):
+                    return
+                try:
+                    apply_brawler_style(bot, wanted)
+                except (OSError, ValueError) as error:
+                    print("  style   %s: %s; keeping %s"
+                          % (name, error,
+                             os.path.basename(active_style["path"])),
+                          flush=True)
+                    return
+                active_style["path"] = wanted
+                print("  style   %s -> %s" % (name, os.path.basename(wanted)),
+                      flush=True)
 
             if live_route and tools is not None:
                 if getattr(tools, "serial", None):
