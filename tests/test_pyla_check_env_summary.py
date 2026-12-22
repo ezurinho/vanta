@@ -266,5 +266,34 @@ class MovementCsv(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("--chart and --movement-csv must be different files", err.getvalue())
 
+
+class SandboxNamesTest(unittest.TestCase):
+    """The harness gives a playstyle the same builtins as the live sandbox."""
+
+    def test_every_sandbox_builtin_is_in_the_harness_globals(self):
+        from vanta.core.sandbox import SAFE_BUILTINS
+
+        for name in SAFE_BUILTINS:
+            self.assertIn(name, check_env.SAFE_GLOBALS, name)
+
+    def test_bool_and_sorted_run_in_the_harness(self):
+        body = ("flags = sorted([bool(1), bool(0)])\n"
+                "movement = (1.0, 0.0) if flags[-1] else (0.0, 0.0)\n")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "names.pyla")
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write("metadata\n")
+                fh.write(body)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                check_env.main([path])
+        text = out.getvalue()
+        self.assertNotIn("NameError", text)
+        line = [row for row in text.splitlines() if row.startswith("MOVEMENT:")][0]
+        still, total, failed = (int(n) for n in re.findall(r"\d+", line))
+        self.assertEqual(failed, 0, line)
+        self.assertLess(still, total, line)
+
+
 if __name__ == "__main__":
     unittest.main()

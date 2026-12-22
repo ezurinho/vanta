@@ -1,8 +1,10 @@
 # VANTA
 
-[![Download for Windows](https://img.shields.io/badge/Download-VANTA%200.9.0-2ea44f?style=for-the-badge&logo=github)](https://github.com/ezurinho/vanta/releases/latest/download/VANTA-Setup-0.9.0.exe) [![All releases](https://img.shields.io/badge/Releases-all%20versions-1f6feb?style=for-the-badge&logo=github)](https://github.com/ezurinho/vanta/releases)
+[![Download for Windows](https://img.shields.io/badge/Download-VANTA%200.9.1-2ea44f?style=for-the-badge&logo=github)](https://github.com/ezurinho/vanta/releases/latest/download/VANTA-Setup-0.9.1.exe) [![All releases](https://img.shields.io/badge/Releases-all%20versions-1f6feb?style=for-the-badge&logo=github)](https://github.com/ezurinho/vanta/releases)
 
 VANTA reads the screen and plays Brawl Stars in a local sandbox, or on an emulator or phone with an explicit command. It sends input only when you arm it.
+
+Release [0.9.1](https://github.com/ezurinho/vanta/releases/tag/v0.9.1) (2026-12-22): **wounded enemy bars and a cleaner harness**. The bar scan now finds a wounded enemy bar when the health number covers one end of it: a wider row can continue a group when the other edge stays put, and the track is read one pixel past the fill's antialiased edge. The top-left HUD red bar is no longer read as an enemy body. The shot bench resets its detector for each saved frame, so a frame no longer depends on the file before it. The playstyle harness now gives a file the same builtin names as the live sandbox (`bool`, `sorted`, `list`, `enumerate`, `any`, `all`). Removed the unused `vanta/core/vision_onnx.py`. New checks in `tests/test_screenvision.py`, `tests/test_fire_bench.py` and `tests/test_pyla_check_env_summary.py` (8 checks). Assets: `VANTA.exe`, `VANTA-Setup-0.9.1.exe`, `LICENSE`, `SHA256SUMS.txt`, `release-manifest.json`, `release-manifest.json.sig`.
 
 Release [0.9.0](https://github.com/ezurinho/vanta/releases/tag/v0.9.0) (2026-12-22): **playstyle options and per-brawler playstyles**. A `.pyla` header can declare controls (toggle, number, select, text). The Playstyles page now shows a `playstyle options` card for the active file: flip a toggle, step a number, pick a choice or type a text, and the value is saved in `playstyle-options.json` under the app data folder. Only values that differ from the header default are stored, and every value is cleaned against the header before it is saved or applied. Live, sandbox and replay runs use the saved values; a bench stays on the defaults. The Brawlers page pick card gains a `playstyle:` button: click it to cycle `use global` and every `.pyla` file for that brawler. Full auto switches the brain when it picks a brawler, and a single-brawler run starts with the brawler's own file. New `vanta/core/playstyle_options.py`, `vanta/core/brawler_styles.py`, `vanta/ui/ui_playstyle_options.py`, tests `tests/test_round201.py` (26 checks). Assets: `VANTA.exe`, `VANTA-Setup-0.9.0.exe`, `LICENSE`, `SHA256SUMS.txt`, `release-manifest.json`, `release-manifest.json.sig`.
 
@@ -56,7 +58,7 @@ Release [0.5.70](https://github.com/ezurinho/vanta/releases/tag/v0.5.70) (2026-1
 
 ## Install
 
-1. Download `VANTA-Setup-0.9.0.exe` from the release page and run it: it installs per user, adds a Start Menu entry and a Desktop shortcut, shows in Settings > Apps with Uninstall, and keeps your data on updates. `VANTA.exe` alone still runs without an installer.
+1. Download `VANTA-Setup-0.9.1.exe` from the release page and run it: it installs per user, adds a Start Menu entry and a Desktop shortcut, shows in Settings > Apps with Uninstall, and keeps your data on updates. `VANTA.exe` alone still runs without an installer.
 2. From a source checkout, run `install.cmd`. It creates a private Python runtime and leaves `vanta.cmd` in the folder.
 3. Run `vanta.cmd setup --lang en` to find the device, then `vanta.cmd doctor --lang en` for the environment report.
 

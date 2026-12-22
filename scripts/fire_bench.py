@@ -141,6 +141,11 @@ def bench_frame(path: str, *, song, layout: Layout, brawler: str,
     detector = detectors.get((width, height))
     if detector is None:
         detector = detectors[(width, height)] = _detector(width, height, mode)
+    else:
+        # A saved frame is its own sample: the previous file's bars and
+        # cached layout must not change this frame's reading.
+        detector.detector.reset()
+        detector.reader.reset()
     device = ShadowDevice(layout, width, height)
     clock = _Clock(0.0)
     bot = build_bot(song, StaticSource(frame), detector, layout, width, height,

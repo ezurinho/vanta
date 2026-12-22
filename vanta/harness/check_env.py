@@ -22,6 +22,7 @@ import urllib.error
 import urllib.request
 
 from ..core.sandbox import (
+    SAFE_BUILTINS,
     FrameBudgetExceeded,
     check_source_detail,
     compile_source,
@@ -31,27 +32,19 @@ from . import bundled_playstyle, movement_chart
 
 MAX_JOY = 75.0
 
+# The harness runs a playstyle with the same builtins the live sandbox
+# gives it, plus the engine's own helpers. A name that works live must not
+# fail here with a NameError, and a name the sandbox refuses must not work
+# here either.
 SAFE_GLOBALS = {
+    **SAFE_BUILTINS,
     "math": math,
     "PI": math.pi,
     "random": random,
-    "abs": abs,
-    "min": min,
-    "max": max,
-    "sum": sum,
-    "round": round,
-    "len": len,
-    "range": range,
-    "zip": zip,
-    "map": map,
-    "int": int,
-    "float": float,
-    "str": str,
-    "print": lambda *a, **k: None,
     "time_now": lambda: time.time(),
     "random_int": random.randint,
     "time": time,
-    "Exception": Exception,
+    "print": lambda *a, **k: None,
 }
 
 BULL = {

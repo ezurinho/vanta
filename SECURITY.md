@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Only the latest release, currently `v0.9.0`, gets fixes. Older releases are
+Only the latest release, currently `v0.9.1`, gets fixes. Older releases are
 snapshots with no support.
 
 ## Reporting a vulnerability

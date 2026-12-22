@@ -1,3 +1,16 @@
+# VANTA 0.9.1
+
+Wounded enemy bars and a cleaner harness.
+
+- **Wounded enemy bar**: the half-scale scan now finds an enemy bar when the health number covers one end of it. A wider row can continue a group when the other edge stays put, and the group's spread still has to stay inside the same limit. On saved frame 040 the enemy bar is found (71x8, fill 0.35) and the bench reports `out_of_range` instead of `enemy_not_detected`.
+- **Track edge**: `_confirm` looks one pixel further for the dark track when the candidate's edge pixel is not already the track, so a wounded bar whose fill ends on the antialiased pixel is still measured by its track.
+- **Top-left HUD**: the red "0%" bar in the top-left corner is no longer read as an enemy body.
+- **Bench**: `scripts/fire_bench.py` resets a shared detector before each saved frame, so a frame's reading no longer depends on the file before it.
+- **Harness names**: `check_env.SAFE_GLOBALS` is built from `sandbox.SAFE_BUILTINS` plus the engine's own helpers. A playstyle that uses `bool`, `sorted`, `list`, `enumerate`, `any` or `all` runs in the harness the same way it runs in the live sandbox.
+- **Cleanup**: removed the unused `vanta/core/vision_onnx.py` and its test; `vanta/core/model.py` owns the model loading path.
+- **Tests**: new checks in `tests/test_screenvision.py`, `tests/test_fire_bench.py` and `tests/test_pyla_check_env_summary.py` (8 checks). Docs counts updated (3387 tests, 3151 headless).
+- Assets: VANTA.exe, VANTA-Setup-0.9.1.exe, LICENSE, SHA256SUMS.txt, release-manifest.json, release-manifest.json.sig.
+
 # VANTA 0.9.0
 
 Playstyle options and per-brawler playstyles.

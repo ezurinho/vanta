@@ -21,6 +21,8 @@ SCRIPT = os.path.join(ROOT, "scripts", "fire_bench.py")
 UNIVERSAL = os.path.join(ROOT, "playstyles", "universal.pyla")
 FRAME = os.path.join(ROOT, "captures", "match",
                      "039-20261209-072950-568.png")
+FRAME_040 = os.path.join(ROOT, "captures", "match",
+                         "040-20261209-072951-063.png")
 
 
 def load_bench():
@@ -241,6 +243,20 @@ class RealFrameTest(unittest.TestCase):
         self.assertGreater(row["distance_px"], row["range_px"])
         self.assertFalse(row["play_shot"])
         self.assertIn(row["fight_reason"], bench.FIGHT_REASONS)
+
+    def test_a_shared_detector_does_not_carry_the_previous_frame(self):
+        bench = load_bench()
+        shared = {}
+        bench.bench_frame(FRAME, song=load(UNIVERSAL), layout=Layout(),
+                          brawler="bull", mode="brawl_ball", detectors=shared)
+        after = bench.bench_frame(FRAME_040, song=load(UNIVERSAL),
+                                  layout=Layout(), brawler="bull",
+                                  mode="brawl_ball", detectors=shared)
+        alone = bench.bench_frame(FRAME_040, song=load(UNIVERSAL),
+                                  layout=Layout(), brawler="bull",
+                                  mode="brawl_ball", detectors={})
+        self.assertEqual(after["enemies"], alone["enemies"])
+        self.assertEqual(after["primary_reason"], alone["primary_reason"])
 
 
 if __name__ == "__main__":
