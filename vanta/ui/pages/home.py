@@ -17,6 +17,7 @@ import os
 import time
 import tkinter as tk
 
+from ...core import panic
 from ...core.brawlers import ROLE_COLOR
 from ...core.goal import (
     goal_forecast,
@@ -30,6 +31,7 @@ from ...core.goal import (
 )
 from ...core.guard import tilt_state
 from ...core.history import week_brief
+from ...core.limit import next_limit, normalise_limit
 from ...core.modes import MODES, get
 from .. import theme as T
 from ..ui_hero import HeroStage, HomeBackdrop
@@ -255,6 +257,21 @@ class GoalLine(tk.Frame):
         self.tilt = T.label(self.week_line, "", size=T.SMALL, fg=T.DIM,
                             bg=T.SURFACE)
         self.tilt.pack(side="left", padx=(T.GAP_CONTROL, 0))
+        # The two guards that end a sitting: the time limit button and the
+        # panic key that stops from any window. They sit at the right of the
+        # same line, so the week, the tilt guard, the limit and the key read
+        # as one row.
+        self.limit_btn = T.Button(
+            self.week_line, app.t("home.limit.off"), self._cycle_limit,
+            variant="ghost", width=96, height=T.BUTTON_H_TINY,
+            font_size=T.EYEBROW, bg=T.SURFACE)
+        self.limit_btn.pack(side="right")
+        self.panic_hint = T.label(self.week_line, app.t("home.panic.hint"),
+                                  size=T.EYEBROW, fg=T.DIM, bg=T.SURFACE)
+        self.panic_hint.pack(side="right", padx=(4, T.GAP_CONTROL))
+        self.panic_key = T.Keycap(self.week_line, panic.label(panic.PANIC_KEY),
+                                  font_size=T.EYEBROW, bg=T.SURFACE)
+        self.panic_key.pack(side="right", pady=(2, 0))
         self.week_line.pack(fill="x", pady=(T.GAP_CONTROL, 0))
         self.bind("<Configure>", self._fit, add="+")
         self.refresh()
@@ -264,6 +281,14 @@ class GoalLine(tk.Frame):
 
     def _cycle(self):
         self.app.settings["match_goal"] = next_goal(self._goal())
+        self._save()
+        self.refresh()
+
+    def _limit(self):
+        return normalise_limit(self.app.settings.get("session_limit", 0))
+
+    def _cycle_limit(self):
+        self.app.settings["session_limit"] = next_limit(self._limit())
         self._save()
         self.refresh()
 
@@ -379,6 +404,10 @@ class GoalLine(tk.Frame):
                 else:
                     cell.configure(bg=T.SURFACE,
                                    highlightbackground=T.SURFACE3)
+        limit = self._limit()
+        self.limit_btn.set_label(
+            self.app.t("home.limit.set", minutes=limit) if limit
+            else self.app.t("home.limit.off"))
         tilt = tilt_state(self._recent, self.app.settings.get("tilt_guard", 0))
         if tilt["state"] == "break":
             self.tilt.configure(
@@ -1009,6 +1038,8 @@ class HomePage(tk.Frame):
             return
         job, self._layout_job = self._layout_job, None
         T.cancel(self, job)
+        strip, self._strip_job = self._strip_job, None
+        T.cancel(self, strip)
 
     def _start_reveal(self):
         """The hero arrives in six frames; a hidden window stays still.

@@ -467,6 +467,9 @@ class _PageApp:
     def reload_playstyles(self):
         pass
 
+    def import_playstyle(self):
+        return None
+
     def set_playstyle(self, path):
         self.playstyle_file = path
 

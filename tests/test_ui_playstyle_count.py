@@ -31,6 +31,9 @@ class _App:
     def reload_playstyles(self):
         pass
 
+    def import_playstyle(self):
+        return None
+
 
 class PlaystyleCountTest(unittest.TestCase):
     def setUp(self):

@@ -52,6 +52,9 @@ SETTINGS_DEFAULTS = {
     "tilt_guard": 0,
     # Stop the chain once today's decided matches reach the daily goal.
     "stop_at_goal": False,
+    # Session time limit in minutes: 0 is off; 30, 60, 120 and 240 stop the
+    # sitting when its clock reaches the limit.
+    "session_limit": 0,
     # Start VANTA with Windows (one HKCU Run value, no admin rights).
     "start_with_windows": False,
     # Per-brawler playstyle overrides: {"bull": "bush_camper.pyla"}. An
@@ -204,6 +207,8 @@ def load_settings() -> dict:
         data["tilt_guard"] = stored["tilt_guard"]
     if isinstance(stored.get("stop_at_goal"), bool):
         data["stop_at_goal"] = stored["stop_at_goal"]
+    if stored.get("session_limit") in (0, 30, 60, 120, 240):
+        data["session_limit"] = stored["session_limit"]
     if isinstance(stored.get("start_with_windows"), bool):
         data["start_with_windows"] = stored["start_with_windows"]
     if isinstance(stored.get("brawler_playstyles"), dict):
