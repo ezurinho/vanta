@@ -5,15 +5,20 @@ from __future__ import annotations
 import math
 import tkinter as tk
 
+from . import theme as _theme
 from .theme import *  # noqa: F401,F403,F405
-from .ui_controls import Panel
+from .ui_controls import IconSlot, Panel
+
+_UNSET = object()
 
 
 class Meter(tk.Frame):
     """Label, value and a thin rounded bar: the VvokAI-style read-out."""
 
-    def __init__(self, master, label_text, *, bg=SURFACE, color=ACCENT, value=0.0,
+    def __init__(self, master, label_text, *, bg=_UNSET, color=_UNSET, value=0.0,
                  text="", height=5, width=150, show_value=True):
+        bg = _theme.SURFACE if bg is _UNSET else bg
+        color = _theme.ACCENT if color is _UNSET else color
         super().__init__(master, bg=bg)
         self.color = color
         self.show_value = show_value
@@ -21,10 +26,10 @@ class Meter(tk.Frame):
         self._text = text
         self.top = tk.Frame(self, bg=bg)
         self.top.pack(fill="x")
-        self.name = tk.Label(self.top, text=label_text, bg=bg, fg=MUTED,
+        self.name = tk.Label(self.top, text=label_text, bg=bg, fg=_theme.MUTED,
                              font=font(SMALL), anchor="w")
         self.name.pack(side="left")
-        self.val = tk.Label(self.top, text=text, bg=bg, fg=TEXT,
+        self.val = tk.Label(self.top, text=text, bg=bg, fg=_theme.TEXT,
                             font=font(SMALL, face=MONO), anchor="e")
         self.val.pack(side="right")
         self.track = tk.Canvas(self, height=height + 1, bg=bg, highlightthickness=0,
@@ -52,15 +57,17 @@ class Meter(tk.Frame):
             h = 5
         if w <= 2:
             return
-        rounded(cv, 0, 1, w, h - 1, (h - 2) / 2, fill=SURFACE3, outline="")
+        rounded(cv, 0, 1, w, h - 1, (h - 2) / 2, fill=_theme.SURFACE3, outline="")
         fill_w = max(0.0, min(1.0, self._value)) * (w - 2)
         if fill_w >= 2:
             rounded(cv, 1, 1, 1 + fill_w, h - 1, (h - 2) / 2,
-                    fill=mix(self.color, ACCENT_HI, 0.15), outline="")
+                    fill=mix(self.color, _theme.ACCENT_HI, 0.15), outline="")
 
 
 class Sparkline(tk.Canvas):
-    def __init__(self, master, width=214, height=34, *, bg=SURFACE, color=ACCENT):
+    def __init__(self, master, width=214, height=34, *, bg=_UNSET, color=_UNSET):
+        bg = _theme.SURFACE if bg is _UNSET else bg
+        color = _theme.ACCENT if color is _UNSET else color
         super().__init__(master, width=width, height=height, bg=bg,
                          highlightthickness=0, bd=0)
         self.w, self.h = width, height
@@ -98,46 +105,47 @@ class Sparkline(tk.Canvas):
             y = self.h - (value - lo) / (hi - lo) * (self.h - 4) - 2
             pts.extend((x, y))
         area = [0, self.h] + pts + [self.w, self.h]
-        self.create_polygon(area, fill=mix(SURFACE, self.color, 0.14), outline="")
+        self.create_polygon(area, fill=mix(_theme.SURFACE, self.color, 0.14), outline="")
         self.create_line(*pts, fill=self.color, width=1.6, smooth=True)
         self.create_oval(pts[-2] - 2, pts[-1] - 2, pts[-2] + 2, pts[-1] + 2,
                          fill=self.color, outline="")
 
 
 class StatCard(Panel):
-    def __init__(self, master, label_text, value="0", *, spark=False, tone=TEXT,
+    def __init__(self, master, label_text, value="0", *, spark=False, tone=_UNSET,
                  icon_name=None):
+        tone = _theme.TEXT if tone is _UNSET else tone
         # One inset for every summary card: 12 px, the shared tight step.
         super().__init__(master, pad=PAD_TIGHT)
-        row = tk.Frame(self.body, bg=SURFACE)
+        row = tk.Frame(self.body, bg=_theme.SURFACE)
         row.pack(fill="both", expand=True)
-        self.labels = tk.Frame(row, bg=SURFACE)
+        self.labels = tk.Frame(row, bg=_theme.SURFACE)
         self.labels.pack(side="left")
         labels = self.labels
-        head = tk.Frame(labels, bg=SURFACE)
+        head = tk.Frame(labels, bg=_theme.SURFACE)
         head.pack(anchor="w")
         # A metric carries the same tiny mark as the page it belongs to: the
         # four numbers read as four readings, not as four unlabelled columns.
         self.mark = None
         if icon_name:
-            self.mark = IconSlot(head, icon_name, size=10, bg=SURFACE,
-                                 color=MUTED, stroke=1.2)
+            self.mark = IconSlot(head, icon_name, size=10, bg=_theme.SURFACE,
+                                 color=_theme.MUTED, stroke=1.2)
             self.mark.pack(side="left", padx=(0, 4))
         self._label_text = label_text
-        self.caption = tk.Label(head, text=self._label_text, bg=SURFACE,
-                                fg=MUTED, font=font(SMALL, "bold"), anchor="w",
+        self.caption = tk.Label(head, text=self._label_text, bg=_theme.SURFACE,
+                                fg=_theme.MUTED, font=font(SMALL, "bold"), anchor="w",
                                 justify="left", wraplength=0)
         self.caption.pack(side="left", anchor="w")
         self._mark_on = self.mark is not None
         # Monospaced on purpose: a counting figure is redrawn every frame,
         # and proportional digits make the number jump sideways as it counts.
-        self.value = tk.Label(labels, text=value, bg=SURFACE, fg=tone,
+        self.value = tk.Label(labels, text=value, bg=_theme.SURFACE, fg=tone,
                               font=font(HERO, "bold", face=MONO), anchor="w")
         self.value.pack(anchor="w", pady=(1, 0))
         self.spark = None
         self._spark_on = False
         if spark:
-            self.spark = Sparkline(row, width=60, height=28, bg=SURFACE)
+            self.spark = Sparkline(row, width=60, height=28, bg=_theme.SURFACE)
             self.spark.pack(side="right", fill="x", expand=True, padx=(10, 0),
                             pady=(12, 0))
             self._spark_on = True
@@ -287,7 +295,8 @@ def fit_stat_row(cards):
 
 
 class Toggle(tk.Canvas, DipMotion):
-    def __init__(self, master, value=False, command=None, *, bg=SURFACE):
+    def __init__(self, master, value=False, command=None, *, bg=_UNSET):
+        bg = _theme.SURFACE if bg is _UNSET else bg
         super().__init__(master, width=44, height=24, bg=bg, highlightthickness=0,
                          bd=0, cursor="hand2")
         self.value = bool(value)
@@ -314,7 +323,7 @@ class Toggle(tk.Canvas, DipMotion):
     @staticmethod
     def knob_tone(on: bool):
         """The knob's fill: dark over copper, light over the dark track."""
-        return ACCENT_INK if on else TEXT
+        return _theme.ACCENT_INK if on else _theme.TEXT
 
     def _click(self, _event=None):
         self.value = not self.value
@@ -347,12 +356,12 @@ class Toggle(tk.Canvas, DipMotion):
     def _draw(self):
         self.delete("all")
         on = self._pos > 0.5
-        track = mix(SURFACE3, ACCENT, self._pos * 0.9)
+        track = mix(_theme.SURFACE3, _theme.ACCENT, self._pos * 0.9)
         if self._hover:
-            track = mix(track, TEXT, 0.10)
+            track = mix(track, _theme.TEXT, 0.10)
         if self._down:
-            track = mix(track, BG, 0.20)
-        outline = mix(CONTROL, ACCENT, 0.40 if self._hover else 0.0)
+            track = mix(track, _theme.BG, 0.20)
+        outline = mix(_theme.CONTROL, _theme.ACCENT, 0.40 if self._hover else 0.0)
         rounded(self, 1, 3, 43, 21, 9, fill=track, outline=outline)
         x = 12 + self._pos * 20
         radius = 7.0 + (0.7 if self._hover else 0.0) - (1.0 if self._down else 0.0)
@@ -366,7 +375,8 @@ class Toggle(tk.Canvas, DipMotion):
 class Radar(tk.Canvas):
     """Player at the centre, the world around it, at a fixed 8-tile range."""
 
-    def __init__(self, master, size=150, *, bg=SURFACE):
+    def __init__(self, master, size=150, *, bg=_UNSET):
+        bg = _theme.SURFACE if bg is _UNSET else bg
         super().__init__(master, width=size, height=size, bg=bg,
                          highlightthickness=0, bd=0)
         self.size = size
@@ -404,14 +414,14 @@ class Radar(tk.Canvas):
         # The glass: a disc and a rim turn the rings into an instrument set
         # into the card, not rings floating on it.
         self.create_oval(cx - r, cy - r, cx + r, cy + r,
-                         fill=mix(SURFACE, BG, 0.35), outline="")
+                         fill=mix(_theme.SURFACE, _theme.BG, 0.35), outline="")
         self.create_oval(cx - r - 2, cy - r - 2, cx + r + 2, cy + r + 2,
-                         outline=mix(LINE, TEXT, 0.10))
+                         outline=mix(_theme.LINE, _theme.TEXT, 0.10))
         for rr in (r, r * 0.66, r * 0.33):
             self.create_oval(cx - rr, cy - rr, cx + rr, cy + rr,
-                             outline=RADAR_RING, width=1)
-        self.create_line(cx - r, cy, cx + r, cy, fill=LINE_SOFT)
-        self.create_line(cx, cy - r, cx, cy + r, fill=LINE_SOFT)
+                             outline=_theme.RADAR_RING, width=1)
+        self.create_line(cx - r, cy, cx + r, cy, fill=_theme.LINE_SOFT)
+        self.create_line(cx, cy - r, cx, cy + r, fill=_theme.LINE_SOFT)
 
         # A slow sweep, only while a session runs: a still radar on idle.
         # Its trail is six filled slices, not a fan of hairlines, which
@@ -425,7 +435,7 @@ class Radar(tk.Canvas):
                     cx, cy,
                     cx + math.cos(start) * r, cy + math.sin(start) * r,
                     cx + math.cos(end) * r, cy + math.sin(end) * r,
-                    fill=mix(SURFACE, ACCENT, fade * 0.14), outline="")
+                    fill=mix(_theme.SURFACE, _theme.ACCENT, fade * 0.14), outline="")
 
         player = self.state.get("player")
         if not player:
@@ -443,24 +453,24 @@ class Radar(tk.Canvas):
 
         for enemy in self.state.get("enemies") or []:
             x, y = place(enemy)
-            self.create_oval(x - 3.4, y - 3.4, x + 3.4, y + 3.4, fill=BAD,
+            self.create_oval(x - 3.4, y - 3.4, x + 3.4, y + 3.4, fill=_theme.BAD,
                              outline="")
         for mate in self.state.get("teammates") or []:
             x, y = place(mate)
-            self.create_oval(x - 2.8, y - 2.8, x + 2.8, y + 2.8, fill=OK,
+            self.create_oval(x - 2.8, y - 2.8, x + 2.8, y + 2.8, fill=_theme.OK,
                              outline="")
         if self.state.get("ball"):
             x, y = place(self.state["ball"])
-            self.create_oval(x - 3.0, y - 3.0, x + 3.0, y + 3.0, fill=TEXT,
+            self.create_oval(x - 3.0, y - 3.0, x + 3.0, y + 3.0, fill=_theme.TEXT,
                              outline="")
         if self.state.get("objective"):
             x, y = place(self.state["objective"])
             self.create_polygon(x, y - 6, x + 6, y, x, y + 6, x - 6, y,
-                                outline=ACCENT, fill=ACCENT_TINT, width=1)
+                                outline=_theme.ACCENT, fill=_theme.ACCENT_TINT, width=1)
             self.create_line(cx, cy, x, y,
-                             fill=mix(SURFACE, ACCENT, 0.35), dash=(2, 3))
+                             fill=mix(_theme.SURFACE, _theme.ACCENT, 0.35), dash=(2, 3))
 
-        self.create_oval(cx - 4.5, cy - 4.5, cx + 4.5, cy + 4.5, fill=ACCENT,
+        self.create_oval(cx - 4.5, cy - 4.5, cx + 4.5, cy + 4.5, fill=_theme.ACCENT,
                          outline="")
         self.create_oval(cx - 8.5, cy - 8.5, cx + 8.5, cy + 8.5,
-                         outline=mix(SURFACE, ACCENT, 0.35))
+                         outline=mix(_theme.SURFACE, _theme.ACCENT, 0.35))

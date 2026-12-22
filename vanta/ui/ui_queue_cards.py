@@ -154,9 +154,14 @@ class QueueCard(T.Panel):
             self.minis.append(mini)
 
         self.more = tk.Label(b, text="", bg=T.SURFACE, fg=T.ACCENT,
-                             font=T.font(T.EYEBROW, "bold"), anchor="w", cursor="hand2")
+                             font=T.font(T.EYEBROW, "bold"), anchor="w", cursor="hand2",
+                             takefocus=True)
         self.more.pack(side="bottom", fill="x", pady=(6, 0))
         self.more.bind("<Button-1>", lambda e: app.show_page("queue"))
+        self.more.bind("<space>", lambda e: app.show_page("queue"))
+        self.more.bind("<Return>", lambda e: app.show_page("queue"))
+        self.more.bind("<FocusIn>", lambda e: self.more.configure(fg=T.TEXT))
+        self.more.bind("<FocusOut>", lambda e: self.more.configure(fg=T.ACCENT))
         self._more_shown = True
         self._slots = self.ROWS
 

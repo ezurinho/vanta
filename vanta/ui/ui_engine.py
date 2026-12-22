@@ -49,7 +49,8 @@ class EngineCard:
             for column in range(columns):
                 grid.columnconfigure(column, weight=1, uniform="engine")
                 cell = tk.Frame(grid, bg=T.SURFACE)
-                cell.grid(row=0, column=column, sticky="nsew")
+                cell.grid(row=0, column=column, sticky="nsew",
+                          padx=(0, 12) if column < columns - 1 else 0)
                 parents.append(cell)
         for index, key in enumerate(KEYS):
             self.cards[key] = ReadingRow(parents[index % columns],

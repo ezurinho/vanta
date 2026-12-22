@@ -132,8 +132,8 @@ class ContrastTest(unittest.TestCase):
 
     def test_every_section_heading_shares_one_foot(self):
         heading = inspect.signature(theme.card_heading).parameters
-        self.assertEqual(heading["fg"].default, theme.MUTED,
-                         "a card heading sits on the quieter ink again")
+        self.assertIsNone(heading["fg"].default,
+                          "a card heading must read the live muted ink")
         self.assertEqual(heading["size"].default, theme.SMALL,
                          "a section heading went back below the type floor")
         self.assertEqual(heading["bottom"].default, 1,

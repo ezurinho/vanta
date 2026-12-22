@@ -5,7 +5,10 @@ from __future__ import annotations
 import math
 import tkinter as tk
 
+from . import theme as _theme
 from .theme import *  # noqa: F401,F403,F405
+
+_UNSET = object()
 
 
 # ---------------------------------------------------------------- widgets
@@ -22,16 +25,18 @@ def floor(master) -> str:
         raw = str(master.cget("bg"))
         r, g, b = master.winfo_rgb(raw)
     except (tk.TclError, ValueError):
-        return BG
+        return _theme.BG
     return "#%02x%02x%02x" % (r >> 8, g >> 8, b >> 8)
 
 
 class Panel(tk.Frame):
     """A rounded card. Put children in `.body`, not in the panel itself."""
 
-    def __init__(self, master, *, fill=SURFACE, border=EDGE, radius=RADIUS_CARD,
+    def __init__(self, master, *, fill=_UNSET, border=_UNSET, radius=RADIUS_CARD,
                  pad=PAD_CARD, bg=None, height=None):
         bg = floor(master) if bg is None else bg
+        fill = _theme.SURFACE if fill is _UNSET else fill
+        border = _theme.EDGE if border is _UNSET else border
         super().__init__(master, bg=bg)
         self.fill = fill
         self.border = border
@@ -107,20 +112,22 @@ class Button(tk.Canvas, DipMotion):
         self._dip_setup(self.invoke)
         focusable(self, self.invoke, self._draw,
                   radius=max(4, round(self._radius - 1.5)),
-                  tone=ACCENT_INK if variant == "primary" else None)
+                  tone=_theme.ACCENT_INK if variant == "primary" else None)
         self._draw()
 
     def _colors(self):
         if self.variant == "primary":
-            return mix(ACCENT, ACCENT_HI, 0.38 * self._hover), ACCENT_INK
+            return mix(_theme.ACCENT, _theme.ACCENT_HI, 0.38 * self._hover), _theme.ACCENT_INK
         if self.variant == "danger":
-            return mix("#3A1B1C", "#4A2224", self._hover), BAD
+            return (mix(mix(_theme.SURFACE, _theme.BAD, 0.14),
+                        mix(_theme.SURFACE, _theme.BAD, 0.22), self._hover),
+                    _theme.BAD)
         if self.variant == "quiet":
             # Rest on the widget's own background: a quiet button inside a card
             # must read as part of the card, not as a page-coloured hole in it.
             rest = str(self.cget("bg"))
-            return mix(rest, SURFACE2, self._hover), TEXT if self._hover else MUTED
-        return mix(SURFACE2, SURFACE3, self._hover), TEXT
+            return mix(rest, _theme.SURFACE2, self._hover), _theme.TEXT if self._hover else _theme.MUTED
+        return mix(_theme.SURFACE2, _theme.SURFACE3, self._hover), _theme.TEXT
 
     def _draw(self):
         self.delete("all")
@@ -129,28 +136,28 @@ class Button(tk.Canvas, DipMotion):
         else:
             # A disabled action is not a quiet action: its ink falls back
             # into the surface, so no one reads a dead control as a live one.
-            fill, ink = SURFACE2, mix(DIM, SURFACE2, 0.42)
+            fill, ink = _theme.SURFACE2, mix(_theme.DIM, _theme.SURFACE2, 0.42)
         dip = self._dip if self._enabled else 0.0
         if dip > 0.01:
             # Pressing deepens the body under the finger: the fill moves
             # towards the surface, not the whole button towards the page.
             if self.variant == "primary":
-                fill = mix(fill, ACCENT_INK, 0.20 * dip)
+                fill = mix(fill, _theme.ACCENT_INK, 0.20 * dip)
             elif self.variant == "danger":
-                fill = mix(fill, "#1B0D0E", 0.24 * dip)
+                fill = mix(fill, _theme.BG, 0.24 * dip)
             elif self.variant == "quiet":
-                fill = mix(fill, BG, 0.14 * dip)
+                fill = mix(fill, _theme.BG, 0.14 * dip)
             else:
-                fill = mix(fill, SURFACE, 0.28 * dip)
-        outline = fill if self.variant in ("primary", "quiet") else CONTROL
+                fill = mix(fill, _theme.SURFACE, 0.28 * dip)
+        outline = fill if self.variant in ("primary", "quiet") else _theme.CONTROL
         if self.variant == "ghost" and self._enabled:
             # A ghost control keeps its quiet body; copper on the contour is
             # what tells the pointer it is over an action, not a caption.
-            outline = mix(CONTROL, ACCENT, 0.32 * self._hover)
+            outline = mix(_theme.CONTROL, _theme.ACCENT, 0.32 * self._hover)
             if dip > 0.01:
-                outline = mix(outline, BG, 0.28 * dip)
+                outline = mix(outline, _theme.BG, 0.28 * dip)
         if not self._enabled:
-            outline = LINE_SOFT
+            outline = _theme.LINE_SOFT
         rounded(self, 0, 0, self.w - 1, self.h - 1, self._radius,
                 fill=fill, outline=outline)
         # Flat control: the fill and its 1 px contour carry the state, so
@@ -259,13 +266,13 @@ class Keycap(tk.Canvas):
         self.delete("all")
         w, h = self._key_w, self._key_h
         rounded(self, 0.5, 0.5, w - 0.5, h - 0.5, 4,
-                fill=mix(self._bg, BG, 0.55), outline=LINE)
-        self.create_text(w / 2, h / 2 + 0.5, text=self.text, fill=DIM,
+                fill=mix(self._bg, _theme.BG, 0.55), outline=_theme.LINE)
+        self.create_text(w / 2, h / 2 + 0.5, text=self.text, fill=_theme.DIM,
                          font=self.label)
 
 
 class IconButton(tk.Canvas, DipMotion):
-    def __init__(self, master, icon_name, command=None, *, size=34, tone=MUTED,
+    def __init__(self, master, icon_name, command=None, *, size=34, tone=_UNSET,
                  bg=None):
         bg = floor(master) if bg is None else bg
         super().__init__(master, width=size, height=size, bg=bg,
@@ -273,7 +280,7 @@ class IconButton(tk.Canvas, DipMotion):
         self.icon_name = icon_name
         self.command = command
         self.size = size
-        self.tone = tone
+        self.tone = _theme.MUTED if tone is _UNSET else tone
         self._hover = 0.0
         self._hover_target = 0.0
         self._hover_job = None
@@ -313,19 +320,19 @@ class IconButton(tk.Canvas, DipMotion):
         hover = self._hover
         dip = self._dip
         floor = str(self.cget("bg"))
-        fill = mix(floor, SURFACE3, hover)
+        fill = mix(floor, _theme.SURFACE3, hover)
         if dip > 0.01:
-            fill = mix(fill, ACCENT_TINT, 0.55 * dip)
-            fill = mix(fill, ACCENT, 0.10 * dip)
-        outline = mix(CONTROL, ACCENT, 0.38 * hover)
+            fill = mix(fill, _theme.ACCENT_TINT, 0.55 * dip)
+            fill = mix(fill, _theme.ACCENT, 0.10 * dip)
+        outline = mix(_theme.CONTROL, _theme.ACCENT, 0.38 * hover)
         if dip > 0.01:
-            outline = mix(outline, BG, 0.22 * dip)
+            outline = mix(outline, _theme.BG, 0.22 * dip)
         rounded(self, 1, 1, self.size - 1, self.size - 1, 9,
                 fill=fill if (hover > 0.01 or dip > 0.01) else "",
                 outline=outline)
-        ink = mix(self.tone, TEXT, 0.78 * hover)
+        ink = mix(self.tone, _theme.TEXT, 0.78 * hover)
         if dip > 0.01:
-            ink = mix(ink, TEXT, 0.35 * dip)
+            ink = mix(ink, _theme.TEXT, 0.35 * dip)
         icon(self, self.icon_name, self.size / 2,
              self.size / 2 + 0.7 * dip, size=self.size * 0.5,
              color=ink, width=1.7)
@@ -342,7 +349,7 @@ class NavItem(tk.Canvas):
         # the record of them sits a little shorter and a shade quieter.
         self.quiet = quiet
         self.h = self.QUIET_HEIGHT if quiet else self.HEIGHT
-        super().__init__(master, height=self.h, bg=RAIL,
+        super().__init__(master, height=self.h, bg=_theme.RAIL,
                          highlightthickness=0, bd=0, cursor="hand2")
         self.icon_name = icon_name
         self.text = text
@@ -417,34 +424,34 @@ class NavItem(tk.Canvas):
         a, hover = self._ap, self._hp
         if a > 0.01:
             # A warm tint, not a grey plate: the rail keeps the copper story.
-            fill = mix(RAIL, SURFACE3, 0.82)
-            fill = mix(fill, ACCENT, 0.07 * a)
+            fill = mix(_theme.RAIL, _theme.SURFACE3, 0.82)
+            fill = mix(fill, _theme.ACCENT, 0.07 * a)
             rounded(self, 1, 2, w - 1, h - 2, 8, fill=fill, outline="")
             bar = 18.0 * a
             rounded(self, 0, h / 2 - bar / 2 - 1, 6.0, h / 2 + bar / 2 + 1,
-                    4.0, fill=mix(fill, ACCENT, 0.22 * a), outline="")
+                    4.0, fill=mix(fill, _theme.ACCENT, 0.22 * a), outline="")
             rounded(self, 0, h / 2 - bar / 2, 3.0, h / 2 + bar / 2, 2.0,
-                    fill=ACCENT, outline="")
+                    fill=_theme.ACCENT, outline="")
         elif hover > 0.01:
             rounded(self, 1, 2, w - 1, h - 2, 9,
-                    fill=mix(RAIL, SURFACE2, 0.60 * hover), outline="")
-        rest = DIM if self.quiet else MUTED
-        tone = mix(rest, ACCENT, a)
+                    fill=mix(_theme.RAIL, _theme.SURFACE2, 0.60 * hover), outline="")
+        rest = _theme.DIM if self.quiet else _theme.MUTED
+        tone = mix(rest, _theme.ACCENT, a)
         if hover > a:
-            tone = mix(tone, TEXT, 0.55 * hover)
+            tone = mix(tone, _theme.TEXT, 0.55 * hover)
         # A folded rail is 64 px: the icon is the row. The label and the
         # badge would be cut by the edge, so they are dropped, not clipped.
         folded = w < 90
         icon(self, self.icon_name, 21, h / 2, size=16 if self.quiet else 17,
-             color=mix(tone, ACCENT, a), width=1.6)
+             color=mix(tone, _theme.ACCENT, a), width=1.6)
         if not folded:
             self.create_text(38, h / 2 + 0.5, text=self.text, anchor="w",
-                             fill=mix(rest, TEXT, max(a, hover * 0.85)),
+                             fill=mix(rest, _theme.TEXT, max(a, hover * 0.85)),
                              font=font(SMALL if self.quiet else BODY,
                                    "bold" if a > 0.5 else "normal"))
             if self.badge:
                 self.create_text(w - 12, h / 2, text=self.badge, anchor="e",
-                                 fill=DIM, font=font(SMALL, face=MONO))
+                                 fill=_theme.DIM, font=font(SMALL, face=MONO))
         draw_ring(self, w, h, 9)
 
 
@@ -453,23 +460,40 @@ class Pill(tk.Canvas):
 
     HEIGHT = 24  # the chip's one height: its canvas and its draw both use it
 
-    def __init__(self, master, text="", *, tone=MUTED, fill=SURFACE2,
-                 border=CONTROL, dot=True, bg=None, size=SMALL):
+    def __init__(self, master, text="", *, tone=_UNSET, fill=_UNSET,
+                 border=_UNSET, dot=True, bg=None, size=SMALL, command=None):
         bg = floor(master) if bg is None else bg
         super().__init__(master, height=self.HEIGHT, bg=bg,
                          highlightthickness=0, bd=0)
         self.text = text
-        self.tone = tone
-        self.fill = fill
-        self.border = border
+        self.tone = _theme.MUTED if tone is _UNSET else tone
+        self.fill = _theme.SURFACE2 if fill is _UNSET else fill
+        self.border = _theme.CONTROL if border is _UNSET else border
         self.dot = dot
         self.size = size
+        self.command = command
+        self._hover = False
+        self._enabled = True
         # The shown colours glide towards the targets; the text changes at
         # once, so a state is named immediately and only its body settles.
-        self._shown = ColorFade(tone, fill, border)
+        self._shown = ColorFade(self.tone, self.fill, self.border)
         self._dot_tone = None
         self._fade_job = None
         self.bind("<Destroy>", self._stop_fade, add="+")
+        if command is not None:
+            self.configure(cursor="hand2")
+            self.bind("<Button-1>", lambda _event: command())
+            self.bind("<Enter>", self._enter, add="+")
+            self.bind("<Leave>", self._leave, add="+")
+            focusable(self, command, self._draw, radius=11)
+        self._draw()
+
+    def _enter(self, _event=None):
+        self._hover = True
+        self._draw()
+
+    def _leave(self, _event=None):
+        self._hover = False
         self._draw()
 
     def _motion(self):
@@ -552,6 +576,8 @@ class Pill(tk.Canvas):
         h = self.HEIGHT
         self.configure(width=w)
         ink, body, edge = self._shown.shown
+        if self._hover:
+            edge = mix(edge, _theme.TEXT, 0.30)
         rounded(self, 0.5, 0.5, w - 0.5, h - 0.5, 11, fill=body,
                 outline=edge)
         dot = self._dot_tone or ink
@@ -560,6 +586,7 @@ class Pill(tk.Canvas):
                              tags="dot")
         self.create_text(10 + gap, h / 2, text=self.text, anchor="w",
                          fill=ink, font=font(self.size, "bold"))
+        draw_ring(self, w, h, 11)
 
 
 class ScrollRail(tk.Canvas):
@@ -572,7 +599,8 @@ class ScrollRail(tk.Canvas):
     expects from `yscrollcommand`.
     """
 
-    def __init__(self, master, command, *, width=10, bg=STAGE):
+    def __init__(self, master, command, *, width=10, bg=_UNSET):
+        bg = _theme.STAGE if bg is _UNSET else bg
         # It starts with nothing to scroll: one pixel, not a ten-pixel gap
         # that the first `set` would then take away a frame later.
         super().__init__(master, width=1, height=1, bg=bg,
@@ -639,12 +667,12 @@ class ScrollRail(tk.Canvas):
         x = w / 2.0
         top, bottom = self._track()
         rounded(self, x - 2, top, x + 2, bottom, 4,
-                fill=mix(STAGE, LINE, 0.80), outline="")
+                fill=mix(_theme.STAGE, _theme.LINE, 0.80), outline="")
         y1, y2 = self._thumb()
         # A rail that has to be found is not quiet, it is invisible: the
         # rest thumb carries enough copper to read against the page, and
         # hover still takes it to the full accent.
-        tone = ACCENT if hover or self._drag is not None else SCROLL_THUMB
+        tone = _theme.ACCENT if hover or self._drag is not None else _theme.SCROLL_THUMB
         rounded(self, x - 3, y1, x + 3, y2, 6, fill=tone, outline="")
 
     def _press(self, event):
@@ -685,6 +713,27 @@ class ScrollRail(tk.Canvas):
             step = -1 if event.delta > 0 else 1
         self.command("scroll", str(3 * step), "units")
         return "break"
+
+
+class IconSlot(tk.Canvas):
+    """A square slot with one icon centred in it.
+
+    The slot owns both halves of the geometry, so a small icon cannot be
+    drawn from the corner again: its canvas and its centre come from the
+    same size, with one pixel of breathing room for the stroke.
+    """
+
+    def __init__(self, master, name, *, size=13, pad=1, color=_UNSET,
+                 bg=_UNSET, stroke=1.4):
+        self.size = size
+        self.pad = pad
+        self.box = size + 2 * pad
+        color = _theme.DIM if color is _UNSET else color
+        bg = _theme.SURFACE if bg is _UNSET else bg
+        super().__init__(master, width=self.box, height=self.box, bg=bg,
+                         highlightthickness=0, bd=0)
+        icon(self, name, self.box / 2.0, self.box / 2.0, size=size,
+             color=color, width=stroke)
 
 
 # The chart widgets live in their own module.

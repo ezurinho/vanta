@@ -68,9 +68,13 @@ class SessionCard(T.Panel):
         # where the match is played once, not twice on one card.
         self.map_name = tk.Label(b, text="", bg=T.SURFACE,
                                   fg=T.DIM, font=T.font(T.EYEBROW), anchor="w",
-                                  cursor="hand2")
+                                  cursor="hand2", takefocus=True)
         self.map_name.pack(fill="x", pady=(4, 0))
         self.map_name.bind("<Button-1>", lambda e: self.app.next_map())
+        self.map_name.bind("<space>", lambda e: self.app.next_map())
+        self.map_name.bind("<Return>", lambda e: self.app.next_map())
+        self.map_name.bind("<FocusIn>", lambda e: self.map_name.configure(fg=T.TEXT))
+        self.map_name.bind("<FocusOut>", lambda e: self.map_name.configure(fg=T.DIM))
         self.map_row = self.map_name
         self._map_id = ""
 

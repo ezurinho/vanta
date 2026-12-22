@@ -119,8 +119,10 @@ class EmptyState(tk.Frame):
     it; a page whose empty state is a hint over a panel keeps its own.
     """
 
-    def __init__(self, master, icon_name, title, hint, *, bg=T.STAGE,
-                 tone=T.MUTED, action="", command=None, pad=T.PAD_CARD):
+    def __init__(self, master, icon_name, title, hint, *, bg=None,
+                 tone=None, action="", command=None, pad=T.PAD_CARD):
+        bg = T.STAGE if bg is None else bg
+        tone = T.MUTED if tone is None else tone
         super().__init__(master, bg=bg)
         row = tk.Frame(self, bg=bg)
         # A panel can give the empty state more room than its content asks
@@ -184,7 +186,8 @@ class LinkRow(tk.Canvas):
 
     W, H = 206, 24
 
-    def __init__(self, master, icon_name, text, command, *, bg=T.RAIL):
+    def __init__(self, master, icon_name, text, command, *, bg=None):
+        bg = T.RAIL if bg is None else bg
         super().__init__(master, width=self.W, height=self.H, bg=bg,
                          highlightthickness=0, bd=0, cursor="hand2")
         self.icon_name = icon_name
@@ -793,9 +796,7 @@ def build_shell(app):
     actions.grid(row=0, column=1, sticky="e", padx=GUTTER_X, pady=(16, 0))
     # The workspace switch: simple by default, advanced opens the full rail.
     mode_pill = T.Pill(actions, app.t("mode." + getattr(app, "ui_mode", "simple")),
-                       tone=T.MUTED, dot=False)
-    mode_pill.configure(cursor="hand2")
-    mode_pill.bind("<Button-1>", lambda _event: app.toggle_ui_mode())
+                       tone=T.MUTED, dot=False, command=app.toggle_ui_mode)
     mode_pill.pack(side="left", padx=(0, 10))
     command_pill = CommandPill(actions, app.toggle_palette,
                                app.t("home.commands"))
@@ -805,9 +806,7 @@ def build_shell(app):
     # for. One click checks, downloads, or applies, then opens the page
     # with the changelog.
     update_pill = T.Pill(actions, app.t("updates.button"), tone=T.MUTED,
-                         dot=False)
-    update_pill.configure(cursor="hand2")
-    update_pill.bind("<Button-1>", lambda _event: app.update_button())
+                         dot=False, command=app.update_button)
     update_pill.pack(side="left", padx=(0, 10))
     # The status chip owns its own dot; a second free-floating dot beside it
     # was saying the same thing twice, one accent apart.

@@ -26,7 +26,8 @@ from ..ui_widgets import (
 class TrendSpark(tk.Canvas):
     """A flat win-rate sparkline: one point per window of decided matches."""
 
-    def __init__(self, master, *, bg=T.SURFACE):
+    def __init__(self, master, *, bg=None):
+        bg = T.SURFACE if bg is None else bg
         super().__init__(master, width=64, height=16, bg=bg,
                          highlightthickness=0, bd=0)
         self._points: list = []
@@ -628,6 +629,8 @@ class ProfilePage(tk.Frame):
         if brawler is None:
             T.rounded(self.best_tile, 0.5, 0.5, 45.5, 45.5, 10,
                       fill=T.SURFACE2, outline=T.LINE_SOFT)
+            T.icon(self.best_tile, "profile", 23, 23, size=18,
+                   color=T.DIM, width=1.4)
             return
         color = ROLE_COLOR.get(brawler.role, T.ACCENT)
         T.rounded(self.best_tile, 0.5, 0.5, 45.5, 45.5, 10,

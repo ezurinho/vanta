@@ -57,14 +57,20 @@ class PlaystylesPage(tk.Frame):
             app.t("empty.playstyles.hint"), action=app.t("empty.folder"),
             command=app.open_playstyles)
         self.note = tk.Label(self, text="", bg=T.STAGE, fg=T.DIM, font=T.font(T.EYEBROW),
-                             anchor="w", justify="left")
+                             anchor="w", justify="left", wraplength=400)
         self.note.grid(row=3, column=0, sticky="ew", padx=gx, pady=(T.GAP_CONTROL, pad))
-        self.note.bind("<Configure>", self._wrap_note)
+        self.bind("<Configure>", self._fit_note, add="+")
         self.rows = []
         self.jobs = PageJobs(self)
 
     def _wrap_note(self, event):
-        T.rewrap(self.note, event.width - 4)
+        T.rewrap(self.note, max(120, event.width - 4))
+
+    def _fit_note(self, event):
+        """Wrap the footer to the page, not to the label's own long line."""
+        if event.widget is not self:
+            return
+        T.rewrap(self.note, max(120, event.width - 2 * GUTTER_X))
 
     def on_show(self):
         self.reload_async()

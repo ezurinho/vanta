@@ -8,7 +8,6 @@ import tkinter.font as tkfont
 from . import theme as T
 from .ui_pitch import Pitch
 from .ui_tokens import (
-    STAGE_TONE,
     fmt_ammo,
     fmt_pct,
     fmt_time,
@@ -185,7 +184,8 @@ class SituationCard(T.Panel):
         if not self.badge.winfo_manager():
             self.badge.pack(side="right")
         stage = msg.get("stage")
-        tone = STAGE_TONE.get(stage, T.MUTED)
+        tone = {"match": T.OK, "result": T.ACCENT,
+                "lobby": T.INFO}.get(stage, T.MUTED)
         self.badge.set(self.app.t("stage.%s" % (stage or "idle")), tone=tone,
                        fill=T.mix(T.SURFACE, tone, 0.10),
                        border=T.mix(T.LINE, tone, 0.35))
