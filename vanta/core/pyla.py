@@ -606,15 +606,38 @@ def apply_dodge_config(document: PylaDocument,
 
 
 def apply_playstyle_options(document: PylaDocument,
-                            options: dict | None = None) -> dict:
-    """Give the sandbox the parameters the header declares unless configured."""
-    merged = dict(options or {})
+                            options: dict | None = None,
+                            saved: dict | None = None) -> dict:
+    """Give the sandbox the option values and parameters the header declares.
+
+    Lowest first: the declared option defaults, the header parameters, the
+    saved option values, and the caller's own options. A saved value only
+    counts for a key the header declares, and only when it fits the control.
+    """
+    merged = {}
+    declared = getattr(document, "options", None)
+    if isinstance(declared, list):
+        for option in declared:
+            if isinstance(option, dict) and option.get("key"):
+                merged[option["key"]] = option.get("default")
     for key in SCALAR_PARAMETERS:
         if key in document.parameters:
-            merged.setdefault(key, document.parameters[key])
+            merged[key] = document.parameters[key]
     for key in HP_PARAMETERS:
         if key in document.parameters:
-            merged.setdefault(key, document.parameters[key])
+            merged[key] = document.parameters[key]
+    if isinstance(saved, dict) and isinstance(declared, list):
+        from . import playstyle_options as _option_store
+        for option in declared:
+            if not isinstance(option, dict) or not option.get("key"):
+                continue
+            key = option["key"]
+            if key not in saved:
+                continue
+            value = _option_store.clean_value(option, saved[key])
+            if not _option_store.same_value(value, option.get("default")):
+                merged[key] = value
+    merged.update(options or {})
     return merged
 
 

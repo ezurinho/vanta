@@ -164,7 +164,8 @@ class Runner(threading.Thread):
                                         brawler=self.brawler,
                                         map_id=self.map_id,
                                         options={"aggression": self.aggression,
-                                                 "volley_prior": self.volley})
+                                                 "volley_prior": self.volley},
+                                        use_saved=True)
         except Exception as exc:  # a broken playstyle must not kill the app
             error = str(exc) or type(exc).__name__
             self._emit("log", level="err", key="log.run_playstyle",

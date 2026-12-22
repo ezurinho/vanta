@@ -16,14 +16,20 @@ from .stage import StageManager
 
 def build(mode_id: str, playstyle_path: str, device=None,
           clock=time.monotonic, detector=None, brawler: str = "bull",
-          options: dict | None = None, map_id: str | None = None):
+          options: dict | None = None, map_id: str | None = None,
+          use_saved: bool = False, saved: dict | None = None):
     """Load a playstyle and wire it to the simulator: (song, detector, bot).
 
     `clock` is the bot's time source. The app uses the wall clock; the bench
-    passes simulated time, so a seed plays the same on any machine.
+    passes simulated time, so a seed plays the same on any machine. Saved
+    option values are read only when `use_saved` is on (the app's own
+    session), so a bench stays the same on every machine.
     """
     song = load(playstyle_path)
-    options = apply_playstyle_options(song, options)
+    if saved is None and use_saved:
+        from . import playstyle_options
+        saved = playstyle_options.saved_for(song)
+    options = apply_playstyle_options(song, options, saved=saved)
     projectile_config = apply_dodge_config(song)
     if detector is None:
         if map_id is None:

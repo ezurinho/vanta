@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 import tkinter as tk
 
+from ...core import brawler_styles
 from ...core.brawlers import ROLE_COLOR, ROSTER
 from ...core.modes import get
 from ...core.picker import reasons_for
@@ -84,9 +85,16 @@ class BrawlersPage(tk.Frame):
         self.hint = tk.Label(b, text="", bg=T.SURFACE, fg=T.DIM,
                              font=T.font(T.EYEBROW), anchor="w")
         self.hint.pack(fill="x", pady=(7, 0))
-        self.reco = tk.Label(b, text="", bg=T.SURFACE, fg=T.MUTED,
+        self.reco_row = tk.Frame(b, bg=T.SURFACE)
+        self.reco_row.pack(fill="x", pady=(T.GAP_CARD // 2, 0))
+        self.reco = tk.Label(self.reco_row, text="", bg=T.SURFACE, fg=T.MUTED,
                              font=T.font(T.EYEBROW), anchor="w")
-        self.reco.pack(fill="x", pady=(T.GAP_CARD // 2, 0))
+        self.reco.pack(side="left", fill="x", expand=True)
+        self.style_btn = T.Button(
+            self.reco_row, "", self._cycle_style, variant="ghost",
+            width=96, height=T.BUTTON_H_TINY, font_size=T.EYEBROW,
+            bg=T.SURFACE)
+        self.style_btn.pack(side="right")
         # The card's foot pairs the note with the next pick: the left and
         # the right of the card end on one line, instead of leaving the
         # bottom-right corner empty under the score.
@@ -339,6 +347,13 @@ class BrawlersPage(tk.Frame):
                 card.configure(height=row_h)
             self._scroll_region()
 
+    def _cycle_style(self):
+        """Cycle the picked brawler through use global and every file."""
+        cycle = getattr(self.app, "cycle_brawler_style", None)
+        if callable(cycle):
+            cycle(self.app.pick.id)
+            self.refresh_hero()
+
     def refresh_pick(self):
         """A pin or autopick change moves the marks, not the ranking."""
         for card in self.cards:
@@ -402,6 +417,12 @@ class BrawlersPage(tk.Frame):
         reco = os.path.basename(playstyle_path_for(mode.id))
         self.reco.configure(text=self.app.t("brawlers.reco", mode=mode.name,
                                             playstyle=reco))
+        mapping = getattr(self.app, "settings", {}) or {}
+        chosen = brawler_styles.style_for(
+            mapping.get("brawler_playstyles"), pick.id)
+        self.style_btn.set_label(
+            self.app.t("brawlers.style_set", file=chosen) if chosen
+            else self.app.t("brawlers.style_global"))
         self.note.configure(text=self.app.t("brawlers.note"))
         # The note's height is what the hero sizes from: refresh once more
         # on the next idle pass, after the label has laid its text out.

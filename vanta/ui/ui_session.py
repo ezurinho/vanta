@@ -11,6 +11,7 @@ import queue
 import threading
 import time
 
+from ..core import brawler_styles
 from ..core.goal import brief_today_matches, goal_stop_reached, normalise_goal
 from ..core.history import week_brief
 from ..core.modes import get
@@ -153,12 +154,23 @@ class SessionController:
         self.app._stop_event = stop
         risk = self.app.learning.aggression(self.app.mode_id, self.app.pick.id)
         volley = self.app.learning.cadence_prior(self.app.mode_id)
+        styles = (getattr(self.app, "settings", {}) or {}).get(
+            "brawler_playstyles")
+        style_path = brawler_styles.effective_playstyle(
+            styles, self.app.pick.id, self.app.playstyle_file)
+        self._run_style = os.path.basename(style_path)
+        if os.path.abspath(style_path) != os.path.abspath(
+                self.app.playstyle_file):
+            self.app.session_card.set_playstyle(self._run_style)
+            self.app._log(self.app.t("log.style_override",
+                                     brawler=self.app.pick.name,
+                                     file=self._run_style), "dim")
         # A playstyle that cannot load, a missing capture backend or a
         # thread that will not spawn used to raise straight into Tk's
         # callback: the window stayed green and said Running with no runner
         # behind it. The failure is a state now, named where it happened.
         try:
-            self.app.runner = Runner(self.app.mode_id, self.app.playstyle_file,
+            self.app.runner = Runner(self.app.mode_id, style_path,
                                      self.app.events, stop,
                                      record=self.app.recording,
                                      session=self.app.session,
@@ -214,6 +226,17 @@ class SessionController:
         self.app.session_card.set_goals(0)
         self.app.session_card.set_clock("0:00", 0.0)
         self.app.situation_card.set_idle()
+        styles = (getattr(self.app, "settings", {}) or {}).get(
+            "brawler_playstyles")
+        style_path = brawler_styles.effective_playstyle(
+            styles, self.app.pick.id, self.app.playstyle_file)
+        self._run_style = os.path.basename(style_path)
+        if os.path.abspath(style_path) != os.path.abspath(
+                self.app.playstyle_file):
+            self.app.session_card.set_playstyle(self._run_style)
+            self.app._log(self.app.t("log.style_override",
+                                     brawler=self.app.pick.name,
+                                     file=self._run_style), "dim")
         self.app._log(self.app.t("log.starting", mode=mode.name), "dim")
         stats_card = getattr(self.app, "live_stats", None)
         if stats_card is not None:
@@ -697,7 +720,8 @@ class SessionController:
         if self.app._persist and not failed:
             run_mode = str(summary.get("mode") or self.app.mode_id or "").strip().lower()
             run_brawler = str(summary.get("brawler") or self.app.pick.id or "").strip().lower()
-            run_style = os.path.basename(self.app.playstyle_file or "")
+            run_style = (getattr(self, "_run_style", "")
+                         or os.path.basename(self.app.playstyle_file or ""))
             learned = self.app.learning.record(
                 summary.get("mode") or self.app.mode_id,
                 summary.get("brawler") or self.app.pick.id,

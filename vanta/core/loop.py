@@ -200,6 +200,33 @@ class Bot:
         """The enemy rhythm this session measured, for the coach to keep."""
         return self._cadence.interval
 
+    def use_playstyle(self, playstyle: Playstyle, options: dict | None = None,
+                      projectile_config=None, path: str | None = None):
+        """Swap the brain of a running bot, e.g. after a new brawler pick.
+
+        The next frame runs the new playstyle with its own options, API
+        version, dodge settings and shell tracker. The world, the HUD, the
+        mode and the input queue stay as they are.
+        """
+        from .pyla import apply_playstyle_options
+        self.playstyle = playstyle
+        merged = (dict(options) if options is not None
+                  else apply_playstyle_options(playstyle))
+        self.options = merged
+        self.api.options = merged
+        self.api.pyla_version = str(getattr(playstyle, "api_version", "1.1"))
+        self.api.persistent = {"time_since_holding_attack": None}
+        if projectile_config is not None:
+            self.actions["projectile_config"] = projectile_config
+            self.api.projectile_config = projectile_config
+            self._projectile_tracker = ProjectileTracker(
+                projectile_config.tracker)
+            self.dodge_report = DodgeReporter(projectile_config.dodge)
+            self.actions["dodge_reporter"] = self.dodge_report
+        if path:
+            self.playstyle_file = path
+        return self
+
     def rescale(self, layout, width: int, height: int) -> None:
         """Move the joystick and buttons to a new captured viewport.
 
