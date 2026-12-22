@@ -7,12 +7,16 @@ widgets after a palette switch and read their colours.
 """
 from __future__ import annotations
 
+import os
 import unittest
 
 try:
     import tkinter as tk  # noqa: F401
 except ImportError as exc:  # headless: the widgets need a real Tk
     raise unittest.SkipTest("Tk is unavailable") from exc
+
+if os.name != "nt" and not os.environ.get("DISPLAY"):
+    raise unittest.SkipTest("no display for the window test")
 
 from vanta.ui import rgb_palette, theme, ui_charts, ui_controls
 
