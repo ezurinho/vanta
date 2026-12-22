@@ -27,7 +27,7 @@ class Response:
 
 def release(asset=None, checksum=None):
     return updates.UpdateCheck(
-        current="1.0.0", version="1.1.0", available=True,
+        current="0.7.0", version="0.7.1", available=True,
         published="2026-12-09T00:00:00Z", changelog="notes",
         release_url="https://example.test/release",
         asset=asset, checksum_asset=checksum)
@@ -118,12 +118,12 @@ class DownloadTest(unittest.TestCase):
             data = os.path.join(folder, "data")
             target = os.path.join(folder, "install")
             manifest = updates.stage_update(downloaded, data_dir=data, target=target)
-            self.assertEqual(manifest["version"], "1.1.0")
+            self.assertEqual(manifest["version"], "0.7.1")
             pending = updates.pending_update(data)
-            self.assertEqual(pending["version"], "1.1.0")
+            self.assertEqual(pending["version"], "0.7.1")
             result = updates.apply_pending_update(
-                data_dir=data, target=target, installed="1.0.0")
-            self.assertEqual(result.version, "1.1.0")
+                data_dir=data, target=target, installed="0.7.0")
+            self.assertEqual(result.version, "0.7.1")
             self.assertEqual(result.copied,
                              ("VANTA.exe", os.path.join("VANTA", "config.json")))
             self.assertTrue(os.path.isfile(os.path.join(target, "VANTA.exe")))
@@ -162,5 +162,5 @@ class DownloadTest(unittest.TestCase):
                     mock.patch("vanta.core.session_lock.active_session", return_value=None):
                 with self.assertRaises(updates.UpdateBlocked):
                     updates.apply_pending_update(data_dir=data, target=target,
-                                                 installed="1.0.0",
+                                                 installed="0.7.0",
                                                  guard=lambda: True)

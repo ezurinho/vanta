@@ -29,6 +29,8 @@ from dataclasses import dataclass
 from pathlib import PurePosixPath
 from typing import Callable, Mapping
 
+from . import ed25519
+
 DEFAULT_REPO = "ezurinho/vanta"
 RELEASE_API = "https://api.github.com/repos/%s/releases/latest"
 USER_AGENT = "VANTA-updater"
@@ -43,8 +45,20 @@ MAX_CHANGELOG = 6000
 # One GitHub call per six hours is enough: a release is not a stock price,
 # and an offline start must not turn the Updates page into an error report.
 CACHE_MAX_AGE = 6 * 60 * 60
-CACHE_SCHEMA = 1
+CACHE_SCHEMA = 2
 CACHE_FILE = "latest.json"
+
+# The Ed25519 public key that signs every release manifest from 0.8.0 on.
+# The private key lives in the repository's VANTA_SIGNING_KEY secret and is
+# never in the tree. A release without a valid signature is refused.
+RELEASE_PUBLIC_KEY = "6a12d0c36476fcdd3b297ee5179948dc0438d8a9376a35491e5219bbfed40212"
+SIGNED_FROM = "0.8.0"
+MANIFEST_NAME = "release-manifest.json"
+SIGNATURE_NAME = "release-manifest.json.sig"
+MANIFEST_SCHEMA = 1
+MANIFEST_LIMIT = 256 * 1024
+SIGNATURE_LIMIT = 4096
+TRIAL_FILE = "trial.json"
 
 # User data is written under the app-data folder, not the install folder, but
 # an update zip is a file from the network: never let it replace these names
@@ -85,6 +99,10 @@ class ReleaseError(UpdateError):
 
 class ChecksumError(ReleaseError):
     """The downloaded zip does not match the release's SHA-256."""
+
+
+class SignatureError(ReleaseError):
+    """The release manifest is missing, unsigned or signed by another key."""
 
 
 class UpdateBlocked(UpdateError):
@@ -194,6 +212,8 @@ class UpdateCheck:
     release_url: str
     asset: ReleaseAsset | None = None
     checksum_asset: ReleaseAsset | None = None
+    manifest_asset: ReleaseAsset | None = None
+    signature_asset: ReleaseAsset | None = None
 
     @property
     def date(self) -> str:
@@ -354,13 +374,22 @@ def parse_release(payload: Mapping, current: object, repo: str = DEFAULT_REPO) -
     exes = [item for item in assets if is_exe_asset(item)]
     asset = zips[0] if zips else (exes[0] if exes else None)
     checksum_asset = None
+    manifest_asset = None
+    signature_asset = None
     for item in assets:
         lower = item.name.lower()
+        if lower == MANIFEST_NAME:
+            manifest_asset = item
+            continue
+        if lower == SIGNATURE_NAME:
+            signature_asset = item
+            continue
         if item is asset:
             continue
-        if "sha256" in lower or "checksum" in lower or lower.endswith(".sha256"):
+        if checksum_asset is None and (
+            "sha256" in lower or "checksum" in lower or lower.endswith(".sha256")
+        ):
             checksum_asset = item
-            break
     body = str(payload.get("body") or payload.get("changelog") or "")
     digest = _sha(payload.get("sha256")) or _sha(payload.get("digest"))
     if not digest and asset is not None:
@@ -383,6 +412,8 @@ def parse_release(payload: Mapping, current: object, repo: str = DEFAULT_REPO) -
         if asset is not None
         else None,
         checksum_asset=checksum_asset,
+        manifest_asset=manifest_asset,
+        signature_asset=signature_asset,
     )
 
 
@@ -541,29 +572,140 @@ def is_binary_asset(asset: ReleaseAsset | None) -> bool:
     return asset is not None and is_exe_asset(asset)
 
 
-def expected_sha256(
-    check: UpdateCheck, *, opener: Callable | None = None, timeout: float = REQUEST_TIMEOUT
-) -> str:
-    """The hash the release publishes for its exe or zip, or raise."""
+def _requires_signature(version: object) -> bool:
+    """Releases from 0.8.0 on must carry a signed manifest."""
+    parsed = parse_version(version)
+    if parsed is None:
+        return True
+    return compare_versions(str(parsed), SIGNED_FROM) >= 0
+
+
+def _fetch_bytes(
+    url: str,
+    opener: Callable | None,
+    timeout: float,
+    limit: int,
+    what: str,
+) -> bytes:
+    opener = opener or urllib.request.urlopen
+    try:
+        response = opener(_request(url), timeout=timeout)
+        return _read(response, limit)
+    except urllib.error.HTTPError as exc:
+        raise UpdateNetworkError(
+            "could not download the %s: HTTP %s" % (what, exc.code)
+        ) from exc
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        reason = getattr(exc, "reason", exc)
+        raise UpdateNetworkError("could not download the %s: %s" % (what, reason)) from exc
+
+
+def verify_manifest(
+    check: UpdateCheck,
+    *,
+    opener: Callable | None = None,
+    timeout: float = REQUEST_TIMEOUT,
+    public_key: str | None = None,
+) -> tuple[str, int]:
+    """Check the signed manifest and return (sha256, size) for the asset.
+
+    The manifest bytes are signed with Ed25519. The key is pinned in the
+    app, so a changed release on GitHub cannot pass without the private key.
+    Every failure raises SignatureError: nothing is downloaded on a guess.
+    """
+    key_text = RELEASE_PUBLIC_KEY if public_key is None else str(public_key or "")
+    key = ed25519.public_from_hex(key_text)
+    if key is None:
+        raise SignatureError("no valid release public key is pinned")
     if check.asset is None:
         raise ReleaseError("the release has no VANTA.exe or zip asset")
-    if check.asset.sha256:
-        return check.asset.sha256
-    if check.checksum_asset is not None:
-        opener = opener or urllib.request.urlopen
+    if check.manifest_asset is None or check.signature_asset is None:
+        raise SignatureError("the release is not signed")
+    manifest_bytes = _fetch_bytes(
+        check.manifest_asset.url, opener, timeout, MANIFEST_LIMIT, "signed manifest"
+    )
+    signature_text = _fetch_bytes(
+        check.signature_asset.url, opener, timeout, SIGNATURE_LIMIT, "manifest signature"
+    ).decode("ascii", "replace")
+    signature = ed25519.signature_from_text(signature_text)
+    if signature is None:
+        raise SignatureError("the manifest signature is not valid hex or base64")
+    if not ed25519.verify(key, manifest_bytes, signature):
+        raise SignatureError("the release manifest signature is not valid")
+    try:
+        payload = json.loads(manifest_bytes.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise SignatureError("the signed manifest is not valid JSON") from exc
+    if not isinstance(payload, dict) or payload.get("schema") != MANIFEST_SCHEMA:
+        raise SignatureError("the signed manifest has an unknown schema")
+    version = payload.get("version")
+    parsed_version = parse_version(version)
+    if parsed_version is None or compare_versions(str(parsed_version), check.version) != 0:
+        raise SignatureError("the signed manifest is for another version")
+    tag = payload.get("tag")
+    if tag is not None:
+        parsed_tag = parse_version(tag)
+        if parsed_tag is None or parsed_tag != parsed_version:
+            raise SignatureError("the signed manifest tag does not match its version")
+    entries = payload.get("assets")
+    if not isinstance(entries, list):
+        raise SignatureError("the signed manifest has no asset list")
+    wanted = check.asset.name
+    for entry in entries:
+        if not isinstance(entry, dict) or entry.get("name") != wanted:
+            continue
+        digest = _sha(entry.get("sha256"))
+        if not digest:
+            raise SignatureError("the signed manifest has no valid SHA-256 for %s" % wanted)
         try:
-            response = opener(_request(check.checksum_asset.url), timeout=timeout)
-            text = _read(response, 1024 * 1024).decode("utf-8", "replace")
-        except urllib.error.HTTPError as exc:
-            raise UpdateNetworkError(
-                "could not download the SHA-256 file: HTTP %s" % exc.code
-            ) from exc
-        except (urllib.error.URLError, TimeoutError, OSError) as exc:
-            raise UpdateNetworkError("could not download the SHA-256 file: %s" % exc) from exc
+            size = int(entry.get("size") or 0)
+        except (TypeError, ValueError):
+            raise SignatureError(
+                "the signed manifest has an invalid size for %s" % wanted
+            ) from None
+        if size < 0:
+            raise SignatureError("the signed manifest has an invalid size for %s" % wanted)
+        if check.asset.sha256 and check.asset.sha256 != digest:
+            raise SignatureError("the release digest does not match the signed manifest")
+        return digest, size
+    raise SignatureError("the signed manifest does not list %s" % wanted)
+
+
+def _expected_asset(
+    check: UpdateCheck,
+    *,
+    opener: Callable | None = None,
+    timeout: float = REQUEST_TIMEOUT,
+    public_key: str | None = None,
+) -> tuple[str, int]:
+    """The SHA-256 and size the release publishes for its asset, or raise."""
+    if check.asset is None:
+        raise ReleaseError("the release has no VANTA.exe or zip asset")
+    if check.manifest_asset is not None or check.signature_asset is not None:
+        return verify_manifest(check, opener=opener, timeout=timeout, public_key=public_key)
+    if _requires_signature(check.version):
+        raise SignatureError("the release is not signed")
+    if check.asset.sha256:
+        return check.asset.sha256, 0
+    if check.checksum_asset is not None:
+        text = _fetch_bytes(
+            check.checksum_asset.url, opener, timeout, 1024 * 1024, "SHA-256 file"
+        ).decode("utf-8", "replace")
         digest = _checksum_from_text(text, check.asset.name)
         if digest:
-            return digest
+            return digest, 0
     raise ReleaseError("the release does not publish a SHA-256 for %s" % check.asset.name)
+
+
+def expected_sha256(
+    check: UpdateCheck,
+    *,
+    opener: Callable | None = None,
+    timeout: float = REQUEST_TIMEOUT,
+    public_key: str | None = None,
+) -> str:
+    """The hash the release publishes for its exe or zip, or raise."""
+    return _expected_asset(check, opener=opener, timeout=timeout, public_key=public_key)[0]
 
 
 def sha256_file(path: str) -> str:
@@ -766,24 +908,34 @@ def download_update(
     timeout: float = DOWNLOAD_TIMEOUT,
     progress: Callable[[int, int], None] | None = None,
     temp_dir: str | None = None,
+    public_key: str | None = None,
 ) -> Downloaded:
-    """Download, hash and only then unpack one release asset.
+    """Verify the release, download, hash and only then unpack one asset.
 
-    A zip is extracted; a one-file VANTA.exe is copied into the payload
-    folder under its own name, so staging and the restart swap find it the
-    same way. A missing or different SHA-256 throws the download away. The
-    folder is for staging only; nothing in it is executed.
+    The signed manifest is checked before the big file is fetched, so an
+    unsigned or changed release costs no download. A zip is extracted; a
+    one-file VANTA.exe is copied into the payload folder under its own name,
+    so staging and the restart swap find it the same way. A missing, wrong
+    size or different SHA-256 throws the download away. The folder is for
+    staging only; nothing in it is executed.
     """
     if check.asset is None:
         raise ReleaseError("the release has no VANTA.exe or zip asset")
     opener = opener or urllib.request.urlopen
+    expected, expected_size = _expected_asset(
+        check, opener=opener, timeout=timeout, public_key=public_key
+    )
     folder = tempfile.mkdtemp(prefix="vanta-update-", dir=temp_dir)
     archive = os.path.join(folder, _payload_name(check))
     extracted = os.path.join(folder, "payload")
     try:
         _download_asset(check.asset, archive, opener, timeout, progress)
+        actual_size = os.path.getsize(archive)
+        if expected_size and actual_size != expected_size:
+            raise ChecksumError(
+                "size does not match: expected %d, got %d" % (expected_size, actual_size)
+            )
         actual = sha256_file(archive)
-        expected = expected_sha256(check, opener=opener, timeout=timeout)
         if actual != expected:
             raise ChecksumError("SHA-256 does not match: expected %s, got %s" % (expected, actual))
         if is_binary_asset(check.asset):
@@ -904,6 +1056,8 @@ def read_cached_check(
         release_url=release_url,
         asset=_asset_from(payload.get("asset")),
         checksum_asset=_asset_from(payload.get("checksum_asset")),
+        manifest_asset=_asset_from(payload.get("manifest_asset")),
+        signature_asset=_asset_from(payload.get("signature_asset")),
     )
 
 
@@ -927,6 +1081,8 @@ def write_cached_check(
             "release_url": check.release_url,
             "asset": _asset_payload(check.asset),
             "checksum_asset": _asset_payload(check.checksum_asset),
+            "manifest_asset": _asset_payload(check.manifest_asset),
+            "signature_asset": _asset_payload(check.signature_asset),
         }
         folder = update_dir(data_dir)
         fd, temp = tempfile.mkstemp(prefix=".latest-", suffix=".tmp", dir=folder)
@@ -1024,6 +1180,58 @@ def mark_installed(version: object, *, exe_sha256: str = "", data_dir: str | Non
         return False
 
 
+def trial_update(data_dir: str | None = None) -> dict | None:
+    """The marker of a new version that has not proved a clean start yet."""
+    path = os.path.join(update_dir(data_dir), TRIAL_FILE)
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            payload = json.load(handle)
+    except (OSError, ValueError, TypeError):
+        return None
+    if not isinstance(payload, dict):
+        return None
+    version = payload.get("version")
+    if not isinstance(version, str) or parse_version(version) is None:
+        return None
+    return payload
+
+
+def mark_trial(version: object, *, exe_sha256: str = "", data_dir: str | None = None) -> bool:
+    """Keep the old exe until the new version opens and closes cleanly."""
+    text = str(version or "")
+    if parse_version(text) is None:
+        return False
+    path = os.path.join(update_dir(data_dir), TRIAL_FILE)
+    temporary = path + ".tmp"
+    try:
+        with open(temporary, "w", encoding="utf-8") as handle:
+            json.dump(
+                {"version": text, "exe_sha256": str(exe_sha256 or ""), "at": time.time()},
+                handle,
+                ensure_ascii=False,
+            )
+        os.replace(temporary, path)
+        return True
+    except OSError as exc:
+        log_update("could not record the trial start: %s" % exc, data_dir)
+        return False
+
+
+def clear_trial(
+    data_dir: str | None = None, *, target: str | None = None, remove_old: bool = True
+) -> None:
+    """Drop the trial marker and, when asked, the old exe beside the app."""
+    try:
+        os.remove(os.path.join(update_dir(data_dir), TRIAL_FILE))
+    except OSError:
+        pass
+    if remove_old and target:
+        try:
+            os.remove(os.path.join(os.path.abspath(target), "VANTA.exe.old"))
+        except OSError:
+            pass
+
+
 def stage_update(
     downloaded: Downloaded, *, data_dir: str | None = None, target: str | None = None
 ) -> dict:
@@ -1080,14 +1288,22 @@ def _inside(path: str, folder: str) -> bool:
         return False
 
 
-def apply_extracted(source: str, target: str, *, data_dir: str | None = None) -> list[str]:
+def apply_extracted(
+    source: str,
+    target: str,
+    *,
+    data_dir: str | None = None,
+    expected: Mapping[str, str] | None = None,
+) -> list[str]:
     """Copy the program files over `target` without deleting any file.
 
     User data lives in `data_dir`; a destination inside it is never written.
     The update is copied through a temporary name and then replaced, so a
     locked file leaves the old one in place instead of a half-written exe.
-    Existing program files are backed up first; a failure in a later replace
-    restores every file already changed, so a mixed install is not left behind.
+    Every copy is hashed before it replaces anything, and `expected` pins
+    the files whose SHA-256 the manifest already named. Existing program
+    files are backed up first; a failure in a later replace restores every
+    file already changed, so a mixed install is not left behind.
     """
     root = payload_root(source)
     destination = os.path.abspath(target)
@@ -1111,6 +1327,10 @@ def apply_extracted(source: str, target: str, *, data_dir: str | None = None) ->
                 target_path = os.path.abspath(os.path.join(destination, relative))
                 if os.path.commonpath((destination, target_path)) != destination:
                     raise ReleaseError("update file escapes the install folder: %s" % relative)
+                key = relative.replace(os.sep, "/")
+                source_hash = sha256_file(source_path)
+                if expected and key in expected and source_hash != expected[key]:
+                    raise ReleaseError("the update file does not match its SHA-256: %s" % key)
                 os.makedirs(os.path.dirname(target_path), exist_ok=True)
                 backup_path = os.path.join(backup, relative)
                 if os.path.exists(target_path):
@@ -1118,6 +1338,8 @@ def apply_extracted(source: str, target: str, *, data_dir: str | None = None) ->
                     shutil.copy2(target_path, backup_path)
                 temporary = target_path + ".vanta-new"
                 shutil.copy2(source_path, temporary)
+                if sha256_file(temporary) != source_hash:
+                    raise UpdateError("the copied file does not match its source: %s" % key)
                 pending.append((temporary, target_path, backup_path))
         for temporary, target_path, _backup in pending:
             os.replace(temporary, target_path)
@@ -1197,7 +1419,10 @@ def apply_pending_update(
             payload_exe = os.path.join(payload_root(payload_dir), "VANTA.exe")
             if expected and os.path.isfile(payload_exe) and sha256_file(payload_exe) != expected:
                 raise ReleaseError("the staged VANTA.exe does not match its SHA-256")
-            copied = apply_extracted(payload_dir, destination, data_dir=room)
+            expected_files = {}
+            if expected and os.path.isfile(payload_exe):
+                expected_files["VANTA.exe"] = expected
+            copied = apply_extracted(payload_dir, destination, data_dir=room, expected=expected_files)
             installed = os.path.join(destination, "VANTA.exe")
             if expected and os.path.isfile(installed) and sha256_file(installed) != expected:
                 raise UpdateError("the installed VANTA.exe does not match its SHA-256")
@@ -1490,11 +1715,14 @@ def cleanup_swap(target: str | None = None, *, data_dir: str | None = None) -> l
         except OSError as exc:
             done.append("could not restore VANTA.exe: %s" % _swap_error(exc))
     if os.path.isfile(exe) and os.path.isfile(old):
-        try:
-            os.remove(old)
-            done.append("removed VANTA.exe.old")
-        except OSError as exc:
-            done.append("VANTA.exe.old left for the next start: %s" % _swap_error(exc))
+        if trial_update(data_dir) is not None:
+            done.append("kept VANTA.exe.old for the trial start")
+        else:
+            try:
+                os.remove(old)
+                done.append("removed VANTA.exe.old")
+            except OSError as exc:
+                done.append("VANTA.exe.old left for the next start: %s" % _swap_error(exc))
     if os.path.isfile(new):
         try:
             os.remove(new)
@@ -1512,6 +1740,8 @@ def swap_in_place(
     *,
     data_dir: str | None = None,
     clear: bool = True,
+    expected_sha256: str = "",
+    version: str = "",
 ) -> SwapResult:
     """Replace a running one-file app without a helper process.
 
@@ -1531,6 +1761,11 @@ def swap_in_place(
     source = os.path.join(payload, "VANTA.exe")
     if not os.path.isfile(source):
         return SwapResult(False, destination, exe, "the staged update has no VANTA.exe")
+    expected = _sha(expected_sha256)
+    if expected_sha256 and not expected:
+        return SwapResult(False, destination, exe, "the staged SHA-256 is not valid")
+    if expected and sha256_file(source) != expected:
+        return SwapResult(False, destination, exe, "the staged VANTA.exe does not match its SHA-256")
     try:
         if os.path.getsize(source) <= 0:
             raise OSError("the staged VANTA.exe is empty")
@@ -1538,6 +1773,8 @@ def swap_in_place(
         shutil.copy2(source, new)
         if os.path.getsize(new) != os.path.getsize(source):
             raise OSError("the staged VANTA.exe was copied short")
+        if expected and sha256_file(new) != expected:
+            raise OSError("the copied VANTA.exe does not match its SHA-256")
     except OSError as exc:
         try:
             if os.path.exists(new):
@@ -1595,6 +1832,10 @@ def swap_in_place(
             _swap_log("kept the old launcher copy: %s" % _swap_error(exc), data_dir)
     if clear:
         clear_pending(data_dir)
+    if version and parse_version(version) is not None:
+        mark_installed(version, exe_sha256=expected, data_dir=data_dir)
+        if os.path.isfile(old):
+            mark_trial(version, exe_sha256=expected, data_dir=data_dir)
     _swap_log("replaced VANTA.exe; the next start removes VANTA.exe.old", data_dir)
     return SwapResult(True, destination, exe)
 
@@ -1632,7 +1873,14 @@ __all__ = [
     "EXIT_USAGE",
     "ReleaseAsset",
     "ReleaseError",
+    "RELEASE_PUBLIC_KEY",
     "SemVer",
+    "SIGNATURE_NAME",
+    "SIGNED_FROM",
+    "SignatureError",
+    "MANIFEST_NAME",
+    "MANIFEST_SCHEMA",
+    "TRIAL_FILE",
     "UpdateBlocked",
     "UpdateCheck",
     "UpdateError",
@@ -1642,6 +1890,7 @@ __all__ = [
     "check_for_update",
     "cleanup_swap",
     "clear_pending",
+    "clear_trial",
     "compare_versions",
     "download_update",
     "expected_sha256",
@@ -1655,7 +1904,9 @@ __all__ = [
     "LAUNCHER_NAME",
     "launched_by_launcher",
     "log_update",
+    "mark_installed",
     "mark_pending",
+    "mark_trial",
     "normalise_repo",
     "PROTECTED_TOP",
     "RepairResult",
@@ -1670,6 +1921,8 @@ __all__ = [
     "sha256_file",
     "stage_update",
     "swap_in_place",
+    "trial_update",
     "update_dir",
+    "verify_manifest",
     "write_cached_check",
 ]

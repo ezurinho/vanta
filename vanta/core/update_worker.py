@@ -367,6 +367,8 @@ class UpdateController:
             os.path.join(payload["folder"], "payload"),
             payload.get("target") or install_root(),
             data_dir=self.data_dir,
+            expected_sha256=str(payload.get("exe_sha256") or ""),
+            version=str(payload.get("version") or ""),
         )
         if not swap.ok:
             return self._failed("helper: %s; in-place: %s" % (helper_error, swap.error))

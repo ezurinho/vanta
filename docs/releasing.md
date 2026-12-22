@@ -52,16 +52,46 @@ The gate job runs the lint, the headless suite and the documentation checks on
 Windows and Ubuntu. The release job then builds the one-file `VANTA.exe` and
 the per-user installer `VANTA-Setup-X.Y.Z.exe`, checks `VANTA.exe --version`
 and `VANTA.exe --ui-smoke`, writes `SHA256SUMS.txt` for `VANTA.exe`,
-`VANTA-Setup-X.Y.Z.exe` and `LICENSE`, uploads those four assets to the
-existing release, and replaces its title and notes with the body plus the
-checksum block. The release ships no zip and no separate launcher file.
+`VANTA-Setup-X.Y.Z.exe` and `LICENSE`, signs `release-manifest.json` with the
+`VANTA_SIGNING_KEY` secret, uploads the six assets to the existing release,
+and replaces its title and notes with the body plus the checksum block. The
+release ships no zip and no separate launcher file.
 
-After the workflow finishes, check the author and the hashes:
+## Signing key
+
+Every release from 0.8.0 on must carry `release-manifest.json` and
+`release-manifest.json.sig`. The app checks the Ed25519 signature with the
+public key in `vanta/core/updates.py` (`RELEASE_PUBLIC_KEY`) before it
+downloads anything. A missing or wrong signature stops the update.
+
+The private key is 64 hex characters in the repository secret
+`VANTA_SIGNING_KEY`. It is never written to the tree. To make a new key:
+
+```bash
+python scripts/sign_release.py keygen
+```
+
+Put the `VANTA_SIGNING_KEY` line in the GitHub secret and the
+`RELEASE_PUBLIC_KEY` value in `vanta/core/updates.py`, then ship a release
+signed with the old key first. The workflow refuses to publish when the
+secret is missing.
+
+To sign or check a release folder by hand:
+
+```bash
+python scripts/sign_release.py manifest --folder dist --version X.Y.Z --sums dist/SHA256SUMS.txt
+python scripts/sign_release.py verify --manifest dist/release-manifest.json \
+  --sig dist/release-manifest.json.sig --sums dist/SHA256SUMS.txt --folder dist
+```
+
+After the workflow finishes, check the author, the hashes and the signature:
 
 ```bash
 gh release view vX.Y.Z --repo ezurinho/vanta --json author,tagName,assets
 gh release download vX.Y.Z --repo ezurinho/vanta --dir /tmp/vanta-check
 cd /tmp/vanta-check && sha256sum -c SHA256SUMS.txt
+python scripts/sign_release.py verify --manifest release-manifest.json \
+  --sig release-manifest.json.sig --sums SHA256SUMS.txt --folder .
 ```
 
 The `Release end to end` workflow also downloads the published `VANTA.exe` and

@@ -283,8 +283,9 @@ class LauncherTest(unittest.TestCase):
                 _marker(os.path.join(target, "launcher", "VANTA-Launcher.exe")),
                 "repair-launcher")
             self.assertIsNone(updates.pending_update(data))
-            self.assertFalse(os.path.exists(
+            self.assertTrue(os.path.exists(
                 os.path.join(target, "VANTA.exe.old")))
+            self.assertIsNotNone(updates.trial_update(data))
 
     def test_apply_after_exit_ignores_an_unapproved_update(self):
         with tempfile.TemporaryDirectory() as folder:

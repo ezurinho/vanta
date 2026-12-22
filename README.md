@@ -1,8 +1,10 @@
 # VANTA
 
-[![Download for Windows](https://img.shields.io/badge/Download-VANTA%200.7.9-2ea44f?style=for-the-badge&logo=github)](https://github.com/ezurinho/vanta/releases/latest/download/VANTA-Setup-0.7.9.exe) [![All releases](https://img.shields.io/badge/Releases-all%20versions-1f6feb?style=for-the-badge&logo=github)](https://github.com/ezurinho/vanta/releases)
+[![Download for Windows](https://img.shields.io/badge/Download-VANTA%200.8.0-2ea44f?style=for-the-badge&logo=github)](https://github.com/ezurinho/vanta/releases/latest/download/VANTA-Setup-0.8.0.exe) [![All releases](https://img.shields.io/badge/Releases-all%20versions-1f6feb?style=for-the-badge&logo=github)](https://github.com/ezurinho/vanta/releases)
 
 VANTA reads the screen and plays Brawl Stars in a local sandbox, or on an emulator or phone with an explicit command. It sends input only when you arm it.
+
+Release [0.8.0](https://github.com/ezurinho/vanta/releases/tag/v0.8.0) (2026-12-22): **signed updates and safe rollback**. Every release now ships a signed manifest (`release-manifest.json` and `release-manifest.json.sig`). The app checks the Ed25519 signature with a public key built into it before it downloads anything; a release from 0.8.0 on with no valid signature is refused. The manifest pins the version, file name, size and SHA-256, so a changed release on GitHub cannot pass. A new version is kept on trial for its first start: if it crashes at once, the launcher puts the old `VANTA.exe` back. Every copied file is hashed before it replaces the old one, and the in-place swap checks the staged hash too. New `vanta/core/ed25519.py`, `scripts/sign_release.py`, tests `tests/test_round200.py` (21 checks). Assets: `VANTA.exe`, `VANTA-Setup-0.8.0.exe`, `LICENSE`, `SHA256SUMS.txt`, `release-manifest.json`, `release-manifest.json.sig`.
 
 Release [0.7.9](https://github.com/ezurinho/vanta/releases/tag/v0.7.9) (2026-12-22): **filter the Logs console**. The Logs header gains a `filter` field: type one or more words and the console keeps only the lines that contain all of them, in any order and ignoring case; the count reads `N of M lines` or `no lines match`, and clearing puts every line back and returns the view to the tail. The filter re-applies as the engine writes and Clear resets it with the console. Saving a log never overwrites another saved in the same second (`console-<stamp>.txt`, `-2`, `-3`). New pure module `vanta/core/logview.py` (`filter_terms`, `filter_text`, `filter_count`, `unique_log_name`), copy in Spanish, English and Portuguese, tests `tests/test_round199.py` (18 checks). Assets: `VANTA.exe`, `VANTA-Setup-0.7.9.exe`, `LICENSE`, `SHA256SUMS.txt`.
 
@@ -52,7 +54,7 @@ Release [0.5.70](https://github.com/ezurinho/vanta/releases/tag/v0.5.70) (2026-1
 
 ## Install
 
-1. Download `VANTA-Setup-0.7.9.exe` from the release page and run it: it installs per user, adds a Start Menu entry and a Desktop shortcut, shows in Settings > Apps with Uninstall, and keeps your data on updates. `VANTA.exe` alone still runs without an installer.
+1. Download `VANTA-Setup-0.8.0.exe` from the release page and run it: it installs per user, adds a Start Menu entry and a Desktop shortcut, shows in Settings > Apps with Uninstall, and keeps your data on updates. `VANTA.exe` alone still runs without an installer.
 2. From a source checkout, run `install.cmd`. It creates a private Python runtime and leaves `vanta.cmd` in the folder.
 3. Run `vanta.cmd setup --lang en` to find the device, then `vanta.cmd doctor --lang en` for the environment report.
 
@@ -105,7 +107,7 @@ foes: bull"` turns the names seen on the draft screen into the draft state (bans
 
 ## Updates
 
-The **Updates** page shows the installed, latest and published versions, the changelog, a release link, **check now** and, when the policy allows it, **download update** and **restart VANTA**. The automatic launch check reuses a six-hour cache under the app data folder, so a launch does not wait on GitHub; a click on **check now** always asks. A failed background check keeps the last good answer and names the failure in its own line. A download verifies the published size and SHA-256 before it is staged, and a staged update is applied on restart. With the policy set to **notify only**, nothing downloads until the button is pressed.
+The **Updates** page shows the installed, latest and published versions, the changelog, a release link, **check now** and, when the policy allows it, **download update** and **restart VANTA**. The automatic launch check reuses a six-hour cache under the app data folder, so a launch does not wait on GitHub; a click on **check now** always asks. A failed background check keeps the last good answer and names the failure in its own line. Before any download, the app checks the signed release manifest (`release-manifest.json` and `release-manifest.json.sig`) with the Ed25519 public key built into it. The manifest names the version, file name, size and SHA-256. A release from 0.8.0 on with no valid signature is refused, and nothing is downloaded. The download checks the size and SHA-256 before it is staged, and a staged update is applied on restart. Every copied file is hashed before it replaces the old one. The first start of a new version is a trial: if it crashes at once, the launcher puts the old `VANTA.exe` back. With the policy set to **notify only**, nothing downloads until the button is pressed.
 
 ## What it does not do
 

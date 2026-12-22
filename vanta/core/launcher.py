@@ -30,20 +30,26 @@ from .updates import (
     _retry_io,
     apply_pending_update,
     clear_pending,
+    clear_trial,
     compare_versions,
     exe_looks_valid,
     install_root,
     installed_version,
     log_update,
+    mark_trial,
     pending_update,
     repair_install,
     sha256_file,
+    trial_update,
     update_dir,
 )
 
 APP_NAME = "VANTA.exe"
 RETRY_DELAYS = (0.2, 0.5, 1.0)
 LOCK_NAME = "launcher.lock"
+# A new version that closes cleanly or stays open this long has passed its
+# first start. A quick non-zero exit puts the previous exe back.
+TRIAL_SECONDS = 20.0
 
 
 def _hidden_kwargs() -> dict:
@@ -267,12 +273,15 @@ def apply_after_exit(root: str | None = None, *,
                 log_update(last, data_dir)
                 continue
         if old and os.path.isfile(old):
-            try:
-                _retry_io(lambda: os.remove(old), data_dir=data_dir,
-                          what="remove VANTA.exe.old")
-            except OSError as exc:
-                log_update("kept VANTA.exe.old for the next start: %s" % exc,
-                           data_dir)
+            if mark_trial(version, exe_sha256=expected, data_dir=data_dir):
+                log_update("kept VANTA.exe.old for the trial start", data_dir)
+            else:
+                try:
+                    _retry_io(lambda: os.remove(old), data_dir=data_dir,
+                              what="remove VANTA.exe.old")
+                except OSError as exc:
+                    log_update("kept VANTA.exe.old for the next start: %s" % exc,
+                               data_dir)
         # The apply already drops the staged folder; this second call is
         # cheap insurance if Windows kept a handle on one of its files.
         clear_pending(data_dir)
@@ -282,6 +291,29 @@ def apply_after_exit(root: str | None = None, *,
         repair_install(folder, data_dir=data_dir)
     return ApplyOutcome(False, version=version, error=last or
                         "the staged update could not be applied")
+
+
+def restore_trial(root: str | None = None, *,
+                  data_dir: str | None = None) -> bool:
+    """Put the previous exe back when the new version failed its first start."""
+    folder = os.path.abspath(root or install_root())
+    exe = app_exe(folder)
+    old = exe + ".old"
+    if not os.path.isfile(old):
+        return False
+    try:
+        _retry_io(lambda: os.replace(old, exe), data_dir=data_dir,
+                  what="restore the previous VANTA.exe")
+    except OSError as exc:
+        log_update("could not restore the previous VANTA.exe: %s" % exc,
+                   data_dir)
+        return False
+    if not exe_looks_valid(exe):
+        log_update("the restored VANTA.exe is not a program", data_dir)
+        return False
+    log_update("restored the previous VANTA.exe after a failed start",
+               data_dir)
+    return True
 
 
 def run(root: str | None = None, *, data_dir: str | None = None,
@@ -315,12 +347,36 @@ def _run_locked(root: str | None, *, data_dir: str | None,
         return 2
     applied = 0
     code = 0
+    rolled_back = False
     while True:
+        trial = trial_update(data_dir)
+        started = time.monotonic()
         try:
             code = int(launch(folder, argv) or 0)
         except LauncherError as exc:
             log_update(str(exc), data_dir)
+            if trial is not None and not rolled_back and restore_trial(
+                    folder, data_dir=data_dir):
+                rolled_back = True
+                clear_trial(data_dir, target=folder, remove_old=False)
+                log_update("rolled back %s after a failed start"
+                           % trial.get("version"), data_dir)
+                continue
             return 2
+        elapsed = time.monotonic() - started
+        if trial is not None:
+            if code == 0 or elapsed >= TRIAL_SECONDS:
+                clear_trial(data_dir, target=folder)
+                log_update("trial start of %s passed" % trial.get("version"),
+                           data_dir)
+            elif not rolled_back and restore_trial(folder, data_dir=data_dir):
+                rolled_back = True
+                clear_trial(data_dir, target=folder, remove_old=False)
+                log_update("rolled back %s after a failed start"
+                           % trial.get("version"), data_dir)
+                continue
+            else:
+                clear_trial(data_dir, target=folder)
         outcome = apply_after_exit(folder, data_dir=data_dir)
         if outcome.applied and outcome.relaunch and applied < max_updates:
             applied += 1
@@ -343,6 +399,7 @@ __all__ = [
     "APP_NAME",
     "ApplyOutcome",
     "LauncherError",
+    "TRIAL_SECONDS",
     "acquire_launcher_lock",
     "app_exe",
     "apply_after_exit",
@@ -350,5 +407,6 @@ __all__ = [
     "launch",
     "launcher_exe",
     "release_launcher_lock",
+    "restore_trial",
     "run",
 ]

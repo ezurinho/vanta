@@ -1,3 +1,16 @@
+# VANTA 0.8.0
+
+Signed updates and safe rollback.
+
+- **Signed release manifest**: every release ships `release-manifest.json` and `release-manifest.json.sig`. The manifest lists the version, tag and every release file with its SHA-256 and size. The signature is Ed25519. The app carries the public key and checks the signature before it downloads the big file. A release from 0.8.0 on with no valid signature is refused, and nothing is downloaded.
+- **Pinned version and hash**: the manifest binds the version, the file name, the size and the SHA-256. A changed manifest, a manifest for another version, a wrong key or a digest that does not match is refused with a short sentence.
+- **Verified copies**: `apply_extracted` hashes every copied file before it replaces the old one, and the in-place swap checks the staged SHA-256 before it touches `VANTA.exe`. A bad copy rolls back the files already changed.
+- **Trial start and rollback**: the launcher keeps `VANTA.exe.old` after an update and writes a trial marker. If the new version crashes at once (a quick non-zero exit), the launcher puts the old exe back and starts it. A clean start (exit 0 or 20 seconds open) clears the marker and removes the old exe.
+- **New modules**: `vanta/core/ed25519.py` (pure Python RFC 8032 sign and verify, no dependency), `scripts/sign_release.py` (`keygen`, `manifest`, `verify`).
+- **Release workflow**: the Windows release job signs the manifest with the `VANTA_SIGNING_KEY` secret, uploads the manifest and its signature, and verifies them after upload. A missing secret stops the release before it publishes.
+- **Tests**: `tests/test_round200.py` (21 checks: RFC 8032 vectors, signed manifest, wrong key, tampered manifest, wrong version, wrong size, legacy unsigned release, cache round trip, verified copies, swap hash, trial rollback, sign script). Docs counts updated (3358 tests, 3122 headless).
+- Assets: VANTA.exe, VANTA-Setup-0.8.0.exe, LICENSE, SHA256SUMS.txt, release-manifest.json, release-manifest.json.sig.
+
 # VANTA 0.7.9
 
 Filter the Logs console and keep every saved log file.

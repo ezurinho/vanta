@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Only the latest release, currently `v0.7.9`, gets fixes. Older releases are
+Only the latest release, currently `v0.8.0`, gets fixes. Older releases are
 snapshots with no support.
 
 ## Reporting a vulnerability
@@ -21,3 +21,11 @@ report that shows it reaching a device or file it was not asked to touch is the
 most useful kind.
 
 This project has no bug bounty.
+
+## Signed updates
+
+Every release from 0.8.0 on carries `release-manifest.json` and
+`release-manifest.json.sig`. The app checks the Ed25519 signature with the
+public key built into `vanta/core/updates.py` before it downloads the update.
+A release with no valid signature is refused. The private key is kept in the
+repository's `VANTA_SIGNING_KEY` secret and is never in the tree.
