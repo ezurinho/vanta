@@ -264,3 +264,27 @@ the after set; they are refreshed with
   10.0 s`); lower-case labels only, 160 ms transitions unchanged.
 * The Home render refreshes (`docs/renders/vanta-*.png`) keep the dark and rgb
   skins at 1920x1080 and 1366x768.
+
+## Round 65: light theme, empty states and keyboard focus
+
+* The light and RGB skins now reach every widget. `ui_controls` and
+  `ui_charts` read the live theme colours instead of copying the dark ones at
+  import time, so cards, headings, labels, buttons, pills, toggles, meters and
+  stat cards change with the palette. Default colour arguments resolve when a
+  widget is built, not at import.
+* The Updates page shows an empty state (`no release notes yet` / `check now
+  to read the latest release notes here.`) when a check has no notes, and the
+  progress bar only appears while a download runs or is ready. The release
+  page link is a real ghost button with a focus ring and space/return keys.
+* The Home page puts the goal line under the mode row and keeps the content
+  in the upper third of tall windows. The goal week cells hide when no goal is
+  set. The Playstyles footer note wraps to the page width.
+* Debug cards gain a 12 px gap between their two columns; the empty best
+  brawler tile on Profile draws the `profile` icon.
+* Pills with a command are focusable (tab, space, return, focus ring). The
+  queue card `more` label and the session card map name take keyboard focus
+  with a visible focus colour.
+* Copy: `updates.notes`, `updates.empty.title` and `updates.empty.hint` in
+  Spanish, English and Portuguese.
+* Tests: `tests/test_ui_light_theme.py` (5 checks) and two new checks in
+  `tests/test_ui_updates_fit.py` (13 checks).

@@ -362,12 +362,16 @@ class GoalLine(tk.Frame):
             self.week_note.configure(text="")
             for cell in self.week_cells:
                 cell.configure(bg=T.SURFACE, highlightbackground=T.SURFACE3)
+                if cell.winfo_manager():
+                    cell.pack_forget()
         else:
             self.week_note.configure(
                 text=self.app.t("home.goal.week", met=week["met"],
                                 total=len(week["cells"])))
             cells = week["cells"]
             for index, cell in enumerate(self.week_cells):
+                if not cell.winfo_manager():
+                    cell.pack(side="left", padx=(0, 3))
                 if index < len(cells):
                     state = cells[index]["state"]
                     cell.configure(bg=T.OK if state == "met" else T.SURFACE3,
@@ -463,15 +467,19 @@ class HomePage(tk.Frame):
         page.pack(fill="both", expand=True, padx=T.PAD_PAGE_X,
                   pady=(T.PAD_PAGE, 0))
         self.page = page
-        # The three bands are one block on a page that answers one question:
-        # the spare height is split above and below it, so the stack reads
-        # centred at every window size instead of pinned under the header.
-        tk.Frame(page, bg=T.STAGE).pack(fill="both", expand=True)
+        # The stack sits in the upper third: most of the spare height goes
+        # under it, so a tall window does not float the hero in the middle.
+        page.grid_columnconfigure(0, weight=1)
+        page.grid_rowconfigure(0, weight=1)
+        page.grid_rowconfigure(2, weight=7)
+        tk.Frame(page, bg=T.STAGE).grid(row=0, column=0, sticky="nsew")
+        self.stack = tk.Frame(page, bg=T.STAGE)
+        self.stack.grid(row=1, column=0, sticky="ew")
+        tk.Frame(page, bg=T.STAGE).grid(row=2, column=0, sticky="nsew")
         self._build_hero()
         self._build_strip()
         self._build_band()
         self._build_rail()
-        tk.Frame(page, bg=T.STAGE).pack(fill="both", expand=True)
 
         self.sync()
 
@@ -480,7 +488,7 @@ class HomePage(tk.Frame):
         # The words keep the eye and the stage answers them: the greeting
         # is the one loud sentence on the page, and the mark is the theatre
         # beside it, as a photograph would be on another app's dashboard.
-        hero = tk.Frame(self.page, bg=T.STAGE, height=HERO_BAND_H)
+        hero = tk.Frame(self.stack, bg=T.STAGE, height=HERO_BAND_H)
         hero.pack(fill="x")
         hero.pack_propagate(False)
         self.hero = hero
@@ -521,7 +529,7 @@ class HomePage(tk.Frame):
         # One panel, one row: the mode on the left and the pause beside the
         # button on the right. Every action is 56 px, so the two hands of
         # the page end on the same baseline at every scale.
-        strip = tk.Frame(self.page, bg=T.STAGE)
+        strip = tk.Frame(self.stack, bg=T.STAGE)
         strip.pack(fill="x", pady=(T.GAP_CONTROL, 0))
         control = T.Panel(strip, fill=T.SURFACE,
                           border=T.mix(T.LINE, T.ACCENT, 0.26),
@@ -530,7 +538,10 @@ class HomePage(tk.Frame):
         self.control = control
         body = control.body
         self.strip_body = body
-        left = tk.Frame(body, bg=T.SURFACE)
+        row = tk.Frame(body, bg=T.SURFACE)
+        row.pack(fill="x")
+        self.strip_row = row
+        left = tk.Frame(row, bg=T.SURFACE)
         left.pack(side="left")
         self.strip_left = left
         T.label(left, self.app.t("home.mode"), size=T.EYEBROW,
@@ -548,7 +559,7 @@ class HomePage(tk.Frame):
         T.IconButton(switch, "chevron", lambda: self.step_mode(1),
                      size=30, bg=T.SURFACE).pack(side="left")
 
-        right = tk.Frame(body, bg=T.SURFACE)
+        right = tk.Frame(row, bg=T.SURFACE)
         right.pack(side="right")
         self.strip_right = right
         actions = tk.Frame(right, bg=T.SURFACE)
@@ -558,10 +569,8 @@ class HomePage(tk.Frame):
         # header pill is the app-wide entry, and this one is the same check
         # where the session starts, beside stop and start.
         self.update_pill = T.Pill(actions, self.app.t("updates.button"),
-                                  tone=T.MUTED, dot=False, bg=T.SURFACE)
-        self.update_pill.configure(cursor="hand2")
-        self.update_pill.bind("<Button-1>",
-                              lambda _event: self.app.update_button())
+                                  tone=T.MUTED, dot=False, bg=T.SURFACE,
+                                  command=self.app.update_button)
         self.update_pill.pack(side="left", padx=(0, T.GAP_CONTROL))
         # The pause is the dashboard's second action, not a Home invention:
         # a session that can be held says so here as well, and an idle shell
@@ -577,7 +586,7 @@ class HomePage(tk.Frame):
                                height=56, icon_name="play",
                                font_size=T.TITLE, bg=T.SURFACE)
         self.button.pack(side="left")
-        self.goal = GoalLine(control.body, self.app, save=self._save_goal)
+        self.goal = GoalLine(body, self.app, save=self._save_goal)
         self.goal.pack(fill="x", pady=(T.GAP_CARD, 0))
         # A full-width card keeps the canvas' own 1 px height until it is
         # asked for its content's: without the fit the strip is a line.
@@ -589,7 +598,7 @@ class HomePage(tk.Frame):
         # belongs to and the playstyle it runs. The mode itself is the strip
         # right above, so the band does not print it a second time; one line
         # of labels with the value under each says what the next press does.
-        band = T.Panel(self.page, fill=T.SURFACE, border=T.LINE_SOFT,
+        band = T.Panel(self.stack, fill=T.SURFACE, border=T.LINE_SOFT,
                        radius=T.RADIUS_CARD, pad=T.PAD_CARD, bg=T.STAGE)
         band.pack(fill="x", pady=(T.GAP_CARD, 0))
         self.band = band
@@ -631,7 +640,7 @@ class HomePage(tk.Frame):
         same everywhere in the app, and it fills the page's foot that the
         three bands were leaving to the air alone.
         """
-        rail = tk.Frame(self.page, bg=T.STAGE)
+        rail = tk.Frame(self.stack, bg=T.STAGE)
         rail.pack(fill="x", pady=(T.GAP_SECTION, 0))
         self.rail = rail
         head = tk.Frame(rail, bg=T.STAGE)

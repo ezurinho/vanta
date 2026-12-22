@@ -95,11 +95,12 @@ PALETTES = ("dark", "light", "rgb")
 
 def use_palette(name: str) -> str:
     """Make `name` the palette for every widget built after this call."""
-    global PALETTE, RAISED
+    global PALETTE, RAISED, RADAR_RING, SCROLL_THUMB
     chosen, row = _rgb.pick(name, _PALETTE_DARK, _PALETTE_LIGHT)
     for key, value in row.items():
         globals()[key] = value
     RAISED = SURFACE3
+    RADAR_RING, SCROLL_THUMB = mix(LINE, TEXT, 0.30), mix(SURFACE3, ACCENT, 0.52)
     PALETTE = chosen
     return chosen
 
@@ -323,8 +324,7 @@ def mix(c1: str, c2: str, t: float) -> str:
     return "#%02x%02x%02x" % tuple(int(round(a[i] + (b[i] - a[i]) * t)) for i in range(3))
 
 
-# The two instrument lines sit above the decorative floor: the radar rings
-# and the resting scroll thumb are read at a glance, not only when hovered.
+# The radar rings and the resting scroll thumb read at a glance, not on hover.
 RADAR_RING = mix(LINE, TEXT, 0.30)
 SCROLL_THUMB = mix(SURFACE3, ACCENT, 0.52)
 
@@ -580,7 +580,7 @@ def draw_ring(control, w, h, radius=None, inset=None):
                getattr(control, "_focus_tone", None))
 
 
-def card_heading(parent, text, *, bg=SURFACE, fg=MUTED, size=SMALL,
+def card_heading(parent, text, *, bg=None, fg=None, size=SMALL,
                   side=None, bottom=1):
     """A card's heading with one quiet copper underline.
 
@@ -592,6 +592,8 @@ def card_heading(parent, text, *, bg=SURFACE, fg=MUTED, size=SMALL,
     # 9 pt is one pixel taller than the old 8 pt heading. A 1 px foot,
     # instead of a row gap, keeps that pixel from pushing Settings past
     # the declared 1120x700 floor while every section gets the bigger type.
+    bg = SURFACE if bg is None else bg
+    fg = MUTED if fg is None else fg
     row = tk.Frame(parent, bg=bg)
     if side is None:
         row.pack(fill="x", pady=(0, bottom))
@@ -606,13 +608,14 @@ def card_heading(parent, text, *, bg=SURFACE, fg=MUTED, size=SMALL,
     return label_widget
 
 
-def label(parent, text, size=BODY, weight="normal", fg=TEXT, bg=None,
+def label(parent, text, size=BODY, weight="normal", fg=None, bg=None,
           anchor="w", justify="left", **kw):
     if bg is None:
         try:
             bg = parent.cget("bg")
         except tk.TclError:
             bg = SURFACE
+    fg = TEXT if fg is None else fg
     return tk.Label(parent, text=text, bg=bg, fg=fg, font=font(size, weight),
                     anchor=anchor, justify=justify, **kw)
 
@@ -943,36 +946,18 @@ class _Scaled:
                                  self.ox + x2 * self.k, self.oy + y2 * self.k, **kw)
 
 
-def icon(cv, name, x, y, size=18, color=MUTED, width=1.6):
+def icon(cv, name, x, y, size=18, color=None, width=1.6):
     """Draw one icon centred on (x, y). Unknown names draw nothing."""
     draw = ICONS.get(name)
     if draw is None:
         return
+    color = MUTED if color is None else color
     k = size / 24.0
     # The stroke is the 24 box's too: a 13 px icon gets its own hairline
     # where an 18 px one gets a line, and it is a whole pixel, so it is
     # one row instead of the two a fractional width is drawn in.
     draw(_Scaled(cv, x - 12 * k, y - 12 * k, k), 0.0, 0.0, size, color,
          stroke_for(size, width))
-
-
-class IconSlot(tk.Canvas):
-    """A square slot with one icon centred in it.
-
-    The slot owns both halves of the geometry, so a small icon cannot be
-    drawn from the corner again: its canvas and its centre come from the
-    same size, with one pixel of breathing room for the stroke.
-    """
-
-    def __init__(self, master, name, *, size=13, pad=1, color=DIM,
-                 bg=SURFACE, stroke=1.4):
-        self.size = size
-        self.pad = pad
-        self.box = size + 2 * pad
-        super().__init__(master, width=self.box, height=self.box, bg=bg,
-                         highlightthickness=0, bd=0)
-        icon(self, name, self.box / 2.0, self.box / 2.0, size=size,
-             color=color, width=stroke)
 
 
 def drop_images(widget) -> None:

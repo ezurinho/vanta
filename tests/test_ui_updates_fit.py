@@ -20,6 +20,7 @@ except ImportError as exc:  # headless: the GUI modules need a real Tk
     raise unittest.SkipTest("Tk is unavailable") from exc
 
 from vanta.core import resources
+from vanta.core.updates import UpdateCheck
 from vanta.ui import app as ui
 from vanta.ui import i18n
 from vanta.ui import theme as T
@@ -242,6 +243,44 @@ class UpdatesFitTest(unittest.TestCase):
             self.assertEqual(len(closed), 1)
         finally:
             real_destroy()
+
+    def test_the_notes_link_is_a_translated_keyboard_control(self):
+        app = self._window((1280, 720))
+        try:
+            page = app.pages["updates"]
+            self._settle(app, page)
+            self.assertEqual(page.notes_link.text,
+                             i18n.tr("en", "updates.notes"))
+            self.assertNotEqual(page.notes_link.text, "updates.notes")
+            self.assertEqual(str(page.notes_link.cget("takefocus")), "1")
+            self.assertTrue(page.notes_link.bind("<space>"))
+        finally:
+            app.destroy()
+
+    def test_an_empty_changelog_shows_the_empty_state_and_hides_the_bar(self):
+        app = self._window((1280, 720))
+        try:
+            page = app.pages["updates"]
+            self._settle(app, page)
+            self.assertTrue(page.empty.place_info())
+            self.assertEqual(page.changelog.get("1.0", "end").strip(), "")
+            self.assertEqual(page.progress.winfo_manager(), "")
+            app.updates.state.check = UpdateCheck(
+                current="0.7.9", version="0.8.0", available=True,
+                published="2026-12-22", changelog="## fixed\n- a real note",
+                release_url="https://example.invalid")
+            app.updates.state.phase = "available"
+            page.render()
+            self._settle(app, page)
+            self.assertFalse(page.empty.place_info())
+            self.assertIn("a real note", page.changelog.get("1.0", "end"))
+            app.updates.state.phase = "downloading"
+            app.updates.state.progress = 0.4
+            page.render()
+            self._settle(app, page)
+            self.assertEqual(page.progress.winfo_manager(), "pack")
+        finally:
+            app.destroy()
 
     def test_the_rail_keeps_every_row_at_a_short_size(self):
         app = self._window((900, 600))

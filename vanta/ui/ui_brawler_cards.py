@@ -212,7 +212,8 @@ class FormStrip(tk.Canvas):
 
     SLOTS = 25
 
-    def __init__(self, master, *, bg=T.SURFACE, height=30):
+    def __init__(self, master, *, bg=None, height=30):
+        bg = T.SURFACE if bg is None else bg
         super().__init__(master, height=height, bg=bg, highlightthickness=0, bd=0)
         self._items: list = []
         self._reveal = 1.0
@@ -273,7 +274,8 @@ class FormStrip(tk.Canvas):
 class CoachRow(tk.Canvas):
     """One brawler's learned line: sessions, goals and a growing bar."""
 
-    def __init__(self, master, app, *, bg=T.SURFACE, height=38):
+    def __init__(self, master, app, *, bg=None, height=38):
+        bg = T.SURFACE if bg is None else bg
         super().__init__(master, height=height, bg=bg, highlightthickness=0, bd=0)
         self.app = app
         self._data = None

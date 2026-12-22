@@ -9,7 +9,7 @@ from ...core.update_worker import UpdateController
 from ...core.updates import plain_notes
 from .. import theme as T
 from ..ui_section import card_title
-from ..ui_shell import PageHeader
+from ..ui_shell import EmptyState, PageHeader
 from ..ui_tokens import GUTTER, GUTTER_X
 from ..ui_widgets import ReadingRow
 
@@ -32,7 +32,8 @@ class UpdateProgress(tk.Canvas):
 
     HEIGHT = 6
 
-    def __init__(self, master, bg=T.SURFACE):
+    def __init__(self, master, bg=None):
+        bg = T.SURFACE if bg is None else bg
         super().__init__(master, height=self.HEIGHT, bg=bg, highlightthickness=0, bd=0)
         self.value = 0.0
         self.bind("<Configure>", lambda _event: self._draw())
@@ -85,7 +86,6 @@ class UpdatesPage(tk.Frame):
         self.status_label = T.label(status, "", T.SMALL, fg=T.MUTED)
         self.status_label.pack(anchor="w", pady=(T.GAP_CONTROL, 0))
         self.progress = UpdateProgress(status, bg=T.SURFACE)
-        self.progress.pack(fill="x", pady=(7, 0))
         self.action_button = T.Button(
             status,
             app.t("updates.check"),
@@ -163,16 +163,17 @@ class UpdatesPage(tk.Frame):
         self.changes_panel = T.Panel(self.body, pad=T.PAD_TIGHT)
         changes = self.changes_panel.body
         heading = card_title(changes, app.t("updates.changes"))
-        self.notes_link = T.label(
+        self.notes_link = T.Button(
             heading.master,
             app.t("updates.notes"),
-            T.EYEBROW,
-            fg=T.ACCENT,
+            self._open_notes,
+            variant="ghost",
+            width=96,
+            height=T.BUTTON_H_TINY,
+            font_size=T.EYEBROW,
             bg=T.SURFACE,
-            cursor="hand2",
         )
         self.notes_link.pack(side="right")
-        self.notes_link.bind("<Button-1>", self._open_notes)
         reading = tk.Frame(changes, bg=T.SURFACE)
         reading.pack(fill="both", expand=True)
         # One pixel of requested width and height: the card decides the size
@@ -202,6 +203,10 @@ class UpdatesPage(tk.Frame):
         self.rail.pack(side="right", fill="y")
         self.changelog.configure(yscrollcommand=self.rail.set)
         self.changelog.pack(side="left", fill="both", expand=True, padx=(0, T.GAP_ROW))
+        self.empty = EmptyState(
+            reading, "refresh", app.t("updates.empty.title"),
+            app.t("updates.empty.hint"), bg=T.SURFACE,
+            action=app.t("updates.check"), command=self._act)
 
         self.status_panel.body.bind("<Configure>", self._schedule_fit, add="+")
         self.bind("<Configure>", self._resize, add="+")
@@ -425,11 +430,12 @@ class UpdatesPage(tk.Frame):
         self.latest_row.set(state.latest or "\u2014")
         self.date_row.set((state.published or "\u2014")[:10])
         self.status_label.configure(text=self.app.t("updates.state." + state.phase))
-        self.progress.set(
-            state.progress
-            if state.phase == "downloading"
-            else (1.0 if state.phase == "ready" else 0.0)
-        )
+        if state.phase in ("downloading", "ready"):
+            if not self.progress.winfo_manager():
+                self.progress.pack(fill="x", pady=(7, 0), after=self.status_label)
+            self.progress.set(state.progress if state.phase == "downloading" else 1.0)
+        elif self.progress.winfo_manager():
+            self.progress.pack_forget()
         mode = controller.mode
         # Both controls stay readable and clickable: the chosen policy is in
         # the label, not in a greyed-out button that hides its own name.
@@ -458,12 +464,14 @@ class UpdatesPage(tk.Frame):
             text = state.check.changelog
         elif state.phase == "ready":
             text = state.pending_changelog or self.app.t("updates.ready_note")
-        if not text:
-            text = self.app.t("updates.no_changelog")
+        has_notes = bool(text)
         # Release bodies are markdown. The reading area shows words, not
         # `##` marks and `**` stars, so the marks are dropped here; the raw
         # body stays untouched in the check, the cache and the log.
-        text = plain_notes(text) or text
+        if has_notes:
+            text = plain_notes(text) or text
+        else:
+            text = ""
         if text != self._shown_changelog:
             self._shown_changelog = text
             self.changelog.configure(state="normal")
@@ -471,6 +479,12 @@ class UpdatesPage(tk.Frame):
             self.changelog.insert("1.0", text)
             self.changelog.configure(state="disabled")
             self.changelog.yview_moveto(0.0)
+        if has_notes:
+            if self.empty.place_info():
+                self.empty.place_forget()
+        elif not self.empty.place_info():
+            self.empty.place(relx=0.5, rely=0.5, anchor="center")
+            self.empty.lift()
 
     def _action_for(self, phase):
         if phase == "checking":

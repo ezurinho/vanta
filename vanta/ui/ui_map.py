@@ -21,10 +21,13 @@ class MapThumb(tk.Canvas, T.HoverMotion):
     """
 
     def __init__(self, master, app, *, size=ROW_SIZE,
-                 bg=T.SURFACE, fill=T.SURFACE2, outline=T.LINE_SOFT,
+                 bg=None, fill=None, outline=None,
                  command=None):
         if size not in MAP_SIZES:
             raise ValueError("map face size must be one of %r" % (MAP_SIZES,))
+        bg = T.SURFACE if bg is None else bg
+        fill = T.SURFACE2 if fill is None else fill
+        outline = T.LINE_SOFT if outline is None else outline
         super().__init__(master, width=size, height=size, bg=bg,
                          highlightthickness=0, bd=0,
                          cursor="hand2" if command else "arrow")

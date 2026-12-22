@@ -178,6 +178,21 @@ STRINGS = {
         "en": "the release does not publish a changelog.",
         "pt": "a release n\u00e3o publica mudan\u00e7as.",
     },
+    "updates.notes": {
+        "es": "p\u00e1gina de la release",
+        "en": "release page",
+        "pt": "p\u00e1gina da release",
+    },
+    "updates.empty.title": {
+        "es": "a\u00fan no hay notas",
+        "en": "no release notes yet",
+        "pt": "ainda sem notas",
+    },
+    "updates.empty.hint": {
+        "es": "pulsa comprobar para leer aqu\u00ed las notas de la \u00faltima versi\u00f3n.",
+        "en": "check now to read the latest release notes here.",
+        "pt": "clique em verificar para ler aqui as notas da \u00faltima vers\u00e3o.",
+    },
     "updates.notice_available": {
         "es": "actualizaci\u00f3n {version}",
         "en": "update {version}",

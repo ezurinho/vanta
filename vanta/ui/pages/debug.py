@@ -171,7 +171,8 @@ class DebugPage(tk.Frame):
         for column in range(2):
             field_grid.columnconfigure(column, weight=1, uniform="field")
             cell = tk.Frame(field_grid, bg=T.SURFACE)
-            cell.grid(row=0, column=column, sticky="nsew")
+            cell.grid(row=0, column=column, sticky="nsew",
+                      padx=(0, 12) if column == 0 else 0)
             field_cols.append(cell)
         self.field_rows = {}
         for index, (key, label_text, cut) in enumerate((
@@ -216,7 +217,8 @@ class DebugPage(tk.Frame):
             for column in range(columns):
                 grid.columnconfigure(column, weight=1, uniform="rows")
                 cell = tk.Frame(grid, bg=T.SURFACE)
-                cell.grid(row=0, column=column, sticky="nsew")
+                cell.grid(row=0, column=column, sticky="nsew",
+                          padx=(0, 12) if column < columns - 1 else 0)
                 cells.append(cell)
             rows = {}
             for index, (key, label_text, value) in enumerate(spec):

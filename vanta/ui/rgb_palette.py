@@ -93,6 +93,7 @@ def apply(theme_module, hue) -> str:
     if getattr(theme_module, "PALETTE", "dark") == "rgb":
         for key in _RGB_KEYS:
             setattr(theme_module, key, row[key])
+        theme_module.SCROLL_THUMB = _mix(row["SURFACE3"], row["ACCENT"], 0.52)
     return row["ACCENT"]
 
 
