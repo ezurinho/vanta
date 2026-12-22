@@ -124,6 +124,16 @@ class ReleaseDocTest(unittest.TestCase):
         # Every release line and release-notes section names the installer
         # for its own version, never the current one copied down the page.
         readme = _read("README.md")
+        # Back-to-back release lines collapse into one rendered paragraph.
+        lines = readme.splitlines()
+        for index, row in enumerate(lines):
+            if row.startswith("Release ["):
+                version = re.match(r"Release \[(\d+\.\d+\.\d+)\]", row).group(1)
+                with self.subTest(version=version, source="README.md paragraph"):
+                    self.assertTrue(
+                        index > 0 and lines[index - 1] == "",
+                        "release %s has no blank line before it" % version,
+                    )
         for row in re.findall(r"^Release \[.*$", readme, re.MULTILINE):
             version = re.match(r"Release \[(\d+\.\d+\.\d+)\]", row).group(1)
             for named in re.findall(r"VANTA-Setup-(\d+\.\d+\.\d+)\.exe", row):
