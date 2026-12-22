@@ -8,12 +8,13 @@ put one on this machine without committing it:
         --sha256 <64 hex characters> --license "CC BY-NC 4.0" --accept-license
 
 The file lands in `models/`, which `.gitignore` keeps out of git. `--sha256`
-is optional for a quick experiment but should be supplied for anything you
-intend to run: a truncated download is otherwise a model that fails at load
-time. No public model checked for this project passed both a clear licence and
-the seven-class contract. The one shape-compatible export found is available
-as the `pyla-specific` preset; its licence is unresolved, so the preset exists
-for a local experiment only and still requires `--accept-license`.
+is required for `--url`: a model is executed by ONNX Runtime, so an
+unverified download is refused instead of being marked as installed. The
+`pyla-specific` preset carries its own pinned hash. No public model checked
+for this project passed both a clear licence and the seven-class contract.
+The one shape-compatible export found is available as the `pyla-specific`
+preset; its licence is unresolved, so the preset exists for a local
+experiment only and still requires `--accept-license`.
 
 `--classes` reads the class names embedded in the ONNX metadata and writes a
 per-model `<name>.classes.json` sidecar. `vanta.core.model` uses that sidecar
@@ -123,10 +124,12 @@ def download(url: str, name: str, license_text: str, accepted: bool,
             "licence not accepted: read the licence and pass --accept-license")
     if not url.lower().startswith("https://"):
         raise ValueError("the model URL must be https://")
-    if sha256 is not None:
-        sha256 = sha256.strip().lower()
-        if len(sha256) != 64 or any(c not in "0123456789abcdef" for c in sha256):
-            raise ValueError("--sha256 must be 64 hexadecimal characters")
+    if sha256 is None or not str(sha256).strip():
+        raise ValueError(
+            "a SHA-256 is required to install a model (pass --sha256 or use --preset)")
+    sha256 = str(sha256).strip().lower()
+    if len(sha256) != 64 or any(c not in "0123456789abcdef" for c in sha256):
+        raise ValueError("--sha256 must be 64 hexadecimal characters")
     folder = models_dir or MODELS
     os.makedirs(folder, exist_ok=True)
     target = os.path.join(folder, name)
@@ -143,7 +146,7 @@ def download(url: str, name: str, license_text: str, accepted: bool,
                     break
                 digest.update(chunk)
                 handle.write(chunk)
-        if sha256 is not None and digest.hexdigest() != sha256:
+        if digest.hexdigest() != sha256:
             raise ValueError(
                 "sha256 mismatch: expected %s, got %s" % (sha256, digest.hexdigest()))
         os.replace(partial, target)
@@ -175,7 +178,7 @@ def main(argv=None) -> int:
     parser.add_argument("--name", default=None,
                         help="filename under models/ (default: from the URL)")
     parser.add_argument("--sha256", default=None,
-                        help="expected SHA-256, 64 hex characters (overrides a preset)")
+                        help="expected SHA-256, 64 hex characters (required for --url; overrides a preset)")
     parser.add_argument("--license", default=None, dest="license_text",
                         help="the licence you are accepting, e.g. 'CC BY-NC 4.0'")
     parser.add_argument("--accept-license", action="store_true",
@@ -190,6 +193,10 @@ def main(argv=None) -> int:
     if not license_text:
         parser.error("--license is required unless you use --preset")
     digest = args.sha256 or (preset["sha256"] if preset else None)
+    if not digest:
+        print("fetch_model: --sha256 is required for --url "
+              "(or use --preset with its pinned hash)")
+        return 2
     try:
         name = model_name(url, args.name or (preset["name"] if preset else None))
     except ValueError as error:

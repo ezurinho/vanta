@@ -2265,6 +2265,8 @@ def _committed_player_path(start):
             x += d[0] * PLAYER_TILE_SPEED * step
             y += d[1] * PLAYER_TILE_SPEED * step
         t += step
+        if t > V120_LATENCY + 1e-6:
+            break
     return path
 
 
@@ -2291,6 +2293,8 @@ def _eval_dodge_gaps(head, after, shots):
             if gap < gaps[i][0]:
                 gaps[i] = (gap, t)
         t += step
+        if t > horizon + 1e-6:
+            break
     return gaps
 
 

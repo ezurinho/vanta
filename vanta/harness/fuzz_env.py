@@ -23,6 +23,12 @@ import random
 import sys
 import traceback
 
+from ..core.sandbox import (
+    FrameBudgetExceeded,
+    check_source_detail,
+    compile_source,
+    run_with_budget,
+)
 from . import bundled_playstyle, bundled_playstyles, check_env, roster_path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -243,8 +249,14 @@ def load_playstyle_code(path):
         name = header.get("name") if isinstance(header, dict) else None
     except Exception:
         name = None
+    safe, why, line = check_source_detail(body, path)
+    if not safe:
+        if why.startswith("syntax error"):
+            raise ValueError("cannot read %s: %s" % (path, why))
+        raise ValueError("unsafe playstyle %s: line %d: %s"
+                         % (path, line + 1, why))
     try:
-        code = compile(body, os.path.basename(path), "exec")
+        code = compile_source(body, os.path.basename(path))
     except SyntaxError as exc:
         raise ValueError("cannot read %s: %s" % (path, exc)) from exc
     return code, name
@@ -271,7 +283,11 @@ def fuzz_one(path, iterations, seed_base, info):
             g.update(ctx)
             g["__builtins__"] = {}
             try:
-                exec(code, g)
+                run_with_budget(code, g)
+            except FrameBudgetExceeded as exc:
+                key = "FrameBudgetExceeded: %s" % exc
+                failures.setdefault(key, (seed, mode, px_build, ctx["brawler"]))
+                break
             except Exception:
                 key = traceback.format_exc().strip().splitlines()[-1]
                 failures.setdefault(key, (seed, mode, px_build, ctx["brawler"]))
