@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -26,19 +27,72 @@ from datetime import datetime
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
-MUMU = r"C:\Program Files\Netease\MuMuPlayer"
-MANAGER = os.path.join(MUMU, "nx_main", "MuMuManager.exe")
-ADB = os.path.join(MUMU, "nx_main", "adb.exe")
-SCRCPY = os.environ.get(
-    "VANTA_SCRCPY",
-    r"C:\Users\Administrator\AppData\Local\Microsoft\WinGet\Packages"
-    r"\Genymobile.scrcpy_Microsoft.Winget.Source_8wekyb3d8bbwe"
-    r"\scrcpy-win64-v5.0.1\scrcpy.exe")
-SERIAL = "127.0.0.1:16384"
 PACKAGE = "com.supercell.brawlstars"
 ACTIVITY = "com.supercell.brawlstars/.GameApp"
-STOP_FILE = os.path.join(os.environ.get("TEMP", ROOT), "vanta.stop")
-LOG = os.path.join(ROOT, "logs", "farm-daemon.log")
+
+
+def _mumu_profile():
+    try:
+        from vanta.core.emulators import load_profiles
+        for profile in load_profiles():
+            if profile.key == "mumu":
+                return profile
+    except Exception:
+        pass
+    return None
+
+
+def _first_existing(paths):
+    for path in paths:
+        if path and os.path.exists(path):
+            return path
+    return ""
+
+
+def _mumu_paths():
+    profile = _mumu_profile()
+    manager = os.environ.get("VANTA_MUMU_MANAGER") or (
+        _first_existing(profile.manager_paths) if profile else "")
+    adb = os.environ.get("VANTA_ADB") or (
+        _first_existing(profile.adb_paths) if profile else "")
+    if not manager:
+        base = os.environ.get("VANTA_MUMU_DIR") or os.path.join(
+            os.environ.get("ProgramFiles", r"C:\Program Files"),
+            "Netease", "MuMuPlayer")
+        manager = os.path.join(base, "nx_main", "MuMuManager.exe")
+    if not adb:
+        base = os.path.dirname(os.path.dirname(manager))
+        adb = os.path.join(base, "nx_main", "adb.exe")
+    return manager, adb
+
+
+def _serial():
+    override = os.environ.get("VANTA_ADB_SERIAL")
+    if override:
+        return override
+    profile = _mumu_profile()
+    if profile and profile.ports:
+        return "127.0.0.1:%d" % profile.ports[0]
+    return "127.0.0.1:16384"
+
+
+def _logs_folder() -> str:
+    folder = os.path.abspath(
+        os.environ.get("VANTA_FARM_LOGS") or os.path.join(ROOT, "logs"))
+    os.makedirs(folder, exist_ok=True)
+    return folder
+
+
+def _python() -> str:
+    candidate = os.path.join(ROOT, ".venv", "Scripts", "python.exe")
+    return candidate if os.path.isfile(candidate) else sys.executable
+
+
+MANAGER, ADB = _mumu_paths()
+MUMU = os.path.dirname(os.path.dirname(MANAGER))
+SCRCPY = os.environ.get("VANTA_SCRCPY") or shutil.which("scrcpy") or ""
+SERIAL = _serial()
+STOP_FILE = os.path.join(os.environ.get("TEMP") or os.path.expanduser("~"), "vanta.stop")
 
 
 def hidden():
@@ -55,8 +109,8 @@ def log(message: str) -> None:
     line = "%s %s" % (datetime.now().strftime("%Y-%m-%d %H:%M:%S"), message)
     print(line, flush=True)
     try:
-        os.makedirs(os.path.dirname(LOG), exist_ok=True)
-        with open(LOG, "a", encoding="utf-8") as handle:
+        with open(os.path.join(_logs_folder(), "farm-daemon.log"), "a",
+                  encoding="utf-8") as handle:
             handle.write(line + "\n")
     except OSError:
         pass
@@ -124,7 +178,7 @@ def start_guard() -> None:
     if not os.path.isfile(pythonw):
         pythonw = sys.executable
     subprocess.Popen([pythonw, os.path.join(ROOT, "scripts", "mumu_guard.py"),
-                      "--log", os.path.join(ROOT, "logs", "mumu-guard.log")],
+                      "--log", os.path.join(_logs_folder(), "mumu-guard.log")],
                      cwd=ROOT, **hidden())
     log("guard started")
 
@@ -223,7 +277,7 @@ def recover_screen() -> bool:
 
 def live_command() -> list[str]:
     return [
-        os.path.join(ROOT, ".venv", "Scripts", "python.exe"), "-u", "-m",
+        _python(), "-u", "-m",
         "vanta.live", "--live", "7200", "--keep-playing", "--arm",
         # adb png is the source that delivers frames on this machine: scrcpy
         # went stale and the fallback at 4 fps is enough for the arm gate.
@@ -241,7 +295,7 @@ def live_command() -> list[str]:
         # The lobby already holds a brawler and a mode; the collection grid
         # picker stalled on this build.  No overlay: the owner must not see a
         # card on the desktop.
-        "--auto-log", os.path.join(ROOT, "logs", "farm-auto.jsonl"),
+        "--auto-log", os.path.join(_logs_folder(), "farm-auto.jsonl"),
         "--no-overlay",
     ]
 
@@ -250,7 +304,6 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="farm_daemon")
     parser.add_argument("--once", action="store_true")
     args = parser.parse_args(argv)
-    os.chdir(ROOT)
     env = dict(os.environ)
     env.update({
         "VANTA_ADB": ADB,
@@ -279,7 +332,7 @@ def main(argv=None) -> int:
             continue
         log("live loop starting")
         try:
-            with open(os.path.join(ROOT, "logs", "farm-live.out"), "a",
+            with open(os.path.join(_logs_folder(), "farm-live.out"), "a",
                       encoding="utf-8", errors="replace") as out:
                 out.write("\n=== %s ===\n" % datetime.now().isoformat(" ", "seconds"))
                 out.flush()

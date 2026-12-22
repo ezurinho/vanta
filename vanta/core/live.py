@@ -83,7 +83,7 @@ from .projectiles import load_config
 from .purchaseguard import TapGuard
 from .pyla import apply_dodge_config, apply_playstyle_options, resolve_path
 from .recovery import SessionRecovery
-from .resources import asset_path, load_settings
+from .resources import app_data_dir, asset_path, load_settings, logs_dir
 from .runtime import available_devices
 from .sandbox import load
 from .scene import SceneDetector
@@ -1227,9 +1227,22 @@ class WindowSource:
             self.last_error = "window grab failed: %s" % error
             raise OSError(self.last_error) from error
         import numpy as np
-        # mss hands back BGRA; the engine reads BGR.
+        # mss hands back BGRA; the engine reads BGR. Reading the raw BGRA
+        # bytes directly avoids NumPy 2's deprecated `__array__(copy=...)`
+        # path on mss's Screenshot; a test double without `raw` still works
+        # through asarray.
         self.frames += 1
-        frame = np.array(shot)[:, :, :3].copy()
+        raw = getattr(shot, "raw", None)
+        if raw is None:
+            raw = getattr(shot, "bgra", None)
+        height = int(getattr(shot, "height", 0) or 0)
+        width = int(getattr(shot, "width", 0) or 0)
+        if raw is not None and height > 0 and width > 0 and len(raw) >= height * width * 4:
+            frame = np.frombuffer(raw, dtype=np.uint8,
+                                  count=height * width * 4).reshape(
+                height, width, 4)[:, :, :3].copy()
+        else:
+            frame = np.asarray(shot)[:, :, :3].copy()
         # A 1920x1080 window can carry pillarbox or letterbox bars when the
         # guest aspect differs from the window aspect.  Bars are not game:
         # trimming them keeps normalised taps and the HUD reader on content.
@@ -2344,12 +2357,15 @@ class LiveSession:
 
             import cv2
 
-            os.makedirs("logs", exist_ok=True)
+            folder = logs_dir()
+            os.makedirs(folder, exist_ok=True)
             if self._captured_frame is not None:
-                cv2.imwrite("logs/run-crash-last.png", self._captured_frame)
+                cv2.imwrite(os.path.join(folder, "run-crash-last.png"),
+                            self._captured_frame)
             node = getattr(self.full_auto, "last_screen", None)
             state = getattr(self.full_auto, "state", None)
-            with open("logs/run-crash.json", "w", encoding="utf-8") as handle:
+            with open(os.path.join(folder, "run-crash.json"), "w",
+                      encoding="utf-8") as handle:
                 json.dump({"reason": reason,
                            "node": getattr(node, "value", str(node)),
                            "state": getattr(state, "value", str(state)),
@@ -4533,6 +4549,12 @@ def _main(argv=None) -> int:
     parser.add_argument("--lang", choices=("en", "es"), default="en",
                         help="language for --check (default: en; es is clear Spanish)")
     args = parser.parse_args(argv)
+    if (args.mode or "").lower() != "auto":
+        from . import modes as _modes
+        if not _modes.known(args.mode):
+            print("warning: unknown mode %r; using %s"
+                  % (args.mode, _modes.MODES[_modes.DEFAULT_MODE].name),
+                  file=sys.stderr)
     if args.hud_layout:
         os.environ["VANTA_HUD_LAYOUT"] = args.hud_layout
     elif args.arm and not os.environ.get("VANTA_HUD_LAYOUT"):
@@ -5109,7 +5131,7 @@ def _main(argv=None) -> int:
                           keep_playing=args.keep_playing,
                           full_auto=full_auto, on_report=progress,
                           layout=layout,
-                          result_dir=os.path.join(os.getcwd(), "captures", "audit"),
+                          result_dir=os.path.join(app_data_dir(), "captures", "audit"),
                           learning=learning, frame_guard=frame_guard,
                           on_bad_frame=on_bad_frame, warmup=warmup_seconds,
                           tap_guard=tap_guard)

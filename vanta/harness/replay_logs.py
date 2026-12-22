@@ -23,6 +23,12 @@ import math
 import os
 import sys
 
+from ..core.sandbox import (
+    FrameBudgetExceeded,
+    check_source_detail,
+    compile_source,
+    run_with_budget,
+)
 from . import bundled_playstyle, check_env, playstyle_chart, roster_path
 from .match_log import MatchLogError, open_binary, parse_log, validate_event, validate_frame
 
@@ -746,7 +752,12 @@ def replay(path, code, info_by_brawler):
             before_super, before_gadget = shots[1], shots[2]
             raised = False
             try:
-                exec(code, g)
+                run_with_budget(code, g)
+            except FrameBudgetExceeded as exc:
+                raised = True
+                exceptions += 1
+                if len(errs) < 5:
+                    errs.append("FrameBudgetExceeded: %s" % exc)
             except Exception as exc:
                 raised = True
                 exceptions += 1
@@ -958,7 +969,12 @@ def main(argv):
         with open(bundled_playstyle(), encoding="utf-8") as fh:
             fh.readline()
             body = fh.read()
-        code = compile(body, "<ball_hawk>", "exec")
+        safe, why, line = check_source_detail(body, bundled_playstyle())
+        if not safe:
+            print("cannot read the bundled playstyle: unsafe at line %d: %s"
+                  % (line + 1, why), file=sys.stderr)
+            return 2
+        code = compile_source(body, "<ball_hawk>")
     except (OSError, UnicodeDecodeError, SyntaxError) as error:
         print("cannot read the bundled playstyle: %s" % error, file=sys.stderr)
         return 2
@@ -1057,7 +1073,13 @@ def main(argv):
             try:
                 with open(style_path, encoding="utf-8") as fh:
                     fh.readline()
-                    styles.append((label, compile(fh.read(), style_path, "exec")))
+                    body = fh.read()
+                safe, why, line = check_source_detail(body, style_path)
+                if not safe:
+                    print("cannot read %s: unsafe at line %d: %s"
+                          % (style_path, line + 1, why), file=sys.stderr)
+                    return 2
+                styles.append((label, compile_source(body, style_path)))
             except (OSError, UnicodeDecodeError, SyntaxError) as error:
                 print("cannot read %s: %s" % (style_path, error), file=sys.stderr)
                 return 2

@@ -981,11 +981,17 @@ class LiveSessionMethodsTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             os.chdir(folder)
             try:
-                s._halt("stop")
+                with mock.patch.dict(os.environ, {"LOCALAPPDATA": folder}):
+                    s._halt("stop")
             finally:
                 os.chdir(old)
                 s.stop.set.assert_called_once()
-        self.assertTrue(os.path.isdir(os.path.join(folder, "logs")) or True)
+            crash = os.path.join(folder, "Vanta", "logs", "run-crash.json")
+            self.assertTrue(os.path.isfile(crash), crash)
+            with open(crash, encoding="utf-8") as handle:
+                payload = json.load(handle)
+            self.assertEqual(payload["reason"], "stop")
+            self.assertFalse(os.path.exists(os.path.join(folder, "logs")))
 
     def test_live_main_rejects_a_missing_layout(self):
         from vanta.core import live

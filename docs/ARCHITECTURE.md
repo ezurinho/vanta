@@ -27,9 +27,12 @@ included, live under `vanta/ui/`. The names below are basenames.
   (`get_brawler_range` answers tiles, `move_towards` answers joystick units),
   plus `find_path`, `player_hp`, `ammo`.
 - `sandbox.py` — checks the source before compiling it (`check_source`: no
-  imports, no private/dunder attributes, none of the names that reach them) and
-  runs it with a whitelisted builtin set, validating `movement` (finite,
-  clamped, two numbers).
+  imports, no private/dunder attributes, no `while` without a break, no
+  oversized constant expression, none of the names that reach them) and runs
+  it with a whitelisted builtin set and a per-frame line/time budget
+  (`run_with_budget`), validating `movement` (finite, clamped, two numbers).
+  The harness (`check_env`, `fuzz_env`, `replay_logs`) and
+  `scripts/pyla_lint.py` run the same check before compiling a playstyle.
 - `pyla.py` — the strict playstyle document layer: one-line JSON header,
   canonical writer, discovery by id, duplicate detection and the `parameters`
   object that carries `aggression`, the three health fractions (`withdraw_hp`,
@@ -279,7 +282,7 @@ tests on any machine with `ruff` installed (it skips otherwise, and the skip is
 itself tested). `.github/workflows/quality.yml` runs the same `ruff` gate plus
 `scripts/headless_suite.py` and the documentation checks on Windows and
 Ubuntu. It does not build Tk windows and does not need an emulator, a phone or
-a visible window. The full 3300-test suite remains a local/manual check.
+a visible window. The full 3330-test suite remains a local/manual check.
 
 Line coverage of `vanta/` measured with the full suite and `coverage.py` is
 85% (the counts move with any edit, so the percentage is the durable number).

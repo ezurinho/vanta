@@ -87,6 +87,11 @@ MODES = {
 DEFAULT_MODE = "brawl_ball"
 
 
+def known(mode_id: str) -> bool:
+    """True when `mode_id` names a mode in the table."""
+    return (mode_id or "").lower() in MODES
+
+
 def get(mode_id: str) -> Mode:
     return MODES.get((mode_id or "").lower(), MODES[DEFAULT_MODE])
 

@@ -16,7 +16,7 @@ worth. "Today" means this commit, not the roadmap.
 | Debug page | detection overlay during a live match | the sandbox's own Debug page (runtime, engine, folders, the active playstyle's declared thresholds, the last frame, a copyable report) | No overlay and no client: it reads only what the app already knows, and needs no credentials |
 | Lobby / result | menu automation | `stage.py` state machine + commands | Playstyle is gated to MATCH only |
 | Playstyle format | `.pyla`, JSON header + Python | same | Existing playstyles run unchanged |
-| Playstyle sandbox | exec with `__builtins__ = {}` | same, audited whitelist | `bool` is missing there too; we match it on purpose |
+| Playstyle sandbox | exec with `__builtins__ = {}` | same, audited whitelist, source check in the harness, per-frame line/time budget | `bool` is missing there too; we match it on purpose |
 | Brawl Ball API | `find_ball`, `ball_kick_point`, `is_in_brawlball_goal` | implemented | Kick point only exists while you actually hold the ball |
 | Pathfinding | `move_towards`, `find_path` | A* over walls, body-radius inflation | No corner cutting |
 | Screen capture | scrcpy / bettercam | `ScrcpySource` / `WindowSource` / `AdbSource` / `AdbParallelSource` | Headless scrcpy, then the window, then `screencap`; two parallel raw ADB grabs measure 10.8 fps at 720p and are the fresh-frame route |
@@ -56,7 +56,7 @@ worth. "Today" means this commit, not the roadmap.
 | **Diagnostics report file** | none | Debug **save** writes the same grouped report as `diagnostics-YYYYMMDD-HHMMSS.txt` under the logs folder; a failed write is a receipt, never a crash | The copy report and the file share one `report_lines()` builder, so the two can never drift |
 | **Diagnostics bundle** | none | Debug **bundle** writes one `bundle-YYYYMMDD-HHMMSS.zip` under the logs folder holding `diagnostics.txt`, the console tail (`console.txt`) and `settings.json` (version, active playstyle, saved settings); a failed write is a receipt, never a crash | One archive to attach to a bug report instead of three pasted blocks; the console tail is bounded |
 | **Close reason** | — | the live strip reads the child's own `reason` after victory, defeat, draw, ended or stopped | Known codes are translated (`tiempo agotado`, `salida manual`, `pantalla de resultado`); an unknown code is shown lowercased and short, never replaced by a guess |
-| **Offline test suite** | none public | 3300 tests: 3064 headless checks, 295 across the touched modules green in this pass; the 236 Tk-window checks were not opened for the zero-window rule; runs a real playstyle and three real captures | The point of this repo |
+| **Offline test suite** | none public | 3330 tests: 3094 headless checks, 295 across the touched modules green in this pass; the 236 Tk-window checks were not opened for the zero-window rule; runs a real playstyle and three real captures | The point of this repo |
 | **Lint gate** | — | `ruff` (`E4,E7,E9,F,I,B`) inside the suite | Imports, unused names, exception chaining and bugbear, in `pyproject.toml` |
 | **Simulation harness** | no | yes (`--selftest`, `--bench-aim`) | Develop without the game; shots have real flight time, so the lead can be scored |
 

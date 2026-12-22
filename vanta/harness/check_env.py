@@ -21,6 +21,12 @@ import traceback
 import urllib.error
 import urllib.request
 
+from ..core.sandbox import (
+    FrameBudgetExceeded,
+    check_source_detail,
+    compile_source,
+    run_with_budget,
+)
 from . import bundled_playstyle, movement_chart
 
 MAX_JOY = 75.0
@@ -45,6 +51,7 @@ SAFE_GLOBALS = {
     "time_now": lambda: time.time(),
     "random_int": random.randint,
     "time": time,
+    "Exception": Exception,
 }
 
 BULL = {
@@ -614,7 +621,15 @@ def main(argv=None):
             with open(path, encoding="utf-8") as fh:
                 first = fh.readline()  # metadata header
                 body = fh.read()
-            code = compile(body, "<ball_hawk>", "exec")
+            safe, why, line = check_source_detail(body, path)
+            if not safe:
+                if why.startswith("syntax error"):
+                    print("cannot read %s: %s" % (path, why), file=sys.stderr)
+                else:
+                    print("unsafe playstyle %s: line %d: %s"
+                          % (path, line + 1, why), file=sys.stderr)
+                return 2
+            code = compile_source(body, "<ball_hawk>")
         except (OSError, UnicodeDecodeError, SyntaxError) as error:
             print("cannot read %s: %s" % (path, error), file=sys.stderr)
             return 2
@@ -651,7 +666,11 @@ def main(argv=None):
                 g["__builtins__"] = {}
                 frames += 1
                 try:
-                    exec(code, g)
+                    run_with_budget(code, g)
+                except FrameBudgetExceeded as exc:
+                    errors.append("FrameBudgetExceeded: %s" % exc)
+                    invalid += 1
+                    continue
                 except Exception:
                     errors.append(traceback.format_exc().strip().splitlines()[-1])
                     invalid += 1

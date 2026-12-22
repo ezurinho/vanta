@@ -19,9 +19,21 @@ import argparse
 import importlib.util
 import json
 import math
+import os
 import sys
 import traceback
 from dataclasses import dataclass, field
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
+
+from vanta.core.sandbox import (  # noqa: E402
+    FrameBudgetExceeded,
+    check_source_detail,
+    compile_source,
+    run_with_budget,
+)
 
 PLAYER = [860.0, 470.0, 940.0, 550.0]
 ENEMY_NEAR = [1020.0, 470.0, 1090.0, 550.0]
@@ -359,8 +371,15 @@ def run(playstyle: str, api_path: str, frames: int = 30,
     print("name: %s" % metadata.get("name", "?"))
     print("gamemodes: %s" % (metadata.get("gamemodes"),))
     print("brawler: %s (%s)" % (brawler, BROWSER_RANGES.get(str(brawler).lower(), BULL_RANGE)))
+    safe, why, line = check_source_detail(body, playstyle)
+    if not safe:
+        if why.startswith("syntax error"):
+            print("syntax: FAIL %s" % why)
+        else:
+            print("safety: FAIL line %d: %s" % (line + 1, why))
+        return 1
     try:
-        code = compile(body, playstyle, "exec")
+        code = compile_source(body, playstyle)
     except SyntaxError as exc:
         print("syntax: FAIL line %s: %s" % (exc.lineno, exc.msg))
         return 1
@@ -387,7 +406,11 @@ def run(playstyle: str, api_path: str, frames: int = 30,
             namespace["frame"] = frame
             calls["frame"] = frame
             try:
-                exec(code, namespace)
+                run_with_budget(code, namespace)
+            except FrameBudgetExceeded as exc:
+                errors.append((frame, "FrameBudgetExceeded: %s" % exc, ""))
+                if len(errors) >= 3:
+                    break
             except Exception:                      # noqa: BLE001 - it is the report
                 tb = traceback.format_exc(limit=4).strip().splitlines()
                 errors.append((frame, tb[-1], tb[-4] if len(tb) > 3 else ""))
