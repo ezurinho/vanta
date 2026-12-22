@@ -11,7 +11,7 @@ import subprocess
 import sys
 import tkinter as tk
 
-from ..core import brawler_styles, mapdata
+from ..core import brawler_styles, mapdata, panic, playstyle_import
 from ..core.brawlers import BY_ID
 from ..core.modes import MODES, get
 from ..core.recommend import playstyle_path_for
@@ -349,6 +349,73 @@ class ActionsMixin:
         if self.current_page == "playstyles":
             self.pages["playstyles"].reload_async()
         self._log(self.t("log.playstyles"), "dim")
+
+    def import_playstyle(self, source=None):
+        """Import a .pyla file the user picks into the user playstyles folder.
+
+        The file dialog only opens on a click; tests pass `source` directly.
+        A broken file or a used id is refused with the parser's own sentence.
+        """
+        if source is None:
+            from tkinter import filedialog
+            source = filedialog.askopenfilename(
+                title=self.t("playstyles.import.title"),
+                filetypes=[(self.t("playstyles.import.filter"), "*.pyla"),
+                           ("*.*", "*.*")])
+        if not source:
+            return None
+        result = playstyle_import.import_playstyle(source)
+        if not result.get("ok"):
+            self._log(self.t("log.playstyle_import_failed",
+                             error=result.get("error", "")), "err")
+            return result
+        self._log(self.t("log.playstyle_imported",
+                         name=os.path.basename(result["path"])), "ok")
+        if self.current_page == "playstyles":
+            self.pages["playstyles"].reload_async()
+        return result
+
+    # ---------- panic key ----------
+
+    def start_panic_key(self):
+        """Register the global panic key; a taken key is logged, not fatal."""
+        self.stop_panic_key()
+        listener = panic.PanicListener(panic.PANIC_KEY, self._panic_fired)
+        ok = listener.start()
+        self.panic_listener = listener
+        chord = panic.label(panic.PANIC_KEY)
+        if ok:
+            self._log("log.panic_on", "dim", chord=chord)
+        else:
+            self._log("log.panic_off", "dim", chord=chord,
+                      reason=listener.error or "not available")
+        return ok
+
+    def stop_panic_key(self):
+        listener, self.panic_listener = getattr(self, "panic_listener", None), None
+        if listener is not None:
+            listener.stop()
+
+    def _panic_fired(self):
+        """The listener thread: write the stop file and flag the window."""
+        panic.write_stop_file()
+        self._panic_pending = True
+
+    def panic_stop(self):
+        """Stop the session now; runs on Tk's thread from the tick.
+
+        The listener already wrote the stop file for a standalone live run.
+        When this window owns the runner it stops it here and removes the
+        file, so a later live run never reads a stale stop request.
+        """
+        self._panic_pending = False
+        if self.runner:
+            self._log("log.panic_stop", "ok")
+            self.stop()
+            panic.clear_stop_file()
+            return True
+        self._log("log.panic_idle", "dim")
+        return False
 
     def finish_session_summary(self):
         """Write this run's matches and keep a short summary for Profile."""

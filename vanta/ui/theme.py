@@ -869,6 +869,11 @@ def _icon_disk(cv, x, y, s, color, w):
                   style=tk.ARC, outline=color, width=w)
 
 
+def _icon_plus(cv, x, y, s, color, w):
+    _stroke(cv, (x + 12, y + 4, x + 12, y + 20), color, w)
+    _stroke(cv, (x + 4, y + 12, x + 20, y + 12), color, w)
+
+
 ICONS = {
     "dashboard": _icon_dashboard, "queue": _icon_queue,
     "brawler": _icon_brawler,
@@ -884,7 +889,7 @@ ICONS = {
     "crown": _icon_crown, "cup": _icon_cup, "target": _icon_target,
     "monitor": _icon_monitor, "code": _icon_code, "copy": _icon_copy,
     "trash": _icon_trash,
-    "alert": _icon_alert, "disk": _icon_disk,
+    "alert": _icon_alert, "disk": _icon_disk, "plus": _icon_plus,
 }
 
 # One metric-to-mark agreement for every summary row. A page names the

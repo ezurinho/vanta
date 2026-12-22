@@ -34,10 +34,15 @@ class PlaystylesPage(tk.Frame):
         self.header = PageHeader(self, app.t("page.playstyles.sub"))
         self.header.grid(row=0, column=0, sticky="ew", padx=gx,
                          pady=(pad, T.GAP_ROW))
+        T.Button(self.header.right, app.t("playstyles.import"),
+                 app.import_playstyle,
+                 variant="ghost", width=96, height=T.BUTTON_H,
+                 icon_name="plus",
+                 font_size=T.SMALL).pack(side="right")
         T.Button(self.header.right, app.t("playstyles.reload"), app.reload_playstyles,
                  variant="ghost", width=96, height=T.BUTTON_H,
                  icon_name="refresh",
-                 font_size=T.SMALL).pack(side="right")
+                 font_size=T.SMALL).pack(side="right", padx=(0, T.GAP_CONTROL))
         T.Button(self.header.right, app.t("playstyles.open_folder"),
                  app.open_playstyles,
                  variant="quiet", width=102, height=T.BUTTON_H,

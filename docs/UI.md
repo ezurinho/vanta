@@ -1,5 +1,21 @@
 # The interface: one flat, quiet theme
 
+## Round 203: panic key, session limit and playstyle import
+
+Home's goal line keeps its two rows. The second row (the week cells, the
+week note and the tilt guard) now ends on the right with the `Ctrl+Alt+S`
+keycap and `stop`, then the `limit` button. The button cycles `limit off`,
+`limit 30 min`, `limit 60 min`, `limit 120 min` and `limit 240 min` and
+saves `session_limit` at once. Under 420 px the whole second row still gives
+way first, so the number and the goal button stay. The keycap is a hint, not
+a control: the chord works from any window.
+
+The Playstyles page header gains an `import` button with the new `plus`
+icon, beside `reload` and `open folder`. It opens the file dialog for a
+`.pyla` file; the imported file lands in the user playstyles folder under a
+free name and the list reloads. The header keeps one line at the 1120 px
+minimum: the sentence still has 287 px of its own.
+
 ## Round 55: the daily goal in the session card
 
 The Home strip now carries one flat goal line under the mode and Start row.

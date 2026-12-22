@@ -301,6 +301,8 @@ class App(UpdateFlowMixin, NavigationMixin, ActionsMixin, LifecycleMixin, tk.Tk)
         self._ticks = 0
         self._stop_event = threading.Event()
         self._pause_event = threading.Event()
+        self._panic_pending = False
+        self.panic_listener = None
         self.paused = False
         self.current_page = None
         self._slide_id = 0
@@ -364,6 +366,11 @@ def run_ui(mode_id: str | None = None, background: bool = False) -> int:
             previous = 0
 
     app = App(mode_id, hidden=background)
+    # The global panic key is registered only by a real launch: a test or
+    # the selftest builds the window directly and must not take a system key.
+    starter = getattr(app, "start_panic_key", None)
+    if callable(starter):
+        starter()
     if background:
         # The window was built withdrawn, so nothing has been on screen yet.
         # Show it minimised without activating, then hand the focus back.

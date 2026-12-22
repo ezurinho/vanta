@@ -1,3 +1,16 @@
+# VANTA 0.9.2
+
+Panic key, session time limit and playstyle import.
+
+- **Panic key**: press `Ctrl+Alt+S` from any window to stop the session at once. The app registers one global hotkey (`RegisterHotKey`), writes the stop file the live engine already watches and stops the run on its next tick, so it works when VANTA is minimised or behind the game. Home's goal line shows the key beside the session limit. A key another app already owns is logged and never stops the app from starting.
+- **Session time limit**: Home's goal line gains a `limit` button that cycles off, 30, 60, 120 and 240 minutes. The clock starts when a sitting starts and is kept across auto-next matches; a sitting that reaches its limit stops, logs `session limit reached · 60 min · session stopped` and never schedules the next match. Off by default.
+- **Playstyle import**: the Playstyles page gains an `import` button. Pick a `.pyla` file; the app checks it with the engine's parser and copies it into the user playstyles folder under a free name (`demo-2.pyla` when the name is taken, `universal-2.pyla` when it would shadow a bundled file). A broken file or a used id is refused with the parser's own sentence. An import never overwrites a file.
+- **Layout fix**: the Home page cancels its pending size job when the page is destroyed, so a window closed right after opening no longer prints a Tcl error.
+- **New modules**: `vanta/core/panic.py`, `vanta/core/limit.py`, `vanta/core/playstyle_import.py`.
+- **Copy in three languages**: the limit button, the panic key hint and the new log lines in English, Spanish and Portuguese.
+- **Tests**: `tests/test_round203.py` (28 checks). Docs counts updated (3415 tests, 3179 headless).
+- Assets: VANTA.exe, VANTA-Setup-0.9.2.exe, LICENSE, SHA256SUMS.txt, release-manifest.json, release-manifest.json.sig.
+
 # VANTA 0.9.1
 
 Wounded enemy bars and a cleaner harness.

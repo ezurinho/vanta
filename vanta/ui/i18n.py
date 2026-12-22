@@ -347,6 +347,17 @@ STRINGS = {
         "en": "break suggested \u00b7 {minutes} min",
         "pt": "pausa sugerida \u00b7 {minutes} min",
     },
+    "home.limit.off": {
+        "es": "l\u00edmite apagado",
+        "en": "limit off",
+        "pt": "limite desligado",
+    },
+    "home.limit.set": {
+        "es": "l\u00edmite {minutes} min",
+        "en": "limit {minutes} min",
+        "pt": "limite {minutes} min",
+    },
+    "home.panic.hint": {"es": "parar", "en": "stop", "pt": "parar"},
     "home.running": {"es": "en marcha", "en": "running", "pt": "em execu\u00e7\u00e3o"},
     "home.paused": {"es": "en pausa", "en": "paused", "pt": "em pausa"},
     "home.start": {"es": "empezar", "en": "start", "pt": "iniciar"},
@@ -469,6 +480,17 @@ STRINGS = {
     # ---- the playstyles, the history and the logs
     "playstyles.reload": {"es": "recargar", "en": "reload", "pt": "recarregar"},
     "playstyles.open_folder": {"es": "abrir carpeta", "en": "open folder", "pt": "abrir pasta"},
+    "playstyles.import": {"es": "importar", "en": "import", "pt": "importar"},
+    "playstyles.import.title": {
+        "es": "Importar un archivo de playstyle",
+        "en": "Import a playstyle file",
+        "pt": "Importar um arquivo de playstyle",
+    },
+    "playstyles.import.filter": {
+        "es": "archivo de playstyle",
+        "en": "playstyle file",
+        "pt": "arquivo de playstyle",
+    },
     "playstyles.active": {"es": "activo", "en": "active", "pt": "ativo"},
     "playstyles.use": {"es": "usar", "en": "use", "pt": "usar"},
     "playstyles.coach.title": {"es": "coach de playstyle", "en": "playstyle coach", "pt": "coach de playstyle"},
@@ -1865,6 +1887,41 @@ STRINGS = {
         "es": "meta diaria cumplida · {done} / {goal} · sesión detenida",
         "en": "daily goal reached · {done} / {goal} · session stopped",
         "pt": "meta diária cumprida · {done} / {goal} · sessão parada",
+    },
+    "log.limit_stop": {
+        "es": "l\u00edmite de sesi\u00f3n cumplido \u00b7 {minutes} min \u00b7 sesi\u00f3n detenida",
+        "en": "session limit reached \u00b7 {minutes} min \u00b7 session stopped",
+        "pt": "limite de sess\u00e3o cumprido \u00b7 {minutes} min \u00b7 sess\u00e3o parada",
+    },
+    "log.panic_stop": {
+        "es": "tecla de p\u00e1nico \u00b7 sesi\u00f3n detenida",
+        "en": "panic key \u00b7 session stopped",
+        "pt": "tecla de p\u00e2nico \u00b7 sess\u00e3o parada",
+    },
+    "log.panic_idle": {
+        "es": "tecla de p\u00e1nico \u00b7 nada en marcha",
+        "en": "panic key \u00b7 nothing running",
+        "pt": "tecla de p\u00e2nico \u00b7 nada em execu\u00e7\u00e3o",
+    },
+    "log.panic_on": {
+        "es": "tecla de p\u00e1nico activa \u00b7 {chord} detiene desde cualquier ventana",
+        "en": "panic key on \u00b7 {chord} stops from any window",
+        "pt": "tecla de p\u00e2nico ativa \u00b7 {chord} para de qualquer janela",
+    },
+    "log.panic_off": {
+        "es": "tecla de p\u00e1nico apagada \u00b7 {chord} \u00b7 {reason}",
+        "en": "panic key off \u00b7 {chord} \u00b7 {reason}",
+        "pt": "tecla de p\u00e2nico desligada \u00b7 {chord} \u00b7 {reason}",
+    },
+    "log.playstyle_imported": {
+        "es": "playstyle importado \u00b7 {name}",
+        "en": "playstyle imported \u00b7 {name}",
+        "pt": "playstyle importado \u00b7 {name}",
+    },
+    "log.playstyle_import_failed": {
+        "es": "no se pudo importar el playstyle \u00b7 {error}",
+        "en": "could not import the playstyle \u00b7 {error}",
+        "pt": "n\u00e3o foi poss\u00edvel importar o playstyle \u00b7 {error}",
     },
     "log.learned": {
         "es": "coach \u00b7 aprendi\u00f3 de {goals} \u00b7 {brawler}",

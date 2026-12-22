@@ -76,6 +76,8 @@ class LifecycleMixin:
         # One bad frame must not stop the animation for the rest of the run.
         try:
             self._ticks += 1
+            if getattr(self, "_panic_pending", False):
+                self.panic_stop()
             if self.updates.poll():
                 self._paint_update_state()
             # Ten-minute automatic update ask while the window is open.
@@ -410,6 +412,7 @@ class LifecycleMixin:
 
     def _close(self):
         self._remember_geometry()
+        self.stop_panic_key()
         # Closing the window is a shutdown, not a Stop button: cancel the next
         # match, ask the runner to leave and wait briefly before Tk goes. The
         # controller owns that order so a close cannot skip one of its steps.

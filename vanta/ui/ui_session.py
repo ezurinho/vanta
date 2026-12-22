@@ -14,6 +14,7 @@ import time
 from ..core import brawler_styles
 from ..core.goal import brief_today_matches, goal_stop_reached, normalise_goal
 from ..core.history import week_brief
+from ..core.limit import normalise_limit
 from ..core.modes import get
 from ..core.polling import poll_delay
 from ..core.recovery import retry_delay
@@ -92,6 +93,8 @@ class SessionController:
         self._stop_job = None
         self._stopped_at = 0.0
         self._dead_at = None
+        # The session time limit's deadline for the current sitting, or None.
+        self._limit_at = None
         self.history = LiveSessionHistory()
         self.app.live_history = self.history
 
@@ -101,6 +104,12 @@ class SessionController:
             self._live_failures = 0
         if self.app.runner:
             return
+        # The limit belongs to the sitting, not to one match: an auto-next
+        # start keeps the deadline the first start set.
+        if not _auto or self._limit_at is None:
+            settings = getattr(self.app, "settings", None) or {}
+            limit = normalise_limit(settings.get("session_limit", 0))
+            self._limit_at = (time.monotonic() + limit * 60.0) if limit else None
         # The sandbox engine is for tests and for a launch that must not touch
         # a device. The normal window starts the real route instead.
         if not simulation_only(self.app):
@@ -332,6 +341,7 @@ class SessionController:
         self.app._live_ui(False)
         if self._stop_requested or code == 0:
             self._live_failures = 0
+            self._limit_at = None
             self.app._log(self.app.t("log.ended"), "dim")
             return
         self.app._log_text(
@@ -422,6 +432,7 @@ class SessionController:
             self._stop_job = None
 
     def stop(self, *, announce: bool = True):
+        self._limit_at = None
         if self._live is not None and self.app.runner is self._live:
             self._stop_requested = True
             self._stopping = True
@@ -519,6 +530,9 @@ class SessionController:
         self.start(_auto=True)
 
     def _poll(self):
+        if (self._limit_at is not None and not self._stopping
+                and not self._watchdogged):
+            self._limit_stop()
         try:
             while True:
                 msg = self.app.events.get_nowait()
@@ -688,6 +702,8 @@ class SessionController:
         # goal ends the chain instead of starting another match.
         if pending and finished and self._goal_stop():
             pending = False
+        if not pending:
+            self._limit_at = None
         self.app.session_card.set_result(result, ended=ended, pending=pending,
                                      failed=failed, summary=summary)
         if failed:
@@ -778,6 +794,27 @@ class SessionController:
                       "ok")
         return True
 
+    def _limit_stop(self):
+        """Stop the chain when the sitting reached its time limit.
+
+        The deadline is set when a sitting starts and kept across auto-next
+        matches. A limit of zero, or a sitting with nothing running and no
+        next match waiting, never logs or stops anything.
+        """
+        settings = getattr(self.app, "settings", None) or {}
+        limit = normalise_limit(settings.get("session_limit", 0))
+        self._limit_at = None
+        if limit == 0:
+            return False
+        if not self.app.runner and not self._auto_job:
+            return False
+        self.app._log(self.app.t("log.limit_stop", minutes=limit), "ok")
+        if self._auto_job:
+            self._cancel_next()
+        if self.app.runner:
+            self.stop()
+        return True
+
     def _set_stalled(self, message):
         """One terminal state for a source that stopped answering.
 
@@ -789,6 +826,7 @@ class SessionController:
         self._stopping = False
         self._watchdogged = True
         self._dead_at = None
+        self._limit_at = None
         self.app._stop_event.set()
         self.app._log(message, "err")
         self.app._status(self.app.t("state.stalled"), T.BAD,
