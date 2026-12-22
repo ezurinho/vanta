@@ -1,8 +1,10 @@
 # VANTA
 
-[![Download for Windows](https://img.shields.io/badge/Download-VANTA%200.7.8-2ea44f?style=for-the-badge&logo=github)](https://github.com/ezurinho/vanta/releases/latest/download/VANTA-Setup-0.7.8.exe) [![All releases](https://img.shields.io/badge/Releases-all%20versions-1f6feb?style=for-the-badge&logo=github)](https://github.com/ezurinho/vanta/releases)
+[![Download for Windows](https://img.shields.io/badge/Download-VANTA%200.7.9-2ea44f?style=for-the-badge&logo=github)](https://github.com/ezurinho/vanta/releases/latest/download/VANTA-Setup-0.7.9.exe) [![All releases](https://img.shields.io/badge/Releases-all%20versions-1f6feb?style=for-the-badge&logo=github)](https://github.com/ezurinho/vanta/releases)
 
 VANTA reads the screen and plays Brawl Stars in a local sandbox, or on an emulator or phone with an explicit command. It sends input only when you arm it.
+
+Release [0.7.9](https://github.com/ezurinho/vanta/releases/tag/v0.7.9) (2026-12-22): **filter the Logs console**. The Logs header gains a `filter` field: type one or more words and the console keeps only the lines that contain all of them, in any order and ignoring case; the count reads `N of M lines` or `no lines match`, and clearing puts every line back and returns the view to the tail. The filter re-applies as the engine writes and Clear resets it with the console. Saving a log never overwrites another saved in the same second (`console-<stamp>.txt`, `-2`, `-3`). New pure module `vanta/core/logview.py` (`filter_terms`, `filter_text`, `filter_count`, `unique_log_name`), copy in Spanish, English and Portuguese, tests `tests/test_round199.py` (18 checks). Assets: `VANTA.exe`, `VANTA-Setup-0.7.9.exe`, `LICENSE`, `SHA256SUMS.txt`.
 
 Release [0.7.8](https://github.com/ezurinho/vanta/releases/tag/v0.7.8) (2026-12-21): **plain release notes**. The Updates page and the console no longer print raw markdown: `## VANTA 0.7.7` reads `VANTA 0.7.7`, `**Today line**` reads `Today line`, backticks and link targets go, bullets stay as `- `, and rules and repeated blank lines disappear. New pure helper `plain_notes` in `vanta/core/updates.py`; the stored check keeps the raw body, and `format_check` prints the cleaned text. Tests: `tests/test_round198.py` (5 checks). Assets: `VANTA.exe`, `VANTA-Setup-0.7.8.exe`, `LICENSE`, `SHA256SUMS.txt`.
 
@@ -50,7 +52,7 @@ Release [0.5.70](https://github.com/ezurinho/vanta/releases/tag/v0.5.70) (2026-1
 
 ## Install
 
-1. Download `VANTA-Setup-0.7.8.exe` from the release page and run it: it installs per user, adds a Start Menu entry and a Desktop shortcut, shows in Settings > Apps with Uninstall, and keeps your data on updates. `VANTA.exe` alone still runs without an installer.
+1. Download `VANTA-Setup-0.7.9.exe` from the release page and run it: it installs per user, adds a Start Menu entry and a Desktop shortcut, shows in Settings > Apps with Uninstall, and keeps your data on updates. `VANTA.exe` alone still runs without an installer.
 2. From a source checkout, run `install.cmd`. It creates a private Python runtime and leaves `vanta.cmd` in the folder.
 3. Run `vanta.cmd setup --lang en` to find the device, then `vanta.cmd doctor --lang en` for the environment report.
 

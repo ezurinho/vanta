@@ -73,9 +73,26 @@ def _counts():
     script = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(script)
     loader = unittest.defaultTestLoader
-    headless = loader.loadTestsFromNames(script.names()).countTestCases()
-    window = loader.loadTestsFromNames(
-        ["tests." + name for name in script.WINDOW_MODULES]).countTestCases()
+    # The window test modules skip themselves at import unless VANTA_TK=1.
+    # Importing them only defines their tests; no window opens. Without this
+    # the first SkipTest aborted the count, setUpClass turned it into a skip
+    # and the whole docs check passed without checking anything — the counts
+    # drifted by ninety-eight tests while CI stayed green.
+    previous = os.environ.get("VANTA_TK")
+    os.environ["VANTA_TK"] = "1"
+    try:
+        headless = loader.loadTestsFromNames(script.names()).countTestCases()
+        window = loader.loadTestsFromNames(
+            ["tests." + name for name in script.WINDOW_MODULES]).countTestCases()
+    finally:
+        if previous is None:
+            os.environ.pop("VANTA_TK", None)
+        else:
+            os.environ["VANTA_TK"] = previous
+        # Forget the window modules so a later import in the same process
+        # sees the restored environment and skips again when it must.
+        for name in script.WINDOW_MODULES:
+            sys.modules.pop("tests." + name, None)
     return headless + window, headless, window
 
 
@@ -143,6 +160,10 @@ class DocsNumbersTest(unittest.TestCase):
     def test_the_docs_count_the_tests_the_suite_runs(self):
         for name, text in _sources():
             for found in TESTS.finditer(text):
+                # `(13 tests)` is the count of the one file named before it,
+                # never the whole suite or the headless slice.
+                if found.start() > 0 and text[found.start() - 1] == "(":
+                    continue
                 # The phrase introduces the count before it: "the headless
                 # slice (748 tests)". A "headless" after the number belongs
                 # to the next sentence, not to this count.

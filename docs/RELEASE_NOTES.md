@@ -1,3 +1,15 @@
+# VANTA 0.7.9
+
+Filter the Logs console and keep every saved log file.
+
+- **Console filter**: the Logs header gains a `filter` field. Type one or more words and the console keeps only the lines that contain all of them, in any order and ignoring case. The count reads `N of M lines` or `no lines match`; clearing puts every line back and returns the view to the tail.
+- **Stored text untouched**: the filter hides rows with a tag and never rewrites the console text, so copy and save still write every line. The filter re-applies as the engine writes, and Clear resets it with the console.
+- **Unique log names**: saving a log twice inside the same second no longer overwrites the first file: `console-<stamp>.txt`, then `-2`, then `-3`.
+- **New module**: `vanta/core/logview.py` (`filter_terms`, `filter_text`, `filter_count`, `unique_log_name`).
+- **Copy in three languages**: `logs.filter.*`.
+- **Tests**: `tests/test_round199.py` (18 checks). Docs counts updated (3300 tests, 3064 headless).
+- Assets: VANTA.exe, VANTA-Setup-0.7.9.exe, LICENSE, SHA256SUMS.txt.
+
 # VANTA 0.7.8
 
 Release notes reach the Updates page and the console as plain text, not raw markdown.
@@ -5,7 +17,7 @@ Release notes reach the Updates page and the console as plain text, not raw mark
 - **Reading area**: the changelog box printed GitHub markdown raw (`## VANTA 0.7.7`, `**Today line**`). Both the page and `format_check` now pass their text through `plain_notes`: heading marks go and the words stay, bold stars, backticks and link targets leave only the sentence, bullets stay as `- `, rules and repeated blank lines disappear. CRLF folds to LF and anything that is not text returns empty.
 - **Raw body kept**: the check, the cache and the log still hold the release body unchanged; only the display is cleaned. Running the helper twice changes nothing.
 - **New helper**: `plain_notes` in `vanta/core/updates.py`, exported in `__all__`.
-- **Tests**: `tests/test_round198.py` (5 checks). Docs counts updated (3184 tests, 2948 headless).
+- **Tests**: `tests/test_round198.py` (5 checks). Docs counts updated (3300 tests, 3064 headless).
 - Assets: VANTA.exe, VANTA-Setup-0.7.8.exe, LICENSE, SHA256SUMS.txt.
 
 # VANTA 0.7.7

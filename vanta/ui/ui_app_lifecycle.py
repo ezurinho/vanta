@@ -14,6 +14,7 @@ import time
 import tkinter as tk
 import webbrowser
 
+from ..core.logview import unique_log_name
 from ..core.resources import (
     logs_dir,
     playstyles_dirs,
@@ -215,6 +216,11 @@ class LifecycleMixin:
         if follow:
             widget.see("end")
         widget.configure(state="disabled")
+        # 0.7.9: a filter that is on keeps hiding the lines that do not
+        # match as the engine writes; the new line is already in the widget.
+        var = getattr(page, "filter_var", None)
+        if var is not None and var.get().strip():
+            page.apply_filter()
 
     def clear_log(self):
         widget = self.pages["logs"].text
@@ -226,6 +232,9 @@ class LifecycleMixin:
         page = self.pages["logs"]
         page.rail.set(*widget.yview())
         page.placeholder()
+        # The filter goes with the console: the next session starts whole.
+        if hasattr(page, "reset_filter"):
+            page.reset_filter()
         self._noted_save_error = None
 
     def copy_log(self):
@@ -257,7 +266,11 @@ class LifecycleMixin:
         try:
             folder = logs_dir()
             os.makedirs(folder, exist_ok=True)
-            name = "console-" + time.strftime("%Y%m%d-%H%M%S") + ".txt"
+            # 0.7.9: two saves inside the same second used to share one name
+            # and overwrite the first file; a taken name now gets -2, -3, ...
+            name = unique_log_name(
+                time.strftime("%Y%m%d-%H%M%S"),
+                lambda candidate: os.path.exists(os.path.join(folder, candidate)))
             with open(os.path.join(folder, name), "w", encoding="utf-8", newline="\n") as handle:
                 handle.write(text + "\n")
         except OSError:

@@ -870,6 +870,19 @@ STRINGS = {
     "logs.open_folder": {"es": "abrir carpeta", "en": "open folder", "pt": "abrir pasta"},
     "logs.copy": {"es": "copiar", "en": "copy", "pt": "copiar"},
     "logs.save": {"es": "guardar", "en": "save log", "pt": "salvar"},
+    # ---- the console filter (0.7.9)
+    "logs.filter.label": {"es": "filtrar", "en": "filter", "pt": "filtrar"},
+    "logs.filter.clear": {"es": "limpiar", "en": "clear", "pt": "limpar"},
+    "logs.filter.none": {
+        "es": "ninguna l\u00ednea coincide",
+        "en": "no lines match",
+        "pt": "nenhuma linha coincide",
+    },
+    "logs.filter.count": {
+        "es": "{matched} de {total} l\u00edneas",
+        "en": "{matched} of {total} lines",
+        "pt": "{matched} de {total} linhas",
+    },
     # ---- the draft co-pilot card
     "draft.title": {
         "es": "copiloto de draft", "en": "draft co-pilot", "pt": "copiloto de draft",
