@@ -10,6 +10,7 @@
 """
 from __future__ import annotations
 
+import gc
 import json
 import os
 import tempfile
@@ -364,19 +365,19 @@ class _FailingListener(_FakeListener):
         return False
 
 
-def _tk_ready():
-    if tk is None:
-        return False
-    try:
-        tk.Tk().destroy()
-        return True
-    except tk.TclError:
-        return False
-
-
-@unittest.skipUnless(_tk_ready(), "Tk needs a display")
 class WindowTest(unittest.TestCase):
     def setUp(self):
+        if tk is None:
+            raise unittest.SkipTest("Tk is unavailable")
+        self.addCleanup(gc.collect)
+        try:
+            probe = tk.Tk()
+        except tk.TclError as exc:
+            raise unittest.SkipTest("Tk has no display") from exc
+        probe.withdraw()
+        probe.destroy()
+        del probe
+        gc.collect()
         from vanta.ui import app as ui
         self.ui = ui
         self.tmp = tempfile.TemporaryDirectory()
