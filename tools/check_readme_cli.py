@@ -78,9 +78,12 @@ def main() -> int:
     if not found:
         raise SystemExit("vanta --version did not print a version")
     version = found.group(1)
-    pyproject = re.search(r'^version\s*=\s*"([^"]+)"', PYPROJECT.read_text(encoding="utf-8"),
-                          re.MULTILINE)
+    pyproject = re.search(
+        r'^version\s*=\s*"([^"]+)"', PYPROJECT.read_text(encoding="utf-8"), re.MULTILINE
+    )
     release = re.search(r"releases/tag/v(\d+\.\d+\.\d+)", readme)
+    badge_label = re.search(r"badge/Download-VANTA%20(\d+\.\d+\.\d+)-", readme)
+    badge_setup = re.search(r"releases/latest/download/VANTA-Setup-(\d+\.\d+\.\d+)\.exe", readme)
 
     failures = []
     if not commands:
@@ -97,13 +100,19 @@ def main() -> int:
         failures.append("pyproject version does not match vanta --version")
     if release is None or release.group(1) != version:
         failures.append("README release version does not match vanta --version")
+    if badge_label is None or badge_label.group(1) != version:
+        failures.append("README download badge does not match vanta --version")
+    if badge_setup is None or badge_setup.group(1) != version:
+        failures.append("README download link does not point at this version's installer")
     if failures:
         print("readme-cli: the README and the command disagree")
         for failure in failures:
             print("- " + failure)
         return 1
-    print("readme-cli: %d flags, %d commands and version %s agree"
-          % (len(accepted), len(commands), version))
+    print(
+        "readme-cli: %d flags, %d commands and version %s agree"
+        % (len(accepted), len(commands), version)
+    )
     return 0
 
 
