@@ -4386,12 +4386,14 @@ class ScaledLayoutTest(unittest.TestCase):
         import gc
         gc.collect()
 
-    def _window(self, width, height, scaling, language="en"):
+    def _window(self, width, height, scaling, language="en", ui_mode="simple"):
         root = shared_root()
         old = float(root.tk.call("tk", "scaling"))
         self.addCleanup(root.tk.call, "tk", "scaling", old)
         root.tk.call("tk", "scaling", scaling)
         app = ui.App(persist=False, hidden=True, language=language)
+        if ui_mode != "simple":
+            app.set_ui_mode(ui_mode)
         self.addCleanup(app.destroy)
         # Offscreen and transparent, but laid out for real: a withdrawn
         # window never computes geometry.
@@ -4551,7 +4553,7 @@ class ScaledLayoutTest(unittest.TestCase):
                          "the sentence stayed where the key cannot fit")
 
     def test_the_about_panel_goes_before_its_button_is_cut(self):
-        app = self._window(1120, 700, 1.667)
+        app = self._window(1120, 700, 1.667, ui_mode="advanced")
         page = app.pages["settings"]
         app.show_page("settings")
         app.update()

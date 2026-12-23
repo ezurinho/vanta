@@ -1,5 +1,23 @@
 # The interface: one flat, quiet theme
 
+## Round 204: simple and advanced workspace
+
+The header's `simple`/`advanced` pill is now a two-side switch (`T.Segmented`):
+a rounded track with both labels visible, a copper thumb under the active side
+and a 16 ms slide when the choice changes. Clicking a side, or Left/Right on
+the focused switch, changes the workspace and saves `ui_mode`; the next start
+restores it. The switch keeps the 24 px header height and fits beside
+`commands`, `updates` and the status chip at the 1120 px minimum.
+
+Simple (default) keeps Home, Dashboard, Queue, Settings and Updates. In
+Settings the session card drops the record toggle and the tilt guard row, and
+the right column drops the engine card and the data folders; a `more settings`
+card takes their place with one sentence and a `switch to advanced` button.
+On Updates the `Check my setup` button is hidden. Advanced shows every page
+and every row. The Settings fold logic counts only the rows and panels the
+current mode shows, so both modes fit 1120x700 at 100% and 150%; the pending
+About fit job is cancelled on destroy so a closed window prints no Tcl error.
+
 ## Round 203: panic key, session limit and playstyle import
 
 Home's goal line keeps its two rows. The second row (the week cells, the

@@ -608,7 +608,7 @@ class Shell:
     page_icon: tk.Canvas
     status_pill: T.Pill
     update_pill: T.Pill
-    mode_pill: T.Pill
+    mode_switch: T.Segmented
     rail_play_label: tk.Widget
     rail_divider: tk.Widget | None
     rail_system_label: tk.Widget | None
@@ -794,10 +794,16 @@ def build_shell(app):
 
     actions = tk.Frame(top, bg=T.STAGE)
     actions.grid(row=0, column=1, sticky="e", padx=GUTTER_X, pady=(16, 0))
-    # The workspace switch: simple by default, advanced opens the full rail.
-    mode_pill = T.Pill(actions, app.t("mode." + getattr(app, "ui_mode", "simple")),
-                       tone=T.MUTED, dot=False, command=app.toggle_ui_mode)
-    mode_pill.pack(side="left", padx=(0, 10))
+    # The workspace switch: simple by default, advanced opens the full rail
+    # and the fine settings. Both sides stay visible, so the choice reads as
+    # one control instead of a chip that only names where you are.
+    mode_switch = T.Segmented(
+        actions,
+        [("simple", app.t("mode.simple")),
+         ("advanced", app.t("mode.advanced"))],
+        getattr(app, "ui_mode", "simple"),
+        command=app.set_ui_mode)
+    mode_switch.pack(side="left", padx=(0, 10))
     command_pill = CommandPill(actions, app.toggle_palette,
                                app.t("home.commands"))
     command_pill.pack(side="left", padx=(0, 10))
@@ -906,7 +912,7 @@ def build_shell(app):
         rail_state=rail_state,
         status_pill=status_pill,
         update_pill=update_pill,
-        mode_pill=mode_pill,
+        mode_switch=mode_switch,
         rail_play_label=play_label,
         rail_divider=divider,
         rail_system_label=system_label,

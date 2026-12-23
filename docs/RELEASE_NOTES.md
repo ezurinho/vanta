@@ -1,3 +1,15 @@
+# VANTA 0.9.3
+
+Simple and advanced workspace.
+
+- **Header switch**: the header now carries a two-side `simple` | `advanced` switch (`T.Segmented` in `vanta/ui/ui_controls.py`) instead of a chip that only named the current mode. Both sides stay visible, the active side is lit and the thumb slides. Clicking a side or using Left/Right on the focused switch changes the workspace and saves `ui_mode` in settings; the next start restores it.
+- **Simple (default)**: keeps Home, Dashboard, Queue, Settings and Updates. In Settings it hides the fine rows and cards: the record toggle, the tilt guard, the engine card and the data folders. On Updates it hides the `Check my setup` button. A small `more settings` card names what Advanced holds and switches in one click.
+- **Advanced**: opens every page (Brawlers, Playstyles, History, Profile, Logs, Debug) and every row and card in Settings and Updates.
+- **Layout**: the Settings fold logic now counts only the rows and panels the current mode shows, so both modes fit the 1120x700 minimum; the pending About fit job is cancelled on destroy.
+- **Copy in three languages**: the `more settings` card and its button in English, Spanish and Portuguese.
+- **Tests**: `tests/test_ui_mode.py` (7 checks: the switch click and keys, the saved choice, the rows each mode shows, and the Settings page fitting at the minimum in both modes). Docs counts updated (3419 tests, 3179 headless, 240 Tk-window).
+- Assets: VANTA.exe, VANTA-Setup-0.9.3.exe, LICENSE, SHA256SUMS.txt, release-manifest.json, release-manifest.json.sig.
+
 # VANTA 0.9.2
 
 Panic key, session time limit and playstyle import.
