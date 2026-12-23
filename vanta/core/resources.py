@@ -67,6 +67,9 @@ SETTINGS_DEFAULTS = {
     # Farm hours: "" is off; "22-06" keeps the night daemon playing only
     # inside that local-time window. The window command ignores it.
     "farm_hours": "",
+    # Capture profile for the live route: balanced, low-end, quality or
+    # high-ips. Balanced keeps the engine defaults.
+    "performance": "balanced",
     # Start VANTA with Windows (one HKCU Run value, no admin rights).
     "start_with_windows": False,
     # Per-brawler playstyle overrides: {"bull": "bush_camper.pyla"}. An
@@ -244,6 +247,9 @@ def load_settings() -> dict:
     if "farm_hours" in stored:
         from .schedule import normalise_hours as _normalise_hours
         data["farm_hours"] = _normalise_hours(stored.get("farm_hours"))
+    if "performance" in stored:
+        from .performance import normalise_profile as _normalise_profile
+        data["performance"] = _normalise_profile(stored.get("performance"))
     if isinstance(stored.get("start_with_windows"), bool):
         data["start_with_windows"] = stored["start_with_windows"]
     if isinstance(stored.get("brawler_playstyles"), dict):
@@ -279,6 +285,8 @@ def save_settings(data: dict) -> bool:
     payload["farm_hours"] = _normalise_hours(payload.get("farm_hours"))
     from .trophystop import normalise_stop as _normalise_stop
     payload["trophy_stop"] = _normalise_stop(payload.get("trophy_stop"))
+    from .performance import normalise_profile as _normalise_profile
+    payload["performance"] = _normalise_profile(payload.get("performance"))
     tmp = None
     try:
         path = config_path()

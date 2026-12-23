@@ -78,7 +78,10 @@ checkout root in development, or the explicit `root` a caller passes. The
 `push all` button on the Brawlers page builds a plan from the last grid
 trophies in `farm-stats.json`: every known brawler under 1000 trophies,
 lowest first, up to `MAX_PLAN` rows. `python -m vanta plan --push-all`
-builds the same plan from the command line and prints the plan text.
+builds the same plan from the command line and prints the plan text;
+`--target 500` (or 100, 250, 750, 1000) sets the target instead of 1000.
+The Brawlers page note adds `N of M done` and the next brawler from the last
+grid read, using `farmplan.plan_progress`.
 
 The lobby, match and panel stalls are proven with chosen observations and
 short policies. The disconnect and loading branches are also proven on saved

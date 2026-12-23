@@ -1405,6 +1405,36 @@ STRINGS = {
         "en": "{start}-{end}",
         "pt": "{start}-{end}",
     },
+    "settings.performance": {
+        "es": "perfil de captura",
+        "en": "capture profile",
+        "pt": "perfil de captura",
+    },
+    "settings.performance_hint": {
+        "es": "Tama\u00f1o, fps y bitrate del stream de la ventana",
+        "en": "Stream size, fps and bit-rate for the window route",
+        "pt": "Tamanho, fps e bitrate do stream da janela",
+    },
+    "settings.performance.balanced": {
+        "es": "equilibrado",
+        "en": "balanced",
+        "pt": "equilibrado",
+    },
+    "settings.performance.low-end": {
+        "es": "bajo consumo",
+        "en": "low-end",
+        "pt": "baixo consumo",
+    },
+    "settings.performance.quality": {
+        "es": "calidad",
+        "en": "quality",
+        "pt": "qualidade",
+    },
+    "settings.performance.high-ips": {
+        "es": "m\u00e1s fps",
+        "en": "high-ips",
+        "pt": "mais fps",
+    },
     "settings.goal_stop": {
         "es": "parar al cumplir la meta",
         "en": "stop at daily goal",
@@ -2210,6 +2240,16 @@ STRINGS = {
         "es": "plan de farmeo: {plan}",
         "en": "farm plan: {plan}",
         "pt": "plano de farm: {plan}",
+    },
+    "brawlers.plan_done": {
+        "es": "{done} de {total} hechos",
+        "en": "{done} of {total} done",
+        "pt": "{done} de {total} feitos",
+    },
+    "brawlers.plan_next": {
+        "es": "siguiente: {name}",
+        "en": "next: {name}",
+        "pt": "pr\u00f3ximo: {name}",
     },
     "brawlers.plan_copy": {
         "es": "copiar plan",

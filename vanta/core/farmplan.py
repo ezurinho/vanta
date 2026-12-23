@@ -344,6 +344,29 @@ def next_brawler(plan, trophies, fallback=(), streaks=None, wins=None,
     return None
 
 
+def plan_progress(plan, trophies, streaks=None, wins=None, matches=None):
+    """How many plan rows reached their target and which brawler is next.
+
+    Returns `{"done": n, "total": m, "next": id or None}`. A brawler with
+    no known count is not done yet, so the next one is never guessed; the
+    next brawler is the same one `next_brawler` picks.
+    """
+    rows = normalise_plan(plan)
+    known = _known_counts(trophies)
+    runs = _known_counts(streaks)
+    won = _known_counts(wins)
+    played = _known_counts(matches)
+    done = 0
+    next_name = None
+    for row in rows:
+        have = _row_have(row, known, runs, won, played)
+        if have is not None and have >= row["target"]:
+            done += 1
+        elif next_name is None:
+            next_name = row["brawler"]
+    return {"done": done, "total": len(rows), "next": next_name}
+
+
 def sort_plan(plan, by="target"):
     """A new plan sorted by target (lowest first) or by brawler name."""
     rows = normalise_plan(plan)

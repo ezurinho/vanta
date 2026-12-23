@@ -1,5 +1,9 @@
 # The interface: one flat, quiet theme
 
+## Round 215: plan progress and capture profiles
+
+The Brawlers page note now shows how far the farm plan got from the last grid read: `farm plan: Bull 500 · Piper 1000 · 1 of 2 done · next: Piper`. When every row reached its target it says `2 of 2 done`, and with no trophies read yet the note stays as it was. Settings (advanced) gains a `capture profile` row that cycles balanced, low-end, quality and high-ips; the labels are `equilibrado`, `bajo consumo`, `calidad` and `más fps` in Spanish and `equilibrado`, `baixo consumo`, `qualidade` and `mais fps` in Portuguese.
+
 ## Round 214: roster search
 
 The Brawlers page header gains a search field on its right side, beside a `clear` button and a count label. Typing filters the 109 cards by name, id or role as you type, ignoring case, accents and punctuation; the count says `16 of 109`, and a query that matches nothing shows `no brawler matches · try another name` under the header. The `clear` button or Esc empties the field and shows every card again. The field sits on the header line, so the grid keeps its five whole rows at the 1120x700 window. The labels are `search` / `clear` in English, `buscar` / `limpiar` in Spanish and `buscar` / `limpar` in Portuguese.

@@ -118,6 +118,11 @@ What each part does:
   no longer opens a second app window for them. The build bundles
   `scripts/ocr_windows.ps1` and Pillow, so the Windows OCR reader works in
   the installed exe.
+- Capture profile: Settings (advanced) has a `capture profile` row that
+  cycles balanced, low-end, quality and high-ips. The live route passes
+  `--max-size`, `--max-fps` and `--bit-rate` for the choice; balanced keeps
+  the engine defaults, so the stream flags only change when a profile is
+  picked.
 - `--ui-status` writes one status line a second; the daemon restarts the live
   loop when that file stops changing for 180 seconds (`VANTA_FARM_STALL`).
 

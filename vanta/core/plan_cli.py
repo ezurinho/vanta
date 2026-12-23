@@ -12,7 +12,9 @@ import sys
 
 from .brawlers import resolve
 from .farmplan import (
+    PUSH_TARGET,
     normalise_plan,
+    normalise_target,
     parse_plan_text,
     plan_row_text,
     plan_target,
@@ -57,6 +59,9 @@ def main(argv=None) -> int:
     parser.add_argument("--push-all", dest="push_all", action="store_true",
                         help="fill the plan with every known brawler under "
                              "1000 trophies from the last grid read")
+    parser.add_argument("--target", type=int, default=None, metavar="N",
+                        help="with --push-all: the trophy target "
+                             "(100, 250, 500, 750 or 1000)")
     parser.add_argument("--export", default=None, metavar="PATH",
                         help="write the plan to a text file")
     parser.add_argument("--import", dest="import_path", default=None,
@@ -71,6 +76,16 @@ def main(argv=None) -> int:
         print("choose one of --set, --clear, --remove, --sort, --push-all, "
               "--export or --import", file=sys.stderr)
         return 2
+    if args.target is not None and not args.push_all:
+        print("choose --target with --push-all", file=sys.stderr)
+        return 2
+    target = PUSH_TARGET
+    if args.target is not None:
+        target = normalise_target(args.target)
+        if not target:
+            print("bad target: %s (choose 100, 250, 500, 750, 1000)"
+                  % args.target, file=sys.stderr)
+            return 2
     settings = load_settings()
     plan = normalise_plan(settings.get("farm_plan"))
     if args.clear:
@@ -88,10 +103,12 @@ def main(argv=None) -> int:
         return _save(settings, sort_plan(plan, args.sort))
     if args.push_all:
         trophies = read_grid_trophies(stats_paths())
-        plan, skipped = push_all_plan(trophies)
+        plan, skipped = push_all_plan(trophies, target=target)
         if not plan:
-            if trophies:
-                print("every brawler is at 1000 or more", file=sys.stderr)
+            known = [name for name in trophies if resolve(name) is not None]
+            if known:
+                print("every brawler is at %d or more" % target,
+                      file=sys.stderr)
             else:
                 print("no trophies read yet", file=sys.stderr)
             return 1
