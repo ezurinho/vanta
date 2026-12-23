@@ -1,3 +1,13 @@
+# VANTA 0.9.14
+
+Plan progress, push all target and capture profiles.
+
+- **Plan progress**: the Brawlers page note shows how far the farm plan got from the last grid read (`farm plan: Bull 500 · Piper 1000 · 1 of 2 done · next: Piper`). When every row reached its target it says `2 of 2 done`; with no trophies read yet the note stays as it was. The next brawler is the same one full auto picks.
+- **Push all target**: `python -m vanta plan --push-all --target 500` builds the plan under a chosen target (100, 250, 500, 750 or 1000) instead of 1000. `--target` needs `--push-all`, a bad target is refused, and the done message names the target (`every brawler is at 500 or more`). A stats file with only unknown names now says `no trophies read yet`.
+- **Capture profiles**: Settings (advanced) has a `capture profile` row that cycles balanced, low-end, quality and high-ips. The live route passes `--max-size`, `--max-fps` and `--bit-rate` for the choice (low-end is 480p, 30 fps and 2M; quality is 1080p, 60 fps and 8M; high-ips is 720p, 90 fps and 6M); balanced keeps the engine defaults.
+- **Tests**: `tests/test_round215.py` (21 checks). Docs counts updated (3690 tests, 3450 headless, 240 Tk-window).
+- Assets: VANTA.exe, VANTA-Setup-0.9.14.exe, LICENSE, SHA256SUMS.txt, release-manifest.json, release-manifest.json.sig.
+
 # VANTA 0.9.13
 
 Roster search and push all from the command line.

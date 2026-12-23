@@ -9,6 +9,7 @@ from ...core import autostart
 from ...core.breaks import next_every, normalise_every
 from ...core.guard import next_tilt, normalise_tilt
 from ...core.modes import get
+from ...core.performance import next_profile, normalise_profile
 from ...core.resources import (
     logs_dir,
     playstyles_dirs,
@@ -137,6 +138,16 @@ class SettingsPage(tk.Frame):
                                     width=104, height=T.BUTTON_H_CARD,
                                     font_size=T.SMALL, bg=T.SURFACE)
         self.farm_row.attach(self.farm_button)
+        # Capture profile: balanced, low-end, quality or high-ips. Only the
+        # live route's stream flags change; balanced keeps the defaults.
+        self.performance_row = SettingRow(
+            session.body, app.t("settings.performance"),
+            app.t("settings.performance_hint"))
+        self.performance_button = T.Button(
+            self.performance_row, self._performance_label(),
+            self._cycle_performance, variant="ghost", width=104,
+            height=T.BUTTON_H_CARD, font_size=T.SMALL, bg=T.SURFACE)
+        self.performance_row.attach(self.performance_button)
         self.brawler_row = SettingRow(session.body, app.t("settings.brawler"),
                                        app.t("settings.auto_pick"))
         self.brawler_row.attach(T.Button(self.brawler_row, app.t("settings.change"),
@@ -161,14 +172,15 @@ class SettingsPage(tk.Frame):
         self.session_panel = session
         self._all_rows = (self.record, self.theme_row, self.next_row,
                           self.tilt_row, self.goal_stop_row, self.break_row,
-                          self.trophy_row, self.farm_row, self.brawler_row,
-                          self.mode_row, self.playstyle_row)
+                          self.trophy_row, self.farm_row, self.performance_row,
+                          self.brawler_row, self.mode_row, self.playstyle_row)
         # Simple hides the fine rows; advanced shows every row.
         self._simple_rows = tuple(row for row in self._all_rows
                                   if row not in (self.record, self.tilt_row,
                                                  self.break_row,
                                                  self.trophy_row,
-                                                 self.farm_row))
+                                                 self.farm_row,
+                                                 self.performance_row))
         self._rows = self._all_rows
 
         self.play_panel = playstyle = T.Panel(left, pad=T.PAD_TIGHT)
@@ -729,6 +741,16 @@ class SettingsPage(tk.Frame):
         self.app.settings["farm_hours"] = value
         self.app._save()
         self.farm_button.set_label(self._farm_label())
+
+    def _performance_label(self):
+        value = normalise_profile(self.app.settings.get("performance", ""))
+        return self.app.t("settings.performance." + value)
+
+    def _cycle_performance(self):
+        value = next_profile(self.app.settings.get("performance", ""))
+        self.app.settings["performance"] = value
+        self.app._save()
+        self.performance_button.set_label(self._performance_label())
 
     def _set_goal_stop(self, value):
         """Save the stop-at-goal toggle through the one settings writer."""

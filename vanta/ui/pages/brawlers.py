@@ -14,6 +14,7 @@ from ...core.farmplan import (
     normalise_plan,
     parse_plan_text,
     plan_kind,
+    plan_progress,
     plan_row_text,
     plan_target,
     plan_text,
@@ -671,6 +672,24 @@ class BrawlersPage(tk.Frame):
             parts.append(plan_row_text(row, name))
         return "  \u00b7  ".join(parts)
 
+    def _plan_note(self, plan):
+        """The plan line, plus how far the last grid read got."""
+        text = self.app.t("brawlers.plan_note", plan=self._plan_text(plan))
+        trophies = read_grid_trophies(stats_paths())
+        if not trophies:
+            return text
+        progress = plan_progress(plan, trophies)
+        if not progress["total"]:
+            return text
+        text += "  \u00b7  " + self.app.t(
+            "brawlers.plan_done", done=progress["done"],
+            total=progress["total"])
+        if progress["next"]:
+            unit = BY_ID.get(progress["next"])
+            name = unit.name if unit is not None else progress["next"]
+            text += "  \u00b7  " + self.app.t("brawlers.plan_next", name=name)
+        return text
+
     def refresh_pick(self):
         """A pin or autopick change moves the marks, not the ranking."""
         for card in self.cards:
@@ -760,8 +779,7 @@ class BrawlersPage(tk.Frame):
             if target and kind == "matches"
             else self.app.t("brawlers.matches_off"))
         self.note.configure(
-            text=self.app.t("brawlers.plan_note", plan=self._plan_text(plan))
-            if plan else self.app.t("brawlers.note"))
+            text=self._plan_note(plan) if plan else self.app.t("brawlers.note"))
         # The note's height is what the hero sizes from: refresh once more
         # on the next idle pass, after the label has laid its text out.
         if self.winfo_ismapped():

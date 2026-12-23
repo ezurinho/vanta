@@ -25,6 +25,7 @@ from collections import deque
 
 from ..core.farmplan import normalise_plan, target_arg
 from ..core.input import hidden_kwargs
+from ..core.performance import capture_args
 from ..core.resources import app_data_dir
 
 SIM_ENV = "VANTA_SIM"
@@ -109,6 +110,7 @@ def live_command(app, *, seconds: float = 86400.0) -> list[str]:
         stop = 0
     if stop:
         command += ["--trophy-stop", str(stop)]
+    command += capture_args(settings.get("performance"))
     flow = getattr(app, "auto_next_mode", None)
     if flow is None:
         flow = "next" if getattr(app, "auto_next", True) else "off"
