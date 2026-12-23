@@ -317,10 +317,10 @@ def inspect(tools: live.Tools | None = None, playstyle: str | None = None,
             "fix the adb line first",
             detail_es="sin adb no hay dispositivo",
             hint_es="arregla primero la línea de adb"))
-    # One verdict, the same one `vanta.live --check` uses: an unsupported
-    # size and a stale calibration are both failures, and a size read from the
-    # saved profile is never presented as the live one.
-    screen = live.screen_check(tools, live_size)
+    # One verdict, the same one `vanta.live --check` uses: an implausible
+    # size is a failure, a stale calibration is moved to the live size, and a
+    # size read from the saved profile is never presented as the live one.
+    screen = live.screen_check(tools, live_size, dpi=dpi, rotation=rotation)
     saved_geometry = live_size is None and size is not None
     if saved_geometry:
         problem = profiles.resolution_problem(size[0], size[1])

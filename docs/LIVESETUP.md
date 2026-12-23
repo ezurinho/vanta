@@ -210,18 +210,24 @@ lines in clear Spanish (`OK`, `FALTA`, `FALLA`) and `LISTO` / `NO LISTO`;
 check order with a device is:
 
 - `adb` and the discovered `device`;
-- the Brawl Stars process (`pidof` or `ps -A`);
+- the Brawl Stars process (`pidof` or `ps -A`); an armed full-auto run
+  launches the game with the hidden `monkey` intent when it is closed and
+  waits for its pid, while `--check` stays read-only;
 - `wm size`;
 - one harmless `adb shell echo` (no touch);
 - a capture burst with its measured fps and frame size;
 - the layout against the captured frame, and the geometry warning when the
-  capture and `wm size` disagree;
+  capture and `wm size` disagree (a scaled stream is fine: taps are scaled
+  to the device);
 - the player's health bar and magazine;
 - `scrcpy` (WARN under `--source auto`, FAIL under `--source scrcpy`);
 - `onnxruntime` (WARN when it cannot be imported);
 - the optional model (WARN when absent; the absolute `models` path is printed);
-- the saved `profile`: serial, resolution, dpi, rotation and scale; it warns
-  when the device now reports another size, and says to rerun `vanta setup`.
+- the saved `profile`: serial, resolution, dpi, rotation and scale. When the
+  live size is plausible but more than 15 % away from the saved profile, the
+  profile is moved to the live size (with the live DPI and rotation) and the
+  `screen` line says `profile updated from AxB to WxH`; a rotation is not
+  drift.
 
 Without a device it stops after `adb`, `device` and `game`, then adds the
 `scrcpy`, `onnxruntime`, model and `profile` lines that do not need a frame.

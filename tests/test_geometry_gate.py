@@ -133,7 +133,7 @@ class BotGeometryTest(unittest.TestCase):
         self.assertEqual(len(bot.device.moves), 2)
 
     def test_an_unsupported_size_is_never_adopted(self):
-        bot = make_bot([blank(1280, 720), blank(640, 360), blank(640, 360)])
+        bot = make_bot([blank(1280, 720), blank(800, 600), blank(800, 600)])
         bot.step(now=0.0)
         bot.step(now=1.0)
         self.assertEqual(bot.last_geometry_reason, GEOMETRY_MISMATCH)
@@ -146,7 +146,7 @@ class BotGeometryTest(unittest.TestCase):
         self.assertEqual(bot.last_geometry_reason, GEOMETRY_MISMATCH)
 
     def test_a_live_run_stops_with_the_reason(self):
-        bot = make_bot([blank(1280, 720), blank(640, 360)], enforce=True)
+        bot = make_bot([blank(1280, 720), blank(800, 600)], enforce=True)
         bot.step(now=0.0)
         with self.assertRaises(GeometryError) as caught:
             bot.step(now=1.0)

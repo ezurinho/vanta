@@ -1,3 +1,14 @@
+# VANTA 0.9.5
+
+MuMu Player 12 rare resolutions, stale profile self-heal and full-AFK start.
+
+- **Rare MuMu 12 viewports**: `profiles.resolution_problem` now accepts a known measured frame or any plausible game frame: at least 640x360 with an aspect between 1.5 and 2.4. The real MuMu 12 window frames (`1297x780`, `1920x1120`, `1600x928`, `1280x748`), the 540p frames (`960x540`, `960x536`) and the scaled scrcpy frames (`720x404`, `720x408`) are accepted instead of refused as `not a supported viewport`. A tiny frame, a 4:3 desktop or a strip is still refused, and the message names the rule.
+- **Stale profile self-heal**: when the live `wm size` is plausible but more than 15 % away from the saved profile, VANTA moves the profile to the live size (with the live DPI and rotation), saves it when the profile file exists, and the `screen` line says `profile updated from AxB to WxH`. A resolution change in MuMu no longer blocks a full-auto run until `vanta setup` is run again. A rotation is not drift and no longer warns.
+- **Scaled taps**: a scaled capture (a scrcpy `--max-size` stream or a resized window) now scales every adb tap, swipe and hold from frame pixels to the live device size, so taps land on the same fraction of the screen. The scrcpy control server keeps frame coordinates and maps them itself.
+- **Full-auto game launch**: an armed full-auto run with Brawl Stars closed launches it through the hidden `monkey` intent and waits for its pid. `--check` stays read-only and never launches the game. A note line every five seconds keeps the window's stall watchdog calm during a slow boot.
+- **Tests**: `tests/test_round206.py` (25 checks) and updated `tests/test_emulators.py`, `tests/test_geometry_gate.py` and `tests/test_round186.py`. Docs counts updated.
+- Assets: VANTA.exe, VANTA-Setup-0.9.5.exe, LICENSE, SHA256SUMS.txt, release-manifest.json, release-manifest.json.sig.
+
 # VANTA 0.9.4
 
 Session breaks, never-tap words and the farm plan queue.

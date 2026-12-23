@@ -133,7 +133,20 @@ class GeometryTest(unittest.TestCase):
         self.assertIn("not a supported viewport",
                       profiles.resolution_problem(800, 600))
         self.assertIn("not a supported viewport",
-                      profiles.resolution_problem(1280, 721))
+                      profiles.resolution_problem(1280, 100))
+
+    def test_rare_mumu_and_scaled_frames_are_accepted(self):
+        for pair in ((1297, 780), (1920, 1120), (1600, 928), (1280, 748),
+                     (960, 540), (960, 536), (720, 404), (720, 408),
+                     (1280, 721), (640, 360), (780, 1297), (1120, 1920)):
+            with self.subTest(pair=pair):
+                self.assertIsNone(profiles.resolution_problem(*pair))
+        for pair in ((800, 600), (500, 500), (1280, 100), (4000, 1000),
+                     (320, 240), (100, 100)):
+            with self.subTest(pair=pair):
+                problem = profiles.resolution_problem(*pair)
+                self.assertIn("not a supported viewport", problem)
+                self.assertIn("aspect", problem)
 
     def test_rotation_is_not_calibration_drift(self):
         profile = profiles.DeviceProfile(
@@ -898,7 +911,7 @@ class DoctorTest(unittest.TestCase):
         self.assertEqual(report.rotation, 1)
         self.assertTrue(report.onnxruntime is not None)
 
-    def test_doctor_and_check_agree_that_a_stale_calibration_is_not_ready(self):
+    def test_doctor_and_check_heal_a_stale_calibration(self):
         profile = profiles.DeviceProfile(
             "127.0.0.1:16416", "mumu", "C:/MuMu/adb.exe", 1920, 1080, 240, 1)
 
@@ -928,10 +941,18 @@ class DoctorTest(unittest.TestCase):
                       how="mumu", profile=profile)
         with mock.patch.object(doctor.live, "Adb", lambda *a, **k: Adb()):
             report = doctor.inspect(tools=tools)
-        self.assertIn("screen", report.missing,
-                      "doctor said READY while --check would refuse")
-        check = live.screen_check(tools, (1280, 720))
-        self.assertEqual(check.state, "fail")
+        self.assertNotIn("screen", report.missing,
+                         "a supported live size must not block the run")
+        screen = next(check for check in report.checks
+                      if check.name == "screen")
+        self.assertEqual(screen.state, "warn")
+        self.assertIn("profile updated from 1920x1080 to 1280x720",
+                      screen.hint)
+        self.assertEqual((tools.profile.width, tools.profile.height),
+                         (1280, 720))
+        self.assertEqual(tools.profile.dpi, 240)
+        self.assertEqual(tools.profile.rotation, 1)
+        self.assertEqual(live.profile_check(tools, (1280, 720)).state, "ok")
 
     def test_saved_geometry_is_never_presented_as_live(self):
         profile = profiles.DeviceProfile(
