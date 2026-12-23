@@ -19,6 +19,13 @@ import re
 PRICE = re.compile(r"(?:US\s*\$|\$|€|£)\s*\d", re.IGNORECASE)
 PASS_WORDS = re.compile(r"BRAWL\s*PASS|PASS\s*PLUS|VAULT|PURCHASE|ADD\s+CARD|"
                         r"ADD\s+PAYPAL|GOOGLE\s+PLAY", re.IGNORECASE)
+# Buttons the farm must never press, even on a frame that is not a pay
+# sheet: a team invite, a brawler unlock or upgrade, a shop buy, the pass
+# vault and anything priced in gems.  The words come from the never-spend
+# list brawlfarm enforces in code.
+NEVER_TAP = re.compile(
+    r"\bACCEPT\b|\bEQUIP\s+NOW\b|\bUPGRADE\b|\bBUY\b|\bVAULT\b|\bGET\b|"
+    r"\b\d[\d,]*\s*GEMS?\b", re.IGNORECASE)
 
 
 def _digest(frame):
@@ -150,12 +157,16 @@ class PurchaseGuard:
         except Exception:
             text = ""
         self._evidence = text.strip()[-180:]
+        never = NEVER_TAP.search(text)
         if PRICE.search(text):
             self._blocked = True
             self._reason = "price symbol on a pay-like frame"
         elif pass_sheet and PASS_WORDS.search(text):
             self._blocked = True
             self._reason = "Brawl Pass sheet"
+        elif never:
+            self._blocked = True
+            self._reason = "never-tap word: %s" % never.group(0).upper()
         elif pass_sheet and not text:
             # No OCR is not proof of safety on a full pass sheet.
             self._blocked = True
@@ -298,7 +309,8 @@ class TapGuard:
             except Exception:
                 pass
         purchase = any(word in self._reason.lower() for word in (
-            "price", "pay", "purchase", "brawl pass", "sheet"))
+            "price", "pay", "purchase", "brawl pass", "sheet", "vault",
+            "gem"))
         if not self._handled and purchase:
             self._handled = True
             if self.on_block is not None:

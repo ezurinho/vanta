@@ -17,6 +17,13 @@ def pay_frame():
     return frame
 
 
+def modal_frame():
+    """A dark modal (30% dark) with no green control and no bright header."""
+    frame = np.full((360, 640, 3), 40, dtype=np.uint8)
+    frame[60:180, 40:616] = 10
+    return frame
+
+
 class PurchaseGuardTest(unittest.TestCase):
     def test_a_plain_frame_is_not_sent_to_ocr(self):
         def reader(_frame):
@@ -39,6 +46,49 @@ class PurchaseGuardTest(unittest.TestCase):
         blocked, reason = guard.inspect(frame)
         self.assertTrue(blocked)
         self.assertIn("green", reason)
+
+
+class NeverTapTest(unittest.TestCase):
+    def test_never_tap_words_block_a_modal(self):
+        for text, word in (("ACCEPT", "ACCEPT"), ("EQUIP NOW", "EQUIP NOW"),
+                           ("UPGRADE", "UPGRADE"), ("BUY", "BUY"),
+                           ("GET", "GET"), ("80 GEMS", "80 GEMS")):
+            with self.subTest(text=text):
+                guard = PurchaseGuard(reader=lambda _frame, t=text: t)
+                blocked, reason = guard.inspect(modal_frame())
+                self.assertTrue(blocked, text)
+                self.assertIn("never-tap", reason)
+                self.assertIn(word, reason)
+
+    def test_a_never_tap_word_cancels_the_touch_without_a_kill(self):
+        kills = []
+        guard = TapGuard(
+            detector=PurchaseGuard(reader=lambda _frame: "ACCEPT"),
+            on_block=kills.append)
+        guard.see(modal_frame())
+        self.assertFalse(guard.allow("menu"))
+        self.assertEqual(kills, [])
+        self.assertEqual(guard.cancelled, 1)
+
+    def test_a_gem_price_kills_like_a_pay_sheet(self):
+        kills = []
+        guard = TapGuard(
+            detector=PurchaseGuard(reader=lambda _frame: "80 GEMS"),
+            on_block=kills.append)
+        guard.see(modal_frame())
+        self.assertFalse(guard.allow("menu"))
+        self.assertEqual(len(kills), 1)
+
+    def test_a_plain_modal_word_is_not_a_never_tap_word(self):
+        guard = PurchaseGuard(reader=lambda _frame: "CLAIM  OK  CONTINUE")
+        blocked, reason = guard.inspect(modal_frame())
+        self.assertFalse(blocked, reason)
+
+    def test_a_pass_sheet_with_vault_still_blocks_as_a_pass_sheet(self):
+        guard = PurchaseGuard(reader=lambda _frame: "BRAWL PASS VAULT")
+        blocked, reason = guard.inspect(pay_frame())
+        self.assertTrue(blocked)
+        self.assertIn("Brawl Pass", reason)
 
 
 class TapGuardTest(unittest.TestCase):

@@ -23,6 +23,7 @@ import threading
 import time
 from collections import deque
 
+from ..core.farmplan import normalise_plan
 from ..core.input import hidden_kwargs
 from ..core.resources import app_data_dir
 
@@ -76,6 +77,12 @@ def live_command(app, *, seconds: float = 86400.0) -> list[str]:
     playstyle = str(getattr(app, "playstyle_file", "") or "")
     brawler = getattr(getattr(app, "pick", None), "id", "") or "bull"
     mode = str(getattr(app, "mode_id", "") or "auto")
+    plan = normalise_plan(
+        (getattr(app, "settings", None) or {}).get("farm_plan"))
+    if plan:
+        # The plan is the queue: the first brawler opens the run and full
+        # auto walks the list, skipping a brawler that reached its target.
+        brawler = plan[0]["brawler"]
     logs = os.path.dirname(live_log_path())
     auto_log = os.path.join(logs, "fullauto.jsonl")
     status_log = os.path.join(logs, STATUS_NAME)
@@ -84,11 +91,16 @@ def live_command(app, *, seconds: float = 86400.0) -> list[str]:
         "--arm",
         "--mode", mode,
         "--brawler", brawler,
+        "--brawlers", ",".join(row["brawler"] for row in plan) if plan
+        else brawler,
         "--no-overlay",
         "--max-actions", "1000000",
         "--auto-log", auto_log,
         "--ui-status", status_log,
     ]
+    if plan:
+        command += ["--brawler-targets", ",".join(
+            "%s=%d" % (row["brawler"], row["target"]) for row in plan)]
     flow = getattr(app, "auto_next_mode", None)
     if flow is None:
         flow = "next" if getattr(app, "auto_next", True) else "off"

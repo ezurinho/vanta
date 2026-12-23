@@ -396,6 +396,7 @@ STRINGS = {
     "state.stalled": {"es": "estancada", "en": "stalled", "pt": "parada"},
     "state.close_app": {"es": "cerrar VANTA", "en": "close VANTA", "pt": "fechar VANTA"},
     "state.stopping": {"es": "deteniendo", "en": "stopping", "pt": "parando"},
+    "state.break": {"es": "en descanso", "en": "on break", "pt": "em descanso"},
     "badge.stopping": {"es": "parando", "en": "stopping", "pt": "parando"},
     "state.retry": {"es": "reintento", "en": "retry", "pt": "retentar"},
     "badge.idle": {"es": "inactivo", "en": "idle", "pt": "inativo"},
@@ -1246,9 +1247,9 @@ STRINGS = {
         "pt": "mais ajustes",
     },
     "settings.simple_note": {
-        "es": "motor, tilt y carpetas de datos están en avanzado",
-        "en": "engine, tilt guard and data folders are in advanced",
-        "pt": "motor, tilt e pastas de dados estão em avançado",
+        "es": "motor, aviso de racha, descansos y carpetas de datos están en avanzado",
+        "en": "engine, tilt guard, breaks and data folders are in advanced",
+        "pt": "motor, aviso de sequência, descansos e pastas de dados estão em avançado",
     },
     "settings.simple_open": {
         "es": "cambiar a avanzado",
@@ -1343,6 +1344,26 @@ STRINGS = {
         "es": "pausa a las {n}",
         "en": "break at {n}",
         "pt": "pausa em {n}",
+    },
+    "settings.break": {
+        "es": "descansos",
+        "en": "session breaks",
+        "pt": "descansos",
+    },
+    "settings.break_hint": {
+        "es": "Descansa 10 min tras ese tiempo de juego y sigue solo",
+        "en": "Rest 10 min after that much play, then start again",
+        "pt": "Descanse 10 min depois desse tempo de jogo e siga sozinho",
+    },
+    "settings.break.off": {
+        "es": "descanso apagado",
+        "en": "breaks off",
+        "pt": "descanso desligado",
+    },
+    "settings.break.set": {
+        "es": "descanso cada {n} min",
+        "en": "break every {n} min",
+        "pt": "descanso a cada {n} min",
     },
     "settings.goal_stop": {
         "es": "parar al cumplir la meta",
@@ -1908,6 +1929,16 @@ STRINGS = {
         "en": "session limit reached \u00b7 {minutes} min \u00b7 session stopped",
         "pt": "limite de sess\u00e3o cumprido \u00b7 {minutes} min \u00b7 sess\u00e3o parada",
     },
+    "log.break_start": {
+        "es": "descanso \u00b7 {minutes} min \u00b7 despu\u00e9s sigue solo",
+        "en": "break time \u00b7 {minutes} min rest \u00b7 starts again after it",
+        "pt": "descanso \u00b7 {minutes} min \u00b7 depois segue sozinho",
+    },
+    "log.break_end": {
+        "es": "descanso terminado \u00b7 la sesi\u00f3n sigue",
+        "en": "break over \u00b7 session starts again",
+        "pt": "descanso acabou \u00b7 a sess\u00e3o continua",
+    },
     "log.panic_stop": {
         "es": "tecla de p\u00e1nico \u00b7 sesi\u00f3n detenida",
         "en": "panic key \u00b7 session stopped",
@@ -2089,6 +2120,21 @@ STRINGS = {
         "es": "playstyle: {file}",
         "en": "playstyle: {file}",
         "pt": "playstyle: {file}",
+    },
+    "brawlers.plan_off": {
+        "es": "plan apagado",
+        "en": "plan off",
+        "pt": "plano desligado",
+    },
+    "brawlers.plan_set": {
+        "es": "plan {target}",
+        "en": "plan {target}",
+        "pt": "plano {target}",
+    },
+    "brawlers.plan_note": {
+        "es": "plan de farmeo: {plan}",
+        "en": "farm plan: {plan}",
+        "pt": "plano de farm: {plan}",
     },
     "brawlers.hint_auto_off": {
         "es": "La elecci\u00f3n auto est\u00e1 apagada  \u00b7  juega Bull  \u00b7  toca un brawler para volver a encenderla",

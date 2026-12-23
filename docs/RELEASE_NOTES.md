@@ -1,3 +1,17 @@
+# VANTA 0.9.4
+
+Session breaks, never-tap words and the farm plan queue.
+
+- **Session breaks**: Settings (advanced) gains a `session breaks` row that cycles off, 30, 45, 60 and 90 minutes. After that much play the chain rests for 10 minutes, the pill, the rail and Home say `on break`, and the session starts again by itself when auto next is on. The sitting keeps its limit deadline across the break; Stop cancels a break. Off by default.
+- **Session limit fix**: the limit now waits for its deadline. Before this round the first poll after Start stopped the sitting at once and logged `session limit reached` after a few milliseconds.
+- **Never-tap words**: the purchase guard blocks ACCEPT, EQUIP NOW, UPGRADE, BUY, GET, VAULT and any gem price on a suspect frame, even when the frame is not a pay sheet. A team invite or an upgrade button cancels the touch without stopping the app; a gem price or a vault still stops it like a pay sheet.
+- **Farm plan queue**: the Brawlers page pick card gains a `plan` button that cycles a trophy target for the picked brawler (off, 100, 250, 500, 750, 1000) and saves `farm_plan` in settings. Full auto plays the plan in order, skips a brawler whose grid trophies reached its target, and stops cleanly (`plan done: every brawler reached its target`) when every target is done.
+- **Picked brawler reaches full auto**: the live route now passes `--brawlers` with the picked brawler (or the plan list) and `--brawler-targets bull=500,piper=1000`; before this round full auto always rotated `bull`.
+- **New modules**: `vanta/core/breaks.py`, `vanta/core/farmplan.py`.
+- **Copy in three languages**: the break row, the break log lines, the plan button and the plan note in English, Spanish and Portuguese.
+- **Tests**: `tests/test_round205.py` (25 checks) and 5 new checks in `tests/test_purchaseguard.py`. Docs counts updated.
+- Assets: VANTA.exe, VANTA-Setup-0.9.4.exe, LICENSE, SHA256SUMS.txt, release-manifest.json, release-manifest.json.sig.
+
 # VANTA 0.9.3
 
 Simple and advanced workspace.
