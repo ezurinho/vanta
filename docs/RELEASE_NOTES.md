@@ -1,3 +1,12 @@
+# VANTA 0.9.13
+
+Roster search and push all from the command line.
+
+- **Roster search**: the Brawlers page header gains a search field. It filters the 109 cards by name, id or role as you type, ignores case, accents and punctuation (`8 bit` finds 8-Bit, `él primo` finds El Primo, `tank` finds every tank), and says how many brawlers match (`16 of 109`). When nothing fits it shows `no brawler matches · try another name`; the `clear` button or Esc empties the field and shows every card again. The field sits on the header line, so the grid keeps its five whole rows at the 1120x700 window, and the labels are in Spanish, English and Portuguese.
+- **Push all from the command line**: `python -m vanta plan --push-all` fills the farm plan from the last grid read in `farm-stats.json`, the same way the `push all` button does: every known brawler under 1000 trophies, lowest first, up to the 12-row queue. It says how many known brawlers were left out when the queue is full, and leaves the plan alone with `no trophies read yet` or `every brawler is at 1000 or more`.
+- **Tests**: `tests/test_round214.py` (17 checks). Docs counts updated (3669 tests, 3429 headless, 240 Tk-window).
+- Assets: VANTA.exe, VANTA-Setup-0.9.13.exe, LICENSE, SHA256SUMS.txt, release-manifest.json, release-manifest.json.sig.
+
 # VANTA 0.9.12
 
 Push all, and a fixed installed exe.

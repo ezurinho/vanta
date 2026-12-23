@@ -2231,6 +2231,23 @@ STRINGS = {
         "en": "push all",
         "pt": "subir todos",
     },
+    "brawlers.search.label": {"es": "buscar", "en": "search", "pt": "buscar"},
+    "brawlers.search.clear": {"es": "limpiar", "en": "clear", "pt": "limpar"},
+    "brawlers.search.count": {
+        "es": "{n} de {total}",
+        "en": "{n} of {total}",
+        "pt": "{n} de {total}",
+    },
+    "brawlers.search.none": {
+        "es": "ningún brawler coincide",
+        "en": "no brawler matches",
+        "pt": "nenhum brawler coincide",
+    },
+    "brawlers.search.empty": {
+        "es": "ningún brawler coincide · prueba otro nombre",
+        "en": "no brawler matches · try another name",
+        "pt": "nenhum brawler coincide · tente outro nome",
+    },
     "brawlers.hint_auto_off": {
         "es": "La elecci\u00f3n auto est\u00e1 apagada  \u00b7  juega Bull  \u00b7  toca un brawler para volver a encenderla",
         "en": "Auto pick is off  \u00b7  Bull plays  \u00b7  tap a brawler to turn it back on",

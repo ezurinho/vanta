@@ -77,7 +77,8 @@ the app data folder when the exe is frozen (`resources.farm_root()`), the
 checkout root in development, or the explicit `root` a caller passes. The
 `push all` button on the Brawlers page builds a plan from the last grid
 trophies in `farm-stats.json`: every known brawler under 1000 trophies,
-lowest first, up to `MAX_PLAN` rows.
+lowest first, up to `MAX_PLAN` rows. `python -m vanta plan --push-all`
+builds the same plan from the command line and prints the plan text.
 
 The lobby, match and panel stalls are proven with chosen observations and
 short policies. The disconnect and loading branches are also proven on saved

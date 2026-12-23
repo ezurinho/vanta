@@ -1,5 +1,9 @@
 # The interface: one flat, quiet theme
 
+## Round 214: roster search
+
+The Brawlers page header gains a search field on its right side, beside a `clear` button and a count label. Typing filters the 109 cards by name, id or role as you type, ignoring case, accents and punctuation; the count says `16 of 109`, and a query that matches nothing shows `no brawler matches · try another name` under the header. The `clear` button or Esc empties the field and shows every card again. The field sits on the header line, so the grid keeps its five whole rows at the 1120x700 window. The labels are `search` / `clear` in English, `buscar` / `limpiar` in Spanish and `buscar` / `limpar` in Portuguese.
+
 ## Round 213: push all
 
 The Brawlers page pick card gains a `push all` ghost button in the targets

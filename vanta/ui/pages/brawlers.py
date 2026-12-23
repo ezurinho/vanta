@@ -5,7 +5,7 @@ import os
 import tkinter as tk
 
 from ...core import brawler_styles
-from ...core.brawlers import BY_ID, ROLE_COLOR, ROSTER
+from ...core.brawlers import BY_ID, ROLE_COLOR, ROSTER, search_roster
 from ...core.farmplan import (
     next_matches_for,
     next_streak_for,
@@ -57,6 +57,47 @@ class BrawlersPage(tk.Frame):
         self.header = PageHeader(
             self, app.t("page.brawlers.sub", n=len(ROSTER)))
         self.header.pack(fill="x", padx=gx, pady=(pad, T.GAP_ROW))
+        # The roster search lives on the header line: the grid keeps every
+        # row it had at 700 px, and the field sits where the eye looks for
+        # it. It matches a name, an id or a role, ignoring case and accents.
+        self.search_clear = T.Button(
+            self.header.right, app.t("brawlers.search.clear"),
+            self._clear_search, variant="quiet", width=56,
+            height=T.BUTTON_H_TINY, font_size=T.EYEBROW, bg=T.STAGE)
+        self.search_clear.pack(side="right", padx=(T.GAP_CONTROL, 0))
+        self.search_count = T.label(self.header.right, "", size=T.EYEBROW,
+                                    fg=T.MUTED, bg=T.STAGE, anchor="e")
+        self.search_count.pack(side="right", padx=(T.GAP_CONTROL, 0))
+        self.search_field = tk.Frame(self.header.right, bg=T.SURFACE,
+                                     highlightthickness=1,
+                                     highlightbackground=T.EDGE,
+                                     highlightcolor=T.ACCENT)
+        self.search_field.pack(side="right", padx=(T.GAP_CONTROL, 0))
+        self.search_var = tk.StringVar(value="")
+        self.search_entry = tk.Entry(
+            self.search_field, textvariable=self.search_var, bg=T.SURFACE,
+            fg=T.TEXT, insertbackground=T.ACCENT,
+            selectbackground=T.SURFACE3, selectforeground=T.TEXT,
+            relief="flat", bd=0, highlightthickness=0, font=T.font(T.SMALL),
+            width=18, exportselection=False)
+        self.search_entry.pack(fill="x", expand=True, padx=T.GAP_CONTROL,
+                               pady=3)
+        self.search_field.bind(
+            "<Button-1>", lambda _e: self.search_entry.focus_set())
+        self.search_entry.bind("<KeyRelease>", self._search_changed)
+        self.search_entry.bind("<Return>", self._search_changed)
+        self.search_entry.bind("<Escape>", self._clear_search)
+        self.search_entry.bind(
+            "<FocusIn>",
+            lambda _e: self.search_field.configure(
+                highlightbackground=T.ACCENT), add="+")
+        self.search_entry.bind(
+            "<FocusOut>",
+            lambda _e: self.search_field.configure(
+                highlightbackground=T.EDGE), add="+")
+        T.label(self.header.right, app.t("brawlers.search.label"),
+                size=T.EYEBROW, weight="bold", fg=T.DIM,
+                bg=T.STAGE).pack(side="right", padx=(0, T.GAP_CONTROL))
         self.hero = T.Panel(self)
         self.hero.pack(fill="x", padx=gx,
                        pady=(T.GAP_ROW, T.GAP_ROW))
@@ -225,6 +266,9 @@ class BrawlersPage(tk.Frame):
         self.bind("<Destroy>", self._stop_fit, add="+")
         self.by_id = {}
         self._gridded = False
+        self.query = ""
+        self.empty = tk.Label(self.roster, text="", bg=T.STAGE, fg=T.DIM,
+                              font=T.font(T.SMALL), anchor="w")
         for brawler in app.picker.roster:
             card = BrawlerCard(self.roster, brawler, app)
             self.cards.append(card)
@@ -256,23 +300,87 @@ class BrawlersPage(tk.Frame):
         self.roster_view.yview_scroll(3 * step, "units")
         return "break"
 
-    def _set_columns(self, columns):
-        """Re-grid the 109 cells when the viewport changes its count.
+    def _search_changed(self, _event=None):
+        """Filter the roster as the words are typed."""
+        query = self.search_var.get().strip()
+        if query == self.query:
+            return
+        self.query = query
+        self._apply_search()
+
+    def _clear_search(self, _event=None):
+        """Esc or the clear button: empty the field and show every card."""
+        self.search_var.set("")
+        if self.query:
+            self.query = ""
+            self._apply_search()
+        self.search_entry.focus_set()
+        return "break"
+
+    def _apply_search(self):
+        """Re-grid the matches, land on the first row and say the count."""
+        self._set_columns(self.columns, force=True)
+        self._fit_rows()
+        self._update_search()
+        # The scroll region reads the grid's requested height, which the
+        # grid only recomputes on the next idle pass.
+        self.roster.update_idletasks()
+        self._scroll_region()
+        self.roster_view.yview_moveto(0.0)
+
+    def _update_search(self, visible=None):
+        """The count beside the field and the empty line under it."""
+        visible = self._visible_cards() if visible is None else visible
+        if not self.query:
+            self.search_count.configure(text="", fg=T.MUTED)
+        elif not visible:
+            self.search_count.configure(text=self.app.t("brawlers.search.none"),
+                                        fg=T.BAD)
+        else:
+            self.search_count.configure(
+                text=self.app.t("brawlers.search.count", n=len(visible),
+                                total=len(self.cards)),
+                fg=T.MUTED)
+        if visible:
+            self.empty.grid_remove()
+        else:
+            self.empty.configure(text=self.app.t("brawlers.search.empty"))
+            self.empty.grid(row=0, column=0,
+                            columnspan=max(1, self.columns),
+                            sticky="w", padx=6, pady=10)
+
+    def _visible_cards(self):
+        """The cards the search keeps, in the roster's ranked order."""
+        if not self.query:
+            return list(self.cards)
+        allowed = {unit.id for unit in search_roster(
+            [card.brawler for card in self.cards], self.query)}
+        return [card for card in self.cards if card.brawler.id in allowed]
+
+    def _set_columns(self, columns, force=False):
+        """Re-grid the visible cells when the viewport or the search changes.
 
         The rows carry the count, so the cells are laid out with one
         column count at every width instead of keeping the first count
-        after the viewport changes.
+        after the viewport changes. A hidden card leaves the grid so the
+        scroll region is only as tall as the matches.
         """
-        if columns == self.columns and self._gridded:
+        if columns == self.columns and self._gridded and not force:
             return
         self.columns = columns
         for index in range(self.MAX_COLUMNS):
             self.roster.grid_columnconfigure(index, weight=0, uniform="")
         for index in range(columns):
             self.roster.grid_columnconfigure(index, weight=1, uniform="col")
-        for position, card in enumerate(self.cards):
+        visible = self._visible_cards()
+        shown = set()
+        for position, card in enumerate(visible):
             card.grid(row=position // columns, column=position % columns,
                       sticky="nsew", padx=3, pady=2)
+            shown.add(card)
+        for card in self.cards:
+            if card not in shown:
+                card.grid_remove()
         self._gridded = True
         self._row_h = 0
         self._rows = 0
@@ -402,13 +510,16 @@ class BrawlersPage(tk.Frame):
         floor = 64 if T.is_scaled(self) else 56
         row_h = (max(floor, (height - 2 - 4 * (visible - 1)) // visible)
                  if height > 60 else 56)
-        rows = max(1, (len(self.cards) + self.columns - 1) // self.columns)
+        cards = self._visible_cards()
+        rows = max(1, (len(cards) + self.columns - 1) // self.columns)
         if row_h != self._row_h or rows != self._rows:
+            old_rows = max(self._rows, self.roster.grid_size()[1])
             self._row_h = row_h
             self._rows = rows
-            for index in range(rows):
-                self.roster.grid_rowconfigure(index, weight=0, minsize=row_h)
-            for card in self.cards:
+            for index in range(max(rows, old_rows)):
+                self.roster.grid_rowconfigure(
+                    index, weight=0, minsize=row_h if index < rows else 0)
+            for card in cards:
                 card.configure(height=row_h)
             self._scroll_region()
 
@@ -673,6 +784,14 @@ class BrawlersPage(tk.Frame):
                 entries.append((card, match, index == 0, edge,
                                 reasons_for(brawler, self.app.mode_id)))
             self._queue_cards(entries)
+            if self.query:
+                # A mode change re-ranks the slots: the matches move with
+                # the brawlers they hold, so the grid is laid out again.
+                self._set_columns(self.columns, force=True)
+                self._fit_rows()
+                self._update_search()
+                self.roster.update_idletasks()
+                self._scroll_region()
             if (self.winfo_ismapped() and self._faces_job is None
                     and not all(card._photo_loaded for card in self.cards)):
                 self._face_at = 0
