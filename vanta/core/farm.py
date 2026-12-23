@@ -241,6 +241,9 @@ class FarmPolicy:
     # runs out stops the run with its case, so a stuck screen cannot keep
     # the bot tapping for hours and cannot pass as a normal session.
     loading_timeout: float = 45.0
+    # A connecting or reconnecting screen is not a hung load: the game is
+    # retrying the network and needs time.  Wait longer before a restart.
+    connecting_timeout: float = 90.0
     max_loading_restarts: int = 1
     max_lobby_retries: int = 2
     max_match_exits: int = 2
@@ -705,6 +708,7 @@ class FarmCycle:
         self._lobby_ok_at: float | None = None
         self._lobby_gate_at = 0.0
         self._loading_since: float | None = None
+        self._connecting_since: float | None = None
         # One counter per recovery case; the policy sets the limit and the
         # summary prints what each branch tried.
         self.recovery_cases: dict[str, int] = {}
@@ -1484,8 +1488,14 @@ class FarmCycle:
         if observation.screen == Screen.LOADING:
             if self._loading_since is None:
                 self._loading_since = now
+            if observation.signals.get("connecting"):
+                if self._connecting_since is None:
+                    self._connecting_since = now
+            else:
+                self._connecting_since = None
         else:
             self._loading_since = None
+            self._connecting_since = None
         if (observation.screen == Screen.LOBBY
                 and observation.confidence < 0.60
                 and float(observation.signals.get("play_yellow") or 0.0)
@@ -1763,17 +1773,25 @@ class FarmCycle:
 
         if observation.screen == Screen.LOADING:
             self._maybe_nudge(observation, now)
-            if (self._loading_since is not None
-                    and now - self._loading_since
-                    >= self.policy.loading_timeout):
-                reason = "loading screen stuck for %.0fs" % (
-                    now - self._loading_since)
+            connecting = bool(observation.signals.get("connecting"))
+            since = (self._connecting_since if connecting
+                     else self._loading_since)
+            limit = (self.policy.connecting_timeout if connecting
+                     else self.policy.loading_timeout)
+            if since is not None and now - since >= limit:
+                if connecting:
+                    reason = "connecting screen stuck for %.0fs" % (
+                        now - since)
+                else:
+                    reason = "loading screen stuck for %.0fs" % (now - since)
                 restart = getattr(self.actions, "restart_app", None)
                 if restart is not None and self._recover_attempt(
                         "loading", now, reason, "restart_app", restart,
                         (Screen.LOBBY, Screen.MATCH, Screen.LOADING,
                          Screen.BRAWLER_SELECT, Screen.UNKNOWN)):
                     self._loading_since = now
+                    if connecting:
+                        self._connecting_since = now
             return self.state
 
         if (self._pick_since is not None

@@ -183,6 +183,35 @@ def start_guard() -> None:
     log("guard started")
 
 
+def next_failure(fails: int, limit: int = 2) -> tuple[bool, int]:
+    """Count one failure; return (True, 0) when the recovery action is due."""
+    fails += 1
+    if fails >= limit:
+        return True, 0
+    return False, fails
+
+
+def restart_mumu() -> None:
+    """Ask MuMuManager to restart instance 0 after repeated ready failures.
+
+    A wedged emulator does not answer ADB again, and launching the same
+    instance just repeats the failure.  MuMuManager's own control command
+    is the documented way to get a clean instance.
+    """
+    log("restarting MuMu instance 0")
+    code, out = run([MANAGER, "control", "-v", "0", "restart"], timeout=90)
+    if code != 0:
+        log("MuMu restart failed: %s" % (out or code))
+
+
+def restart_game() -> bool:
+    """Force-stop Brawl Stars and start it again after repeated failures."""
+    log("restarting Brawl Stars")
+    run([ADB, "-s", SERIAL, "shell", "am", "force-stop", PACKAGE], timeout=15)
+    time.sleep(2)
+    return ensure_game()
+
+
 def ensure_mumu() -> bool:
     info = manager_info()
     if not info.get("is_process_started"):
@@ -306,9 +335,7 @@ def recover_screen() -> bool:
         connection = observation.signals.get("dialog_kind") == "connection"
     log("dialog did not close after %d taps; restarting Brawl Stars"
         % len(waits))
-    run([ADB, "-s", SERIAL, "shell", "am", "force-stop", PACKAGE], timeout=15)
-    time.sleep(2)
-    return ensure_game()
+    return restart_game()
 
 
 def _load_settings() -> dict:
@@ -459,17 +486,33 @@ def main(argv=None) -> int:
     except ValueError:
         stall = 180.0
     log("farm daemon starting")
+    mumu_fails = 0
+    game_fails = 0
+    stall_streak = 0
     while True:
         if os.path.exists(STOP_FILE):
             log("stop file found; exiting")
             return 0
         start_guard()
         stop_stale_live()
-        if not ensure_mumu() or not ensure_game():
+        if not ensure_mumu():
+            due, mumu_fails = next_failure(mumu_fails)
+            if due:
+                restart_mumu()
             time.sleep(15)
             if args.once:
                 return 1
             continue
+        mumu_fails = 0
+        if not ensure_game():
+            due, game_fails = next_failure(game_fails)
+            if due:
+                restart_game()
+            time.sleep(15)
+            if args.once:
+                return 1
+            continue
+        game_fails = 0
         if not recover_screen():
             log("screen recovery failed; retrying")
             time.sleep(15)
@@ -486,10 +529,20 @@ def main(argv=None) -> int:
             log("stop file found; exiting")
             return 0
         if outcome == "exited":
+            stall_streak = 0
             log("live loop exited with %s" % code)
         elif outcome == "stalled":
             log("live loop stalled for %.0fs; restarting" % stall)
+            stall_streak += 1
+            if stall_streak >= 2:
+                # Two freezes in a row are a wedged game process, not a
+                # slow frame.  Force-stop and start it fresh.
+                log("live loop stalled %d times in a row; restarting Brawl "
+                    "Stars" % stall_streak)
+                restart_game()
+                stall_streak = 0
         else:
+            stall_streak = 0
             log("live loop could not start")
         if args.once:
             return 0 if outcome == "exited" else 1
