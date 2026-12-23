@@ -1,3 +1,15 @@
+# VANTA 0.9.6
+
+Connection dialogs, the night farm follows your plan and a stuck-loop watchdog.
+
+- **Connection dialogs**: `ScreenVision` now names the Brawl Stars connection lost, login failed and session conflict dialogs as `disconnect` with `dialog_kind: connection`, and taps the measured Try again / Reload button at the bottom centre. `FarmCycle` retries that button with a growing wait (2, 4, 8, 12, 15 s) before it restarts the game, and allows three restarts; a Wi-Fi drop no longer ends the night run. The Idle Disconnect dialog keeps its own RELOAD label path.
+- **Daemon follows the plan**: `scripts/farm_daemon.py` now reads the saved settings and passes the farm plan as `--brawlers` and `--brawler-targets` (and the saved playstyle), so the plan built on the Brawlers page reaches the night farm. With no plan it keeps `bull,brock` and `universal`.
+- **Stuck-loop watchdog**: the daemon passes `--ui-status` and watches that file; when the live loop stops writing for 180 seconds (`VANTA_FARM_STALL`), it stops and restarts the child. The stop file still ends the daemon between runs.
+- **Foreground recovery**: `ensure_game` reads the resumed activity; when Brawl Stars is alive behind another app, it brings the game back to the front instead of starting a second copy.
+- **Pre-loop recovery**: `recover_screen` taps the connection dialog up to four times with backoff before it force-stops the game.
+- **Tests**: `tests/test_round207.py` (30 checks). Docs counts updated.
+- Assets: VANTA.exe, VANTA-Setup-0.9.6.exe, LICENSE, SHA256SUMS.txt, release-manifest.json, release-manifest.json.sig.
+
 # VANTA 0.9.5
 
 MuMu Player 12 rare resolutions, stale profile self-heal and full-AFK start.

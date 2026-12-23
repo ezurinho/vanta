@@ -76,7 +76,12 @@ screen.
 - `lobby`: one wide bottom action button without the centre panel or grid.
 - `disconnect`: dark border strips, a centre panel and a red/orange warning
   area. It outranks a player bar because the bar can remain visible behind the
-  overlay.
+  overlay. The signal `dialog_kind` names the panel: `idle` for the Idle
+  Disconnect card with its white RELOAD label, `connection` for the connection
+  lost, login failed or session conflict dialog (a dark panel with a wide
+  bright Try again / Reload button at the bottom centre; the reader returns
+  that button's measured centre), and `other` for any other dialog. A thin
+  progress bar is not a button, and a blank dark menu keeps its own screen.
 - `unknown`: none of the above. It comes with a `reason`: `below_threshold`
   when there was menu-shaped evidence (a tile block or a lit bottom band)
   that missed a gate, `no_evidence` when there was none. It is not treated as
@@ -151,7 +156,13 @@ points for the calibration file.
 ## Recovery and logs
 
 A disconnect dialog or any state deadline goes through `stuck`: close the
-dialog, press Back, return to the known lobby, then requeue. An unknown screen
+dialog, press Back, return to the known lobby, then requeue. A connection
+dialog (`dialog_kind: connection`) has its own retry path: it taps the
+measured Try again / Reload button, waits 2, 4, 8, 12 and then 15 seconds
+between taps, and after 8 taps restarts the app once; three restarts are
+allowed before the run stops with `connection dialog did not clear`. A
+connection dialog that comes back after a restart is answered again instead
+of waiting out the relaunch timeout. An unknown screen
 is given 12 seconds in a state, which is longer than a Brawl Ball respawn; a
 frozen feed is recovered after that. While a match is active, a frame that
 looks like a portrait grid but has no player bar is treated as a lost match

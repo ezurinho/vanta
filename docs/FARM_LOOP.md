@@ -42,7 +42,8 @@ stop. A branch never sleeps and never retries without a new frame.
 | `lobby` | LOBBY for `lobby_timeout` (30 s) without progress, or 8 s on one menu node | `back_to_lobby` | 2 | `lobby` |
 | `match` | MATCH for `match_timeout` (900 s) | `back_to_lobby` | 2 | `match` |
 | `panel` | RESULT for `result_timeout` (45 s) | `back_to_lobby` | 3 | `panel` |
-| `disconnect` | a disconnect dialog | `dismiss_dialog` | 5 | `disconnect` |
+| `disconnect` | an Idle Disconnect dialog | `dismiss_dialog` | 5 | `disconnect` |
+| `connection` | a connection lost / session conflict dialog | `dismiss_dialog` (2-15 s backoff), then `restart_app` | 8 taps, 3 restarts | `disconnect` |
 | `unknown` | UNKNOWN for `unknown_grace` (4 s) | BACK, BACK again | 2 | `unknown` |
 
 Each exit that runs appends one `recover` event with `case`, `attempt`,

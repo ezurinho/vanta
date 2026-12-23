@@ -327,6 +327,12 @@ IDLE_LABEL = (0.26, 0.555, 0.44, 0.640)
 # the frame; the second value is only a fallback.
 IDLE_RELOAD = (0.24, 0.550, 0.42, 0.640)
 IDLE_RELOAD_POINT = (0.312, 0.588)
+# The connection lost / login failed / session conflict dialogs carry one
+# wide bright Try again or Reload button at the bottom centre.  borabrawl
+# measures Try again at (0.495, 0.898) and Reload at (0.505, 0.897) on
+# 1920x1080.  A thin progress bar does not fill this band's height, so a
+# connecting screen is not a button.
+DIALOG_BUTTON = (0.30, 0.80, 0.70, 0.97)
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 RESULT_TEMPLATES = (os.path.join(ROOT, "assets", "ui", "result_victory.png"),
                     os.path.join(ROOT, "assets", "ui", "result_defeat.png"))
@@ -400,6 +406,54 @@ def _reload_point(frame) -> Point | None:
             return None
         return ((x0 + float(xs.mean())) / width,
                 (y0 + float(ys.mean())) / height)
+    except Exception:
+        return None
+
+
+def _dialog_button(frame, thresholds) -> Point | None:
+    """Centre of a wide bright button in a dark dialog's bottom band.
+
+    A connection dialog puts its only control there.  The run is the widest
+    group of columns lit across at least a third of the band; a thin label
+    or a progress bar cannot reach that height, and a flat dark panel has
+    no bright run at all.
+    """
+    try:
+        import numpy as np
+
+        image = getattr(frame, "_numpy", frame)
+        height, width = int(image.shape[0]), int(image.shape[1])
+        x1, y1, x2, y2 = DIALOG_BUTTON
+        band = image[int(y1 * height):int(y2 * height),
+                     int(x1 * width):int(x2 * width)]
+        if band.size == 0 or band.ndim < 3:
+            return None
+        high = band.astype(np.int16).max(axis=2)
+        lit = high > thresholds.bright
+        columns = lit.mean(axis=0) >= 0.35
+        if not columns.any():
+            return None
+        best_start = best_end = best_run = 0
+        start = None
+        for index, flag in enumerate(columns):
+            if flag and start is None:
+                start = index
+            elif not flag and start is not None:
+                if index - start > best_run:
+                    best_start, best_end, best_run = start, index, index - start
+                start = None
+        if start is not None and len(columns) - start > best_run:
+            best_start, best_end, best_run = (
+                start, len(columns), len(columns) - start)
+        if best_run < 0.35 * len(columns):
+            return None
+        sub = lit[:, best_start:best_end]
+        ys, xs = np.nonzero(sub)
+        if xs.size == 0 or ys.size == 0:
+            return None
+        cx = (best_start + float(xs.mean())) / float(len(columns))
+        cy = float(ys.mean()) / float(lit.shape[0])
+        return (x1 + cx * (x2 - x1), y1 + cy * (y2 - y1))
     except Exception:
         return None
 
@@ -1080,9 +1134,20 @@ class ScreenVision:
                     and overlay_centre["bright"] <= 0.05
                     and overlay_centre["colour"] >= 0.10
                     and overlay_dark >= 0.15):
+                button = _dialog_button(frame, self.thresholds)
+                if button is not None:
+                    return ScreenObservation(
+                        Screen.DISCONNECT, 0.85, False,
+                        {"idle_overlay": 1, "dialog_kind": "connection",
+                         "dialog_button": [round(button[0], 3),
+                                           round(button[1], 3)],
+                         "result_title": round(early_title[1], 3),
+                         "centre_dark": round(overlay_centre["dark"], 3),
+                         "border_dark": round(overlay_dark, 3)},
+                        action=button)
                 return ScreenObservation(
                     Screen.DISCONNECT, 0.85, False,
-                    {"idle_overlay": 1,
+                    {"idle_overlay": 1, "dialog_kind": "idle",
                      "result_title": round(early_title[1], 3),
                      "centre_dark": round(overlay_centre["dark"], 3),
                      "border_dark": round(overlay_dark, 3)},
@@ -1337,7 +1402,8 @@ class ScreenVision:
                 # button. Read its centre from this frame; a fixed point
                 # missed it on the 720p captures.
                 return ScreenObservation(Screen.DISCONNECT, score, False,
-                                         {"template": name, "template_score": round(score, 3)},
+                                         {"template": name, "template_score": round(score, 3),
+                                          "dialog_kind": "idle"},
                                          action=(_reload_point(frame)
                                                  or IDLE_RELOAD_POINT))
             if name in ("brawlers", "battlecard"):
@@ -1445,7 +1511,14 @@ class ScreenVision:
                  "centre_warning": round(centre["warning"], 3),
                  "border_dark": round(border_dark, 3),
                  "black_loading": 1})
+        dialog_button = None
+        if (not player and border_dark >= 0.40
+                and centre["dark"] >= 0.45
+                and 0.005 <= centre["bright"] <= 0.25):
+            dialog_button = _dialog_button(frame, self.thresholds)
+        connection_dialog = dialog_button is not None
         dialog = (idle_dialog
+                  or connection_dialog
                   or (border_dark >= self.thresholds.dialog_border_dark
                    and centre["bright"] >= 0.12
                    and self.thresholds.dialog_warning
@@ -1477,12 +1550,20 @@ class ScreenVision:
             # full signal set it had before the match fast path existed.
             signals.update(self._menu_pass(frame, centre_image)[0])
             self._last_select_digest = None
-            # The real Idle Disconnect button is left of centre. Use the
-            # label this frame proves; other dialogs keep the documented
-            # centre fallback.
+            kind = ("idle" if idle_dialog
+                    else "connection" if connection_dialog else "other")
+            signals["dialog_kind"] = kind
+            if kind == "connection" and dialog_button is not None:
+                signals["dialog_button"] = [round(dialog_button[0], 3),
+                                            round(dialog_button[1], 3)]
+                action = dialog_button
+            else:
+                # The real Idle Disconnect button is left of centre. Use the
+                # label this frame proves; other dialogs keep the documented
+                # centre fallback.
+                action = _reload_point(frame) or (0.35, 0.600)
             return ScreenObservation(Screen.DISCONNECT, 0.90, player, signals,
-                                     action=(_reload_point(frame)
-                                             or (0.35, 0.600)))
+                                     action=action)
         if player:
             # MATCH deliberately carries only the player, centre and border
             # signals: the menu-only regions are not read on this path.
