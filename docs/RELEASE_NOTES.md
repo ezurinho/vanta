@@ -1,3 +1,12 @@
+# VANTA 0.9.8
+
+Trophy sign results and farm plan sharing.
+
+- **Trophy sign results**: a Showdown rank panel has no VICTORY or DEFEAT word, but it prints a white plus or minus in front of the trophy change. `_result_trophy_sign` reads that sign and the digit beside it with no OCR: a plus sets `outcome: victory`, a minus sets `outcome: defeat`, with `outcome_reason: trophy_sign` and `trophy_sign: 1` or `-1`. The real `result-rank3.png` capture reads `victory` (+3) and `result-rank4.png` reads `defeat` (-1). A title or a rank delta read first keeps its own verdict, and an unclear glyph leaves the outcome unknown. The ledger reads `signals["outcome"]`, so History and the Dashboard get a real result on those panels.
+- **Farm plan sharing**: the Brawlers page pick card gains `copy plan` and `paste plan` buttons. Copy puts one plain line on the clipboard (`bull=500, piper=1000`); paste reads ids or display names (`8-Bit=500`) with `=`, `:` or one space, saves the plan and refreshes the card. A bad line logs `bad plan · ...` and leaves the saved plan alone. `python -m vanta plan` shows the saved plan, `--set "bull=500, piper=1000"` replaces it, `--clear` empties it, and `--export PATH` / `--import PATH` save or load the same text file. A bad plan never changes the saved one.
+- **Tests**: `tests/test_round209.py` (14 checks). Docs counts updated (3545 tests, 3305 headless, 240 Tk-window).
+- Assets: VANTA.exe, VANTA-Setup-0.9.8.exe, LICENSE, SHA256SUMS.txt, release-manifest.json, release-manifest.json.sig.
+
 # VANTA 0.9.7
 
 Showdown fourth place, connecting screens and the daemon recovery chain.

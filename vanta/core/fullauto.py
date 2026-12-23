@@ -310,6 +310,10 @@ MATCH_JOYSTICK = (0.02, 0.78, 0.20, 0.98)
 # much brighter than the lobby's profile bars, and it is the evidence that
 # separates a rank panel from the PLAY button on the lobby.
 RESULT_RANK = (0.0, 0.0, 0.32, 0.20)
+# The printed trophy change on a result panel sits under the title,
+# left of the first player card.  The sign and the digits are white
+# with a dark outline at every measured size.
+RESULT_DELTA = (0.060, 0.160, 0.170, 0.230)
 GRID = (0.08, 0.16, 0.92, 0.84)
 BORDER = ((0.0, 0.0, 1.0, 0.10), (0.0, 0.90, 1.0, 1.0),
           (0.0, 0.10, 0.09, 0.90), (0.91, 0.10, 1.0, 0.90))
@@ -884,6 +888,67 @@ def _result_rank_delta(frame) -> tuple[int, int | None] | None:
     return int(rank.group(1)), change
 
 
+def _result_trophy_sign(frame) -> int | None:
+    """+1 for a printed +N trophy line, -1 for -N, or None.
+
+    A Showdown rank panel prints "Rank: 4" and the trophy change under it;
+    the title has no VICTORY or DEFEAT word.  The sign glyph is a small white
+    plus or minus in front of the digits.  Read its shape, not the number:
+    a plus is as tall as wide, a minus is a short flat bar.  No OCR and no
+    guessed outcome when the glyph is not clear.
+    """
+    try:
+        import cv2
+        import numpy as np
+
+        image = getattr(frame, "_numpy", frame)
+        height, width = int(image.shape[0]), int(image.shape[1])
+        x1, y1, x2, y2 = RESULT_DELTA
+        band = image[int(y1 * height):int(y2 * height),
+                     int(x1 * width):int(x2 * width)]
+        if band.size == 0 or band.ndim < 3:
+            return None
+        data = band.astype(np.int16)
+        white = ((data[:, :, 2] > 200) & (data[:, :, 1] > 200)
+                 & (data[:, :, 0] > 200)).astype(np.uint8)
+        band_h, band_w = white.shape
+        count, _labels, stats, _centres = cv2.connectedComponentsWithStats(
+            white, 8)
+        min_area = max(6, int(0.000012 * width * height))
+        boxes = []
+        for index in range(1, count):
+            bx, by, bw, bh, area = (int(value) for value in stats[index])
+            if area < min_area:
+                continue
+            if (bx <= 1 or by <= 1 or bx + bw >= band_w - 1
+                    or by + bh >= band_h - 1):
+                continue
+            if bw > 0.40 * band_w:
+                continue
+            boxes.append((bx, by, bw, bh))
+        boxes.sort()
+        for index, (bx, by, bw, bh) in enumerate(boxes):
+            aspect = bw / float(max(1, bh))
+            centre_y = by + bh / 2.0
+            is_minus = (aspect >= 2.2 and bh <= 0.22 * band_h
+                        and bw >= 0.25 * band_h)
+            is_plus = (0.65 <= aspect <= 1.45 and bh >= 0.20 * band_h
+                       and bw >= 0.20 * band_h)
+            if not (is_minus or is_plus):
+                continue
+            has_digit = False
+            for dx, dy, _dw, dh in boxes[index + 1:]:
+                if (dh >= 0.28 * band_h and dx > bx + bw - 2
+                        and abs((dy + dh / 2.0) - centre_y) <= 0.28 * band_h):
+                    has_digit = True
+                    break
+            if has_digit:
+                return 1 if is_plus else -1
+        return None
+    except Exception:
+        return None
+
+
 def _action_center(image, thresholds: ScreenThresholds) -> tuple[float, float] | None:
     """The centre of the one wide bottom control, in crop fractions.
 
@@ -1232,6 +1297,9 @@ class ScreenVision:
                        "result_title": (round(early_title[1], 3)
                                         if early_title is not None else 0.0)}
             rank = _result_rank_delta(frame) if outcome is None else None
+            trophy_sign = None
+            if outcome is None and rank is None:
+                trophy_sign = _result_trophy_sign(frame)
             if outcome is not None:
                 signals["outcome"] = outcome
             elif rank is not None:
@@ -1246,6 +1314,15 @@ class ScreenVision:
                 signals["result_rank"] = rank[0]
                 if rank[1] is not None:
                     signals["result_trophy_delta"] = rank[1]
+            elif trophy_sign is not None:
+                # No OCR engine needed: the printed plus or minus in front
+                # of the trophy line already names the verdict.  A positive
+                # change is a win, a negative one is a loss; the number
+                # stays unread and is not guessed.
+                outcome = "victory" if trophy_sign > 0 else "defeat"
+                signals["outcome"] = outcome
+                signals["outcome_reason"] = "trophy_sign"
+                signals["trophy_sign"] = trophy_sign
             else:
                 # The panel is accepted by its buttons and its dark bar; why
                 # the winner is unread goes into the debug sidecar.

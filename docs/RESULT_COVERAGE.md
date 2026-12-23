@@ -9,8 +9,18 @@ OFFER, and keeps the matched name as `outcome`. The old order returned a
 result panel as OFFER or as a result with no outcome. The 1080p panels in
 `captures/audit/tanda*/results/` measured 0/8 outcomes before this change and
 8/8 after it. A titleless 720p panel still passes through `result_buttons` as
-`Screen.RESULT`, but its outcome stays `None` unless the title strip prints a
-word (`VICTORY`, `DEFEAT`, `DRAW`, through the OCR fallback).
+`Screen.RESULT`; its outcome stays `None` unless the title strip prints a
+word (`VICTORY`, `DEFEAT`, `DRAW`, through the OCR fallback) or the printed
+trophy sign is clear.
+
+A Showdown rank panel has no title word, but it prints a trophy change under
+the rank. `_result_trophy_sign` reads the white plus or minus glyph in the
+`RESULT_DELTA` band (`0.060, 0.160, 0.170, 0.230`) and the digit beside it
+with no OCR. A plus sets `outcome: victory`, a minus sets `outcome: defeat`,
+with `outcome_reason: trophy_sign` and `trophy_sign: 1` or `-1`. The real
+`result-rank3.png` capture reads `victory` (+3) and `result-rank4.png` reads
+`defeat` (-1). A title or a rank delta read first keeps its own verdict, and
+an unclear glyph leaves the outcome unknown.
 
 The saved `result-live-*.png` set has 36 frames:
 
@@ -42,6 +52,8 @@ The titleless panels carry the reason in their JSON sidecar:
 | `result-live-20261209-150436-02.png` | merged result panel | none | `title_missing` |
 | `result-live-20261209-150056-01.png` | Game Highlight panel | none | `title_missing` |
 | `result-live-20261209-010245-01.png` | live respawn (`Back in: 5`) | none | panel not confirmed |
+| `result-rank3.png` | Showdown rank 3 panel | victory | `trophy_sign` |
+| `result-rank4.png` | Showdown rank 4 panel | defeat | `trophy_sign` |
 
 `FarmCycle` polls the captured frames for up to `result_probe_frames` (12)
 when the outcome is not readable. It sends the result action immediately when

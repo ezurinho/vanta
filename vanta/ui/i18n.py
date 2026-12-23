@@ -2136,6 +2136,16 @@ STRINGS = {
         "en": "farm plan: {plan}",
         "pt": "plano de farm: {plan}",
     },
+    "brawlers.plan_copy": {
+        "es": "copiar plan",
+        "en": "copy plan",
+        "pt": "copiar plano",
+    },
+    "brawlers.plan_paste": {
+        "es": "pegar plan",
+        "en": "paste plan",
+        "pt": "colar plano",
+    },
     "brawlers.hint_auto_off": {
         "es": "La elecci\u00f3n auto est\u00e1 apagada  \u00b7  juega Bull  \u00b7  toca un brawler para volver a encenderla",
         "en": "Auto pick is off  \u00b7  Bull plays  \u00b7  tap a brawler to turn it back on",
@@ -2521,6 +2531,31 @@ STRINGS = {
     "empty.history.error.hint": {"es": "La carpeta de datos no respondió. Revisa que exista y que puedas leerla; el resto de la app sigue en pie.", "en": "The data folder did not answer. Check that it exists and that you can read it; the rest of the app is fine.", "pt": "A pasta de dados não respondeu. Verifique se ela existe e se você pode lê-la; o resto do app continua."},
     "empty.history.retry": {"es": "reintentar", "en": "retry", "pt": "tentar de novo"},
     "palette.check_updates": {"es": "buscar actualizaciones", "en": "check for updates", "pt": "verificar atualizações"},
+    "log.plan_copy_empty": {
+        "es": "no hay plan para copiar",
+        "en": "no plan to copy",
+        "pt": "nenhum plano para copiar",
+    },
+    "log.plan_copied": {
+        "es": "plan copiado · {n} brawlers",
+        "en": "plan copied · {n} brawlers",
+        "pt": "plano copiado · {n} brawlers",
+    },
+    "log.plan_paste_empty": {
+        "es": "el portapapeles no tiene un plan",
+        "en": "the clipboard has no plan",
+        "pt": "a área de transferência não tem um plano",
+    },
+    "log.plan_bad": {
+        "es": "plan no válido · {error}",
+        "en": "bad plan · {error}",
+        "pt": "plano inválido · {error}",
+    },
+    "log.plan_pasted": {
+        "es": "plan pegado · {n} brawlers",
+        "en": "plan pasted · {n} brawlers",
+        "pt": "plano colado · {n} brawlers",
+    },
     "log.recap": {
         "es": "resumen copiado y guardado en {path}",
         "en": "recap copied and saved to {path}",

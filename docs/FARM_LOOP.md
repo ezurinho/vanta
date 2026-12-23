@@ -17,7 +17,7 @@ python -m vanta.core.farmloop --frames captures/states --prefix state-
 | `lobby` | the lobby template is accepted | `pick`, `match` | taps PLAY only with a trophy read and a strong template |
 | `pick` | the brawler grid has a real SELECT button | `match` | reads the brawler name, mastery and grid counts |
 | `match` | a player bar or the countdown is visible | `result` | no menu tap; combat input only |
-| `result` | a result title or its buttons are visible | `requeue` | reads the outcome and the combat row |
+| `result` | a result title, its buttons or a printed trophy sign is visible | `requeue` | reads the outcome and the combat row; a titleless Showdown panel gets `victory` or `defeat` from the printed sign |
 | `requeue` | the panel is left | `lobby` or `match` | PLAY AGAIN goes to the next match; PROCEED/BACK goes to the lobby |
 | `recover` | a named stall needs its exit | `lobby`, `match` | one tap per attempt, then stop |
 | `stopped` | a limit is spent | — | the stop line keeps the reason and the case |
