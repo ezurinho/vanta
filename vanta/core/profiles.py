@@ -24,14 +24,23 @@ _SAFE = re.compile(r"[^A-Za-z0-9._-]+")
 
 # The frames VANTA has a measured layout for.  Both orientations are listed:
 # a phone can report 1080x2400 while the captured game frame is 2400x1080.
-# An emulator window may be 1297x752 (the measured MuMu client area), which is
-# why this is a set and not just the familiar 16:9 sizes.
+# MuMu Player 12 adds its own chrome to the window: a 1920x1080 display has a
+# 1920x1120 window, a 1600x900 display a 1600x928 window and a 1280x720
+# display a 1280x748 window.  The default MuMu capture is 1297x780 (title bar
+# included) and the measured client area is 1297x752.  scrcpy rounds a scaled
+# stream to a multiple of 8: 960x540 arrives as 960x536 and a 720-wide stream
+# of a 720p display arrives as 720x404 or 720x408.  These are listed so the
+# refusal message names them, but any plausible game frame is accepted below.
 SUPPORTED_RESOLUTIONS = frozenset({
     (1280, 720), (720, 1280),
     (1297, 752), (752, 1297),
+    (1297, 780), (780, 1297),
+    (1280, 748), (748, 1280),
     (1366, 768), (768, 1366),
     (1600, 900), (900, 1600),
+    (1600, 928), (928, 1600),
     (1920, 1080), (1080, 1920),
+    (1920, 1120), (1120, 1920),
     (2560, 1440), (1440, 2560),
     (3840, 2160), (2160, 3840),
     (1024, 768), (768, 1024),
@@ -46,17 +55,42 @@ SUPPORTED_RESOLUTIONS = frozenset({
     (1440, 3040), (3040, 1440),
     (1440, 3200), (3200, 1440),
     (720, 1600), (1600, 720),
+    (960, 540), (540, 960),
+    (960, 536), (536, 960),
+    (720, 404), (404, 720),
+    (720, 408), (408, 720),
 })
 CALIBRATION_TOLERANCE = 0.15
+
+# A game frame is a wide rectangle, not a square and not a strip.  The known
+# table above stays the measured set; these bounds accept the other real
+# frames an emulator or a scaled stream can produce (a MuMu 12 window with
+# chrome, a scrcpy stream capped at 720 or 960 pixels) without accepting a
+# thumbnail, a 4:3 desktop or a broken capture.
+MIN_LONG_SIDE = 640
+MIN_SHORT_SIDE = 360
+MIN_ASPECT = 1.5
+MAX_ASPECT = 2.4
+
+
+def _plausible_viewport(width: int, height: int) -> bool:
+    long_side, short_side = max(width, height), min(width, height)
+    if long_side < MIN_LONG_SIDE or short_side < MIN_SHORT_SIDE:
+        return False
+    aspect = long_side / float(short_side)
+    return MIN_ASPECT <= aspect <= MAX_ASPECT
 
 
 def resolution_problem(width: int, height: int) -> str | None:
     """Why a detected frame is not one VANTA supports, or None.
 
-    A 720p floor avoids accepting a tiny screencap as a playable frame; the
-    curated set covers the emulator client areas and phone orientations the
-    layout has been checked against.  This is a refusal, not a warning: a
-    wrong viewport makes every normalized tap land somewhere else.
+    A known measured frame is accepted, and so is any plausible game frame:
+    at least 640x360 with an aspect between 1.5 and 2.4.  That covers the
+    MuMu Player 12 window with its title bar (1920x1120, 1297x780), the
+    scaled scrcpy stream (720x404, 960x536) and the phone orientations
+    without needing a new entry for every window size.  A tiny screencap, a
+    4:3 desktop or a strip is still refused: a wrong viewport makes every
+    normalized tap land somewhere else.
     """
     try:
         width, height = int(width), int(height)
@@ -64,12 +98,14 @@ def resolution_problem(width: int, height: int) -> str | None:
         return "resolution must be two whole numbers"
     if width <= 0 or height <= 0:
         return "resolution must be positive, got %dx%d" % (width, height)
-    if (width, height) in SUPPORTED_RESOLUTIONS:
+    if (width, height) in SUPPORTED_RESOLUTIONS or _plausible_viewport(width, height):
         return None
     supported = ", ".join("%dx%d" % pair for pair in sorted(
         SUPPORTED_RESOLUTIONS, key=lambda pair: (pair[0] * pair[1], pair)))
-    return ("%dx%d is not a supported viewport; supported: %s"
-            % (width, height, supported))
+    return ("%dx%d is not a supported viewport; supported: %s "
+            "(or any game frame at least %dx%d with aspect %.1f to %.1f)"
+            % (width, height, supported, MIN_LONG_SIDE, MIN_SHORT_SIDE,
+               MIN_ASPECT, MAX_ASPECT))
 
 
 def profile_drift(profile: "DeviceProfile | None", width: int, height: int,
@@ -93,6 +129,34 @@ def profile_drift(profile: "DeviceProfile | None", width: int, height: int,
     return ("live %dx%d differs from calibration %dx%d by more than %.0f%%; "
             "rerun vanta setup" % (live[0], live[1], pair[0], pair[1],
                                    tolerance * 100))
+
+
+def profile_matches(profile: "DeviceProfile | None", width: int,
+                    height: int) -> bool:
+    """True when the live size is the saved one, in either orientation."""
+    if profile is None:
+        return True
+    pair = (profile.width, profile.height)
+    live = (int(width), int(height))
+    return live == pair or live == (pair[1], pair[0])
+
+
+def refresh_profile(profile: "DeviceProfile", width: int, height: int,
+                    dpi: int | None = None,
+                    rotation: int | None = None) -> "DeviceProfile":
+    """The same profile moved to a new live viewport.
+
+    The serial, source and adb stay; the normalized pick point stays valid
+    because it is a fraction of the frame.  The scale is recomputed from the
+    new size.  DPI and rotation are replaced only when the caller read them
+    live, so a refresh from `wm size` alone never invents a density.
+    """
+    return DeviceProfile(
+        profile.serial, profile.source, profile.adb,
+        int(width), int(height),
+        int(dpi) if dpi else profile.dpi,
+        int(rotation) if rotation is not None else profile.rotation,
+        pick_button=profile.pick_button)
 
 
 @dataclass(frozen=True)
@@ -142,10 +206,15 @@ class ProfileError(ValueError):
     """A profile that exists but cannot be trusted."""
 
 
+def profile_folder(folder: str | None = None) -> str:
+    """The profile folder without creating it: reads stay side-effect free."""
+    override = os.environ.get("VANTA_PROFILE_DIR", "").strip()
+    return folder or override or os.path.join(app_data_dir(), "profiles")
+
+
 def profile_dir() -> str:
     """The local profile folder, created on first use."""
-    override = os.environ.get("VANTA_PROFILE_DIR", "").strip()
-    path = override or os.path.join(app_data_dir(), "profiles")
+    path = profile_folder()
     os.makedirs(path, exist_ok=True)
     return path
 
@@ -159,7 +228,15 @@ def profile_name(serial: str) -> str:
 
 
 def profile_path(serial: str, folder: str | None = None) -> str:
-    return os.path.join(folder or profile_dir(), profile_name(serial))
+    return os.path.join(profile_folder(folder), profile_name(serial))
+
+
+def profile_exists(serial: str, folder: str | None = None) -> bool:
+    """True when a saved profile file exists for this serial."""
+    try:
+        return os.path.isfile(profile_path(serial, folder))
+    except (OSError, ValueError):
+        return False
 
 
 def _positive_int(data, key: str) -> int:

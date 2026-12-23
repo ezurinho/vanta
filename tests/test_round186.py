@@ -93,7 +93,7 @@ class ResolutionGuideTest(unittest.TestCase):
         text = doctor.resolution_guide((1080, 1920), 240, "MuMu")
         self.assertIn("1280x720", text)
         self.assertIn("1080x1920", text)
-        self.assertIn("1280x720", doctor.resolution_guide((1280, 721), 240))
+        self.assertIn("1280x720", doctor.resolution_guide((800, 600), 240))
 
 
 if __name__ == "__main__":

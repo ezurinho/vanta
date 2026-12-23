@@ -105,8 +105,11 @@ play"; `vanta setup` and `vanta doctor` never start it. If only an emulator's
 `adb.exe` is found, the label says `(solo adb)`: the installation is present,
 not an online device.
 
-The `screen` line is the same verdict as `vanta live --check`: an unsupported
-size or a calibration more than 15 % away from the live one fails in both. A
+The `screen` line is the same verdict as `vanta live --check`: an implausible
+size fails in both. A live size that is plausible but more than 15 % away
+from the saved profile is not a failure: the profile is moved to the live
+size (with the live DPI and rotation when they were read), saved when the
+profile file exists, and the line says `profile updated from AxB to WxH`. A
 geometry taken from the saved profile because the device did not answer is a
 warning marked `(saved profile, not read live)`, never `ok`.
 
@@ -114,25 +117,41 @@ warning marked `(saved profile, not read live)`, never `ok`.
 
 A touch coordinate is a fraction of the **captured frame**. The live route
 converts it with the frame's current width and height, so DPI only changes the
-report and the HUD scale, not the fraction. The supported viewports are:
+report and the HUD scale, not the fraction. A frame is accepted when it is a
+known measured size or a plausible game frame: at least `640x360` with an
+aspect between 1.5 and 2.4. The measured sizes are:
 
 | Orientation | Sizes |
 |---|---|
-| Landscape / emulator | `1280x720`, `1297x752`, `1366x768`, `1600x900`, `1920x1080`, `2560x1440`, `3840x2160`, `1024x768`, `1280x800`, `1920x1200`, `2400x1080`, `2340x1080`, `3200x1440`, `1600x720`, `2160x1080`, `2520x1080`, `3040x1440`, `2532x1170`, `2778x1284` |
+| Landscape / emulator | `1280x720`, `1297x752`, `1297x780`, `1280x748`, `1366x768`, `1600x900`, `1600x928`, `1920x1080`, `1920x1120`, `2560x1440`, `3840x2160`, `1024x768`, `1280x800`, `1920x1200`, `2400x1080`, `2340x1080`, `3200x1440`, `1600x720`, `2160x1080`, `2520x1080`, `3040x1440`, `2532x1170`, `2778x1284`, `960x540`, `960x536`, `720x404`, `720x408` |
 | Portrait / phone | the same pairs swapped, plus `720x1600`, `1080x2160`, `1080x2520`, `1170x2532`, `1284x2778`, `1440x3040` |
+
+MuMu Player 12 adds its own chrome to the window: a 1920x1080 display has a
+1920x1120 window, a 1600x900 display a 1600x928 window and a 1280x720 display
+a 1280x748 window. The default MuMu capture is 1297x780 (title bar included)
+and the measured client area is 1297x752. A scaled scrcpy stream rounds to a
+multiple of 8: 960x540 arrives as 960x536 and a 720-wide stream of a 720p
+display arrives as 720x404 or 720x408. These are all accepted; a tiny
+screencap, a 4:3 desktop or a strip is still refused.
 
 `wm size` may report a portrait display while the game draws a landscape
 frame; the captured frame is what the layout is checked against. A live frame
-outside this table is a **failure** in `--check`, not a warning: `vanta live`
-will not arm against it, and the message lists the supported sizes. An offline
-`--replay` or `--shadow` frame is not a live viewport and is allowed to use a
-smaller saved image. A saved profile that differs from the live size by more
-than 15 % (rotation excluded) is also refused until `vanta setup` is run again.
+outside the rule is a **failure** in `--check`, not a warning: `vanta live`
+will not arm against it, and the message lists the measured sizes and the
+rule. An offline `--replay` or `--shadow` frame is not a live viewport and is
+allowed to use a smaller saved image. A rotation (the swapped pair) is not
+drift and does not rewrite the profile.
+
+If the capture is scaled (a scrcpy `--max-size` stream or a resized window),
+`AdbDevice` scales every adb tap, swipe and hold from frame pixels to device
+pixels using the live `wm size`, turned to the frame's orientation. The
+scrcpy control server keeps frame coordinates because it is built with the
+frame size and maps them itself.
 
 If the viewport changes during a session (a rotation or a resized emulator
 window), the loop checks the frame size before the next decision. The joystick
 origin, the attack/super/gadget targets and the `InputPolicy` classifier are
-rebuilt for the new frame. An unsupported new size stops the run with its
+rebuilt for the new frame. An implausible new size stops the run with its
 reason instead of tapping the old coordinates. The first frame only records
 the size; `build_session` placed the initial targets from the same layout.
 

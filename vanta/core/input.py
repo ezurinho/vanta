@@ -306,10 +306,19 @@ class AdbDevice:
     RESTART_SECONDS = 2.0
 
     def __init__(self, serial: str | None = None, adb: str = "adb", channel=None,
-                 control=None, height: int | None = None):
+                 control=None, height: int | None = None,
+                 frame_size: tuple[int, int] | None = None,
+                 device_size: tuple[int, int] | None = None):
         self.adb = adb
         self.serial = serial
         self.height = int(height or 0)
+        # A scaled capture (scrcpy --max-size, a resized window) speaks in
+        # frame pixels while adb input speaks in device pixels.  Both sizes
+        # are kept so every gesture lands on the same fraction of the screen.
+        self.frame_size = (tuple(int(v) for v in frame_size)
+                           if frame_size else None)
+        self.device_size = (tuple(int(v) for v in device_size)
+                            if device_size else None)
         self._channel = channel
         # scrcpy's app_process injector. When it is alive every gesture goes
         # there; adb shell input is only the fallback, because some games
@@ -324,8 +333,22 @@ class AdbDevice:
         self.flip_y = str(os.environ.get("VANTA_INPUT_FLIP_Y", "")).lower() in (
             "1", "true", "yes", "on")
 
+    def _scaled(self, x, y):
+        """Frame pixels to device pixels, when the capture is scaled."""
+        frame, device = self.frame_size, self.device_size
+        if frame and device:
+            fw, fh = frame
+            dw, dh = device
+            if fw > 0 and fh > 0 and (fw, fh) != (dw, dh):
+                return x * dw / float(fw), y * dh / float(fh)
+        return x, y
+
     def _point(self, x, y):
-        return x, (self.height - y if self.flip_y else y)
+        x, y = self._scaled(x, y)
+        if self.flip_y:
+            height = self.device_size[1] if self.device_size else self.height
+            y = height - y
+        return x, y
 
     @property
     def channel(self) -> AdbChannel:
@@ -390,6 +413,9 @@ class AdbDevice:
             return False
 
     def swipe(self, x1, y1, x2, y2, ms: int = 60, replace: bool = True):
+        # The scrcpy control server is built with the frame size and maps
+        # frame pixels to the display itself; only the adb fallback needs
+        # the frame-to-device scale.
         if self._control("swipe", x1, y1, x2, y2, ms):
             return
         x1, y1 = self._point(x1, y1)

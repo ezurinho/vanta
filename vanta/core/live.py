@@ -543,6 +543,31 @@ class Adb:
                     return int(parts[1])
         return None
 
+    def launch_game(self, wait: float = 25.0, note=None) -> bool:
+        """Start Brawl Stars through the launcher intent and wait for its pid.
+
+        A full-auto run starts in the lobby; if the game was closed (a crash,
+        an update or a fresh emulator boot) the old preflight refused to arm
+        and waited for a person to open it.  The launch is the same hidden
+        `monkey` call the bad-frame recovery already uses.  No touch is sent.
+        `note` is called every five seconds while waiting, so a window that
+        watches the log for progress does not call a slow boot a stall.
+        """
+        self.run("shell", "monkey", "-p", PACKAGE,
+                 "-c", "android.intent.category.LAUNCHER", "1", timeout=15)
+        deadline = time.monotonic() + max(0.0, float(wait))
+        last_note = time.monotonic()
+        while True:
+            if self.game_pid():
+                return True
+            now = time.monotonic()
+            if now >= deadline:
+                return False
+            if note is not None and now - last_note >= 5.0:
+                note()
+                last_note = now
+            time.sleep(1.0)
+
     def screencap(self) -> tuple[int, bytes]:
         return self.raw("exec-out", "screencap", "-p", timeout=10)
 
@@ -3433,6 +3458,27 @@ def find_control(tools, width: int, height: int):
     return control
 
 
+def device_frame_size(device_size, frame_size):
+    """The device size turned to the frame's orientation, or None.
+
+    `wm size` can answer portrait while the game draws landscape.  Scaling
+    the frame to the device only makes sense after both pairs point the same
+    way; a swapped pair is the same screen and needs no scaling.
+    """
+    if not device_size or not frame_size:
+        return None
+    try:
+        dw, dh = int(device_size[0]), int(device_size[1])
+        fw, fh = int(frame_size[0]), int(frame_size[1])
+    except (TypeError, ValueError, IndexError):
+        return None
+    if dw <= 0 or dh <= 0 or fw <= 0 or fh <= 0:
+        return None
+    if (dw > dh) != (fw > fh):
+        dw, dh = dh, dw
+    return (dw, dh)
+
+
 def build_session(source, layout: Layout, playstyle_path: str, brawler: str = "bull",
                   mode: str = LIVE_MODE, shadow: bool = True,
                   model: str | None = None, classes=None,
@@ -3480,8 +3526,21 @@ def build_session(source, layout: Layout, playstyle_path: str, brawler: str = "b
             if bits is not None:
                 control = bits
         # AdbDevice's first parameter is the serial, not the binary.
+        # A scaled capture (scrcpy --max-size, a resized window) speaks in
+        # frame pixels; the device speaks in its own.  Read the live size
+        # once so every tap lands on the same fraction of the screen.
+        device_size = None
+        try:
+            device_size = Adb(tools.adb, tools.serial).size()
+        except Exception:
+            device_size = None
+        if device_size is None and getattr(tools, "profile", None) is not None:
+            device_size = (tools.profile.width, tools.profile.height)
+        device_size = device_frame_size(device_size, (width, height))
         adb_device = AdbDevice(serial=tools.serial, adb=tools.adb,
-                               control=control, height=height)
+                               control=control, height=height,
+                               frame_size=(width, height),
+                               device_size=device_size)
     bot = build_bot(song, source, detector, layout, width, height,
                     brawler=brawler, mode=mode, device=adb_device,
                     humanize=True, clock=_time.monotonic,
@@ -3869,12 +3928,14 @@ def _layout_es(problems, width: int, height: int) -> str:
     return " · ".join(out)
 
 
-def screen_check(tools: Tools, size=None) -> Check:
+def screen_check(tools: Tools, size=None, dpi=None, rotation=None) -> Check:
     """The one verdict on the viewport, shared by --check and `vanta doctor`.
 
-    A size outside the supported table, or a calibration more than 15 % away
-    from it, is a failure: the same two conditions used to live in two places
-    and drifted, so the doctor could say READY while `--check` refused.
+    An implausible size is a failure.  A live size that is plausible but more
+    than 15 % away from the saved calibration is not: the profile is moved to
+    the live size and the line says so, so a resolution change in MuMu does
+    not block a full-auto run until `vanta setup` is run again.  A rotation
+    (the swapped pair) is not drift.
     """
     if size is None:
         return Check(
@@ -3883,13 +3944,34 @@ def screen_check(tools: Tools, size=None) -> Check:
             detail_es="wm size no respondió",
             hint_es="ejecuta vanta setup y revisa adb shell wm size")
     problem = profiles.resolution_problem(*size)
-    drift = profiles.profile_drift(tools.profile, *size)
-    hint = problem or drift or ""
     detail = "%dx%d" % tuple(size)
-    return Check(
-        "screen", "fail" if hint else "ok", detail, hint,
-        detail_es=detail + ((" · " + hint) if hint else ""),
-        hint_es=hint)
+    if problem:
+        return Check(
+            "screen", "fail", detail, problem,
+            detail_es=detail + " · " + problem, hint_es=problem)
+    drift = profiles.profile_drift(tools.profile, *size)
+    if drift:
+        old = (tools.profile.width, tools.profile.height)
+        updated = profiles.refresh_profile(
+            tools.profile, size[0], size[1], dpi=dpi, rotation=rotation)
+        saved = False
+        if profiles.profile_exists(updated.serial):
+            try:
+                profiles.save_profile(updated)
+                saved = True
+            except OSError:
+                saved = False
+        tools.profile = updated
+        hint = ("profile updated from %dx%d to %dx%d%s"
+                % (old[0], old[1], updated.width, updated.height,
+                   "" if saved else " (not saved)"))
+        hint_es = ("perfil actualizado de %dx%d a %dx%d%s"
+                   % (old[0], old[1], updated.width, updated.height,
+                      "" if saved else " (no guardado)"))
+        return Check(
+            "screen", "warn", detail, hint,
+            detail_es=detail + " · " + hint_es, hint_es=hint_es)
+    return Check("screen", "ok", detail, "", detail_es=detail, hint_es="")
 
 
 def profile_check(tools: Tools, size=None) -> Check:
@@ -3905,7 +3987,7 @@ def profile_check(tools: Tools, size=None) -> Check:
             hint_es="ejecuta: vanta setup (no inicia nada ni pide clics)")
     detail = profile.to_line()
     state, hint = "ok", ""
-    if size and (profile.width, profile.height) != tuple(size):
+    if size and not profiles.profile_matches(profile, *size):
         state = "warn"
         hint = "the device now reports %dx%d: run vanta setup again" % tuple(size)
         detail += " · device now %dx%d" % tuple(size)
@@ -3927,12 +4009,36 @@ def environment_checks(tools: Tools, source_kind: str = "auto",
             profile_check(tools, size)]
 
 
+def _live_density_rotation(adb, size, profile):
+    """DPI and rotation read only when a stale profile is about to be moved."""
+    if size is None or profile is None:
+        return None, None
+    if (profiles.resolution_problem(*size)
+            or not profiles.profile_drift(profile, *size)):
+        return None, None
+    dpi = rotation = None
+    reader = getattr(adb, "density", None)
+    if callable(reader):
+        try:
+            dpi = reader()
+        except Exception:
+            dpi = None
+    reader = getattr(adb, "rotation", None)
+    if callable(reader):
+        try:
+            rotation = reader()
+        except Exception:
+            rotation = None
+    return dpi, rotation
+
+
 def preflight(tools: Tools | None = None, capture_seconds: float = 0.0,
               window: str | None = None, source_kind: str = "auto",
               layout: Layout | None = None, model: str | None = None,
               classes=None, min_fps: float = 5.0,
               max_size: int | None = 720, max_fps: int | None = 60,
-              bit_rate: str | None = "4M") -> list[Check]:
+              bit_rate: str | None = "4M",
+              launch_game: bool = False) -> list[Check]:
     """Everything a live run needs, in the order it fails.
 
     It checks the source and the layout the run will actually use, not the
@@ -3999,7 +4105,8 @@ def preflight(tools: Tools | None = None, capture_seconds: float = 0.0,
         checks.extend(environment_checks(tools, source_kind, model, classes))
         return checks
     size = adb.size()
-    screen = screen_check(tools, size)
+    dpi, rotation = _live_density_rotation(adb, size, tools.profile)
+    screen = screen_check(tools, size, dpi=dpi, rotation=rotation)
     if size is None:
         # A warning, not a failure, is the old --check contract for a device
         # that answers get-state but not wm size; keep it and add the reason.
@@ -4012,14 +4119,41 @@ def preflight(tools: Tools | None = None, capture_seconds: float = 0.0,
             hint_es="pasa --layout con el viewport que dibuja esta ventana")
     checks.append(screen)
     pid = adb.game_pid()
+    launched = False
+    if not pid and launch_game:
+        starter = getattr(adb, "launch_game", None)
+        if callable(starter):
+            print("  game     launching Brawl Stars ...", flush=True)
+            try:
+                launched = bool(starter(
+                    note=lambda: print("  game     waiting for Brawl Stars ...",
+                                       flush=True)))
+            except Exception:
+                launched = False
+            if launched:
+                pid = adb.game_pid()
+                print("  game     Brawl Stars pid %s" % pid, flush=True)
+            else:
+                print("  game     Brawl Stars did not start", flush=True)
+    if pid:
+        game_detail = "pid %d%s" % (pid, " (launched)" if launched else "")
+        game_detail_es = "pid %d%s" % (pid, " (iniciado)" if launched else "")
+        game_hint = game_hint_es = ""
+    elif launch_game:
+        game_detail = "%s did not start" % PACKAGE
+        game_detail_es = "%s no arrancó" % PACKAGE
+        game_hint = ("open Brawl Stars on the emulator (%s) or check "
+                     "adb shell monkey" % PACKAGE)
+        game_hint_es = ("abre Brawl Stars en el emulador (%s) o revisa "
+                        "adb shell monkey" % PACKAGE)
+    else:
+        game_detail = "%s is not running" % PACKAGE
+        game_detail_es = "%s no está en ejecución" % PACKAGE
+        game_hint = "open Brawl Stars on the emulator (%s)" % PACKAGE
+        game_hint_es = "abre Brawl Stars en el emulador (%s)" % PACKAGE
     checks.append(Check("game", "ok" if pid else "fail",
-                        "pid %d" % pid if pid else "%s is not running" % PACKAGE,
-                        "" if pid else
-                        "open Brawl Stars on the emulator (%s)" % PACKAGE,
-                        detail_es=("pid %d" % pid if pid else
-                                   "%s no está en ejecución" % PACKAGE),
-                        hint_es="" if pid else
-                        "abre Brawl Stars en el emulador (%s)" % PACKAGE))
+                        game_detail, game_hint,
+                        detail_es=game_detail_es, hint_es=game_hint_es))
     checks.extend(environment_checks(tools, source_kind, model, classes,
                                      size=size))
     # One harmless echo: a tap costs the same process, so this is how slow a
@@ -4143,13 +4277,15 @@ def preflight(tools: Tools | None = None, capture_seconds: float = 0.0,
                 "geometry", "warn",
                 "captured %dx%d but the device reports %dx%d: check "
                 "for letterboxing or window chrome" % (fw, fh, width, height),
-                "hide the key overlay and the title bar, or capture "
-                "the viewport itself with --source adb",
+                "a scaled stream is fine: taps are scaled to the device; a "
+                "window capture needs the title bar and key overlay hidden, "
+                "or use --source adb",
                 detail_es="capturado %dx%d pero el dispositivo da %dx%d: "
                 "revisa el letterboxing o los bordes de la ventana"
                 % (fw, fh, width, height),
-                hint_es="oculta la superposición de teclas y la barra de "
-                "título, o captura el viewport con --source adb"))
+                hint_es="un stream escalado está bien: los toques se escalan "
+                "al dispositivo; una ventana necesita ocultar la barra de "
+                "título y la superposición de teclas, o usa --source adb"))
     bars = detector.bars
     player = pick_player(bars, fw, fh)
     if player is None:
@@ -4935,7 +5071,8 @@ def _main(argv=None) -> int:
                                     else (3.0 if str(args.source).startswith("adb")
                                           else 5.0)),
                            max_size=args.max_size, max_fps=args.max_fps,
-                           bit_rate=args.bit_rate)
+                           bit_rate=args.bit_rate,
+                           launch_game=full_auto_enabled and args.live is not None)
         report.print_checks(checks)
     if args.live is not None or args.step:
         # A combat-only run may start on the countdown frame, before the

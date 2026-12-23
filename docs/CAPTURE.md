@@ -96,10 +96,11 @@ Every later frame is checked *before* the detector runs:
 - a different width, height or rotation is `geometry_mismatch` for that frame.
   The detector, HUD and playstyle do not see the frame, no command is built,
   and the line prints the old and new sizes;
-- if the new size is a supported viewport, the layout (joystick, buttons) is
-  rescaled, the detector's viewport is rescaled, and the size is adopted for
-  the next frame. If it is not supported, the gate never
-  adopts it and every such frame stays `geometry_mismatch`. A live run
+- if the new size is a plausible game viewport (a known measured frame or at
+  least 640x360 with an aspect between 1.5 and 2.4), the layout (joystick,
+  buttons) is rescaled, the detector's viewport is rescaled, and the size is
+  adopted for the next frame. If it is not, the gate never adopts it and
+  every such frame stays `geometry_mismatch`. A live run
   (`enforce_viewport=True`) stops with the reason instead of tapping at a
   viewport it cannot place.
 
@@ -107,7 +108,9 @@ Every later frame is checked *before* the detector runs:
 vocabulary; `vanta/core/geometry_gate.py` is the gate itself. The first frame
 of a live run is checked against `profiles.resolution_problem` too when a
 layout is present, so a run cannot start on a viewport the layout does not
-support.
+support. A scaled capture (a scrcpy `--max-size` stream or a resized window)
+is accepted; `AdbDevice` scales adb taps from frame pixels to the live device
+size, and the scrcpy control server maps frame coordinates itself.
 
 ## Window capture
 
