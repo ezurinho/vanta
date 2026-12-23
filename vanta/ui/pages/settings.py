@@ -133,6 +133,10 @@ class SettingsPage(tk.Frame):
                           self.tilt_row, self.goal_stop_row,
                           self.brawler_row, self.mode_row,
                           self.playstyle_row)
+        # Simple hides the two fine rows; advanced shows every row.
+        self._simple_rows = tuple(row for row in self._all_rows
+                                  if row not in (self.record, self.tilt_row))
+        self._rows = self._all_rows
 
         self.play_panel = playstyle = T.Panel(left, pad=T.PAD_TIGHT)
         playstyle.pack(fill="x", pady=(T.GAP_TIGHT, 0))
@@ -219,6 +223,7 @@ class SettingsPage(tk.Frame):
         self._lang_note_shown = True
         self.lang_row.bind("<Configure>", self._fit_lang_note, add="+")
         self._build_language_buttons()
+        self.lang_panel = lang
 
         # The engine rows are the ones the Debug page shows: one card owns
         # the probe, the cut and the five-second guard.
@@ -270,6 +275,21 @@ class SettingsPage(tk.Frame):
                  bg=T.SURFACE).pack(
                      side="left", padx=(T.GAP_CONTROL, 0))
 
+        # Simple keeps the fine settings out of the way: the engine, the
+        # tilt guard and the data folders live in advanced. This card says
+        # so and offers the same switch the header carries.
+        self.simple_panel = T.Panel(right, pad=T.PAD_TIGHT)
+        card_title(self.simple_panel.body, app.t("settings.simple_title"))
+        self.simple_note = T.label(
+            self.simple_panel.body, app.t("settings.simple_note"),
+            T.SMALL, fg=T.MUTED, wraplength=260, justify="left")
+        self.simple_note.pack(anchor="w", pady=(2, 0))
+        self.simple_open = T.Button(
+            self.simple_panel.body, app.t("settings.simple_open"),
+            lambda: app.set_ui_mode("advanced"), variant="ghost", width=120,
+            height=T.BUTTON_H_CARD, font_size=T.SMALL, bg=T.SURFACE)
+        self.simple_open.pack(anchor="w", pady=(T.GAP_ROW, 0))
+
         about = T.Panel(right, pad=T.PAD_TIGHT)
         about.pack(fill="x", pady=(T.GAP_TIGHT, 0))
         card_title(about.body, app.t("settings.about"))
@@ -294,6 +314,7 @@ class SettingsPage(tk.Frame):
         # again after the window grows back.
         self._about_panel = about
         self._about_fit_pending = False
+        self._about_fit_job = None
         about.body.bind("<Configure>", lambda e: self._wrap_about(e))
 
         self.about_button = T.Button(
@@ -304,12 +325,13 @@ class SettingsPage(tk.Frame):
         self._about_text_shown = True
 
         for panel in (session, playstyle, shortcuts, lang, self.engine.panel,
-                       data, about):
+                       data, self.simple_panel, about):
             panel.fit()
 
         # The right column loses its About panel before that panel is cut:
         # the version and the licence do not need the last 25 pixels.
-        self._right_panels = (lang, self.engine.panel, data, about)
+        self._right_panels = (self.lang_panel, self.engine.panel,
+                              self.data_panel, self._about_panel)
         self._about_shown = True
         self._about_need = 0
         right.bind("<Configure>", self._fit_right)
@@ -326,6 +348,34 @@ class SettingsPage(tk.Frame):
         self._measuring_left = False
         self._shortcuts_shown = True
         left.bind("<Configure>", self._fit_left)
+
+    def apply_ui_mode(self):
+        """Simple hides the fine settings; advanced shows every row and card."""
+        advanced = getattr(self.app, "ui_mode", "simple") == "advanced"
+        self._rows = self._all_rows if advanced else self._simple_rows
+        # Left column: rebuild the row set and measure it again.
+        self._left_state = None
+        self._left_needs = {}
+        self._set_left_state("all")
+        # Right column: the engine and the data folders are advanced; the
+        # simple card takes their place with a way back.
+        for panel in (self.engine.panel, self.data_panel, self.simple_panel,
+                      self._about_panel):
+            panel.pack_forget()
+        if advanced:
+            self.engine.panel.pack(fill="x", pady=(T.GAP_TIGHT, 0))
+            self.data_panel.pack(fill="x", pady=(T.GAP_TIGHT, 0))
+            self._right_panels = (self.lang_panel, self.engine.panel,
+                                  self.data_panel, self._about_panel)
+        else:
+            self.simple_panel.pack(fill="x", pady=(T.GAP_TIGHT, 0))
+            self._right_panels = (self.lang_panel, self.simple_panel,
+                                  self._about_panel)
+        self._about_shown = False
+        self._about_text_shown = False
+        self._persistence_shown = False
+        self._apply_right(self.right.winfo_height())
+        self._apply_left(self.left.winfo_height())
 
     def _fit_logs(self, width):
         """The data folder is one line: cut to the column, never wrapped.
@@ -379,16 +429,18 @@ class SettingsPage(tk.Frame):
         room = max(160, column - 2 * T.PAD_TIGHT - 6)
         moved = T.rewrap(self.about_note, room, 120)
         moved = T.rewrap(self.about_text, room, 120) or moved
+        moved = T.rewrap(self.simple_note, room, 120) or moved
         if not moved:
             return
         # A panel fit inside a Configure would re-enter the idle loop that is
         # already delivering this event; defer it to the next idle pass.
         if not self._about_fit_pending:
             self._about_fit_pending = True
-            self.after_idle(self._fit_about_panel)
+            self._about_fit_job = self.after_idle(self._fit_about_panel)
 
     def _fit_about_panel(self):
         self._about_fit_pending = False
+        self._about_fit_job = None
         self._about_panel.fit()
 
     @staticmethod
@@ -414,17 +466,20 @@ class SettingsPage(tk.Frame):
     def _apply_right(self, height):
         if height <= 1:
             return
-        lang, engine, data, about = self._right_panels
+        panels = self._right_panels
+        about = panels[-1]
+        before = panels[:-1]
+        visible = (sum(panel.winfo_reqheight() for panel in before)
+                   + T.GAP_TIGHT * len(before))
         # The note is part of the card's full height even when it is hidden:
         # measuring the folded card let the next pass decide the note fit
         # and put it back, the classic two-state fold.
-        full_data = data.winfo_reqheight()
-        if not self._persistence_shown:
-            full_data += self.persistence.winfo_reqheight() + 4
-        need = (lang.winfo_reqheight() + engine.winfo_reqheight()
-                + full_data + 2 * T.GAP_TIGHT)
-        visible = (lang.winfo_reqheight() + engine.winfo_reqheight()
-                   + data.winfo_reqheight() + 2 * T.GAP_TIGHT)
+        need = visible
+        if self.data_panel in before:
+            full_data = self.data_panel.winfo_reqheight()
+            if not self._persistence_shown:
+                full_data += self.persistence.winfo_reqheight() + 4
+            need = visible - self.data_panel.winfo_reqheight() + full_data
         self._about_need = visible + T.GAP_TIGHT + about.winfo_reqheight()
         # When the column is a few pixels short, the About card drops its
         # long note instead of the whole card: the status, version and the
@@ -455,7 +510,7 @@ class SettingsPage(tk.Frame):
                 self.persistence.pack(anchor="w", pady=(T.GAP_ROW, 0))
             else:
                 self.persistence.pack_forget()
-            data.fit()
+            self.data_panel.fit()
 
     def _set_left_state(self, state):
         """Show the rows and prose the chosen density can hold."""
@@ -463,15 +518,15 @@ class SettingsPage(tk.Frame):
             return
         self._left_state = state
         if state == "all":
-            rows = self._all_rows
+            rows = self._rows
             desc = sandbox = True
             gap = T.GAP_TIGHT
         elif state == "compact":
-            rows = self._all_rows[:3]
+            rows = self._rows[:3]
             desc, sandbox = False, False
             gap = 2
         else:
-            rows = self._all_rows[:2]
+            rows = self._rows[:2]
             desc = sandbox = False
             gap = 2
         for row in self._all_rows:
@@ -559,6 +614,9 @@ class SettingsPage(tk.Frame):
             return
         job, self._fold_job = self._fold_job, None
         T.cancel(self, job)
+        job, self._about_fit_job = self._about_fit_job, None
+        T.cancel(self, job)
+        self._about_fit_pending = False
 
     def _next_label(self):
         mode = getattr(self.app, "auto_next_mode", "next")

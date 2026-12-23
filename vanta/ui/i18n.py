@@ -1240,6 +1240,21 @@ STRINGS = {
     "settings.engine": {"es": "motor", "en": "engine", "pt": "motor"},
     "settings.data": {"es": "datos", "en": "data", "pt": "dados"},
     "settings.about": {"es": "acerca de", "en": "about", "pt": "sobre"},
+    "settings.simple_title": {
+        "es": "más ajustes",
+        "en": "more settings",
+        "pt": "mais ajustes",
+    },
+    "settings.simple_note": {
+        "es": "motor, tilt y carpetas de datos están en avanzado",
+        "en": "engine, tilt guard and data folders are in advanced",
+        "pt": "motor, tilt e pastas de dados estão em avançado",
+    },
+    "settings.simple_open": {
+        "es": "cambiar a avanzado",
+        "en": "switch to advanced",
+        "pt": "mudar para avançado",
+    },
     "settings.record": {
         "es": "grabar cada sesi\u00f3n",
         "en": "record every session",

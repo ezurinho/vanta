@@ -408,6 +408,17 @@ class UpdatesPage(tk.Frame):
             self.app.updates.start_check(background=True)
         self.render()
 
+    def apply_ui_mode(self):
+        """Simple hides the setup check; advanced shows it."""
+        advanced = getattr(self.app, "ui_mode", "simple") == "advanced"
+        if advanced:
+            if not self.doctor_button.winfo_manager():
+                self.doctor_button.pack(anchor="w", pady=(T.GAP_ROW, 0),
+                                        after=self.action_button)
+        else:
+            self.doctor_button.pack_forget()
+        self._schedule_fit()
+
     def _open_notes(self, _event=None):
         state = self.app.updates.state
         url = state.check.release_url if state.check is not None else ""

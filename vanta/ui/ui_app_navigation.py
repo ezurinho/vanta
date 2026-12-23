@@ -65,25 +65,31 @@ class NavigationMixin:
         self.page_icon = shell.page_icon
         self.status_pill = shell.status_pill
         self.update_pill = shell.update_pill
-        self.mode_pill = shell.mode_pill
+        self.mode_switch = shell.mode_switch
         self.rail_play_label = shell.rail_play_label
         self.rail_divider = shell.rail_divider
         self.rail_system_label = shell.rail_system_label
         self.content = shell.content
 
-    def toggle_ui_mode(self):
+    def set_ui_mode(self, mode):
         """Switch simple/advanced and remember the choice in settings."""
-        self.ui_mode = "advanced" if self.ui_mode == "simple" else "simple"
-        self.settings["ui_mode"] = self.ui_mode
+        mode = "advanced" if str(mode) == "advanced" else "simple"
+        if mode == self.ui_mode:
+            return
+        self.ui_mode = mode
+        self.settings["ui_mode"] = mode
         self._save()
         self._apply_ui_mode()
+
+    def toggle_ui_mode(self):
+        """Switch simple/advanced and remember the choice in settings."""
+        self.set_ui_mode("advanced" if self.ui_mode == "simple" else "simple")
 
     def _apply_ui_mode(self):
         """Simple keeps the play pages and the settings; advanced shows all."""
         simple = self.ui_mode != "advanced"
-        if getattr(self, "mode_pill", None) is not None:
-            self.mode_pill.set(self.t("mode." + ("simple" if simple else "advanced")),
-                               tone=T.MUTED if simple else T.ACCENT)
+        if getattr(self, "mode_switch", None) is not None:
+            self.mode_switch.set(self.ui_mode)
         if getattr(self, "rail_play_label", None) is not None:
             for widget in (self.rail_play_label, self.rail_divider,
                            self.rail_system_label):
@@ -107,6 +113,10 @@ class NavigationMixin:
                 item.pack(fill="x", padx=10, pady=2)
         if simple and self.current_page not in SIMPLE_PAGES:
             self.show_page("home")
+        for page in getattr(self, "pages", {}).values():
+            apply = getattr(page, "apply_ui_mode", None)
+            if apply is not None:
+                apply()
 
     def _build_pages(self):
         self.pages = {key: page_class(self.content, self)

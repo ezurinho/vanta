@@ -589,6 +589,165 @@ class Pill(tk.Canvas):
         draw_ring(self, w, h, 11)
 
 
+class Segmented(tk.Canvas):
+    """A small switch with two or more options and a sliding thumb.
+
+    The active option is lit; clicking another one selects it and calls
+    `command(value)`. Left and Right move the choice while focused.
+    """
+
+    HEIGHT = 24
+    PAD = 10
+
+    def __init__(self, master, options, value, command=None, *, bg=None,
+                 height=None, size=SMALL):
+        bg = floor(master) if bg is None else bg
+        height = self.HEIGHT if height is None else height
+        super().__init__(master, height=height, bg=bg, highlightthickness=0,
+                         bd=0, cursor="hand2")
+        self.options = [(str(key), str(label)) for key, label in options]
+        self.value = str(value)
+        if self.value not in [key for key, _ in self.options]:
+            self.value = self.options[0][0]
+        self.command = command
+        self.size = size
+        self.h = height
+        self._hover = None
+        self._boxes = []
+        self._thumb = None
+        self._slide_job = None
+        self._draw()
+        self.bind("<Button-1>", self._click)
+        self.bind("<Motion>", self._move)
+        self.bind("<Leave>", self._leave)
+        self.bind("<Destroy>", self._stop_slide, add="+")
+        focusable(self, self._activate, self._draw, radius=11)
+        self.bind("<Left>", lambda _event: self._step(-1), add="+")
+        self.bind("<Right>", lambda _event: self._step(1), add="+")
+
+    def _layout(self):
+        widths = [measure(label, self.size, "bold") + 2 * self.PAD
+                  for _key, label in self.options]
+        boxes = []
+        x = 1.0
+        for (key, _label), width in zip(self.options, widths, strict=False):
+            boxes.append((key, x, x + width))
+            x += width
+        return boxes, x + 1.0
+
+    def _box(self, value):
+        for key, x0, x1 in self._boxes:
+            if key == value:
+                return x0, x1
+        return self._boxes[0][1], self._boxes[0][2]
+
+    def _draw(self):
+        self.delete("all")
+        self._boxes, w = self._layout()
+        h = self.h
+        self.configure(width=int(w))
+        rounded(self, 0.5, 0.5, w - 0.5, h - 0.5, 11,
+                fill=_theme.SURFACE2, outline=_theme.CONTROL)
+        x0, x1 = self._box(self.value)
+        target = (x0 + 1.5, x1 - 1.5)
+        if self._thumb is None:
+            self._thumb = list(target)
+        rounded(self, self._thumb[0], 2.5, self._thumb[1], h - 2.5, 8.5,
+                fill=_theme.ACCENT,
+                outline=_theme.mix(_theme.ACCENT, _theme.TEXT, 0.14))
+        labels = dict(self.options)
+        for key, bx0, bx1 in self._boxes:
+            on = key == self.value
+            ink = _theme.ACCENT_INK if on else (
+                _theme.TEXT if key == self._hover else _theme.MUTED)
+            self.create_text((bx0 + bx1) / 2, h / 2 + 0.5, text=labels[key],
+                             fill=ink, font=font(self.size, "bold"))
+        draw_ring(self, w, h, 11)
+
+    def _animates(self):
+        try:
+            return bool(getattr(self.winfo_toplevel(), "animations", False))
+        except tk.TclError:
+            return False
+
+    def _stop_slide(self, _event=None):
+        cancel(self, self._slide_job)
+        self._slide_job = None
+
+    def _glide(self):
+        self._slide_job = None
+        try:
+            alive = bool(self.winfo_exists())
+        except tk.TclError:
+            alive = False
+        if not alive:
+            return
+        x0, x1 = self._box(self.value)
+        target = (x0 + 1.5, x1 - 1.5)
+        self._thumb = [ease(self._thumb[0], target[0], 0.35),
+                       ease(self._thumb[1], target[1], 0.35)]
+        if (abs(self._thumb[0] - target[0]) < 0.4
+                and abs(self._thumb[1] - target[1]) < 0.4):
+            self._thumb = list(target)
+            self._draw()
+            return
+        self._draw()
+        self._slide_job = self.after(16, self._glide)
+
+    def set(self, value):
+        value = str(value)
+        if value not in [key for key, _ in self.options]:
+            return
+        if value == self.value:
+            return
+        self.value = value
+        if self._animates():
+            self._draw()
+            if self._slide_job is None:
+                self._slide_job = self.after(16, self._glide)
+        else:
+            self._thumb = None
+            self._draw()
+
+    def _pick(self, x):
+        for key, x0, x1 in self._boxes:
+            if x0 <= x <= x1:
+                return key
+        return None
+
+    def _click(self, event):
+        key = self._pick(event.x)
+        if key is not None:
+            self._choose(key)
+
+    def _move(self, event):
+        key = self._pick(event.x)
+        if key != self._hover:
+            self._hover = key
+            self._draw()
+
+    def _leave(self, _event=None):
+        if self._hover is not None:
+            self._hover = None
+            self._draw()
+
+    def _choose(self, key):
+        if key == self.value:
+            return
+        self.set(key)
+        if self.command is not None:
+            self.command(key)
+
+    def _step(self, delta):
+        keys = [key for key, _ in self.options]
+        at = keys.index(self.value)
+        self._choose(keys[(at + delta) % len(keys)])
+        return "break"
+
+    def _activate(self):
+        self._step(1)
+
+
 class ScrollRail(tk.Canvas):
     """A quiet, rounded scroll rail instead of the native Windows bar.
 
