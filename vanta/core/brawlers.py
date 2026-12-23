@@ -147,11 +147,33 @@ _BY_NORM = {re.sub(r"[^a-z0-9]", "", brawler.id.lower()): brawler
             for brawler in ROSTER}
 
 
+def _search_key(text) -> str:
+    """Letters and digits only, lowercased: "8-Bit" -> "8bit"."""
+    raw = unicodedata.normalize("NFKD", str(text or ""))
+    return re.sub(r"[^a-z0-9]", "", raw.encode("ascii", "ignore").decode().lower())
+
+
 def resolve(brawler_id) -> Brawler | None:
     """The roster entry for a Pyla slug, an old VANTA id or a display name."""
-    text = unicodedata.normalize("NFKD", str(brawler_id or ""))
-    key = re.sub(r"[^a-z0-9]", "", text.encode("ascii", "ignore").decode().lower())
-    return _BY_NORM.get(key)
+    return _BY_NORM.get(_search_key(brawler_id))
+
+
+def search_roster(roster, query):
+    """The brawlers whose name, id or role matches every word typed.
+
+    The match ignores case, accents and punctuation; an empty query returns
+    every brawler in its own order.
+    """
+    words = [_search_key(word) for word in str(query or "").split()]
+    words = [word for word in words if word]
+    if not words:
+        return list(roster)
+    found = []
+    for unit in roster:
+        haystack = _search_key("%s %s %s" % (unit.name, unit.id, unit.role))
+        if all(word in haystack for word in words):
+            found.append(unit)
+    return found
 
 
 # The win condition decides what matters. A mode that is not listed falls back

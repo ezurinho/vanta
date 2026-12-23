@@ -17,9 +17,11 @@ from .farmplan import (
     plan_row_text,
     plan_target,
     plan_text,
+    push_all_plan,
     set_target,
     sort_plan,
 )
+from .farmstats import read_grid_trophies, stats_paths
 from .resources import load_settings, save_settings
 
 
@@ -52,6 +54,9 @@ def main(argv=None) -> int:
                         help="remove one brawler from the plan")
     parser.add_argument("--sort", default=None, choices=("target", "name"),
                         help="sort the plan by target (lowest first) or name")
+    parser.add_argument("--push-all", dest="push_all", action="store_true",
+                        help="fill the plan with every known brawler under "
+                             "1000 trophies from the last grid read")
     parser.add_argument("--export", default=None, metavar="PATH",
                         help="write the plan to a text file")
     parser.add_argument("--import", dest="import_path", default=None,
@@ -60,10 +65,11 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
     chosen = sum((args.text is not None, bool(args.clear),
                   args.remove is not None, args.sort is not None,
-                  args.export is not None, args.import_path is not None))
+                  bool(args.push_all), args.export is not None,
+                  args.import_path is not None))
     if chosen > 1:
-        print("choose one of --set, --clear, --remove, --sort, --export "
-              "or --import", file=sys.stderr)
+        print("choose one of --set, --clear, --remove, --sort, --push-all, "
+              "--export or --import", file=sys.stderr)
         return 2
     settings = load_settings()
     plan = normalise_plan(settings.get("farm_plan"))
@@ -80,6 +86,19 @@ def main(argv=None) -> int:
         return _save(settings, set_target(plan, unit.id, 0))
     if args.sort is not None:
         return _save(settings, sort_plan(plan, args.sort))
+    if args.push_all:
+        trophies = read_grid_trophies(stats_paths())
+        plan, skipped = push_all_plan(trophies)
+        if not plan:
+            if trophies:
+                print("every brawler is at 1000 or more", file=sys.stderr)
+            else:
+                print("no trophies read yet", file=sys.stderr)
+            return 1
+        code = _save(settings, plan)
+        if code == 0 and skipped:
+            print("%d known brawlers left out" % skipped)
+        return code
     if args.import_path is not None:
         try:
             with open(args.import_path, encoding="utf-8") as handle:
