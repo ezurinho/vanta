@@ -1,4 +1,4 @@
-"""`python -m vanta plan`: show, set, export or import the farm plan.
+"""`python -m vanta plan`: show, set, sort, export or import the farm plan.
 
 The plan built on the Brawlers page lives in settings.json. This command
 reads and writes the same key, so a plan can be typed once, copied to another
@@ -10,7 +10,15 @@ from __future__ import annotations
 import argparse
 import sys
 
-from .farmplan import normalise_plan, parse_plan_text, plan_text
+from .brawlers import resolve
+from .farmplan import (
+    normalise_plan,
+    parse_plan_text,
+    plan_target,
+    plan_text,
+    set_target,
+    sort_plan,
+)
 from .resources import load_settings, save_settings
 
 
@@ -33,13 +41,17 @@ def _save(settings, plan) -> int:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(
         prog="vanta plan",
-        description="Show, set, export or import the farm plan "
+        description="Show, set, sort, export or import the farm plan "
                     "(the queue full auto plays in order).")
     parser.add_argument("--set", dest="text", default=None, metavar="PLAN",
                         help="set the plan: bull=500,piper=1000 "
                              "(an empty value clears it)")
     parser.add_argument("--clear", action="store_true",
                         help="remove every brawler from the plan")
+    parser.add_argument("--remove", default=None, metavar="NAME",
+                        help="remove one brawler from the plan")
+    parser.add_argument("--sort", default=None, choices=("target", "name"),
+                        help="sort the plan by target (lowest first) or name")
     parser.add_argument("--export", default=None, metavar="PATH",
                         help="write the plan to a text file")
     parser.add_argument("--import", dest="import_path", default=None,
@@ -47,15 +59,27 @@ def main(argv=None) -> int:
                         help="replace the plan with a saved text file")
     args = parser.parse_args(argv)
     chosen = sum((args.text is not None, bool(args.clear),
+                  args.remove is not None, args.sort is not None,
                   args.export is not None, args.import_path is not None))
     if chosen > 1:
-        print("choose one of --set, --clear, --export or --import",
-              file=sys.stderr)
+        print("choose one of --set, --clear, --remove, --sort, --export "
+              "or --import", file=sys.stderr)
         return 2
     settings = load_settings()
     plan = normalise_plan(settings.get("farm_plan"))
     if args.clear:
         return _save(settings, [])
+    if args.remove is not None:
+        unit = resolve(args.remove)
+        if unit is None:
+            print("unknown brawler: %s" % args.remove, file=sys.stderr)
+            return 2
+        if not plan_target(plan, unit.id):
+            print("not in plan: %s" % args.remove, file=sys.stderr)
+            return 2
+        return _save(settings, set_target(plan, unit.id, 0))
+    if args.sort is not None:
+        return _save(settings, sort_plan(plan, args.sort))
     if args.import_path is not None:
         try:
             with open(args.import_path, encoding="utf-8") as handle:

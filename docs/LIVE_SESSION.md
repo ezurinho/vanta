@@ -71,7 +71,7 @@ streak. The first failure only waits 15 seconds.
     --source adb --warmup 20 --max-size 1280 --serial 127.0.0.1:16384
     --layout config/mumu-1920.json --playstyle <saved or universal>
     --brawler <first plan brawler> --brawlers <plan or bull,brock>
-    --brawler-targets <plan targets> --mode auto
+    --brawler-targets <plan targets> --trophy-stop <saved stop or 0> --mode auto
     --allow attack --max-actions 5000
     --no-overlay --auto-log logs/farm-auto.jsonl
     --ui-status logs/farm-status.jsonl
@@ -99,9 +99,10 @@ What each part does:
   find a SELECT button and the route entered `brawler_select` repeatedly. The
   session relies on the brawler already selected in the lobby. The picker fix
   is one of the three paths this pass is working on.
-- The brawler list, targets and playstyle come from the saved settings, so the
-  farm plan built on the Brawlers page reaches the night farm. With no plan the
-  daemon keeps `bull,brock` and `universal`.
+- The brawler list, targets, trophy stop and playstyle come from the saved
+  settings, so the farm plan built on the Brawlers page reaches the night farm.
+  With no plan the daemon keeps `bull,brock` and `universal`; with no trophy
+  stop it passes no flag.
 - `--ui-status` writes one status line a second; the daemon restarts the live
   loop when that file stops changing for 180 seconds (`VANTA_FARM_STALL`).
 
@@ -111,11 +112,13 @@ The environment for the child process is fixed in the daemon: `VANTA_ADB`,
 
 ## 5. Restart and stop
 
-When the live loop exits, the daemon waits 15 s and starts it again. The same
-loop repeats the guard, the emulator check, the game check and the screen
-recovery first. The emulator check gets two failures before a MuMu restart,
-the game check gets two failures before a game restart, and two stalled live
-loops in a row restart the game. A stop file at `%TEMP%\vanta.stop` ends the daemon between
+When the live loop exits, the daemon waits 15 s and starts it again, unless
+the status file's last result says the farm plan finished or the trophy stop
+was spent: that is a clean end and the daemon stops. The same loop repeats the
+guard, the emulator check, the game check and the screen recovery first. The
+emulator check gets two failures before a MuMu restart, the game check gets
+two failures before a game restart, and two stalled live loops in a row
+restart the game. A stop file at `%TEMP%\vanta.stop` ends the daemon between
 runs; it does not interrupt a running match.
 
 ## 6. Where the evidence is

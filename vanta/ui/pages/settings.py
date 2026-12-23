@@ -14,6 +14,7 @@ from ...core.resources import (
     playstyles_dirs,
 )
 from ...core.sandbox import read_meta
+from ...core.trophystop import next_stop, normalise_stop
 from .. import folds
 from .. import theme as T
 from ..i18n import LANGUAGES
@@ -117,6 +118,15 @@ class SettingsPage(tk.Frame):
                                      width=104, height=T.BUTTON_H_CARD,
                                      font_size=T.SMALL, bg=T.SURFACE)
         self.break_row.attach(self.break_button)
+        # Trophy stop: off, 10, 20, 30 or 50 trophies lost in one sitting
+        # before the chain stops instead of chasing the loss.
+        self.trophy_row = SettingRow(session.body, app.t("settings.trophy"),
+                                     app.t("settings.trophy_hint"))
+        self.trophy_button = T.Button(self.trophy_row, self._trophy_label(),
+                                      self._cycle_trophy, variant="ghost",
+                                      width=104, height=T.BUTTON_H_CARD,
+                                      font_size=T.SMALL, bg=T.SURFACE)
+        self.trophy_row.attach(self.trophy_button)
         self.brawler_row = SettingRow(session.body, app.t("settings.brawler"),
                                        app.t("settings.auto_pick"))
         self.brawler_row.attach(T.Button(self.brawler_row, app.t("settings.change"),
@@ -141,12 +151,13 @@ class SettingsPage(tk.Frame):
         self.session_panel = session
         self._all_rows = (self.record, self.theme_row, self.next_row,
                           self.tilt_row, self.goal_stop_row, self.break_row,
-                          self.brawler_row, self.mode_row,
+                          self.trophy_row, self.brawler_row, self.mode_row,
                           self.playstyle_row)
         # Simple hides the fine rows; advanced shows every row.
         self._simple_rows = tuple(row for row in self._all_rows
                                   if row not in (self.record, self.tilt_row,
-                                                 self.break_row))
+                                                 self.break_row,
+                                                 self.trophy_row))
         self._rows = self._all_rows
 
         self.play_panel = playstyle = T.Panel(left, pad=T.PAD_TIGHT)
@@ -681,6 +692,18 @@ class SettingsPage(tk.Frame):
         self.app.settings["break_every"] = value
         self.app._save()
         self.break_button.set_label(self._break_label())
+
+    def _trophy_label(self):
+        value = normalise_stop(self.app.settings.get("trophy_stop", 0))
+        if value:
+            return self.app.t("settings.trophy.set", n=value)
+        return self.app.t("settings.trophy.off")
+
+    def _cycle_trophy(self):
+        value = next_stop(self.app.settings.get("trophy_stop", 0))
+        self.app.settings["trophy_stop"] = value
+        self.app._save()
+        self.trophy_button.set_label(self._trophy_label())
 
     def _set_goal_stop(self, value):
         """Save the stop-at-goal toggle through the one settings writer."""

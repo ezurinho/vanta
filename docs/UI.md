@@ -1,5 +1,18 @@
 # The interface: one flat, quiet theme
 
+## Round 210: trophy stop and plan sort
+
+Settings (advanced) gains a `trophy stop` row under `session breaks`. Its
+ghost button cycles `trophy stop off`, `stop at -10`, `stop at -20`, `stop at
+-30`, `stop at -50` and back, and saves `trophy_stop` at once. The hint says
+`Stop the sitting after losing this many trophies`. Simple hides the row with
+the other fine rows.
+
+The Brawlers page pick card gains a `sort plan` ghost button beside `paste
+plan`. It orders the saved plan by target, lowest first, refreshes the card
+and logs `plan sorted · N brawlers`; an empty plan logs `no plan to sort`.
+The label and both log lines are in Spanish, English and Portuguese.
+
 ## Round 209: share the farm plan
 
 The Brawlers page pick card gains two small ghost buttons beside `plan`:

@@ -357,6 +357,33 @@ def _playstyle_for(settings: dict) -> str:
         return value
 
 
+def clean_stop_reason(status_path) -> str:
+    """The live loop's own reason when it stopped on purpose, or empty.
+
+    A finished farm plan or a spent trophy stop is a clean end, not a crash:
+    the daemon must stop instead of starting the same run again.
+    """
+    try:
+        with open(status_path, encoding="utf-8") as handle:
+            lines = handle.readlines()
+    except OSError:
+        return ""
+    for line in reversed(lines[-20:]):
+        try:
+            record = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(record, dict) or record.get("event") != "result":
+            continue
+        reason = str(record.get("reason") or "")
+        if reason.startswith("farm: plan done"):
+            return reason
+        if reason.startswith("farm: trophy stop"):
+            return reason
+        return ""
+    return ""
+
+
 def live_command(settings=None, status_path=None) -> list[str]:
     settings = settings or {}
     plan = []
@@ -392,6 +419,13 @@ def live_command(settings=None, status_path=None) -> list[str]:
     if plan:
         command += ["--brawler-targets", ",".join(
             "%s=%d" % (row["brawler"], row["target"]) for row in plan)]
+    try:
+        from vanta.core.trophystop import normalise_stop
+        stop = normalise_stop(settings.get("trophy_stop", 0))
+    except Exception:
+        stop = 0
+    if stop:
+        command += ["--trophy-stop", str(stop)]
     if status_path:
         command += ["--ui-status", status_path]
     return command
@@ -531,6 +565,10 @@ def main(argv=None) -> int:
         if outcome == "exited":
             stall_streak = 0
             log("live loop exited with %s" % code)
+            reason = clean_stop_reason(status_path) if code == 0 else ""
+            if reason:
+                log("farm finished: %s; daemon stopping" % reason)
+                return 0
         elif outcome == "stalled":
             log("live loop stalled for %.0fs; restarting" % stall)
             stall_streak += 1

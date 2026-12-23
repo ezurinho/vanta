@@ -1365,6 +1365,26 @@ STRINGS = {
         "en": "break every {n} min",
         "pt": "descanso a cada {n} min",
     },
+    "settings.trophy": {
+        "es": "límite de trofeos",
+        "en": "trophy stop",
+        "pt": "limite de troféus",
+    },
+    "settings.trophy_hint": {
+        "es": "Para la sesión tras perder estos trofeos",
+        "en": "Stop the sitting after losing this many trophies",
+        "pt": "Para a sessão após perder estes troféus",
+    },
+    "settings.trophy.off": {
+        "es": "límite apagado",
+        "en": "trophy stop off",
+        "pt": "limite desligado",
+    },
+    "settings.trophy.set": {
+        "es": "parar en -{n}",
+        "en": "stop at -{n}",
+        "pt": "parar em -{n}",
+    },
     "settings.goal_stop": {
         "es": "parar al cumplir la meta",
         "en": "stop at daily goal",
@@ -2146,6 +2166,11 @@ STRINGS = {
         "en": "paste plan",
         "pt": "colar plano",
     },
+    "brawlers.plan_sort": {
+        "es": "ordenar plan",
+        "en": "sort plan",
+        "pt": "ordenar plano",
+    },
     "brawlers.hint_auto_off": {
         "es": "La elecci\u00f3n auto est\u00e1 apagada  \u00b7  juega Bull  \u00b7  toca un brawler para volver a encenderla",
         "en": "Auto pick is off  \u00b7  Bull plays  \u00b7  tap a brawler to turn it back on",
@@ -2555,6 +2580,16 @@ STRINGS = {
         "es": "plan pegado · {n} brawlers",
         "en": "plan pasted · {n} brawlers",
         "pt": "plano colado · {n} brawlers",
+    },
+    "log.plan_sort_empty": {
+        "es": "no hay plan para ordenar",
+        "en": "no plan to sort",
+        "pt": "nenhum plano para ordenar",
+    },
+    "log.plan_sorted": {
+        "es": "plan ordenado · {n} brawlers",
+        "en": "plan sorted · {n} brawlers",
+        "pt": "plano ordenado · {n} brawlers",
     },
     "log.recap": {
         "es": "resumen copiado y guardado en {path}",
