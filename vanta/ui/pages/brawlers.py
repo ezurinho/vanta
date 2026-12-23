@@ -17,12 +17,14 @@ from ...core.farmplan import (
     plan_row_text,
     plan_target,
     plan_text,
+    push_all_plan,
     set_matches,
     set_streak,
     set_target,
     set_wins,
     sort_plan,
 )
+from ...core.farmstats import read_grid_trophies, stats_paths
 from ...core.modes import get
 from ...core.picker import reasons_for
 from ...core.recommend import playstyle_path_for
@@ -153,6 +155,11 @@ class BrawlersPage(tk.Frame):
             width=84, height=T.BUTTON_H_TINY, font_size=T.EYEBROW,
             bg=T.SURFACE)
         self.wins_btn.pack(side="right", padx=(0, T.GAP_CONTROL))
+        self.push_btn = T.Button(
+            self.goal_row, app.t("brawlers.push_all"), self._push_all,
+            variant="ghost", width=84, height=T.BUTTON_H_TINY,
+            font_size=T.EYEBROW, bg=T.SURFACE)
+        self.push_btn.pack(side="right", padx=(0, T.GAP_CONTROL))
         # The card's foot pairs the note with the next pick: the left and
         # the right of the card end on one line, instead of leaving the
         # bottom-right corner empty under the score.
@@ -463,6 +470,28 @@ class BrawlersPage(tk.Frame):
         if callable(save):
             save()
         self.refresh_hero()
+
+    def _push_all(self):
+        """Fill the farm plan with every known brawler under 1000 trophies."""
+        settings = getattr(self.app, "settings", None)
+        if settings is None:
+            return
+        trophies = read_grid_trophies(stats_paths())
+        plan, skipped = push_all_plan(trophies)
+        if not plan:
+            key = "log.plan_push_done" if trophies else "log.plan_push_empty"
+            self.app._log(self.app.t(key), "dim")
+            return
+        settings["farm_plan"] = plan
+        save = getattr(self.app, "_save", None)
+        if callable(save):
+            save()
+        self.refresh_hero()
+        if skipped:
+            self.app._log(self.app.t("log.plan_pushed_skipped", n=len(plan),
+                                     skipped=skipped), "ok")
+        else:
+            self.app._log(self.app.t("log.plan_pushed", n=len(plan)), "ok")
 
     def _copy_plan(self):
         """Put the farm plan on the clipboard as one short line."""

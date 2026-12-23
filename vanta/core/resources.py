@@ -86,6 +86,18 @@ def base_dir() -> str:
     return os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
+def farm_root() -> str:
+    """Where the farm keeps its ledger, stats and overlay files.
+
+    A frozen exe unpacks its files into a temp folder that is deleted on
+    exit, so the farm data goes to the app data folder. A checkout keeps
+    the logs beside the code.
+    """
+    if getattr(sys, "frozen", False):
+        return app_data_dir()
+    return base_dir()
+
+
 def asset_path(*parts) -> str:
     return os.path.join(base_dir(), *parts)
 

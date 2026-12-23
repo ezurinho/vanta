@@ -19,7 +19,6 @@ import csv
 import json
 import os
 import subprocess
-import sys
 import time
 from dataclasses import dataclass
 from datetime import datetime
@@ -38,6 +37,7 @@ from .menuflow import mode_guard
 from .ocr import NumberOCR
 from .pickbutton import annotate_pick, find_pick_button
 from .purchaseguard import read_text
+from .resources import farm_root
 from .streaks import brawler_totals, current_win_streak
 from .trophystop import net_trophies, normalise_stop
 
@@ -595,7 +595,8 @@ class FarmCycle:
                  capture_frame=None, cup_watcher: bool = False,
                  combat_source=None, rematch: bool = False,
                  chores: bool = False, targets=None, streaks=None,
-                 wins=None, matches=None, trophy_stop=0):
+                 wins=None, matches=None, trophy_stop=0,
+                 data_root: str | None = None):
         names = tuple(str(name).strip().lower() for name in brawlers
                       if str(name).strip())
         if not names:
@@ -663,7 +664,11 @@ class FarmCycle:
         self.mode = mode or "auto"
         self.root = root or os.path.dirname(os.path.dirname(os.path.dirname(
             os.path.abspath(__file__))))
-        self.ledger = ledger or MatchLedger(self.root)
+        # The ledger, the stats file and the OCR crops are data the owner
+        # keeps between runs. A frozen exe unpacks its files into a temp
+        # folder, so its data goes to the app data folder instead.
+        self.data_root = data_root or (root if root else farm_root())
+        self.ledger = ledger or MatchLedger(self.data_root)
         # Trophy stop: 0 is off; 10, 20, 30 or 50 end the sitting after
         # losing that many trophies since this cycle started.  Rows loaded
         # from an older run stay out of the sum.
@@ -676,9 +681,11 @@ class FarmCycle:
         self.combat_counts: dict = {}
         if getattr(self.ledger, "counters", None) is None:
             self.ledger.counters = self._match_counters
-        self.ocr = NumberOCR(self.root)
+        self.ocr = NumberOCR(self.root,
+                             folder=os.path.join(self.data_root, "captures",
+                                                 "ocr"))
         # The overlay reads one file; this session owns its numbers.
-        self.stats = FarmSession(self.root, self.ledger, self.clock())
+        self.stats = FarmSession(self.data_root, self.ledger, self.clock())
         self.mastery: int | None = None
         self._mastery_at = -1e9
         self._mastery_failures = 0
@@ -695,7 +702,8 @@ class FarmCycle:
                            if is_select_center(pick_point) else None)
         self.on_pick_point = on_pick_point
         self.pick_capture_dir = (pick_capture_dir
-                                 or os.path.join(self.root, "captures", "pick"))
+                                 or os.path.join(self.data_root, "captures",
+                                                 "pick"))
         self.capture_frame = capture_frame
         self.cup_watcher = bool(cup_watcher)
         # The dodge report lives on the bot, not on this cycle.  The live
@@ -1197,7 +1205,8 @@ class FarmCycle:
         try:
             import cv2
 
-            folder = os.path.join(self.root, "captures", "debug", "unknown")
+            folder = os.path.join(self.data_root, "captures", "debug",
+                                  "unknown")
             os.makedirs(folder, exist_ok=True)
             self._unread_captures += 1
             stamp = time.strftime("%Y%m%d-%H%M%S")
@@ -1237,13 +1246,13 @@ class FarmCycle:
         try:
             import cv2
 
-            os.makedirs(os.path.join(self.root, "captures", "states"),
+            os.makedirs(os.path.join(self.data_root, "captures", "states"),
                         exist_ok=True)
             self._state_seq += 1
             name = "state-%s-%03d-%s.png" % (
                 time.strftime("%Y%m%d-%H%M%S"), self._state_seq,
                 screen.value)
-            path = os.path.join(self.root, "captures", "states", name)
+            path = os.path.join(self.data_root, "captures", "states", name)
             ok, data = cv2.imencode(".png", self._last_frame)
             if not ok:
                 return None
@@ -1412,11 +1421,10 @@ class FarmCycle:
             return
         serial = os.environ.get("VANTA_CUP_SERIAL", "")
         adb = os.environ.get("VANTA_CUP_ADB", "adb")
-        command = [sys.executable, "-m", "vanta.core.cupwatch",
-                   "--root", self.root, "--adb", adb]
-        if serial:
-            command += ["--serial", serial]
-        kwargs = {"cwd": self.root, "stdin": subprocess.DEVNULL,
+        from .cupwatch import watch_command
+        command = watch_command(self.root, data_root=self.data_root,
+                                adb=adb, serial=serial)
+        kwargs = {"cwd": self.data_root, "stdin": subprocess.DEVNULL,
                   "stdout": subprocess.DEVNULL,
                   "stderr": subprocess.DEVNULL, "close_fds": True}
         if os.name == "nt":
@@ -1440,7 +1448,7 @@ class FarmCycle:
         try:
             import cv2
 
-            folder = os.path.join(self.root, "captures", "cups")
+            folder = os.path.join(self.data_root, "captures", "cups")
             os.makedirs(folder, exist_ok=True)
             path = os.path.join(folder, "ultimo-lobby-%d.png" % index)
             ok, data = cv2.imencode(".png", self._last_frame)
@@ -1469,7 +1477,7 @@ class FarmCycle:
         # helper below will fill any frame the in-process reader does not.
         for index in (1, 2):
             try:
-                os.remove(os.path.join(self.root, "captures", "cups",
+                os.remove(os.path.join(self.data_root, "captures", "cups",
                                        "ultimo-lobby-%d.png" % index))
             except OSError:
                 pass

@@ -49,7 +49,8 @@ def _hand_to_launcher(argv) -> bool:
         return False
     if os.environ.get("VANTA_LAUNCHED") == "1":
         return False
-    if any(arg in ("--version", "--selftest", "--live-run", "--apply-update")
+    if any(arg in ("--version", "--selftest", "--live-run", "--overlay-run",
+                   "--cupwatch-run", "--apply-update")
            for arg in argv):
         return False
     try:
@@ -79,6 +80,18 @@ def _live(argv):
             sys.stderr = handle
     from vanta.core.live import main as live_main
     return live_main(argv)
+
+
+def _overlay(argv):
+    """Run the overlay card in this process, beside a live farm."""
+    from vanta.core.overlay import main as overlay_main
+    return overlay_main(argv)
+
+
+def _cupwatch(argv):
+    """Run the cup watch helper in this process, after a live deadline."""
+    from vanta.core.cupwatch import main as cupwatch_main
+    return cupwatch_main(argv)
 
 
 def _open_failed(exc):
@@ -118,6 +131,10 @@ if __name__ == "__main__":
     args = sys.argv[1:]
     if args[:1] == ["--live-run"]:
         sys.exit(_live(args[1:]))
+    if args[:1] == ["--overlay-run"]:
+        sys.exit(_overlay(args[1:]))
+    if args[:1] == ["--cupwatch-run"]:
+        sys.exit(_cupwatch(args[1:]))
     # The helper is a temp copy of this exe; repairing or handing off from
     # its own folder would write beside the copy, not beside the install.
     if "--apply-update" not in args:

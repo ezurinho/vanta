@@ -34,6 +34,54 @@ def brawler_name(value: str | None) -> str:
     return unit.name if unit is not None else name.replace("_", " ").title()
 
 
+def stats_paths() -> list:
+    """Where the live farm writes its stats: app data, then a checkout."""
+    from .resources import base_dir, logs_dir
+
+    return [os.path.join(logs_dir(), "farm-stats.json"),
+            os.path.join(base_dir(), "logs", "farm-stats.json")]
+
+
+def read_grid_trophies(paths=None) -> dict:
+    """The last known grid trophies from the newest readable stats file.
+
+    The live farm writes `brawler_trophies_map` into `farm-stats.json`.
+    A missing or broken file is skipped, never guessed.
+    """
+    candidates = []
+    for path in (stats_paths() if paths is None else paths) or ():
+        try:
+            stamp = os.path.getmtime(path)
+        except OSError:
+            continue
+        candidates.append((stamp, str(path)))
+    for _stamp, path in sorted(candidates, reverse=True):
+        try:
+            with open(path, encoding="utf-8") as handle:
+                data = json.load(handle)
+        except (OSError, ValueError):
+            continue
+        if not isinstance(data, dict):
+            continue
+        values = data.get("brawler_trophies_map")
+        if not isinstance(values, dict):
+            continue
+        known = {}
+        for name, value in values.items():
+            if isinstance(value, bool):
+                continue
+            try:
+                count = int(value)
+            except (TypeError, ValueError):
+                continue
+            clean = str(name or "").strip().lower()
+            if clean and count >= 0:
+                known[clean] = count
+        if known:
+            return known
+    return {}
+
+
 @dataclass
 class FarmSession:
     """One process's farm session, read from its own slice of the ledger."""

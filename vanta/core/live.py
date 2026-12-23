@@ -5249,8 +5249,10 @@ def _main(argv=None) -> int:
             and args.replay is None):
         try:
             from .overlay import spawn_overlay
-            overlay_process = spawn_overlay(getattr(full_auto, "root", os.getcwd()),
-                                           parent_pid=os.getpid())
+            overlay_process = spawn_overlay(
+                getattr(full_auto, "data_root", None)
+                or getattr(full_auto, "root", os.getcwd()),
+                parent_pid=os.getpid())
             if overlay_process is None:
                 print("  overlay no (disabled or unavailable)")
             else:

@@ -1,5 +1,16 @@
 # The interface: one flat, quiet theme
 
+## Round 213: push all
+
+The Brawlers page pick card gains a `push all` ghost button in the targets
+row beside `wins` and `matches`. It reads the last brawler trophy counts from
+`farm-stats.json` and fills the farm plan with every known brawler under 1000
+trophies, lowest first, up to the 12-row queue. The log says
+`plan built · N brawlers`, or names how many known brawlers were left out
+when the queue is full; with no trophies read yet it says `no trophies read
+yet` and leaves the plan alone. The label is `push all` in English and
+`subir todos` in Spanish and Portuguese.
+
 ## Round 212: wins and matches targets
 
 The Brawlers page pick card gains a second row under the plan tools: an

@@ -264,7 +264,8 @@ included, live under `vanta/ui/`. The names below are basenames.
   is the generated compatibility facade for callers outside the package, and
   `vanta/ui/app.py` imports `vanta.ui.pages` directly.
 - `resources.py` — where bundled files live in development and inside the
-  .exe, plus `engine_status()` (what the app can actually reach: capture, adb,
+  .exe, plus `farm_root()` (the app data folder when frozen, the checkout
+  root in development) and `engine_status()` (what the app can actually reach: capture, adb,
   bars, models) and `list_playstyles()` (the `.pyla` files on disk), so the
   pages never own engine probes.
 - `session.py` — one builder wiring playstyle, HUD reader, stage and bot for
@@ -280,7 +281,8 @@ included, live under `vanta/ui/`. The names below are basenames.
   the farm hours (off, 22-06, 23-07, 00-08, 01-09 local-time windows for the
   night daemon), the playstyle import (parse, free name, copy into the user
   folder), the farm plan (a brawler queue with a trophy, win-streak, wins or
-  matches target each, plus its plain text form, sort and `python -m vanta plan`).
+  matches target each, plus its plain text form, sort, push all from the last
+  grid read and `python -m vanta plan`).
 
 ## Quality gate
 
@@ -292,7 +294,7 @@ tests on any machine with `ruff` installed (it skips otherwise, and the skip is
 itself tested). `.github/workflows/quality.yml` runs the same `ruff` gate plus
 `scripts/headless_suite.py` and the documentation checks on Windows and
 Ubuntu. It does not build Tk windows and does not need an emulator, a phone or
-a visible window. The full 3623-test suite remains a local/manual check.
+a visible window. The full 3652-test suite remains a local/manual check.
 
 Line coverage of `vanta/` measured with the full suite and `coverage.py` is
 85% (the counts move with any edit, so the percentage is the durable number).

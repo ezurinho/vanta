@@ -29,6 +29,8 @@ DEFAULT_WINS = 0
 MATCHES = (0, 10, 25, 50, 100)
 DEFAULT_MATCHES = 0
 MAX_PLAN = 12
+# "Push all" queues every known brawler under this count, lowest first.
+PUSH_TARGET = 1000
 
 
 def normalise_target(value):
@@ -351,6 +353,39 @@ def sort_plan(plan, by="target"):
     if key == "target":
         return sorted(rows, key=lambda row: (row["target"], row["brawler"]))
     raise ValueError("unknown sort: %s (choose target or name)" % by)
+
+
+def push_all_plan(trophies, target=PUSH_TARGET, limit=MAX_PLAN):
+    """A plan for every known brawler under `target`, lowest trophies first.
+
+    `trophies` maps a brawler id to its known trophy count. Returns
+    `(plan, skipped)`: the rows to queue and how many known brawlers under
+    the target did not fit. A name that is not a brawler is dropped, and a
+    brawler with no known count is never guessed.
+    """
+    target = normalise_target(target) or PUSH_TARGET
+    known = {}
+    if isinstance(trophies, dict):
+        for name, value in trophies.items():
+            unit = resolve(str(name or ""))
+            if unit is None or isinstance(value, bool):
+                continue
+            try:
+                count = int(value)
+            except (TypeError, ValueError):
+                continue
+            if count < 0:
+                continue
+            known[unit.id] = count
+    under = sorted((count, name) for name, count in known.items()
+                   if count < target)
+    try:
+        room = max(0, int(limit))
+    except (TypeError, ValueError):
+        room = MAX_PLAN
+    rows = [{"brawler": name, "target": target}
+            for _count, name in under[:room]]
+    return rows, max(0, len(under) - len(rows))
 
 
 def plan_text(plan):

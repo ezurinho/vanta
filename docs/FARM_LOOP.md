@@ -72,6 +72,13 @@ brawler, and wins and matches win over trophies. All of them set
 `retry_failures` off so the live loop stops instead of retrying, and the
 night daemon stops when it reads that reason in the status file.
 
+The farm's ledger, stats file and captures live under `FarmCycle.data_root`:
+the app data folder when the exe is frozen (`resources.farm_root()`), the
+checkout root in development, or the explicit `root` a caller passes. The
+`push all` button on the Brawlers page builds a plan from the last grid
+trophies in `farm-stats.json`: every known brawler under 1000 trophies,
+lowest first, up to `MAX_PLAN` rows.
+
 The lobby, match and panel stalls are proven with chosen observations and
 short policies. The disconnect and loading branches are also proven on saved
 pixels (`captures/states/...-disconnect.png`, `...-loading.png`).
