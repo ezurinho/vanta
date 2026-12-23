@@ -7,11 +7,14 @@ import tkinter as tk
 from ...core import brawler_styles
 from ...core.brawlers import BY_ID, ROLE_COLOR, ROSTER
 from ...core.farmplan import (
+    next_streak_for,
     next_target,
     normalise_plan,
     parse_plan_text,
+    plan_kind,
     plan_target,
     plan_text,
+    set_streak,
     set_target,
     sort_plan,
 )
@@ -109,6 +112,11 @@ class BrawlersPage(tk.Frame):
             width=84, height=T.BUTTON_H_TINY, font_size=T.EYEBROW,
             bg=T.SURFACE)
         self.plan_btn.pack(side="right", padx=(0, T.GAP_CONTROL))
+        self.streak_btn = T.Button(
+            self.reco_row, "", self._cycle_streak, variant="ghost",
+            width=84, height=T.BUTTON_H_TINY, font_size=T.EYEBROW,
+            bg=T.SURFACE)
+        self.streak_btn.pack(side="right", padx=(0, T.GAP_CONTROL))
         self.sort_btn = T.Button(
             self.reco_row, app.t("brawlers.plan_sort"), self._sort_plan,
             variant="ghost", width=64, height=T.BUTTON_H_TINY,
@@ -396,6 +404,19 @@ class BrawlersPage(tk.Frame):
             save()
         self.refresh_hero()
 
+    def _cycle_streak(self):
+        """Cycle the picked brawler's win-streak target in the farm plan."""
+        settings = getattr(self.app, "settings", None)
+        if settings is None:
+            return
+        plan = normalise_plan(settings.get("farm_plan"))
+        streak = next_streak_for(plan, self.app.pick.id)
+        settings["farm_plan"] = set_streak(plan, self.app.pick.id, streak)
+        save = getattr(self.app, "_save", None)
+        if callable(save):
+            save()
+        self.refresh_hero()
+
     def _copy_plan(self):
         """Put the farm plan on the clipboard as one short line."""
         settings = getattr(self.app, "settings", None)
@@ -460,7 +481,10 @@ class BrawlersPage(tk.Frame):
         for row in plan:
             brawler = BY_ID.get(row["brawler"])
             name = brawler.name if brawler is not None else row["brawler"]
-            parts.append("%s %d" % (name, row["target"]))
+            if row.get("kind") == "streak":
+                parts.append("%s w%d" % (name, row["target"]))
+            else:
+                parts.append("%s %d" % (name, row["target"]))
         return "  \u00b7  ".join(parts)
 
     def refresh_pick(self):
@@ -534,9 +558,15 @@ class BrawlersPage(tk.Frame):
             else self.app.t("brawlers.style_global"))
         plan = normalise_plan(mapping.get("farm_plan"))
         target = plan_target(plan, pick.id)
+        kind = plan_kind(plan, pick.id)
         self.plan_btn.set_label(
-            self.app.t("brawlers.plan_set", target=target) if target
+            self.app.t("brawlers.plan_set", target=target)
+            if target and kind == "trophies"
             else self.app.t("brawlers.plan_off"))
+        self.streak_btn.set_label(
+            self.app.t("brawlers.streak_set", target=target)
+            if target and kind == "streak"
+            else self.app.t("brawlers.streak_off"))
         self.note.configure(
             text=self.app.t("brawlers.plan_note", plan=self._plan_text(plan))
             if plan else self.app.t("brawlers.note"))

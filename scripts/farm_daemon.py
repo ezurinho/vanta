@@ -384,7 +384,39 @@ def clean_stop_reason(status_path) -> str:
     return ""
 
 
-def live_command(settings=None, status_path=None) -> list[str]:
+def wait_for_window(settings, stop_path=None, clock=time.time,
+                    sleep=time.sleep, log=log) -> bool:
+    """Wait outside the farm hours window; True when play may start.
+
+    Off is always open. Sleeps in short chunks so a stop file is seen within
+    a minute. Returns False when the stop file appears while waiting.
+    """
+    try:
+        from vanta.core.schedule import in_window, next_start, normalise_hours
+    except Exception:
+        return True
+    hours = normalise_hours((settings or {}).get("farm_hours", ""))
+    if not hours:
+        return True
+    if in_window(clock(), hours):
+        return True
+    start = next_start(clock(), hours)
+    if start is None:
+        return True
+    log("outside farm hours %s; waiting until %s"
+        % (hours, datetime.fromtimestamp(start).strftime("%H:%M")))
+    while True:
+        if stop_path and os.path.exists(stop_path):
+            return False
+        now = clock()
+        if in_window(now, hours):
+            log("farm hours %s open; starting" % hours)
+            return True
+        remaining = start - now
+        sleep(min(60.0, remaining) if remaining > 0 else 1.0)
+
+
+def live_command(settings=None, status_path=None, seconds=7200) -> list[str]:
     settings = settings or {}
     plan = []
     try:
@@ -395,7 +427,8 @@ def live_command(settings=None, status_path=None) -> list[str]:
     brawlers = [row["brawler"] for row in plan] or ["bull", "brock"]
     command = [
         _python(), "-u", "-m",
-        "vanta.live", "--live", "7200", "--keep-playing", "--arm",
+        "vanta.live", "--live", str(int(max(60, seconds))),
+        "--keep-playing", "--arm",
         # adb png is the source that delivers frames on this machine: scrcpy
         # went stale and the fallback at 4 fps is enough for the arm gate.
         # A twenty-second warmup covers the loading screen and the match HUD;
@@ -418,7 +451,10 @@ def live_command(settings=None, status_path=None) -> list[str]:
     ]
     if plan:
         command += ["--brawler-targets", ",".join(
-            "%s=%d" % (row["brawler"], row["target"]) for row in plan)]
+            "%s=w%d" % (row["brawler"], row["target"])
+            if row.get("kind") == "streak" else
+            "%s=%d" % (row["brawler"], row["target"])
+            for row in plan)]
     try:
         from vanta.core.trophystop import normalise_stop
         stop = normalise_stop(settings.get("trophy_stop", 0))
@@ -527,6 +563,16 @@ def main(argv=None) -> int:
         if os.path.exists(STOP_FILE):
             log("stop file found; exiting")
             return 0
+        settings = _load_settings()
+        if args.once:
+            from vanta.core.schedule import in_window
+            if not in_window(time.time(), settings.get("farm_hours", "")):
+                log("outside farm hours %s; nothing to do"
+                    % (settings.get("farm_hours", "") or "off"))
+                return 0
+        elif not wait_for_window(settings, STOP_FILE):
+            log("stop file found; exiting")
+            return 0
         start_guard()
         stop_stale_live()
         if not ensure_mumu():
@@ -555,8 +601,16 @@ def main(argv=None) -> int:
             continue
         log("live loop starting")
         settings = _load_settings()
+        seconds = 7200.0
+        try:
+            from vanta.core.schedule import seconds_left
+            left = seconds_left(time.time(), settings.get("farm_hours", ""))
+            if left > 0:
+                seconds = max(60.0, min(7200.0, left))
+        except Exception:
+            pass
         outcome, code = run_live(
-            live_command(settings, status_path), env,
+            live_command(settings, status_path, seconds=seconds), env,
             os.path.join(_logs_folder(), "farm-live.out"),
             status_path, stall)
         if outcome == "stopped":

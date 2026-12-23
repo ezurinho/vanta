@@ -1,5 +1,19 @@
 # The interface: one flat, quiet theme
 
+## Round 211: win-streak targets and farm hours
+
+The Brawlers page pick card gains a `streak` ghost button beside `plan`. Its
+label is `streak off` or `streak N` and it cycles off, 2, 3, 5 and 10 wins for
+the picked brawler, saving the row with `kind: streak`; the plan button shows
+`plan off` while the row is a streak target. The plan note writes `Bull w3`
+for a streak row, and `python -m vanta plan` prints `bull w3`.
+
+Settings (advanced) gains a `farm hours` row under `trophy stop`. Its ghost
+button cycles `always on`, `22:00-06:00`, `23:00-07:00`, `00:00-08:00`,
+`01:00-09:00` and back, and saves `farm_hours` at once. The hint says `The
+night daemon only plays inside this local-time window`. Simple hides the row
+with the other fine rows.
+
 ## Round 210: trophy stop and plan sort
 
 Settings (advanced) gains a `trophy stop` row under `session breaks`. Its

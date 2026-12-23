@@ -1,3 +1,13 @@
+# VANTA 0.9.10
+
+Win-streak targets, farm hours and the frozen screen restart.
+
+- **Win-streak targets**: the farm plan accepts a win-streak target per brawler. The Brawlers page pick card gains a `streak` button that cycles off, 2, 3, 5 and 10 wins and saves the row with `kind: streak`; `--brawler-targets bull=500,piper=w3`, `python -m vanta plan --set "bull=w3"` and the plan text (`bull=w3`) use the same target. Full auto keeps a brawler until its current win run reaches the target, then skips it; a loss resets the run. A streak target wins over a trophy target for the same brawler, and a bad streak (`w4`, `w0`) is an error, never a silent drop.
+- **Farm hours**: Settings (advanced) gains a `farm hours` row that cycles always on, 22-06, 23-07, 00-08 and 01-09 and saves `farm_hours`. The night daemon waits outside the window in one-minute chunks (the stop file still ends it), and inside the window it shortens the live run to the window end. Off by default; the window Start button ignores it.
+- **Frozen screen restart**: a frozen frame for a full minute now restarts Brawl Stars even when the game process is alive in front. Before this round the live loop skipped the reload while the game was alive, so a stuck game stayed frozen. A good frame or any other bad-frame reason resets the timer, and the reload is recorded as `reload_restart`.
+- **Tests**: `tests/test_round211.py` (37 checks). Docs counts updated (3601 tests, 3361 headless, 240 Tk-window).
+- Assets: VANTA.exe, VANTA-Setup-0.9.10.exe, LICENSE, SHA256SUMS.txt, release-manifest.json, release-manifest.json.sig.
+
 # VANTA 0.9.9
 
 Trophy stop and farm plan tools.
@@ -5,7 +15,7 @@ Trophy stop and farm plan tools.
 - **Trophy stop**: Settings (advanced) gains a `trophy stop` row that cycles off, 10, 20, 30 and 50 trophies. When the known net trophies since the sitting started reach that loss, the farm stops with `trophy stop: lost N trophies` instead of chasing the loss. Only matches with a real trophy read count; a missing read is skipped, never guessed. `--trophy-stop N` sets the same guard from the command line, and the night daemon stops when the live loop spends it.
 - **Farm plan tools**: the Brawlers page pick card gains a `sort plan` button that orders the saved plan by target, lowest first. `python -m vanta plan` gains `--sort target|name` and `--remove NAME`, so a plan can be reordered or trimmed without replacing the whole line. A bad sort, unknown brawler or brawler not in the plan is an error and leaves the saved plan alone.
 - **Daemon clean stop**: `scripts/farm_daemon.py` reads the last result reason in the status file and stops when the live loop finished a farm plan or spent the trophy stop, instead of starting the same run again after 15 seconds. A plain exit still restarts as before.
-- **Tests**: `tests/test_round210.py` (19 checks). Docs counts updated (3564 tests, 3324 headless, 240 Tk-window).
+- **Tests**: `tests/test_round210.py` (19 checks). Docs counts updated (3601 tests, 3361 headless, 240 Tk-window).
 - Assets: VANTA.exe, VANTA-Setup-0.9.9.exe, LICENSE, SHA256SUMS.txt, release-manifest.json, release-manifest.json.sig.
 
 # VANTA 0.9.8

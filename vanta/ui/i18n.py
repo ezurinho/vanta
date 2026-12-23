@@ -1385,6 +1385,26 @@ STRINGS = {
         "en": "stop at -{n}",
         "pt": "parar em -{n}",
     },
+    "settings.farm_hours": {
+        "es": "horas de farmeo",
+        "en": "farm hours",
+        "pt": "horas de farm",
+    },
+    "settings.farm_hours_hint": {
+        "es": "El daemon de noche solo juega dentro de esta hora local",
+        "en": "The night daemon only plays inside this local-time window",
+        "pt": "O daemon da noite s\u00f3 joga dentro desta janela local",
+    },
+    "settings.farm_hours.off": {
+        "es": "siempre activo",
+        "en": "always on",
+        "pt": "sempre ligado",
+    },
+    "settings.farm_hours.set": {
+        "es": "{start}-{end}",
+        "en": "{start}-{end}",
+        "pt": "{start}-{end}",
+    },
     "settings.goal_stop": {
         "es": "parar al cumplir la meta",
         "en": "stop at daily goal",
@@ -2150,6 +2170,16 @@ STRINGS = {
         "es": "plan {target}",
         "en": "plan {target}",
         "pt": "plano {target}",
+    },
+    "brawlers.streak_off": {
+        "es": "racha apagada",
+        "en": "streak off",
+        "pt": "sequ\u00eancia desligada",
+    },
+    "brawlers.streak_set": {
+        "es": "racha {target}",
+        "en": "streak {target}",
+        "pt": "sequ\u00eancia {target}",
     },
     "brawlers.plan_note": {
         "es": "plan de farmeo: {plan}",

@@ -62,3 +62,32 @@ def streak_stats(entries):
     return {"matches": len(decided), "best_win": best_win,
             "worst_loss": worst_loss, "current_kind": kind,
             "current_len": run, "current": current}
+
+
+def current_win_streak(rows, brawler):
+    """The current win run for one brawler over decided matches, oldest first.
+
+    A row may be a dict or an object with `brawler` and `result`. `win` and
+    `victory` count as a win; `loss` and `defeat` break the run; a draw, an
+    unknown result or another brawler is skipped. The last decided match
+    decides the run.
+    """
+    name = str(brawler or "").strip().lower()
+    if not name:
+        return 0
+    run = 0
+    for row in rows or []:
+        if isinstance(row, dict):
+            who = row.get("brawler")
+            result = row.get("result")
+        else:
+            who = getattr(row, "brawler", None)
+            result = getattr(row, "result", None)
+        if str(who or "").strip().lower() != name:
+            continue
+        text = str(result or "").strip().lower()
+        if text in ("win", "victory"):
+            run += 1
+        elif text in ("loss", "defeat"):
+            run = 0
+    return run

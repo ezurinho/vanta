@@ -24,6 +24,10 @@ CAPTURE_MIN_SHORT_SIDE = 1080
 CAPTURE_FLOOR_SHARE = 0.35
 CAPTURE_FLOOR_MIN = 240
 
+# PylaAI restarts Brawl Stars after a minute of frozen screen.  A short
+# frozen run is a loading screen or a static menu; a minute is a stuck game.
+FROZEN_RESTART_SECONDS = 60.0
+
 
 def min_short_side_for_device(width, height) -> int:
     """Capture short-side floor for a device of `width` x `height` pixels.
@@ -288,3 +292,30 @@ class FrameGuard:
         self.same = 0
         self.last_reason = None
         self.last_noted = None
+
+
+class FrozenScreen:
+    """Restart a game that stays frozen for a minute.
+
+    `note(reason, now)` starts the timer on a frozen reason and returns True
+    once the frozen run reaches `seconds`. Any other reason and a good frame
+    reset the timer, so a loading screen or a static menu never restarts the
+    game.
+    """
+
+    def __init__(self, seconds: float = FROZEN_RESTART_SECONDS):
+        self.seconds = max(1.0, float(seconds))
+        self.since: float | None = None
+
+    def note(self, reason, now: float) -> bool:
+        text = str(reason or "").strip().lower()
+        if not text.startswith("frozen"):
+            self.since = None
+            return False
+        if self.since is None:
+            self.since = float(now)
+            return False
+        return float(now) - self.since >= self.seconds
+
+    def reset(self) -> None:
+        self.since = None
