@@ -59,8 +59,11 @@ class UiModeTest(unittest.TestCase):
                     for key in app.nav:
                         self.assertTrue(app.nav[key].winfo_manager(), key)
                     settings = app.pages["settings"]
-                    self.assertTrue(settings.record.winfo_manager())
-                    self.assertTrue(settings.tilt_row.winfo_manager())
+                    # The row set is the mode's, whatever the screen folds:
+                    # a small runner window may show only the first rows.
+                    self.assertEqual(settings._rows, settings._all_rows)
+                    self.assertIn(settings.record, settings._rows)
+                    self.assertIn(settings.tilt_row, settings._rows)
                     self.assertTrue(settings.engine.panel.winfo_manager())
                     self.assertTrue(settings.data_panel.winfo_manager())
                     self.assertFalse(settings.simple_panel.winfo_manager())
@@ -77,8 +80,11 @@ class UiModeTest(unittest.TestCase):
                     self.assertEqual(again.ui_mode, "simple")
                     self.assertEqual(again.mode_switch.value, "simple")
                     self.assertFalse(again.nav["brawlers"].winfo_manager())
-                    self.assertFalse(
-                        again.pages["settings"].record.winfo_manager())
+                    simple = again.pages["settings"]
+                    self.assertEqual(simple._rows, simple._simple_rows)
+                    self.assertNotIn(simple.record, simple._rows)
+                    self.assertNotIn(simple.tilt_row, simple._rows)
+                    self.assertFalse(simple.record.winfo_manager())
                 finally:
                     again.destroy()
 
