@@ -1,3 +1,11 @@
+# VANTA 0.9.11
+
+Wins and matches targets in the farm plan.
+
+- **Wins and matches targets**: the farm plan accepts a wins target (`carl=wins10`) and a matches target (`shelly=matches25`) per brawler, like Alyp and PylaAI. The Brawlers page pick card gains a second row with `wins` and `matches` buttons: `wins` cycles off, 5, 10, 25 and 50 wins and `matches` cycles off, 10, 25, 50 and 100 matches, saving the row with `kind: wins` or `kind: matches`. `--brawler-targets bull=500,piper=w3,carl=wins10,shelly=matches25`, `python -m vanta plan --set "carl=wins10"` and the plan text (`carl=wins10`, `shelly=matches25`) use the same targets. Full auto keeps a brawler until its total wins or decided matches reach the target, then skips it; a loss still counts as a match and never takes a win away. A wins or matches target wins over a trophy target for the same brawler, and a streak target wins over both. A bad wins (`wins4`) or matches (`matches5`) target is an error, never a silent drop.
+- **Tests**: `tests/test_round212.py` (22 checks). Docs counts updated (3623 tests, 3383 headless, 240 Tk-window).
+- Assets: VANTA.exe, VANTA-Setup-0.9.11.exe, LICENSE, SHA256SUMS.txt, release-manifest.json, release-manifest.json.sig.
+
 # VANTA 0.9.10
 
 Win-streak targets, farm hours and the frozen screen restart.

@@ -23,7 +23,7 @@ import threading
 import time
 from collections import deque
 
-from ..core.farmplan import normalise_plan
+from ..core.farmplan import normalise_plan, target_arg
 from ..core.input import hidden_kwargs
 from ..core.resources import app_data_dir
 
@@ -100,10 +100,7 @@ def live_command(app, *, seconds: float = 86400.0) -> list[str]:
     ]
     if plan:
         command += ["--brawler-targets", ",".join(
-            "%s=w%d" % (row["brawler"], row["target"])
-            if row.get("kind") == "streak" else
-            "%s=%d" % (row["brawler"], row["target"])
-            for row in plan)]
+            target_arg(row) for row in plan)]
     settings = getattr(app, "settings", None) or {}
     try:
         from ..core.trophystop import normalise_stop

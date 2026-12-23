@@ -279,8 +279,8 @@ included, live under `vanta/ui/`. The names below are basenames.
   again), the trophy stop (off, 10, 20, 30, 50 trophies lost in one sitting),
   the farm hours (off, 22-06, 23-07, 00-08, 01-09 local-time windows for the
   night daemon), the playstyle import (parse, free name, copy into the user
-  folder), the farm plan (a brawler queue with a trophy or win-streak target
-  each, plus its plain text form, sort and `python -m vanta plan`).
+  folder), the farm plan (a brawler queue with a trophy, win-streak, wins or
+  matches target each, plus its plain text form, sort and `python -m vanta plan`).
 
 ## Quality gate
 
@@ -292,7 +292,7 @@ tests on any machine with `ruff` installed (it skips otherwise, and the skip is
 itself tested). `.github/workflows/quality.yml` runs the same `ruff` gate plus
 `scripts/headless_suite.py` and the documentation checks on Windows and
 Ubuntu. It does not build Tk windows and does not need an emulator, a phone or
-a visible window. The full 3601-test suite remains a local/manual check.
+a visible window. The full 3623-test suite remains a local/manual check.
 
 Line coverage of `vanta/` measured with the full suite and `coverage.py` is
 85% (the counts move with any edit, so the percentage is the durable number).

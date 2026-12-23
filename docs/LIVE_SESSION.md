@@ -71,7 +71,7 @@ streak. The first failure only waits 15 seconds.
     --source adb --warmup 20 --max-size 1280 --serial 127.0.0.1:16384
     --layout config/mumu-1920.json --playstyle <saved or universal>
     --brawler <first plan brawler> --brawlers <plan or bull,brock>
-    --brawler-targets <plan targets, wN for streaks> --trophy-stop <saved stop or 0> --mode auto
+    --brawler-targets <plan targets, wN for streaks, winsN or matchesN> --trophy-stop <saved stop or 0> --mode auto
     --allow attack --max-actions 5000
     --no-overlay --auto-log logs/farm-auto.jsonl
     --ui-status logs/farm-status.jsonl
@@ -101,7 +101,8 @@ What each part does:
   is one of the three paths this pass is working on.
 - The brawler list, targets, trophy stop and playstyle come from the saved
   settings, so the farm plan built on the Brawlers page reaches the night farm.
-  A streak row is passed as `bull=w3`. With no plan the daemon keeps
+  A streak row is passed as `bull=w3`, a wins row as `carl=wins10` and a
+  matches row as `shelly=matches25`. With no plan the daemon keeps
   `bull,brock` and `universal`; with no trophy stop it passes no flag.
 - Farm hours: when `farm_hours` is set, the daemon waits outside the window in
   one-minute chunks (the stop file still ends it) and inside the window it

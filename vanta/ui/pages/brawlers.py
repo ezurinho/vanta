@@ -7,15 +7,20 @@ import tkinter as tk
 from ...core import brawler_styles
 from ...core.brawlers import BY_ID, ROLE_COLOR, ROSTER
 from ...core.farmplan import (
+    next_matches_for,
     next_streak_for,
     next_target,
+    next_wins_for,
     normalise_plan,
     parse_plan_text,
     plan_kind,
+    plan_row_text,
     plan_target,
     plan_text,
+    set_matches,
     set_streak,
     set_target,
+    set_wins,
     sort_plan,
 )
 from ...core.modes import get
@@ -132,6 +137,22 @@ class BrawlersPage(tk.Frame):
             variant="ghost", width=64, height=T.BUTTON_H_TINY,
             font_size=T.EYEBROW, bg=T.SURFACE)
         self.copy_btn.pack(side="right", padx=(0, T.GAP_CONTROL))
+        self.goal_row = tk.Frame(b, bg=T.SURFACE)
+        self.goal_row.pack(fill="x", pady=(T.GAP_CONTROL, 0))
+        self.goal_hint = tk.Label(
+            self.goal_row, text=app.t("brawlers.goal_hint"), bg=T.SURFACE,
+            fg=T.MUTED, font=T.font(T.EYEBROW), anchor="w")
+        self.goal_hint.pack(side="left", fill="x", expand=True)
+        self.matches_btn = T.Button(
+            self.goal_row, "", self._cycle_matches, variant="ghost",
+            width=84, height=T.BUTTON_H_TINY, font_size=T.EYEBROW,
+            bg=T.SURFACE)
+        self.matches_btn.pack(side="right")
+        self.wins_btn = T.Button(
+            self.goal_row, "", self._cycle_wins, variant="ghost",
+            width=84, height=T.BUTTON_H_TINY, font_size=T.EYEBROW,
+            bg=T.SURFACE)
+        self.wins_btn.pack(side="right", padx=(0, T.GAP_CONTROL))
         # The card's foot pairs the note with the next pick: the left and
         # the right of the card end on one line, instead of leaving the
         # bottom-right corner empty under the score.
@@ -417,6 +438,32 @@ class BrawlersPage(tk.Frame):
             save()
         self.refresh_hero()
 
+    def _cycle_wins(self):
+        """Cycle the picked brawler's wins target in the farm plan."""
+        settings = getattr(self.app, "settings", None)
+        if settings is None:
+            return
+        plan = normalise_plan(settings.get("farm_plan"))
+        wins = next_wins_for(plan, self.app.pick.id)
+        settings["farm_plan"] = set_wins(plan, self.app.pick.id, wins)
+        save = getattr(self.app, "_save", None)
+        if callable(save):
+            save()
+        self.refresh_hero()
+
+    def _cycle_matches(self):
+        """Cycle the picked brawler's matches target in the farm plan."""
+        settings = getattr(self.app, "settings", None)
+        if settings is None:
+            return
+        plan = normalise_plan(settings.get("farm_plan"))
+        matches = next_matches_for(plan, self.app.pick.id)
+        settings["farm_plan"] = set_matches(plan, self.app.pick.id, matches)
+        save = getattr(self.app, "_save", None)
+        if callable(save):
+            save()
+        self.refresh_hero()
+
     def _copy_plan(self):
         """Put the farm plan on the clipboard as one short line."""
         settings = getattr(self.app, "settings", None)
@@ -481,10 +528,7 @@ class BrawlersPage(tk.Frame):
         for row in plan:
             brawler = BY_ID.get(row["brawler"])
             name = brawler.name if brawler is not None else row["brawler"]
-            if row.get("kind") == "streak":
-                parts.append("%s w%d" % (name, row["target"]))
-            else:
-                parts.append("%s %d" % (name, row["target"]))
+            parts.append(plan_row_text(row, name))
         return "  \u00b7  ".join(parts)
 
     def refresh_pick(self):
@@ -567,6 +611,14 @@ class BrawlersPage(tk.Frame):
             self.app.t("brawlers.streak_set", target=target)
             if target and kind == "streak"
             else self.app.t("brawlers.streak_off"))
+        self.wins_btn.set_label(
+            self.app.t("brawlers.wins_set", target=target)
+            if target and kind == "wins"
+            else self.app.t("brawlers.wins_off"))
+        self.matches_btn.set_label(
+            self.app.t("brawlers.matches_set", target=target)
+            if target and kind == "matches"
+            else self.app.t("brawlers.matches_off"))
         self.note.configure(
             text=self.app.t("brawlers.plan_note", plan=self._plan_text(plan))
             if plan else self.app.t("brawlers.note"))
