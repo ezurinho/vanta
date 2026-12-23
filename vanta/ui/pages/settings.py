@@ -14,6 +14,7 @@ from ...core.resources import (
     playstyles_dirs,
 )
 from ...core.sandbox import read_meta
+from ...core.schedule import next_hours, normalise_hours
 from ...core.trophystop import next_stop, normalise_stop
 from .. import folds
 from .. import theme as T
@@ -127,6 +128,15 @@ class SettingsPage(tk.Frame):
                                       width=104, height=T.BUTTON_H_CARD,
                                       font_size=T.SMALL, bg=T.SURFACE)
         self.trophy_row.attach(self.trophy_button)
+        # Farm hours: off, 22-06, 23-07, 00-08 or 01-09. The night daemon
+        # only plays inside the window; the window command ignores it.
+        self.farm_row = SettingRow(session.body, app.t("settings.farm_hours"),
+                                   app.t("settings.farm_hours_hint"))
+        self.farm_button = T.Button(self.farm_row, self._farm_label(),
+                                    self._cycle_farm, variant="ghost",
+                                    width=104, height=T.BUTTON_H_CARD,
+                                    font_size=T.SMALL, bg=T.SURFACE)
+        self.farm_row.attach(self.farm_button)
         self.brawler_row = SettingRow(session.body, app.t("settings.brawler"),
                                        app.t("settings.auto_pick"))
         self.brawler_row.attach(T.Button(self.brawler_row, app.t("settings.change"),
@@ -151,13 +161,14 @@ class SettingsPage(tk.Frame):
         self.session_panel = session
         self._all_rows = (self.record, self.theme_row, self.next_row,
                           self.tilt_row, self.goal_stop_row, self.break_row,
-                          self.trophy_row, self.brawler_row, self.mode_row,
-                          self.playstyle_row)
+                          self.trophy_row, self.farm_row, self.brawler_row,
+                          self.mode_row, self.playstyle_row)
         # Simple hides the fine rows; advanced shows every row.
         self._simple_rows = tuple(row for row in self._all_rows
                                   if row not in (self.record, self.tilt_row,
                                                  self.break_row,
-                                                 self.trophy_row))
+                                                 self.trophy_row,
+                                                 self.farm_row))
         self._rows = self._all_rows
 
         self.play_panel = playstyle = T.Panel(left, pad=T.PAD_TIGHT)
@@ -704,6 +715,20 @@ class SettingsPage(tk.Frame):
         self.app.settings["trophy_stop"] = value
         self.app._save()
         self.trophy_button.set_label(self._trophy_label())
+
+    def _farm_label(self):
+        value = normalise_hours(self.app.settings.get("farm_hours", ""))
+        if not value:
+            return self.app.t("settings.farm_hours.off")
+        start, _sep, end = value.partition("-")
+        return self.app.t("settings.farm_hours.set",
+                          start="%s:00" % start, end="%s:00" % end)
+
+    def _cycle_farm(self):
+        value = next_hours(self.app.settings.get("farm_hours", ""))
+        self.app.settings["farm_hours"] = value
+        self.app._save()
+        self.farm_button.set_label(self._farm_label())
 
     def _set_goal_stop(self, value):
         """Save the stop-at-goal toggle through the one settings writer."""

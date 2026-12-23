@@ -100,7 +100,10 @@ def live_command(app, *, seconds: float = 86400.0) -> list[str]:
     ]
     if plan:
         command += ["--brawler-targets", ",".join(
-            "%s=%d" % (row["brawler"], row["target"]) for row in plan)]
+            "%s=w%d" % (row["brawler"], row["target"])
+            if row.get("kind") == "streak" else
+            "%s=%d" % (row["brawler"], row["target"])
+            for row in plan)]
     settings = getattr(app, "settings", None) or {}
     try:
         from ..core.trophystop import normalise_stop

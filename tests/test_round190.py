@@ -137,7 +137,12 @@ class SourceContract(unittest.TestCase):
         self.assertIn("pidof", block)
         self.assertIn("parse_foreground_package", block)
         self.assertIn("relaunch_decision", block)
-        self.assertNotIn("force-stop", block)
+        # A running game is never closed for a plain bad frame; only a full
+        # minute of frozen screen restarts the stuck game.
+        self.assertIn("frozen.note(reason, time.monotonic())", block)
+        self.assertIn("reload_restart", block)
+        self.assertLess(block.index("if frozen.note("),
+                        block.index("force-stop"))
         self.assertNotIn("keyevent\", \"3\"", block)
         self.assertIn("return False", block)
 

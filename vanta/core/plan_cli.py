@@ -27,7 +27,10 @@ def plan_line(plan):
     if not rows:
         return "farm plan: empty"
     return "farm plan: " + ", ".join(
-        "%s %d" % (row["brawler"], row["target"]) for row in rows)
+        "%s w%d" % (row["brawler"], row["target"])
+        if row.get("kind") == "streak" else
+        "%s %d" % (row["brawler"], row["target"])
+        for row in rows)
 
 
 def _save(settings, plan) -> int:
@@ -44,7 +47,7 @@ def main(argv=None) -> int:
         description="Show, set, sort, export or import the farm plan "
                     "(the queue full auto plays in order).")
     parser.add_argument("--set", dest="text", default=None, metavar="PLAN",
-                        help="set the plan: bull=500,piper=1000 "
+                        help="set the plan: bull=500,piper=w3 "
                              "(an empty value clears it)")
     parser.add_argument("--clear", action="store_true",
                         help="remove every brawler from the plan")

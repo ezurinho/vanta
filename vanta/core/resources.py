@@ -64,6 +64,9 @@ SETTINGS_DEFAULTS = {
     # Farm plan: [{"brawler": "bull", "target": 500}]. Full auto plays the
     # list in order and skips a brawler whose grid trophies reached its target.
     "farm_plan": [],
+    # Farm hours: "" is off; "22-06" keeps the night daemon playing only
+    # inside that local-time window. The window command ignores it.
+    "farm_hours": "",
     # Start VANTA with Windows (one HKCU Run value, no admin rights).
     "start_with_windows": False,
     # Per-brawler playstyle overrides: {"bull": "bush_camper.pyla"}. An
@@ -226,6 +229,9 @@ def load_settings() -> dict:
     if isinstance(stored.get("farm_plan"), list):
         from .farmplan import normalise_plan as _normalise_plan
         data["farm_plan"] = _normalise_plan(stored["farm_plan"])
+    if "farm_hours" in stored:
+        from .schedule import normalise_hours as _normalise_hours
+        data["farm_hours"] = _normalise_hours(stored.get("farm_hours"))
     if isinstance(stored.get("start_with_windows"), bool):
         data["start_with_windows"] = stored["start_with_windows"]
     if isinstance(stored.get("brawler_playstyles"), dict):
@@ -257,6 +263,8 @@ def save_settings(data: dict) -> bool:
         payload.get("brawler_playstyles"))
     from .farmplan import normalise_plan as _normalise_plan
     payload["farm_plan"] = _normalise_plan(payload.get("farm_plan"))
+    from .schedule import normalise_hours as _normalise_hours
+    payload["farm_hours"] = _normalise_hours(payload.get("farm_hours"))
     from .trophystop import normalise_stop as _normalise_stop
     payload["trophy_stop"] = _normalise_stop(payload.get("trophy_stop"))
     tmp = None

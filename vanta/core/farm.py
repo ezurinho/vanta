@@ -25,7 +25,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
 
-from .farmplan import normalise_target
+from .farmplan import normalise_streak, normalise_target
 from .farmstats import FarmSession
 from .fullauto import (
     CycleState,
@@ -38,6 +38,7 @@ from .menuflow import mode_guard
 from .ocr import NumberOCR
 from .pickbutton import annotate_pick, find_pick_button
 from .purchaseguard import read_text
+from .streaks import current_win_streak
 from .trophystop import net_trophies, normalise_stop
 
 
@@ -593,7 +594,8 @@ class FarmCycle:
                  on_pick_point=None, pick_capture_dir: str | None = None,
                  capture_frame=None, cup_watcher: bool = False,
                  combat_source=None, rematch: bool = False,
-                 chores: bool = False, targets=None, trophy_stop=0):
+                 chores: bool = False, targets=None, streaks=None,
+                 trophy_stop=0):
         names = tuple(str(name).strip().lower() for name in brawlers
                       if str(name).strip())
         if not names:
@@ -608,6 +610,16 @@ class FarmCycle:
             target = normalise_target(value)
             if clean and target and clean in names:
                 self.targets[clean] = target
+        # Win-streak targets: {"bull": 3}. A brawler whose current win
+        # streak reached its target is skipped at the next pick. A streak
+        # target wins over a trophy target for the same brawler.
+        self.streaks = {}
+        for name, value in (streaks or {}).items():
+            clean = str(name).strip().lower()
+            target = normalise_streak(value)
+            if clean and target and clean in names:
+                self.streaks[clean] = target
+                self.targets.pop(clean, None)
         # False leaves the result through PROCEED + a lobby PLAY (the default).
         # True taps PLAY AGAIN once after the result and owns the match that
         # starts straight from the panel.
@@ -812,6 +824,7 @@ class FarmCycle:
             "connection_restarts": self.connection_restarts,
             "lobby_cups": self.lobby_cups,
             "trophy_stop": self.trophy_stop,
+            "streaks": dict(self.streaks),
             "trophy_net": net_trophies(self.ledger.rows, self._ledger_start),
             "brawler": self._last_brawler,
             "reason": self.stop_reason,
@@ -946,12 +959,19 @@ class FarmCycle:
         """The next brawler in the list that is still under its target.
 
         A brawler with no known trophy count is not skipped: the grid read
-        may not have run yet, and a guess must never end the plan.
+        may not have run yet, and a guess must never end the plan. A streak
+        target is checked first: the brawler is skipped once its current
+        win run reached the target.
         """
         count = len(self.brawlers)
         for step in range(count):
             index = (self._pick_index + step) % count
             name = self.brawlers[index]
+            streak = self.streaks.get(name, 0)
+            if streak > 0:
+                if current_win_streak(self.ledger.rows, name) < streak:
+                    return name
+                continue
             target = self.targets.get(name, 0)
             if target <= 0:
                 return name

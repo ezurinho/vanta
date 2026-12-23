@@ -58,6 +58,7 @@ from .farm import FarmCycle
 from .framehealth import (
     CAPTURE_MIN_SHORT_SIDE,
     FrameGuard,
+    FrozenScreen,
     black_reason,
     min_short_side_for_device,
     parse_foreground_package,
@@ -2252,7 +2253,7 @@ class LiveSession:
                  keep_playing: bool = False, full_auto=None,
                  layout: Layout | None = None, result_dir: str | None = None,
                  learning=None, frame_guard=None, on_bad_frame=None,
-                 warmup: float = 0.0, tap_guard=None):
+                 on_good_frame=None, warmup: float = 0.0, tap_guard=None):
         self.source = source
         self.detector = detector
         self.bot = bot
@@ -2291,6 +2292,7 @@ class LiveSession:
         self.learning = learning
         self.frame_guard = frame_guard
         self.on_bad_frame = on_bad_frame
+        self.on_good_frame = on_good_frame
         self.warmup = max(0.0, float(warmup or 0.0))
         self.tap_guard = tap_guard
         self.warmup_report: dict | None = None
@@ -2413,6 +2415,8 @@ class LiveSession:
             bad = (self.frame_guard.check(frame)
                    if self.frame_guard is not None else None)
             if not bad:
+                if self.on_good_frame is not None:
+                    self.on_good_frame()
                 return frame, None
             self.bad_frames += 1
             if self.full_auto is not None:
@@ -2430,6 +2434,8 @@ class LiveSession:
             bad = (self.frame_guard.check(frame)
                    if self.frame_guard is not None else None)
             if not bad:
+                if self.on_good_frame is not None:
+                    self.on_good_frame()
                 return frame, None
             self.bad_frames += 1
         return frame, bad
@@ -2902,6 +2908,8 @@ class LiveSession:
                 self._bad_streak = 0
                 self._bad_grace = False
                 self._bad_skips = 0
+                if self.on_good_frame is not None:
+                    self.on_good_frame()
             self._drain_source_events()
             if not self._warmup_done and capturer is not None:
                 stage_now = match_stage(
@@ -4680,9 +4688,10 @@ def _main(argv=None) -> int:
                         help="play one match without menu taps; the same switch as VANTA_NO_FULLAUTO=1")
     parser.add_argument("--brawlers", default="bull", metavar="A,B",
                         help="brawler candidates in order (default: bull)")
-    parser.add_argument("--brawler-targets", default="", metavar="A=500,B=1000",
-                        help="trophy target per brawler for --brawlers; a "
-                             "brawler at or above its target is skipped")
+    parser.add_argument("--brawler-targets", default="", metavar="A=500,B=w3",
+                        help="target per brawler for --brawlers: a trophy "
+                             "count (A=500) or a win streak (B=w3); a brawler "
+                             "at or above its target is skipped")
     parser.add_argument("--trophy-stop", type=int, default=0, metavar="N",
                         help="stop the sitting after losing N trophies "
                              "(0 is off; choose 10, 20, 30 or 50)")
@@ -4782,25 +4791,12 @@ def _main(argv=None) -> int:
     if not brawler_names:
         print("--brawlers needs at least one name")
         return 6
-    from .farmplan import normalise_target as plan_target
-    brawler_targets = {}
-    for part in (args.brawler_targets or "").split(","):
-        part = part.strip()
-        if not part:
-            continue
-        name, sep, value = part.partition("=")
-        name = name.strip().lower()
-        if not sep or not name or not brawler_known(name):
-            print("unknown brawler target: %s" % part)
-            return 4
-        try:
-            target = int(value.strip())
-        except ValueError:
-            target = 0
-        if plan_target(target) != target:
-            print("bad brawler target: %s" % part)
-            return 6
-        brawler_targets[name] = target
+    try:
+        brawler_targets, brawler_streaks = parse_brawler_targets(
+            args.brawler_targets, brawler_known)
+    except ValueError as error:
+        print(str(error))
+        return 4 if str(error).startswith("unknown") else 6
     from .trophystop import TROPHY_STOPS, normalise_stop
     if normalise_stop(args.trophy_stop) != args.trophy_stop:
         print("bad trophy stop: %s (choose %s)" % (
@@ -5228,7 +5224,7 @@ def _main(argv=None) -> int:
                                 humanize=True, tap_guard=tap_guard,
                                 combat_device=getattr(bot, "device", None)),
                     brawlers=brawler_names, log=auto_log,
-                    targets=brawler_targets,
+                    targets=brawler_targets, streaks=brawler_streaks,
                     trophy_stop=args.trophy_stop,
                     on_brawler=use_brawler, mode=args.mode,
                     pick_point=saved_pick, on_pick_point=save_pick,
@@ -5276,6 +5272,8 @@ def _main(argv=None) -> int:
 
     frame_guard = None
     on_bad_frame = None
+    on_good_frame = None
+    frozen = None
     if full_auto is not None:
         # A menu can be pixel-static for seconds; at 2 fps an adb run hit the
         # old 4-repeat rule on a perfectly good PICK screen and reloaded the
@@ -5284,6 +5282,8 @@ def _main(argv=None) -> int:
         def note_frame_refused(line: str) -> None:
             print("  " + line, flush=True)
             full_auto.record("frame_refused", reason=line)
+            if frozen is not None:
+                frozen.note(line.rsplit(":", 1)[-1].strip(), time.monotonic())
 
         # The floor follows the real device: a 1280x720 emulator captured at
         # 720x404 passes; the fixed 1080-class demand refused every 720p frame
@@ -5305,16 +5305,32 @@ def _main(argv=None) -> int:
                                  min_short_side=guard_floor or CAPTURE_MIN_SHORT_SIDE,
                                  check_bar=True, note=note_frame_refused)
         if tools is not None and getattr(tools, "adb", None):
+            frozen = FrozenScreen()
+            on_good_frame = frozen.reset
+
             def reload_brawl(reason: str = "bad frame") -> bool:
                 """Recover the game surface without closing a running game.
 
                 Alive and in front: skip (returns False) - a running Brawl
                 Stars is never force-closed or relaunched for a bad frame.
                 Alive but behind: bring it to the front.  Dead: launch it.
+                Frozen for a full minute: restart the stuck game.
                 """
                 command = [tools.adb]
                 if getattr(tools, "serial", None):
                     command += ["-s", tools.serial]
+                if frozen.note(reason, time.monotonic()):
+                    print("  bad frame: %s; frozen for %.0f s, restarting "
+                          "Brawl Stars" % (reason, frozen.seconds), flush=True)
+                    _run_hidden(command + ["shell", "am", "force-stop", PACKAGE], 10)
+                    time.sleep(2)
+                    _run_hidden(command + ["shell", "monkey", "-p", PACKAGE,
+                                           "-c", "android.intent.category.LAUNCHER",
+                                           "1"], 15)
+                    frozen.reset()
+                    if full_auto is not None:
+                        full_auto.record("reload_restart", reason=reason)
+                    return True
                 code, pid_out = _run_hidden(command + ["shell", "pidof", PACKAGE], 8)
                 alive = code == 0 and bool(pid_out.strip())
                 code, focus_out = _run_hidden(
@@ -5350,7 +5366,8 @@ def _main(argv=None) -> int:
                           layout=layout,
                           result_dir=os.path.join(app_data_dir(), "captures", "audit"),
                           learning=learning, frame_guard=frame_guard,
-                          on_bad_frame=on_bad_frame, warmup=warmup_seconds,
+                          on_bad_frame=on_bad_frame,
+                          on_good_frame=on_good_frame, warmup=warmup_seconds,
                           tap_guard=tap_guard)
     # The contract is read before the first frame, not after the run.
     _open_report(live_route, getattr(source, "name", "?"), seconds,
@@ -5513,6 +5530,46 @@ def _main(argv=None) -> int:
             print("  send    none: the brain asked for nothing (or no match "
                   "was seen)")
     return 0 if summary["frames"] else 8
+
+
+def parse_brawler_targets(text, known):
+    """Read "bull=500,piper=w3" into (trophy targets, streak targets).
+
+    A value with a leading "w" is a win-streak target. Raises ValueError
+    with the same message the CLI prints: "unknown brawler target: ..." or
+    "bad brawler target: ...".
+    """
+    from .farmplan import normalise_streak, normalise_target
+    targets = {}
+    streaks = {}
+    for part in (text or "").split(","):
+        part = part.strip()
+        if not part:
+            continue
+        name, sep, value = part.partition("=")
+        name = name.strip().lower()
+        if not sep or not name or not known(name):
+            raise ValueError("unknown brawler target: %s" % part)
+        raw = value.strip()
+        if raw[:1].lower() == "w":
+            try:
+                streak = int(raw[1:])
+            except ValueError:
+                streak = 0
+            if not streak or normalise_streak(streak) != streak:
+                raise ValueError("bad brawler target: %s" % part)
+            streaks[name] = streak
+            targets.pop(name, None)
+            continue
+        try:
+            target = int(raw)
+        except ValueError:
+            target = 0
+        if normalise_target(target) != target:
+            raise ValueError("bad brawler target: %s" % part)
+        targets[name] = target
+        streaks.pop(name, None)
+    return targets, streaks
 
 
 def main(argv=None) -> int:

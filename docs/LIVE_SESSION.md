@@ -71,7 +71,7 @@ streak. The first failure only waits 15 seconds.
     --source adb --warmup 20 --max-size 1280 --serial 127.0.0.1:16384
     --layout config/mumu-1920.json --playstyle <saved or universal>
     --brawler <first plan brawler> --brawlers <plan or bull,brock>
-    --brawler-targets <plan targets> --trophy-stop <saved stop or 0> --mode auto
+    --brawler-targets <plan targets, wN for streaks> --trophy-stop <saved stop or 0> --mode auto
     --allow attack --max-actions 5000
     --no-overlay --auto-log logs/farm-auto.jsonl
     --ui-status logs/farm-status.jsonl
@@ -101,8 +101,15 @@ What each part does:
   is one of the three paths this pass is working on.
 - The brawler list, targets, trophy stop and playstyle come from the saved
   settings, so the farm plan built on the Brawlers page reaches the night farm.
-  With no plan the daemon keeps `bull,brock` and `universal`; with no trophy
-  stop it passes no flag.
+  A streak row is passed as `bull=w3`. With no plan the daemon keeps
+  `bull,brock` and `universal`; with no trophy stop it passes no flag.
+- Farm hours: when `farm_hours` is set, the daemon waits outside the window in
+  one-minute chunks (the stop file still ends it) and inside the window it
+  shortens `--live` to the time left, never under 60 seconds. Off is always on.
+- Frozen screen: a frozen frame for a full minute restarts Brawl Stars even
+  when the game process is alive in front (`am force-stop`, then the hidden
+  `monkey` launch, recorded as `reload_restart`). A good frame or any other
+  bad-frame reason resets the timer.
 - `--ui-status` writes one status line a second; the daemon restarts the live
   loop when that file stops changing for 180 seconds (`VANTA_FARM_STALL`).
 
