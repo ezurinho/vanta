@@ -741,6 +741,26 @@ class LayeredOverlay:
         return 0
 
 
+def overlay_command(root: str, *, parent_pid: int = 0,
+                    frozen: bool | None = None,
+                    executable: str | None = None) -> list[str]:
+    """The command that starts the overlay card beside a live farm.
+
+    A frozen exe runs its own entry with `--overlay-run`; a checkout runs
+    the module with `-m vanta.overlay`.
+    """
+    if frozen is None:
+        frozen = bool(getattr(sys, "frozen", False))
+    exe = executable or sys.executable
+    if frozen:
+        command = [exe, "--overlay-run"]
+    else:
+        command = [exe, "-m", "vanta.overlay"]
+    stats = os.path.join(root, "logs", "farm-stats.json")
+    return command + ["--root", root, "--stats", stats,
+                      "--parent-pid", str(int(parent_pid or 0))]
+
+
 def spawn_overlay(root: str, *, parent_pid: int = 0) -> object | None:
     """Start the overlay beside a live farm; never in a test or a shadow run."""
     if os.environ.get("VANTA_OVERLAY", "").strip().lower() in (
@@ -750,9 +770,7 @@ def spawn_overlay(root: str, *, parent_pid: int = 0) -> object | None:
         return None
     import subprocess
 
-    stats = os.path.join(root, "logs", "farm-stats.json")
-    command = [sys.executable, "-m", "vanta.overlay", "--root", root,
-               "--stats", stats, "--parent-pid", str(int(parent_pid or 0))]
+    command = overlay_command(root, parent_pid=parent_pid)
     kwargs = {"cwd": root, "stdin": subprocess.DEVNULL,
               "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL,
               "close_fds": True}

@@ -1,3 +1,14 @@
+# VANTA 0.9.12
+
+Push all, and a fixed installed exe.
+
+- **Push all**: the Brawlers page pick card gains a `push all` button in the targets row. It reads the last brawler trophy counts the farm wrote to `farm-stats.json` (the collection grid read) and fills the farm plan with every known brawler under 1000 trophies, lowest first, up to the 12-row queue. A brawler with no known count is never guessed, and a name that is not a brawler is dropped. The log says `plan built · N brawlers` and names how many known brawlers were left out when the queue is full; with no trophies read yet the plan stays as it was.
+- **Installed exe data folder**: a frozen exe now keeps its match ledger, live stats, overlay file and OCR crops in the app data folder (`%LOCALAPPDATA%\Vanta`) instead of the temp folder that is deleted on exit. `resources.farm_root()` picks the folder and `FarmCycle` takes a `data_root`; a checkout keeps its logs beside the code.
+- **Installed exe OCR**: the build now bundles `scripts/ocr_windows.ps1` and Pillow. Before this round the installed exe had neither, so every number read came back empty.
+- **Installed exe helpers**: the overlay card and the cup watch helper now start through the exe's own entry flags (`--overlay-run`, `--cupwatch-run`) instead of `-m`, which opened a second app window in the installed exe. The cup watch helper takes `--data-root` for its logs and captures.
+- **Tests**: `tests/test_round213.py` (29 checks). Docs counts updated (3652 tests, 3412 headless, 240 Tk-window).
+- Assets: VANTA.exe, VANTA-Setup-0.9.12.exe, LICENSE, SHA256SUMS.txt, release-manifest.json, release-manifest.json.sig.
+
 # VANTA 0.9.11
 
 Wins and matches targets in the farm plan.

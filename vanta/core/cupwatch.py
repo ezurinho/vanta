@@ -16,16 +16,44 @@ import argparse
 import json
 import os
 import subprocess
+import sys
 import time
-
-import cv2
-import numpy as np
 
 from .ocr import NumberOCR
 
 
-def read_once(root: str, adb_path: str, serial: str | None, index: int) -> dict:
-    folder = os.path.join(root, "captures", "cups")
+def watch_command(root: str, *, data_root: str | None = None,
+                  adb: str = "adb", serial: str = "",
+                  frozen: bool | None = None,
+                  executable: str | None = None) -> list[str]:
+    """The command that starts the detached cup watch helper.
+
+    A frozen exe runs its own entry with `--cupwatch-run`; a checkout runs
+    the module with `-m vanta.core.cupwatch`. `root` holds the bundled OCR
+    script and `data_root` holds the logs and captures.
+    """
+    if frozen is None:
+        frozen = bool(getattr(sys, "frozen", False))
+    exe = executable or sys.executable
+    if frozen:
+        command = [exe, "--cupwatch-run"]
+    else:
+        command = [exe, "-m", "vanta.core.cupwatch"]
+    command += ["--root", root, "--adb", adb]
+    if data_root and os.path.abspath(data_root) != os.path.abspath(root):
+        command += ["--data-root", data_root]
+    if serial:
+        command += ["--serial", serial]
+    return command
+
+
+def read_once(root: str, adb_path: str, serial: str | None, index: int,
+              data_root: str | None = None) -> dict:
+    import cv2
+    import numpy as np
+
+    data_root = data_root or root
+    folder = os.path.join(data_root, "captures", "cups")
     os.makedirs(folder, exist_ok=True)
     path = os.path.join(folder, "ultimo-lobby-%d.png" % index)
     command = [adb_path]
@@ -47,7 +75,7 @@ def read_once(root: str, adb_path: str, serial: str | None, index: int) -> dict:
     if not os.path.exists(path):
         with open(path, "wb") as handle:
             handle.write(data.tobytes())
-    ocr = NumberOCR(root)
+    ocr = NumberOCR(root, folder=os.path.join(data_root, "captures", "ocr"))
     try:
         # The lobby's account total, not the power-point counter the old
         # lobby crop read.
@@ -67,16 +95,18 @@ def read_once(root: str, adb_path: str, serial: str | None, index: int) -> dict:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="read lobby cups twice")
     parser.add_argument("--root", default=".")
+    parser.add_argument("--data-root", default=None)
     parser.add_argument("--adb", default="adb")
     parser.add_argument("--serial", default=None)
     args = parser.parse_args(argv)
     root = os.path.abspath(args.root)
+    data_root = os.path.abspath(args.data_root) if args.data_root else root
     samples = []
     try:
         time.sleep(5.0)
-        samples.append(read_once(root, args.adb, args.serial, 1))
+        samples.append(read_once(root, args.adb, args.serial, 1, data_root))
         time.sleep(5.0)
-        samples.append(read_once(root, args.adb, args.serial, 2))
+        samples.append(read_once(root, args.adb, args.serial, 2, data_root))
     except Exception as error:
         samples.append({"error": str(error) or type(error).__name__})
     same = (len(samples) == 2 and samples[0].get("value") is not None
@@ -84,7 +114,7 @@ def main(argv=None) -> int:
     result = {"event": "cup_watch", "samples": samples,
               "same": same, "after": samples[0].get("value") if same else None}
     try:
-        logs = os.path.join(root, "logs")
+        logs = os.path.join(data_root, "logs")
         os.makedirs(logs, exist_ok=True)
         with open(os.path.join(logs, "cupwatch.jsonl"), "a",
                   encoding="utf-8") as handle:

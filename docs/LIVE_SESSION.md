@@ -111,6 +111,13 @@ What each part does:
   when the game process is alive in front (`am force-stop`, then the hidden
   `monkey` launch, recorded as `reload_restart`). A good frame or any other
   bad-frame reason resets the timer.
+- Installed exe: a frozen exe keeps the ledger, stats, overlay and OCR crops
+  in the app data folder (`resources.farm_root()`), and the overlay card and
+  the cup watch helper start through the exe's own entry flags
+  (`--overlay-run`, `--cupwatch-run`) instead of `-m`, so the installed exe
+  no longer opens a second app window for them. The build bundles
+  `scripts/ocr_windows.ps1` and Pillow, so the Windows OCR reader works in
+  the installed exe.
 - `--ui-status` writes one status line a second; the daemon restarts the live
   loop when that file stops changing for 180 seconds (`VANTA_FARM_STALL`).
 

@@ -114,8 +114,13 @@ def main(argv=None) -> int:
         "--add-data", os.path.join(ROOT, "playstyles") + os.pathsep + "playstyles",
         "--add-data", os.path.join(ROOT, "assets") + os.pathsep + "assets",
         "--add-data", os.path.join(ROOT, "config") + os.pathsep + "config",
-        # Pillow is only used by scripts/make_icon.py to build the .ico.
-        "--exclude-module", "PIL",
+        # The Windows OCR helper is a script, not an import: without it the
+        # installed exe cannot read a single number.
+        "--add-data", os.path.join(ROOT, "scripts", "ocr_windows.ps1")
+        + os.pathsep + "scripts",
+        # The cup watch helper runs as its own process, so the import
+        # scanner never sees it.
+        "--hidden-import", "vanta.core.cupwatch",
         "--version-file", write_version_file(),
     ]
     icon = os.path.join(ROOT, "assets", "icon.ico")

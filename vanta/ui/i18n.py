@@ -2226,6 +2226,11 @@ STRINGS = {
         "en": "sort plan",
         "pt": "ordenar plano",
     },
+    "brawlers.push_all": {
+        "es": "subir todos",
+        "en": "push all",
+        "pt": "subir todos",
+    },
     "brawlers.hint_auto_off": {
         "es": "La elecci\u00f3n auto est\u00e1 apagada  \u00b7  juega Bull  \u00b7  toca un brawler para volver a encenderla",
         "en": "Auto pick is off  \u00b7  Bull plays  \u00b7  tap a brawler to turn it back on",
@@ -2645,6 +2650,26 @@ STRINGS = {
         "es": "plan ordenado · {n} brawlers",
         "en": "plan sorted · {n} brawlers",
         "pt": "plano ordenado · {n} brawlers",
+    },
+    "log.plan_pushed": {
+        "es": "plan armado · {n} brawlers",
+        "en": "plan built · {n} brawlers",
+        "pt": "plano montado · {n} brawlers",
+    },
+    "log.plan_pushed_skipped": {
+        "es": "plan armado · {n} brawlers · {skipped} quedaron fuera",
+        "en": "plan built · {n} brawlers · {skipped} left out",
+        "pt": "plano montado · {n} brawlers · {skipped} ficaram de fora",
+    },
+    "log.plan_push_empty": {
+        "es": "todavía no hay trofeos leídos",
+        "en": "no trophies read yet",
+        "pt": "ainda não há troféus lidos",
+    },
+    "log.plan_push_done": {
+        "es": "todos los brawlers ya están en 1000 o más",
+        "en": "every brawler is at 1000 or more",
+        "pt": "todos os brawlers já estão em 1000 ou mais",
     },
     "log.recap": {
         "es": "resumen copiado y guardado en {path}",
