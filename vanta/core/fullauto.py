@@ -333,6 +333,11 @@ IDLE_RELOAD_POINT = (0.312, 0.588)
 # 1920x1080.  A thin progress bar does not fill this band's height, so a
 # connecting screen is not a button.
 DIALOG_BUTTON = (0.30, 0.80, 0.70, 0.97)
+# A connecting or reconnecting screen is dark and draws one thin bright
+# progress bar near the bottom.  It is not a dialog: there is no wide tall
+# button to tap and no Back to press.  The bar's rows are the only lit rows
+# in this band.
+CONNECTING_BAR = (0.08, 0.78, 0.92, 0.99)
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 RESULT_TEMPLATES = (os.path.join(ROOT, "assets", "ui", "result_victory.png"),
                     os.path.join(ROOT, "assets", "ui", "result_defeat.png"))
@@ -456,6 +461,39 @@ def _dialog_button(frame, thresholds) -> Point | None:
         return (x1 + cx * (x2 - x1), y1 + cy * (y2 - y1))
     except Exception:
         return None
+
+
+def _progress_bar(frame, thresholds) -> bool:
+    """True when the bottom band holds one thin bright progress bar.
+
+    A connecting screen draws a row of lit pixels at least 18% of the band
+    wide for only a few rows.  A dialog button fills most of the band's
+    height and a lobby dock has no long run, so neither passes.
+    """
+    try:
+        import numpy as np
+
+        image = getattr(frame, "_numpy", frame)
+        height, width = int(image.shape[0]), int(image.shape[1])
+        x1, y1, x2, y2 = CONNECTING_BAR
+        band = image[int(y1 * height):int(y2 * height),
+                     int(x1 * width):int(x2 * width)]
+        if band.size == 0 or band.ndim < 3:
+            return False
+        high = band.astype(np.int16).max(axis=2)
+        lit = (high > thresholds.bright).astype(np.int32)
+        band_width, band_height = lit.shape[1], lit.shape[0]
+        min_run = max(1, int(0.18 * band_width))
+        if min_run > band_width:
+            return False
+        padded = np.zeros((band_height, 1), dtype=np.int32)
+        sums = np.cumsum(lit, axis=1, dtype=np.int32)
+        sums = np.concatenate([padded, sums], axis=1)
+        windows = sums[:, min_run:] - sums[:, :-min_run]
+        rows = int((windows >= min_run).any(axis=1).sum())
+        return 1 <= rows <= max(1, int(0.35 * band_height))
+    except Exception:
+        return False
 
 
 def _texture(image) -> float:
@@ -1116,9 +1154,26 @@ class ScreenVision:
         # the old two tests.  The bar is the third piece of structure.
         result_bar = _shares(_slice(frame, (0.0, 0.855, 1.0, 1.0),
                                     step=2), self.thresholds)
-        result_buttons = (result_play >= 0.38
-                          and result_right["bright"] >= 0.70
-                          and result_bar["dark"] >= 0.03)
+        result_play_box = _shares(_slice(frame, (0.55, 0.86, 0.75, 0.99),
+                                         step=2), self.thresholds)
+        result_rank_box = _shares(_slice(frame, RESULT_RANK, step=2),
+                                  self.thresholds)
+        # A Showdown 4th-place panel paints PLAY AGAIN gray instead of
+        # yellow.  Its title strip still scores for the defeat template, the
+        # rank corner is bright and coloured, and the PROCEED button stays
+        # bright.  A live match frame has no such title strip, so the title
+        # check keeps combat frames out of this rule.
+        result_gray_buttons = (early_title is not None
+                               and early_title[1] >= 0.25
+                               and 0.68 <= result_play_box["bright"] <= 0.92
+                               and result_play_box["colour"] <= 0.65
+                               and result_right["bright"] >= 0.70
+                               and result_rank_box["bright"] >= 0.75
+                               and result_rank_box["colour"] >= 0.70)
+        result_buttons = ((result_play >= 0.38
+                           and result_right["bright"] >= 0.70
+                           and result_bar["dark"] >= 0.03)
+                          or result_gray_buttons)
         if early_title is not None and early_title[1] >= 0.45:
             # The title is the strongest result evidence.  This branch used
             # to sit after OFFER and the button row, so a real 1080p panel
@@ -1173,6 +1228,7 @@ class ScreenVision:
                        "play_yellow": round(result_play, 3),
                        "right_bright": round(result_right["bright"], 3),
                        "bottom_dark": round(result_bar["dark"], 3),
+                       "gray_buttons": int(result_gray_buttons),
                        "result_title": (round(early_title[1], 3)
                                         if early_title is not None else 0.0)}
             rank = _result_rank_delta(frame) if outcome is None else None
@@ -1511,6 +1567,23 @@ class ScreenVision:
                  "centre_warning": round(centre["warning"], 3),
                  "border_dark": round(border_dark, 3),
                  "black_loading": 1})
+        # A dark connecting screen with a thin bottom progress bar is a
+        # wait screen, not a dialog or an unknown page.  The old unknown
+        # path tapped Android Back here, which closed the reconnect and
+        # dropped the session.  Read the bar before the dialog rules so no
+        # Back or Reload tap is sent while the game is still connecting.
+        connecting = (not player and centre["dark"] >= 0.45
+                      and centre["bright"] <= 0.20
+                      and border_dark >= 0.25
+                      and _progress_bar(frame, self.thresholds))
+        if connecting:
+            return ScreenObservation(
+                Screen.LOADING, 0.70, False,
+                {"player": player,
+                 "centre_bright": round(centre["bright"], 3),
+                 "centre_dark": round(centre["dark"], 3),
+                 "border_dark": round(border_dark, 3),
+                 "connecting": 1})
         dialog_button = None
         if (not player and border_dark >= 0.40
                 and centre["dark"] >= 0.45

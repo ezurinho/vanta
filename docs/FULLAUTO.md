@@ -82,6 +82,16 @@ screen.
   bright Try again / Reload button at the bottom centre; the reader returns
   that button's measured centre), and `other` for any other dialog. A thin
   progress bar is not a button, and a blank dark menu keeps its own screen.
+- `connecting`: a dark screen with a thin bright progress bar near the bottom
+  reads as `loading` with `connecting: 1` and no action. The bar is at least
+  18% of the band wide and at most 35% of its rows are lit, so a tall button
+  or a dock never passes; the centre is dark and the border is dark. The farm
+  waits 90 seconds on it and starts that clock when the bar appears.
+- `result` with gray buttons: a Showdown 4th-place panel paints PLAY AGAIN
+  gray, so the yellow-button test alone named the panel `matchmaking`. A gray
+  row with a bright PROCEED side, a bright coloured rank corner and the defeat
+  title strip is a result too (`gray_buttons: 1`); a live arena has no title
+  strip and never matches.
 - `unknown`: none of the above. It comes with a `reason`: `below_threshold`
   when there was menu-shaped evidence (a tile block or a lit bottom band)
   that missed a gate, `no_evidence` when there was none. It is not treated as
@@ -162,7 +172,9 @@ measured Try again / Reload button, waits 2, 4, 8, 12 and then 15 seconds
 between taps, and after 8 taps restarts the app once; three restarts are
 allowed before the run stops with `connection dialog did not clear`. A
 connection dialog that comes back after a restart is answered again instead
-of waiting out the relaunch timeout. An unknown screen
+of waiting out the relaunch timeout. A connecting screen is not a dialog:
+it waits up to 90 seconds and then restarts the app with the reason
+`connecting screen stuck for Ns`. An unknown screen
 is given 12 seconds in a state, which is longer than a Brawl Ball respawn; a
 frozen feed is recovered after that. While a match is active, a frame that
 looks like a portrait grid but has no player bar is treated as a lost match

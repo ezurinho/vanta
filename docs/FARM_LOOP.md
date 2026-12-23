@@ -38,7 +38,7 @@ stop. A branch never sleeps and never retries without a new frame.
 
 | Case | Trigger | Action | Limit | Stop reason |
 |---|---|---|---|---|
-| `loading` | LOADING for `loading_timeout` (45 s) | `restart_app` | 1 | `loading` |
+| `loading` | LOADING for `loading_timeout` (45 s), or a connecting screen (`connecting: 1`) for `connecting_timeout` (90 s) | `restart_app` | 1 | `loading` |
 | `lobby` | LOBBY for `lobby_timeout` (30 s) without progress, or 8 s on one menu node | `back_to_lobby` | 2 | `lobby` |
 | `match` | MATCH for `match_timeout` (900 s) | `back_to_lobby` | 2 | `match` |
 | `panel` | RESULT for `result_timeout` (45 s) | `back_to_lobby` | 3 | `panel` |

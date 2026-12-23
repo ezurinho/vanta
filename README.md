@@ -1,8 +1,10 @@
 # VANTA
 
-[![Download for Windows](https://img.shields.io/badge/Download-VANTA%200.9.6-2ea44f?style=for-the-badge&logo=github)](https://github.com/ezurinho/vanta/releases/latest/download/VANTA-Setup-0.9.6.exe) [![All releases](https://img.shields.io/badge/Releases-all%20versions-1f6feb?style=for-the-badge&logo=github)](https://github.com/ezurinho/vanta/releases)
+[![Download for Windows](https://img.shields.io/badge/Download-VANTA%200.9.7-2ea44f?style=for-the-badge&logo=github)](https://github.com/ezurinho/vanta/releases/latest/download/VANTA-Setup-0.9.7.exe) [![All releases](https://img.shields.io/badge/Releases-all%20versions-1f6feb?style=for-the-badge&logo=github)](https://github.com/ezurinho/vanta/releases)
 
 VANTA reads the screen and plays Brawl Stars in a local sandbox, or on an emulator or phone with an explicit command. It sends input only when you arm it.
+
+Release [0.9.7](https://github.com/ezurinho/vanta/releases/tag/v0.9.7) (2026-12-23): **showdown fourth place, connecting screens and the daemon recovery chain**. A Showdown 4th-place panel paints PLAY AGAIN gray, so the old yellow-button test missed it and the panel read as MATCHMAKING; VANTA now also reads a gray button row with a bright rank corner and a defeat title, so the farm closes the panel instead of waiting on it. A dark connecting or reconnecting screen with a thin bottom progress bar now reads as LOADING with `connecting: 1` and no action, and the farm waits up to 90 seconds on it before a restart instead of tapping Back. The farm daemon now restarts MuMu instance 0 after two emulator failures, restarts Brawl Stars after two game failures or two stalled live loops in a row, and resets the streak after a clean exit. New tests `tests/test_round208.py` (26 checks). Assets: `VANTA.exe`, `VANTA-Setup-0.9.7.exe`, `LICENSE`, `SHA256SUMS.txt`, `release-manifest.json`, `release-manifest.json.sig`.
 
 Release [0.9.6](https://github.com/ezurinho/vanta/releases/tag/v0.9.6) (2026-12-23): **connection dialogs, the night farm follows your plan and a stuck-loop watchdog**. VANTA now names the Brawl Stars connection lost and session conflict dialogs by their dark panel and wide bottom button, taps the measured Try again / Reload button and retries it with a growing wait before it restarts the game; a Wi-Fi drop no longer ends the night run. The farm daemon now reads the saved farm plan (`--brawlers`, `--brawler-targets`) and the saved playstyle, so the plan built on the Brawlers page reaches the night farm, and it falls back to `bull,brock` when no plan is set. The daemon also watches the live status file and restarts a live loop that stops writing for 180 seconds, and it brings Brawl Stars back to the front when another app covers it. New tests `tests/test_round207.py` (30 checks). Assets: `VANTA.exe`, `VANTA-Setup-0.9.6.exe`, `LICENSE`, `SHA256SUMS.txt`, `release-manifest.json`, `release-manifest.json.sig`.
 
@@ -68,7 +70,7 @@ Release [0.5.70](https://github.com/ezurinho/vanta/releases/tag/v0.5.70) (2026-1
 
 ## Install
 
-1. Download `VANTA-Setup-0.9.6.exe` from the release page and run it: it installs per user, adds a Start Menu entry and a Desktop shortcut, shows in Settings > Apps with Uninstall, and keeps your data on updates. `VANTA.exe` alone still runs without an installer.
+1. Download `VANTA-Setup-0.9.7.exe` from the release page and run it: it installs per user, adds a Start Menu entry and a Desktop shortcut, shows in Settings > Apps with Uninstall, and keeps your data on updates. `VANTA.exe` alone still runs without an installer.
 2. From a source checkout, run `install.cmd`. It creates a private Python runtime and leaves `vanta.cmd` in the folder.
 3. Run `vanta.cmd setup --lang en` to find the device, then `vanta.cmd doctor --lang en` for the environment report.
 

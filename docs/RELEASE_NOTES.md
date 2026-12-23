@@ -1,3 +1,13 @@
+# VANTA 0.9.7
+
+Showdown fourth place, connecting screens and the daemon recovery chain.
+
+- **Showdown fourth place**: a Showdown 4th-place panel paints PLAY AGAIN gray instead of yellow, so `ScreenVision` missed the button row and named the panel `matchmaking`; the farm then waited on it. The reader now also accepts a gray button row when the PROCEED side is bright, the rank corner is bright and coloured, and the defeat title strip is present. The real `result-rank4.png` capture now reads `result` with `result_buttons: 1` and `gray_buttons: 1`; the farm closes the panel and the outcome stays unknown because VANTA has no OCR.
+- **Connecting screen**: a dark connecting or reconnecting screen with a thin bottom progress bar now reads as `loading` with `connecting: 1` and no action, instead of `unknown`. `FarmCycle` waits `connecting_timeout` (90 seconds) on it before one restart and starts that clock when the bar appears; a plain loading screen keeps its 45-second timeout. No Back tap is sent while the game is connecting.
+- **Daemon recovery chain**: `scripts/farm_daemon.py` now counts failures. Two MuMu ready failures run `MuMuManager control -v 0 restart`; two game failures run `am force-stop` and start Brawl Stars again; two stalled live loops in a row restart the game; a clean exit resets the stall streak. The first failure only waits, and the stop file still ends the daemon.
+- **Tests**: `tests/test_round208.py` (26 checks). Docs counts updated.
+- Assets: VANTA.exe, VANTA-Setup-0.9.7.exe, LICENSE, SHA256SUMS.txt, release-manifest.json, release-manifest.json.sig.
+
 # VANTA 0.9.6
 
 Connection dialogs, the night farm follows your plan and a stuck-loop watchdog.

@@ -56,6 +56,12 @@ left alone. Before the loop, `ensure_game` also reads the resumed activity:
 when Brawl Stars is alive behind another app, it brings the game back to the
 front instead of starting a second copy.
 
+The daemon also counts repeated failures. Two MuMu ready failures run
+`MuMuManager control -v 0 restart` and then try the normal launch again. Two
+game failures run `am force-stop` and start Brawl Stars again. Two stalled
+live loops in a row restart the game as well; a clean exit resets the stall
+streak. The first failure only waits 15 seconds.
+
 ## 4. The armed command
 
 `scripts/farm_daemon.py` runs exactly this:
@@ -107,7 +113,9 @@ The environment for the child process is fixed in the daemon: `VANTA_ADB`,
 
 When the live loop exits, the daemon waits 15 s and starts it again. The same
 loop repeats the guard, the emulator check, the game check and the screen
-recovery first. A stop file at `%TEMP%\vanta.stop` ends the daemon between
+recovery first. The emulator check gets two failures before a MuMu restart,
+the game check gets two failures before a game restart, and two stalled live
+loops in a row restart the game. A stop file at `%TEMP%\vanta.stop` ends the daemon between
 runs; it does not interrupt a running match.
 
 ## 6. Where the evidence is
