@@ -1,5 +1,18 @@
 # The interface: one flat, quiet theme
 
+## Round 212: wins and matches targets
+
+The Brawlers page pick card gains a second row under the plan tools: an
+`other targets` hint and two ghost buttons, `wins` and `matches`. `wins`
+cycles off, 5, 10, 25 and 50 wins; `matches` cycles off, 10, 25, 50 and 100
+matches. Both save the picked brawler in `farm_plan` with `kind: wins` or
+`kind: matches`, and the plan note writes `Carl wins 10` and
+`Shelly matches 25`. The `plan` button shows `plan off` while the row is a
+wins or matches target, and the `streak` button shows `streak off`; a wins
+or matches target replaces a trophy or streak row for the same brawler. The
+labels are in Spanish, English and Portuguese (`victorias 5`,
+`partidas 10`, `otras metas`).
+
 ## Round 211: win-streak targets and farm hours
 
 The Brawlers page pick card gains a `streak` ghost button beside `plan`. Its

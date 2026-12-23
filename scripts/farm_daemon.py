@@ -420,7 +420,7 @@ def live_command(settings=None, status_path=None, seconds=7200) -> list[str]:
     settings = settings or {}
     plan = []
     try:
-        from vanta.core.farmplan import normalise_plan
+        from vanta.core.farmplan import normalise_plan, target_arg
         plan = normalise_plan(settings.get("farm_plan"))
     except Exception:
         plan = []
@@ -451,10 +451,7 @@ def live_command(settings=None, status_path=None, seconds=7200) -> list[str]:
     ]
     if plan:
         command += ["--brawler-targets", ",".join(
-            "%s=w%d" % (row["brawler"], row["target"])
-            if row.get("kind") == "streak" else
-            "%s=%d" % (row["brawler"], row["target"])
-            for row in plan)]
+            target_arg(row) for row in plan)]
     try:
         from vanta.core.trophystop import normalise_stop
         stop = normalise_stop(settings.get("trophy_stop", 0))

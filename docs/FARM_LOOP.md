@@ -61,9 +61,14 @@ lobby closes the row with `lobby_without_panel` and the loop requeues. The
 A sitting also ends cleanly when every brawler in the farm plan reached its
 target (`plan done: every brawler reached its target`) or when the known net
 trophies since the cycle started reach the trophy stop (`trophy stop: lost N
-trophies`). A plan row may be a trophy target or a win-streak target
-(`bull=w3`): a streak row is skipped once the brawler's current win run over
-the ledger rows reaches the target, and a loss resets the run. Both set
+trophies`). A plan row may be a trophy target, a win-streak target
+(`bull=w3`), a wins target (`carl=wins10`) or a matches target
+(`shelly=matches25`): a streak row is skipped once the brawler's current win
+run over the ledger rows reaches the target, and a loss resets the run; a
+wins row is skipped once the brawler's total wins reach the target; a matches
+row is skipped once its decided matches (wins, losses and draws) reach the
+target. A streak target wins over wins, matches and trophies for the same
+brawler, and wins and matches win over trophies. All of them set
 `retry_failures` off so the live loop stops instead of retrying, and the
 night daemon stops when it reads that reason in the status file.
 

@@ -91,3 +91,32 @@ def current_win_streak(rows, brawler):
         elif text in ("loss", "defeat"):
             run = 0
     return run
+
+
+def brawler_totals(rows, brawler):
+    """Total decided matches and wins for one brawler over every row.
+
+    A row may be a dict or an object with `brawler` and `result`. `win` and
+    `victory` count as a win and a match; `loss`, `defeat` and `draw` count
+    as a match; an unknown result or another brawler is skipped.
+    """
+    name = str(brawler or "").strip().lower()
+    totals = {"matches": 0, "wins": 0}
+    if not name:
+        return totals
+    for row in rows or []:
+        if isinstance(row, dict):
+            who = row.get("brawler")
+            result = row.get("result")
+        else:
+            who = getattr(row, "brawler", None)
+            result = getattr(row, "result", None)
+        if str(who or "").strip().lower() != name:
+            continue
+        text = str(result or "").strip().lower()
+        if text in ("win", "victory"):
+            totals["wins"] += 1
+            totals["matches"] += 1
+        elif text in ("loss", "defeat", "draw"):
+            totals["matches"] += 1
+    return totals

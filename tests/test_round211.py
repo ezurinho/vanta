@@ -242,18 +242,24 @@ class LiveTargetsTest(unittest.TestCase):
         return name in ("bull", "piper", "carl")
 
     def test_targets_and_streaks_parse_together(self):
-        targets, streaks = parse_brawler_targets(
+        targets, streaks, wins, matches = parse_brawler_targets(
             "bull=500, piper=w3, carl=w10", self.known)
         self.assertEqual(targets, {"bull": 500})
         self.assertEqual(streaks, {"piper": 3, "carl": 10})
-        targets, streaks = parse_brawler_targets(
+        self.assertEqual(wins, {})
+        self.assertEqual(matches, {})
+        targets, streaks, wins, matches = parse_brawler_targets(
             "bull=w3, bull=500", self.known)
         self.assertEqual(targets, {"bull": 500})
         self.assertEqual(streaks, {})
-        targets, streaks = parse_brawler_targets(
+        self.assertEqual(wins, {})
+        self.assertEqual(matches, {})
+        targets, streaks, wins, matches = parse_brawler_targets(
             "bull=500, bull=w2", self.known)
         self.assertEqual(targets, {})
         self.assertEqual(streaks, {"bull": 2})
+        self.assertEqual(wins, {})
+        self.assertEqual(matches, {})
 
     def test_bad_and_unknown_targets_raise(self):
         with self.assertRaises(ValueError) as ctx:

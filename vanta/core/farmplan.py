@@ -8,8 +8,11 @@ settings file as `farm_plan`.
 
 A row may also be a win-streak target: PylaAI's win-streak mode keeps one
 brawler until it wins that many matches in a row. A streak row carries
-`"kind": "streak"` and is written `bull=w3` in plan text. Trophy rows keep
-the old shape so older plans and files still read the same.
+`"kind": "streak"` and is written `bull=w3` in plan text. A row may also
+be a wins target (`"kind": "wins"`, `carl=wins10`) or a matches target
+(`"kind": "matches"`, `shelly=matches25`), like the farm plans in Alyp and
+PylaAI. Trophy rows keep the old shape so older plans and files still
+read the same.
 """
 from __future__ import annotations
 
@@ -21,6 +24,10 @@ TARGETS = (0, 100, 250, 500, 750, 1000)
 DEFAULT_TARGET = 0
 STREAKS = (0, 2, 3, 5, 10)
 DEFAULT_STREAK = 0
+WINS = (0, 5, 10, 25, 50)
+DEFAULT_WINS = 0
+MATCHES = (0, 10, 25, 50, 100)
+DEFAULT_MATCHES = 0
 MAX_PLAN = 12
 
 
@@ -56,13 +63,44 @@ def next_streak(value):
     return STREAKS[(index + 1) % len(STREAKS)]
 
 
+def normalise_wins(value):
+    """Return a supported wins target, or off. Never raise."""
+    try:
+        target = int(value)
+    except (TypeError, ValueError):
+        return DEFAULT_WINS
+    return target if target in WINS else DEFAULT_WINS
+
+
+def next_wins(value):
+    """The next wins target in the one-button cycle: off, 5, 10, 25, 50, off."""
+    target = normalise_wins(value)
+    index = WINS.index(target)
+    return WINS[(index + 1) % len(WINS)]
+
+
+def normalise_matches(value):
+    """Return a supported matches target, or off. Never raise."""
+    try:
+        target = int(value)
+    except (TypeError, ValueError):
+        return DEFAULT_MATCHES
+    return target if target in MATCHES else DEFAULT_MATCHES
+
+
+def next_matches(value):
+    """The next matches target in the one-button cycle: off, 10, 25, 50, 100, off."""
+    target = normalise_matches(value)
+    index = MATCHES.index(target)
+    return MATCHES[(index + 1) % len(MATCHES)]
+
+
 def normalise_plan(value):
     """A clean list of {"brawler": id, "target": n} rows, in order.
 
-    A row with `"kind": "streak"` is a win-streak target and keeps its
-    kind; every other row is a trophy target. Unknown shapes, repeated
-    brawlers and off targets are dropped. The list keeps at most MAX_PLAN
-    rows.
+    A row with `"kind": "streak"`, `"wins"` or `"matches"` keeps its kind;
+    every other row is a trophy target. Unknown shapes, repeated brawlers
+    and off targets are dropped. The list keeps at most MAX_PLAN rows.
     """
     plan = []
     seen = set()
@@ -75,16 +113,20 @@ def normalise_plan(value):
         kind = str(row.get("kind") or "").strip().lower()
         if kind == "streak":
             target = normalise_streak(row.get("target", 0))
-            if not name or not target or name in seen:
-                continue
-            seen.add(name)
-            plan.append({"brawler": name, "target": target, "kind": "streak"})
+        elif kind == "wins":
+            target = normalise_wins(row.get("target", 0))
+        elif kind == "matches":
+            target = normalise_matches(row.get("target", 0))
         else:
+            kind = ""
             target = normalise_target(row.get("target", 0))
-            if not name or not target or name in seen:
-                continue
-            seen.add(name)
-            plan.append({"brawler": name, "target": target})
+        if not name or not target or name in seen:
+            continue
+        seen.add(name)
+        clean = {"brawler": name, "target": target}
+        if kind:
+            clean["kind"] = kind
+        plan.append(clean)
         if len(plan) >= MAX_PLAN:
             break
     return plan
@@ -104,37 +146,52 @@ def plan_target(plan, brawler):
     return 0
 
 
-def set_target(plan, brawler, target):
-    """A new plan with `brawler` at `target`; zero removes it.
-
-    A brawler already in the plan keeps its place; a new one goes last.
-    """
+def _set_kind(plan, brawler, target, kind):
     name = str(brawler or "").strip().lower()
-    target = normalise_target(target)
     rows = []
     placed = False
     for row in normalise_plan(plan):
         if row["brawler"] != name:
             rows.append(row)
         elif target:
-            rows.append({"brawler": name, "target": target})
+            clean = {"brawler": name, "target": target}
+            if kind:
+                clean["kind"] = kind
+            rows.append(clean)
             placed = True
     if name and target and not placed:
-        rows.append({"brawler": name, "target": target})
+        clean = {"brawler": name, "target": target}
+        if kind:
+            clean["kind"] = kind
+        rows.append(clean)
     return normalise_plan(rows)
+
+
+def set_target(plan, brawler, target):
+    """A new plan with `brawler` at `target`; zero removes it.
+
+    A brawler already in the plan keeps its place; a new one goes last.
+    """
+    return _set_kind(plan, brawler, normalise_target(target), "")
+
+
+def _next_for(plan, brawler, kind, next_fn):
+    current = (plan_target(plan, brawler)
+               if plan_kind(plan, brawler) == kind else 0)
+    return next_fn(current)
 
 
 def next_target_for(plan, brawler):
     """The target the plan button shows next for one brawler."""
-    return next_target(plan_target(plan, brawler))
+    return _next_for(plan, brawler, "trophies", next_target)
 
 
 def plan_kind(plan, brawler):
-    """`streak` for a win-streak target, `trophies` for a trophy target."""
+    """`streak`, `wins`, `matches` or `trophies` for a plan row, else empty."""
     name = str(brawler or "").strip().lower()
     for row in normalise_plan(plan):
         if row["brawler"] == name:
-            return "streak" if row.get("kind") == "streak" else "trophies"
+            return row.get("kind") or "trophies"
     return ""
 
 
@@ -143,26 +200,71 @@ def set_streak(plan, brawler, streak):
 
     A brawler already in the plan keeps its place; a new one goes last.
     """
-    name = str(brawler or "").strip().lower()
-    streak = normalise_streak(streak)
-    rows = []
-    placed = False
-    for row in normalise_plan(plan):
-        if row["brawler"] != name:
-            rows.append(row)
-        elif streak:
-            rows.append({"brawler": name, "target": streak, "kind": "streak"})
-            placed = True
-    if name and streak and not placed:
-        rows.append({"brawler": name, "target": streak, "kind": "streak"})
-    return normalise_plan(rows)
+    return _set_kind(plan, brawler, normalise_streak(streak), "streak")
 
 
 def next_streak_for(plan, brawler):
     """The streak target the button shows next for one brawler."""
-    kind = plan_kind(plan, brawler)
-    current = plan_target(plan, brawler) if kind == "streak" else 0
-    return next_streak(current)
+    return _next_for(plan, brawler, "streak", next_streak)
+
+
+def set_wins(plan, brawler, wins):
+    """A new plan with `brawler` at a wins target; zero removes it.
+
+    A brawler already in the plan keeps its place; a new one goes last.
+    """
+    return _set_kind(plan, brawler, normalise_wins(wins), "wins")
+
+
+def next_wins_for(plan, brawler):
+    """The wins target the button shows next for one brawler."""
+    return _next_for(plan, brawler, "wins", next_wins)
+
+
+def set_matches(plan, brawler, matches):
+    """A new plan with `brawler` at a matches target; zero removes it.
+
+    A brawler already in the plan keeps its place; a new one goes last.
+    """
+    return _set_kind(plan, brawler, normalise_matches(matches), "matches")
+
+
+def next_matches_for(plan, brawler):
+    """The matches target the button shows next for one brawler."""
+    return _next_for(plan, brawler, "matches", next_matches)
+
+
+def plan_row_text(row, name=None):
+    """One plan row as short text: "bull 500", "piper w3", "carl wins 10"."""
+    if not isinstance(row, dict):
+        return ""
+    who = row.get("brawler") if name is None else name
+    who = str(who or "").strip()
+    kind = str(row.get("kind") or "").strip().lower()
+    target = row.get("target", 0)
+    if kind == "streak":
+        return "%s w%s" % (who, target)
+    if kind == "wins":
+        return "%s wins %s" % (who, target)
+    if kind == "matches":
+        return "%s matches %s" % (who, target)
+    return "%s %s" % (who, target)
+
+
+def target_arg(row):
+    """One plan row as a --brawler-targets item: "bull=500", "piper=w3"."""
+    if not isinstance(row, dict):
+        return ""
+    name = str(row.get("brawler") or "").strip().lower()
+    kind = str(row.get("kind") or "").strip().lower()
+    target = row.get("target", 0)
+    if kind == "streak":
+        return "%s=w%s" % (name, target)
+    if kind == "wins":
+        return "%s=wins%s" % (name, target)
+    if kind == "matches":
+        return "%s=matches%s" % (name, target)
+    return "%s=%s" % (name, target)
 
 
 def plan_summary(plan):
@@ -170,17 +272,13 @@ def plan_summary(plan):
     rows = normalise_plan(plan)
     if not rows:
         return ""
-    return "  \u00b7  ".join(
-        "%s w%d" % (row["brawler"], row["target"])
-        if row.get("kind") == "streak" else
-        "%s %d" % (row["brawler"], row["target"])
-        for row in rows)
+    return "  \u00b7  ".join(plan_row_text(row) for row in rows)
 
 
-def _known_trophies(trophies):
+def _known_counts(values):
     known = {}
-    if isinstance(trophies, dict):
-        for name, value in trophies.items():
+    if isinstance(values, dict):
+        for name, value in values.items():
             try:
                 known[str(name).strip().lower()] = int(value)
             except (TypeError, ValueError):
@@ -188,47 +286,53 @@ def _known_trophies(trophies):
     return known
 
 
-def reached(plan, trophies, streaks=None):
+def _row_have(row, known, runs, won, played):
+    kind = row.get("kind") or "trophies"
+    if kind == "streak":
+        return runs.get(row["brawler"])
+    if kind == "wins":
+        return won.get(row["brawler"])
+    if kind == "matches":
+        return played.get(row["brawler"])
+    return known.get(row["brawler"])
+
+
+def reached(plan, trophies, streaks=None, wins=None, matches=None):
     """True when every brawler in the plan reached its target.
 
-    `trophies` maps brawler id to its known trophy count; `streaks` maps
-    brawler id to its current win streak for streak rows. A brawler with
-    no known count is not reached yet, so the plan never ends on a guess.
+    `trophies` maps brawler id to its known trophy count; `streaks`, `wins`
+    and `matches` map brawler id to its current count for those rows. A
+    brawler with no known count is not reached yet, so the plan never ends
+    on a guess.
     """
     rows = normalise_plan(plan)
     if not rows:
         return False
-    known = _known_trophies(trophies)
-    runs = _known_trophies(streaks)
+    known = _known_counts(trophies)
+    runs = _known_counts(streaks)
+    won = _known_counts(wins)
+    played = _known_counts(matches)
     for row in rows:
-        if row.get("kind") == "streak":
-            have = runs.get(row["brawler"])
-            if have is None or have < row["target"]:
-                return False
-            continue
-        if row["brawler"] not in known:
-            return False
-        if known[row["brawler"]] < row["target"]:
+        have = _row_have(row, known, runs, won, played)
+        if have is None or have < row["target"]:
             return False
     return True
 
 
-def next_brawler(plan, trophies, fallback=(), streaks=None):
+def next_brawler(plan, trophies, fallback=(), streaks=None, wins=None,
+                 matches=None):
     """The first brawler in the plan still under its target, or None.
 
     `fallback` names (the picked brawler) are used when the plan is empty
     or every brawler in it reached its target.
     """
     rows = normalise_plan(plan)
-    known = _known_trophies(trophies)
-    runs = _known_trophies(streaks)
+    known = _known_counts(trophies)
+    runs = _known_counts(streaks)
+    won = _known_counts(wins)
+    played = _known_counts(matches)
     for row in rows:
-        if row.get("kind") == "streak":
-            have = runs.get(row["brawler"])
-            if have is None or have < row["target"]:
-                return row["brawler"]
-            continue
-        have = known.get(row["brawler"])
+        have = _row_have(row, known, runs, won, played)
         if have is None or have < row["target"]:
             return row["brawler"]
     for name in fallback or ():
@@ -251,22 +355,18 @@ def sort_plan(plan, by="target"):
 
 def plan_text(plan):
     """The plan as one plain line: "bull=500, piper=w3"."""
-    rows = normalise_plan(plan)
-    return ", ".join(
-        "%s=w%d" % (row["brawler"], row["target"])
-        if row.get("kind") == "streak" else
-        "%s=%d" % (row["brawler"], row["target"])
-        for row in rows)
+    return ", ".join(target_arg(row) for row in normalise_plan(plan))
 
 
 def parse_plan_text(text):
-    """Read "bull=500, piper=w3" into a clean plan, or raise ValueError.
+    """Read "bull=500, piper=w3, carl=wins10" into a clean plan.
 
     A name may be an id or a display name ("8-Bit"). Rows separate with a
     comma, semicolon or newline; a row uses "=", ":" or one space before its
-    target. A target with a leading "w" is a win-streak target ("w3").
-    An unknown name, an unsupported target or a full queue is an error,
-    never a silent drop.
+    target. A target with a leading "w" is a win-streak target ("w3"); a
+    target with a leading "wins" or "matches" is a wins or matches target
+    ("wins10", "matches25"). An unknown name, an unsupported target or a
+    full queue is an error, never a silent drop.
     """
     if not isinstance(text, str):
         raise ValueError("plan text must be text")
@@ -288,8 +388,27 @@ def parse_plan_text(text):
         if unit is None:
             raise ValueError("unknown brawler: %s" % name.strip())
         raw_value = value.strip()
+        low = raw_value.lower()
         kind = ""
-        if raw_value[:1].lower() == "w":
+        if low.startswith("wins"):
+            try:
+                target = int(raw_value[4:])
+            except ValueError:
+                target = 0
+            if target not in WINS or target == DEFAULT_WINS:
+                raise ValueError("bad wins: %s (choose %s)" % (
+                    part, ", ".join(str(value) for value in WINS[1:])))
+            kind = "wins"
+        elif low.startswith("matches"):
+            try:
+                target = int(raw_value[7:])
+            except ValueError:
+                target = 0
+            if target not in MATCHES or target == DEFAULT_MATCHES:
+                raise ValueError("bad matches: %s (choose %s)" % (
+                    part, ", ".join(str(value) for value in MATCHES[1:])))
+            kind = "matches"
+        elif low[:1] == "w":
             try:
                 target = int(raw_value[1:])
             except ValueError:

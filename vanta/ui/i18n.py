@@ -2181,6 +2181,31 @@ STRINGS = {
         "en": "streak {target}",
         "pt": "sequ\u00eancia {target}",
     },
+    "brawlers.wins_off": {
+        "es": "victorias apagadas",
+        "en": "wins off",
+        "pt": "vit\u00f3rias desligadas",
+    },
+    "brawlers.wins_set": {
+        "es": "victorias {target}",
+        "en": "wins {target}",
+        "pt": "vit\u00f3rias {target}",
+    },
+    "brawlers.matches_off": {
+        "es": "partidas apagadas",
+        "en": "matches off",
+        "pt": "partidas desligadas",
+    },
+    "brawlers.matches_set": {
+        "es": "partidas {target}",
+        "en": "matches {target}",
+        "pt": "partidas {target}",
+    },
+    "brawlers.goal_hint": {
+        "es": "otras metas",
+        "en": "other targets",
+        "pt": "outras metas",
+    },
     "brawlers.plan_note": {
         "es": "plan de farmeo: {plan}",
         "en": "farm plan: {plan}",

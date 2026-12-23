@@ -4690,7 +4690,8 @@ def _main(argv=None) -> int:
                         help="brawler candidates in order (default: bull)")
     parser.add_argument("--brawler-targets", default="", metavar="A=500,B=w3",
                         help="target per brawler for --brawlers: a trophy "
-                             "count (A=500) or a win streak (B=w3); a brawler "
+                             "count (A=500), a win streak (B=w3), wins "
+                             "(C=wins10) or matches (D=matches25); a brawler "
                              "at or above its target is skipped")
     parser.add_argument("--trophy-stop", type=int, default=0, metavar="N",
                         help="stop the sitting after losing N trophies "
@@ -4792,7 +4793,8 @@ def _main(argv=None) -> int:
         print("--brawlers needs at least one name")
         return 6
     try:
-        brawler_targets, brawler_streaks = parse_brawler_targets(
+        (brawler_targets, brawler_streaks, brawler_wins,
+         brawler_matches) = parse_brawler_targets(
             args.brawler_targets, brawler_known)
     except ValueError as error:
         print(str(error))
@@ -5225,6 +5227,7 @@ def _main(argv=None) -> int:
                                 combat_device=getattr(bot, "device", None)),
                     brawlers=brawler_names, log=auto_log,
                     targets=brawler_targets, streaks=brawler_streaks,
+                    wins=brawler_wins, matches=brawler_matches,
                     trophy_stop=args.trophy_stop,
                     on_brawler=use_brawler, mode=args.mode,
                     pick_point=saved_pick, on_pick_point=save_pick,
@@ -5533,15 +5536,19 @@ def _main(argv=None) -> int:
 
 
 def parse_brawler_targets(text, known):
-    """Read "bull=500,piper=w3" into (trophy targets, streak targets).
+    """Read "bull=500,piper=w3,carl=wins10" into four target maps.
 
-    A value with a leading "w" is a win-streak target. Raises ValueError
-    with the same message the CLI prints: "unknown brawler target: ..." or
-    "bad brawler target: ...".
+    Returns (trophy targets, streak targets, wins targets, matches
+    targets). A value with a leading "wins" or "matches" is a wins or
+    matches target; a value with a leading "w" is a win-streak target.
+    Raises ValueError with the same message the CLI prints: "unknown
+    brawler target: ..." or "bad brawler target: ...".
     """
-    from .farmplan import normalise_streak, normalise_target
+    from .farmplan import normalise_matches, normalise_streak, normalise_target, normalise_wins
     targets = {}
     streaks = {}
+    wins = {}
+    matches = {}
     for part in (text or "").split(","):
         part = part.strip()
         if not part:
@@ -5551,7 +5558,32 @@ def parse_brawler_targets(text, known):
         if not sep or not name or not known(name):
             raise ValueError("unknown brawler target: %s" % part)
         raw = value.strip()
-        if raw[:1].lower() == "w":
+        low = raw.lower()
+        if low.startswith("wins"):
+            try:
+                count = int(raw[4:])
+            except ValueError:
+                count = 0
+            if not count or normalise_wins(count) != count:
+                raise ValueError("bad brawler target: %s" % part)
+            wins[name] = count
+            targets.pop(name, None)
+            streaks.pop(name, None)
+            matches.pop(name, None)
+            continue
+        if low.startswith("matches"):
+            try:
+                count = int(raw[7:])
+            except ValueError:
+                count = 0
+            if not count or normalise_matches(count) != count:
+                raise ValueError("bad brawler target: %s" % part)
+            matches[name] = count
+            targets.pop(name, None)
+            streaks.pop(name, None)
+            wins.pop(name, None)
+            continue
+        if low[:1] == "w":
             try:
                 streak = int(raw[1:])
             except ValueError:
@@ -5560,6 +5592,8 @@ def parse_brawler_targets(text, known):
                 raise ValueError("bad brawler target: %s" % part)
             streaks[name] = streak
             targets.pop(name, None)
+            wins.pop(name, None)
+            matches.pop(name, None)
             continue
         try:
             target = int(raw)
@@ -5569,7 +5603,9 @@ def parse_brawler_targets(text, known):
             raise ValueError("bad brawler target: %s" % part)
         targets[name] = target
         streaks.pop(name, None)
-    return targets, streaks
+        wins.pop(name, None)
+        matches.pop(name, None)
+    return targets, streaks, wins, matches
 
 
 def main(argv=None) -> int:
