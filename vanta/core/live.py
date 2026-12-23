@@ -4544,6 +4544,9 @@ def _main(argv=None) -> int:
                         help="play one match without menu taps; the same switch as VANTA_NO_FULLAUTO=1")
     parser.add_argument("--brawlers", default="bull", metavar="A,B",
                         help="brawler candidates in order (default: bull)")
+    parser.add_argument("--brawler-targets", default="", metavar="A=500,B=1000",
+                        help="trophy target per brawler for --brawlers; a "
+                             "brawler at or above its target is skipped")
     parser.add_argument("--auto-pick", action="store_true",
                         help="put the meta pick first in --brawlers, using the learning file")
     parser.add_argument("--menu-layout", default=None, metavar="PATH",
@@ -4640,6 +4643,25 @@ def _main(argv=None) -> int:
     if not brawler_names:
         print("--brawlers needs at least one name")
         return 6
+    from .farmplan import normalise_target as plan_target
+    brawler_targets = {}
+    for part in (args.brawler_targets or "").split(","):
+        part = part.strip()
+        if not part:
+            continue
+        name, sep, value = part.partition("=")
+        name = name.strip().lower()
+        if not sep or not name or not brawler_known(name):
+            print("unknown brawler target: %s" % part)
+            return 4
+        try:
+            target = int(value.strip())
+        except ValueError:
+            target = 0
+        if plan_target(target) != target:
+            print("bad brawler target: %s" % part)
+            return 6
+        brawler_targets[name] = target
 
     # A model bench is about inference, not capture. Say the weights are
     # missing before asking MuMu or adb for a frame: the clean answer does not
@@ -5061,6 +5083,7 @@ def _main(argv=None) -> int:
                                 humanize=True, tap_guard=tap_guard,
                                 combat_device=getattr(bot, "device", None)),
                     brawlers=brawler_names, log=auto_log,
+                    targets=brawler_targets,
                     on_brawler=use_brawler, mode=args.mode,
                     pick_point=saved_pick, on_pick_point=save_pick,
                     capture_frame=getattr(bot, "capture", None),

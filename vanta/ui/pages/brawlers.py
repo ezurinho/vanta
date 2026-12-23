@@ -5,7 +5,13 @@ import os
 import tkinter as tk
 
 from ...core import brawler_styles
-from ...core.brawlers import ROLE_COLOR, ROSTER
+from ...core.brawlers import BY_ID, ROLE_COLOR, ROSTER
+from ...core.farmplan import (
+    next_target,
+    normalise_plan,
+    plan_target,
+    set_target,
+)
 from ...core.modes import get
 from ...core.picker import reasons_for
 from ...core.recommend import playstyle_path_for
@@ -95,6 +101,11 @@ class BrawlersPage(tk.Frame):
             width=96, height=T.BUTTON_H_TINY, font_size=T.EYEBROW,
             bg=T.SURFACE)
         self.style_btn.pack(side="right")
+        self.plan_btn = T.Button(
+            self.reco_row, "", self._cycle_plan, variant="ghost",
+            width=84, height=T.BUTTON_H_TINY, font_size=T.EYEBROW,
+            bg=T.SURFACE)
+        self.plan_btn.pack(side="right", padx=(0, T.GAP_CONTROL))
         # The card's foot pairs the note with the next pick: the left and
         # the right of the card end on one line, instead of leaving the
         # bottom-right corner empty under the score.
@@ -354,6 +365,28 @@ class BrawlersPage(tk.Frame):
             cycle(self.app.pick.id)
             self.refresh_hero()
 
+    def _cycle_plan(self):
+        """Cycle the picked brawler's trophy target in the farm plan."""
+        settings = getattr(self.app, "settings", None)
+        if settings is None:
+            return
+        plan = normalise_plan(settings.get("farm_plan"))
+        target = next_target(plan_target(plan, self.app.pick.id))
+        settings["farm_plan"] = set_target(plan, self.app.pick.id, target)
+        save = getattr(self.app, "_save", None)
+        if callable(save):
+            save()
+        self.refresh_hero()
+
+    def _plan_text(self, plan):
+        """The plan line with the brawlers' names, not their ids."""
+        parts = []
+        for row in plan:
+            brawler = BY_ID.get(row["brawler"])
+            name = brawler.name if brawler is not None else row["brawler"]
+            parts.append("%s %d" % (name, row["target"]))
+        return "  \u00b7  ".join(parts)
+
     def refresh_pick(self):
         """A pin or autopick change moves the marks, not the ranking."""
         for card in self.cards:
@@ -423,7 +456,14 @@ class BrawlersPage(tk.Frame):
         self.style_btn.set_label(
             self.app.t("brawlers.style_set", file=chosen) if chosen
             else self.app.t("brawlers.style_global"))
-        self.note.configure(text=self.app.t("brawlers.note"))
+        plan = normalise_plan(mapping.get("farm_plan"))
+        target = plan_target(plan, pick.id)
+        self.plan_btn.set_label(
+            self.app.t("brawlers.plan_set", target=target) if target
+            else self.app.t("brawlers.plan_off"))
+        self.note.configure(
+            text=self.app.t("brawlers.plan_note", plan=self._plan_text(plan))
+            if plan else self.app.t("brawlers.note"))
         # The note's height is what the hero sizes from: refresh once more
         # on the next idle pass, after the label has laid its text out.
         if self.winfo_ismapped():

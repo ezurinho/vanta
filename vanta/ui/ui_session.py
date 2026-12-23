@@ -12,6 +12,7 @@ import threading
 import time
 
 from ..core import brawler_styles
+from ..core.breaks import BREAK_MINUTES, normalise_every
 from ..core.goal import brief_today_matches, goal_stop_reached, normalise_goal
 from ..core.history import week_brief
 from ..core.limit import normalise_limit
@@ -95,6 +96,10 @@ class SessionController:
         self._dead_at = None
         # The session time limit's deadline for the current sitting, or None.
         self._limit_at = None
+        # Session breaks: when the next break is due and when the current
+        # one ends. Both are None when breaks are off or none is running.
+        self._break_at = None
+        self._break_until = None
         self.history = LiveSessionHistory()
         self.app.live_history = self.history
 
@@ -104,12 +109,17 @@ class SessionController:
             self._live_failures = 0
         if self.app.runner:
             return
-        # The limit belongs to the sitting, not to one match: an auto-next
-        # start keeps the deadline the first start set.
+        # The limit and the break belong to the sitting, not to one match:
+        # an auto-next start keeps the deadlines the first start set.
+        settings = getattr(self.app, "settings", None) or {}
         if not _auto or self._limit_at is None:
-            settings = getattr(self.app, "settings", None) or {}
             limit = normalise_limit(settings.get("session_limit", 0))
             self._limit_at = (time.monotonic() + limit * 60.0) if limit else None
+        if not _auto:
+            self._break_until = None
+        if not _auto or self._break_at is None:
+            every = normalise_every(settings.get("break_every", 0))
+            self._break_at = (time.monotonic() + every * 60.0) if every else None
         # The sandbox engine is for tests and for a launch that must not touch
         # a device. The normal window starts the real route instead.
         if not simulation_only(self.app):
@@ -339,10 +349,13 @@ class SessionController:
         self._stopping = False
         self._retry_pending = False
         self.app._live_ui(False)
+        if self._break_until is not None:
+            self._paint_break()
         if self._stop_requested or code == 0:
             self._live_failures = 0
-            self._limit_at = None
-            self.app._log(self.app.t("log.ended"), "dim")
+            if self._break_until is None:
+                self._limit_at = None
+                self.app._log(self.app.t("log.ended"), "dim")
             return
         self.app._log_text(
             "live route stopped with code %d: check MuMu, Brawl Stars and "
@@ -425,14 +438,19 @@ class SessionController:
                 self.app._live_ui(False)
                 self.app.live_card.set_live(False)
                 self.app._resume_mode()
+                if self._break_until is not None:
+                    self._paint_break()
                 return
         try:
             self._stop_job = self.app.after(50, self._poll_stop)
         except Exception:
             self._stop_job = None
 
-    def stop(self, *, announce: bool = True):
-        self._limit_at = None
+    def stop(self, *, announce: bool = True, keep_limit: bool = False):
+        if not keep_limit:
+            self._limit_at = None
+            self._break_at = None
+            self._break_until = None
         if self._live is not None and self.app.runner is self._live:
             self._stop_requested = True
             self._stopping = True
@@ -530,9 +548,20 @@ class SessionController:
         self.start(_auto=True)
 
     def _poll(self):
+        now = time.monotonic()
+        # The limit wins over a break that is due at the same moment: the
+        # sitting ends instead of resting and starting again. A break keeps
+        # the sitting's limit deadline, so the limit check waits until the
+        # break ends.
         if (self._limit_at is not None and not self._stopping
-                and not self._watchdogged):
+                and not self._watchdogged and self._break_until is None):
             self._limit_stop()
+        if self._break_until is not None:
+            if now >= self._break_until and not self._stopping:
+                self._break_end(now)
+        elif (self._break_at is not None and not self._stopping
+                and not self._watchdogged and now >= self._break_at):
+            self._break_start(now)
         try:
             while True:
                 msg = self.app.events.get_nowait()
@@ -639,6 +668,8 @@ class SessionController:
         # A mode chosen before the old session left is restarted next idle,
         # after this terminal paint, not before it.
         self.app._resume_mode()
+        if self._break_until is not None:
+            self._paint_break()
         if not summary:
             self.app._log(self.app.t("log.ended"), "dim")
             return
@@ -702,7 +733,7 @@ class SessionController:
         # goal ends the chain instead of starting another match.
         if pending and finished and self._goal_stop():
             pending = False
-        if not pending:
+        if not pending and self._break_until is None:
             self._limit_at = None
         self.app.session_card.set_result(result, ended=ended, pending=pending,
                                      failed=failed, summary=summary)
@@ -726,6 +757,10 @@ class SessionController:
         # Only a failed session is waiting to be retried; the wait is a fact
         # of this session, not something a button reads off the pill.
         self._retry_pending = bool(failed and pending)
+        if self._break_until is not None:
+            # The result of the last match is in the log; the card and the
+            # pill still say the sitting is on break.
+            self._paint_break()
         if self.app.current_page == "history":
             self.app.pages["history"].on_show()
         if self.app._persist and not failed:
@@ -798,14 +833,18 @@ class SessionController:
         """Stop the chain when the sitting reached its time limit.
 
         The deadline is set when a sitting starts and kept across auto-next
-        matches. A limit of zero, or a sitting with nothing running and no
-        next match waiting, never logs or stops anything.
+        matches. A limit of zero, a deadline still in the future, or a
+        sitting with nothing running and no next match waiting never logs
+        or stops anything.
         """
         settings = getattr(self.app, "settings", None) or {}
         limit = normalise_limit(settings.get("session_limit", 0))
-        self._limit_at = None
         if limit == 0:
+            self._limit_at = None
             return False
+        if self._limit_at is None or time.monotonic() < self._limit_at:
+            return False
+        self._limit_at = None
         if not self.app.runner and not self._auto_job:
             return False
         self.app._log(self.app.t("log.limit_stop", minutes=limit), "ok")
@@ -814,6 +853,51 @@ class SessionController:
         if self.app.runner:
             self.stop()
         return True
+
+    def _break_start(self, now):
+        """Rest the chain for BREAK_MINUTES, then start again by itself.
+
+        The sitting keeps its limit deadline: the break is part of the
+        sitting, not the end of it. A break with nothing running and no
+        next match waiting never starts.
+        """
+        settings = getattr(self.app, "settings", None) or {}
+        every = normalise_every(settings.get("break_every", 0))
+        self._break_at = None
+        if every == 0:
+            return False
+        if not self.app.runner and not self._auto_job:
+            return False
+        self._break_until = now + BREAK_MINUTES * 60.0
+        self.app._log(self.app.t("log.break_start", minutes=BREAK_MINUTES),
+                      "ok")
+        if self._auto_job:
+            self._cancel_next()
+        if self.app.runner:
+            self.stop(keep_limit=True)
+        self._paint_break()
+        return True
+
+    def _break_end(self, now):
+        """The rest is over: start the next match when auto next is on."""
+        self._break_until = None
+        settings = getattr(self.app, "settings", None) or {}
+        every = normalise_every(settings.get("break_every", 0))
+        self._break_at = (now + every * 60.0) if every else None
+        self.app._log(self.app.t("log.break_end"), "ok")
+        if self.app.auto_next and not self.app.runner and not self._stopping:
+            self.app._refresh_pick()
+            self.start(_auto=True)
+        else:
+            self.app._live_ui(False)
+
+    def _paint_break(self):
+        """One state for the rest: pill, rail, card and Home say on break."""
+        self.app._status(self.app.t("state.break"), T.ACCENT,
+                         fill=T.ACCENT_TINT,
+                         border=T.mix(T.LINE, T.ACCENT, 0.4))
+        self.app.session_card.set_state("state.break", T.ACCENT)
+        self.app._sync_home()
 
     def _set_stalled(self, message):
         """One terminal state for a source that stopped answering.
@@ -827,6 +911,8 @@ class SessionController:
         self._watchdogged = True
         self._dead_at = None
         self._limit_at = None
+        self._break_at = None
+        self._break_until = None
         self.app._stop_event.set()
         self.app._log(message, "err")
         self.app._status(self.app.t("state.stalled"), T.BAD,

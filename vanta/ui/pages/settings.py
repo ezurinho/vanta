@@ -6,6 +6,7 @@ import tkinter as tk
 
 from ... import APP_NAME, __version__
 from ...core import autostart
+from ...core.breaks import next_every, normalise_every
 from ...core.guard import next_tilt, normalise_tilt
 from ...core.modes import get
 from ...core.resources import (
@@ -107,6 +108,15 @@ class SettingsPage(tk.Frame):
             self.goal_stop_row, bool(app.settings.get("stop_at_goal", False)),
             self._set_goal_stop)
         self.goal_stop_row.attach(self.goal_stop_toggle)
+        # Session breaks: off, 30, 45, 60 or 90 minutes of play before a
+        # ten-minute rest that starts the chain again by itself.
+        self.break_row = SettingRow(session.body, app.t("settings.break"),
+                                    app.t("settings.break_hint"))
+        self.break_button = T.Button(self.break_row, self._break_label(),
+                                     self._cycle_break, variant="ghost",
+                                     width=104, height=T.BUTTON_H_CARD,
+                                     font_size=T.SMALL, bg=T.SURFACE)
+        self.break_row.attach(self.break_button)
         self.brawler_row = SettingRow(session.body, app.t("settings.brawler"),
                                        app.t("settings.auto_pick"))
         self.brawler_row.attach(T.Button(self.brawler_row, app.t("settings.change"),
@@ -130,12 +140,13 @@ class SettingsPage(tk.Frame):
                                            font_size=T.SMALL, bg=T.SURFACE))
         self.session_panel = session
         self._all_rows = (self.record, self.theme_row, self.next_row,
-                          self.tilt_row, self.goal_stop_row,
+                          self.tilt_row, self.goal_stop_row, self.break_row,
                           self.brawler_row, self.mode_row,
                           self.playstyle_row)
-        # Simple hides the two fine rows; advanced shows every row.
+        # Simple hides the fine rows; advanced shows every row.
         self._simple_rows = tuple(row for row in self._all_rows
-                                  if row not in (self.record, self.tilt_row))
+                                  if row not in (self.record, self.tilt_row,
+                                                 self.break_row))
         self._rows = self._all_rows
 
         self.play_panel = playstyle = T.Panel(left, pad=T.PAD_TIGHT)
@@ -658,6 +669,18 @@ class SettingsPage(tk.Frame):
         goal = getattr(page, "goal", None)
         if goal is not None:
             goal.refresh()
+
+    def _break_label(self):
+        value = normalise_every(self.app.settings.get("break_every", 0))
+        if value:
+            return self.app.t("settings.break.set", n=value)
+        return self.app.t("settings.break.off")
+
+    def _cycle_break(self):
+        value = next_every(self.app.settings.get("break_every", 0))
+        self.app.settings["break_every"] = value
+        self.app._save()
+        self.break_button.set_label(self._break_label())
 
     def _set_goal_stop(self, value):
         """Save the stop-at-goal toggle through the one settings writer."""

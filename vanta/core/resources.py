@@ -55,6 +55,12 @@ SETTINGS_DEFAULTS = {
     # Session time limit in minutes: 0 is off; 30, 60, 120 and 240 stop the
     # sitting when its clock reaches the limit.
     "session_limit": 0,
+    # Session breaks: 0 is off; 30, 45, 60 and 90 rest the chain for ten
+    # minutes after that much play and then start it again.
+    "break_every": 0,
+    # Farm plan: [{"brawler": "bull", "target": 500}]. Full auto plays the
+    # list in order and skips a brawler whose grid trophies reached its target.
+    "farm_plan": [],
     # Start VANTA with Windows (one HKCU Run value, no admin rights).
     "start_with_windows": False,
     # Per-brawler playstyle overrides: {"bull": "bush_camper.pyla"}. An
@@ -153,6 +159,7 @@ def load_settings() -> dict:
     # in place, and mutating SETTINGS_DEFAULTS would leak into every test
     # and every later load in this process.
     data["brawler_playstyles"] = dict(SETTINGS_DEFAULTS["brawler_playstyles"])
+    data["farm_plan"] = []
     try:
         with open(config_path(), encoding="utf-8") as fh:
             stored = json.load(fh)
@@ -209,6 +216,11 @@ def load_settings() -> dict:
         data["stop_at_goal"] = stored["stop_at_goal"]
     if stored.get("session_limit") in (0, 30, 60, 120, 240):
         data["session_limit"] = stored["session_limit"]
+    if stored.get("break_every") in (0, 30, 45, 60, 90):
+        data["break_every"] = stored["break_every"]
+    if isinstance(stored.get("farm_plan"), list):
+        from .farmplan import normalise_plan as _normalise_plan
+        data["farm_plan"] = _normalise_plan(stored["farm_plan"])
     if isinstance(stored.get("start_with_windows"), bool):
         data["start_with_windows"] = stored["start_with_windows"]
     if isinstance(stored.get("brawler_playstyles"), dict):
@@ -238,6 +250,8 @@ def save_settings(data: dict) -> bool:
     from .brawler_styles import normalise as _normalise_styles
     payload["brawler_playstyles"] = _normalise_styles(
         payload.get("brawler_playstyles"))
+    from .farmplan import normalise_plan as _normalise_plan
+    payload["farm_plan"] = _normalise_plan(payload.get("farm_plan"))
     tmp = None
     try:
         path = config_path()

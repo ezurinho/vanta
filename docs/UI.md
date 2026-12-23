@@ -1,5 +1,26 @@
 # The interface: one flat, quiet theme
 
+## Round 205: session breaks, never-tap words and the farm plan
+
+Settings (advanced) gains a `session breaks` row under `stop at daily goal`.
+Its ghost button cycles `breaks off`, `break every 30 min`, `break every 45
+min`, `break every 60 min`, `break every 90 min` and back, and saves
+`break_every` at once. The hint says `Rest 10 min after that much play, then
+start again`. Simple hides the row with the other fine rows, and the `more
+settings` note names breaks beside the tilt guard and the data folders.
+
+While a break runs, the top pill, the rail, the session card and Home say
+`on break`; the log reads `break time · 10 min rest · starts again after it`
+and later `break over · session starts again`. The Start button is the way
+out of a break: pressing it starts a new sitting at once.
+
+The Brawlers page pick card gains a `plan` button beside the `playstyle:`
+button. It cycles the picked brawler's trophy target: `plan off`, `plan
+100`, `plan 250`, `plan 500`, `plan 750`, `plan 1000` and back, and saves
+`farm_plan` at once. When a plan exists, the card's note line reads `farm
+plan: Bull 500 · Piper 1000` with the brawlers' names instead of the default
+sentence.
+
 ## Round 204: simple and advanced workspace
 
 The header's `simple`/`advanced` pill is now a two-side switch (`T.Segmented`):

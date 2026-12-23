@@ -25,6 +25,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
 
+from .farmplan import normalise_target
 from .farmstats import FarmSession
 from .fullauto import (
     CycleState,
@@ -258,6 +259,9 @@ class FarmPolicy:
     # two-pass crop agreement is the guard here; the jump limit only rejects
     # an impossible OCR value, not a real recalibration.
     cups_jump_limit: int = 5000
+    # A finished farm plan is not a failure: the supervisor stops the run
+    # instead of retrying it forever.
+    retry_failures: bool = True
 
 
 @dataclass
@@ -578,13 +582,21 @@ class FarmCycle:
                  on_pick_point=None, pick_capture_dir: str | None = None,
                  capture_frame=None, cup_watcher: bool = False,
                  combat_source=None, rematch: bool = False,
-                 chores: bool = False):
+                 chores: bool = False, targets=None):
         names = tuple(str(name).strip().lower() for name in brawlers
                       if str(name).strip())
         if not names:
             raise ValueError("at least one brawler is required")
         self.actions = actions
         self.brawlers = names
+        # Farm plan targets: {"bull": 500}. A brawler whose known grid
+        # trophies reached its target is skipped at the next pick.
+        self.targets = {}
+        for name, value in (targets or {}).items():
+            clean = str(name).strip().lower()
+            target = normalise_target(value)
+            if clean and target and clean in names:
+                self.targets[clean] = target
         # False leaves the result through PROCEED + a lobby PLAY (the default).
         # True taps PLAY AGAIN once after the result and owns the match that
         # starts straight from the panel.
@@ -905,6 +917,30 @@ class FarmCycle:
         self._emit("brawler_trophies",
                    brawlers={name: int(value)
                              for name, value in found.items()})
+
+    def _pick_name(self):
+        """The next brawler in the list that is still under its target.
+
+        A brawler with no known trophy count is not skipped: the grid read
+        may not have run yet, and a guess must never end the plan.
+        """
+        count = len(self.brawlers)
+        for step in range(count):
+            index = (self._pick_index + step) % count
+            name = self.brawlers[index]
+            target = self.targets.get(name, 0)
+            if target <= 0:
+                return name
+            have = self.stats.grid_trophies.get(name)
+            if have is None or have < target:
+                return name
+        return None
+
+    def _plan_done(self, now: float) -> None:
+        """Every brawler in the plan reached its target: stop without retry."""
+        self.policy.retry_failures = False
+        self._fail("plan done: every brawler reached its target", now,
+                   "plan_done")
 
     def read_result_stats(self, frame, now: float | None = None) -> None:
         """Read kills, deaths and damage from the result panel.
@@ -2085,7 +2121,10 @@ class FarmCycle:
                     self._pick_phase = "confirm"
                 else:
                     self._maybe_nudge(observation, now, in_match=False)
-                    name = self.brawlers[self._pick_index % len(self.brawlers)]
+                    name = self._pick_name()
+                    if name is None:
+                        self._plan_done(now)
+                        return
                     def chosen():
                         self._last_brawler = name
                         self.stats.note_brawler(name)

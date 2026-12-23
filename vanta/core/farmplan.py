@@ -1,0 +1,149 @@
+"""Farm plan: a short queue of brawlers with a trophy target for each one.
+
+PylaAI and borabrawl let a player list brawlers with a trophy goal and
+switch to the next one when a target is reached. VANTA's full auto already
+rotates a list of brawlers; this adds the target: a brawler whose known
+grid trophies reached its target is skipped, and the plan is saved in the
+settings file as `farm_plan`.
+"""
+from __future__ import annotations
+
+TARGETS = (0, 100, 250, 500, 750, 1000)
+DEFAULT_TARGET = 0
+MAX_PLAN = 12
+
+
+def normalise_target(value):
+    """Return a supported trophy target, or off. Never raise."""
+    try:
+        target = int(value)
+    except (TypeError, ValueError):
+        return DEFAULT_TARGET
+    return target if target in TARGETS else DEFAULT_TARGET
+
+
+def next_target(value):
+    """The next target in the one-button cycle: off, 100, 250, 500, 750, 1000, off."""
+    target = normalise_target(value)
+    index = TARGETS.index(target)
+    return TARGETS[(index + 1) % len(TARGETS)]
+
+
+def normalise_plan(value):
+    """A clean list of {"brawler": id, "target": n} rows, in order.
+
+    Unknown shapes, repeated brawlers and off targets are dropped. The
+    list keeps at most MAX_PLAN rows.
+    """
+    plan = []
+    seen = set()
+    if not isinstance(value, (list, tuple)):
+        return plan
+    for row in value:
+        if not isinstance(row, dict):
+            continue
+        name = str(row.get("brawler") or "").strip().lower()
+        target = normalise_target(row.get("target", 0))
+        if not name or not target or name in seen:
+            continue
+        seen.add(name)
+        plan.append({"brawler": name, "target": target})
+        if len(plan) >= MAX_PLAN:
+            break
+    return plan
+
+
+def plan_names(plan):
+    """The brawler ids of a plan, in order."""
+    return [row["brawler"] for row in normalise_plan(plan)]
+
+
+def plan_target(plan, brawler):
+    """The target for one brawler, or zero when it is not in the plan."""
+    name = str(brawler or "").strip().lower()
+    for row in normalise_plan(plan):
+        if row["brawler"] == name:
+            return row["target"]
+    return 0
+
+
+def set_target(plan, brawler, target):
+    """A new plan with `brawler` at `target`; zero removes it.
+
+    A brawler already in the plan keeps its place; a new one goes last.
+    """
+    name = str(brawler or "").strip().lower()
+    target = normalise_target(target)
+    rows = []
+    placed = False
+    for row in normalise_plan(plan):
+        if row["brawler"] != name:
+            rows.append(row)
+        elif target:
+            rows.append({"brawler": name, "target": target})
+            placed = True
+    if name and target and not placed:
+        rows.append({"brawler": name, "target": target})
+    return normalise_plan(rows)
+
+
+def next_target_for(plan, brawler):
+    """The target the plan button shows next for one brawler."""
+    return next_target(plan_target(plan, brawler))
+
+
+def plan_summary(plan):
+    """A short line for the Brawlers page: "bull 500 · piper 1000"."""
+    rows = normalise_plan(plan)
+    if not rows:
+        return ""
+    return "  \u00b7  ".join("%s %d" % (row["brawler"], row["target"])
+                             for row in rows)
+
+
+def _known_trophies(trophies):
+    known = {}
+    if isinstance(trophies, dict):
+        for name, value in trophies.items():
+            try:
+                known[str(name).strip().lower()] = int(value)
+            except (TypeError, ValueError):
+                continue
+    return known
+
+
+def reached(plan, trophies):
+    """True when every brawler in the plan reached its target.
+
+    `trophies` maps brawler id to its known trophy count. A brawler with
+    no known count is not reached yet, so the plan never ends on a guess.
+    """
+    rows = normalise_plan(plan)
+    if not rows:
+        return False
+    known = _known_trophies(trophies)
+    for row in rows:
+        if row["brawler"] not in known:
+            return False
+        if known[row["brawler"]] < row["target"]:
+            return False
+    return True
+
+
+def next_brawler(plan, trophies, fallback=()):
+    """The first brawler in the plan still under its target, or None.
+
+    `fallback` names (the picked brawler) are used when the plan is empty
+    or every brawler in it reached its target.
+    """
+    rows = normalise_plan(plan)
+    known = _known_trophies(trophies)
+    for row in rows:
+        have = known.get(row["brawler"])
+        if have is None or have < row["target"]:
+            return row["brawler"]
+    for name in fallback or ():
+        clean = str(name or "").strip().lower()
+        if clean:
+            return clean
+    return None

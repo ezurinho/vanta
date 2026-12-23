@@ -271,10 +271,13 @@ included, live under `vanta/ui/`. The names below are basenames.
   both the app and the bench.
 - `loop.py` — the wiring; everything injectable, so it runs against a screen, a
   video or a simulator.
-- `panic.py`, `limit.py`, `playstyle_import.py` — the three session helpers:
-  the global panic key (`RegisterHotKey` on a message-loop thread, stop file),
-  the sitting time limit (off, 30, 60, 120, 240 minutes) and the playstyle
-  import (parse, free name, copy into the user folder).
+- `panic.py`, `limit.py`, `breaks.py`, `playstyle_import.py`, `farmplan.py` —
+  the session helpers: the global panic key (`RegisterHotKey` on a
+  message-loop thread, stop file), the sitting time limit (off, 30, 60, 120,
+  240 minutes), the session breaks (off, 30, 45, 60, 90 minutes of play, then
+  a ten-minute rest that starts again), the playstyle import (parse, free
+  name, copy into the user folder) and the farm plan (a brawler queue with a
+  trophy target each).
 
 ## Quality gate
 
@@ -286,7 +289,7 @@ tests on any machine with `ruff` installed (it skips otherwise, and the skip is
 itself tested). `.github/workflows/quality.yml` runs the same `ruff` gate plus
 `scripts/headless_suite.py` and the documentation checks on Windows and
 Ubuntu. It does not build Tk windows and does not need an emulator, a phone or
-a visible window. The full 3419-test suite remains a local/manual check.
+a visible window. The full 3449-test suite remains a local/manual check.
 
 Line coverage of `vanta/` measured with the full suite and `coverage.py` is
 85% (the counts move with any edit, so the percentage is the durable number).
