@@ -92,6 +92,14 @@ screen.
   row with a bright PROCEED side, a bright coloured rank corner and the defeat
   title strip is a result too (`gray_buttons: 1`); a live arena has no title
   strip and never matches.
+- `result` with no title: a Showdown rank panel prints a trophy change under
+  the rank. `_result_trophy_sign` reads the white plus or minus glyph in the
+  `RESULT_DELTA` band and the digit beside it with no OCR: a plus sets
+  `outcome: victory`, a minus sets `outcome: defeat`, with
+  `outcome_reason: trophy_sign` and `trophy_sign: 1` or `-1`. A title or a
+  rank delta read first keeps its own verdict, and an unclear glyph leaves the
+  outcome unknown. The ledger reads `signals["outcome"]`, so History and the
+  Dashboard get a real result on those panels.
 - `unknown`: none of the above. It comes with a `reason`: `below_threshold`
   when there was menu-shaped evidence (a tile block or a lit bottom band)
   that missed a gate, `no_evidence` when there was none. It is not treated as

@@ -108,9 +108,10 @@ class ShowdownGrayResultTest(unittest.TestCase):
         self.assertEqual(got.signals.get("result_buttons"), 1)
         self.assertEqual(got.signals.get("gray_buttons"), 1)
         self.assertEqual(got.action, (0.87, 0.92))
-        # No OCR reads the orange rank title, so the outcome stays unknown
-        # instead of guessing a win or a loss.
-        self.assertNotIn("outcome", got.signals)
+        # The printed trophy sign reads the loss with no OCR.
+        self.assertEqual(got.signals.get("outcome"), "defeat")
+        self.assertEqual(got.signals.get("outcome_reason"), "trophy_sign")
+        self.assertEqual(got.signals.get("trophy_sign"), -1)
 
     def test_the_real_rank3_panel_keeps_the_yellow_path(self):
         if not os.path.exists(RANK3):

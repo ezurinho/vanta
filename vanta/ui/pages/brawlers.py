@@ -9,7 +9,9 @@ from ...core.brawlers import BY_ID, ROLE_COLOR, ROSTER
 from ...core.farmplan import (
     next_target,
     normalise_plan,
+    parse_plan_text,
     plan_target,
+    plan_text,
     set_target,
 )
 from ...core.modes import get
@@ -106,6 +108,16 @@ class BrawlersPage(tk.Frame):
             width=84, height=T.BUTTON_H_TINY, font_size=T.EYEBROW,
             bg=T.SURFACE)
         self.plan_btn.pack(side="right", padx=(0, T.GAP_CONTROL))
+        self.paste_btn = T.Button(
+            self.reco_row, app.t("brawlers.plan_paste"), self._paste_plan,
+            variant="ghost", width=64, height=T.BUTTON_H_TINY,
+            font_size=T.EYEBROW, bg=T.SURFACE)
+        self.paste_btn.pack(side="right", padx=(0, T.GAP_CONTROL))
+        self.copy_btn = T.Button(
+            self.reco_row, app.t("brawlers.plan_copy"), self._copy_plan,
+            variant="ghost", width=64, height=T.BUTTON_H_TINY,
+            font_size=T.EYEBROW, bg=T.SURFACE)
+        self.copy_btn.pack(side="right", padx=(0, T.GAP_CONTROL))
         # The card's foot pairs the note with the next pick: the left and
         # the right of the card end on one line, instead of leaving the
         # bottom-right corner empty under the score.
@@ -377,6 +389,48 @@ class BrawlersPage(tk.Frame):
         if callable(save):
             save()
         self.refresh_hero()
+
+    def _copy_plan(self):
+        """Put the farm plan on the clipboard as one short line."""
+        settings = getattr(self.app, "settings", None)
+        if settings is None:
+            return
+        plan = normalise_plan(settings.get("farm_plan"))
+        if not plan:
+            self.app._log(self.app.t("log.plan_copy_empty"), "dim")
+            return
+        try:
+            self.clipboard_clear()
+            self.clipboard_append(plan_text(plan))
+        except tk.TclError:
+            self.app._log(self.app.t("log.plan_copy_empty"), "dim")
+            return
+        self.app._log(self.app.t("log.plan_copied", n=len(plan)), "ok")
+
+    def _paste_plan(self):
+        """Replace the farm plan with one plain line from the clipboard."""
+        settings = getattr(self.app, "settings", None)
+        if settings is None:
+            return
+        try:
+            text = self.clipboard_get()
+        except tk.TclError:
+            text = ""
+        if not str(text or "").strip():
+            self.app._log(self.app.t("log.plan_paste_empty"), "dim")
+            return
+        try:
+            plan = parse_plan_text(str(text))
+        except ValueError as error:
+            self.app._log(
+                self.app.t("log.plan_bad", error=str(error)), "err")
+            return
+        settings["farm_plan"] = plan
+        save = getattr(self.app, "_save", None)
+        if callable(save):
+            save()
+        self.refresh_hero()
+        self.app._log(self.app.t("log.plan_pasted", n=len(plan)), "ok")
 
     def _plan_text(self, plan):
         """The plan line with the brawlers' names, not their ids."""

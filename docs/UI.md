@@ -1,5 +1,16 @@
 # The interface: one flat, quiet theme
 
+## Round 209: share the farm plan
+
+The Brawlers page pick card gains two small ghost buttons beside `plan`:
+`copy plan` and `paste plan`. Copy puts the saved plan on the clipboard as
+one plain line (`bull=500, piper=1000`) and logs `plan copied · 2 brawlers`;
+an empty plan logs `no plan to copy`. Paste reads the same line, accepts ids
+or display names (`8-Bit=500`), saves the plan and refreshes the card, and
+logs `plan pasted · 2 brawlers`. A bad line logs `bad plan · ...` and leaves
+the saved plan alone; an empty clipboard logs `the clipboard has no plan`.
+The three labels and five log lines are in Spanish, English and Portuguese.
+
 ## Round 205: session breaks, never-tap words and the farm plan
 
 Settings (advanced) gains a `session breaks` row under `stop at daily goal`.

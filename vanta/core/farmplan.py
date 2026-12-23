@@ -8,6 +8,10 @@ settings file as `farm_plan`.
 """
 from __future__ import annotations
 
+import re
+
+from .brawlers import resolve
+
 TARGETS = (0, 100, 250, 500, 750, 1000)
 DEFAULT_TARGET = 0
 MAX_PLAN = 12
@@ -147,3 +151,54 @@ def next_brawler(plan, trophies, fallback=()):
         if clean:
             return clean
     return None
+
+
+def plan_text(plan):
+    """The plan as one plain line: "bull=500, piper=1000"."""
+    rows = normalise_plan(plan)
+    return ", ".join("%s=%d" % (row["brawler"], row["target"])
+                     for row in rows)
+
+
+def parse_plan_text(text):
+    """Read "bull=500, piper=1000" into a clean plan, or raise ValueError.
+
+    A name may be an id or a display name ("8-Bit"). Rows separate with a
+    comma, semicolon or newline; a row uses "=", ":" or one space before its
+    target. An unknown name, an unsupported target or a full queue is an
+    error, never a silent drop.
+    """
+    if not isinstance(text, str):
+        raise ValueError("plan text must be text")
+    rows = []
+    index = {}
+    for raw in re.split(r"[,;\n]+", text):
+        part = raw.strip()
+        if not part:
+            continue
+        name, sep, value = part.partition("=")
+        if not sep:
+            name, sep, value = part.partition(":")
+        if not sep:
+            pieces = part.rsplit(None, 1)
+            if len(pieces) != 2:
+                raise ValueError("bad plan row: %s" % part)
+            name, value = pieces
+        unit = resolve(name)
+        if unit is None:
+            raise ValueError("unknown brawler: %s" % name.strip())
+        try:
+            target = int(value.strip())
+        except ValueError:
+            raise ValueError("bad target: %s" % part) from None
+        if target not in TARGETS or target == DEFAULT_TARGET:
+            raise ValueError("bad target: %s (choose %s)" % (
+                part, ", ".join(str(value) for value in TARGETS[1:])))
+        if unit.id in index:
+            rows[index[unit.id]]["target"] = target
+            continue
+        if len(rows) >= MAX_PLAN:
+            raise ValueError("plan is full: %d brawlers" % MAX_PLAN)
+        index[unit.id] = len(rows)
+        rows.append({"brawler": unit.id, "target": target})
+    return rows
