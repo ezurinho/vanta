@@ -1,8 +1,10 @@
 # VANTA
 
-[![Download for Windows](https://img.shields.io/badge/Download-VANTA%200.9.5-2ea44f?style=for-the-badge&logo=github)](https://github.com/ezurinho/vanta/releases/latest/download/VANTA-Setup-0.9.5.exe) [![All releases](https://img.shields.io/badge/Releases-all%20versions-1f6feb?style=for-the-badge&logo=github)](https://github.com/ezurinho/vanta/releases)
+[![Download for Windows](https://img.shields.io/badge/Download-VANTA%200.9.6-2ea44f?style=for-the-badge&logo=github)](https://github.com/ezurinho/vanta/releases/latest/download/VANTA-Setup-0.9.6.exe) [![All releases](https://img.shields.io/badge/Releases-all%20versions-1f6feb?style=for-the-badge&logo=github)](https://github.com/ezurinho/vanta/releases)
 
 VANTA reads the screen and plays Brawl Stars in a local sandbox, or on an emulator or phone with an explicit command. It sends input only when you arm it.
+
+Release [0.9.6](https://github.com/ezurinho/vanta/releases/tag/v0.9.6) (2026-12-23): **connection dialogs, the night farm follows your plan and a stuck-loop watchdog**. VANTA now names the Brawl Stars connection lost and session conflict dialogs by their dark panel and wide bottom button, taps the measured Try again / Reload button and retries it with a growing wait before it restarts the game; a Wi-Fi drop no longer ends the night run. The farm daemon now reads the saved farm plan (`--brawlers`, `--brawler-targets`) and the saved playstyle, so the plan built on the Brawlers page reaches the night farm, and it falls back to `bull,brock` when no plan is set. The daemon also watches the live status file and restarts a live loop that stops writing for 180 seconds, and it brings Brawl Stars back to the front when another app covers it. New tests `tests/test_round207.py` (30 checks). Assets: `VANTA.exe`, `VANTA-Setup-0.9.6.exe`, `LICENSE`, `SHA256SUMS.txt`, `release-manifest.json`, `release-manifest.json.sig`.
 
 Release [0.9.5](https://github.com/ezurinho/vanta/releases/tag/v0.9.5) (2026-12-23): **MuMu Player 12 rare resolutions, stale profile self-heal and full-AFK start**. VANTA now accepts the frames MuMu 12 really draws: the window with its title bar (`1920x1120`, `1297x780`, `1600x928`, `1280x748`), the 540p frames (`960x540`, `960x536`) and the scaled scrcpy stream (`720x404`, `720x408`), plus any game frame at least 640x360 with an aspect between 1.5 and 2.4. When the live `wm size` is plausible but more than 15 % away from the saved profile, VANTA moves the profile to the live size (with the live DPI and rotation), saves it and says `profile updated from AxB to WxH`; a resolution change in MuMu no longer blocks a run until `vanta setup` is run again. A scaled capture now scales every adb tap, swipe and hold from frame pixels to the live device size. An armed full-auto run with Brawl Stars closed launches it through the hidden `monkey` intent and waits for its pid; `--check` stays read-only. New tests `tests/test_round206.py` (25 checks). Assets: `VANTA.exe`, `VANTA-Setup-0.9.5.exe`, `LICENSE`, `SHA256SUMS.txt`, `release-manifest.json`, `release-manifest.json.sig`.
 
@@ -66,7 +68,7 @@ Release [0.5.70](https://github.com/ezurinho/vanta/releases/tag/v0.5.70) (2026-1
 
 ## Install
 
-1. Download `VANTA-Setup-0.9.5.exe` from the release page and run it: it installs per user, adds a Start Menu entry and a Desktop shortcut, shows in Settings > Apps with Uninstall, and keeps your data on updates. `VANTA.exe` alone still runs without an installer.
+1. Download `VANTA-Setup-0.9.6.exe` from the release page and run it: it installs per user, adds a Start Menu entry and a Desktop shortcut, shows in Settings > Apps with Uninstall, and keeps your data on updates. `VANTA.exe` alone still runs without an installer.
 2. From a source checkout, run `install.cmd`. It creates a private Python runtime and leaves `vanta.cmd` in the folder.
 3. Run `vanta.cmd setup --lang en` to find the device, then `vanta.cmd doctor --lang en` for the environment report.
 

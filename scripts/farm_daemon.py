@@ -202,9 +202,35 @@ def ensure_mumu() -> bool:
     return False
 
 
+def _foreground_package() -> str:
+    code, out = run([ADB, "-s", SERIAL, "shell", "dumpsys", "activity",
+                     "activities"], timeout=10)
+    if code != 0:
+        return ""
+    try:
+        from vanta.core.framehealth import parse_foreground_package
+        return parse_foreground_package(out) or ""
+    except Exception:
+        return ""
+
+
+def _launch_game() -> None:
+    run([ADB, "-s", SERIAL, "shell", "monkey", "-p", PACKAGE,
+         "-c", "android.intent.category.LAUNCHER", "1"], timeout=20)
+
+
 def ensure_game() -> bool:
     code, out = run([ADB, "-s", SERIAL, "shell", "pidof", PACKAGE], timeout=10)
     if code == 0 and out.strip():
+        foreground = _foreground_package()
+        if foreground and foreground != PACKAGE:
+            # The game is alive behind another app (a crash dialog, the
+            # launcher, a store page).  The live loop cannot play what is
+            # not in front; bring it back without force-stopping it.
+            log("Brawl Stars is behind %s; bringing it to the front"
+                % foreground)
+            _launch_game()
+            time.sleep(2)
         return True
     log("starting Brawl Stars")
     run([ADB, "-s", SERIAL, "shell", "am", "start", "-n", ACTIVITY],
@@ -237,11 +263,13 @@ def screen():
 
 
 def recover_screen() -> bool:
-    """Close an Idle Disconnect before the next live loop.
+    """Close an Idle Disconnect or connection dialog before the live loop.
 
     The live cycle stops when the dialog will not close.  The daemon can do
-    the one thing the cycle cannot: tap the measured RELOAD label, and if the
-    modal survives three taps, restart the game process.  A lobby or a match
+    the one thing the cycle cannot: tap the measured button, and if the
+    modal survives its retries, restart the game process.  A connection
+    dialog gets more taps with a growing wait because a network drop can
+    last longer than the idle dialog's two quick taps.  A lobby or a match
     is left alone.
     """
     from vanta.core.fullauto import Screen, ScreenVision
@@ -252,31 +280,66 @@ def recover_screen() -> bool:
     observation = ScreenVision().read(frame)
     if observation.screen != Screen.DISCONNECT:
         return True
-    # The card's only control is its white RELOAD label.  Use the centre the
+    # The card's only control is its white RELOAD label; a connection
+    # dialog's is the wide Try again / Reload button.  Use the centre the
     # frame reader measured, never a fixed pixel: the old (634, 626) tap was
     # 250 px right and 190 px below the label on the 1280x720 frame, so three
     # taps left the dialog open on 2026-12-10.
     point = observation.action or (0.312, 0.588)
-    height, width = frame.shape[:2]
-    x, y = int(point[0] * width), int(point[1] * height)
-    log("idle disconnect; tapping RELOAD at %d,%d" % (x, y))
-    for _ in range(2):
+    connection = observation.signals.get("dialog_kind") == "connection"
+    waits = (2, 4, 8, 8) if connection else (2, 2)
+    for wait in waits:
+        height, width = frame.shape[:2]
+        x, y = int(point[0] * width), int(point[1] * height)
+        log("%s disconnect; tapping at %d,%d"
+            % ("connection" if connection else "idle", x, y))
         run([ADB, "-s", SERIAL, "shell", "input", "tap", str(x), str(y)],
             timeout=10)
-        time.sleep(2)
+        time.sleep(wait)
         frame = screen()
         if frame is None:
             continue
-        if ScreenVision().read(frame).screen != Screen.DISCONNECT:
+        observation = ScreenVision().read(frame)
+        if observation.screen != Screen.DISCONNECT:
             return True
-    log("reload did not close in two taps; restarting Brawl Stars")
+        point = observation.action or point
+        connection = observation.signals.get("dialog_kind") == "connection"
+    log("dialog did not close after %d taps; restarting Brawl Stars"
+        % len(waits))
     run([ADB, "-s", SERIAL, "shell", "am", "force-stop", PACKAGE], timeout=15)
     time.sleep(2)
     return ensure_game()
 
 
-def live_command() -> list[str]:
-    return [
+def _load_settings() -> dict:
+    try:
+        from vanta.core.resources import load_settings
+        return load_settings()
+    except Exception:
+        return {}
+
+
+def _playstyle_for(settings: dict) -> str:
+    value = str((settings or {}).get("playstyle") or "").strip()
+    if not value:
+        return "universal"
+    try:
+        from vanta.core.resources import resolve_playstyle
+        return resolve_playstyle(value)
+    except Exception:
+        return value
+
+
+def live_command(settings=None, status_path=None) -> list[str]:
+    settings = settings or {}
+    plan = []
+    try:
+        from vanta.core.farmplan import normalise_plan
+        plan = normalise_plan(settings.get("farm_plan"))
+    except Exception:
+        plan = []
+    brawlers = [row["brawler"] for row in plan] or ["bull", "brock"]
+    command = [
         _python(), "-u", "-m",
         "vanta.live", "--live", "7200", "--keep-playing", "--arm",
         # adb png is the source that delivers frames on this machine: scrcpy
@@ -286,8 +349,9 @@ def live_command() -> list[str]:
         "--source", "adb", "--max-size", "1280", "--warmup", "20",
         "--serial", SERIAL,
         "--layout", os.path.join(ROOT, "config", "mumu-1920.json"),
-        "--playstyle", "universal",
-        "--brawlers", "bull,brock", "--mode", "auto",
+        "--playstyle", _playstyle_for(settings),
+        "--brawler", brawlers[0],
+        "--brawlers", ",".join(brawlers), "--mode", "auto",
         # Super sits on the result panel's PROCEED button.  A super tap at
         # the wrong frame skips the panel and loses the match record; the
         # farm keeps normal attacks only.
@@ -298,6 +362,83 @@ def live_command() -> list[str]:
         "--auto-log", os.path.join(_logs_folder(), "farm-auto.jsonl"),
         "--no-overlay",
     ]
+    if plan:
+        command += ["--brawler-targets", ",".join(
+            "%s=%d" % (row["brawler"], row["target"]) for row in plan)]
+    if status_path:
+        command += ["--ui-status", status_path]
+    return command
+
+
+def _stop_process(process, grace: float = 5.0) -> None:
+    try:
+        process.terminate()
+    except Exception:
+        pass
+    try:
+        process.wait(timeout=grace)
+        return
+    except Exception:
+        pass
+    try:
+        process.kill()
+    except Exception:
+        pass
+    try:
+        process.wait(timeout=grace)
+    except Exception:
+        pass
+
+
+def watch_live(process, status_path: str, stall_seconds: float,
+               stop_path: str | None = None, clock=time.monotonic,
+               sleep=time.sleep, poll: float = 0.5):
+    """Wait for the live child; restart it when its status file goes stale.
+
+    The live route writes one status line a second while it runs.  A real
+    match still writes that line, so a file that stops changing for
+    `stall_seconds` is a frozen loop, not a quiet match.
+    """
+    last = clock()
+    last_mtime = None
+    while True:
+        code = process.poll()
+        if code is not None:
+            return "exited", code
+        if stop_path and os.path.exists(stop_path):
+            _stop_process(process)
+            return "stopped", None
+        try:
+            mtime = os.path.getmtime(status_path)
+        except OSError:
+            mtime = None
+        if mtime is not None and mtime != last_mtime:
+            last_mtime = mtime
+            last = clock()
+        if stall_seconds and clock() - last >= stall_seconds:
+            _stop_process(process)
+            return "stalled", None
+        sleep(poll)
+
+
+def run_live(command, env, out_path: str, status_path: str,
+             stall_seconds: float):
+    try:
+        out = open(out_path, "a", encoding="utf-8", errors="replace")
+    except OSError as error:
+        log("live loop failed: %s" % error)
+        return "error", None
+    with out:
+        out.write("\n=== %s ===\n" % datetime.now().isoformat(" ", "seconds"))
+        out.flush()
+        try:
+            process = subprocess.Popen(command, cwd=ROOT, env=env,
+                                       stdout=out, stderr=subprocess.STDOUT,
+                                       **hidden())
+        except (OSError, subprocess.SubprocessError) as error:
+            log("live loop failed: %s" % error)
+            return "error", None
+        return watch_live(process, status_path, stall_seconds)
 
 
 def main(argv=None) -> int:
@@ -312,6 +453,11 @@ def main(argv=None) -> int:
         "VANTA_INPUT": "adb",
         "VANTA_INPUT_FLIP_Y": "0",
     })
+    status_path = os.path.join(_logs_folder(), "farm-status.jsonl")
+    try:
+        stall = float(os.environ.get("VANTA_FARM_STALL") or 180)
+    except ValueError:
+        stall = 180.0
     log("farm daemon starting")
     while True:
         if os.path.exists(STOP_FILE):
@@ -331,19 +477,22 @@ def main(argv=None) -> int:
                 return 1
             continue
         log("live loop starting")
-        try:
-            with open(os.path.join(_logs_folder(), "farm-live.out"), "a",
-                      encoding="utf-8", errors="replace") as out:
-                out.write("\n=== %s ===\n" % datetime.now().isoformat(" ", "seconds"))
-                out.flush()
-                done = subprocess.run(live_command(), cwd=ROOT, env=env,
-                                      stdout=out, stderr=subprocess.STDOUT,
-                                      **hidden())
-            log("live loop exited with %d" % done.returncode)
-        except (OSError, subprocess.SubprocessError) as error:
-            log("live loop failed: %s" % error)
-        if args.once:
+        settings = _load_settings()
+        outcome, code = run_live(
+            live_command(settings, status_path), env,
+            os.path.join(_logs_folder(), "farm-live.out"),
+            status_path, stall)
+        if outcome == "stopped":
+            log("stop file found; exiting")
             return 0
+        if outcome == "exited":
+            log("live loop exited with %s" % code)
+        elif outcome == "stalled":
+            log("live loop stalled for %.0fs; restarting" % stall)
+        else:
+            log("live loop could not start")
+        if args.once:
+            return 0 if outcome == "exited" else 1
         time.sleep(15)
 
 

@@ -250,6 +250,13 @@ class FarmPolicy:
     # drop or a stuck modal is common in the emulator; reconnect and go back
     # to the lobby instead, up to this many restarts.
     max_disconnect_restarts: int = 3
+    # A connection lost / login failed / session conflict dialog has a wide
+    # Try again or Reload button at the bottom centre.  Retry it with a
+    # growing wait before restarting the app, and allow a few restarts: a
+    # Wi-Fi drop can last minutes and a restart only shows the dialog again.
+    max_connection_dismissals: int = 8
+    max_connection_restarts: int = 3
+    connection_backoff: tuple = (2.0, 4.0, 8.0, 12.0, 15.0)
     # A force-stop and relaunch of Brawl Stars takes longer than the old
     # 30 s wait; the app was still loading when the guard stopped the run.
     relaunch_timeout: float = 90.0
@@ -685,6 +692,9 @@ class FarmCycle:
         self.disconnect_reloads = 0
         self.disconnect_restarts = 0
         self.disconnect_resolved = 0
+        self.connection_reloads = 0
+        self.connection_restarts = 0
+        self._connection_next_at: float | None = None
         self._restart_wait: float | None = None
         self._last_frame = None
         self._last_ocr_at = -1e9
@@ -788,6 +798,8 @@ class FarmCycle:
             "disconnect_reloads": self.disconnect_reloads,
             "disconnect_restarts": self.disconnect_restarts,
             "disconnect_resolved": self.disconnect_resolved,
+            "connection_reloads": self.connection_reloads,
+            "connection_restarts": self.connection_restarts,
             "lobby_cups": self.lobby_cups,
             "brawler": self._last_brawler,
             "reason": self.stop_reason,
@@ -1731,7 +1743,9 @@ class FarmCycle:
                 self.idle_disconnects += 1
                 self.disconnects_total += 1
                 self._emit("idle_disconnect", count=self.idle_disconnects,
-                           total=self.disconnects_total)
+                           total=self.disconnects_total,
+                           kind=observation.signals.get("dialog_kind")
+                           or "idle")
             self._enter_recover(observation, now, "disconnect dialog")
             return self.state
 
@@ -2735,31 +2749,55 @@ class FarmCycle:
                 self._emit("disconnect_resolved",
                            count=self.disconnect_resolved,
                            reloads=self.disconnect_reloads,
-                           restarts=self.disconnect_restarts)
+                           restarts=self.disconnect_restarts,
+                           connection_reloads=self.connection_reloads,
+                           connection_restarts=self.connection_restarts)
             self.idle_disconnects = 0
             self.disconnect_reloads = 0
+            self.connection_reloads = 0
+            self.connection_restarts = 0
+            self._connection_next_at = None
             self._restart_wait = None
             self.ledger.finish(now, reason="recovered to lobby",
                                failure_state="disconnect", panel=False)
             self._enter_lobby(now)
             return
         if self._restart_wait is not None:
-            # The app was force-stopped and relaunched.  It needs one load,
-            # not a stream of taps on the old dialog.  If it never reaches
-            # the lobby, stop with the reason instead of looping forever.
-            if now - self._restart_wait >= self.policy.relaunch_timeout:
-                self._fail("relaunch did not reach the lobby", now,
-                           "relaunch")
-            return
+            # A connection dialog that comes back after the relaunch is the
+            # network still down, not a failed relaunch: answer it with the
+            # connection retry path instead of waiting out the timeout.
+            if (observation.screen == Screen.DISCONNECT
+                    and observation.signals.get("dialog_kind") == "connection"):
+                self._restart_wait = None
+            else:
+                # The app was force-stopped and relaunched.  It needs one
+                # load, not a stream of taps on the old dialog.  The
+                # relaunch has its own timeout; the recover timer must not
+                # stop it early.
+                if now - self._restart_wait >= self.policy.relaunch_timeout:
+                    self._fail("relaunch did not reach the lobby", now,
+                               "relaunch")
+                else:
+                    self._phase_since = now
+                return
         if observation.screen == Screen.MATCH:
+            self.connection_reloads = 0
+            self.connection_restarts = 0
+            self._connection_next_at = None
             self._enter_match(now)
             return
         if observation.screen == Screen.RESULT:
+            self.connection_reloads = 0
+            self.connection_restarts = 0
+            self._connection_next_at = None
             self._enter_result(observation, now)
             self._step_result(observation, now)
             return
         if observation.screen == Screen.DISCONNECT:
             if self._awaiting is not None:
+                return
+            if observation.signals.get("dialog_kind") == "connection":
+                self._step_connection(now)
                 return
             if self.disconnect_restarts >= self.policy.max_disconnect_restarts:
                 # The cap is a real failure, after several reconnects.
@@ -2813,6 +2851,54 @@ class FarmCycle:
             return
         self._maybe_nudge(observation, now, in_match=False)
 
+    def _step_connection(self, now: float) -> None:
+        """Retry the Try again / Reload button with a growing wait.
+
+        A network drop can last minutes.  Restarting the app after two taps
+        only showed the same dialog again, so the connection path keeps its
+        own budget: a few taps with backoff, then one restart, and the same
+        again until the lobby returns or the restart budget is spent.
+        """
+        if (self._connection_next_at is not None
+                and now < self._connection_next_at):
+            return
+        if self.connection_restarts >= self.policy.max_connection_restarts:
+            self._fail("connection dialog did not clear", now, "disconnect")
+            return
+        if self.connection_reloads >= self.policy.max_connection_dismissals:
+            restart = getattr(self.actions, "restart_app", None)
+            ok = False
+            if restart is not None:
+                try:
+                    ok = bool(restart())
+                except Exception as error:
+                    self._emit("action_error", action="restart_app",
+                               error=str(error) or type(error).__name__)
+            self.connection_restarts += 1
+            self.connection_reloads = 0
+            self._connection_next_at = None
+            self._phase_since = now
+            self._emit("action", action="restart_app", ok=ok)
+            self._emit("connection_restart",
+                       count=self.connection_restarts,
+                       reloads=self.connection_reloads)
+            if not ok:
+                self._fail("could not restart the app after connection lost",
+                           now, "relaunch")
+                return
+            self._restart_wait = now
+            return
+        self.connection_reloads += 1
+        delays = self.policy.connection_backoff or (2.0,)
+        delay = delays[min(self.connection_reloads - 1, len(delays) - 1)]
+        self._connection_next_at = now + delay
+        self._phase_since = now
+        self._emit("connection_reload", count=self.connection_reloads,
+                   delay=delay)
+        self._act("dismiss_dialog", self.actions.dismiss_dialog,
+                  (Screen.LOBBY, Screen.MATCH, Screen.RESULT,
+                   Screen.LOADING, Screen.UNKNOWN), now)
+
     # ------------------------------------------------------------- transitions
     def _enter(self, phase: FarmPhase, reason: str, now: float) -> None:
         previous = self.phase
@@ -2849,6 +2935,9 @@ class FarmCycle:
             self._pick_lobby_since = None
             self.idle_disconnects = 0
             self.disconnect_reloads = 0
+            self.connection_reloads = 0
+            self.connection_restarts = 0
+            self._connection_next_at = None
             self._restart_wait = None
         if phase == FarmPhase.MATCH:
             self._pick_since = None

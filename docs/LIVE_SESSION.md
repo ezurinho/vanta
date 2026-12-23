@@ -48,9 +48,13 @@ landscape, so the captured frame is 1280x720.
 ## 3. Screen recovery before the loop
 
 The daemon grabs one frame and reads it with `ScreenVision`. If the screen is
-the idle-disconnect dialog, it taps the measured RELOAD point up to three
-times. If the dialog survives, it force-stops the game and starts it again.
-A lobby or a match is left alone.
+the idle-disconnect dialog, it taps the measured RELOAD point twice. A
+connection lost or session conflict dialog gets four taps on its measured
+Try again / Reload button with a 2, 4, 8 and 8 s wait. If the dialog survives
+its taps, it force-stops the game and starts it again. A lobby or a match is
+left alone. Before the loop, `ensure_game` also reads the resumed activity:
+when Brawl Stars is alive behind another app, it brings the game back to the
+front instead of starting a second copy.
 
 ## 4. The armed command
 
@@ -58,11 +62,13 @@ A lobby or a match is left alone.
 
 ```
 .venv\Scripts\python.exe -u -m vanta.live --live 7200 --keep-playing --arm
-    --source adb --warmup 6 --max-size 1280 --serial 127.0.0.1:16384
-    --layout config/mumu-1920.json --playstyle universal
-    --brawlers bull,brock --mode auto
+    --source adb --warmup 20 --max-size 1280 --serial 127.0.0.1:16384
+    --layout config/mumu-1920.json --playstyle <saved or universal>
+    --brawler <first plan brawler> --brawlers <plan or bull,brock>
+    --brawler-targets <plan targets> --mode auto
     --allow attack --max-actions 5000
     --no-overlay --auto-log logs/farm-auto.jsonl
+    --ui-status logs/farm-status.jsonl
 ```
 
 What each part does:
@@ -87,6 +93,11 @@ What each part does:
   find a SELECT button and the route entered `brawler_select` repeatedly. The
   session relies on the brawler already selected in the lobby. The picker fix
   is one of the three paths this pass is working on.
+- The brawler list, targets and playstyle come from the saved settings, so the
+  farm plan built on the Brawlers page reaches the night farm. With no plan the
+  daemon keeps `bull,brock` and `universal`.
+- `--ui-status` writes one status line a second; the daemon restarts the live
+  loop when that file stops changing for 180 seconds (`VANTA_FARM_STALL`).
 
 The environment for the child process is fixed in the daemon: `VANTA_ADB`,
 `VANTA_ADB_SERIAL`, `VANTA_SCRCPY`, `VANTA_INPUT=adb` and
