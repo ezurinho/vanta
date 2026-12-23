@@ -153,6 +153,17 @@ def next_brawler(plan, trophies, fallback=()):
     return None
 
 
+def sort_plan(plan, by="target"):
+    """A new plan sorted by target (lowest first) or by brawler name."""
+    rows = normalise_plan(plan)
+    key = str(by or "target").strip().lower()
+    if key == "name":
+        return sorted(rows, key=lambda row: row["brawler"])
+    if key == "target":
+        return sorted(rows, key=lambda row: (row["target"], row["brawler"]))
+    raise ValueError("unknown sort: %s (choose target or name)" % by)
+
+
 def plan_text(plan):
     """The plan as one plain line: "bull=500, piper=1000"."""
     rows = normalise_plan(plan)

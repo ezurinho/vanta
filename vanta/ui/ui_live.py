@@ -101,6 +101,14 @@ def live_command(app, *, seconds: float = 86400.0) -> list[str]:
     if plan:
         command += ["--brawler-targets", ",".join(
             "%s=%d" % (row["brawler"], row["target"]) for row in plan)]
+    settings = getattr(app, "settings", None) or {}
+    try:
+        from ..core.trophystop import normalise_stop
+        stop = normalise_stop(settings.get("trophy_stop", 0))
+    except Exception:
+        stop = 0
+    if stop:
+        command += ["--trophy-stop", str(stop)]
     flow = getattr(app, "auto_next_mode", None)
     if flow is None:
         flow = "next" if getattr(app, "auto_next", True) else "off"

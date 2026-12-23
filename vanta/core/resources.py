@@ -58,6 +58,9 @@ SETTINGS_DEFAULTS = {
     # Session breaks: 0 is off; 30, 45, 60 and 90 rest the chain for ten
     # minutes after that much play and then start it again.
     "break_every": 0,
+    # Trophy stop: 0 is off; 10, 20, 30 and 50 end the sitting after losing
+    # that many trophies since the sitting started.
+    "trophy_stop": 0,
     # Farm plan: [{"brawler": "bull", "target": 500}]. Full auto plays the
     # list in order and skips a brawler whose grid trophies reached its target.
     "farm_plan": [],
@@ -218,6 +221,8 @@ def load_settings() -> dict:
         data["session_limit"] = stored["session_limit"]
     if stored.get("break_every") in (0, 30, 45, 60, 90):
         data["break_every"] = stored["break_every"]
+    if stored.get("trophy_stop") in (0, 10, 20, 30, 50):
+        data["trophy_stop"] = stored["trophy_stop"]
     if isinstance(stored.get("farm_plan"), list):
         from .farmplan import normalise_plan as _normalise_plan
         data["farm_plan"] = _normalise_plan(stored["farm_plan"])
@@ -252,6 +257,8 @@ def save_settings(data: dict) -> bool:
         payload.get("brawler_playstyles"))
     from .farmplan import normalise_plan as _normalise_plan
     payload["farm_plan"] = _normalise_plan(payload.get("farm_plan"))
+    from .trophystop import normalise_stop as _normalise_stop
+    payload["trophy_stop"] = _normalise_stop(payload.get("trophy_stop"))
     tmp = None
     try:
         path = config_path()

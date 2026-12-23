@@ -1,3 +1,13 @@
+# VANTA 0.9.9
+
+Trophy stop and farm plan tools.
+
+- **Trophy stop**: Settings (advanced) gains a `trophy stop` row that cycles off, 10, 20, 30 and 50 trophies. When the known net trophies since the sitting started reach that loss, the farm stops with `trophy stop: lost N trophies` instead of chasing the loss. Only matches with a real trophy read count; a missing read is skipped, never guessed. `--trophy-stop N` sets the same guard from the command line, and the night daemon stops when the live loop spends it.
+- **Farm plan tools**: the Brawlers page pick card gains a `sort plan` button that orders the saved plan by target, lowest first. `python -m vanta plan` gains `--sort target|name` and `--remove NAME`, so a plan can be reordered or trimmed without replacing the whole line. A bad sort, unknown brawler or brawler not in the plan is an error and leaves the saved plan alone.
+- **Daemon clean stop**: `scripts/farm_daemon.py` reads the last result reason in the status file and stops when the live loop finished a farm plan or spent the trophy stop, instead of starting the same run again after 15 seconds. A plain exit still restarts as before.
+- **Tests**: `tests/test_round210.py` (19 checks). Docs counts updated (3564 tests, 3324 headless, 240 Tk-window).
+- Assets: VANTA.exe, VANTA-Setup-0.9.9.exe, LICENSE, SHA256SUMS.txt, release-manifest.json, release-manifest.json.sig.
+
 # VANTA 0.9.8
 
 Trophy sign results and farm plan sharing.

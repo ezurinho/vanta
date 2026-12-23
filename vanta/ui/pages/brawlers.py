@@ -13,6 +13,7 @@ from ...core.farmplan import (
     plan_target,
     plan_text,
     set_target,
+    sort_plan,
 )
 from ...core.modes import get
 from ...core.picker import reasons_for
@@ -108,6 +109,11 @@ class BrawlersPage(tk.Frame):
             width=84, height=T.BUTTON_H_TINY, font_size=T.EYEBROW,
             bg=T.SURFACE)
         self.plan_btn.pack(side="right", padx=(0, T.GAP_CONTROL))
+        self.sort_btn = T.Button(
+            self.reco_row, app.t("brawlers.plan_sort"), self._sort_plan,
+            variant="ghost", width=64, height=T.BUTTON_H_TINY,
+            font_size=T.EYEBROW, bg=T.SURFACE)
+        self.sort_btn.pack(side="right", padx=(0, T.GAP_CONTROL))
         self.paste_btn = T.Button(
             self.reco_row, app.t("brawlers.plan_paste"), self._paste_plan,
             variant="ghost", width=64, height=T.BUTTON_H_TINY,
@@ -431,6 +437,22 @@ class BrawlersPage(tk.Frame):
             save()
         self.refresh_hero()
         self.app._log(self.app.t("log.plan_pasted", n=len(plan)), "ok")
+
+    def _sort_plan(self):
+        """Sort the saved farm plan by target, lowest first."""
+        settings = getattr(self.app, "settings", None)
+        if settings is None:
+            return
+        plan = normalise_plan(settings.get("farm_plan"))
+        if not plan:
+            self.app._log(self.app.t("log.plan_sort_empty"), "dim")
+            return
+        settings["farm_plan"] = sort_plan(plan, "target")
+        save = getattr(self.app, "_save", None)
+        if callable(save):
+            save()
+        self.refresh_hero()
+        self.app._log(self.app.t("log.plan_sorted", n=len(plan)), "ok")
 
     def _plan_text(self, plan):
         """The plan line with the brawlers' names, not their ids."""

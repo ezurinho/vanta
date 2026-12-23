@@ -38,6 +38,7 @@ from .menuflow import mode_guard
 from .ocr import NumberOCR
 from .pickbutton import annotate_pick, find_pick_button
 from .purchaseguard import read_text
+from .trophystop import net_trophies, normalise_stop
 
 
 def is_select_center(point) -> bool:
@@ -592,7 +593,7 @@ class FarmCycle:
                  on_pick_point=None, pick_capture_dir: str | None = None,
                  capture_frame=None, cup_watcher: bool = False,
                  combat_source=None, rematch: bool = False,
-                 chores: bool = False, targets=None):
+                 chores: bool = False, targets=None, trophy_stop=0):
         names = tuple(str(name).strip().lower() for name in brawlers
                       if str(name).strip())
         if not names:
@@ -629,6 +630,11 @@ class FarmCycle:
         self.root = root or os.path.dirname(os.path.dirname(os.path.dirname(
             os.path.abspath(__file__))))
         self.ledger = ledger or MatchLedger(self.root)
+        # Trophy stop: 0 is off; 10, 20, 30 or 50 end the sitting after
+        # losing that many trophies since this cycle started.  Rows loaded
+        # from an older run stay out of the sum.
+        self.trophy_stop = normalise_stop(trophy_stop)
+        self._ledger_start = len(self.ledger.rows)
         # The combat counters live on the input policy; the cycle snapshots
         # them at the match start and the ledger reads the deltas at the
         # result, so one row carries this match's actions and supers.
@@ -805,6 +811,8 @@ class FarmCycle:
             "connection_reloads": self.connection_reloads,
             "connection_restarts": self.connection_restarts,
             "lobby_cups": self.lobby_cups,
+            "trophy_stop": self.trophy_stop,
+            "trophy_net": net_trophies(self.ledger.rows, self._ledger_start),
             "brawler": self._last_brawler,
             "reason": self.stop_reason,
             "actions": sum(1 for event in self.events
@@ -957,6 +965,18 @@ class FarmCycle:
         self.policy.retry_failures = False
         self._fail("plan done: every brawler reached its target", now,
                    "plan_done")
+
+    def _check_trophy_stop(self, now: float) -> bool:
+        """Stop the sitting when the known net trophies reached the stop."""
+        if self.done or not self.trophy_stop:
+            return False
+        net = net_trophies(self.ledger.rows, self._ledger_start)
+        if net is None or net > -self.trophy_stop:
+            return False
+        self.policy.retry_failures = False
+        self._fail("trophy stop: lost %d trophies" % (-net), now,
+                   "trophy_stop")
+        return True
 
     def read_result_stats(self, frame, now: float | None = None) -> None:
         """Read kills, deaths and damage from the result panel.
@@ -1819,6 +1839,8 @@ class FarmCycle:
         if handler is None:
             return self.state
         handler(observation, now)
+        if not self.done:
+            self._check_trophy_stop(now)
         self._timeout_check(now)
         return self.state
 

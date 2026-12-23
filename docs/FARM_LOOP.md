@@ -58,6 +58,13 @@ A match that ends without a result panel is not a panel stall: the next
 lobby closes the row with `lobby_without_panel` and the loop requeues. The
 `panel` case is a panel that appears and does not close.
 
+A sitting also ends cleanly when every brawler in the farm plan reached its
+target (`plan done: every brawler reached its target`) or when the known net
+trophies since the cycle started reach the trophy stop (`trophy stop: lost N
+trophies`). Both set `retry_failures` off so the live loop stops instead of
+retrying, and the night daemon stops when it reads that reason in the status
+file.
+
 The lobby, match and panel stalls are proven with chosen observations and
 short policies. The disconnect and loading branches are also proven on saved
 pixels (`captures/states/...-disconnect.png`, `...-loading.png`).

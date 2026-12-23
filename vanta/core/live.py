@@ -4683,6 +4683,9 @@ def _main(argv=None) -> int:
     parser.add_argument("--brawler-targets", default="", metavar="A=500,B=1000",
                         help="trophy target per brawler for --brawlers; a "
                              "brawler at or above its target is skipped")
+    parser.add_argument("--trophy-stop", type=int, default=0, metavar="N",
+                        help="stop the sitting after losing N trophies "
+                             "(0 is off; choose 10, 20, 30 or 50)")
     parser.add_argument("--auto-pick", action="store_true",
                         help="put the meta pick first in --brawlers, using the learning file")
     parser.add_argument("--menu-layout", default=None, metavar="PATH",
@@ -4798,6 +4801,11 @@ def _main(argv=None) -> int:
             print("bad brawler target: %s" % part)
             return 6
         brawler_targets[name] = target
+    from .trophystop import TROPHY_STOPS, normalise_stop
+    if normalise_stop(args.trophy_stop) != args.trophy_stop:
+        print("bad trophy stop: %s (choose %s)" % (
+            args.trophy_stop, ", ".join(str(value) for value in TROPHY_STOPS)))
+        return 6
 
     # A model bench is about inference, not capture. Say the weights are
     # missing before asking MuMu or adb for a frame: the clean answer does not
@@ -5221,6 +5229,7 @@ def _main(argv=None) -> int:
                                 combat_device=getattr(bot, "device", None)),
                     brawlers=brawler_names, log=auto_log,
                     targets=brawler_targets,
+                    trophy_stop=args.trophy_stop,
                     on_brawler=use_brawler, mode=args.mode,
                     pick_point=saved_pick, on_pick_point=save_pick,
                     capture_frame=getattr(bot, "capture", None),
