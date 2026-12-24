@@ -1,3 +1,13 @@
+# VANTA 0.9.15
+
+Backup file, clear plan and plan progress on the command line.
+
+- **Backup file**: `python -m vanta backup --export [PATH]` packs the settings, the learning and the playstyle options into one JSON file (`vanta-backup-YYYYMMDD-HHMMSS.json` in the logs folder by default). `--import PATH` restores a file and `--latest` restores the newest backup in the logs folder. A file that is not a VANTA backup is refused with a clear line and nothing changes; a backup with no learning or options keeps the files already on disk. Settings (advanced) gains `export backup` and `import backup` buttons in the data card; a restore reloads the settings and the learning and logs `backup restored · restart to apply all`.
+- **Clear plan**: the Brawlers page targets row gains a `clear plan` button that empties the farm plan in one click and logs `plan cleared · N brawlers`; with no plan it says `no plan to clear`.
+- **Plan progress on the command line**: `python -m vanta plan --progress` prints `plan progress: 1 of 2 done, next: Piper` from the last grid read; with every row done it prints `2 of 2 done`, with no plan `plan progress: empty`, and with no trophies read yet it exits 1 with `plan progress: no trophies read yet`.
+- **Tests**: `tests/test_round216.py` (30 checks). Docs counts updated (3720 tests, 3480 headless, 240 Tk-window).
+- Assets: VANTA.exe, VANTA-Setup-0.9.15.exe, LICENSE, SHA256SUMS.txt, release-manifest.json, release-manifest.json.sig.
+
 # VANTA 0.9.14
 
 Plan progress, push all target and capture profiles.

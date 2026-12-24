@@ -1,5 +1,9 @@
 # The interface: one flat, quiet theme
 
+## Round 216: backup file and clear plan
+
+Settings (advanced) gains `export backup` and `import backup` buttons in the data card: export writes `vanta-backup-YYYYMMDD-HHMMSS.json` to the logs folder and logs the path; import opens a file picker, restores the settings, the learning and the playstyle options, reloads the settings and the learning, and logs `backup restored · restart to apply all`. A file that is not a VANTA backup logs `bad backup: ...` and changes nothing. The Brawlers page targets row gains a `clear plan` button that empties the farm plan and logs `plan cleared · N brawlers`; with no plan it logs `no plan to clear`. The labels are `export backup` / `import backup` / `clear plan` in English, `exportar copia` / `importar copia` / `borrar plan` in Spanish and `exportar cópia` / `importar cópia` / `apagar plano` in Portuguese.
+
 ## Round 215: plan progress and capture profiles
 
 The Brawlers page note now shows how far the farm plan got from the last grid read: `farm plan: Bull 500 · Piper 1000 · 1 of 2 done · next: Piper`. When every row reached its target it says `2 of 2 done`, and with no trophies read yet the note stays as it was. Settings (advanced) gains a `capture profile` row that cycles balanced, low-end, quality and high-ips; the labels are `equilibrado`, `bajo consumo`, `calidad` and `más fps` in Spanish and `equilibrado`, `baixo consumo`, `qualidade` and `mais fps` in Portuguese.

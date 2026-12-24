@@ -81,7 +81,9 @@ lowest first, up to `MAX_PLAN` rows. `python -m vanta plan --push-all`
 builds the same plan from the command line and prints the plan text;
 `--target 500` (or 100, 250, 750, 1000) sets the target instead of 1000.
 The Brawlers page note adds `N of M done` and the next brawler from the last
-grid read, using `farmplan.plan_progress`.
+grid read, using `farmplan.plan_progress`, and `python -m vanta plan
+--progress` prints the same figures on the command line. The `clear plan`
+button in the targets row empties the plan in one click.
 
 The lobby, match and panel stalls are proven with chosen observations and
 short policies. The disconnect and loading branches are also proven on saved
