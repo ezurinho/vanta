@@ -12,7 +12,8 @@ brawler until it wins that many matches in a row. A streak row carries
 be a wins target (`"kind": "wins"`, `carl=wins10`) or a matches target
 (`"kind": "matches"`, `shelly=matches25`), like the farm plans in Alyp and
 PylaAI. Trophy rows keep the old shape so older plans and files still
-read the same.
+read the same. `ladder_plan` builds a plan that raises every known
+brawler one target at a time, like brawlfarm's ladder mode.
 """
 from __future__ import annotations
 
@@ -31,6 +32,9 @@ DEFAULT_MATCHES = 0
 MAX_PLAN = 12
 # "Push all" queues every known brawler under this count, lowest first.
 PUSH_TARGET = 1000
+# Ladder raises the whole roster one target at a time, like brawlfarm's
+# ladder mode: each brawler gets the next target above its trophies.
+LADDER_CAP = PUSH_TARGET
 
 
 def normalise_target(value):
@@ -408,6 +412,60 @@ def push_all_plan(trophies, target=PUSH_TARGET, limit=MAX_PLAN):
         room = MAX_PLAN
     rows = [{"brawler": name, "target": target}
             for _count, name in under[:room]]
+    return rows, max(0, len(under) - len(rows))
+
+
+def ladder_target(trophies, cap=LADDER_CAP):
+    """The next plan target above a trophy count, never above the cap.
+
+    0 -> 100, 100 -> 250, 250 -> 500, 500 -> 750, 750 -> 1000. A count
+    between two targets takes the next one above it (300 -> 500), and a
+    count at or above the cap stays on the cap.
+    """
+    try:
+        count = max(0, int(trophies))
+    except (TypeError, ValueError):
+        count = 0
+    cap = normalise_target(cap) or LADDER_CAP
+    for value in TARGETS[1:]:
+        if value > cap:
+            break
+        if count < value:
+            return value
+    return cap
+
+
+def ladder_plan(trophies, cap=LADDER_CAP, limit=MAX_PLAN):
+    """A plan that raises every known brawler one target at a time.
+
+    Each known brawler under the cap gets the next plan target above its
+    trophies (0 -> 100, 250 -> 500, 750 -> 1000), lowest trophies first, up
+    to `limit` rows. Returns `(plan, skipped)`: the rows to queue and how
+    many known brawlers under the cap did not fit. A name that is not a
+    brawler is dropped, and a brawler with no known count is never guessed.
+    """
+    cap = normalise_target(cap) or LADDER_CAP
+    known = {}
+    if isinstance(trophies, dict):
+        for name, value in trophies.items():
+            unit = resolve(str(name or ""))
+            if unit is None or isinstance(value, bool):
+                continue
+            try:
+                count = int(value)
+            except (TypeError, ValueError):
+                continue
+            if count < 0:
+                continue
+            known[unit.id] = count
+    under = sorted((count, name) for name, count in known.items()
+                   if count < cap)
+    try:
+        room = max(0, int(limit))
+    except (TypeError, ValueError):
+        room = MAX_PLAN
+    rows = [{"brawler": name, "target": ladder_target(count, cap)}
+            for count, name in under[:room]]
     return rows, max(0, len(under) - len(rows))
 
 

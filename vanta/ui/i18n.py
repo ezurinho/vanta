@@ -728,6 +728,31 @@ STRINGS = {
         "en": "No decided matches in the last 7 days.",
         "pt": "Sem partidas decididas nos \u00faltimos 7 dias.",
     },
+    "history.trophy_brawlers.title": {
+        "es": "copas por brawler",
+        "en": "trophies by brawler",
+        "pt": "copas por brawler",
+    },
+    "history.trophy_brawlers.sub": {
+        "es": "copas netas · 7 días",
+        "en": "net trophies · last 7 days",
+        "pt": "copas líquidas · 7 dias",
+    },
+    "history.trophy_brawlers.top": {
+        "es": "mejor {brawler} {value}",
+        "en": "top {brawler} {value}",
+        "pt": "melhor {brawler} {value}",
+    },
+    "history.trophy_brawlers.matches": {
+        "es": "{n} partida{s}",
+        "en": "{n} match{es}",
+        "pt": "{n} partida{s}",
+    },
+    "history.trophy_brawlers.none": {
+        "es": "Sin copas registradas en los últimos 7 días.",
+        "en": "No trophy rows in the last 7 days.",
+        "pt": "Sem copas registradas nos últimos 7 dias.",
+    },
     "history.trend.title": {
         "es": "tendencia de victorias",
         "en": "win rate trend",
@@ -2291,6 +2316,11 @@ STRINGS = {
         "en": "clear plan",
         "pt": "apagar plano",
     },
+    "brawlers.ladder": {
+        "es": "escalera",
+        "en": "ladder",
+        "pt": "escada",
+    },
     "brawlers.search.label": {"es": "buscar", "en": "search", "pt": "buscar"},
     "brawlers.search.clear": {"es": "limpiar", "en": "clear", "pt": "limpar"},
     "brawlers.search.count": {
@@ -2737,6 +2767,26 @@ STRINGS = {
         "es": "no hay plan para borrar",
         "en": "no plan to clear",
         "pt": "nenhum plano para apagar",
+    },
+    "log.plan_laddered": {
+        "es": "plan escalera armado · {n} brawlers",
+        "en": "ladder plan built · {n} brawlers",
+        "pt": "plano escada montado · {n} brawlers",
+    },
+    "log.plan_laddered_skipped": {
+        "es": "plan escalera armado · {n} brawlers · {skipped} quedaron fuera",
+        "en": "ladder plan built · {n} brawlers · {skipped} left out",
+        "pt": "plano escada montado · {n} brawlers · {skipped} ficaram de fora",
+    },
+    "log.plan_ladder_done": {
+        "es": "todos los brawlers ya están en 1000 o más",
+        "en": "every brawler is at 1000 or more",
+        "pt": "todos os brawlers já estão em 1000 ou mais",
+    },
+    "log.plan_ladder_empty": {
+        "es": "todavía no hay trofeos leídos",
+        "en": "no trophies read yet",
+        "pt": "ainda não há troféus lidos",
     },
     "log.backup_saved": {
         "es": "copia guardada en {path}",

@@ -95,8 +95,8 @@ class PlainNotesTests(unittest.TestCase):
         self.assertNotIn("##", report)
         self.assertIn("Today line:", report)
         self.assertEqual(check.changelog, BODY)
-        self.assertIn('__version__ = "0.9.15"', read("vanta", "__init__.py"))
-        self.assertEqual(read(".github", "version").strip(), "0.9.15")
+        self.assertIn('__version__ = "0.9.16"', read("vanta", "__init__.py"))
+        self.assertEqual(read(".github", "version").strip(), "0.9.16")
 
 
 if __name__ == "__main__":

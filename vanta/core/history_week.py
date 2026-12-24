@@ -6,6 +6,7 @@ import math
 import os
 import time
 
+from .brawlers import BY_ID
 from .resources import base_dir, logs_dir
 
 HOUR_BANDS = (("00-05", 0, 5), ("06-11", 6, 11),
@@ -722,6 +723,42 @@ def trophy_weekday_rows(rows, now: float | None = None,
     return out
 
 
+def trophy_brawler_rows(rows, now: float | None = None, days: int = 7,
+                        limit: int = 5) -> list:
+    """Net trophies by brawler from the farm ledger.
+
+    A row without a readable brawler, delta or start time is left out. The
+    list is sorted by the size of the move (biggest first), then by matches,
+    so both gainers and losers show. A brawler with no readable row is
+    absent, never a zero.
+    """
+    end, first = _ledger_days(now, days)
+    totals = {}
+    for entry in rows or []:
+        if not isinstance(entry, dict):
+            continue
+        name = entry.get("brawler")
+        if not isinstance(name, str) or not name.strip():
+            continue
+        delta = _ledger_delta(entry)
+        stamp = _ledger_stamp(entry)
+        if delta is None or stamp is None or stamp < first or stamp > end:
+            continue
+        key = name.strip().lower()
+        row = totals.setdefault(key, {"brawler": key, "trophies": 0,
+                                      "matches": 0})
+        row["trophies"] += delta
+        row["matches"] += 1
+    out = []
+    for key, row in totals.items():
+        unit = BY_ID.get(key)
+        name = unit.name if unit is not None else key.replace("_", " ").title()
+        out.append({**row, "name": name})
+    out.sort(key=lambda row: (-abs(row["trophies"]), -row["matches"],
+                              row["brawler"]))
+    return out[:max(1, int(limit))]
+
+
 def best_brawler(rows, min_matches=3):
     """Brawler with the best win rate, once the sample is large enough."""
     need = max(1, int(min_matches))
@@ -827,3 +864,9 @@ def week_trophy_weekday_rows(now: float | None = None, days: int = 28,
     return trophy_weekday_rows(_read_trophy_ledger(target), now=now, days=days)
 
 
+def week_trophy_brawler_rows(now: float | None = None, days: int = 7,
+                             limit: int = 5, path: str | None = None) -> list:
+    """Read the farm ledger and total net trophies by brawler."""
+    target = path or _trophy_ledger_path()
+    return trophy_brawler_rows(_read_trophy_ledger(target), now=now,
+                               days=days, limit=limit)

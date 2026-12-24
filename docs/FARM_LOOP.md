@@ -83,7 +83,12 @@ builds the same plan from the command line and prints the plan text;
 The Brawlers page note adds `N of M done` and the next brawler from the last
 grid read, using `farmplan.plan_progress`, and `python -m vanta plan
 --progress` prints the same figures on the command line. The `clear plan`
-button in the targets row empties the plan in one click.
+button in the targets row empties the plan in one click. The `ladder` button
+in the targets row builds a plan that raises every known brawler one target
+at a time: each brawler under the cap gets the next plan target above its
+trophies (0 -> 100, 250 -> 500, 750 -> 1000), lowest first, using
+`farmplan.ladder_plan`. `python -m vanta plan --ladder [--target N]` builds
+the same plan from the command line.
 
 The lobby, match and panel stalls are proven with chosen observations and
 short policies. The disconnect and loading branches are also proven on saved

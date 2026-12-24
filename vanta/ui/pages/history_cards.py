@@ -22,6 +22,7 @@ from .history_charts import (
     HourWeekChart,
     ModeWeekChart,
     RecentFormChart,
+    TrophyBrawlerChart,
     TrophyDrawdownChart,
     TrophyHourHeatmap,
     TrophyUnderwaterChart,
@@ -160,6 +161,38 @@ class TrophyWeekdayCard(T.Panel):
                 text += " · " + self.app.t(
                     "history.weekday.worst", day=worst["label"],
                     net="%+d" % int(worst["trophies"]))
+        self.sub.config(text=text)
+
+
+class TrophyBrawlerCard(T.Panel):
+    """Net trophies by brawler from the farm ledger."""
+
+    def __init__(self, master, app):
+        super().__init__(master, pad=T.PAD_TIGHT)
+        self.app = app
+        head = tk.Frame(self.body, bg=T.SURFACE)
+        head.pack(fill="x")
+        card_title(head, app.t("history.trophy_brawlers.title"))
+        self.sub = tk.Label(head, text=app.t("history.trophy_brawlers.sub"),
+                            bg=T.SURFACE, fg=T.DIM,
+                            font=T.font(T.EYEBROW))
+        self.sub.pack(side="right")
+        self.chart = TrophyBrawlerChart(self.body, app)
+        self.chart.pack(fill="x", pady=(2, 0))
+
+    def set_rows(self, rows):
+        self.chart.set_rows(rows)
+        text = self.app.t("history.trophy_brawlers.sub")
+        best = None
+        for row in rows or []:
+            if int(row.get("trophies") or 0) > 0 and (
+                    best is None or row["trophies"] > best["trophies"]):
+                best = row
+        if best is not None:
+            text += " · " + self.app.t(
+                "history.trophy_brawlers.top",
+                brawler=best.get("name") or best.get("brawler") or "",
+                value="%+d" % int(best["trophies"]))
         self.sub.config(text=text)
 
 

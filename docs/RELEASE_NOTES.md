@@ -1,3 +1,13 @@
+# VANTA 0.9.16
+
+Ladder plan and trophies by brawler.
+
+- **Ladder plan**: the Brawlers page targets row gains a `ladder` button that reads the last grid trophies and fills the farm plan with the next target above each brawler's trophies (`0 -> 100`, `100 -> 250`, `250 -> 500`, `500 -> 750`, `750 -> 1000`), lowest first, up to 12 rows. It logs `ladder plan built · N brawlers` (or `· N left out` when the plan is full); with every brawler at 1000 or more it logs `every brawler is at 1000 or more`, and with no trophies read yet `no trophies read yet`. `python -m vanta plan --ladder [--target N]` builds the same plan from the command line; `--target 500` (or 100, 250, 750, 1000) caps the ladder at that target.
+- **Trophies by brawler**: History gains a `trophies by brawler` card that totals the net trophies and matches of each brawler in the last 7 days from the farm ledger. The top five by size of the move show as flat bars, gainers right in green and losers left in red, with `+12 · 4 matches` beside each bar. The header names the top gainer (`top Bull +12`); with no rows it says `No trophy rows in the last 7 days.`
+- **Push all fix**: `push all` with only unknown names in the stats file now logs `no trophies read yet` instead of `every brawler is at 1000 or more`.
+- **Tests**: `tests/test_round217.py` (35 checks). Docs counts updated (3755 tests, 3515 headless, 240 Tk-window).
+- Assets: VANTA.exe, VANTA-Setup-0.9.16.exe, LICENSE, SHA256SUMS.txt, release-manifest.json, release-manifest.json.sig.
+
 # VANTA 0.9.15
 
 Backup file, clear plan and plan progress on the command line.
