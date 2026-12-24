@@ -304,7 +304,7 @@ Ubuntu. It does not build Tk windows and does not need an emulator, a phone or
 a visible window. The full 3753-test suite remains a local/manual check.
 
 Line coverage of `vanta/` measured with the full suite and `coverage.py` is
-85% (the counts move with any edit, so the percentage is the durable number).
+86% (the counts move with any edit, so the percentage is the durable number).
 The headless CI does not set a coverage floor. The live route is the
 largest remaining gap:
 its `preflight()` is driven by injected fakes in the tests (offline device,
