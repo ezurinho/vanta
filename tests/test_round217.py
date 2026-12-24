@@ -428,6 +428,82 @@ class WindowTest(unittest.TestCase):
             self.assertGreaterEqual(left, body_left - 1, language)
             self.assertLessEqual(right, body_right + 1, language)
 
+    def test_drawdown_chart_draws_points_and_labels(self):
+        from vanta.ui.pages.history_charts import TrophyDrawdownChart
+        app = self._app()
+        app.show_page("history")
+        app.update()
+        app.pages["history"].jobs.stop()
+        chart = TrophyDrawdownChart(app, app)
+        self.addCleanup(chart.destroy)
+        chart.place(x=0, y=0, width=520, height=chart.H)
+        app.update()
+        chart.set_data({
+            "points": [
+                {"label": "12-01", "known": True, "cumulative": 10,
+                 "drawdown": 0},
+                {"label": "12-02", "known": False, "cumulative": None,
+                 "drawdown": None},
+                {"label": "12-03", "known": True, "cumulative": 4,
+                 "drawdown": -6},
+            ],
+            "peak": 10, "max_drawdown": -6, "known_days": 2,
+        })
+        chart._draw()
+        texts = [chart.itemcget(item, "text") for item in chart.find_all()
+                 if chart.type(item) == "text"]
+        self.assertIn("12-01", texts)
+        self.assertIn("12-03", texts)
+        self.assertIn("peak +10", texts)
+        self.assertIn("max -6", texts)
+        kinds = [chart.type(item) for item in chart.find_all()]
+        self.assertIn("oval", kinds)
+        self.assertIn("line", kinds)
+        chart.set_data({})
+        chart._draw()
+        texts = [chart.itemcget(item, "text") for item in chart.find_all()
+                 if chart.type(item) == "text"]
+        self.assertIn("No trophy changes in the farm ledger.", texts)
+
+    def test_trend_card_table_toggles(self):
+        app = self._app()
+        app.show_page("history")
+        app.update()
+        page = app.pages["history"]
+        page.jobs.stop()
+        card = page.trend_card
+        card.set_data({
+            "rows": [
+                {"weekday": "Mon", "label": "12-01", "matches": 4,
+                 "wins": 3, "rate": 0.75},
+                {"weekday": "Tue", "label": "12-02", "matches": 0,
+                 "wins": 0, "rate": None},
+            ],
+            "this_week": {"rate": 0.75, "matches": 4},
+            "last_week": {"rate": 0.5, "matches": 4},
+        })
+        card._show_table()
+        app.update()
+        self.assertTrue(card._table_on)
+        self.assertEqual(card.table_button.text, "hide")
+        self.assertEqual(card.table.winfo_manager(), "pack")
+        labels = [child.cget("text") for child in card.table.winfo_children()
+                  if isinstance(child, tk.Label)]
+        self.assertIn("Mon 12-01", labels)
+        self.assertIn("75%", labels)
+        self.assertIn("—", labels)
+        card._hide_table()
+        app.update()
+        self.assertFalse(card._table_on)
+        self.assertEqual(card.table_button.text, "table")
+        self.assertEqual(card.table.winfo_manager(), "")
+        card.set_data({"rows": [], "this_week": {}, "last_week": {}})
+        card._show_table()
+        app.update()
+        labels = [child.cget("text") for child in card.table.winfo_children()
+                  if isinstance(child, tk.Label)]
+        self.assertIn("No decided matches in the last 14 days.", labels)
+
     def test_history_trophy_brawler_card_draws_bars(self):
         app = self._app()
         app.show_page("history")

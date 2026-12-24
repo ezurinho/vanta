@@ -35,9 +35,9 @@
   `history.trophy_brawlers.title`, `history.trophy_brawlers.sub`,
   `history.trophy_brawlers.top`, `history.trophy_brawlers.matches` and
   `history.trophy_brawlers.none` in Spanish, English and Portuguese.
-- `tests/test_round217.py`: 33 checks across the ladder helpers, the ladder
-  CLI, the trophy brawler rows, the windowed ladder button, the push all fix
-  and the History card. `tests/test_history_cards_render.py` gains the chart
+- `tests/test_round217.py`: 35 checks across the ladder helpers, the ladder
+  CLI, the trophy brawler rows, the windowed ladder button, the push all fix,
+  the History card, the drawdown chart and the win trend table. `tests/test_history_cards_render.py` gains the chart
   stub and two card tests.
 - Version 0.9.16 and docs: README, RELEASE_NOTES, RELEASES, FEATURES,
   QUALITY, ARCHITECTURE, FARM_LOOP, UI, RESEARCH-0.9.16 and this file.
