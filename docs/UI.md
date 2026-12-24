@@ -1,5 +1,11 @@
 # The interface: one flat, quiet theme
 
+## Round 217: ladder plan and trophies by brawler
+
+The Brawlers page targets row gains a `ladder` button between `push all` and `clear plan`. It reads the last grid trophies and fills the farm plan with the next target above each brawler's trophies, lowest first, and logs `ladder plan built · N brawlers` (or `· N left out` when the plan is full). With every brawler at 1000 or more it logs `every brawler is at 1000 or more`, and with no trophies read yet `no trophies read yet`. The labels are `ladder` in English, `escalera` in Spanish and `escada` in Portuguese; the row still fits the hero at 1120x700 in all three.
+
+History gains a `trophies by brawler` card after `trophies by weekday`. It shows the top five brawlers by size of the net trophy move in the last 7 days from the farm ledger as flat bars: gainers go right in green, losers go left in red, and each row prints `+12 · 4 matches` beside the bar. The header says `net trophies · last 7 days · top Bull +12` when there is a positive row, and with no rows the card says `No trophy rows in the last 7 days.`
+
 ## Round 216: backup file and clear plan
 
 Settings (advanced) gains `export backup` and `import backup` buttons in the data card: export writes `vanta-backup-YYYYMMDD-HHMMSS.json` to the logs folder and logs the path; import opens a file picker, restores the settings, the learning and the playstyle options, reloads the settings and the learning, and logs `backup restored · restart to apply all`. A file that is not a VANTA backup logs `bad backup: ...` and changes nothing. The Brawlers page targets row gains a `clear plan` button that empties the farm plan and logs `plan cleared · N brawlers`; with no plan it logs `no plan to clear`. The labels are `export backup` / `import backup` / `clear plan` in English, `exportar copia` / `importar copia` / `borrar plan` in Spanish and `exportar cópia` / `importar cópia` / `apagar plano` in Portuguese.

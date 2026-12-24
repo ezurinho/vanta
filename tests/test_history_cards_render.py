@@ -52,6 +52,10 @@ class FakeApp:
             "history.trend.compare": "this week {this}% \u00b7 prior {last}% \u00b7 {change}",
             "history.trend.day": "day",
             "history.weekday.worst": "worst {day} {net}",
+            "history.trophy_brawlers.title": "trophies by brawler",
+            "history.trophy_brawlers.sub": "net trophies · last 7 days",
+            "history.trophy_brawlers.top": "top {brawler} {value}",
+            "history.trophy_brawlers.none": "No trophy rows in the last 7 days.",
         }[key]
         return text.format(**values)
 
@@ -125,6 +129,7 @@ def _stub_ui():
 
     tokens = types.ModuleType("vanta.ui.ui_tokens")
     tokens.fmt_duration = lambda *args, **kwargs: ""
+    tokens.fmt_count = lambda *args, **kwargs: ""
     sys.modules["vanta.ui.ui_tokens"] = tokens
 
     charts = types.ModuleType("vanta.ui.pages.history_charts")
@@ -135,6 +140,7 @@ def _stub_ui():
     charts.TrophyHourHeatmap = FakeChart
     charts.TrophyUnderwaterChart = FakeChart
     charts.TrophyWeekChart = FakeChart
+    charts.TrophyBrawlerChart = FakeChart
     charts.WinWeekdayChart = FakeChart
     charts.WinTrendChart = FakeChart
     charts.ModeWeekChart = FakeChart
@@ -222,6 +228,22 @@ class HistoryCardRenderTest(unittest.TestCase):
         ])
         self.assertEqual(card.sub.text,
                          "net per match · farm ledger · 28 days")
+
+    def test_trophy_brawler_card_shows_the_top_gainer(self):
+        card = self._card(self.cards.TrophyBrawlerCard)
+        card.set_rows([
+            {"brawler": "bull", "name": "Bull", "trophies": 12, "matches": 4},
+            {"brawler": "piper", "name": "Piper", "trophies": -8, "matches": 2},
+        ])
+        self.assertEqual(card.sub.text,
+                         "net trophies · last 7 days · top Bull +12")
+
+    def test_trophy_brawler_card_hides_a_top_built_on_losses(self):
+        card = self._card(self.cards.TrophyBrawlerCard)
+        card.set_rows([
+            {"brawler": "piper", "name": "Piper", "trophies": -8, "matches": 2},
+        ])
+        self.assertEqual(card.sub.text, "net trophies · last 7 days")
 
     def test_drawdown_card_shows_max_and_current(self):
         card = self._card(self.cards.TrophyDrawdownCard)

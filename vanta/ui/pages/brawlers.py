@@ -5,8 +5,9 @@ import os
 import tkinter as tk
 
 from ...core import brawler_styles
-from ...core.brawlers import BY_ID, ROLE_COLOR, ROSTER, search_roster
+from ...core.brawlers import BY_ID, ROLE_COLOR, ROSTER, resolve, search_roster
 from ...core.farmplan import (
+    ladder_plan,
     next_matches_for,
     next_streak_for,
     next_target,
@@ -202,6 +203,11 @@ class BrawlersPage(tk.Frame):
             variant="ghost", width=84, height=T.BUTTON_H_TINY,
             font_size=T.EYEBROW, bg=T.SURFACE)
         self.push_btn.pack(side="right", padx=(0, T.GAP_CONTROL))
+        self.ladder_btn = T.Button(
+            self.goal_row, app.t("brawlers.ladder"), self._ladder_plan,
+            variant="ghost", width=84, height=T.BUTTON_H_TINY,
+            font_size=T.EYEBROW, bg=T.SURFACE)
+        self.ladder_btn.pack(side="right", padx=(0, T.GAP_CONTROL))
         self.clear_btn = T.Button(
             self.goal_row, app.t("brawlers.clear_plan"), self._clear_plan,
             variant="ghost", width=84, height=T.BUTTON_H_TINY,
@@ -596,7 +602,8 @@ class BrawlersPage(tk.Frame):
         trophies = read_grid_trophies(stats_paths())
         plan, skipped = push_all_plan(trophies)
         if not plan:
-            key = "log.plan_push_done" if trophies else "log.plan_push_empty"
+            known = [name for name in trophies if resolve(name) is not None]
+            key = "log.plan_push_done" if known else "log.plan_push_empty"
             self.app._log(self.app.t(key), "dim")
             return
         settings["farm_plan"] = plan
@@ -609,6 +616,29 @@ class BrawlersPage(tk.Frame):
                                      skipped=skipped), "ok")
         else:
             self.app._log(self.app.t("log.plan_pushed", n=len(plan)), "ok")
+
+    def _ladder_plan(self):
+        """Fill the farm plan with the next target above each brawler."""
+        settings = getattr(self.app, "settings", None)
+        if settings is None:
+            return
+        trophies = read_grid_trophies(stats_paths())
+        plan, skipped = ladder_plan(trophies)
+        if not plan:
+            known = [name for name in trophies if resolve(name) is not None]
+            key = "log.plan_ladder_done" if known else "log.plan_ladder_empty"
+            self.app._log(self.app.t(key), "dim")
+            return
+        settings["farm_plan"] = plan
+        save = getattr(self.app, "_save", None)
+        if callable(save):
+            save()
+        self.refresh_hero()
+        if skipped:
+            self.app._log(self.app.t("log.plan_laddered_skipped",
+                                     n=len(plan), skipped=skipped), "ok")
+        else:
+            self.app._log(self.app.t("log.plan_laddered", n=len(plan)), "ok")
 
     def _clear_plan(self):
         """Empty the farm plan in one click."""

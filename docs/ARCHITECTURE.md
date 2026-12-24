@@ -129,7 +129,9 @@ included, live under `vanta/ui/`. The names below are basenames.
 - `logger.py` — JSONL match log: frame, health, ammo, ball, enemies, stage.
 - `history.py` — the History cache: newest-first session rows and disk totals.
   `history_files.py` lists the log folder and `history_rows.py` builds one row,
-  so the scan, the cache and the row shape stay separate.
+  so the scan, the cache and the row shape stay separate. `history_week.py`
+  holds the week cards, including `trophy_brawler_rows` for the net trophies
+  and matches of each brawler.
 - `runner.py` also carries `decision_snapshot(bot)`: the combat answer the
   playstyle saw on the last frame (chosen target with its distance in tiles and
   health, the super gate with its chance and reason, the shells in the air and
@@ -283,8 +285,8 @@ included, live under `vanta/ui/`. The names below are basenames.
   night daemon), the playstyle import (parse, free name, copy into the user
   folder), the farm plan (a brawler queue with a trophy, win-streak, wins or
   matches target each, plus its plain text form, sort, push all from the last
-  grid read, plan progress and `python -m vanta plan`, including `--push-all`
-  and `--target`), the capture profiles (balanced, low-end, quality and
+  grid read, plan progress, the ladder plan and `python -m vanta plan`,
+  including `--push-all`, `--ladder` and `--target`), the capture profiles (balanced, low-end, quality and
   high-ips) the live route turns into stream flags, and the backup file
   (`python -m vanta backup`, one JSON file with the settings, the learning
   and the playstyle options).
@@ -299,7 +301,7 @@ tests on any machine with `ruff` installed (it skips otherwise, and the skip is
 itself tested). `.github/workflows/quality.yml` runs the same `ruff` gate plus
 `scripts/headless_suite.py` and the documentation checks on Windows and
 Ubuntu. It does not build Tk windows and does not need an emulator, a phone or
-a visible window. The full 3720-test suite remains a local/manual check.
+a visible window. The full 3753-test suite remains a local/manual check.
 
 Line coverage of `vanta/` measured with the full suite and `coverage.py` is
 85% (the counts move with any edit, so the percentage is the durable number).

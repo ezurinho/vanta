@@ -9,6 +9,7 @@ from ...core.history import (
 from .. import theme as T
 from ..ui_redraw import RedrawQueue
 from ..ui_tokens import (
+    fit,
     fmt_count,
     fmt_duration,
 )
@@ -697,6 +698,70 @@ class TrophyWeekChart(tk.Canvas):
                          font=T.font(T.EYEBROW))
 
 
+
+
+class TrophyBrawlerChart(tk.Canvas):
+    """Flat bars: net trophies by brawler, gainers right and losers left."""
+
+    H = 104
+
+    def __init__(self, master, app):
+        super().__init__(master, bg=T.SURFACE, height=self.H, width=1,
+                         highlightthickness=0, bd=0)
+        self.app = app
+        self.rows = []
+        self._redraw = RedrawQueue(self, self._draw)
+        self.bind("<Configure>", lambda _e: self._redraw.request())
+        self.bind("<Destroy>", lambda _e: self._redraw.cancel(), add="+")
+
+    def set_rows(self, rows):
+        self.rows = list(rows or [])
+        self._draw()
+
+    def _draw(self):
+        self.delete("all")
+        w = self.winfo_width()
+        if w <= 2:
+            return
+        if not self.rows:
+            self.create_text(2, 4,
+                             text=self.app.t("history.trophy_brawlers.none"),
+                             anchor="nw", fill=T.DIM, font=T.font(T.SMALL))
+            return
+        left, right = 92, w - 128
+        if right <= left + 8:
+            return
+        zero = (left + right) / 2.0
+        half = (right - left) / 2.0
+        top = 4
+        row_h = (self.H - 8) / float(len(self.rows))
+        values = [int(row.get("trophies") or 0) for row in self.rows]
+        peak = max([abs(value) for value in values] + [1])
+        self.create_line(zero, top, zero, self.H - 4, fill=T.LINE_SOFT)
+        for index, (row, value) in enumerate(zip(self.rows, values,
+                                                 strict=True)):
+            cy = top + index * row_h + row_h / 2.0
+            name = row.get("name") or row.get("brawler") or ""
+            self.create_text(left - 8, cy,
+                             text=fit(name, left - 12, T.SMALL, "bold"),
+                             anchor="e", fill=T.TEXT,
+                             font=T.font(T.SMALL, "bold"))
+            self.create_rectangle(left, cy - 4, right, cy + 4,
+                                  fill=T.LINE_SOFT, outline="")
+            width = half * abs(value) / peak
+            if value > 0:
+                self.create_rectangle(zero, cy - 4, zero + width, cy + 4,
+                                      fill=T.ACCENT, outline="")
+            elif value < 0:
+                self.create_rectangle(zero - width, cy - 4, zero, cy + 4,
+                                      fill=T.BAD, outline="")
+            self.create_text(
+                right + 8, cy,
+                text="%+d · %s" % (
+                    value, self.app.t("history.trophy_brawlers.matches",
+                                      n=row.get("matches", 0))),
+                anchor="w", fill=T.MUTED,
+                font=T.font(T.EYEBROW, face=T.MONO))
 
 
 class ModeWeekChart(tk.Canvas):
