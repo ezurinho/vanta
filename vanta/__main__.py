@@ -164,6 +164,9 @@ def main(argv=None) -> int:
     if argv[:1] == ["plan"]:
         from .core.plan_cli import main as plan_cli
         return plan_cli(argv[1:])
+    if argv[:1] == ["backup"]:
+        from .core.backup_cli import main as backup_cli
+        return backup_cli(argv[1:])
     parser = argparse.ArgumentParser(
         prog="vanta",
         epilog="vanta setup: find an emulator or USB phone and save its profile; "
@@ -174,18 +177,21 @@ def main(argv=None) -> int:
                "vanta coach: print the coach report from your own matches; "
                "vanta draft: print the six-slot draft plan; "
                "vanta compare: run the same seeded bench for several playstyles; "
-               "vanta plan: show, set, export or import the farm plan")
+               "vanta plan: show, set, export or import the farm plan; "
+               "vanta backup: save or restore the settings, learning and options")
     parser.add_argument("command", nargs="?",
                         choices=("setup", "doctor", "pyla", "harness",
                                  "capture", "bench", "coach", "draft", "compare",
-                                 "plan"),
-                        metavar="setup|doctor|pyla|harness|capture|bench|coach|draft|compare|plan",
+                                 "plan", "backup"),
+                        metavar="setup|doctor|pyla|harness|capture|bench|coach|draft|compare|plan|backup",
                         help="setup: find a device; doctor: report setup; "
                              "pyla: edit playstyles; harness: check, fuzz or "
                              "replay a playstyle; capture: record and replay "
                              "frames; bench: measure the pipeline; coach: "
                              "print the coach report; draft: print the draft plan; "
-                             "plan: show, set, export or import the farm plan")
+                             "plan: show, set, export or import the farm plan; "
+                             "backup: save or restore the settings, learning "
+                             "and playstyle options")
     parser.add_argument("--version", action="version", version=banner())
     parser.add_argument("--selftest", action="store_true", help="run the headless engine check")
     parser.add_argument("--ui", action="store_true", help="open the desktop app")

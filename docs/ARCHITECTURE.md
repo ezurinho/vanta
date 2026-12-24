@@ -273,7 +273,8 @@ included, live under `vanta/ui/`. The names below are basenames.
 - `loop.py` — the wiring; everything injectable, so it runs against a screen, a
   video or a simulator.
 - `panic.py`, `limit.py`, `breaks.py`, `trophystop.py`, `schedule.py`,
-  `playstyle_import.py`, `farmplan.py`, `plan_cli.py`, `performance.py` — the session helpers:
+  `playstyle_import.py`, `farmplan.py`, `plan_cli.py`, `performance.py`,
+  `backup.py`, `backup_cli.py` — the session helpers:
   the global panic key (`RegisterHotKey` on a message-loop thread, stop file),
   the sitting time limit (off, 30, 60, 120, 240 minutes), the session breaks
   (off, 30, 45, 60, 90 minutes of play, then a ten-minute rest that starts
@@ -283,8 +284,10 @@ included, live under `vanta/ui/`. The names below are basenames.
   folder), the farm plan (a brawler queue with a trophy, win-streak, wins or
   matches target each, plus its plain text form, sort, push all from the last
   grid read, plan progress and `python -m vanta plan`, including `--push-all`
-  and `--target`), and the capture profiles (balanced, low-end, quality and
-  high-ips) the live route turns into stream flags.
+  and `--target`), the capture profiles (balanced, low-end, quality and
+  high-ips) the live route turns into stream flags, and the backup file
+  (`python -m vanta backup`, one JSON file with the settings, the learning
+  and the playstyle options).
 
 ## Quality gate
 
@@ -296,7 +299,7 @@ tests on any machine with `ruff` installed (it skips otherwise, and the skip is
 itself tested). `.github/workflows/quality.yml` runs the same `ruff` gate plus
 `scripts/headless_suite.py` and the documentation checks on Windows and
 Ubuntu. It does not build Tk windows and does not need an emulator, a phone or
-a visible window. The full 3690-test suite remains a local/manual check.
+a visible window. The full 3720-test suite remains a local/manual check.
 
 Line coverage of `vanta/` measured with the full suite and `coverage.py` is
 85% (the counts move with any edit, so the percentage is the durable number).

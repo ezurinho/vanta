@@ -1625,6 +1625,21 @@ STRINGS = {
     },
     "settings.open_logs": {"es": "abrir registros", "en": "open logs", "pt": "abrir registros"},
     "settings.open_data": {"es": "abrir datos", "en": "open data", "pt": "abrir dados"},
+    "settings.backup_export": {
+        "es": "exportar copia",
+        "en": "export backup",
+        "pt": "exportar cópia",
+    },
+    "settings.backup_import": {
+        "es": "importar copia",
+        "en": "import backup",
+        "pt": "importar cópia",
+    },
+    "settings.backup_files": {
+        "es": "copia de VANTA",
+        "en": "backup file",
+        "pt": "cópia do VANTA",
+    },
     "settings.about_note": {
         "es": "Licencia MIT  \u00b7  solo pantalla  \u00b7  ning\u00fan archivo del "
         "juego modificado",
@@ -2271,6 +2286,11 @@ STRINGS = {
         "en": "push all",
         "pt": "subir todos",
     },
+    "brawlers.clear_plan": {
+        "es": "borrar plan",
+        "en": "clear plan",
+        "pt": "apagar plano",
+    },
     "brawlers.search.label": {"es": "buscar", "en": "search", "pt": "buscar"},
     "brawlers.search.clear": {"es": "limpiar", "en": "clear", "pt": "limpar"},
     "brawlers.search.count": {
@@ -2707,6 +2727,36 @@ STRINGS = {
         "es": "plan ordenado · {n} brawlers",
         "en": "plan sorted · {n} brawlers",
         "pt": "plano ordenado · {n} brawlers",
+    },
+    "log.plan_cleared": {
+        "es": "plan borrado · {n} brawlers",
+        "en": "plan cleared · {n} brawlers",
+        "pt": "plano apagado · {n} brawlers",
+    },
+    "log.plan_clear_empty": {
+        "es": "no hay plan para borrar",
+        "en": "no plan to clear",
+        "pt": "nenhum plano para apagar",
+    },
+    "log.backup_saved": {
+        "es": "copia guardada en {path}",
+        "en": "backup saved to {path}",
+        "pt": "cópia salva em {path}",
+    },
+    "log.backup_restored": {
+        "es": "copia restaurada · reinicia para aplicar todo",
+        "en": "backup restored · restart to apply all",
+        "pt": "cópia restaurada · reinicie para aplicar tudo",
+    },
+    "log.backup_bad": {
+        "es": "copia mala: {error}",
+        "en": "bad backup: {error}",
+        "pt": "cópia ruim: {error}",
+    },
+    "log.backup_failed": {
+        "es": "no se pudo guardar la copia: {error}",
+        "en": "could not save the backup: {error}",
+        "pt": "não foi possível salvar a cópia: {error}",
     },
     "log.plan_pushed": {
         "es": "plan armado · {n} brawlers",

@@ -202,6 +202,11 @@ class BrawlersPage(tk.Frame):
             variant="ghost", width=84, height=T.BUTTON_H_TINY,
             font_size=T.EYEBROW, bg=T.SURFACE)
         self.push_btn.pack(side="right", padx=(0, T.GAP_CONTROL))
+        self.clear_btn = T.Button(
+            self.goal_row, app.t("brawlers.clear_plan"), self._clear_plan,
+            variant="ghost", width=84, height=T.BUTTON_H_TINY,
+            font_size=T.EYEBROW, bg=T.SURFACE)
+        self.clear_btn.pack(side="right", padx=(0, T.GAP_CONTROL))
         # The card's foot pairs the note with the next pick: the left and
         # the right of the card end on one line, instead of leaving the
         # bottom-right corner empty under the score.
@@ -604,6 +609,22 @@ class BrawlersPage(tk.Frame):
                                      skipped=skipped), "ok")
         else:
             self.app._log(self.app.t("log.plan_pushed", n=len(plan)), "ok")
+
+    def _clear_plan(self):
+        """Empty the farm plan in one click."""
+        settings = getattr(self.app, "settings", None)
+        if settings is None:
+            return
+        plan = normalise_plan(settings.get("farm_plan"))
+        if not plan:
+            self.app._log(self.app.t("log.plan_clear_empty"), "dim")
+            return
+        settings["farm_plan"] = []
+        save = getattr(self.app, "_save", None)
+        if callable(save):
+            save()
+        self.refresh_hero()
+        self.app._log(self.app.t("log.plan_cleared", n=len(plan)), "ok")
 
     def _copy_plan(self):
         """Put the farm plan on the clipboard as one short line."""

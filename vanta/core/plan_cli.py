@@ -1,4 +1,4 @@
-"""`python -m vanta plan`: show, set, sort, export or import the farm plan.
+"""`python -m vanta plan`: show, set, sort, check, export or import the farm plan.
 
 The plan built on the Brawlers page lives in settings.json. This command
 reads and writes the same key, so a plan can be typed once, copied to another
@@ -10,12 +10,13 @@ from __future__ import annotations
 import argparse
 import sys
 
-from .brawlers import resolve
+from .brawlers import BY_ID, resolve
 from .farmplan import (
     PUSH_TARGET,
     normalise_plan,
     normalise_target,
     parse_plan_text,
+    plan_progress,
     plan_row_text,
     plan_target,
     plan_text,
@@ -45,7 +46,7 @@ def _save(settings, plan) -> int:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(
         prog="vanta plan",
-        description="Show, set, sort, export or import the farm plan "
+        description="Show, set, sort, check, export or import the farm plan "
                     "(the queue full auto plays in order).")
     parser.add_argument("--set", dest="text", default=None, metavar="PLAN",
                         help="set the plan: bull=500,piper=w3,carl=wins10 "
@@ -62,6 +63,9 @@ def main(argv=None) -> int:
     parser.add_argument("--target", type=int, default=None, metavar="N",
                         help="with --push-all: the trophy target "
                              "(100, 250, 500, 750 or 1000)")
+    parser.add_argument("--progress", action="store_true",
+                        help="show how many plan rows are done and the next "
+                             "brawler from the last grid read")
     parser.add_argument("--export", default=None, metavar="PATH",
                         help="write the plan to a text file")
     parser.add_argument("--import", dest="import_path", default=None,
@@ -70,11 +74,11 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
     chosen = sum((args.text is not None, bool(args.clear),
                   args.remove is not None, args.sort is not None,
-                  bool(args.push_all), args.export is not None,
-                  args.import_path is not None))
+                  bool(args.push_all), bool(args.progress),
+                  args.export is not None, args.import_path is not None))
     if chosen > 1:
         print("choose one of --set, --clear, --remove, --sort, --push-all, "
-              "--export or --import", file=sys.stderr)
+              "--progress, --export or --import", file=sys.stderr)
         return 2
     if args.target is not None and not args.push_all:
         print("choose --target with --push-all", file=sys.stderr)
@@ -116,6 +120,23 @@ def main(argv=None) -> int:
         if code == 0 and skipped:
             print("%d known brawlers left out" % skipped)
         return code
+    if args.progress:
+        if not plan:
+            print("plan progress: empty")
+            return 0
+        trophies = read_grid_trophies(stats_paths())
+        if not trophies:
+            print("plan progress: no trophies read yet", file=sys.stderr)
+            return 1
+        progress = plan_progress(plan, trophies)
+        line = "plan progress: %d of %d done" % (progress["done"],
+                                                 progress["total"])
+        if progress["next"]:
+            unit = BY_ID.get(progress["next"])
+            name = unit.name if unit is not None else progress["next"]
+            line += ", next: %s" % name
+        print(line)
+        return 0
     if args.import_path is not None:
         try:
             with open(args.import_path, encoding="utf-8") as handle:

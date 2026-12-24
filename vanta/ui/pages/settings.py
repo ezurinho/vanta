@@ -3,9 +3,11 @@ from __future__ import annotations
 
 import os
 import tkinter as tk
+from tkinter import filedialog
 
 from ... import APP_NAME, __version__
-from ...core import autostart
+from ...core import autostart, backup
+from ...core.brawlers import BY_ID
 from ...core.breaks import next_every, normalise_every
 from ...core.guard import next_tilt, normalise_tilt
 from ...core.modes import get
@@ -319,6 +321,20 @@ class SettingsPage(tk.Frame):
                  height=T.BUTTON_H_CARD, font_size=T.SMALL,
                  bg=T.SURFACE).pack(
                      side="left", padx=(T.GAP_CONTROL, 0))
+        # One file with the settings, the learning and the playstyle
+        # options: export writes it to the logs folder, import restores it.
+        self.backup_row = tk.Frame(data.body, bg=T.SURFACE)
+        self.backup_row.pack(fill="x", pady=(T.GAP_CONTROL, 0))
+        self.export_btn = T.Button(
+            self.backup_row, app.t("settings.backup_export"),
+            self._export_backup, variant="ghost", width=96,
+            height=T.BUTTON_H_CARD, font_size=T.SMALL, bg=T.SURFACE)
+        self.export_btn.pack(side="left")
+        self.import_btn = T.Button(
+            self.backup_row, app.t("settings.backup_import"),
+            self._import_backup, variant="quiet", width=96,
+            height=T.BUTTON_H_CARD, font_size=T.SMALL, bg=T.SURFACE)
+        self.import_btn.pack(side="left", padx=(T.GAP_CONTROL, 0))
 
         # Simple keeps the fine settings out of the way: the engine, the
         # tilt guard and the data folders live in advanced. This card says
@@ -751,6 +767,67 @@ class SettingsPage(tk.Frame):
         self.app.settings["performance"] = value
         self.app._save()
         self.performance_button.set_label(self._performance_label())
+
+    def _export_backup(self):
+        """Write one backup file with the settings, learning and options."""
+        try:
+            path = backup.export_backup()
+        except OSError as error:
+            self.app._log(self.app.t("log.backup_failed", error=error), "err")
+            return
+        self.app._log(self.app.t("log.backup_saved", path=path), "ok")
+
+    def _import_backup(self):
+        """Pick a backup file and restore it."""
+        path = filedialog.askopenfilename(
+            parent=self, title=self.app.t("settings.backup_import"),
+            initialdir=logs_dir(),
+            filetypes=[(self.app.t("settings.backup_files"), "*.json"),
+                       ("JSON", "*.json")])
+        if not path:
+            return
+        self._restore_backup(path)
+
+    def _restore_backup(self, path):
+        """Apply a backup file, reload the app state and say so in the log."""
+        try:
+            backup.import_backup(path)
+        except ValueError as error:
+            self.app._log(self.app.t("log.backup_bad", error=error), "err")
+            return False
+        self._refresh_after_restore()
+        self.app._log(self.app.t("log.backup_restored"), "ok")
+        return True
+
+    def _refresh_after_restore(self):
+        """Reload the settings and the learning from disk after a restore."""
+        from ...core.learning import Learning
+        from ...core.resources import load_settings
+        loaded = load_settings()
+        self.app.settings.clear()
+        self.app.settings.update(loaded)
+        self.app.recording = bool(loaded.get("record", True))
+        self.record.control.set(self.app.recording)
+        self.app.autopick = bool(loaded.get("autopick", True))
+        pinned = str(loaded.get("pinned") or "") if self.app.autopick else ""
+        self.app.pinned = pinned if pinned in BY_ID else ""
+        if getattr(self.app, "_persist", False):
+            self.app.learning = Learning(enabled=True)
+        self.next_button.set_label(self._next_label())
+        self.tilt_button.set_label(self._tilt_label())
+        self.break_button.set_label(self._break_label())
+        self.trophy_button.set_label(self._trophy_label())
+        self.farm_button.set_label(self._farm_label())
+        self.performance_button.set_label(self._performance_label())
+        self.goal_stop_toggle.set(bool(loaded.get("stop_at_goal", False)))
+        self.startup_toggle.set(bool(loaded.get("start_with_windows", False)))
+        self.refresh_theme()
+        self.refresh_language()
+        self.refresh_mode()
+        self.refresh_persistence()
+        refresh_pick = getattr(self.app, "_refresh_pick", None)
+        if callable(refresh_pick):
+            refresh_pick()
 
     def _set_goal_stop(self, value):
         """Save the stop-at-goal toggle through the one settings writer."""
