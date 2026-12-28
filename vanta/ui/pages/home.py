@@ -33,6 +33,7 @@ from ...core.guard import tilt_state
 from ...core.history import week_brief
 from ...core.limit import next_limit, normalise_limit
 from ...core.modes import MODES, get
+from ...core.trophygoal import normalise_goal as normalise_trophy_goal
 from .. import theme as T
 from ..ui_hero import HeroStage, HomeBackdrop
 from ..ui_jobs import PageJobs
@@ -87,6 +88,9 @@ class WeekBrief(tk.Frame):
         # The sitting today, beside the week: wins, losses, rate and span.
         self.today = T.label(row, "", size=T.SMALL, fg=T.DIM, bg=T.STAGE)
         self.today.pack(side="left", padx=(T.GAP_CONTROL, 0))
+        # The trophy goal for today, when one is set in Settings.
+        self.goal = T.label(row, "", size=T.SMALL, fg=T.DIM, bg=T.STAGE)
+        self.goal.pack(side="left", padx=(T.GAP_CONTROL, 0))
         self.link = T.Button(row, app.t("home.brief.history"), self._action,
                              variant="ghost", width=74,
                              height=T.BUTTON_H_TINY, font_size=T.EYEBROW,
@@ -128,6 +132,7 @@ class WeekBrief(tk.Frame):
         self.record.configure(text=self.app.t("home.brief.loading"), fg=T.MUTED)
         self.net.configure(text="", fg=T.DIM)
         self.today.configure(text="", fg=T.DIM)
+        self.goal.configure(text="", fg=T.DIM)
         self.strip.delete("all")
         self.link.set_label(self.app.t("home.brief.history"))
         self.link.set_enabled(True)
@@ -160,8 +165,26 @@ class WeekBrief(tk.Frame):
                                     value="%s%d" % (sign, net)),
                     fg=tone)
         self._paint_today()
+        self._paint_goal()
         self.link.set_label(self.app.t("home.brief.history"))
         self.link.set_enabled(True)
+
+    def _paint_goal(self):
+        goal = normalise_trophy_goal(self.app.settings.get("trophy_goal", 0))
+        if not goal:
+            self.goal.configure(text="", fg=T.DIM)
+            return
+        net = (self._data or {}).get("today_trophies")
+        if net is None:
+            self.goal.configure(text=self.app.t("home.brief.goal_unknown"), fg=T.DIM)
+            return
+        if net >= goal:
+            self.goal.configure(text=self.app.t("home.brief.goal_reached", goal=goal), fg=T.OK)
+            return
+        sign = "+" if net > 0 else ""
+        self.goal.configure(
+            text=self.app.t("home.brief.goal", value="%s%d" % (sign, net), goal=goal),
+            fg=T.MUTED)
 
     def _paint_today(self):
         today = (self._data or {}).get("today") or {}
@@ -184,6 +207,7 @@ class WeekBrief(tk.Frame):
         self.record.configure(text=self.app.t("home.brief.error"), fg=T.MUTED)
         self.net.configure(text="", fg=T.DIM)
         self.today.configure(text="", fg=T.DIM)
+        self.goal.configure(text="", fg=T.DIM)
         self.strip.delete("all")
         self.link.set_label(self.app.t("home.brief.retry"))
         self.link.set_enabled(True)

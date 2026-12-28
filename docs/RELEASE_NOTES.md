@@ -1,3 +1,11 @@
+# VANTA 0.9.17
+
+Trophy goal for today.
+
+- **Trophy goal**: Settings (advanced) gains a `trophy goal` row that cycles off, 50, 100, 200 and 300 net trophies and saves `trophy_goal`. The Home week brief shows the progress beside today's record: `goal +45 of 100`, `goal 100 reached`, or `goal: no trophies read yet` when no match today has a real trophy read. Only matches with a real trophy delta count; a missing read is skipped, never guessed.
+- **Tests**: `tests/test_round218.py` (12 checks). Docs counts updated (3767 tests, 3527 headless, 240 Tk-window).
+- Assets: VANTA.exe, VANTA-Setup-0.9.17.exe, LICENSE, SHA256SUMS.txt, release-manifest.json, release-manifest.json.sig.
+
 # VANTA 0.9.16
 
 Ladder plan and trophies by brawler.

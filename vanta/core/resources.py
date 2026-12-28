@@ -61,6 +61,9 @@ SETTINGS_DEFAULTS = {
     # Trophy stop: 0 is off; 10, 20, 30 and 50 end the sitting after losing
     # that many trophies since the sitting started.
     "trophy_stop": 0,
+    # Trophy goal: 0 is off; 50, 100, 200 and 300 are the net trophies to
+    # gain today. Home shows the progress beside today's record.
+    "trophy_goal": 0,
     # Farm plan: [{"brawler": "bull", "target": 500}]. Full auto plays the
     # list in order and skips a brawler whose grid trophies reached its target.
     "farm_plan": [],
@@ -241,6 +244,8 @@ def load_settings() -> dict:
         data["break_every"] = stored["break_every"]
     if stored.get("trophy_stop") in (0, 10, 20, 30, 50):
         data["trophy_stop"] = stored["trophy_stop"]
+    if stored.get("trophy_goal") in (0, 50, 100, 200, 300):
+        data["trophy_goal"] = stored["trophy_goal"]
     if isinstance(stored.get("farm_plan"), list):
         from .farmplan import normalise_plan as _normalise_plan
         data["farm_plan"] = _normalise_plan(stored["farm_plan"])
@@ -285,6 +290,8 @@ def save_settings(data: dict) -> bool:
     payload["farm_hours"] = _normalise_hours(payload.get("farm_hours"))
     from .trophystop import normalise_stop as _normalise_stop
     payload["trophy_stop"] = _normalise_stop(payload.get("trophy_stop"))
+    from .trophygoal import normalise_goal as _normalise_trophy_goal
+    payload["trophy_goal"] = _normalise_trophy_goal(payload.get("trophy_goal"))
     from .performance import normalise_profile as _normalise_profile
     payload["performance"] = _normalise_profile(payload.get("performance"))
     tmp = None

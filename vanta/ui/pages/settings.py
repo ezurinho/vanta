@@ -18,6 +18,8 @@ from ...core.resources import (
 )
 from ...core.sandbox import read_meta
 from ...core.schedule import next_hours, normalise_hours
+from ...core.trophygoal import next_goal as next_trophy_goal
+from ...core.trophygoal import normalise_goal as normalise_trophy_goal
 from ...core.trophystop import next_stop, normalise_stop
 from .. import folds
 from .. import theme as T
@@ -131,6 +133,15 @@ class SettingsPage(tk.Frame):
                                       width=104, height=T.BUTTON_H_CARD,
                                       font_size=T.SMALL, bg=T.SURFACE)
         self.trophy_row.attach(self.trophy_button)
+        # Trophy goal: off, 50, 100, 200 or 300 net trophies today. Home
+        # shows the progress beside today's record.
+        self.trophy_goal_row = SettingRow(session.body, app.t("settings.trophy_goal"),
+                                          app.t("settings.trophy_goal_hint"))
+        self.trophy_goal_button = T.Button(self.trophy_goal_row, self._trophy_goal_label(),
+                                           self._cycle_trophy_goal, variant="ghost",
+                                           width=104, height=T.BUTTON_H_CARD,
+                                           font_size=T.SMALL, bg=T.SURFACE)
+        self.trophy_goal_row.attach(self.trophy_goal_button)
         # Farm hours: off, 22-06, 23-07, 00-08 or 01-09. The night daemon
         # only plays inside the window; the window command ignores it.
         self.farm_row = SettingRow(session.body, app.t("settings.farm_hours"),
@@ -174,13 +185,15 @@ class SettingsPage(tk.Frame):
         self.session_panel = session
         self._all_rows = (self.record, self.theme_row, self.next_row,
                           self.tilt_row, self.goal_stop_row, self.break_row,
-                          self.trophy_row, self.farm_row, self.performance_row,
+                          self.trophy_row, self.trophy_goal_row, self.farm_row,
+                          self.performance_row,
                           self.brawler_row, self.mode_row, self.playstyle_row)
         # Simple hides the fine rows; advanced shows every row.
         self._simple_rows = tuple(row for row in self._all_rows
                                   if row not in (self.record, self.tilt_row,
                                                  self.break_row,
                                                  self.trophy_row,
+                                                 self.trophy_goal_row,
                                                  self.farm_row,
                                                  self.performance_row))
         self._rows = self._all_rows
@@ -744,6 +757,23 @@ class SettingsPage(tk.Frame):
         self.app._save()
         self.trophy_button.set_label(self._trophy_label())
 
+    def _trophy_goal_label(self):
+        value = normalise_trophy_goal(self.app.settings.get("trophy_goal", 0))
+        if value:
+            return self.app.t("settings.trophy_goal.set", n=value)
+        return self.app.t("settings.trophy_goal.off")
+
+    def _cycle_trophy_goal(self):
+        value = next_trophy_goal(self.app.settings.get("trophy_goal", 0))
+        self.app.settings["trophy_goal"] = value
+        self.app._save()
+        self.trophy_goal_button.set_label(self._trophy_goal_label())
+        page = getattr(self.app, "pages", {}).get("home")
+        brief = getattr(page, "brief", None)
+        paint = getattr(brief, "_paint_goal", None)
+        if callable(paint):
+            paint()
+
     def _farm_label(self):
         value = normalise_hours(self.app.settings.get("farm_hours", ""))
         if not value:
@@ -817,6 +847,7 @@ class SettingsPage(tk.Frame):
         self.tilt_button.set_label(self._tilt_label())
         self.break_button.set_label(self._break_label())
         self.trophy_button.set_label(self._trophy_label())
+        self.trophy_goal_button.set_label(self._trophy_goal_label())
         self.farm_button.set_label(self._farm_label())
         self.performance_button.set_label(self._performance_label())
         self.goal_stop_toggle.set(bool(loaded.get("stop_at_goal", False)))

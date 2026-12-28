@@ -287,6 +287,21 @@ STRINGS = {
         "en": "today \u00b7 {wins}W {losses}L \u00b7 {rate}% \u00b7 {minutes} min",
         "pt": "hoje \u00b7 {wins}V {losses}D \u00b7 {rate}% \u00b7 {minutes} min",
     },
+    "home.brief.goal": {
+        "es": "meta {value} de {goal}",
+        "en": "goal {value} of {goal}",
+        "pt": "meta {value} de {goal}",
+    },
+    "home.brief.goal_reached": {
+        "es": "meta {goal} lista",
+        "en": "goal {goal} reached",
+        "pt": "meta {goal} atingida",
+    },
+    "home.brief.goal_unknown": {
+        "es": "meta: sin copas le\u00eddas",
+        "en": "goal: no trophies read yet",
+        "pt": "meta: sem trof\u00e9us lidos",
+    },
     # ---- the daily goal: a visible target for today, saved with settings
     "home.goal.label": {"es": "meta diaria", "en": "daily goal", "pt": "meta di\u00e1ria"},
     "home.goal.off": {"es": "meta apagada", "en": "goal off", "pt": "meta desligada"},
@@ -1409,6 +1424,26 @@ STRINGS = {
         "es": "parar en -{n}",
         "en": "stop at -{n}",
         "pt": "parar em -{n}",
+    },
+    "settings.trophy_goal": {
+        "es": "meta de copas",
+        "en": "trophy goal",
+        "pt": "meta de trof\u00e9us",
+    },
+    "settings.trophy_goal_hint": {
+        "es": "Copas netas para ganar hoy; Home muestra el avance",
+        "en": "Net trophies to gain today; Home shows the progress",
+        "pt": "Troféus l\u00edquidos para ganhar hoje; o Home mostra o progresso",
+    },
+    "settings.trophy_goal.off": {
+        "es": "meta apagada",
+        "en": "trophy goal off",
+        "pt": "meta desligada",
+    },
+    "settings.trophy_goal.set": {
+        "es": "meta +{n}",
+        "en": "goal +{n}",
+        "pt": "meta +{n}",
     },
     "settings.farm_hours": {
         "es": "horas de farmeo",
