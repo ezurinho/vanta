@@ -80,6 +80,76 @@ def today_trophies(rows, now=None):
     return total if known else None
 
 
+def day_net(row):
+    """The net trophies of one daily row, or None when the day is a gap.
+
+    `summarize_trophies` writes `trophies`; older callers and saved rows
+    may carry `net`. A missing or damaged value is a gap, never zero.
+    """
+    if not isinstance(row, dict) or not row.get("known"):
+        return None
+    raw = row.get("trophies")
+    if raw is None:
+        raw = row.get("net")
+    if raw is None or isinstance(raw, bool):
+        return None
+    if isinstance(raw, float) and not math.isfinite(raw):
+        return None
+    try:
+        return int(raw)
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+def goal_week(days, goal):
+    """The last seven saved days and whether each met the trophy goal.
+
+    The last row is today. A day with no readable trophy row is a gap, not
+    zero. An off goal has no cells. A missing list is unknown, not an empty
+    week.
+    """
+    goal = normalise_goal(goal)
+    rows = list(days or [])[-7:]
+    if goal == 0:
+        return {"goal": 0, "cells": [], "met": 0, "known": bool(rows),
+                "known_days": 0, "label": "goal off"}
+    if not rows:
+        return {"goal": goal, "cells": [], "met": 0, "known": False,
+                "known_days": 0, "label": "not read yet"}
+    cells = []
+    for row in rows:
+        net = day_net(row)
+        if net is None:
+            cells.append({"state": "gap", "net": None})
+            continue
+        cells.append({"state": "met" if net >= goal else "under",
+                      "net": net})
+    met = sum(1 for cell in cells if cell["state"] == "met")
+    known_days = sum(1 for cell in cells if cell["state"] != "gap")
+    return {"goal": goal, "cells": cells, "met": met, "known": True,
+            "known_days": known_days,
+            "label": "%d of %d at goal" % (met, len(cells))}
+
+
+def goal_streak(days, goal):
+    """How many recent days met the trophy goal, ending with today.
+
+    The last row is today. A day under the target or a gap stops the run.
+    An off goal has no streak, and a missing list is unknown, not zero.
+    """
+    goal = normalise_goal(goal)
+    rows = list(days or [])
+    if goal == 0:
+        return {"goal": 0, "days": 0, "known": bool(rows)}
+    count = 0
+    for row in reversed(rows):
+        net = day_net(row)
+        if net is None or net < goal:
+            break
+        count += 1
+    return {"goal": goal, "days": count, "known": bool(rows)}
+
+
 def progress_from_net(net, goal):
     """Progress toward today's goal from a known net (or None)."""
     limit = normalise_goal(goal)

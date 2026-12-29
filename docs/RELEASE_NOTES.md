@@ -1,3 +1,14 @@
+# VANTA 0.9.18
+
+Daily brief and the trophy goal week.
+
+- **Week brief fix**: `week_brief` now reads the real `trophies` rows from the farm ledger (and keeps the old `net` key), so the Home net cups, today's trophies, the trophy goal label and the recap stop showing zero.
+- **Trophy goal week and streak**: `trophygoal.goal_week` and `goal_streak` show the last seven days against the goal. The Home goal label adds the run (`goal 50 reached · 2d at goal`), and History gains a `trophy goal` card with seven day cells (`2/4 days at goal · 1d in a row`); with the goal off it says `trophy goal off`, and with no rows `No trophy rows in the last 7 days.`
+- **Daily brief**: `python -m vanta brief [--json]` prints the last 7 days, today's record, the trophy goal line and the plan progress from the saved data, with no window and no network.
+- **Brief row fit**: the Home brief hides the strip and the secondary labels before they can touch the history button at the 1120x700 minimum.
+- **Tests**: `tests/test_round219.py` (28 checks). Docs counts updated (3795 tests, 3555 headless, 240 Tk-window).
+- Assets: VANTA.exe, VANTA-Setup-0.9.18.exe, LICENSE, SHA256SUMS.txt, release-manifest.json, release-manifest.json.sig.
+
 # VANTA 0.9.17
 
 Trophy goal for today.

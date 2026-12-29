@@ -33,6 +33,7 @@ from ...core.guard import tilt_state
 from ...core.history import week_brief
 from ...core.limit import next_limit, normalise_limit
 from ...core.modes import MODES, get
+from ...core.trophygoal import goal_streak as trophy_goal_streak
 from ...core.trophygoal import normalise_goal as normalise_trophy_goal
 from .. import theme as T
 from ..ui_hero import HeroStage, HomeBackdrop
@@ -66,30 +67,37 @@ class WeekBrief(tk.Frame):
         self._reload = reload
         self._error = False
         self._data = None
+        self._shown = None
         self.rule = tk.Frame(self, bg=T.LINE_SOFT, height=1)
         self.rule.pack(fill="x", pady=(0, T.GAP_CONTROL))
         row = tk.Frame(self, bg=T.STAGE)
         row.pack(fill="x")
         self.row = row
-        self.eyebrow = T.label(row, app.t("home.brief.label"),
+        self.labels = tk.Frame(row, bg=T.STAGE)
+        self.labels.pack(side="left")
+        self.eyebrow = T.label(self.labels, app.t("home.brief.label"),
                                size=T.EYEBROW, weight="bold", fg=T.DIM,
                                bg=T.STAGE)
         self.eyebrow.pack(side="left")
-        self.strip = tk.Canvas(row, width=self.CELLS * 11, height=12,
+        self.strip = tk.Canvas(self.labels, width=self.CELLS * 11, height=12,
                                bg=T.STAGE, highlightthickness=0, bd=0)
         self.strip.pack(side="left", padx=(T.GAP_CONTROL, 0))
-        self.rate = T.label(row, "", size=T.TITLE, weight="bold",
+        self.rate = T.label(self.labels, "", size=T.TITLE, weight="bold",
                             fg=T.TEXT, bg=T.STAGE)
         self.rate.pack(side="left", padx=(T.GAP_CONTROL, 0))
-        self.record = T.label(row, "", size=T.SMALL, fg=T.MUTED, bg=T.STAGE)
+        self.record = T.label(self.labels, "", size=T.SMALL, fg=T.MUTED,
+                              bg=T.STAGE)
         self.record.pack(side="left", padx=(T.GAP_CONTROL, 0))
-        self.net = T.label(row, "", size=T.SMALL, fg=T.DIM, bg=T.STAGE)
+        self.net = T.label(self.labels, "", size=T.SMALL, fg=T.DIM,
+                           bg=T.STAGE)
         self.net.pack(side="left", padx=(T.GAP_CONTROL, 0))
         # The sitting today, beside the week: wins, losses, rate and span.
-        self.today = T.label(row, "", size=T.SMALL, fg=T.DIM, bg=T.STAGE)
+        self.today = T.label(self.labels, "", size=T.SMALL, fg=T.DIM,
+                             bg=T.STAGE)
         self.today.pack(side="left", padx=(T.GAP_CONTROL, 0))
         # The trophy goal for today, when one is set in Settings.
-        self.goal = T.label(row, "", size=T.SMALL, fg=T.DIM, bg=T.STAGE)
+        self.goal = T.label(self.labels, "", size=T.SMALL, fg=T.DIM,
+                            bg=T.STAGE)
         self.goal.pack(side="left", padx=(T.GAP_CONTROL, 0))
         self.link = T.Button(row, app.t("home.brief.history"), self._action,
                              variant="ghost", width=74,
@@ -100,16 +108,58 @@ class WeekBrief(tk.Frame):
         self.set_loading()
 
     def _fit(self, event=None):
-        """The strip gives way first in a narrow pane; the words stay."""
+        """The strip and the secondary labels give way first in a narrow pane.
+
+        The labels packed left and the history button packed right must fit
+        the row: at the 1120x700 minimum the copy column is 508 px, so the
+        strip goes first, then today's line, then the net and the record.
+        The eyebrow, the rate and the goal stay.
+        """
         width = event.width if event is not None else self.winfo_width()
         if width <= 1:
             return
-        shown = bool(self.strip.winfo_manager())
-        if width < 420 and shown:
-            self.strip.pack_forget()
-        elif width >= 420 and not shown:
-            self.strip.pack(side="left", padx=(T.GAP_CONTROL, 0),
-                            before=self.rate)
+        gap = T.GAP_CONTROL
+        link_w = self.link.winfo_reqwidth()
+        base = (self.eyebrow.winfo_reqwidth() + self.rate.winfo_reqwidth()
+                + self.goal.winfo_reqwidth() + 2 * gap)
+        room = width - link_w - base
+
+        def need(widget):
+            size = widget.winfo_reqwidth()
+            return size + gap if size > 4 else 0
+
+        items = [
+            ("strip", need(self.strip) if width >= 420 else 0),
+            ("today", need(self.today)),
+            ("net", need(self.net)),
+            ("record", need(self.record)),
+        ]
+        shown = {name: value > 0 for name, value in items}
+        total = sum(value for _name, value in items)
+        for name, value in items:
+            if total <= room:
+                break
+            if shown[name]:
+                shown[name] = False
+                total -= value
+        key = tuple(shown[name] for name, _value in items)
+        if key == self._shown:
+            return
+        self._shown = key
+        for child in (self.eyebrow, self.strip, self.rate, self.record,
+                      self.net, self.today, self.goal):
+            child.pack_forget()
+        self.eyebrow.pack(side="left")
+        if shown["strip"]:
+            self.strip.pack(side="left", padx=(gap, 0))
+        self.rate.pack(side="left", padx=(gap, 0))
+        if shown["record"]:
+            self.record.pack(side="left", padx=(gap, 0))
+        if shown["net"]:
+            self.net.pack(side="left", padx=(gap, 0))
+        if shown["today"]:
+            self.today.pack(side="left", padx=(gap, 0))
+        self.goal.pack(side="left", padx=(gap, 0))
 
     def _draw_days(self, days):
         self.strip.delete("all")
@@ -136,6 +186,7 @@ class WeekBrief(tk.Frame):
         self.strip.delete("all")
         self.link.set_label(self.app.t("home.brief.history"))
         self.link.set_enabled(True)
+        self.after_idle(self._fit)
 
     def set_brief(self, data):
         self._error = False
@@ -168,22 +219,33 @@ class WeekBrief(tk.Frame):
         self._paint_goal()
         self.link.set_label(self.app.t("home.brief.history"))
         self.link.set_enabled(True)
+        self.after_idle(self._fit)
 
     def _paint_goal(self):
         goal = normalise_trophy_goal(self.app.settings.get("trophy_goal", 0))
         if not goal:
             self.goal.configure(text="", fg=T.DIM)
             return
-        net = (self._data or {}).get("today_trophies")
+        data = self._data or {}
+        net = data.get("today_trophies")
+        streak = trophy_goal_streak(data.get("trophy_days") or [], goal)
+        suffix = ""
+        if streak["known"] and streak["days"]:
+            suffix = " \u00b7 " + self.app.t("home.brief.goal_streak",
+                                             days=streak["days"])
         if net is None:
-            self.goal.configure(text=self.app.t("home.brief.goal_unknown"), fg=T.DIM)
+            self.goal.configure(text=self.app.t("home.brief.goal_unknown") + suffix,
+                                fg=T.DIM)
             return
         if net >= goal:
-            self.goal.configure(text=self.app.t("home.brief.goal_reached", goal=goal), fg=T.OK)
+            self.goal.configure(
+                text=self.app.t("home.brief.goal_reached", goal=goal) + suffix,
+                fg=T.OK)
             return
         sign = "+" if net > 0 else ""
         self.goal.configure(
-            text=self.app.t("home.brief.goal", value="%s%d" % (sign, net), goal=goal),
+            text=self.app.t("home.brief.goal", value="%s%d" % (sign, net),
+                            goal=goal) + suffix,
             fg=T.MUTED)
 
     def _paint_today(self):
@@ -211,6 +273,7 @@ class WeekBrief(tk.Frame):
         self.strip.delete("all")
         self.link.set_label(self.app.t("home.brief.retry"))
         self.link.set_enabled(True)
+        self.after_idle(self._fit)
 
     def _action(self):
         if self._error:

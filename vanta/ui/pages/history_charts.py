@@ -6,6 +6,7 @@ import tkinter as tk
 from ...core.history import (
     today_week_seconds,
 )
+from ...core.trophygoal import goal_week, normalise_goal
 from .. import theme as T
 from ..ui_redraw import RedrawQueue
 from ..ui_tokens import (
@@ -762,6 +763,75 @@ class TrophyBrawlerChart(tk.Canvas):
                                       n=row.get("matches", 0))),
                 anchor="w", fill=T.MUTED,
                 font=T.font(T.EYEBROW, face=T.MONO))
+
+
+class TrophyGoalChart(tk.Canvas):
+    """Seven flat cells: each day's net trophies against the goal."""
+
+    H = 86
+
+    def __init__(self, master, app):
+        super().__init__(master, bg=T.SURFACE, height=self.H, width=1,
+                         highlightthickness=0, bd=0)
+        self.app = app
+        self.rows = []
+        self.goal = 0
+        self._redraw = RedrawQueue(self, self._draw)
+        self.bind("<Configure>", lambda _e: self._redraw.request())
+        self.bind("<Destroy>", lambda _e: self._redraw.cancel(), add="+")
+
+    def set_rows(self, rows, goal=0):
+        self.rows = list(rows or [])[-7:]
+        self.goal = normalise_goal(goal)
+        self._draw()
+
+    def _draw(self):
+        self.delete("all")
+        w = self.winfo_width()
+        if w <= 2:
+            return
+        if not self.goal:
+            self.create_text(2, 4,
+                             text=self.app.t("history.trophy_goal.off"),
+                             anchor="nw", fill=T.DIM, font=T.font(T.SMALL))
+            return
+        if not self.rows or not any(row.get("known") for row in self.rows):
+            self.create_text(2, 4,
+                             text=self.app.t("history.trophy_goal.none"),
+                             anchor="nw", fill=T.DIM, font=T.font(T.SMALL))
+            return
+        week = goal_week(self.rows, self.goal)
+        cells = week["cells"]
+        left, right = 2, w - 2
+        gap = 6
+        count = max(1, len(cells))
+        cell_w = (right - left - gap * (count - 1)) / float(count)
+        top, bottom = 18, self.H - 22
+        for index, (row, cell) in enumerate(zip(self.rows, cells,
+                                                strict=True)):
+            x = left + index * (cell_w + gap)
+            state = cell["state"]
+            if state == "met":
+                fill, ink = T.OK, T.SURFACE
+            elif state == "under":
+                fill, ink = T.SURFACE3, T.MUTED
+            else:
+                fill, ink = T.SURFACE, T.DIM
+            self.create_rectangle(x, top, x + cell_w, bottom, fill=fill,
+                                  outline=T.LINE_SOFT if state == "gap" else "")
+            net = cell.get("net")
+            text = "\u2014" if net is None else "%+d" % net
+            self.create_text(x + cell_w / 2, (top + bottom) / 2, text=text,
+                             fill=ink, font=T.font(T.EYEBROW, "bold"))
+            self.create_text(x + cell_w / 2, bottom + 4,
+                             text=row.get("label", ""), anchor="n",
+                             fill=T.DIM,
+                             font=T.font(T.EYEBROW, face=T.MONO))
+        self.create_text(right, 0,
+                         text=self.app.t("history.trophy_goal.goal",
+                                         goal=self.goal),
+                         anchor="ne", fill=T.DIM,
+                         font=T.font(T.EYEBROW, face=T.MONO))
 
 
 class ModeWeekChart(tk.Canvas):

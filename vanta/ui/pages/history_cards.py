@@ -10,6 +10,7 @@ from ...core.history_week import (
     summarize_trophy_underwater,
     worst_trophy_weekday,
 )
+from ...core.trophygoal import goal_streak, goal_week, normalise_goal
 from .. import theme as T
 from ..ui_section import card_title
 from ..ui_session_history import lobby_alert_seconds, record_text
@@ -24,6 +25,7 @@ from .history_charts import (
     RecentFormChart,
     TrophyBrawlerChart,
     TrophyDrawdownChart,
+    TrophyGoalChart,
     TrophyHourHeatmap,
     TrophyUnderwaterChart,
     TrophyWeekChart,
@@ -193,6 +195,43 @@ class TrophyBrawlerCard(T.Panel):
                 "history.trophy_brawlers.top",
                 brawler=best.get("name") or best.get("brawler") or "",
                 value="%+d" % int(best["trophies"]))
+        self.sub.config(text=text)
+
+
+class TrophyGoalCard(T.Panel):
+    """The last seven days against the daily trophy goal."""
+
+    def __init__(self, master, app):
+        super().__init__(master, pad=T.PAD_TIGHT)
+        self.app = app
+        head = tk.Frame(self.body, bg=T.SURFACE)
+        head.pack(fill="x")
+        card_title(head, app.t("history.trophy_goal.title"))
+        self.sub = tk.Label(head, text=app.t("history.trophy_goal.sub"),
+                            bg=T.SURFACE, fg=T.DIM,
+                            font=T.font(T.EYEBROW))
+        self.sub.pack(side="right")
+        self.chart = TrophyGoalChart(self.body, app)
+        self.chart.pack(fill="x", pady=(2, 0))
+
+    def set_rows(self, rows, goal=0):
+        self.chart.set_rows(rows, goal)
+        goal = normalise_goal(goal)
+        if not goal:
+            self.sub.config(text=self.app.t("history.trophy_goal.off"))
+            return
+        week = goal_week(rows, goal)
+        if not week["known_days"]:
+            self.sub.config(text=self.app.t("history.trophy_goal.none"))
+            return
+        text = self.app.t("history.trophy_goal.sub")
+        text += " \u00b7 " + self.app.t("history.trophy_goal.met",
+                                        met=week["met"],
+                                        total=len(week["cells"]))
+        streak = goal_streak(rows, goal)
+        if streak["days"]:
+            text += " \u00b7 " + self.app.t("history.trophy_goal.streak",
+                                            days=streak["days"])
         self.sub.config(text=text)
 
 

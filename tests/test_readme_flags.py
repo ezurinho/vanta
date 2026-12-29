@@ -34,6 +34,7 @@ SOURCES = (
     "vanta/core/compare.py",
     "vanta/core/plan_cli.py",
     "vanta/core/backup_cli.py",
+    "vanta/core/brief_cli.py",
 )
 FLAG = re.compile(r"(?<![\w-])(--[a-z][a-z0-9-]*)")
 

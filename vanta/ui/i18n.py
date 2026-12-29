@@ -302,6 +302,11 @@ STRINGS = {
         "en": "goal: no trophies read yet",
         "pt": "meta: sem trof\u00e9us lidos",
     },
+    "home.brief.goal_streak": {
+        "es": "{days}d en meta",
+        "en": "{days}d at goal",
+        "pt": "{days}d na meta",
+    },
     # ---- the daily goal: a visible target for today, saved with settings
     "home.goal.label": {"es": "meta diaria", "en": "daily goal", "pt": "meta di\u00e1ria"},
     "home.goal.off": {"es": "meta apagada", "en": "goal off", "pt": "meta desligada"},
@@ -767,6 +772,41 @@ STRINGS = {
         "es": "Sin copas registradas en los últimos 7 días.",
         "en": "No trophy rows in the last 7 days.",
         "pt": "Sem copas registradas nos últimos 7 dias.",
+    },
+    "history.trophy_goal.title": {
+        "es": "meta de copas",
+        "en": "trophy goal",
+        "pt": "meta de trof\u00e9us",
+    },
+    "history.trophy_goal.sub": {
+        "es": "neto por d\u00eda vs la meta \u00b7 7 d\u00edas",
+        "en": "net per day vs the goal \u00b7 7 days",
+        "pt": "l\u00edquido por dia vs a meta \u00b7 7 dias",
+    },
+    "history.trophy_goal.off": {
+        "es": "meta de copas apagada",
+        "en": "trophy goal off",
+        "pt": "meta de trof\u00e9us desligada",
+    },
+    "history.trophy_goal.none": {
+        "es": "Sin copas registradas en los \u00faltimos 7 d\u00edas.",
+        "en": "No trophy rows in the last 7 days.",
+        "pt": "Sem copas registradas nos \u00faltimos 7 dias.",
+    },
+    "history.trophy_goal.met": {
+        "es": "{met}/{total} d\u00edas en meta",
+        "en": "{met}/{total} days at goal",
+        "pt": "{met}/{total} dias na meta",
+    },
+    "history.trophy_goal.streak": {
+        "es": "{days}d seguidos",
+        "en": "{days}d in a row",
+        "pt": "{days}d seguidos",
+    },
+    "history.trophy_goal.goal": {
+        "es": "meta {goal}",
+        "en": "goal {goal}",
+        "pt": "meta {goal}",
     },
     "history.trend.title": {
         "es": "tendencia de victorias",

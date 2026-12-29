@@ -8,6 +8,7 @@ import time
 
 from .brawlers import BY_ID
 from .resources import base_dir, logs_dir
+from .trophygoal import day_net
 
 HOUR_BANDS = (("00-05", 0, 5), ("06-11", 6, 11),
               ("12-17", 12, 17), ("18-23", 18, 23))
@@ -669,24 +670,39 @@ def week_brief(entries=None, trophies=None, now: float | None = None) -> dict:
     trend = win_trend(entries, now=now, days=14)
     days = trend["rows"][-7:]
     summary = _window_summary(days)
-    known = [row for row in trophies or [] if row.get("known")]
-    net = sum(int(row.get("net") or 0) for row in known)
+    # `summarize_trophies` writes `trophies`; older callers and saved rows
+    # may carry `net`. Reading only `net` made every real ledger row count
+    # as zero, so the Home net cups and the trophy goal never moved.
+    real = [day_net(row) for row in trophies or []
+            if isinstance(row, dict) and row.get("known")]
+    real = [value for value in real if value is not None]
+    net = sum(real) if real else None
     today_row = trophies[-1] if trophies else None
-    today_net = None
-    if isinstance(today_row, dict) and today_row.get("known"):
-        today_net = int(today_row.get("net") or 0)
+    today_net = day_net(today_row)
+    trophy_days = []
+    for row in trophies or []:
+        if not isinstance(row, dict):
+            continue
+        value = day_net(row)
+        trophy_days.append({
+            "date": row.get("date", ""),
+            "label": row.get("label", ""),
+            "known": value is not None,
+            "trophies": value,
+        })
     from .session_stats import session_stats
 
     return {
         "days": days,
         "today": session_stats(entries, now=now),
         "today_trophies": today_net,
+        "trophy_days": trophy_days,
         "wins": summary["wins"],
         "losses": summary["losses"],
         "matches": summary["matches"],
         "rate": summary["rate"],
-        "net": net if known else None,
-        "known_days": len(known),
+        "net": net,
+        "known_days": len(real),
         # The newest decided matches, newest first, so Home can tell a
         # losing run inside one sitting without a second scan.
         "recent": recent_form(entries, limit=20)["rows"],
