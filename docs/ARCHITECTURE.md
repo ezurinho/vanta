@@ -119,6 +119,9 @@ included, live under `vanta/ui/`. The names below are basenames.
 - `hud.py` — pixel readers for health, ammo, super charge, clock and enemy
   bars. `None` over a guess, enemy bars are tracked by position, and a field
   that goes unreadable is held for up to 12 frames with `Hud.stale` saying so.
+  `HudLayout.from_dict` validates a calibration file (frame, three ammo boxes,
+  super box or point+radius, clock box); the super point+radius uses square
+  pixels on 16:9 frames and clamps to the frame.
 - `threats.py` — shells in the air: velocity from two frames, closest
   approach, a dodge that clears every incoming shell (not only the nearest),
   and the enemy's firing cadence and per-body reload.
@@ -265,6 +268,12 @@ included, live under `vanta/ui/`. The names below are basenames.
   of its own; a page's neighbours cannot reach into its widgets. `ui_pages.py`
   is the generated compatibility facade for callers outside the package, and
   `vanta/ui/app.py` imports `vanta.ui.pages` directly.
+- `safefile.py` — crash-safe JSON files: `write_json` writes through a temp
+  file and `os.replace` and keeps the previous good file as `.bak`;
+  `read_json` returns `(data, status)` with `ok`, `missing`, `recovered` or
+  `corrupt`, restores the `.bak` copy when the main file is damaged and keeps
+  the broken bytes as `.corrupt`. Settings, learning and playstyle options
+  use it and report a repair through `errors.load_notice`.
 - `resources.py` — where bundled files live in development and inside the
   .exe, plus `farm_root()` (the app data folder when frozen, the checkout
   root in development) and `engine_status()` (what the app can actually reach: capture, adb,
@@ -301,7 +310,7 @@ tests on any machine with `ruff` installed (it skips otherwise, and the skip is
 itself tested). `.github/workflows/quality.yml` runs the same `ruff` gate plus
 `scripts/headless_suite.py` and the documentation checks on Windows and
 Ubuntu. It does not build Tk windows and does not need an emulator, a phone or
-a visible window. The full 3818-test suite remains a local/manual check.
+a visible window. The full 3869-test suite remains a local/manual check.
 
 Line coverage of `vanta/` measured with the full suite and `coverage.py` is
 86% (the counts move with any edit, so the percentage is the durable number).

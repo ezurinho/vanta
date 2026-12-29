@@ -75,7 +75,7 @@ from .fullauto import (
     ScreenVision,
 )
 from .gate import GEOMETRY_MISMATCH, OK, is_match
-from .hud import HudReader, match_signals
+from .hud import HudLayout, HudReader, match_signals
 from .input import AdbDevice, hidden_kwargs
 from .livebench import dump_bench, measure_input, parse_duration, run_live_bench
 from .loop import Bot, GeometryError
@@ -1481,11 +1481,34 @@ class Layout:
     def load(cls, path: str | None) -> "Layout":
         if not path:
             return cls()
-        with open(path, encoding="utf-8") as handle:
-            data = json.load(handle)
+        try:
+            with open(path, encoding="utf-8") as handle:
+                data = json.load(handle)
+        except ValueError as error:
+            raise ValueError("%s is not readable JSON: %s"
+                             % (path, error)) from error
+        if not isinstance(data, dict):
+            raise ValueError("%s: layout must be a JSON object" % path)
+
         def pair(name, default=None):
             value = data.get(name, default)
-            return tuple(float(v) for v in value) if value else None
+            if value is None:
+                return None
+            if not isinstance(value, (list, tuple)) or len(value) != 2:
+                raise ValueError("%s: %s must be [x, y]" % (path, name))
+            try:
+                x, y = float(value[0]), float(value[1])
+            except (TypeError, ValueError):
+                raise ValueError("%s: %s must be two numbers"
+                                 % (path, name)) from None
+            if not (math.isfinite(x) and math.isfinite(y)):
+                raise ValueError("%s: %s must be finite numbers"
+                                 % (path, name))
+            if not (0.0 <= x <= 1.0 and 0.0 <= y <= 1.0):
+                raise ValueError("%s: %s is outside the frame"
+                                 % (path, name))
+            return (x, y)
+
         return cls(joystick=pair("joystick", cls.joystick),
                    attack=pair("attack", cls.attack),
                    super_=pair("super", cls.super_),
@@ -4008,13 +4031,46 @@ def profile_check(tools: Tools, size=None) -> Check:
         "el dispositivo ahora da %dx%d: ejecuta vanta setup otra vez" % tuple(size))
 
 
+def hud_layout_path() -> str | None:
+    """The HUD file the next run will read, or None for the built-in layout."""
+    explicit = os.environ.get("VANTA_HUD_LAYOUT", "").strip()
+    if explicit:
+        return explicit
+    candidate = asset_path("config", "hud-720.json")
+    return candidate if os.path.isfile(candidate) else None
+
+
+def hud_layout_check(path: str | None = None) -> Check:
+    """Validate the calibrated HUD JSON the run will read, with a next step."""
+    target = path if path is not None else hud_layout_path()
+    if not target:
+        return Check(
+            "hud_layout", "ok", "built-in HUD layout", "",
+            detail_es="HUD integrado", hint_es="")
+    name = os.path.basename(target)
+    try:
+        layout = HudLayout.load(target)
+    except (OSError, ValueError) as error:
+        detail = str(error)
+        return Check(
+            "hud_layout", "fail", detail,
+            "fix or replace %s, or run: python -m vanta calibrate --frames "
+            "shot.png --out %s" % (name, target),
+            detail_es="archivo HUD no v\u00e1lido: %s" % detail,
+            hint_es="corrige o reemplaza %s, o ejecuta: python -m vanta "
+            "calibrate --frames shot.png --out %s" % (name, target))
+    return Check(
+        "hud_layout", "ok", "%s \u00b7 %s" % (name, layout.summary()), "",
+        detail_es="%s \u00b7 %s" % (name, layout.summary()), hint_es="")
+
+
 def environment_checks(tools: Tools, source_kind: str = "auto",
                        model: str | None = None, classes=None,
                        size=None) -> list[Check]:
-    """Model setup that does not need a device, shown even when adb fails."""
+    """Setup that does not need a device, shown even when adb fails."""
     return [scrcpy_check(tools, source_kind), runtime_check(),
             model_check(*resolve_model(model), classes=classes),
-            profile_check(tools, size)]
+            profile_check(tools, size), hud_layout_check()]
 
 
 def _live_density_rotation(adb, size, profile):
@@ -4767,6 +4823,13 @@ def _main(argv=None) -> int:
     except (OSError, ValueError) as error:
         print("menu layout: %s" % error)
         return 9
+    hud_path = os.environ.get("VANTA_HUD_LAYOUT", "").strip()
+    if hud_path:
+        try:
+            HudLayout.load(hud_path)
+        except (OSError, ValueError) as error:
+            print("hud layout: %s" % error)
+            return 9
 
     from .brawlers import kit_for as brawler_kit
     from .brawlers import known as brawler_known

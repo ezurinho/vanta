@@ -46,6 +46,65 @@ class Zone:
                 int((self.x + self.w) * width), int((self.y + self.h) * height))
 
 
+def _layout_number(value, name: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError("%s must be a number" % name)
+    number = float(value)
+    if not math.isfinite(number):
+        raise ValueError("%s must be finite" % name)
+    return number
+
+
+def _layout_box(item, name: str) -> Zone:
+    if not isinstance(item, dict):
+        raise ValueError("%s must be an object with x, y, w and h" % name)
+    values = []
+    for key in ("x", "y", "w", "h"):
+        if key not in item:
+            raise ValueError("%s is missing %s" % (name, key))
+        values.append(_layout_number(item[key], "%s.%s" % (name, key)))
+    x, y, w, h = values
+    if w <= 0 or h <= 0:
+        raise ValueError("%s needs a positive width and height" % name)
+    if x < 0 or y < 0 or x + w > 1.0001 or y + h > 1.0001:
+        raise ValueError("%s is outside the frame" % name)
+    return Zone(x, y, w, h)
+
+
+def _layout_frame(data: dict) -> tuple[float, float]:
+    frame = data.get("frame")
+    if frame is None:
+        return 1280.0, 720.0
+    if not isinstance(frame, (list, tuple)) or len(frame) != 2:
+        raise ValueError("frame must be [width, height]")
+    width = _layout_number(frame[0], "frame width")
+    height = _layout_number(frame[1], "frame height")
+    if width <= 0 or height <= 0:
+        raise ValueError("frame must be positive")
+    return width, height
+
+
+def _layout_point_zone(item: dict, width: float, height: float,
+                       name: str) -> Zone:
+    point = item.get("point")
+    if not isinstance(point, (list, tuple)) or len(point) != 2:
+        raise ValueError("%s point must be [x, y]" % name)
+    x = _layout_number(point[0], "%s point x" % name)
+    y = _layout_number(point[1], "%s point y" % name)
+    if not (0.0 <= x <= 1.0 and 0.0 <= y <= 1.0):
+        raise ValueError("%s point is outside the frame" % name)
+    radius = _layout_number(item.get("radius", 0.06), "%s radius" % name)
+    if radius <= 0:
+        raise ValueError("%s radius must be positive" % name)
+    pixels = radius * max(width, height)
+    rw, rh = 2.0 * pixels / width, 2.0 * pixels / height
+    x1, y1 = max(0.0, x - rw / 2.0), max(0.0, y - rh / 2.0)
+    x2, y2 = min(1.0, x + rw / 2.0), min(1.0, y + rh / 2.0)
+    if x2 <= x1 or y2 <= y1:
+        raise ValueError("%s zone is empty after clamping to the frame" % name)
+    return Zone(x1, y1, x2 - x1, y2 - y1)
+
+
 @dataclass(frozen=True)
 class HudLayout:
     ammo: tuple[Zone, Zone, Zone] | None = None
@@ -53,41 +112,70 @@ class HudLayout:
     clock: Zone | None = None
 
     @classmethod
+    def from_dict(cls, data: dict) -> "HudLayout":
+        """Read a calibration file or a plain HUD block with plain errors."""
+        if not isinstance(data, dict):
+            raise ValueError("HUD layout must be a JSON object")
+        hud = data.get("hud", data)
+        if not isinstance(hud, dict):
+            raise ValueError("hud must be a JSON object")
+        width, height = _layout_frame(data)
+        ammo = None
+        raw_ammo = hud.get("ammo")
+        if raw_ammo:
+            if not isinstance(raw_ammo, list):
+                raise ValueError("hud.ammo must be a list of boxes")
+            if len(raw_ammo) < 3:
+                raise ValueError("hud.ammo needs three boxes")
+            zones = tuple(_layout_box(item, "hud.ammo[%d]" % index)
+                          for index, item in enumerate(raw_ammo[:3]))
+            ammo = (zones[0], zones[1], zones[2])
+        super_zone = None
+        raw_super = hud.get("super")
+        if raw_super:
+            if not isinstance(raw_super, dict):
+                raise ValueError(
+                    "hud.super must be a box or a point with a radius")
+            if "point" in raw_super:
+                super_zone = _layout_point_zone(raw_super, width, height,
+                                                "hud.super")
+            elif "x" in raw_super:
+                super_zone = _layout_box(raw_super, "hud.super")
+            else:
+                raise ValueError(
+                    "hud.super needs a point and radius, or x, y, w and h")
+        clock_zone = None
+        raw_clock = hud.get("clock")
+        if raw_clock:
+            clock_zone = _layout_box(raw_clock, "hud.clock")
+        return cls(ammo=ammo, super=super_zone, clock=clock_zone)
+
+    @classmethod
     def load(cls, path: str | None) -> "HudLayout":
         """Read the HUD block a `vanta calibrate` file writes."""
         if not path:
             return DEFAULT_LAYOUT
-        with open(path, "r", encoding="utf-8") as handle:
-            data = json.load(handle)
-        hud = data.get("hud", data)
-        ammo = None
-        raw_ammo = hud.get("ammo")
-        if raw_ammo:
-            zones = [Zone(float(item["x"]), float(item["y"]),
-                          float(item["w"]), float(item["h"]))
-                     for item in raw_ammo]
-            if len(zones) >= 3:
-                ammo = (zones[0], zones[1], zones[2])
-        super_zone = hud.get("super")
-        if super_zone and "point" in super_zone:
-            radius = float(super_zone.get("radius", 0.06))
-            x, y = super_zone["point"]
-            rw = 2.0 * radius
-            rh = 2.0 * radius
-            super_zone = Zone(max(0.0, x - rw / 2), max(0.0, y - rh / 2),
-                              rw, rh)
-        elif super_zone and "x" in super_zone:
-            super_zone = Zone(float(super_zone["x"]), float(super_zone["y"]),
-                              float(super_zone["w"]), float(super_zone["h"]))
-        else:
-            super_zone = None
-        clock = hud.get("clock")
-        if clock and "x" in clock:
-            clock = Zone(float(clock["x"]), float(clock["y"]),
-                         float(clock["w"]), float(clock["h"]))
-        else:
-            clock = None
-        return cls(ammo=ammo, super=super_zone, clock=clock)
+        try:
+            with open(path, "r", encoding="utf-8") as handle:
+                data = json.load(handle)
+        except ValueError as error:
+            raise ValueError("%s is not readable JSON: %s"
+                             % (path, error)) from error
+        try:
+            return cls.from_dict(data)
+        except ValueError as error:
+            raise ValueError("%s: %s" % (path, error)) from error
+
+    def summary(self) -> str:
+        """Short words for a check line: `3 ammo boxes · super · clock`."""
+        parts = []
+        if self.ammo:
+            parts.append("3 ammo boxes")
+        if self.super:
+            parts.append("super")
+        if self.clock:
+            parts.append("clock")
+        return " \u00b7 ".join(parts) or "empty"
 
 
 # Brawl Stars' HUD at a 16:9 emulator window. Approximate on purpose: the

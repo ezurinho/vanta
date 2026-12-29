@@ -368,6 +368,7 @@ def inspect(tools: live.Tools | None = None, playstyle: str | None = None,
     check_list.append(live.runtime_check())
     check_list.append(model_check)
     check_list.append(live.profile_check(tools, live_size))
+    check_list.append(live.hud_layout_check())
     missing = [check.name for check in check_list if check.state == "fail"]
     if "profile" not in missing and profile is None:
         missing.append("profile")

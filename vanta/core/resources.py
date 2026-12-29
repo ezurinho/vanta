@@ -2,13 +2,18 @@
 from __future__ import annotations
 
 import glob
-import json
 import os
 import re
 import shutil
 import sys
 
 from .modes import DEFAULT_MODE
+from .safefile import (
+    STATUS_CORRUPT,
+    STATUS_RECOVERED,
+    read_json,
+    write_json,
+)
 from .sandbox import read_meta
 
 APP_DIR = "Vanta"
@@ -84,6 +89,11 @@ SETTINGS_DEFAULTS = {
 # used to be swallowed: the user changed a setting, the disk said no, and the
 # app looked like it had saved.
 LAST_SAVE_ERROR: str | None = None
+# What the last settings read found: None when the file was fine or new,
+# "recovered" when the backup was restored, "corrupt" when the defaults had
+# to be loaded because no good copy existed.
+LAST_LOAD_STATUS: str | None = None
+LAST_LOAD_NOTICE: str | None = None
 
 
 def base_dir() -> str:
@@ -178,17 +188,24 @@ def window_geometry(value) -> tuple[int, int, int, int] | None:
 
 
 def load_settings() -> dict:
+    global LAST_LOAD_STATUS, LAST_LOAD_NOTICE
     data = dict(SETTINGS_DEFAULTS)
     # A nested default must be a fresh copy: the window edits the mapping
     # in place, and mutating SETTINGS_DEFAULTS would leak into every test
     # and every later load in this process.
     data["brawler_playstyles"] = dict(SETTINGS_DEFAULTS["brawler_playstyles"])
     data["farm_plan"] = []
-    try:
-        with open(config_path(), encoding="utf-8") as fh:
-            stored = json.load(fh)
-    except (OSError, ValueError):
-        return data
+    stored, status = read_json(config_path(), expect=dict)
+    if status == STATUS_RECOVERED:
+        LAST_LOAD_STATUS = "recovered"
+        LAST_LOAD_NOTICE = ("settings file was damaged; restored the last "
+                            "good copy")
+    elif status == STATUS_CORRUPT:
+        LAST_LOAD_STATUS = "corrupt"
+        LAST_LOAD_NOTICE = "settings file was damaged; defaults loaded"
+    else:
+        LAST_LOAD_STATUS = None
+        LAST_LOAD_NOTICE = None
     if not isinstance(stored, dict):
         return data
     if isinstance(stored.get("mode"), str) and stored["mode"]:
@@ -294,20 +311,10 @@ def save_settings(data: dict) -> bool:
     payload["trophy_goal"] = _normalise_trophy_goal(payload.get("trophy_goal"))
     from .performance import normalise_profile as _normalise_profile
     payload["performance"] = _normalise_profile(payload.get("performance"))
-    tmp = None
     try:
-        path = config_path()
-        tmp = path + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as fh:
-            json.dump(payload, fh, indent=2)
-        os.replace(tmp, path)
+        write_json(config_path(), payload, backup=True)
     except OSError as exc:
         LAST_SAVE_ERROR = "settings: %s" % exc
-        if tmp:
-            try:
-                os.remove(tmp)
-            except OSError:
-                pass
         return False
     LAST_SAVE_ERROR = None
     return True
@@ -318,9 +325,15 @@ def save_settings(data: dict) -> bool:
 PLAYSTYLE_ALIASES = {"trio_wraith_v4.pyla": "trio_showdown_v4.pyla"}
 
 
+def user_playstyles_dir() -> str:
+    """The folder a user can drop their own playstyles into, without creating it."""
+    base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+    return os.path.join(base, APP_DIR, "playstyles")
+
+
 def playstyles_dirs() -> list:
     """Bundled first, then the folder a user can drop their own into."""
-    user = os.path.join(app_data_dir(), "playstyles")
+    user = user_playstyles_dir()
     try:
         os.makedirs(user, exist_ok=True)
     except OSError:

@@ -67,7 +67,8 @@ vanta doctor
 ```
 
 It prints the detected emulator, serial, live resolution, DPI, rotation,
-adb, scrcpy, onnxruntime, model, playstyle and every missing prerequisite.
+adb, scrcpy, onnxruntime, model, playstyle, HUD layout and every missing
+prerequisite.
 It does not open a window, start the emulator or start the game. The full
 profile-reference and troubleshooting tables are in
 [`EMULATORS.md`](EMULATORS.md).
@@ -230,7 +231,8 @@ check order with a device is:
   drift.
 
 Without a device it stops after `adb`, `device` and `game`, then adds the
-`scrcpy`, `onnxruntime`, model and `profile` lines that do not need a frame.
+`scrcpy`, `onnxruntime`, model, `profile` and `hud_layout` lines that do not
+need a frame.
 
 A lobby is a `WARN`/`FALTA`; it is not ready to arm. A capture under 5 fps is
 a `FAIL`/`FALLA`. `--json` prints the same checks as an array with `name`,

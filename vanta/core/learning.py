@@ -26,11 +26,11 @@ so an older build can still read this file. The next save writes version 2.
 """
 from __future__ import annotations
 
-import json
 import os
 import time
 
 from .resources import app_data_dir
+from .safefile import STATUS_CORRUPT, STATUS_RECOVERED, read_json, write_json
 
 VERSION = 3
 MIN_SESSIONS = 2
@@ -67,6 +67,8 @@ class Learning:
         self.enabled = bool(enabled)
         self.path = path or os.path.join(app_data_dir(), "learning.json")
         self.last_save_error: str | None = None
+        self.last_load_status: str | None = None
+        self.last_load_notice: str | None = None
         self._modes: dict = {}
         self._playstyles: dict = {}
         self._tempo: dict = {}
@@ -76,11 +78,17 @@ class Learning:
 
     # ---------- disk ----------
     def _load(self) -> None:
-        try:
-            with open(self.path, encoding="utf-8") as fh:
-                stored = json.load(fh)
-        except (OSError, ValueError):
-            return
+        stored, status = read_json(self.path, expect=dict)
+        if status == STATUS_RECOVERED:
+            self.last_load_status = "recovered"
+            self.last_load_notice = ("learning file was damaged; restored the "
+                                     "last good copy")
+        elif status == STATUS_CORRUPT:
+            self.last_load_status = "corrupt"
+            self.last_load_notice = "learning file was damaged; skipped"
+        else:
+            self.last_load_status = None
+            self.last_load_notice = None
         if not isinstance(stored, dict):
             return
         modes = stored.get("modes")
@@ -211,21 +219,13 @@ class Learning:
     def _save(self) -> bool:
         if not self.enabled:
             return False
-        tmp = self.path + ".tmp"
         payload = {"version": VERSION, "modes": self._modes,
                    "playstyles": self._playstyles,
                    "tempo": self._tempo, "recent": self._recent[:RECENT_LIMIT]}
         try:
-            os.makedirs(os.path.dirname(self.path), exist_ok=True)
-            with open(tmp, "w", encoding="utf-8") as fh:
-                json.dump(payload, fh, indent=2)
-            os.replace(tmp, self.path)
+            write_json(self.path, payload, backup=True)
         except OSError as exc:
             self.last_save_error = "learning: %s" % exc
-            try:
-                os.remove(tmp)
-            except OSError:
-                pass
             return False
         self.last_save_error = None
         return True

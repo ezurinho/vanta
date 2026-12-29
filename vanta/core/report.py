@@ -160,7 +160,7 @@ NAMES_ES = {
     "screen": "pantalla", "scrcpy": "scrcpy",
     "onnxruntime": "onnxruntime", "model": "modelo", "profile": "perfil",
     "capture": "captura", "layout": "layout", "geometry": "geometría",
-    "hud": "hud", "input": "entrada",
+    "hud": "hud", "hud_layout": "archivo hud", "input": "entrada",
 }
 MARKS = {
     "en": {"ok": "OK  ", "warn": "WARN", "fail": "FAIL"},

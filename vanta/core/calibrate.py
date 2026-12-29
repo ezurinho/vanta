@@ -19,7 +19,7 @@ import os
 
 from .fullauto import MenuLayout
 from .geometry import Rect
-from .hud import Frame, HudLayout, Zone, read_overhead
+from .hud import Frame, HudLayout, read_overhead
 from .screenvision import find_bars, pick_player
 
 
@@ -30,12 +30,6 @@ def _norm(rect: Rect, width: int, height: int) -> dict:
         "w": round(rect.width / width, 4),
         "h": round(rect.height / height, 4),
     }
-
-
-def _zone_from_point(point, radius: float, width: int, height: int) -> Zone:
-    x, y = float(point[0]) / width, float(point[1]) / height
-    rw, rh = 2.0 * radius / width, 2.0 * radius / height
-    return Zone(max(0.0, x - rw / 2), max(0.0, y - rh / 2), rw, rh)
 
 
 # Ring anchors measured on the 1280x720 Brawl Ball match frames.  They are
@@ -221,25 +215,7 @@ def annotate(frame, data: dict, path: str) -> str:
 
 def hud_layout(data: dict) -> HudLayout:
     """The HUD part of a calibration file as a `HudLayout`."""
-    hud = data.get("hud", {})
-    ammo = hud.get("ammo")
-    zones = None
-    if ammo:
-        zones = tuple(Zone(float(item["x"]), float(item["y"]),
-                           float(item["w"]), float(item["h"]))
-                     for item in ammo[:3])
-    super_zone = None
-    sup = hud.get("super")
-    if sup and "point" in sup:
-        radius = float(sup.get("radius", 0.06))
-        width, height = data.get("frame", [1280, 720])
-        super_zone = _zone_from_point(sup["point"], radius * max(width, height),
-                                      width, height)
-    clock = hud.get("clock")
-    clock_zone = None
-    if clock:
-        clock_zone = Zone(clock["x"], clock["y"], clock["w"], clock["h"])
-    return HudLayout(ammo=zones, super=super_zone, clock=clock_zone)
+    return HudLayout.from_dict(data)
 
 
 def main(argv=None) -> int:
@@ -276,6 +252,7 @@ def write_calibration(paths: list[str], out: str, annotate_dir: str | None,
     import cv2
 
     data = calibrate(paths, layout)
+    hud_layout(data)
     folder = os.path.dirname(out)
     if folder:
         os.makedirs(folder, exist_ok=True)

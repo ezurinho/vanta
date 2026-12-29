@@ -19,6 +19,7 @@ it finished 29 of 29 Heist runs, one on each seed from 1-3, 11-13, 21-23 and
 """
 from __future__ import annotations
 
+import json
 import math
 import os
 import random
@@ -246,9 +247,32 @@ def _progress(result: MatchResult) -> float:
     return min(1.0, result.goals / 2.0)
 
 
+def _bench_row(mode_id: str, runs: list) -> dict:
+    done = [r for r in runs if r.won]
+    times = sorted(r.seconds for r in done)
+    shots = sum(r.shots for r in runs)
+    hits = sum(r.hits for r in runs)
+    return {
+        "mode": mode_id,
+        "runs": len(runs),
+        "done": len(done),
+        "done_pct": 100.0 * len(done) / len(runs) if runs else 0.0,
+        "min_s": times[0] if times else None,
+        "median_s": statistics.median(times) if times else None,
+        "max_s": times[-1] if times else None,
+        "deaths": statistics.mean(r.deaths for r in runs) if runs else 0.0,
+        "dealt": statistics.mean(r.dealt for r in runs) if runs else 0.0,
+        "taken": statistics.mean(r.damage for r in runs) if runs else 0.0,
+        "kills": statistics.mean(r.kills for r in runs) if runs else 0.0,
+        "hit_pct": 100.0 * hits / shots if shots else 0.0,
+        "obj_pct": (100.0 * statistics.mean(_progress(r) for r in runs)
+                    if runs else 0.0),
+    }
+
+
 def run_bench(playstyle_path: str, modes=BENCH_MODES, matches: int = 5,
               seed: int = 1, lead: bool = True, ally: bool = True,
-              brawler: str = "bull") -> int:
+              brawler: str = "bull", json_output: bool = False) -> int:
     """The same bench on any brawler, not only Bull: a playstyle that reads
     `speed`, range or `super_type` from the kit has to keep working when that
     kit is not the one it was written against."""
@@ -262,7 +286,26 @@ def run_bench(playstyle_path: str, modes=BENCH_MODES, matches: int = 5,
         print("unknown brawler: %s (choose from %s)" %
               (brawler, ", ".join(sorted(brawlers.BY_ID)[:8]) + ", ..."))
         return 2
-    print("playstyle: %s" % load(playstyle_path).name)
+    song = load(playstyle_path)
+    rows = []
+    for mode_id in modes:
+        runs = [run_match(mode_id, playstyle_path, seed=seed + i, lead=lead,
+                          ally=ally, brawler=brawler)
+                for i in range(max(1, matches))]
+        rows.append(_bench_row(mode_id, runs))
+    if json_output:
+        print(json.dumps({
+            "schema": 1,
+            "playstyle": song.name,
+            "brawler": brawler,
+            "seed": seed,
+            "matches": max(1, matches),
+            "lead": lead,
+            "ally": ally,
+            "modes": rows,
+        }, indent=2))
+        return 0
+    print("playstyle: %s" % song.name)
     print("brawler: %s" % brawler)
     print("seeds %d-%d" % (seed, seed + max(1, matches) - 1))
     print("done = objective completed before the bell; obj = progress at the end")
@@ -273,30 +316,19 @@ def run_bench(playstyle_path: str, modes=BENCH_MODES, matches: int = 5,
     print("%-10s %4s %5s %5s %7s %7s %7s %6s %6s %6s %5s %5s %5s" %
           ("mode", "runs", "done", "done%", "min s", "med s", "max s",
            "deaths", "dealt", "taken", "kills", "hit%", "obj"))
-    for mode_id in modes:
-        runs = [run_match(mode_id, playstyle_path, seed=seed + i, lead=lead,
-                          ally=ally, brawler=brawler)
-                for i in range(max(1, matches))]
-        done = [r for r in runs if r.won]
-        if done:
-            times = sorted(r.seconds for r in done)
-            time_cols = ("%7.1f" % times[0],
-                         "%7.1f" % statistics.median(times),
-                         "%7.1f" % times[-1])
+    for row in rows:
+        if row["min_s"] is not None:
+            time_cols = ("%7.1f" % row["min_s"],
+                         "%7.1f" % row["median_s"],
+                         "%7.1f" % row["max_s"])
         else:
             time_cols = ("      -", "      -", "      -")
-        shots = sum(r.shots for r in runs)
-        hits = sum(r.hits for r in runs)
         # One argument per column: the row used to pass the three time cells
         # as a single string, which left the format two arguments short and
         # crashed on the first mode.
         print("%-10s %4d %5d %4.0f%% %s %s %s %6.1f %6.2f %6.2f %5.1f %5.0f%% %5.0f%%" %
-              (mode_id, len(runs), len(done), 100.0 * len(done) / len(runs),
+              (row["mode"], row["runs"], row["done"], row["done_pct"],
                time_cols[0], time_cols[1], time_cols[2],
-               statistics.mean(r.deaths for r in runs),
-               statistics.mean(r.dealt for r in runs),
-               statistics.mean(r.damage for r in runs),
-               statistics.mean(r.kills for r in runs),
-               100.0 * hits / shots if shots else 0.0,
-               100.0 * statistics.mean(_progress(r) for r in runs)))
+               row["deaths"], row["dealt"], row["taken"], row["kills"],
+               row["hit_pct"], row["obj_pct"]))
     return 0

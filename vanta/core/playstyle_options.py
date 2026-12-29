@@ -12,11 +12,11 @@ old default. Nothing here imports Tk, captures a frame or runs a playstyle.
 """
 from __future__ import annotations
 
-import json
 import math
 import os
 
 from .resources import app_data_dir
+from .safefile import read_json, write_json
 
 OPTIONS_FILE = "playstyle-options.json"
 
@@ -140,10 +140,8 @@ def _clean_store(raw) -> dict:
 def load_store(path: str | None = None) -> dict:
     """Read the saved values. A missing or broken file is an empty store."""
     target = path or options_path()
-    try:
-        with open(target, encoding="utf-8") as handle:
-            raw = json.load(handle)
-    except (OSError, ValueError):
+    raw, _status = read_json(target, expect=dict)
+    if not isinstance(raw, dict):
         return {}
     return _clean_store(raw)
 
@@ -152,21 +150,9 @@ def save_store(store: dict, path: str | None = None) -> bool:
     """Write the store atomically. Returns False when the disk refuses."""
     target = path or options_path()
     clean = _clean_store(store)
-    tmp = None
     try:
-        folder = os.path.dirname(target)
-        if folder:
-            os.makedirs(folder, exist_ok=True)
-        tmp = target + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as handle:
-            json.dump(clean, handle, indent=2, sort_keys=True)
-        os.replace(tmp, target)
+        write_json(target, clean, backup=True, sort_keys=True)
     except OSError:
-        if tmp:
-            try:
-                os.remove(tmp)
-            except OSError:
-                pass
         return False
     return True
 

@@ -1,3 +1,13 @@
+# VANTA 0.9.20
+
+Crash-safe data files, HUD validation and playstyle tuning.
+
+- **Safe data files**: `vanta/core/safefile.py` writes settings, learning and playstyle options atomically through a temp file and `os.replace`, keeps the last good copy as `.bak`, restores it when the main file is damaged and copies the broken bytes to `.corrupt`. A damaged file with no backup loads defaults instead of crashing; a failed write leaves no `.tmp` file and still records `settings: ...` or `learning: ...`. Settings shows `recovered: ...` or `load warning: ...` (Spanish and Portuguese too) before the saved line.
+- **HUD layout check**: `HudLayout.from_dict` validates calibration files (`frame`, three ammo boxes, a super box or point plus radius, and a clock box) with clear errors; the super point+radius now uses square pixels on 16:9 frames and clamps to the frame. `HudLayout.load` wraps errors with the path, `vanta doctor` and `--check` add a `hud_layout` line, `--hud-layout bad.json` exits 9 before a run, and `--layout` JSON is validated with clear errors.
+- **Playstyle tuning**: `pyla.resolve` finds imported playstyles in the user folder as well as the bundled ones, skipping a broken unrelated file; `vanta compare --json` prints one object (`schema`, `modes`, `matches`, `seed`, `brawler`, `lead`, `ally`, `playstyles` with per-mode rows, `best`) and `vanta --bench --json` prints rows with `mode`, `runs`, `done`, `done_pct`, `min_s`, `median_s`, `max_s`, `deaths`, `dealt`, `taken`, `kills`, `hit_pct` and `obj_pct`.
+- **Tests**: `tests/test_round221.py` (51 checks). Docs counts updated (3869 tests, 3629 headless, 240 Tk-window).
+- Assets: VANTA.exe, VANTA-Setup-0.9.20.exe, LICENSE, SHA256SUMS.txt, release-manifest.json, release-manifest.json.sig.
+
 # VANTA 0.9.19
 
 Plan progress for every target.

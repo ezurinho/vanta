@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
-"""Las reglas que el YAML no puede comprobar por si solo.
+"""The rules YAML cannot check by itself.
 
-Tres invariantes que este repositorio mantiene a mano y que se pierden en
-silencio cuando alguien anade un job:
+Three invariants this repo keeps by hand, and that go quiet when a job is
+added:
 
-- Cada job lleva `timeout-minutes` con un valor: sin el, un cuelgue espera las
-  seis horas del limite por defecto.
-- Un workflow que no empuja deja el token fuera del checkout
-  (`persist-credentials: false`). El que empuja lo conserva.
-- El repositorio lintea sus workflows con actionlint, con la version fijada: un
-  `latest` convierte una release del linter en un rojo de este repositorio.
+- Every job has `timeout-minutes` with a value: without it a hang waits for
+  the six-hour default limit.
+- A workflow that does not push keeps the token out of the checkout
+  (`persist-credentials: false`). One that pushes keeps it.
+- The repo lints its workflows with actionlint at a pinned version: a
+  `latest` turns a linter release into a red build here.
 
-Se lee el YAML por indentacion, como la puerta de pines: sin dependencias y sin
-depender de como este escrito el resto del fichero. Un comentario no cuenta
-como codigo: ni un `git push` comentado exime al checkout, ni un `uses:`
-comentado satisface la regla del linter.
+The YAML is read by indentation, like the pin gate: no dependencies and no
+assumption about how the rest of the file is written. A comment is not code:
+a commented `git push` does not excuse the checkout, and a commented `uses:`
+does not satisfy the linter rule.
 """
 
 from __future__ import annotations
@@ -38,7 +38,7 @@ def is_comment(line: str) -> bool:
 
 
 def jobs(lines: list[str]) -> list[tuple[str, list[str]]]:
-    """Cada job con su bloque, desde `jobs:` hasta el siguiente job."""
+    """Every job with its block, from `jobs:` to the next job."""
     start = next((i for i, line in enumerate(lines) if line.rstrip() == "jobs:"), None)
     if start is None:
         return []
@@ -51,12 +51,12 @@ def jobs(lines: list[str]) -> list[tuple[str, list[str]]]:
 
 
 def pushes(lines: list[str]) -> bool:
-    """Un comentario no empuja: solo cuenta el codigo."""
+    """A comment does not push: only code counts."""
     return any(PUSH.search(line) for line in lines if not is_comment(line))
 
 
 def lint_step(lines: list[str]) -> tuple[bool, list[str]]:
-    """La linea de actionlint y el bloque de su step (`with:` incluido)."""
+    """The actionlint line and its step block (`with:` included)."""
     for index, line in enumerate(lines):
         if is_comment(line) or not ACTIONLINT.search(line):
             continue
@@ -75,7 +75,7 @@ def lint_step(lines: list[str]) -> tuple[bool, list[str]]:
 
 
 def file_problems(path: Path) -> list[str]:
-    """Lo que este workflow no cumple, con la linea cuando se puede."""
+    """What this workflow fails, with the line when possible."""
     text = path.read_text()
     lines = text.splitlines()
     found: list[str] = []
@@ -117,7 +117,7 @@ def scan(root: Path) -> list[str]:
 
 
 def self_test() -> int:
-    """Las reglas con ficheros fijos: sin red y sin este repositorio."""
+    """The rules on fixed files: no network and no repo checkout."""
     job = "  build:\n    runs-on: ubuntu-latest\n    timeout-minutes: 20\n"
     checkout = "      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n"
     with_token = "        with:\n          persist-credentials: false\n"

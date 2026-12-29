@@ -1638,6 +1638,16 @@ STRINGS = {
         "en": "not saved: %s",
         "pt": "n\u00e3o salvo: %s",
     },
+    "settings.load_recovered": {
+        "es": "recuperado: %s",
+        "en": "recovered: %s",
+        "pt": "recuperado: %s",
+    },
+    "settings.load_problem": {
+        "es": "aviso al cargar: %s",
+        "en": "load warning: %s",
+        "pt": "aviso ao carregar: %s",
+    },
     "pick.match": {"es": "%d%% encaje", "en": "%d%% match", "pt": "%d%% encaixe"},
     "engine.active": {"es": "activo", "en": "active", "pt": "ativo"},
     "engine.asking": {

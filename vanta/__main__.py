@@ -230,6 +230,8 @@ def main(argv=None) -> int:
                         help="bench only: no teammate, so the row is the bot's own work")
     parser.add_argument("--brawler", default="bull",
                         help="bench only: any kit in vanta/brawlers.py, not just Bull")
+    parser.add_argument("--json", action="store_true",
+                        help="bench only: print one JSON object instead of the table")
     parser.add_argument("--frames", type=int, default=300)
     args = parser.parse_args(argv)
     if args.update or args.check:
@@ -264,7 +266,7 @@ def main(argv=None) -> int:
             return run_bench(_playstyle_path(args.playstyle, BENCH_PLAYSTYLE), modes,
                              args.matches, seed=args.seed,
                              lead=not args.no_lead, ally=not args.solo,
-                             brawler=args.brawler)
+                             brawler=args.brawler, json_output=args.json)
         except (PlaystyleError, ValueError) as error:
             print("cannot load: %s" % error)
             return 2

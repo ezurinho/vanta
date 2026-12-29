@@ -568,8 +568,13 @@ def discover(folder: str) -> list[PylaDocument]:
 
 
 def resolve(name: str, folder: str | None = None) -> PylaDocument:
-    """Resolve an id, a filename or an explicit path to one validated file."""
-    from .resources import playstyle_path
+    """Resolve an id, a filename or an explicit path to one validated file.
+
+    Without a folder or VANTA_PLAYSTYLE_DIR, look in the bundled playstyles
+    and then in the user's playstyle folder. A broken file in one folder does
+    not stop a valid playstyle in the other folder from being found.
+    """
+    from .resources import playstyle_path, user_playstyles_dir
 
     if not name:
         name = "universal.pyla"
@@ -577,19 +582,48 @@ def resolve(name: str, folder: str | None = None) -> PylaDocument:
         return parse_file(name)
     if os.path.isfile(name):
         return parse_file(name)
-    target_folder = folder or os.environ.get(
-        "VANTA_PLAYSTYLE_DIR") or playstyle_path("")
-    for candidate in (name, name + ".pyla"):
-        path = os.path.join(target_folder, candidate)
-        if os.path.isfile(path):
-            return parse_file(path)
-    docs = discover(target_folder)
-    for document in docs:
-        if document.id == name or Path(document.path).stem == name:
-            return document
-    known = ", ".join(document.id for document in docs) or "none"
-    raise PylaError(target_folder, "playstyle",
-                    "an id or .pyla file; known ids: %s" % known, got=name)
+    explicit = folder or os.environ.get("VANTA_PLAYSTYLE_DIR")
+    folders = ([explicit] if explicit
+               else [playstyle_path(""), user_playstyles_dir()])
+    for target_folder in folders:
+        for candidate in (name, name + ".pyla"):
+            path = os.path.join(target_folder, candidate)
+            if os.path.isfile(path):
+                return parse_file(path)
+    if explicit and not os.path.isdir(explicit):
+        raise PylaError(explicit, "folder", "a readable directory", got=name)
+    known = []
+    seen = set()
+    for target_folder in folders:
+        try:
+            names = sorted(os.listdir(target_folder))
+        except OSError:
+            continue
+        ids_in_folder = {}
+        for filename in names:
+            if not filename.endswith(".pyla"):
+                continue
+            path = os.path.join(target_folder, filename)
+            if not os.path.isfile(path):
+                continue
+            try:
+                document = parse_file(path)
+            except PylaError:
+                # One broken file must not hide the other valid playstyles.
+                continue
+            if document.id in ids_in_folder:
+                raise PylaError(path, "id",
+                                "a unique playstyle id (already in %s)"
+                                % ids_in_folder[document.id], got=document.id)
+            ids_in_folder[document.id] = path
+            if document.id not in seen:
+                seen.add(document.id)
+                known.append(document.id)
+            if document.id == name or Path(path).stem == name:
+                return document
+    listed = ", ".join(known) or "none"
+    raise PylaError(folders[0], "playstyle",
+                    "an id or .pyla file; known ids: %s" % listed, got=name)
 
 
 def resolve_path(name: str, folder: str | None = None) -> str:

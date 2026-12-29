@@ -9,10 +9,13 @@ synthetic world and seed handling.
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import sys
 
 from .bench import BENCH_EXTRA, BENCH_MODES, _progress, run_match
+from .pyla import PylaError
+from .pyla import resolve_path as _resolve_pyla_path
 from .sandbox import PlaystyleError, load
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -21,27 +24,17 @@ DEFAULT_PLAYSTYLES = ("ball_hawk", "universal")
 
 
 def resolve_path(value: str, folder: str | None = None) -> str:
-    folder = folder or STYLES_DIR
-    for candidate in (value, os.path.join(folder, value), os.path.join(folder, value + ".pyla"), value + ".pyla"):
-        if os.path.isfile(candidate):
-            return candidate
-    raise PlaystyleError("cannot find playstyle: %s" % value)
+    try:
+        return _resolve_pyla_path(value, folder)
+    except (PylaError, OSError, ValueError) as error:
+        raise PlaystyleError(str(error)) from None
 
 
-def summarize(path: str, modes, matches: int, seed: int, lead: bool = True,
-              ally: bool = True, brawler: str = "bull") -> dict:
-    song = load(path)
-    runs = []
-    for mode_id in modes:
-        for i in range(max(1, matches)):
-            runs.append(run_match(mode_id, path, seed=seed + i, lead=lead,
-                                  ally=ally, brawler=brawler))
+def _metrics(runs) -> dict:
     won = [r for r in runs if r.won]
     shots = sum(r.shots for r in runs)
     hits = sum(r.hits for r in runs)
     return {
-        "name": song.name or os.path.basename(path),
-        "path": path,
         "runs": len(runs),
         "done": len(won),
         "done_pct": 100.0 * len(won) / len(runs) if runs else 0.0,
@@ -51,6 +44,30 @@ def summarize(path: str, modes, matches: int, seed: int, lead: bool = True,
         "obj_pct": 100.0 * sum(_progress(r) for r in runs) / len(runs) if runs else 0.0,
         "seconds": min(r.seconds for r in won) if won else None,
     }
+
+
+def summarize(path: str, modes, matches: int, seed: int, lead: bool = True,
+              ally: bool = True, brawler: str = "bull") -> dict:
+    song = load(path)
+    runs = []
+    mode_rows = []
+    for mode_id in modes:
+        mode_runs = []
+        for i in range(max(1, matches)):
+            result = run_match(mode_id, path, seed=seed + i, lead=lead,
+                               ally=ally, brawler=brawler)
+            runs.append(result)
+            mode_runs.append(result)
+        row = {"mode": mode_id}
+        row.update(_metrics(mode_runs))
+        mode_rows.append(row)
+    summary = {
+        "name": song.name or os.path.basename(path),
+        "path": path,
+        "modes": mode_rows,
+    }
+    summary.update(_metrics(runs))
+    return summary
 
 
 def format_table(rows: list) -> str:
@@ -69,8 +86,21 @@ def format_table(rows: list) -> str:
     return "\n".join(lines)
 
 
+def _best(rows: list) -> dict | None:
+    if not rows:
+        return None
+    best = max(rows, key=lambda r: (r["done_pct"], r["obj_pct"], r["kills"]))
+    return {
+        "name": best["name"],
+        "done_pct": best["done_pct"],
+        "obj_pct": best["obj_pct"],
+        "kills": best["kills"],
+    }
+
+
 def run_compare(playstyles, modes, matches: int, seed: int, lead: bool = True,
-                ally: bool = True, brawler: str = "bull") -> int:
+                ally: bool = True, brawler: str = "bull",
+                json_output: bool = False) -> int:
     if not playstyles:
         playstyles = list(DEFAULT_PLAYSTYLES)
     known = BENCH_MODES + BENCH_EXTRA
@@ -86,6 +116,20 @@ def run_compare(playstyles, modes, matches: int, seed: int, lead: bool = True,
             print("cannot load: %s" % error, file=sys.stderr)
             return 2
         rows.append(summarize(path, modes, matches, seed, lead=lead, ally=ally, brawler=brawler))
+    if json_output:
+        payload = {
+            "schema": 1,
+            "modes": list(modes),
+            "matches": max(1, matches),
+            "seed": seed,
+            "brawler": brawler,
+            "lead": lead,
+            "ally": ally,
+            "playstyles": rows,
+            "best": _best(rows),
+        }
+        print(json.dumps(payload, indent=2))
+        return 0
     print(format_table(rows))
     return 0
 
@@ -103,6 +147,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--no-lead", action="store_true", help="aim at the body like the bench baseline")
     parser.add_argument("--solo", action="store_true", help="no teammate")
     parser.add_argument("--brawler", default="bull")
+    parser.add_argument("--json", action="store_true",
+                        help="print one JSON object instead of the table")
     return parser
 
 
@@ -116,7 +162,8 @@ def main(argv=None) -> int:
         print("matches must be at least 1", file=sys.stderr)
         return 2
     return run_compare(args.playstyles, modes, args.matches, args.seed,
-                       lead=not args.no_lead, ally=not args.solo, brawler=args.brawler)
+                       lead=not args.no_lead, ally=not args.solo, brawler=args.brawler,
+                       json_output=args.json)
 
 
 if __name__ == "__main__":

@@ -38,7 +38,7 @@ from ..ui_tokens import (
 from ..ui_widgets import (
     SettingRow,
 )
-from .errors import save_error_text
+from .errors import load_notice, save_error_text
 
 
 def _shown_dir(path: str) -> str:
@@ -1020,6 +1020,14 @@ class SettingsPage(tk.Frame):
         if message:
             self.persistence.configure(
                 text=self.app.t("settings.not_saved") % message, fg=T.BAD)
-        else:
+            return
+        status, notice = load_notice(self.app)
+        if notice:
+            key = ("settings.load_recovered" if status == "recovered"
+                   else "settings.load_problem")
             self.persistence.configure(
-                text=self.app.t("settings.saved"), fg=T.DIM)
+                text=self.app.t(key) % notice,
+                fg=T.ACCENT if status == "recovered" else T.BAD)
+            return
+        self.persistence.configure(
+            text=self.app.t("settings.saved"), fg=T.DIM)

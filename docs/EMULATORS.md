@@ -86,8 +86,8 @@ The doctor is a report, not a capture or a launcher. It prints:
 
 - the detected emulator or `sin detectar`;
 - serial, live resolution, DPI and rotation;
-- the adb path, scrcpy, ONNX Runtime, the model path, the loaded playstyle and
-  the saved profile;
+- the adb path, scrcpy, ONNX Runtime, the model path, the loaded playstyle,
+  the saved profile and the HUD layout check (`hud_layout`);
 - each missing prerequisite and the next action, with exit code `5` when
   something essential is absent.
 
