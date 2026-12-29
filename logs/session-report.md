@@ -1,191 +1,147 @@
-# Informe de sesión · VANTA
+# Session report · VANTA
 
-Generado: **2026-12-08 15:55** · Fuente: JSONL de partidas
+Generated: **2026-12-08 15:55** · Source: match JSONL
 
-## Tanda anterior (3/4)
+## Previous batch (3/4)
 
-La tabla siguiente es la evidencia de la tanda anterior. La tanda de este pedido está al final y cerró **0 partidas**. No se mezclan.
+The table below is the evidence from the previous batch. The batch for this request is at the end and closed **0 matches**. They are not mixed.
 
-| Métrica | Valor |
+| Metric | Value |
 | --- | ---: |
-| Partidas | 4 |
-| Decididas | 4 |
-| Victorias | 3 |
-| Derrotas | 1 |
-| Winrate | 75% |
+| Matches | 4 |
+| Decided | 4 |
+| Wins | 3 |
+| Losses | 1 |
+| Win rate | 75% |
 | Kills | 15 |
 | Deaths | 4 |
 | K/D | 3.75 |
-| Daño | 98 584 |
+| Damage | 98 584 |
 | Taps | 165 |
-| Taps aceptados | 165 |
-| Copas netas (4 filas) | 20 |
-| Rachas | 0 actual · 3 mejor |
+| Accepted taps | 165 |
+| Net trophies (4 rows) | 20 |
+| Streaks | 0 current · 3 best |
 
-## Partidas
+## Matches
 
-| Hora | Modo | Brawler | Resultado | K / D | Daño | Taps | Acept. | Copas | Panel |
+| Time | Mode | Brawler | Result | K / D | Damage | Taps | Accept. | Trophies | Panel |
 | --- | --- | --- | --- | ---: | ---: | ---: | ---: | --- | --- |
-| 2026-12-08 15:26 | Brawl Ball | Bull | LOSS | 1 / 4 | 11 126 | 35 | 35 | 15 637 → 15 631 | sí |
-| 2026-12-08 15:29 | Brawl Ball | Brock | WIN | 7 / 0 | 54 030 | 73 | 73 | 15 631 → 15 641 | sí |
-| 2026-12-08 15:32 | Brawl Ball | Brock | WIN | 4 / 0 | 15 636 | 37 | 37 | 15 641 → 15 651 | sí |
-| 2026-12-08 15:34 | Brawl Ball | Brock | WIN | 3 / 0 | 17 792 | 20 | 20 | 15 651 → 15 657 | sí |
-- Perfil al cerrar: **15 657** copas. La diferencia con 15.643 (+14) incluye la derrota Knockout previa (-6), que queda fuera de estas 4 filas; la tanda Brawl Ball suma +20.
+| 2026-12-08 15:26 | Brawl Ball | Bull | LOSS | 1 / 4 | 11 126 | 35 | 35 | 15 637 → 15 631 | yes |
+| 2026-12-08 15:29 | Brawl Ball | Brock | WIN | 7 / 0 | 54 030 | 73 | 73 | 15 631 → 15 641 | yes |
+| 2026-12-08 15:32 | Brawl Ball | Brock | WIN | 4 / 0 | 15 636 | 37 | 37 | 15 641 → 15 651 | yes |
+| 2026-12-08 15:34 | Brawl Ball | Brock | WIN | 3 / 0 | 17 792 | 20 | 20 | 15 651 → 15 657 | yes |
+- Profile at close: **15 657** trophies. The difference from 15,643 (+14) includes the earlier Knockout loss (-6), which is outside these 4 rows; the Brawl Ball batch adds +20.
 
-## Ciclos reales fuera del 3/4
+## Real cycles outside the 3/4
 
-- `live-01-20261208T150843_brawl_ball.jsonl`: resultado n/d, 48 taps, 82.34 s, sin kills/daño (sin panel legible). Se archiva, no se borra; no entra en el 3/4.
-- `live-01-20261208T152045_brawl_ball.jsonl`: resultado n/d, 16 taps, 50.37 s, sin kills/daño (sin panel legible). Se archiva, no se borra; no entra en el 3/4.
-- `live-02-20261208T151020_brawl_ball.jsonl`: resultado loss, 17 taps, 85.76 s, sin kills/daño (sin panel legible). Se archiva, no se borra; no entra en el 3/4.
-- `live-03-20261208T151310_brawl_ball.jsonl`: resultado n/d, 151 taps, 216.48 s, sin kills/daño (sin panel legible). Se archiva, no se borra; no entra en el 3/4.
+- `live-01-20261208T150843_brawl_ball.jsonl`: result n/d, 48 taps, 82.34 s, no kills/damage (no readable panel). Archived, not deleted; not part of the 3/4.
+- `live-01-20261208T152045_brawl_ball.jsonl`: result n/d, 16 taps, 50.37 s, no kills/damage (no readable panel). Archived, not deleted; not part of the 3/4.
+- `live-02-20261208T151020_brawl_ball.jsonl`: result loss, 17 taps, 85.76 s, no kills/damage (no readable panel). Archived, not deleted; not part of the 3/4.
+- `live-03-20261208T151310_brawl_ball.jsonl`: result n/d, 151 taps, 216.48 s, no kills/damage (no readable panel). Archived, not deleted; not part of the 3/4.
 
-## Muertes registradas
+## Recorded deaths
 
-- Esta tanda no tiene eventos de muerte en el JSONL: el HUD no leyó la barra propia en las bajas que el panel sí cuenta, así que no se inventa una causa por baja.
+- This batch has no death events in the JSONL: the HUD did not read the player's own bar on the deaths that the panel does count, so no cause is invented for a death.
 
-## Límites conocidos
+## Known limits
 
-- Solo entran partidas con registro final (`end`); una partida abierta o interrumpida no se cuenta como victoria ni derrota.
-- La celda `—` significa que el campo no está en el log, nunca un cero inventado.
-- Las copas se muestran solo cuando el log trae el total de antes y el de después; si el OCR falla, el frame queda guardado y el campo sigue vacío.
-- K/D y daño salen del panel de resultado; cuando el OCR no pudo firmarlos, la fila conserva `stats_source` para que se vea que fue transcripción del panel y no una lectura automática.
-- K/D y daño no se derivan de otra métrica.
-- Paneles guardados: 4 de 4 partidas. Una partida sin PNG no muestra una captura inventada en el detalle.
-- Campos incompletos en esta jornada: ninguno.
+- Only matches with a final record (`end`) count; an open or interrupted match is not counted as a win or a loss.
+- The `—` cell means the field is not in the log, never an invented zero.
+- Trophies show only when the log has both the before and the after total; if OCR fails, the frame is saved and the field stays empty.
+- K/D and damage come from the result panel; when OCR could not sign them, the row keeps `stats_source` so it shows the value came from a panel transcription and not an automatic read.
+- K/D and damage are not derived from another metric.
+- Saved panels: 4 of 4 matches. A match with no PNG does not show an invented capture in the detail.
+- Incomplete fields in this day: none.
 
-## Intento real de esta tanda (2026-12-08 17:00)
+## Real attempt of this batch (2026-12-08 17:00)
 
-- **Partidas cerradas: 0/4.** No se cuentan como victorias ni derrotas.
-- El lobby real se detectó y el bot tocó **PLAY**. En la primera corrida el juego pasó por la pantalla de carga y entró en una partida de Brawl Ball; en las corridas siguientes el modal de Idle Disconnect ya estaba abierto y los taps de RELOAD no lo cerraron.
-- La partida no se pudo jugar: el bot no movió al personaje y el juego mostró **Idle Disconnect**. El intento de recuperación no cerró el modal con los taps configurados ni con Android Back.
-- Causa principal: el modal real de MuMu no recibió los taps de recuperación; falta confirmar el canal de input del emulador (la captura sí llega a 60–90 fps). El layout de controles de 1920x1080 tampoco está confirmado.
-- **No hay kills, daño, copas ni taps de combate que reportar de esta tanda.** No se inventan números.
+- **Closed matches: 0/4.** They are not counted as wins or losses.
+- The real lobby was detected and the bot tapped **PLAY**. In the first run the game went through the loading screen and entered a Brawl Ball match; in later runs the Idle Disconnect modal was already open and the RELOAD taps did not close it.
+- The match could not be played: the bot did not move the character and the game showed **Idle Disconnect**. The recovery attempt did not close the modal with the configured taps or with Android Back.
+- Main cause: the real MuMu modal did not receive the recovery taps; the emulator input channel still needs to be confirmed (the capture does reach 60-90 fps). The 1920x1080 control layout is also not confirmed.
+- **There are no kills, damage, trophies or combat taps to report from this batch.** No numbers are invented.
 
-## Capturas nuevas (2026-12-08)
+## New captures (2026-12-08)
 
-- UI renderizada con `scripts/screenshots.py` en un escritorio privado, sin ventana visible: `docs/home.webp`, `docs/dashboard.webp`, `docs/queue.webp`, `docs/brawlers.webp`, `docs/playstyles.webp`, `docs/profile.webp`, `docs/settings.webp`, `docs/updates.webp`.
-- Partida: `captures/audit/now2.png` es el ultimo frame real de MuMu. Muestra el **Idle Disconnect**, no una partida jugada. No hay una captura de combate de esta tanda que pueda presentar como victoria.
-- El instalador por usuario nuevo está en `installer/install-vanta.ps1`; crea accesos en escritorio e inicio y conserva los datos. No se generó un release nuevo: esa parte queda pendiente.
+- UI rendered with `scripts/screenshots.py` on a private desktop, with no visible window: `docs/home.webp`, `docs/dashboard.webp`, `docs/queue.webp`, `docs/brawlers.webp`, `docs/playstyles.webp`, `docs/profile.webp`, `docs/settings.webp`, `docs/updates.webp`.
+- Match: `captures/audit/now2.png` is the last real MuMu frame. It shows **Idle Disconnect**, not a played match. There is no combat capture from this batch that can be presented as a win.
+- The new per-user installer is at `installer/install-vanta.ps1`; it creates desktop and Start Menu shortcuts and keeps the data. No new release was built: that part is still pending.
 
-## UI nueva
+## New UI
 
-- Ocho pantallas renderizadas sin ventana visible (ver docs/*.webp).
-- Tarjetas de modo sin la barra técnica "Objective 0.7"; queda nombre, formato y frase de victoria.
-- Sidebar de 224 px; sin las palabras sandbox/simulation en la cara principal.
-- Captura de combate: no disponible; el frame real terminó en Idle Disconnect.
+- Eight screens rendered with no visible window (see docs/*.webp).
+- Mode cards without the technical "Objective 0.7" bar; the name, format and win sentence remain.
+- 224 px sidebar; no sandbox/simulation words on the main face.
+- Combat capture: not available; the real frame ended in Idle Disconnect.
 
-## Proceso y ventanas (cierre)
+## Process and windows (close)
 
-- Regla aplicada: después del aviso del dueño no se abrió ninguna ventana ni se lanzó `VANTA.exe`, `python -m vanta.ui` ni ningún script de UI.
-- Verificación final con `Get-CimInstance Win32_Process`: no hay procesos `VANTA.exe` ni Python del proyecto. Solo quedan dos `pythonw.exe` ajenos al proyecto (`zen_guard.py` y `warp_keeper.py`).
-- Capturas: las ocho imágenes de `docs/*.webp` se generaron antes del aviso; no se volvió a ejecutar el capturador después.
-- Suite: `scripts/headless_suite.py` ejecutó **1234 tests, 3 skipped, OK**. La suite Tk completa no se ejecutó después del aviso por la prohibición absoluta de ventanas.
-- Ruff: limpio.
-- Limitación central: **0/4 partidas reales**. El bot detecta el lobby y pulsa PLAY, pero el juego no acepta los taps de recuperación; no hay victorias, copas ni daño que reportar.
+- Rule applied: after the owner's notice, no window was opened and `VANTA.exe`, `python -m vanta.ui` or any UI script was not launched.
+- Final check with `Get-CimInstance Win32_Process`: there are no `VANTA.exe` or project Python processes. Only two `pythonw.exe` processes unrelated to the project remain (`zen_guard.py` and `warp_keeper.py`).
+- Captures: the eight `docs/*.webp` images were generated before the notice; the capture script was not run again after it.
+- Suite: `scripts/headless_suite.py` ran **1234 tests, 3 skipped, OK**. The full Tk suite was not run after the notice because of the absolute ban on windows.
+- Ruff: clean.
+- Main limitation: **0/4 real matches**. The bot detects the lobby and presses PLAY, but the game does not accept the recovery taps; there are no wins, trophies or damage to report.
 
-## Tanda input (2026-12-09)
+## Input batch (2026-12-09)
 
-- Se agregó `ScrcpyControl`: servidor `scrcpy-server` independiente en
-  `app_process`, sin video ni audio, y socket de control en `127.0.0.1`.
-  Los toques usan el mensaje de 32 bytes de scrcpy 5.0.1. Pruebas nuevas
-  verifican el handshake, el mensaje de toque, la tecla y el fallback.
-- El bot intenta scrcpy primero y solo usa `input touchscreen tap/swipe` si
-  el servidor no arranca. `input tap` ya no es el camino principal.
-- **No se pudo probar un toque real**: la instancia de MuMu está detenida.
-  Al lanzarla en un escritorio privado, MuMu devolvió
-  `VERR_NEM_VM_CREATE_FAILED` y no abrió ADB. No hay dispositivo para
-  comparar `adb shell input`, `input touchscreen`, scrcpy ni sendevent.
-- Por eso: **0/4 partidas, 0 toques aceptados, 0 copas**. No se inventan
-  números.
-- El primer lanzamiento en escritorio privado no mostró ventana. El segundo
-  sí abrió `Android Device` en el escritorio normal; se cerró de inmediato.
-  Ver la incidencia al final. No se lanzó VANTA ni un script de UI.
+- `ScrcpyControl` was added: a standalone `scrcpy-server` in `app_process`, with no video or audio, and a control socket on `127.0.0.1`. Touches use the 32-byte scrcpy 5.0.1 message. New tests check the handshake, the touch message, the key and the fallback.
+- The bot tries scrcpy first and uses `input touchscreen tap/swipe` only if the server does not start. `input tap` is no longer the main path.
+- **A real touch could not be tested**: the MuMu instance is stopped. Launching it on a private desktop returned `VERR_NEM_VM_CREATE_FAILED` and did not open ADB. There is no device to compare `adb shell input`, `input touchscreen`, scrcpy or sendevent.
+- So: **0/4 matches, 0 accepted touches, 0 trophies**. No numbers are invented.
+- The first launch on a private desktop showed no window. The second one did open `Android Device` on the normal desktop; it closed at once. See the incident at the end. VANTA and no UI script were launched.
 
-### Incidencia de ventana (obligatoria)
+### Window incident (required)
 
-- En un segundo intento de arrancar MuMu en un escritorio privado, la ventana
-  `Android Device` apareció en el escritorio normal. El proceso padre no
-  heredó el escritorio privado.
-- Se detectó de inmediato: `hide_window`, `shutdown` y cierre de los procesos
-  hijos. La ventana ya no está abierta. No se repitió el intento.
-- Esto viola la regla de cero ventanas. Queda anotado; el arranque del
-  emulador no se vuelve a intentar en esta tanda.
-- Comando del intento: `MuMuManager.exe control --vmindex 0 --version 12 launch`.
-  Resultado: `launch_err_code: -6805`, `VERR_NEM_VM_CREATE_FAILED`, sin ADB.
+- On a second try to start MuMu on a private desktop, the `Android Device` window appeared on the normal desktop. The parent process did not inherit the private desktop.
+- It was detected at once: `hide_window`, `shutdown` and closing the child processes. The window is no longer open. The try was not repeated.
+- This breaks the zero-window rule. It is noted; the emulator start is not tried again in this batch.
+- Command of the try: `MuMuManager.exe control --vmindex 0 --version 12 launch`. Result: `launch_err_code: -6805`, `VERR_NEM_VM_CREATE_FAILED`, no ADB.
 
-## Tanda 2026-12-09: BlueStacks con Hyper-V
+## Batch 2026-12-09: BlueStacks with Hyper-V
 
-- MuMu sigue bloqueado: `VERR_NEM_VM_CREATE_FAILED` con Hyper-V/VBS activo.
-  No se tocó Windows ni se pidió reinicio.
-- BlueStacks `Pie64` arrancó con Hyper-V y expuso ADB en `emulator-5554`
-  (antes `127.0.0.1:5555`). Brawl Stars estaba instalado.
-- La ventana se mantuvo fuera de pantalla con el guard WinEvent. No se abrió
-  VANTA ni una UI de Python.
-- Toque probado: `input tap` cerró el diálogo de compra; `input touchscreen
-  tap` volvió del Brawl Pass; scrcpy control hizo tap tras el reintento de
-  handshake. Pruebas en `captures/audit/tap-input.png`,
-  `captures/audit/touchscreen-back.png` y `captures/audit/scrcpy-control3.png`.
-- Partidas reales: 4 iniciadas. Dos paneles confirmados:
-  - Trio Showdown, Rank 3, +3 copas: `captures/audit/result-rank3.png`.
-  - Trio Showdown, Rank 4, -1 copa: `captures/audit/result-rank4.png`.
-  - Brawl Hockey: dos partidas más jugadas por el bot; el panel no se capturó
-    porque el ciclo perdió la pantalla y se detuvo. Logs
-    `logs/live-bluestacks8.jsonl` y `logs/live-bluestacks9.jsonl`.
-- El clasificador ahora acepta el HUD de partida (`Teams left` + joystick)
-  cuando la barra del jugador queda oculta en un arbusto. El stage se mantiene
-  en MATCH 30 frames sin barra. Una pantalla de Brawl Pass se nombra antes del
-  escaneo de barras para que su progreso verde no abra el gate de input.
-- 106 pruebas enfocadas verdes y ruff limpio. La suite completa no se completó:
-  sus pruebas de emulador intentan relanzar MuMu y se cortaron. No se afirma
-  que la suite completa esté verde.
-- Pendiente del dueño: cerrar la transacción pendiente de Google Play en
-  BlueStacks (`Please wait. Transaction is pending.`). Esa capa tapa el lobby
-  y hace que algunos taps caigan en Brawl Pass.
+- MuMu is still blocked: `VERR_NEM_VM_CREATE_FAILED` with Hyper-V/VBS active. Windows was not touched and no restart was asked for.
+- BlueStacks `Pie64` started with Hyper-V and exposed ADB at `emulator-5554` (before, `127.0.0.1:5555`). Brawl Stars was installed.
+- The window stayed off-screen with the WinEvent guard. VANTA and no Python UI were opened.
+- Touch tested: `input tap` closed the purchase dialog; `input touchscreen tap` went back from the Brawl Pass; scrcpy control tapped after the handshake retry. Tests in `captures/audit/tap-input.png`, `captures/audit/touchscreen-back.png` and `captures/audit/scrcpy-control3.png`.
+- Real matches: 4 started. Two panels confirmed:
+  - Trio Showdown, Rank 3, +3 trophies: `captures/audit/result-rank3.png`.
+  - Trio Showdown, Rank 4, -1 trophy: `captures/audit/result-rank4.png`.
+  - Brawl Hockey: two more matches played by the bot; the panel was not captured because the cycle lost the screen and stopped. Logs `logs/live-bluestacks8.jsonl` and `logs/live-bluestacks9.jsonl`.
+- The classifier now accepts the match HUD (`Teams left` + joystick) when the player bar is hidden in a bush. The stage stays in MATCH for 30 frames with no bar. A Brawl Pass screen is named before the bar scan so its green progress does not open the input gate.
+- 106 focused tests green and ruff clean. The full suite did not complete: its emulator tests try to relaunch MuMu and were cut. The full suite is not claimed green.
+- Pending from the owner: close the pending Google Play transaction in BlueStacks (`Please wait. Transaction is pending.`). That layer covers the lobby and makes some taps land on the Brawl Pass.
 
 
-## Tanda MuMu (2026-12-09)
+## MuMu batch (2026-12-09)
 
-MuMu arrancó con ADB `127.0.0.1:16384` y la ventana quedó fuera de pantalla.
-El input que funcionó fue `adb shell input touchscreen tap` con coordenadas del
-frame 1920x1080. El servidor de control de scrcpy de este build mapeó un toque
-de PLAY al menú superior derecho y abrió "Exit Brawl Stars?"; por eso el farm
-usa la vía ADB.
+MuMu started with ADB `127.0.0.1:16384` and the window stayed off-screen.
+The input that worked was `adb shell input touchscreen tap` with frame coordinates 1920x1080. The scrcpy control server of this build mapped a PLAY touch to the top-right menu and opened "Exit Brawl Stars?"; so the farm uses the ADB path.
 
-| Hora | Modo | Brawler | Resultado | Copas | Panel |
+| Time | Mode | Brawler | Result | Trophies | Panel |
 | --- | --- | --- | --- | ---: | --- |
 | 2026-12-09 00:00 | Brawl Ball | Hank | WIN | +10 | `captures/audit/panel-01-victory.png` |
 | 2026-12-09 00:04 | Brawl Ball | Hank | LOSS | -1 | `captures/audit/panel-02-defeat.png` |
-| 2026-12-09 00:20 | Brawl Ball | Hank | WIN (sin panel) | +10 (aviso del lobby) | no |
-| 2026-12-09 00:30 | Brawl Ball | Hank | abierta | n/d | no (Idle Disconnect) |
+| 2026-12-09 00:20 | Brawl Ball | Hank | WIN (no panel) | +10 (lobby notice) | no |
+| 2026-12-09 00:30 | Brawl Ball | Hank | open | n/d | no (Idle Disconnect) |
 
-- Paneles confirmados: **2 de 4**. La tercera victoria se vio en el aviso
-  `+10` del lobby, pero el panel no se capturó; no se cuenta como panel.
-- La cuarta partida terminó en `Idle Disconnect` porque el bot no llegó a
-  mover al personaje a tiempo.
-- No se inventan kills, daño ni copas antes/después: el campo queda `n/d`
-  cuando el panel no lo firma.
-- Auto-learning: el ciclo completo no llegó a cerrar una partida con el panel
-  detectado, así que esta tanda no añadió una fila nueva al archivo de
-  aprendizaje. La captura y el registro están implementados, pero no se
-  ejercitaron de punta a punta.
+- Panels confirmed: **2 of 4**. The third win was seen in the lobby `+10` notice, but the panel was not captured; it does not count as a panel.
+- The fourth match ended in `Idle Disconnect` because the bot did not move the character in time.
+- Kills, damage and before/after trophies are not invented: the field stays `n/d` when the panel does not sign it.
+- Auto-learning: the full cycle never closed a match with the panel detected, so this batch did not add a new row to the learning file. Capture and recording are implemented, but were not exercised end to end.
 
-### Intentos posteriores (misma tanda)
+### Later tries (same batch)
 
-- 00:36 partida en Brawl Ball: el marcador llegó a 0-1 y terminó en
-  `Idle Disconnect`; no hubo panel de resultado.
-- 00:39 y 00:41: el ciclo volvió a caer en `Idle Disconnect` y el daemon
-  reinició el live. El tap de RELOAD a `(634,626)` sí devolvió al lobby.
-- 00:44: el juego quedó en `Cannot Rejoin Battle` al 50%; RELOAD devolvió al
-  lobby.
-- Copas reales al cerrar: **15757** (el último intento perdió 1).
-- El auto-restart del daemon funciona, pero el ciclo full-auto todavía no
-  aguanta horas: pierde el hilo entre resultado, respawn y diálogos. Se
-  detuvo el daemon para no seguir regalando copas.
+- 00:36 Brawl Ball match: the score reached 0-1 and ended in `Idle Disconnect`; there was no result panel.
+- 00:39 and 00:41: the cycle fell into `Idle Disconnect` again and the daemon restarted the live loop. The RELOAD tap at `(634,626)` did return to the lobby.
+- 00:44: the game stayed at `Cannot Rejoin Battle` at 50%; RELOAD returned to the lobby.
+- Real trophies at close: **15757** (the last try lost 1).
+- The daemon auto-restart works, but the full-auto cycle still cannot last for hours: it loses the thread between result, respawn and dialogs. The daemon was stopped so it would not keep giving away trophies.
 
 
-## Farm automático (ciclo nuevo)
+## Automatic farm (new cycle)
 
-| Hora | Modo | Brawler | Resultado | Panel | Copas | Fallo |
+| Time | Mode | Brawler | Result | Panel | Trophies | Failure |
 | --- | --- | --- | --- | --- | --- | --- |
 | 2026-12-09 01:00:58 | auto | hank | unknown | no | n/d | disconnect |
 | 2026-12-09 01:01:58 | auto | hank | unknown | no | n/d | lobby_without_panel |
@@ -209,23 +165,17 @@ usa la vía ADB.
 | 2026-12-09 01:32:17 | auto | hank | unknown | no | n/d | match_unknown |
 
 
-## Prueba de resistencia (60 min, 2026-12-09)
+## Soak test (60 min, 2026-12-09)
 
-- Inicio del live loop: **01:31:15**. Modo: **Brawl Ball** (Sunny Soccer).
-- Primera partida perdida: **01:32:08**, a los **53 s**, estado
-  `lobby_without_panel`. El panel no se confirmo; se cerro como `n/d`, no como
-  derrota.
-- Segunda partida: **01:33:29**, a los **2 min 14 s**, estado `MATCH -> unknown`.
-- El ciclo se quedo en **PICK** (`brawler_select` oscilando con `lobby`). La
-  ultima marca del live es **01:34:47** (3 min 32 s); lo detuve yo, no murio
-  solo. No llego a 60 minutos.
-- Partidas registradas en la corrida: 2; paneles confirmados: **0**.
-- Paneles perdidos: **100 % (0/20 en el historico del ciclo)**.
-- Estado que mas falla: **disconnect (10/20)**, luego `lobby_without_panel` (9)
-  y `match_unknown` (1).
-- Copas reales antes/despues: **15757 / 15757**, neto **0**. No se inventaron copas.
-- El daemon auto-reinicia, pero el ciclo no aguanta horas. `VANTA Farm` sigue
-  **Disabled**.
+- Live loop start: **01:31:15**. Mode: **Brawl Ball** (Sunny Soccer).
+- First lost match: **01:32:08**, at **53 s**, state `lobby_without_panel`. The panel was not confirmed; it closed as `n/d`, not as a loss.
+- Second match: **01:33:29**, at **2 min 14 s**, state `MATCH -> unknown`.
+- The cycle stayed in **PICK** (`brawler_select` switching with `lobby`). The last live mark is **01:34:47** (3 min 32 s); I stopped it, it did not die on its own. It did not reach 60 minutes.
+- Matches recorded in the run: 2; panels confirmed: **0**.
+- Lost panels: **100 % (0/20 in the cycle history)**.
+- State that fails most: **disconnect (10/20)**, then `lobby_without_panel` (9) and `match_unknown` (1).
+- Real trophies before/after: **15757 / 15757**, net **0**. No trophies were invented.
+- The daemon auto-restarts, but the cycle cannot last for hours. `VANTA Farm` is still **Disabled**.
 | 2026-12-09 02:36:34 | auto | hank | unknown | no | n/d | lobby_without_panel |
 | 2026-12-09 02:38:02 | auto | hank | unknown | no | n/d | disconnect |
 | 2026-12-09 02:38:39 | auto | hank | unknown | no | n/d | disconnect |
@@ -233,57 +183,28 @@ usa la vía ADB.
 | 2026-12-09 02:46:37 | auto | hank | unknown | no | n/d | lobby_without_panel |
 
 
-## Tanda PICK / OCR / renderer (2026-12-09, 02:20-03:00)
+## PICK / OCR / renderer batch (2026-12-09, 02:20-03:00)
 
-### Resultado corto
+### Short result
 
-- **10 minutos limpios: no.** No hubo una corrida que completara 10 minutos sin
-  stuck ni pantalla de tienda. La corrida mas larga de esta tanda fue de **180 s**
-  (test10), pero con falsos `disconnect` y sin panel confirmado; las corridas
-  posteriores se detuvieron a los **42-60 s** al quedar en una oferta o en el
-  Brawl Pass. No se lanzo la prueba de 60 minutos.
-- **PICK: no resuelto en vivo.** El detector marco `pick_ready=True` una vez
-  sobre una captura real (`captures/audit/test16-now.png`, accion 0.808/0.878),
-  pero ninguna corrida logro un `pick_confirm` real: el ciclo llego a la
-  pantalla, no la reconocio a tiempo y el `confirm_timeout` hizo BACK. Sigue
-  como el bloqueo principal.
-- **Copas OCR:** lobby `15757` validado en `back5`, `final-lobby3` y
-  `lobby-now3`; panel `+0` validado en `after-match-wait` y `+10` en
-  `farm-test2-2`. En vivo no se confirmo ningun panel, asi que el porcentaje de
-  panel leido de esta tanda es **0 %**; las copas de lobby si se leyeron antes
-  de cada intento de PLAY.
-- **Capturas malas:** test11 conto **26+** frames negros y entro en un bucle de
-  recarga cada 3 frames. Se corrigio con espera de 20 s y maximo 3 recargas;
-  no se volvio a medir en una corrida limpia.
-- **Renderer:** la recarga por `force-stop` no recuperaba la SurfaceView negra;
-  **HOME + relanzar Brawl Stars** si la recupero. El guard ahora hace eso, con
-  cooldown y limite de 3.
-- **Tienda / Brawl Pass:** un tap de PLAY cayo sobre una pagina de Brawl Pass y
-  abrio la hoja de compra. Se cerro con BACK/X y se pararon `com.android.vending`
-  y `com.google.android.gms` cuando Google Play mostro "Transaction is pending".
-  **No se confirmo ninguna compra; las gemas siguen en 190.** Incidente en
-  `logs/purchase-incidents.jsonl`.
-- **Tarea `VANTA Farm`: Disabled** (verificado con `schtasks /query`). No se
-  reactivo porque los 60 minutos no pasaron.
-- **Suite:** 1269 headless en verde, 3 skipped; ruff limpio. La suite completa
-  con Tk no se abrio por la regla de cero ventanas.
+- **10 clean minutes: no.** No run completed 10 minutes without a stuck state or a shop screen. The longest run in this batch was **180 s** (test10), but with false `disconnect` reads and no confirmed panel; later runs stopped at **42-60 s** after landing on an offer or the Brawl Pass. The 60-minute test was not launched.
+- **PICK: not solved live.** The detector set `pick_ready=True` once on a real capture (`captures/audit/test16-now.png`, action 0.808/0.878), but no run reached a real `pick_confirm`: the cycle reached the screen, did not recognize it in time and `confirm_timeout` pressed BACK. It is still the main blocker.
+- **Trophy OCR:** lobby `15757` validated in `back5`, `final-lobby3` and `lobby-now3`; panel `+0` validated in `after-match-wait` and `+10` in `farm-test2-2`. No panel was confirmed live, so the panel read rate of this batch is **0 %**; the lobby trophies were read before each PLAY try.
+- **Bad captures:** test11 counted **26+** black frames and entered a reload loop every 3 frames. It was fixed with a 20 s wait and a maximum of 3 reloads; it was not measured again in a clean run.
+- **Renderer:** reload by `force-stop` did not recover the black SurfaceView; **HOME + relaunch Brawl Stars** did recover it. The guard now does that, with a cooldown and a limit of 3.
+- **Shop / Brawl Pass:** a PLAY tap landed on a Brawl Pass page and opened the purchase sheet. It was closed with BACK/X and `com.android.vending` and `com.google.android.gms` were stopped when Google Play showed "Transaction is pending". **No purchase was confirmed; gems are still at 190.** Incident in `logs/purchase-incidents.jsonl`.
+- **`VANTA Farm` task: Disabled** (checked with `schtasks /query`). It was not re-enabled because the 60 minutes did not pass.
+- **Suite:** 1269 headless green, 3 skipped; ruff clean. The full Tk suite was not opened because of the zero-window rule.
 
-### Que necesita el dueno
+### What the owner needs
 
-1. Una pantalla PICK limpia y estable (captura + coordenada del boton) para
-   cerrar el unico culpable que sigue abierto.
-2. Decidir si se acepta que el bot cierre ofertas automaticas (Starr Drop,
-   Buffies, UNLOCK A RANDOM BRAWLER) con BACK/X; hoy solo las bloquea y se
-   queda esperando.
-3. Probar 10 minutos en una sesion sin ofertas pendientes y, solo si pasa,
-   los 60 minutos.
+1. A clean, stable PICK screen (capture + button coordinate) to close the only open culprit.
+2. Decide if the bot may close automatic offers (Starr Drop, Buffies, UNLOCK A RANDOM BRAWLER) with BACK/X; today it only blocks them and waits.
+3. Test 10 minutes in a session with no pending offers and, only if that passes, the 60 minutes.
 
-### Nota honesta: 3/10
+### Honest note: 3/10
 
-La seguridad mejoro: ya no se confunde una pagina de Brawl Pass con una
-partida y el PLAY usa un punto medido dentro del boton. Pero el ciclo no
-complete 10 minutos, PICK no se verifico en vivo y el panel no se leyo en
-ninguna partida real de esta tanda. No es un farm autonomo todavia.
+Safety improved: a Brawl Pass page is no longer confused with a match and PLAY uses a point measured inside the button. But the cycle did not complete 10 minutes, PICK was not verified live and the panel was not read in any real match of this batch. It is not an autonomous farm yet.
 | 2026-12-09 03:59:28 | auto | hank | unknown | no | n/d | match_unknown |
 | 2026-12-09 04:06:58 | auto | hank | unknown | no | +0 | result_timeout |
 | 2026-12-09 04:11:02 | auto | hank | defeat | no | -6 | result_timeout |
@@ -292,19 +213,19 @@ ninguna partida real de esta tanda. No es un farm autonomo todavia.
 | 2026-12-09 13:21:15 | brawl_ball | bull | unknown | no | n/d | disconnect |
 | 2026-12-09 13:23:34 | brawl_ball | bull | unknown | no | n/d | disconnect |
 | 2026-12-09 13:29:50 | brawl_ball | bull | unknown | no | n/d | disconnect |
-| 2026-12-09 13:30:32 | brawl_ball | bull | unknown | si | n/d | - |
+| 2026-12-09 13:30:32 | brawl_ball | bull | unknown | yes | n/d | - |
 | 2026-12-09 13:31:42 | brawl_ball | bull | unknown | no | n/d | disconnect |
 | 2026-12-09 14:39:19 | brawl_ball | bull | unknown | no | n/d | disconnect |
-| 2026-12-09 14:45:04 | brawl_ball | bull | unknown | si | n/d | - |
-| 2026-12-09 14:47:30 | brawl_ball | bull | unknown | si | n/d | - |
+| 2026-12-09 14:45:04 | brawl_ball | bull | unknown | yes | n/d | - |
+| 2026-12-09 14:47:30 | brawl_ball | bull | unknown | yes | n/d | - |
 | 2026-12-09 14:49:15 | brawl_ball | bull | unknown | no | n/d | disconnect |
-| 2026-12-09 14:50:27 | brawl_ball | bull | unknown | si | n/d | - |
+| 2026-12-09 14:50:27 | brawl_ball | bull | unknown | yes | n/d | - |
 | 2026-12-09 14:51:27 | brawl_ball | bull | unknown | no | n/d | disconnect |
 | 2026-12-09 14:52:05 | brawl_ball | bull | unknown | no | n/d | disconnect |
 | 2026-12-09 14:57:14 | brawl_ball | bull | unknown | no | n/d | disconnect |
-| 2026-12-09 15:00:50 | brawl_ball | bull | unknown | si | n/d | - |
+| 2026-12-09 15:00:50 | brawl_ball | bull | unknown | yes | n/d | - |
 | 2026-12-09 15:01:17 | brawl_ball | bull | unknown | no | n/d | disconnect |
-| 2026-12-09 15:03:55 | brawl_ball | bull | unknown | si | n/d | - |
+| 2026-12-09 15:03:55 | brawl_ball | bull | unknown | yes | n/d | - |
 | 2026-12-09 15:04:48 | brawl_ball | bull | unknown | no | n/d | disconnect |
 | 2026-12-09 15:05:36 | brawl_ball | bull | unknown | no | n/d | disconnect |
 | 2026-12-09 15:12:05 | brawl_ball | bull | unknown | no | n/d | disconnect |
@@ -321,10 +242,10 @@ ninguna partida real de esta tanda. No es un farm autonomo todavia.
 | 2026-12-10 03:45:19 | auto | bull | unknown | no | n/d | panel |
 | 2026-12-10 04:44:36 | auto | bull | unknown | no | n/d | disconnect |
 | 2026-12-10 04:46:44 | auto | bull | unknown | no | n/d | reward_no_panel |
-| 2026-12-10 04:49:02 | auto | bull | unknown | si | n/d | - |
+| 2026-12-10 04:49:02 | auto | bull | unknown | yes | n/d | - |
 | 2026-12-10 04:51:18 | auto | bull | unknown | no | n/d | disconnect |
 | 2026-12-10 06:01:22 | auto | bull | unknown | no | n/d | disconnect |
-| 2026-12-10 06:03:26 | auto | bull | defeat | si | n/d | - |
+| 2026-12-10 06:03:26 | auto | bull | defeat | yes | n/d | - |
 | 2026-12-10 06:07:26 | auto | bull | unknown | no | n/d | reward_no_panel |
 | 2026-12-10 06:21:00 | auto | bull | unknown | no | n/d | disconnect |
 | 2026-12-10 06:37:25 | auto | bull | unknown | no | n/d | disconnect |
@@ -332,55 +253,55 @@ ninguna partida real de esta tanda. No es un farm autonomo todavia.
 | 2026-12-10 06:43:00 | auto | bull | unknown | no | n/d | disconnect |
 | 2026-12-10 06:52:31 | auto | bull | unknown | no | n/d | reward_no_panel |
 | 2026-12-10 06:53:39 | auto | bull | unknown | no | n/d | reward_no_panel |
-| 2026-12-10 06:55:02 | auto | bull | defeat | si | n/d | - |
+| 2026-12-10 06:55:02 | auto | bull | defeat | yes | n/d | - |
 | 2026-12-10 06:56:31 | auto | bull | unknown | no | n/d | reward_no_panel |
-| 2026-12-10 06:58:28 | auto | bull | defeat | si | n/d | - |
+| 2026-12-10 06:58:28 | auto | bull | defeat | yes | n/d | - |
 | 2026-12-10 06:59:38 | auto | bull | unknown | no | n/d | disconnect |
-| 2026-12-10 07:16:56 | auto | bull | defeat | si | n/d | - |
+| 2026-12-10 07:16:56 | auto | bull | defeat | yes | n/d | - |
 | 2026-12-10 07:17:57 | auto | bull | unknown | no | n/d | reward_no_panel |
 | 2026-12-10 07:20:13 | auto | bull | unknown | no | n/d | disconnect |
-| 2026-12-10 07:23:05 | auto | bull | draw | si | n/d | - |
+| 2026-12-10 07:23:05 | auto | bull | draw | yes | n/d | - |
 | 2026-12-10 07:27:00 | auto | bull | unknown | no | n/d | reward_no_panel |
 | 2026-12-10 07:29:58 | auto | bull | unknown | no | n/d | reward_no_panel |
-| 2026-12-10 07:51:00 | auto | bull | defeat | si | n/d | - |
+| 2026-12-10 07:51:00 | auto | bull | defeat | yes | n/d | - |
 | 2026-12-10 07:52:11 | auto | bull | unknown | no | n/d | disconnect |
 | 2026-12-10 07:54:15 | auto | bull | unknown | no | n/d | disconnect |
 | 2026-12-10 07:59:21 | auto | bull | unknown | no | n/d | disconnect |
 | 2026-12-10 08:01:36 | auto | bull | unknown | no | n/d | reward_no_panel |
 | 2026-12-10 08:02:31 | auto | bull | unknown | no | +0 | lobby_without_panel |
 | 2026-12-10 08:08:58 | auto | bull | unknown | no | n/d | reward_no_panel |
-| 2026-12-10 08:39:46 | auto | bull | defeat | si | n/d | - |
+| 2026-12-10 08:39:46 | auto | bull | defeat | yes | n/d | - |
 | 2026-12-10 08:41:40 | auto | bull | unknown | no | n/d | disconnect |
 | 2026-12-10 08:44:25 | auto | bull | unknown | no | n/d | disconnect |
 | 2026-12-10 09:11:46 | auto | bull | unknown | no | n/d | disconnect |
-| 2026-12-10 09:14:05 | auto | bull | defeat | si | n/d | - |
-| 2026-12-10 09:16:56 | auto | bull | defeat | si | n/d | - |
-| 2026-12-10 09:25:18 | auto | bull | victory | si | n/d | - |
-| 2026-12-10 09:26:41 | auto | bull | defeat | si | n/d | - |
+| 2026-12-10 09:14:05 | auto | bull | defeat | yes | n/d | - |
+| 2026-12-10 09:16:56 | auto | bull | defeat | yes | n/d | - |
+| 2026-12-10 09:25:18 | auto | bull | victory | yes | n/d | - |
+| 2026-12-10 09:26:41 | auto | bull | defeat | yes | n/d | - |
 | 2026-12-10 09:29:29 | auto | bull | unknown | no | n/d | disconnect |
-| 2026-12-10 09:50:05 | auto | bull | victory | si | +0 | - |
+| 2026-12-10 09:50:05 | auto | bull | victory | yes | +0 | - |
 | 2026-12-10 09:53:52 | auto | bull | unknown | no | n/d | disconnect |
 | 2026-12-10 10:43:12 | auto | bull | unknown | no | n/d | disconnect |
 | 2026-12-10 10:48:39 | auto | bull | unknown | no | n/d | reward_no_panel |
 | 2026-12-10 11:11:53 | auto | bull | unknown | no | n/d | disconnect |
 | 2026-12-10 11:24:56 | auto | bull | victory | no | n/d | panel |
-| 2026-12-10 11:37:58 | auto | bull | victory | si | n/d | - |
+| 2026-12-10 11:37:58 | auto | bull | victory | yes | n/d | - |
 | 2026-12-10 11:43:36 | auto | bull | unknown | no | n/d | disconnect |
 | 2026-12-10 12:11:30 | auto | bull | unknown | no | n/d | disconnect |
 | 2026-12-10 12:33:47 | auto | bull | unknown | no | n/d | lobby_without_panel |
 | 2026-12-10 12:36:21 | auto | bull | unknown | no | n/d | disconnect |
 | 2026-12-10 12:37:53 | auto | bull | unknown | no | n/d | disconnect |
-| 2026-12-10 12:42:26 | auto | bull | victory | si | n/d | - |
+| 2026-12-10 12:42:26 | auto | bull | victory | yes | n/d | - |
 | 2026-12-10 12:56:12 | auto | bull | unknown | no | n/d | disconnect |
 | 2026-12-10 14:44:50 | auto | bull | unknown | no | n/d | reward_no_panel |
 | 2026-12-10 14:46:38 | auto | bull | unknown | no | n/d | reward_no_panel |
 | 2026-12-10 14:58:57 | auto | bull | unknown | no | n/d | disconnect |
 | 2026-12-10 16:17:36 | auto | bull | unknown | no | n/d | disconnect |
-| 2026-12-10 16:23:11 | auto | bull | victory | si | n/d | - |
-| 2026-12-10 16:28:27 | auto | bull | defeat | si | n/d | - |
+| 2026-12-10 16:23:11 | auto | bull | victory | yes | n/d | - |
+| 2026-12-10 16:28:27 | auto | bull | defeat | yes | n/d | - |
 | 2026-12-10 16:33:27 | auto | bull | unknown | no | n/d | reward_no_panel |
 | 2026-12-10 16:36:38 | auto | bull | unknown | no | n/d | reward_no_panel |
 | 2026-12-10 16:39:01 | auto | bull | unknown | no | n/d | reward_no_panel |
-| 2026-12-10 16:45:29 | auto | bull | defeat | si | n/d | - |
+| 2026-12-10 16:45:29 | auto | bull | defeat | yes | n/d | - |
 | 2026-12-10 16:47:25 | auto | bull | unknown | no | n/d | reward_no_panel |
-| 2026-12-10 16:52:28 | auto | bull | defeat | si | n/d | - |
+| 2026-12-10 16:52:28 | auto | bull | defeat | yes | n/d | - |

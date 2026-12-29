@@ -25,10 +25,10 @@ synthetic image.
 - profile `mumu`
 
 `vanta doctor` then reported `MuMu Player 12`, the same serial and geometry,
-`perfil mumu`, onnxruntime installed, the Pyla model and playstyle loaded.
+`profile mumu`, onnxruntime installed, the Pyla model and playstyle loaded.
 Exit code 5: only `game` was missing (`com.supercell.brawlstars` was not
 running); scrcpy was the only warning. Before the emulator was on, the same
-command reported `MuMu Player 12 (solo adb)` with no serial, geometry or
+command reported `MuMu Player 12 (adb only)` with no serial, geometry or
 profile.
 
 With only `127.0.0.1:5555` online (16384 disconnected, same boot), setup

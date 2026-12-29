@@ -8,6 +8,7 @@ settings file changes.
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 
 from .brawlers import BY_ID, resolve
@@ -17,7 +18,11 @@ from .farmplan import (
     normalise_plan,
     normalise_target,
     parse_plan_text,
+    plan_counts,
+    plan_needs_ledger,
+    plan_needs_trophies,
     plan_progress,
+    plan_row_progress,
     plan_row_text,
     plan_target,
     plan_text,
@@ -26,6 +31,7 @@ from .farmplan import (
     sort_plan,
 )
 from .farmstats import read_grid_trophies, stats_paths
+from .history_week import farm_ledger_rows
 from .resources import load_settings, save_settings
 
 
@@ -69,7 +75,9 @@ def main(argv=None) -> int:
                              "(100, 250, 500, 750 or 1000)")
     parser.add_argument("--progress", action="store_true",
                         help="show how many plan rows are done and the next "
-                             "brawler from the last grid read")
+                             "brawler from the saved data")
+    parser.add_argument("--json", action="store_true",
+                        help="with --progress: print the progress as JSON")
     parser.add_argument("--export", default=None, metavar="PATH",
                         help="write the plan to a text file")
     parser.add_argument("--import", dest="import_path", default=None,
@@ -86,6 +94,9 @@ def main(argv=None) -> int:
         return 2
     if args.target is not None and not (args.push_all or args.ladder):
         print("choose --target with --push-all or --ladder", file=sys.stderr)
+        return 2
+    if args.json and not args.progress:
+        print("choose --json with --progress", file=sys.stderr)
         return 2
     target = PUSH_TARGET
     if args.target is not None:
@@ -141,13 +152,32 @@ def main(argv=None) -> int:
         return code
     if args.progress:
         if not plan:
-            print("plan progress: empty")
+            if args.json:
+                print(json.dumps({"done": 0, "total": 0, "next": None,
+                                  "rows": []}))
+            else:
+                print("plan progress: empty")
             return 0
-        trophies = read_grid_trophies(stats_paths())
-        if not trophies:
-            print("plan progress: no trophies read yet", file=sys.stderr)
-            return 1
-        progress = plan_progress(plan, trophies)
+        trophies = {}
+        if plan_needs_trophies(plan):
+            raw = read_grid_trophies(stats_paths())
+            trophies = {name: value for name, value in raw.items()
+                        if resolve(name) is not None}
+            if not trophies:
+                print("plan progress: no trophies read yet", file=sys.stderr)
+                return 1
+        counts = {}
+        if plan_needs_ledger(plan):
+            counts = plan_counts(plan, farm_ledger_rows())
+        progress = plan_progress(plan, trophies, **counts)
+        if args.json:
+            print(json.dumps({
+                "done": progress["done"],
+                "total": progress["total"],
+                "next": progress["next"],
+                "rows": plan_row_progress(plan, trophies, **counts),
+            }, ensure_ascii=False))
+            return 0
         line = "plan progress: %d of %d done" % (progress["done"],
                                                  progress["total"])
         if progress["next"]:

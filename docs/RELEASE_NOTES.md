@@ -1,3 +1,13 @@
+# VANTA 0.9.19
+
+Plan progress for every target.
+
+- **Plan progress reads the ledger**: `farmplan.plan_counts` and `plan_row_progress` read the farm ledger for wins, matches and win-streak plan rows with the same rules full auto uses (a draw counts as a match, a loss resets the run, an unknown result is skipped). `python -m vanta plan --progress`, `vanta brief` and the Brawlers page note now judge those rows instead of counting them as not done. A plan with only those rows needs no grid read.
+- **Partial mixed plans**: `vanta brief` prints `plan progress: 1 of 2 done, next: Bull` for a mixed plan while the grid is still missing, and the plan JSON keeps `known: false` until every row can be judged.
+- **Per-row JSON**: `python -m vanta plan --progress --json` prints `done`, `total`, `next` and one row per brawler (`brawler`, `kind`, `target`, `have`, `done`); `vanta brief --json` adds the same list as `plan_rows`.
+- **Tests**: `tests/test_round220.py` (23 checks). Docs counts updated (3818 tests, 3578 headless, 240 Tk-window).
+- Assets: VANTA.exe, VANTA-Setup-0.9.19.exe, LICENSE, SHA256SUMS.txt, release-manifest.json, release-manifest.json.sig.
+
 # VANTA 0.9.18
 
 Daily brief and the trophy goal week.

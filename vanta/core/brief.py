@@ -9,9 +9,16 @@ from __future__ import annotations
 import time
 
 from .brawlers import BY_ID, resolve
-from .farmplan import normalise_plan, plan_progress
+from .farmplan import (
+    normalise_plan,
+    plan_counts,
+    plan_needs_ledger,
+    plan_needs_trophies,
+    plan_progress,
+    plan_row_progress,
+)
 from .farmstats import read_grid_trophies, stats_paths
-from .history_week import week_brief
+from .history_week import farm_ledger_rows, week_brief
 from .resources import load_settings
 from .trophygoal import (
     goal_line,
@@ -37,8 +44,12 @@ def _net(value):
 
 
 def build_brief(entries=None, trophies=None, settings=None, grid=None,
-                now=None):
-    """The numbers behind the brief: week, today, trophy goal and plan."""
+                now=None, rows=None):
+    """The numbers behind the brief: week, today, trophy goal and plan.
+
+    `rows` are the farm ledger rows for wins, matches and streak plan rows.
+    When they are None and the plan needs them, the saved ledger is read.
+    """
     settings = settings if isinstance(settings, dict) else load_settings()
     brief = week_brief(entries=entries, trophies=trophies, now=now)
     goal = normalise_goal(settings.get("trophy_goal", 0))
@@ -51,7 +62,19 @@ def build_brief(entries=None, trophies=None, settings=None, grid=None,
         grid = read_grid_trophies(stats_paths())
     grid = grid if isinstance(grid, dict) else {}
     known_grid = any(resolve(str(name)) is not None for name in grid)
-    steps = plan_progress(plan, grid)
+    counts = {}
+    if plan_needs_ledger(plan):
+        if rows is None:
+            rows = farm_ledger_rows()
+        counts = plan_counts(plan, rows)
+    steps = plan_progress(plan, grid, **counts)
+    if not plan:
+        known = False
+    elif plan_needs_trophies(plan):
+        known = known_grid
+    else:
+        known = True
+    plan_rows = plan_row_progress(plan, grid, **counts)
     stamp = time.time() if now is None else float(now)
     return {
         "generated": time.strftime("%Y-%m-%d %H:%M:%S",
@@ -81,8 +104,9 @@ def build_brief(entries=None, trophies=None, settings=None, grid=None,
             "done": steps["done"],
             "total": steps["total"],
             "next": steps["next"],
-            "known": known_grid,
+            "known": known,
         },
+        "plan_rows": plan_rows,
     }
 
 
@@ -116,7 +140,7 @@ def format_brief(data):
     plan = data.get("plan") or {}
     if not int(plan.get("total") or 0):
         lines.append("plan progress: empty")
-    elif not plan.get("known"):
+    elif not plan.get("known") and not int(plan.get("done") or 0):
         lines.append("plan progress: no trophies read yet")
     else:
         line = "plan progress: %d of %d done" % (

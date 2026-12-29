@@ -14,7 +14,10 @@ from ...core.farmplan import (
     next_wins_for,
     normalise_plan,
     parse_plan_text,
+    plan_counts,
     plan_kind,
+    plan_needs_ledger,
+    plan_needs_trophies,
     plan_progress,
     plan_row_text,
     plan_target,
@@ -27,6 +30,7 @@ from ...core.farmplan import (
     sort_plan,
 )
 from ...core.farmstats import read_grid_trophies, stats_paths
+from ...core.history_week import farm_ledger_rows
 from ...core.modes import get
 from ...core.picker import reasons_for
 from ...core.recommend import playstyle_path_for
@@ -724,12 +728,16 @@ class BrawlersPage(tk.Frame):
         return "  \u00b7  ".join(parts)
 
     def _plan_note(self, plan):
-        """The plan line, plus how far the last grid read got."""
+        """The plan line, plus how far the saved data got."""
         text = self.app.t("brawlers.plan_note", plan=self._plan_text(plan))
+        plan = normalise_plan(plan)
         trophies = read_grid_trophies(stats_paths())
-        if not trophies:
+        if plan_needs_trophies(plan) and not trophies:
             return text
-        progress = plan_progress(plan, trophies)
+        counts = {}
+        if plan_needs_ledger(plan):
+            counts = plan_counts(plan, farm_ledger_rows())
+        progress = plan_progress(plan, trophies, **counts)
         if not progress["total"]:
             return text
         text += "  \u00b7  " + self.app.t(

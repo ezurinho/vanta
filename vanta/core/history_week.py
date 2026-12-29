@@ -857,6 +857,16 @@ def _read_trophy_ledger(path: str) -> list:
     return rows
 
 
+def farm_ledger_rows(path: str | None = None) -> list:
+    """Read the farm match ledger and keep the dict rows.
+
+    The ledger is the same file the farm writes and the History trophy
+    cards read. A missing or broken file gives an empty list, never a guess.
+    """
+    target = path or _trophy_ledger_path()
+    return _read_trophy_ledger(target)
+
+
 def week_trophy_rows(now: float | None = None, days: int = 7,
                      path: str | None = None) -> list:
     """Read the farm ledger and total trophies for each of the last days."""

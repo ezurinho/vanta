@@ -174,7 +174,7 @@ runs; it does not interrupt a running match.
 - No super was sent: `--allow attack` blocks it, and the engine's proposal was
   not logged per match.
 
-## Segundo intento, 23:16-23:34
+## Second attempt, 23:16-23:34
 
 After the fixes landed, the game was force-stopped and started again so it
 booted in the lobby instead of the Brawlers collection it had saved. The
@@ -197,7 +197,7 @@ super count. The 10-match goal was not met.
 but not in a live match: the live route never delivered a frame with a bar to
 the reader.
 
-## Tercer intento, 00:00-03:00
+## Third attempt, 00:00-03:00
 
 First the input was tested alone, before any match. With MuMu off-screen and
 the game in the lobby:
@@ -233,7 +233,7 @@ One real match reached DEFEAT without an idle disconnect, but its run summary
 was not captured. No 10-match session and no ledger row: the trophy total stays
 at 15668, and the dodge/super counts are not available.
 
-## Cuarto intento, 04:15-07:55
+## Fourth attempt, 04:15-07:55
 
 The state gate is now a proof, not a label. `match_signals` in `hud.py` asks
 for three independent pictures of a match: the player's own bar, the dark clock
@@ -273,7 +273,7 @@ and 41.3 s). **0 completed matches**; no trophy changed (15668). The remaining
 blocker is the brain's player detector: the proof and the HUD see the bar, the
 playstyle gets no player and proposes no action.
 
-## Quinto intento, 02:20-03:00
+## Fifth attempt, 02:20-03:00
 
 The brain now sees the player through the same bar the proof reads. The live
 frame's proof bar becomes `live_player_body` in `live.py`, and the loop uses
@@ -303,7 +303,7 @@ result and **9/628** brawler_select frames prove. The 3-frame OR alone pushes
 those false positives to 47 and 114, so the live hold also requires the player
 bar and rejects the named menus.
 
-## Sexto intento, 03:00-03:30
+## Sixth attempt, 03:00-03:30
 
 Two blockers were fixed and tested, and the live attempt failed on a third.
 
@@ -337,7 +337,7 @@ moves, 0 matches**. The ledger has **74 rows; 11 carry a result panel from
 earlier sessions**, none from this attempt. The live gate and
 the in-range shot are **not verified**.
 
-## Séptimo intento, 03:40-04:00
+## Seventh attempt, 03:40-04:00
 
 The player bar is now found by a geometry-first pass (`find_player_bar`): a
 full-resolution green run 4-14 rows tall, at least five times wider than tall,
@@ -375,7 +375,7 @@ frame hold at the end of a match also reads MATCH. The ledger now has 75 rows:
 the 74 from the earlier sessions plus row 75, `panel:false`, written by the
 stuck-result restart.
 
-## Octavo intento, 04:41-05:05
+## Eighth attempt, 04:41-05:05
 
 MuMu cold-started into the daily-wins popups (MYTHIC, RARE) and an Idle
 Disconnect.  The green RARE popup passed the fine player bar at x 0.485, the
@@ -416,7 +416,7 @@ The ledger has 79 rows: four new, one `panel:true` (04:49:02) with result
 No row in this session has the result, trophies and playstyle actions the
 user asked for.
 
-## Vigésima quinta tanda, 12:50-13:00
+## Batch 25, 12:50-13:00
 
 The row now carries the panel exit and the attack split: `exit_action`,
 `exit_seconds`, `play_attacks`, `idle_attacks`, with the matching CSV columns
@@ -437,7 +437,7 @@ chained matches were not reached.  The stage fallback now has a unit test
 (`MatchStageTest`) and the exit row has one
 (`test_the_row_keeps_the_step_that_closed_the_panel`).
 
-## Vigésima cuarta tanda, 12:30-12:45
+## Batch 24, 12:30-12:45
 
 The armed match happened.  The last link was the stage source: the HUD's
 stage reader stayed UNKNOWN for whole matches at ~6 fps while the screen
@@ -463,7 +463,7 @@ confidence and the game on an offer page, so the emulator was reset to
 `wm size 1280x720` / `wm density 240` and a fresh daemon found the lobby.
 The blind probe tap is gone; the farm's own PLAY opened every row.
 
-## Vigésima segunda tanda, 12:05-12:15
+## Batch 22, 12:05-12:15
 
 The PROCEED-every-second variant ran live on a fresh panel: taps at 0 s and
 retries at 2.05 s, 3.14 s and 18.33 s (`result_action`, `ok: true`).  The
@@ -486,7 +486,7 @@ and the lobby, the result panel and the false 09:29 frame carry none
 (`tests/test_live_gate.py` ClockWindowTest).  This is the next thing to
 prove live: one armed match with real attacks and a panel read.
 
-## Vigésima primera tanda, 11:35-11:50
+## Batch 21, 11:35-11:50
 
 The result panel has a real exit.  On the victory capture the PROCEED button is
 the blue face at (1120, 640), BGR 255,115,35, and the layout point
@@ -509,7 +509,7 @@ The live match 11:37:58-11:43:18 won with the panel read: victory, 43 moves,
 before it was a 3 s disconnect.  Trophies are still unread for the new rows
 (`trophies_before` null), so no trophy delta and no avoidable count yet.
 
-## Vigésima tanda, 11:20-11:30
+## Batch 20, 11:20-11:30
 
 The warmup no longer halts the live.  A failed prewarm returns the loop to
 the farm, sets a 60 s cooldown and records `warmup_deferred` with the reason;
@@ -528,7 +528,7 @@ next blocker, not the warmup.
 
 The ledger stays at 24 panel rows and 8/34 = 0.235 dodge.
 
-## Decimonovena tanda, 10:40-11:00
+## Batch 19, 10:40-11:00
 
 Three session attempts, no real match.  The first started in a battle the
 app had inherited; the prewarm sampled the **Idle Disconnect** dialog
@@ -553,7 +553,7 @@ samples the same Idle Disconnect dialog, and the farm cannot dismiss it while
 the warmup owns the loop.  No new panel rows; the ledger stays at 24 panels
 and 8/34 = 0.235 dodge.
 
-## Decimoctava tanda, 10:40-11:10
+## Batch 18, 10:40-11:10
 
 The false match right after the panel is closed.  The 09:29 frame
 (`captures/match11/menus/false-match-0929.png`) has no clock pill and a
@@ -570,7 +570,7 @@ the two menus and the two Defeated frames still classify right.
 
 Suite: 1698 tests, 4 skipped, OK.
 
-## Decimoséptima tanda, 09:45-10:10
+## Batch 17, 09:45-10:10
 
 A disconnect no longer ends the session.  The restart budget is
 `max_disconnect_restarts = 3`, each restart resets the dismissal budget, and
@@ -595,7 +595,7 @@ on these rows.  The panel-less exits and the ten-match session are open.
 
 Suite: 1695 tests, 4 skipped, OK.
 
-## Decimosexta tanda, 09:00-09:20
+## Batch 16, 09:00-09:20
 
 The result panel no longer presses the rematch button by default.  `_step_result`
 leaves through the lobby (`continue_result`) unless the saved flow is the
@@ -631,7 +631,7 @@ dodge is 3/16 in this run (0.188); the ledger had 23 panel rows and
 trophies after and avoidable deaths stayed null on these rows.  The panel-less exits, the trophy delta, the bench and
 the full ten matches are still open.
 
-## Decimoquinta tanda, 08:30-08:45
+## Batch 15, 08:30-08:45
 
 The match state now answers to the HUD evidence and nothing else.
 `match_signals` keeps `match: clock`, and the 08:20 lobby that armed the
@@ -657,7 +657,7 @@ The dodge count is now 1/9 on the day's valid rows (0.111) against the
 harness's 0.917: the new match added 0/4.  The ten-match session was not
 reached: three rows this run, one with a panel.
 
-## Decimocuarta tanda, 08:05-08:20
+## Batch 14, 08:05-08:20
 
 Two changes landed on the live route.
 
@@ -688,7 +688,7 @@ the day's two valid rows, and the ten-match session was not reached.
 
 Suite: 1694 tests, 4 skipped, OK.
 
-## Decimotercera tanda, 07:45-08:05
+## Batch 13, 07:45-08:05
 
 The playstyle numbers held: the valid row `07:51:00` (defeat, real panel)
 carries **85 moves and 47 attacks**, next to `571/202` and `47/25` from the
@@ -711,7 +711,7 @@ not touched this turn.
 
 Suite: 1693 tests, 4 skipped, OK.
 
-## Duodécima tanda, 07:10-07:40
+## Batch 12, 07:10-07:40
 
 The playstyle now plays in the live match and the counters see it.  Row
 `07:23:05` (draw, real panel) carries **571 moves and 202 attacks** from the
@@ -735,7 +735,7 @@ numbers, one is a disconnect, three closed as `reward_no_panel` (two of them
 with the guard not yet in place).  The dodge comparison is 1/5 = 0.200 on
 the two valid rows (0/2 and 1/3) against the harness's 0.917.
 
-## Undécima tanda, 06:30-07:10
+## Batch 11, 06:30-07:10
 
 The match state now comes from the HUD, not the label.  `match_signals`
 returns `match` when the match clock pill is on screen; the eleven saved
@@ -777,7 +777,7 @@ of today carry a real panel (`06:03:26`, `06:55:02`, `06:58:28`).
 
 Suite: 1690 tests, 4 skipped, OK.
 
-## Décima tanda, 05:55-06:15
+## Batch 10, 05:55-06:15
 
 The smoke passed.  The game resumed into a disconnect dialog over a live
 match; the farm dismissed the dialog, reached the lobby, and pressed PLAY at
@@ -815,7 +815,7 @@ session against 27-column rows and was retired; the code header and the row
 both carry 27 columns, and the JSONL is the source.  Suite: 1685 tests, 4
 skipped, OK.
 
-## Novena tanda, 05:25-05:45
+## Batch 9, 05:25-05:45
 
 The daily-wins cards are now named by their top-left ribbon: a white DAILY
 WINS band on black, measured at 0.33 black / 0.25 white on the card against
@@ -842,103 +842,100 @@ and the separate counters are unit-tested too, not exercised in a real match.
 The ledger stays at 79 rows; none of its rows has result, trophies and
 playstyle actions together.
 
-## Tanda del 2026-12-10, 14:44-15:00
+## Batch of 2026-12-10, 14:44-15:00
 
-Tres filas nuevas en `logs/farm-matches.jsonl` (129-131), y ninguna con panel.
-El detalle completo está en el JSONL; aquí va lo que cambió el resultado:
+Three new rows in `logs/farm-matches.jsonl` (129-131), none with a panel.
+The full detail is in the JSONL; here is what changed the result:
 
-| inicio | brawler | resultado | panel | paso de cierre | s | playstyle | anti-idle |
+| start | brawler | result | panel | exit step | s | playstyle | anti-idle |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 14:44:50 | bull | desconocido | no | `reward_no_panel` | 73.8 | 0 | 10 |
-| 14:46:38 | bull | desconocido | no | `reward_no_panel` | 105.9 | 105 | 31 |
-| 14:58:57 | bull | desconocido | no | `disconnect` | 38.2 | 2 | 4 |
+| 14:44:50 | bull | unknown | no | `reward_no_panel` | 73.8 | 0 | 10 |
+| 14:46:38 | bull | unknown | no | `reward_no_panel` | 105.9 | 105 | 31 |
+| 14:58:57 | bull | unknown | no | `disconnect` | 38.2 | 2 | 4 |
 
-La fila de 14:46:38 es una partida real jugada: 181 movimientos, 105 ataques
-del playstyle y 31 del anti-idle. El cerebro se armó y jugó; el panel no se
-detectó.
+The 14:46:38 row is a real match played: 181 moves, 105 playstyle attacks and
+31 anti-idle attacks. The brain armed and played; the panel was not detected.
 
-La fila de 14:58:57 cortó a los 38 s por el aviso de desconexión. El ciclo
-entró en `recover`, hizo `dismiss_dialog` y `disconnect_reload`, y volvió a
-`match`; el aviso se cerró, pero la fila ya estaba cerrada como fallo.
+The 14:58:57 row stopped at 38 s on the disconnect notice. The cycle entered
+`recover`, ran `dismiss_dialog` and `disconnect_reload`, and went back to
+`match`; the notice closed, but the row was already closed as a failure.
 
-### Lo que se corrigió en esta tanda
+### What this batch fixed
 
-- `scripts/farm_daemon.py` tocaba `(634, 626)` fijo para cerrar el aviso. En
-  1280x720 el texto RELOAD está en `(0.301, 0.606)`: 250 px a la derecha y
-  190 px abajo. Ahora usa `observation.action` medido del frame, dos toques y
-  reinicio limpio si no cierra.
-- El primer frame vivo del lobby se leyó como MATCH (barra del retrato y chip
-  "Player", reloj ausente) y el anti-idle tocó el punto de ataque, que es
-  PLAY, cada 3 s. Un PLAY amarillo fuerte sin reloj gana sobre ese MATCH antes
-  del PLAY propio (`farm.py`). El frame real queda en
-  `assets/ui/screen_lobby_720.png` y lo cubre `test_farm_cycle`.
-- El emulador tenía `pointer_location=1`: la barra blanca de punteros tapaba
-  el reloj y viajaba en cada captura. Se apagó (`settings put system
-  pointer_location 0`); el HUD pasó a leer HP 59-100 % y la etapa del match.
-- `FrameGuard(repeats=40)` recargaba la app mientras cargaba al 93 % (dos
-  veces). El origen adb entrega un frame nuevo en cada captura; 300 repeticiones
-  dejan cargar y siguen cazando un frame negro.
+- `scripts/farm_daemon.py` tapped a fixed `(634, 626)` to close the notice. At
+  1280x720 the RELOAD text is at `(0.301, 0.606)`: 250 px to the right and
+  190 px below. It now uses `observation.action` measured from the frame, two
+  taps and a clean restart if the notice does not close.
+- The first live lobby frame was read as MATCH (portrait bar and "Player"
+  chip, no clock) and the anti-idle tapped the attack point, which is PLAY,
+  every 3 s. A strong yellow PLAY with no clock wins over that MATCH before
+  the farm's own PLAY (`farm.py`). The real frame is saved at
+  `assets/ui/screen_lobby_720.png` and `test_farm_cycle` covers it.
+- The emulator had `pointer_location=1`: the white pointer bar covered the
+  clock and moved in every capture. It was turned off (`settings put system
+  pointer_location 0`); the HUD began to read HP 59-100 % and the match stage.
+- `FrameGuard(repeats=40)` reloaded the app while it loaded at 93 % (twice).
+  The adb source delivers a new frame on every capture; 300 repeats let the
+  app load and still catch a black frame.
 
-### Lo que sigue abierto
+### What is still open
 
-- El panel de resultado se lee como OFFER/reward, así que `exit_action`,
-  `exit_seconds` y `trophies_after` siguen nulos y la fila se cierra como
-  `reward_no_panel`.
-- La sesión encadenada de 10 partidas no se completó. La última partida viva
-  seguía jugando cuando se detuvo el daemon.
+- The result panel is read as OFFER/reward, so `exit_action`, `exit_seconds`
+  and `trophies_after` stay null and the row closes as `reward_no_panel`.
+- The chained session of 10 matches did not complete. The last live match was
+  still playing when the daemon stopped.
 
-## Tanda del panel, 2026-12-10 16:16-16:35
+## Result panel batch, 2026-12-10 16:16-16:35
 
-La partida de 16:23:11 terminó con **victoria**, el panel se detectó como RESULT
-y se cerró:
+The 16:23:11 match ended with **victory**, the panel was detected as RESULT
+and closed:
 
-| inicio | resultado | panel | paso de cierre | s de cierre | s de partida | ataques playstyle/anti-idle | movs | esquivas | trofeos |
+| start | result | panel | exit step | exit s | match s | playstyle/anti-idle attacks | moves | dodges | trophies |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 16:23:11 | victoria | sí | `continue_result_2s` | 11.27 | 315.4 | — | — | — | 15668 → — |
-| 16:28:27 | derrota | sí | `continue_result_2s` | 7.8 | 300.8 | 320/85 | 603 | 1/1 | 15668 → — |
-| 16:45:29 | derrota | sí | `continue_result_2s` | 8.86 | 115.8 | 12/25 | 18 | 0/0 | — → — |
+| 16:23:11 | victory | yes | `continue_result_2s` | 11.27 | 315.4 | — | — | — | 15668 → — |
+| 16:28:27 | defeat | yes | `continue_result_2s` | 7.8 | 300.8 | 320/85 | 603 | 1/1 | 15668 → — |
+| 16:45:29 | defeat | yes | `continue_result_2s` | 8.86 | 115.8 | 12/25 | 18 | 0/0 | — → — |
 
-Los dos primeros toques del panel (0 s y 1 s) caen en la entrada animada y no
-cuentan; el de 2 s sí. El panel real de esta sesión quedó en
-`assets/ui/panel_720.png` y el lector lo nombra RESULT con título 0.906 y los
-dos botones.
+The first two panel taps (0 s and 1 s) land on the animated entry and do not
+count; the 2 s one does. The real panel from this session is saved at
+`assets/ui/panel_720.png` and the reader names it RESULT with title 0.906 and
+the two buttons.
 
-El cierre anterior fallaba por dos motivos medidos con capturas reales:
+The earlier close failed for two reasons measured on real captures:
 
-- El panel de resultado también tiene banda blanca (0.037) y no tiene reloj,
-así que `_reward_overlay_proven` lo tomaba por recompensa. Ahora la prueba
-de recompensa devuelve falso si el frame es RESULT; el panel nunca entra en la
-escalera de recompensas.
-- Una tarjeta de recompensa real (`COINS x200`) se leía MATCHMAKING por su
-banda superior; la escalera de recompensas ya acepta las dos etiquetas, y el
-test de capturas fija que no sea RESULT.
+- The result panel also has a white band (0.037) and no clock, so
+  `_reward_overlay_proven` took it for a reward. The reward proof now returns
+  false when the frame is RESULT; the panel never enters the reward ladder.
+- A real reward card (`COINS x200`) was read as MATCHMAKING because of its top
+  band; the reward ladder now accepts both labels, and the capture test pins
+  that it is not RESULT.
 
-También se cerró una fuga de procesos: al parar el daemon podía sobrevivir su
-`vanta.live`; a las 16:27 dos loops tocaban el mismo panel. El daemon ahora
-mata cualquier loop vivo al arrancar (`stop_stale_live`).
+A process leak also closed: when the daemon stopped, its `vanta.live` could
+survive; at 16:27 two loops tapped the same panel. The daemon now kills any
+live loop at start (`stop_stale_live`).
 
-Los contadores de la fila de 16:23 quedaron nulos: la escribió el loop viejo,
-que ya no tenía el snapshot del cerebro. La de 16:28 es la primera fila
-completa: 320 ataques del playstyle, 85 del anti-idle, 603 movimientos y la
-esquiva medida (1/1), con el panel cerrado en 7,8 s por el toque de 2 s.
+The counters of the 16:23 row stayed null: the old loop wrote it and no longer
+had the brain snapshot. The 16:28 row is the first complete one: 320 playstyle
+attacks, 85 anti-idle attacks, 603 moves and the measured dodge (1/1), with the
+panel closed in 7.8 s by the 2 s tap.
 
-La fila de 16:39 volvió a cerrarse como `reward_no_panel`, 25 s antes del
-panel real: un frame de arena con un efecto blanco de muerte se leyó UNKNOWN,
-no tenía reloj y su banda blanca (0,01 en el PNG guardado, 0,04 en el frame
-exacto) pasó la prueba de recompensa. La prueba ahora rechaza también el
-frame de arena: piso coloreado (`bottom_colour` ≥ 0,90) y textura de rejilla
-(`grid_texture` ≥ 0,80) no son una tarjeta. El frame real quedó en
-`assets/ui/live_bright_720.png` y un test lo fija.
+The 16:39 row closed as `reward_no_panel` again, 25 s before the real panel: an
+arena frame with a white death effect was read as UNKNOWN, had no clock and
+its white band (0.01 in the saved PNG, 0.04 in the exact frame) passed the
+reward proof. The proof now also rejects an arena frame: coloured floor
+(`bottom_colour` >= 0.90) and grid texture (`grid_texture` >= 0.80) are not a
+card. The real frame is saved at `assets/ui/live_bright_720.png` and a test
+pins it.
 
-El 16:47 se repitió con otro frame de arena que el lector dio UNKNOWN: el
-guard por color no lo cubrió. La puerta de recompensa ya no se abre desde
-UNKNOWN antes del resultado: solo desde una tarjeta nombrada (OFFER o
-MATCHMAKING) o después de RESULT. Un UNKNOWN con efecto brillante es un
-frame vivo y la fila espera al panel.
+At 16:47 it happened again with another arena frame the reader called UNKNOWN:
+the colour guard did not cover it. The reward gate no longer opens from
+UNKNOWN before the result: only from a named card (OFFER or MATCHMAKING) or
+after RESULT. An UNKNOWN with a bright effect is a live frame and the row
+waits for the panel.
 
-La espectación no tiene captura real guardada, así que el lector no la nombra:
-separar resultado, oferta y espectación queda en dos de tres hasta que exista
-un frame real de espectación.
+Spectating has no saved real capture, so the reader does not name it: telling
+result, offer and spectating apart stays at two of three until a real
+spectating frame exists.
 
 ## What this pass is fixing
 

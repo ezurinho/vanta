@@ -371,6 +371,62 @@ def plan_progress(plan, trophies, streaks=None, wins=None, matches=None):
     return {"done": done, "total": len(rows), "next": next_name}
 
 
+def plan_needs_trophies(plan):
+    """True when at least one plan row is a trophy target."""
+    return any((row.get("kind") or "trophies") == "trophies"
+               for row in normalise_plan(plan))
+
+
+def plan_needs_ledger(plan):
+    """True when a plan row reads wins, matches or a win streak."""
+    return any((row.get("kind") or "trophies") != "trophies"
+               for row in normalise_plan(plan))
+
+
+def plan_counts(plan, rows):
+    """Current win runs, wins and decided matches for every plan brawler.
+
+    `rows` are the farm ledger rows, oldest first. Every plan brawler gets
+    a number, so a brawler with no ledger match reads 0, never a gap. The
+    same rules full auto uses apply here: a draw counts as a match, a loss
+    resets the win run and an unknown result is skipped.
+    """
+    from .streaks import brawler_totals, current_win_streak
+
+    streaks = {}
+    wins = {}
+    matches = {}
+    for name in plan_names(plan):
+        streaks[name] = current_win_streak(rows, name)
+        totals = brawler_totals(rows, name)
+        wins[name] = totals["wins"]
+        matches[name] = totals["matches"]
+    return {"streaks": streaks, "wins": wins, "matches": matches}
+
+
+def plan_row_progress(plan, trophies, streaks=None, wins=None, matches=None):
+    """One row per plan brawler with what it has and whether it is done.
+
+    A row without a known count has `have: None` and `done: False`; a
+    wins, matches or streak row without a ledger match has `have: 0`.
+    """
+    known = _known_counts(trophies)
+    runs = _known_counts(streaks)
+    won = _known_counts(wins)
+    played = _known_counts(matches)
+    rows = []
+    for row in normalise_plan(plan):
+        have = _row_have(row, known, runs, won, played)
+        rows.append({
+            "brawler": row["brawler"],
+            "kind": row.get("kind") or "trophies",
+            "target": row["target"],
+            "have": have,
+            "done": have is not None and have >= row["target"],
+        })
+    return rows
+
+
 def sort_plan(plan, by="target"):
     """A new plan sorted by target (lowest first) or by brawler name."""
     rows = normalise_plan(plan)
