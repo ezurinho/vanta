@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "stats": {
+    "repair_memory": {
+      "wins": 1,
+      "losses": 0,
+      "tries": 1,
+      "last": "2026-12-29T23:14:37Z"
+    },
+    "refresh_tests_cache": {
+      "wins": 1,
+      "losses": 0,
+      "tries": 1,
+      "last": "2026-12-29T23:14:43Z"
+    }
+  },
+  "blocked": [],
+  "history": [
+    {
+      "ts": "2026-12-29T23:14:37Z",
+      "kind": "repair_memory",
+      "context": "memory",
+      "score": 0.6,
+      "ok": true,
+      "detail": "wrote a fresh memory"
+    },
+    {
+      "ts": "2026-12-29T23:14:43Z",
+      "kind": "refresh_tests_cache",
+      "context": "tests_cache",
+      "score": 0.3438,
+      "ok": true,
+      "detail": "12/12 light tests passed; suite 3903 tests (3663 headless, 240 Tk-window)"
+    }
+  ],
+  "last_observation": {
+    "timestamp": "2026-12-29T23:14:44Z",
+    "version": "0.9.21",
+    "checks": {
+      "version_consistency": true,
+      "docs_index": true,
+      "readme_truth": true,
+      "action_pins": true,
+      "workflow_hygiene": true,
+      "english_copy": true,
+      "memory_validity": true,
+      "tests_cache": true,
+      "docs_counts": true
+    },
+    "failed": [],
+    "tests": {
+      "total": 12,
+      "passed": 12,
+      "failed": 0,
+      "skipped": 0,
+      "command": "python -m unittest -q tests.test_release_doc tests.test_readme_flags tests.test_brand"
+    },
+    "ci": "success",
+    "deps": {
+      "declared": 2,
+      "missing": 0,
+      "outdated": 0,
+      "pinned": 0,
+      "missing_names": [],
+      "outdated_names": [],
+      "note": "installed versions compared with the declared floors; latest release not checked offline"
+    },
+    "errors": []
+  }
+}
