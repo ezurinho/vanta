@@ -1,8 +1,10 @@
 # VANTA
 
-[![Download for Windows](https://img.shields.io/badge/Download-VANTA%200.9.20-2ea44f?style=for-the-badge&logo=github)](https://github.com/ezurinho/vanta/releases/latest/download/VANTA-Setup-0.9.20.exe) [![All releases](https://img.shields.io/badge/Releases-all%20versions-1f6feb?style=for-the-badge&logo=github)](https://github.com/ezurinho/vanta/releases)
+[![Download for Windows](https://img.shields.io/badge/Download-VANTA%200.9.21-2ea44f?style=for-the-badge&logo=github)](https://github.com/ezurinho/vanta/releases/latest/download/VANTA-Setup-0.9.21.exe) [![All releases](https://img.shields.io/badge/Releases-all%20versions-1f6feb?style=for-the-badge&logo=github)](https://github.com/ezurinho/vanta/releases)
 
 VANTA reads the screen and plays Brawl Stars in a local sandbox, or on an emulator or phone with an explicit command. It sends input only when you arm it.
+
+Release [0.9.21](https://github.com/ezurinho/vanta/releases/tag/v0.9.21) (2026-12-29): **repo agent**. Every repo now ships one autonomous agent with no LLM. It observes the repo's own checks (version files, docs index, README truth, workflow pins and hygiene, English copy, saved test cache, dependencies and memory), decides with rules, acts on the best safe fix (version sync, README commands, docs test counts, workflow hygiene, test cache and memory repair) and learns from every outcome in `.agent/memory.json`. An action that fails twice on the same context is left alone and a success clears the block; the Settings data card shows the same one-line status. New `vanta agent run [--dry-run] [--json]`, `vanta agent status [--json]` and `vanta agent reset-memory`. New tests `tests/test_round222.py` (34 checks). Assets: `VANTA.exe`, `VANTA-Setup-0.9.21.exe`, `LICENSE`, `SHA256SUMS.txt`, `release-manifest.json`, `release-manifest.json.sig`.
 
 Release [0.9.20](https://github.com/ezurinho/vanta/releases/tag/v0.9.20) (2026-12-29): **crash-safe data files, HUD checks and playstyle tuning**. Settings, learning and playstyle options now write atomically, keep the last good copy as `.bak`, restore it when the file is damaged and keep the broken bytes as `.corrupt`; Settings shows `recovered: ...` or `load warning: ...` before the saved line. HUD layout files are validated before a run, the super point+radius uses square pixels on 16:9 frames, `vanta doctor` and `--check` add a `hud_layout` line and `--hud-layout bad.json` exits 9. `pyla.resolve` finds imported playstyles in the user folder, and `vanta compare --json` plus `vanta --bench --json` print machine-readable rows for tuning. New tests `tests/test_round221.py` (51 checks). Assets: `VANTA.exe`, `VANTA-Setup-0.9.20.exe`, `LICENSE`, `SHA256SUMS.txt`, `release-manifest.json`, `release-manifest.json.sig`.
 
@@ -96,7 +98,7 @@ Release [0.5.70](https://github.com/ezurinho/vanta/releases/tag/v0.5.70) (2026-1
 
 ## Install
 
-1. Download `VANTA-Setup-0.9.20.exe` from the release page and run it: it installs per user, adds a Start Menu entry and a Desktop shortcut, shows in Settings > Apps with Uninstall, and keeps your data on updates. `VANTA.exe` alone still runs without an installer.
+1. Download `VANTA-Setup-0.9.21.exe` from the release page and run it: it installs per user, adds a Start Menu entry and a Desktop shortcut, shows in Settings > Apps with Uninstall, and keeps your data on updates. `VANTA.exe` alone still runs without an installer.
 2. From a source checkout, run `install.cmd`. It creates a private Python runtime and leaves `vanta.cmd` in the folder.
 3. Run `vanta.cmd setup --lang en` to find the device, then `vanta.cmd doctor --lang en` for the environment report.
 
@@ -105,13 +107,31 @@ Release [0.5.70](https://github.com/ezurinho/vanta/releases/tag/v0.5.70) (2026-1
 - Sandbox: set `VANTA_SIM=1` before `VANTA.exe` (PowerShell: `$env:VANTA_SIM=1; .\VANTA.exe`). Home starts a match with the bundled maps and styles and does not open Brawl Stars.
 - Live: run `vanta.cmd --check --lang en` until it says `READY`, rehearse with `vanta.cmd --shadow 20`, then arm it with `vanta.cmd --live 15 --arm --allow attack`. Auto next has three modes in Settings: off (`--no-fullauto`), next match through the lobby (default), or rematch (`--rematch`, the result panel's PLAY AGAIN).
 - Stop with Ctrl+C or create `%TEMP%\vanta.stop`. A second live session is refused while `session.lock` exists.
-- Helpers: `python -m vanta setup`, `python -m vanta doctor`, `python -m vanta pyla`, `python -m vanta harness`, `python -m vanta capture`, `python -m vanta bench`, `python -m vanta coach`, `python -m vanta plan`, `python -m vanta backup` and `python -m vanta brief`.
+- Helpers: `python -m vanta setup`, `python -m vanta doctor`, `python -m vanta pyla`, `python -m vanta harness`, `python -m vanta capture`, `python -m vanta bench`, `python -m vanta coach`, `python -m vanta plan`, `python -m vanta backup`, `python -m vanta brief` and `python -m vanta agent`.
 - The **playstyle harness** (`python -m vanta harness check`, `fuzz`, `replay`, `validate`, `doctor`, `update`) runs the checks, the fuzzer and the match-log report of the old `pyla-playstyles` repository. `VANTA_CONFIG=/path/to/config.json` runs the app on a file-based config instead of `settings.json`; every key is the same.
 - Engine check without a device: `vanta.cmd --selftest`.
+
+## Repo agent
+
+VANTA ships one small repo agent that runs on the repository's own checks. It has no LLM and it is not a chatbot: four steps in a loop.
+
+- **Observe**: reads the real signals: version files, docs index, README truth (flags and commands against the CLI), pinned workflow actions, workflow hygiene, the English copy check, the saved test cache, dependencies and the agent memory. It never opens a window and never builds the exe.
+- **Decide**: ranks safe actions with rules. Each candidate scores `base * (0.25 + 0.75 * rate)`, where `rate` is the learned success rate of that action kind (it starts at 0.5).
+- **Act**: applies the best action for real: sync version files, sync README commands, sync docs test counts, fix workflow hygiene, refresh the test cache, repair or compact memory. A dry run computes the change without writing.
+- **Learn**: saves every outcome in `.agent/memory.json`. An action that fails twice on the same context is left alone; a success clears the block. The hit rate goes up as outcomes land.
+
+Commands:
+
+- `python -m vanta agent run [--dry-run] [--json]`: one cycle (observe, decide, act, learn).
+- `python -m vanta agent status [--json]`: hit rate, per-action stats, blocked actions and the last outcome.
+- `python -m vanta agent reset-memory`: archives `.agent/memory.json` to `.agent/memory.archive-<stamp>.json` and starts fresh.
+
+Settings shows the same one-line status in the data card, for example `agent: refresh test cache · hit rate 67% (4/6) · 1 blocked`.
 
 ## Features
 
 - Screen-only engine with a headless test suite and an optional ONNX model you provide.
+- Repo agent: one autonomous agent per repo with no LLM. It observes the repo's own checks, decides with rules, applies the best safe fix and learns from every outcome in `.agent/memory.json`; an action that fails twice on the same context is left alone. Run it with `python -m vanta agent run [--dry-run] [--json]`, read it with `vanta agent status [--json]` or reset it with `vanta agent reset-memory`. Settings shows the one-line status in the data card.
 - Flat Home brief: last 7 days, daily match goal, goal streak, tilt guard line and the setup checks.
 - Tilt guard: off, 2, 3 or 5 losses in one sitting; Home says how close the next break is and suggests a 10 min pause.
 - Coach from own matches: the playstyles page names the playstyle file with the best decided win rate in the current mode (two finished matches minimum, sample shown, one click to use it); the profile shows per-brawler win rate, five-match block progress, a pin-best action and a Markdown coach report export that names the playstyle of the ten newest matches. The profile coach note also names the best own brawler in the current mode (`best in <mode>: <brawler> W-L (rate)`, two finished matches in that mode minimum, so a brawler that only wins elsewhere is never crowned). `python -m vanta coach --mode gem_grab` prints the same report on stdout without writing a file; `--mode all` (the default) pools every mode and an unknown mode id exits 2.
@@ -173,7 +193,7 @@ foes: bull"` turns the names seen on the draft screen into the draft state (bans
 
 `python -m vanta.gui` accepts `--version`, `--selftest`, `--out`, `--mode`, `--background`, `--minimized`, `--silent` and `--ui-smoke`. The live command also accepts `--no-overlay` and `--ui-status PATH`.
 
-`setup` adds `--profile-dir`. `capture` adds `--record`, `--replay`, `--seconds` and `--max-frames`. `bench` adds `--pipeline`, `--seconds`, `--moving`, `--fixture`, `--scenarios`, `--sizes` and `--budget-ms`. `compare` adds `--modes`, `--matches`, `--seed`, `--no-lead`, `--solo`, `--brawler` and `--json`. `plan` adds `--set`, `--clear`, `--remove`, `--sort`, `--push-all`, `--target`, `--ladder`, `--progress`, `--json`, `--export` and `--import`. `backup` adds `--export`, `--import` and `--latest`. `brief` adds `--json`.
+`setup` adds `--profile-dir`. `capture` adds `--record`, `--replay`, `--seconds` and `--max-frames`. `bench` adds `--pipeline`, `--seconds`, `--moving`, `--fixture`, `--scenarios`, `--sizes` and `--budget-ms`. `compare` adds `--modes`, `--matches`, `--seed`, `--no-lead`, `--solo`, `--brawler` and `--json`. `plan` adds `--set`, `--clear`, `--remove`, `--sort`, `--push-all`, `--target`, `--ladder`, `--progress`, `--json`, `--export` and `--import`. `backup` adds `--export`, `--import` and `--latest`. `brief` adds `--json`. `agent` adds `--dry-run` and `--json`; its action is `run` (default), `status` or `reset-memory`.
 
 ## Updates
 

@@ -1,3 +1,14 @@
+# VANTA 0.9.21
+
+The repo agent: observe, decide, act and learn.
+
+- **Repo agent**: `vanta/core/repo_agent.py` runs on the repo's own checks with no LLM. `observe()` reads the version files, docs index, README truth, pinned workflow actions, workflow hygiene, the English copy check, the saved test cache, dependencies, recent errors and memory. `decide()` ranks safe actions with rules (`base * (0.25 + 0.75 * rate)`), `act()` applies the best one for real or computes it on a dry run, and `learn()` saves every outcome in `.agent/memory.json`. An action that fails twice on the same context is blocked and skipped; a success clears the block.
+- **Actions**: sync version files, sync README commands, sync docs test counts, fix workflow hygiene, refresh the test cache, repair memory and compact memory. Every action is idempotent and safe; nothing deletes user data, pushes or publishes.
+- **CLI**: `python -m vanta agent run [--dry-run] [--json]`, `python -m vanta agent status [--json]` and `python -m vanta agent reset-memory`; `python -m vanta.core.repo_agent` runs the same commands.
+- **Settings**: the data card shows the same one-line status (`agent: <last decision> · hit rate NN% (wins/tries) · N blocked`) in the app's light and dark palettes.
+- **Tests**: `tests/test_round222.py` (34 checks). Docs counts updated (3903 tests, 3663 headless, 240 Tk-window).
+- Assets: VANTA.exe, VANTA-Setup-0.9.21.exe, LICENSE, SHA256SUMS.txt, release-manifest.json, release-manifest.json.sig.
+
 # VANTA 0.9.20
 
 Crash-safe data files, HUD validation and playstyle tuning.

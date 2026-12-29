@@ -170,6 +170,9 @@ def main(argv=None) -> int:
     if argv[:1] == ["brief"]:
         from .core.brief_cli import main as brief_cli
         return brief_cli(argv[1:])
+    if argv[:1] == ["agent"]:
+        from .core.agent_cli import main as agent_cli
+        return agent_cli(argv[1:])
     parser = argparse.ArgumentParser(
         prog="vanta",
         epilog="vanta setup: find an emulator or USB phone and save its profile; "
@@ -182,12 +185,13 @@ def main(argv=None) -> int:
                "vanta compare: run the same seeded bench for several playstyles; "
                "vanta plan: show, set, export or import the farm plan; "
                "vanta backup: save or restore the settings, learning and options; "
-               "vanta brief: print the week, today, the trophy goal and the plan")
+               "vanta brief: print the week, today, the trophy goal and the plan; "
+               "vanta agent: run the repo agent or read its memory")
     parser.add_argument("command", nargs="?",
                         choices=("setup", "doctor", "pyla", "harness",
                                  "capture", "bench", "coach", "draft", "compare",
-                                 "plan", "backup", "brief"),
-                        metavar="setup|doctor|pyla|harness|capture|bench|coach|draft|compare|plan|backup|brief",
+                                 "plan", "backup", "brief", "agent"),
+                        metavar="setup|doctor|pyla|harness|capture|bench|coach|draft|compare|plan|backup|brief|agent",
                         help="setup: find a device; doctor: report setup; "
                              "pyla: edit playstyles; harness: check, fuzz or "
                              "replay a playstyle; capture: record and replay "
@@ -196,7 +200,8 @@ def main(argv=None) -> int:
                              "plan: show, set, export or import the farm plan; "
                              "backup: save or restore the settings, learning "
                              "and playstyle options; brief: print the daily "
-                             "brief")
+                             "brief; agent: run the repo agent, read its memory "
+                             "or reset it")
     parser.add_argument("--version", action="version", version=banner())
     parser.add_argument("--selftest", action="store_true", help="run the headless engine check")
     parser.add_argument("--ui", action="store_true", help="open the desktop app")

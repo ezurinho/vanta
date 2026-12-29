@@ -274,6 +274,16 @@ included, live under `vanta/ui/`. The names below are basenames.
   `corrupt`, restores the `.bak` copy when the main file is damaged and keeps
   the broken bytes as `.corrupt`. Settings, learning and playstyle options
   use it and report a repair through `errors.load_notice`.
+- `repo_agent.py` — the autonomous repo agent with no LLM: `observe()`,
+  `decide()`, `act()`, `learn()`, `run_cycle()` and `status()`. It reads the
+  repo's own checks (version files, docs index, README truth, offline action
+  pins, workflow hygiene, English copy, saved test cache, docs counts,
+  dependencies, errors), ranks safe actions with `base * (0.25 + 0.75 * rate)`,
+  applies the best one and saves every outcome in `.agent/memory.json`. Two
+  failures on the same `(kind, context)` block the action; a success clears
+  it. `agent_cli.py` wires `vanta agent run [--dry-run] [--json]`,
+  `status [--json]` and `reset-memory`; the Settings data card shows
+  `ui_line()` in the theme accent color.
 - `resources.py` — where bundled files live in development and inside the
   .exe, plus `farm_root()` (the app data folder when frozen, the checkout
   root in development) and `engine_status()` (what the app can actually reach: capture, adb,
@@ -310,7 +320,7 @@ tests on any machine with `ruff` installed (it skips otherwise, and the skip is
 itself tested). `.github/workflows/quality.yml` runs the same `ruff` gate plus
 `scripts/headless_suite.py` and the documentation checks on Windows and
 Ubuntu. It does not build Tk windows and does not need an emulator, a phone or
-a visible window. The full 3869-test suite remains a local/manual check.
+a visible window. The full 3903-test suite remains a local/manual check.
 
 Line coverage of `vanta/` measured with the full suite and `coverage.py` is
 86% (the counts move with any edit, so the percentage is the durable number).

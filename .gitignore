@@ -44,3 +44,10 @@ data/
 
 # Local agent skills: development-time only, not app code.
 .codex/
+
+# The repo agent keeps its memory in the tree; the test cache and archives
+# are local state.
+.agent/tests-cache.json
+.agent/memory.archive-*.json
+.agent/memory.corrupt-*.json
+.agent/*.tmp

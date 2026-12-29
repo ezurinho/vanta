@@ -6,7 +6,7 @@ import tkinter as tk
 from tkinter import filedialog
 
 from ... import APP_NAME, __version__
-from ...core import autostart, backup
+from ...core import autostart, backup, repo_agent
 from ...core.brawlers import BY_ID
 from ...core.breaks import next_every, normalise_every
 from ...core.guard import next_tilt, normalise_tilt
@@ -47,6 +47,11 @@ def _shown_dir(path: str) -> str:
     if home and path.lower().startswith(home.lower() + os.sep):
         return "%USERPROFILE%" + path[len(home):]
     return path
+
+
+def agent_label(parent):
+    """The repo agent line: the same one-line status the CLI prints."""
+    return T.label(parent, repo_agent.ui_line(), T.EYEBROW, fg=T.ACCENT)
 
 
 class SettingsPage(tk.Frame):
@@ -305,10 +310,19 @@ class SettingsPage(tk.Frame):
         # a pass that arrives before the panel's Configure still cuts the
         # line to the box instead of leaving it wider than the panel.
         self.logs_path.bind("<Configure>", lambda e: self._fit_logs(e.width))
-        self.persistence = T.label(data.body, app.t("settings.saved"),
+        # The saved line and the repo agent line share one quiet block so
+        # the data card folds both together before it is cut.
+        self._notes = tk.Frame(data.body, bg=T.SURFACE)
+        self._notes.pack(fill="x", pady=(T.GAP_ROW, 0))
+        self.persistence = T.label(self._notes, app.t("settings.saved"),
                                    T.EYEBROW, fg=T.DIM, wraplength=380,
                                    justify="left")
-        self.persistence.pack(anchor="w", pady=(T.GAP_ROW, 0))
+        self.persistence.pack(anchor="w")
+        self._agent_text = repo_agent.ui_line()
+        self.agent_line = T.label(self._notes, self._agent_text, T.EYEBROW,
+                                   fg=T.ACCENT)
+        self.agent_line.pack(anchor="w", fill="x", pady=(T.GAP_CONTROL, 0))
+        self.agent_line.bind("<Configure>", lambda e: self._fit_agent(e.width))
         self._persistence_shown = True
         # Start with Windows: one HKCU Run value, read back after the write.
         # It lives in the data card, not the session column: the session
@@ -460,6 +474,13 @@ class SettingsPage(tk.Frame):
         text = fit(self._logs_dir, max(120, width - 16), T.SMALL)
         T.set_if_changed(self.logs_path, text=text)
 
+    def _fit_agent(self, width):
+        """The agent line is one line: cut to the column, never wrapped."""
+        if width <= 1:
+            return
+        text = fit(self._agent_text, max(120, width - 16), T.EYEBROW)
+        T.set_if_changed(self.agent_line, text=text)
+
     def _fit_lang_note(self, event):
         """The restart note gives way before it runs under the options."""
         if event.width <= 1:
@@ -552,7 +573,7 @@ class SettingsPage(tk.Frame):
         if self.data_panel in before:
             full_data = self.data_panel.winfo_reqheight()
             if not self._persistence_shown:
-                full_data += self.persistence.winfo_reqheight() + 4
+                full_data += self._notes.winfo_reqheight() + T.GAP_ROW
             need = visible - self.data_panel.winfo_reqheight() + full_data
         self._about_need = visible + T.GAP_TIGHT + about.winfo_reqheight()
         # When the column is a few pixels short, the About card drops its
@@ -575,15 +596,17 @@ class SettingsPage(tk.Frame):
             else:
                 self.about_text.pack_forget()
             about.fit()
-        # The persistence line is the data card's quietest sentence: it
-        # gives way when the column is short, before the card is cut.
+        # The saved line and the agent line are the data card's quietest
+        # sentences: they give way when the column is short, before the card
+        # is cut.
         want_note = height >= need
         if want_note != self._persistence_shown:
             self._persistence_shown = want_note
             if want_note:
-                self.persistence.pack(anchor="w", pady=(T.GAP_ROW, 0))
+                self._notes.pack(fill="x", pady=(T.GAP_ROW, 0),
+                                 before=self.startup_row)
             else:
-                self.persistence.pack_forget()
+                self._notes.pack_forget()
             self.data_panel.fit()
 
     def _set_left_state(self, state):
@@ -856,6 +879,7 @@ class SettingsPage(tk.Frame):
         self.refresh_language()
         self.refresh_mode()
         self.refresh_persistence()
+        self.refresh_agent()
         refresh_pick = getattr(self.app, "_refresh_pick", None)
         if callable(refresh_pick):
             refresh_pick()
@@ -952,6 +976,7 @@ class SettingsPage(tk.Frame):
             room = self.logs_path.master.winfo_width()
         self._fit_logs(room)
         self.refresh_persistence()
+        self.refresh_agent()
         if self._buttons_language is None:
             self._build_language_buttons()
         # The engine probe is a subprocess: reopening Settings must not
@@ -1031,3 +1056,14 @@ class SettingsPage(tk.Frame):
             return
         self.persistence.configure(
             text=self.app.t("settings.saved"), fg=T.DIM)
+
+    def refresh_agent(self):
+        """Read the agent memory and paint the one-line status."""
+        self._agent_text = repo_agent.ui_line()
+        self.agent_line.configure(text=self._agent_text, fg=T.ACCENT)
+        try:
+            width = int(self.agent_line.winfo_width())
+        except (AttributeError, tk.TclError, TypeError, ValueError):
+            width = 0
+        if width > 1:
+            self._fit_agent(width)
