@@ -49,13 +49,22 @@ The new checks cover real gates the agent could not see before (README flag
 coverage, commit trailers, agent ignore rules), and observation does less
 repeated work per cycle.
 
+## Agent line
+
+- `python -m vanta agent run`: `agent: refresh test cache · hit rate 100% (3/3) · 0 blocked`
+  (12/12 light tests passed; suite 3919 tests: 3679 headless, 240 Tk-window).
+- `python -m vanta agent run` again: `agent: nothing to do · hit rate 100% (3/3) · 0 blocked`.
+- `python -m vanta agent status`:
+  `agent: refresh test cache · hit rate 100% (3/3) · 0 blocked`.
+
 ## Checks
 
 - `python -m ruff check .` clean.
-- `python -m pytest -q tests/test_round223.py tests/test_round222.py
-  tests/test_round198.py`: passed.
-- `python -m pytest -q tests/test_release_doc.py tests/test_readme_flags.py
-  tests/test_brand.py`: passed.
+- `python -m pytest -q tests/test_round223.py`: 16 passed, 7 subtests passed.
+- `python -m pytest -q tests/test_round222.py tests/test_round198.py
+  tests/test_release_doc.py tests/test_readme_flags.py tests/test_brand.py
+  tests/test_docs_numbers.py`: 54 passed, 1 skipped, 426 subtests passed
+  (the skip is the measured-coverage check, which runs in CI after coverage).
 - `python tools/check_english.py`, `python tools/check_readme_cli.py`,
   `python tools/check_workflow_hygiene.py`, `python tools/check_action_pins.py
   --self-test`, `python tools/check_commit_trailers.py --self-test`: green.

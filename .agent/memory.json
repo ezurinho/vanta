@@ -8,10 +8,22 @@
       "last": "2026-12-29T23:14:37Z"
     },
     "refresh_tests_cache": {
-      "wins": 1,
+      "wins": 2,
       "losses": 0,
-      "tries": 1,
-      "last": "2026-12-29T23:14:43Z"
+      "tries": 2,
+      "last": "2026-12-30T16:28:31Z",
+      "streak": 0,
+      "best_streak": 0,
+      "contexts": {
+        "tests_cache": {
+          "wins": 1,
+          "losses": 0,
+          "tries": 1,
+          "last": "2026-12-30T16:28:31Z",
+          "streak": 0,
+          "best_streak": 0
+        }
+      }
     }
   },
   "blocked": [],
@@ -31,15 +43,27 @@
       "score": 0.3438,
       "ok": true,
       "detail": "12/12 light tests passed; suite 3903 tests (3663 headless, 240 Tk-window)"
+    },
+    {
+      "ts": "2026-12-30T16:28:31Z",
+      "kind": "refresh_tests_cache",
+      "context": "tests_cache",
+      "score": 0.4125,
+      "ok": true,
+      "explored": false,
+      "detail": "12/12 light tests passed; suite 3919 tests (3679 headless, 240 Tk-window)"
     }
   ],
   "last_observation": {
-    "timestamp": "2026-12-29T23:14:44Z",
-    "version": "0.9.21",
+    "timestamp": "2026-12-30T16:28:33Z",
+    "version": "0.9.22",
     "checks": {
       "version_consistency": true,
       "docs_index": true,
       "readme_truth": true,
+      "readme_cli": true,
+      "commit_trailers": true,
+      "agent_ignore": true,
       "action_pins": true,
       "workflow_hygiene": true,
       "english_copy": true,
