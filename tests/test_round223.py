@@ -488,6 +488,19 @@ class NewChecksTest(unittest.TestCase):
                 ok, detail = repo_agent._commit_trailers_check(tmp)
             self.assertFalse(ok)
             self.assertIn("outside the allowed author", detail)
+            # A shallow clone's root commit has no parents: the identity line
+            # ends in a tab and must keep its five fields.
+            root_identity = ("ezurinho\t300234059+ezurinho@users.noreply.github.com\t"
+                             "ezurinho\t300234059+ezurinho@users.noreply.github.com\t")
+            parsed = repo_agent._parse_git_records(
+                "\x1e" + root_identity + "\x1fShallow root\n\x1d")
+            self.assertEqual(parsed[0], root_identity)
+            self.assertEqual(parsed[1], "Shallow root")
+            with mock.patch.object(repo_agent, "_git_commit_records",
+                                   return_value=(parsed[0], parsed[1])):
+                ok, detail = repo_agent._commit_trailers_check(tmp)
+            self.assertTrue(ok, detail)
+            self.assertIn("last 1 commit(s) clean", detail)
 
     def test_read_cache_reads_each_file_once(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -722,6 +722,26 @@ def _readme_cli_problems(root, cache=None, flags_by_source=None):
     return missing
 
 
+def _parse_git_records(text):
+    """Split `git log --format=%x1e...%x1f%B%x1d` output into two texts.
+
+    A shallow clone has a root commit with no parents: its identity ends in
+    a tab, so only line breaks are stripped and the empty parent field stays.
+    """
+    identities = []
+    messages = []
+    for chunk in (text or "").split("\x1d"):
+        chunk = chunk.strip("\r\n")
+        if chunk.startswith("\x1e"):
+            chunk = chunk[1:]
+        if not chunk:
+            continue
+        identity, _sep, body = chunk.partition("\x1f")
+        identities.append(identity.strip("\r\n"))
+        messages.append(body)
+    return "\n".join(identities), "\n".join(messages)
+
+
 def _git_commit_records(root, limit):
     """One `git log` call: the newest commit identities and messages."""
     done = subprocess.run(
@@ -732,18 +752,7 @@ def _git_commit_records(root, limit):
     if done.returncode != 0:
         detail = (done.stderr or done.stdout or "git log failed").strip()
         raise RuntimeError(detail or "git log failed")
-    identities = []
-    messages = []
-    for chunk in done.stdout.split("\x1d"):
-        chunk = chunk.strip("\r\n")
-        if chunk.startswith("\x1e"):
-            chunk = chunk[1:]
-        if not chunk:
-            continue
-        identity, _sep, body = chunk.partition("\x1f")
-        identities.append(identity.strip())
-        messages.append(body)
-    return "\n".join(identities), "\n".join(messages)
+    return _parse_git_records(done.stdout)
 
 
 def _commit_trailers_check(root, limit=GIT_LOG_LIMIT):
