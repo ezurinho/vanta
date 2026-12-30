@@ -53,11 +53,13 @@ def main(argv=None, root=None) -> int:
         print(data["report_line"])
         print("memory: %s (%s)" % (data["memory_path"], data.get("memory_state", "ok")))
         for kind, row in sorted(data["per_kind"].items()):
-            print("  %-24s %d/%d wins (rate %.2f)" % (
-                kind, row["wins"], row["tries"], row["rate"]))
+            print("  %-24s %d/%d wins (rate %.2f, recent %.2f, conf %.2f %s, streak %d)" % (
+                kind, row["wins"], row["tries"], row["rate"], row["recent_rate"],
+                row["confidence"], row["confidence_level"], row["streak"]))
         for row in data["blocked"]:
-            print("  blocked: %s %s (%d failures)" % (
-                row["kind"], row["context"], row["failures"]))
+            print("  blocked: %s %s (%d failures, retry after %s)" % (
+                row["kind"], row["context"], row["failures"],
+                row.get("cooldown_until") or "?"))
         return 0
     result = repo_agent.reset_memory(base)
     if args.json:

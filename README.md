@@ -1,8 +1,10 @@
 # VANTA
 
-[![Download for Windows](https://img.shields.io/badge/Download-VANTA%200.9.21-2ea44f?style=for-the-badge&logo=github)](https://github.com/ezurinho/vanta/releases/latest/download/VANTA-Setup-0.9.21.exe) [![All releases](https://img.shields.io/badge/Releases-all%20versions-1f6feb?style=for-the-badge&logo=github)](https://github.com/ezurinho/vanta/releases)
+[![Download for Windows](https://img.shields.io/badge/Download-VANTA%200.9.22-2ea44f?style=for-the-badge&logo=github)](https://github.com/ezurinho/vanta/releases/latest/download/VANTA-Setup-0.9.22.exe) [![All releases](https://img.shields.io/badge/Releases-all%20versions-1f6feb?style=for-the-badge&logo=github)](https://github.com/ezurinho/vanta/releases)
 
 VANTA reads the screen and plays Brawl Stars in a local sandbox, or on an emulator or phone with an explicit command. It sends input only when you arm it.
+
+Release [0.9.22](https://github.com/ezurinho/vanta/releases/tag/v0.9.22) (2026-12-30): **sharper repo agent**. The repo agent now learns from context: the score blends the all-time rate, the newest eight outcomes and the rate for that exact context, so one workflow file's failures do not drag down another. It keeps a failure streak that resets on success, shows per-kind confidence, recent rate and streak in status, blocks a failing action for a 7-day cooldown instead of forever, and tries a close untried action once when the top kind already has four tries. New checks `readme_cli`, `commit_trailers` and `agent_ignore` join the loop, with new actions `sync_readme_flags` and `fix_gitignore`; observation reads each file once per cycle. New tests `tests/test_round223.py` (16 checks). Assets: `VANTA.exe`, `VANTA-Setup-0.9.22.exe`, `LICENSE`, `SHA256SUMS.txt`, `release-manifest.json`, `release-manifest.json.sig`.
 
 Release [0.9.21](https://github.com/ezurinho/vanta/releases/tag/v0.9.21) (2026-12-29): **repo agent**. Every repo now ships one autonomous agent with no LLM. It observes the repo's own checks (version files, docs index, README truth, workflow pins and hygiene, English copy, saved test cache, dependencies and memory), decides with rules, acts on the best safe fix (version sync, README commands, docs test counts, workflow hygiene, test cache and memory repair) and learns from every outcome in `.agent/memory.json`. An action that fails twice on the same context is left alone and a success clears the block; the Settings data card shows the same one-line status. New `vanta agent run [--dry-run] [--json]`, `vanta agent status [--json]` and `vanta agent reset-memory`. New tests `tests/test_round222.py` (34 checks). Assets: `VANTA.exe`, `VANTA-Setup-0.9.21.exe`, `LICENSE`, `SHA256SUMS.txt`, `release-manifest.json`, `release-manifest.json.sig`.
 
@@ -98,7 +100,7 @@ Release [0.5.70](https://github.com/ezurinho/vanta/releases/tag/v0.5.70) (2026-1
 
 ## Install
 
-1. Download `VANTA-Setup-0.9.21.exe` from the release page and run it: it installs per user, adds a Start Menu entry and a Desktop shortcut, shows in Settings > Apps with Uninstall, and keeps your data on updates. `VANTA.exe` alone still runs without an installer.
+1. Download `VANTA-Setup-0.9.22.exe` from the release page and run it: it installs per user, adds a Start Menu entry and a Desktop shortcut, shows in Settings > Apps with Uninstall, and keeps your data on updates. `VANTA.exe` alone still runs without an installer.
 2. From a source checkout, run `install.cmd`. It creates a private Python runtime and leaves `vanta.cmd` in the folder.
 3. Run `vanta.cmd setup --lang en` to find the device, then `vanta.cmd doctor --lang en` for the environment report.
 
@@ -115,10 +117,10 @@ Release [0.5.70](https://github.com/ezurinho/vanta/releases/tag/v0.5.70) (2026-1
 
 VANTA ships one small repo agent that runs on the repository's own checks. It has no LLM and it is not a chatbot: four steps in a loop.
 
-- **Observe**: reads the real signals: version files, docs index, README truth (flags and commands against the CLI), pinned workflow actions, workflow hygiene, the English copy check, the saved test cache, dependencies and the agent memory. It never opens a window and never builds the exe.
-- **Decide**: ranks safe actions with rules. Each candidate scores `base * (0.25 + 0.75 * rate)`, where `rate` is the learned success rate of that action kind (it starts at 0.5).
-- **Act**: applies the best action for real: sync version files, sync README commands, sync docs test counts, fix workflow hygiene, refresh the test cache, repair or compact memory. A dry run computes the change without writing.
-- **Learn**: saves every outcome in `.agent/memory.json`. An action that fails twice on the same context is left alone; a success clears the block. The hit rate goes up as outcomes land.
+- **Observe**: reads the real signals: version files, docs index, README truth (flags and commands against the CLI), README flag coverage (`readme_cli`), recent commit trailers and author (`commit_trailers`), local agent ignore rules (`agent_ignore`), pinned workflow actions, workflow hygiene, the English copy check, the saved test cache, dependencies and the agent memory. Each file is read once per cycle. It never opens a window and never builds the exe.
+- **Decide**: ranks safe actions with rules. Each candidate scores `base * (0.25 + 0.75 * rate)`, where `rate` blends the all-time Laplace rate (0.4), the newest eight outcomes (0.2) and the rate for that exact context (0.4); all three start at 0.5. When the top kind already has four tries and a lower untried kind is close in score, the agent tries the lower one once to learn its real rate.
+- **Act**: applies the best action for real: sync version files, sync README commands, sync README flags, sync docs test counts, fix workflow hygiene, fix the agent `.gitignore` rules, refresh the test cache, repair or compact memory. A dry run computes the change without writing.
+- **Learn**: saves every outcome in `.agent/memory.json`: per-kind and per-context wins, losses, tries, failure streak and best streak, plus the block list. An action that fails twice on the same context is blocked for a 7-day cooldown, then free to retry; a success clears the block and resets the streak. `status` shows per-kind confidence, recent rate and streak. The hit rate goes up as outcomes land.
 
 Commands:
 
@@ -131,7 +133,7 @@ Settings shows the same one-line status in the data card, for example `agent: re
 ## Features
 
 - Screen-only engine with a headless test suite and an optional ONNX model you provide.
-- Repo agent: one autonomous agent per repo with no LLM. It observes the repo's own checks, decides with rules, applies the best safe fix and learns from every outcome in `.agent/memory.json`; an action that fails twice on the same context is left alone. Run it with `python -m vanta agent run [--dry-run] [--json]`, read it with `vanta agent status [--json]` or reset it with `vanta agent reset-memory`. Settings shows the one-line status in the data card.
+- Repo agent: one autonomous agent per repo with no LLM. It observes the repo's own checks, decides with rules and context-aware rates (all-time, newest eight outcomes and that exact context), applies the best safe fix and learns from every outcome in `.agent/memory.json`; an action that fails twice on the same context rests for a 7-day cooldown, a success clears it and resets the failure streak, and `status` shows per-kind confidence, recent rate and streak. Run it with `python -m vanta agent run [--dry-run] [--json]`, read it with `vanta agent status [--json]` or reset it with `vanta agent reset-memory`. Settings shows the one-line status in the data card.
 - Flat Home brief: last 7 days, daily match goal, goal streak, tilt guard line and the setup checks.
 - Tilt guard: off, 2, 3 or 5 losses in one sitting; Home says how close the next break is and suggests a 10 min pause.
 - Coach from own matches: the playstyles page names the playstyle file with the best decided win rate in the current mode (two finished matches minimum, sample shown, one click to use it); the profile shows per-brawler win rate, five-match block progress, a pin-best action and a Markdown coach report export that names the playstyle of the ten newest matches. The profile coach note also names the best own brawler in the current mode (`best in <mode>: <brawler> W-L (rate)`, two finished matches in that mode minimum, so a brawler that only wins elsewhere is never crowned). `python -m vanta coach --mode gem_grab` prints the same report on stdout without writing a file; `--mode all` (the default) pools every mode and an unknown mode id exits 2.

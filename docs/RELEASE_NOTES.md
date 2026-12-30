@@ -1,3 +1,17 @@
+# VANTA 0.9.22
+
+Sharper repo agent: context-aware rates, recency, streaks, cooldown and exploration.
+
+- **Context-aware rates**: `decide()` now scores with `effective_rate`, a blend of the all-time Laplace rate (0.4), the newest eight outcomes (0.2) and the rate for that exact `(kind, context)` pair (0.4). A clean workflow file is no longer punished for another file's failures, and a short history still matches the shared Laplace value exactly. `rate(kind)` keeps the shared formula.
+- **Recency and streaks**: `recent_rate` reads the newest eight outcomes so the score reacts faster when an action stops working. Each kind and context now tracks a failure `streak` and `best_streak`; a success resets the streak to zero.
+- **Cooldown**: a blocked `(kind, context)` now rests for a 7-day cooldown (`BLOCK_COOLDOWN_S`) instead of forever. Once the cooldown passes the action is available again; a retry that fails starts a new cooldown and a success clears the block.
+- **Exploration**: `choose_candidate()` skips blocked top actions (the next available action wins) and, when the top available kind already has four tries and a lower untried kind scores at least 60% of it, tries the lower one once so its real rate can be learned. History rows record `explored`.
+- **Confidence in status**: `status()` and `vanta agent status` show per-kind `confidence` (`tries / (tries + 2)`), its level (`none`, `low`, `medium`, `high`), `recent_rate`, `streak`, `best_streak` and per-context rows, plus the blocked action's `cooldown_until`.
+- **New checks and actions**: `readme_cli` checks that every visible CLI flag is named in the README; `commit_trailers` checks the last 50 commits for tool trailers and the allowed author; `agent_ignore` checks that `.gitignore` covers local agent state and keeps `memory.json` tracked. New actions `sync_readme_flags` (adds missing flags to the Command-line options section) and `fix_gitignore` (adds the local agent ignore rules and removes a broad `.agent/` ignore). All are safe and idempotent.
+- **Faster observation**: each file is read once per cycle through a read cache, the CLI flag map is parsed once and shared by `readme_truth` and `readme_cli`, the commit check uses one `git log` call and the GitHub remote slug is cached per checkout.
+- **Tests**: `tests/test_round223.py` (16 checks). Docs counts updated (3919 tests, 3679 headless, 240 Tk-window).
+- Assets: VANTA.exe, VANTA-Setup-0.9.22.exe, LICENSE, SHA256SUMS.txt, release-manifest.json, release-manifest.json.sig.
+
 # VANTA 0.9.21
 
 The repo agent: observe, decide, act and learn.

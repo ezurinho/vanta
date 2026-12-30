@@ -3,8 +3,14 @@
 No LLM and no chatbot. One cycle reads the repository's real signals, ranks
 safe actions with rules, applies the best one and saves the outcome in
 `.agent/memory.json`. An action that fails twice on the same context is left
-alone; a success clears the block. Every repo shares the same interface:
-`observe`, `decide`, `act`, `learn`, `run_cycle` and `status`.
+alone for a cooldown; a success clears the block. The score blends the
+all-time Laplace rate, the newest outcomes and the rate for that context, so
+the agent learns faster and does not punish a clean context for another
+context's failures. When the top action already has enough tries, it tries a
+close untried action once to learn its real rate.
+
+Every repo shares the same interface: `observe`, `decide`, `act`, `learn`,
+`run_cycle` and `status`.
 
 Nothing here imports Tk, captures a frame or opens a window. Every helper
 process runs hidden (`hidden_kwargs`).
@@ -19,7 +25,7 @@ import re
 import shutil
 import subprocess
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from . import safefile
@@ -29,7 +35,19 @@ MEMORY_REL = ".agent/memory.json"
 TESTS_CACHE_REL = ".agent/tests-cache.json"
 HISTORY_CAP = 200
 BLOCK_AFTER = 2
+BLOCK_COOLDOWN_S = 7 * 24 * 3600
+RECENT_WINDOW = 8
+EXPLORE_AFTER = 4
+EXPLORE_RATIO = 0.6
+GIT_LOG_LIMIT = 50
 CACHE_MAX_AGE_S = 7 * 24 * 3600
+AGENT_IGNORES = (
+    ".agent/tests-cache.json",
+    ".agent/memory.archive-*.json",
+    ".agent/memory.corrupt-*.json",
+    ".agent/*.tmp",
+)
+BROAD_AGENT_IGNORES = (".agent", ".agent/", ".agent/*", ".agent/**", ".agent/*.json")
 LIGHT_TESTS = ("tests.test_release_doc", "tests.test_readme_flags", "tests.test_brand")
 LIGHT_COMMAND = "python -m unittest -q " + " ".join(LIGHT_TESTS)
 DOCS = ("README.md", "docs/ARCHITECTURE.md", "docs/QUALITY.md", "docs/FEATURES.md")
@@ -49,6 +67,23 @@ README_SOURCES = (
     "vanta/core/brief_cli.py",
     "vanta/core/agent_cli.py",
 )
+SUBCOMMAND_SOURCES = ("vanta/pyla.py",)
+SOURCE_COMMANDS = {
+    "vanta/__main__.py": "python -m vanta",
+    "vanta/core/live.py": "python -m vanta.live",
+    "vanta/gui.py": "python -m vanta.gui",
+    "vanta/core/setup.py": "setup",
+    "vanta/core/doctor.py": "doctor",
+    "vanta/core/capture.py": "capture",
+    "vanta/core/pipeline_bench.py": "bench",
+    "vanta/pyla.py": "pyla",
+    "vanta/core/draft_cli.py": "draft",
+    "vanta/core/compare.py": "compare",
+    "vanta/core/plan_cli.py": "plan",
+    "vanta/core/backup_cli.py": "backup",
+    "vanta/core/brief_cli.py": "brief",
+    "vanta/core/agent_cli.py": "agent",
+}
 
 _PYPROJECT_VERSION = re.compile(r'^version\s*=\s*"(\d+\.\d+\.\d+)"', re.MULTILINE)
 _DUNDER_VERSION = re.compile(r'__version__\s*=\s*"(\d+\.\d+\.\d+)"')
@@ -72,6 +107,7 @@ _FAILED_RE = re.compile(r"FAILED \(([^)]*)\)")
 _OK_RE = re.compile(r"(?m)^OK(?:\s*\(([^)]*)\))?\s*$")
 
 _TOOL_CACHE: dict = {}
+_REMOTE_CACHE: dict = {}
 
 
 def default_root() -> str:
@@ -94,6 +130,11 @@ def _stamp() -> str:
     return datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
 
 
+def _utc_after(seconds) -> str:
+    return (datetime.now(timezone.utc) + timedelta(seconds=float(seconds))).strftime(
+        "%Y-%m-%dT%H:%M:%SZ")
+
+
 def _age_seconds(timestamp) -> float | None:
     if not isinstance(timestamp, str):
         return None
@@ -104,12 +145,18 @@ def _age_seconds(timestamp) -> float | None:
     return max(0.0, (datetime.now(timezone.utc) - then).total_seconds())
 
 
-def _read(root, relative):
+def _read(root, relative, cache=None):
+    """Read one file; a per-cycle `cache` dict reads each path once."""
+    if isinstance(cache, dict) and relative in cache:
+        return cache[relative]
     try:
         with open(os.path.join(root, relative), encoding="utf-8", errors="replace") as handle:
-            return handle.read()
+            text = handle.read()
     except OSError:
-        return None
+        text = None
+    if isinstance(cache, dict):
+        cache[relative] = text
+    return text
 
 
 def _newline_of(path: str) -> str:
@@ -175,6 +222,26 @@ def _valid_memory(data) -> bool:
             value = row.get(key, 0)
             if not isinstance(value, int) or isinstance(value, bool) or value < 0:
                 return False
+        for key in ("streak", "best_streak"):
+            if key in row:
+                value = row[key]
+                if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+                    return False
+        contexts = row.get("contexts")
+        if contexts is not None:
+            if not isinstance(contexts, dict):
+                return False
+            for ctx in contexts.values():
+                if not isinstance(ctx, dict):
+                    return False
+                for key in ("wins", "losses", "tries"):
+                    value = ctx.get(key, 0)
+                    if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+                        return False
+                if "streak" in ctx:
+                    value = ctx["streak"]
+                    if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+                        return False
     for row in blocked:
         if not isinstance(row, dict) or not isinstance(row.get("kind"), str):
             return False
@@ -215,6 +282,10 @@ def _save_memory(base, memory) -> bool:
         return False
 
 
+def _laplace(wins, losses) -> float:
+    return (int(wins) + 1) / (int(wins) + int(losses) + 2)
+
+
 def rate(kind, memory) -> float:
     """Laplace-prior success rate of one action kind: starts at 0.5."""
     row = (memory.get("stats") or {}).get(kind) if isinstance(memory, dict) else None
@@ -222,7 +293,73 @@ def rate(kind, memory) -> float:
         return 0.5
     wins = int(row.get("wins", 0) or 0)
     losses = int(row.get("losses", 0) or 0)
-    return (wins + 1) / (wins + losses + 2)
+    return _laplace(wins, losses)
+
+
+def recent_rate(kind, memory, window=RECENT_WINDOW) -> float:
+    """Laplace rate over the newest `window` outcomes of one kind.
+
+    Old wins and losses fall out of the window, so a kind that stopped
+    working loses its high rate faster than the all-time Laplace rate does.
+    """
+    history = memory.get("history") if isinstance(memory, dict) else None
+    if isinstance(history, list):
+        rows = [row for row in history if isinstance(row, dict) and row.get("kind") == kind]
+        if rows:
+            recent = rows[-max(1, int(window)):]
+            wins = sum(1 for row in recent if row.get("ok"))
+            return _laplace(wins, len(recent) - wins)
+    return rate(kind, memory)
+
+
+def context_rate(kind, context, memory) -> float:
+    """Laplace rate for one `(kind, context)` pair; 0.5 when it is new."""
+    context = str(context or "")
+    row = (memory.get("stats") or {}).get(kind) if isinstance(memory, dict) else None
+    if isinstance(row, dict):
+        contexts = row.get("contexts")
+        if isinstance(contexts, dict):
+            found = contexts.get(context)
+            if isinstance(found, dict):
+                return _laplace(found.get("wins", 0), found.get("losses", 0))
+            return 0.5
+    history = memory.get("history") if isinstance(memory, dict) else None
+    if isinstance(history, list):
+        outcomes = [bool(entry.get("ok")) for entry in history
+                    if isinstance(entry, dict) and entry.get("kind") == kind
+                    and str(entry.get("context") or "") == context]
+        if outcomes:
+            wins = sum(1 for ok in outcomes if ok)
+            return _laplace(wins, len(outcomes) - wins)
+    return 0.5
+
+
+def effective_rate(kind, context, memory) -> float:
+    """Blend the kind rate, its newest outcomes and this context's own rate.
+
+    With one context and at most `RECENT_WINDOW` outcomes the three values
+    are the same, so the score matches the shared Laplace formula exactly.
+    """
+    return round(0.4 * rate(kind, memory) + 0.2 * recent_rate(kind, memory)
+                 + 0.4 * context_rate(kind, context, memory), 10)
+
+
+def confidence(kind, memory) -> float:
+    """How much evidence the kind has: `tries / (tries + 2)` from 0 to 1."""
+    row = (memory.get("stats") or {}).get(kind) if isinstance(memory, dict) else None
+    tries = int(row.get("tries", 0) or 0) if isinstance(row, dict) else 0
+    return tries / (tries + 2) if tries else 0.0
+
+
+def confidence_level(tries) -> str:
+    tries = int(tries or 0)
+    if tries <= 0:
+        return "none"
+    if tries == 1:
+        return "low"
+    if tries < 5:
+        return "medium"
+    return "high"
 
 
 def hit_rate(memory) -> float:
@@ -232,16 +369,65 @@ def hit_rate(memory) -> float:
     return wins / tries if tries else 0.0
 
 
-def is_blocked(memory, kind, context) -> bool:
+def _blocked_entry(memory, kind, context):
     for row in (memory.get("blocked") or []) if isinstance(memory, dict) else []:
         if (isinstance(row, dict) and row.get("kind") == kind
                 and row.get("context") == context
                 and int(row.get("failures", 0) or 0) >= BLOCK_AFTER):
-            return True
-    return False
+            return row
+    return None
 
 
-def memory_summary(memory) -> dict:
+def _parse_utc(value):
+    if not isinstance(value, str):
+        return None
+    try:
+        return datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    except ValueError:
+        return None
+
+
+def cooldown_left(entry, now=None) -> float | None:
+    """Seconds until a blocked action may be tried again; None means always blocked."""
+    if not isinstance(entry, dict):
+        return None
+    since = _parse_utc(entry.get("since"))
+    if since is None:
+        return None
+    current = _parse_utc(now) if isinstance(now, str) else now
+    if not isinstance(current, datetime):
+        current = datetime.now(timezone.utc)
+    return max(0.0, BLOCK_COOLDOWN_S - max(0.0, (current - since).total_seconds()))
+
+
+def is_blocked(memory, kind, context, now=None) -> bool:
+    entry = _blocked_entry(memory, kind, context)
+    if entry is None:
+        return False
+    left = cooldown_left(entry, now)
+    return left is None or left > 0
+
+
+def _context_summary(contexts) -> dict:
+    out = {}
+    if not isinstance(contexts, dict):
+        return out
+    for context in sorted(contexts):
+        row = contexts[context] if isinstance(contexts[context], dict) else {}
+        w = int(row.get("wins", 0) or 0)
+        losses = int(row.get("losses", 0) or 0)
+        out[str(context)] = {
+            "wins": w,
+            "losses": losses,
+            "tries": int(row.get("tries", 0) or 0),
+            "rate": round(_laplace(w, losses), 4),
+            "streak": int(row.get("streak", 0) or 0),
+            "last": row.get("last"),
+        }
+    return out
+
+
+def memory_summary(memory, now=None) -> dict:
     stats = (memory.get("stats") or {}) if isinstance(memory, dict) else {}
     wins = 0
     tries = 0
@@ -257,13 +443,26 @@ def memory_summary(memory) -> dict:
             "wins": w,
             "losses": losses,
             "tries": t,
-            "rate": round((w + 1) / (w + losses + 2), 4),
+            "rate": round(_laplace(w, losses), 4),
+            "recent_rate": round(recent_rate(kind, memory), 4),
+            "confidence": round(confidence(kind, memory), 4),
+            "confidence_level": confidence_level(t),
+            "streak": int(row.get("streak", 0) or 0),
+            "best_streak": int(row.get("best_streak", 0) or 0),
+            "contexts": _context_summary(row.get("contexts")),
             "last": row.get("last"),
         }
-    blocked = [
-        dict(entry) for entry in ((memory.get("blocked") or []) if isinstance(memory, dict) else [])
-        if isinstance(entry, dict) and int(entry.get("failures", 0) or 0) >= BLOCK_AFTER
-    ]
+    blocked = []
+    for entry in ((memory.get("blocked") or []) if isinstance(memory, dict) else []):
+        if not (isinstance(entry, dict) and int(entry.get("failures", 0) or 0) >= BLOCK_AFTER):
+            continue
+        left = cooldown_left(entry, now)
+        if left is not None and left <= 0:
+            continue
+        item = dict(entry)
+        if left is not None:
+            item["cooldown_left_s"] = int(round(left))
+        blocked.append(item)
     history = memory.get("history") if isinstance(memory, dict) else []
     last = history[-1] if isinstance(history, list) and history else None
     return {
@@ -283,6 +482,10 @@ def title_for(kind, context="") -> str:
         return "sync version files"
     if kind == "sync_readme_commands":
         return "sync README commands"
+    if kind == "sync_readme_flags":
+        return "sync README flags"
+    if kind == "fix_gitignore":
+        return "fix agent gitignore"
     if kind == "sync_docs_counts":
         return "sync docs test counts"
     if kind == "fix_workflow_hygiene":
@@ -323,6 +526,10 @@ def status(root=None) -> dict:
     summary["memory_state"] = state
     summary["report_line"] = report_line(title, memory)
     summary["last_observation"] = memory.get("last_observation")
+    summary["block_after"] = BLOCK_AFTER
+    summary["cooldown_hours"] = BLOCK_COOLDOWN_S // 3600
+    summary["recent_window"] = RECENT_WINDOW
+    summary["explore_after"] = EXPLORE_AFTER
     return summary
 
 
@@ -336,14 +543,14 @@ def _first(pattern, text):
     return found.group(1) if found else None
 
 
-def _version_info(root) -> dict:
-    pyproject = _read(root, "pyproject.toml") or ""
-    init = _read(root, "vanta/__init__.py") or ""
-    github_version = (_read(root, ".github/version") or "").strip() or None
-    readme = _read(root, "README.md") or ""
-    security = _read(root, "SECURITY.md") or ""
-    releases = _read(root, "docs/RELEASES.md") or ""
-    notes = _read(root, "docs/RELEASE_NOTES.md") or ""
+def _version_info(root, cache=None) -> dict:
+    pyproject = _read(root, "pyproject.toml", cache) or ""
+    init = _read(root, "vanta/__init__.py", cache) or ""
+    github_version = (_read(root, ".github/version", cache) or "").strip() or None
+    readme = _read(root, "README.md", cache) or ""
+    security = _read(root, "SECURITY.md", cache) or ""
+    releases = _read(root, "docs/RELEASES.md", cache) or ""
+    notes = _read(root, "docs/RELEASE_NOTES.md", cache) or ""
     install = _INSTALL_BLOCK.search(readme)
     fields = {
         "pyproject": _first(_PYPROJECT_VERSION, pyproject),
@@ -389,9 +596,9 @@ def _round_doc_name(version):
     return None
 
 
-def _docs_index_problems(root, info) -> list:
+def _docs_index_problems(root, info, cache=None) -> list:
     problems = []
-    readme = _read(root, "README.md") or ""
+    readme = _read(root, "README.md", cache) or ""
     version = info.get("canonical")
     for target in re.findall(r"\]\(([^)#\s]+)(?:#[^)]*)?\)", readme):
         if re.match(r"^[a-z]+://", target) or target.startswith("mailto:"):
@@ -421,8 +628,8 @@ def _docs_index_problems(root, info) -> list:
     return problems
 
 
-def _root_commands(root) -> list:
-    text = _read(root, "vanta/__main__.py") or ""
+def _root_commands(root, cache=None) -> list:
+    text = _read(root, "vanta/__main__.py", cache) or ""
     try:
         tree = ast.parse(text)
     except SyntaxError:
@@ -439,27 +646,60 @@ def _root_commands(root) -> list:
     return []
 
 
-def _readme_truth_problems(root):
-    readme = _read(root, "README.md") or ""
-    accepted = {"--help"}
+def _cli_flags(root, cache=None) -> dict:
+    """Visible long flags per CLI source, in registration order.
+
+    A flag whose `help` is `argparse.SUPPRESS` stays out: the help output
+    never shows it, so the README does not have to name it.
+    """
+    result = {}
     for relative in README_SOURCES:
-        text = _read(root, relative)
+        text = _read(root, relative, cache)
         if not text:
             continue
         try:
             tree = ast.parse(text)
         except SyntaxError:
             continue
+        flags = []
         for node in ast.walk(tree):
-            if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+            if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
                     and node.func.attr == "add_argument"):
-                for arg in node.args:
-                    if (isinstance(arg, ast.Constant) and isinstance(arg.value, str)
-                            and arg.value.startswith("--")):
-                        accepted.add(arg.value)
+                continue
+            hidden = any(
+                kw.arg == "help" and isinstance(kw.value, ast.Attribute)
+                and kw.value.attr == "SUPPRESS"
+                for kw in node.keywords)
+            if hidden:
+                continue
+            for arg in node.args:
+                if (isinstance(arg, ast.Constant) and isinstance(arg.value, str)
+                        and arg.value.startswith("--") and arg.value not in flags):
+                    flags.append(arg.value)
+        result[relative] = flags
+    return result
+
+
+def _visible_cli_flags(flags_by_source) -> list:
+    found = []
+    for relative, flags in (flags_by_source or {}).items():
+        if relative in SUBCOMMAND_SOURCES:
+            continue
+        for flag in flags:
+            if flag not in found:
+                found.append(flag)
+    return found
+
+
+def _readme_truth_problems(root, cache=None, flags_by_source=None):
+    readme = _read(root, "README.md", cache) or ""
+    accepted = {"--help"}
+    flags = flags_by_source if isinstance(flags_by_source, dict) else _cli_flags(root, cache)
+    for found in flags.values():
+        accepted.update(found)
     named = set(re.findall(r"(?<![\w-])(--[a-z][a-z0-9-]*)", readme))
     unknown = sorted(named - accepted)
-    commands = _root_commands(root)
+    commands = _root_commands(root, cache)
     documented = set(re.findall(r"(?:vanta\.cmd|python -m vanta)\s+([a-z][a-z0-9-]*)", readme))
     missing = [cmd for cmd in commands if cmd not in documented]
     problems = []
@@ -468,6 +708,79 @@ def _readme_truth_problems(root):
     if unknown:
         problems.append("unknown flags: %s" % ", ".join(unknown))
     return problems, missing, unknown
+
+
+def _readme_cli_problems(root, cache=None, flags_by_source=None):
+    """Visible CLI flags that never reached the README (the reverse check)."""
+    readme = _read(root, "README.md", cache) or ""
+    named = set(re.findall(r"(?<![\w-])(--[a-z][a-z0-9-]*)", readme))
+    flags = flags_by_source if isinstance(flags_by_source, dict) else _cli_flags(root, cache)
+    missing = []
+    for flag in _visible_cli_flags(flags):
+        if flag not in named and flag not in missing:
+            missing.append(flag)
+    return missing
+
+
+def _git_commit_records(root, limit):
+    """One `git log` call: the newest commit identities and messages."""
+    done = subprocess.run(
+        ["git", "log", "--use-mailmap", "--max-count=%d" % int(limit),
+         "--format=%x1e%aN%x09%aE%x09%cN%x09%cE%x09%p%x1f%B%x1d"],
+        cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace",
+        timeout=8, **hidden_kwargs())
+    if done.returncode != 0:
+        detail = (done.stderr or done.stdout or "git log failed").strip()
+        raise RuntimeError(detail or "git log failed")
+    identities = []
+    messages = []
+    for chunk in done.stdout.split("\x1d"):
+        chunk = chunk.strip("\r\n")
+        if chunk.startswith("\x1e"):
+            chunk = chunk[1:]
+        if not chunk:
+            continue
+        identity, _sep, body = chunk.partition("\x1f")
+        identities.append(identity.strip())
+        messages.append(body)
+    return "\n".join(identities), "\n".join(messages)
+
+
+def _commit_trailers_check(root, limit=GIT_LOG_LIMIT):
+    """Check recent commits for tool trailers and a foreign author."""
+    if not os.path.exists(os.path.join(root, ".git")):
+        return True, "no git metadata to check (not a git checkout)"
+    tool = _load_tool(root, "tools/check_commit_trailers.py")
+    try:
+        identities, messages = _git_commit_records(root, limit)
+    except (OSError, RuntimeError, subprocess.SubprocessError) as error:
+        return False, "git log failed: %s" % error
+    bad = tool.bad_trailers(messages)
+    wrong = tool.wrong_identities(identities)
+    count = len([line for line in identities.splitlines() if line.strip()])
+    problems = []
+    if bad:
+        problems.append("tool trailers: %s" % "; ".join(bad[:3]))
+    if wrong:
+        problems.append("%d commit(s) outside the allowed author" % len(wrong))
+    if problems:
+        return False, "; ".join(problems)
+    return True, "last %d commit(s) clean: ezurinho author, no tool trailers" % count
+
+
+def _agent_ignore_problems(root, cache=None) -> list:
+    text = _read(root, ".gitignore", cache)
+    if text is None:
+        return [".gitignore is missing"]
+    lines = [line.strip() for line in text.splitlines()]
+    problems = []
+    for pattern in AGENT_IGNORES:
+        if pattern not in lines:
+            problems.append(".gitignore misses %s" % pattern)
+    broad = [line for line in lines if line in BROAD_AGENT_IGNORES]
+    if broad:
+        problems.append(".gitignore ignores all of .agent/ and hides memory.json: %s" % broad[0])
+    return problems
 
 
 def _action_pin_problems(root):
@@ -652,8 +965,8 @@ def _installed_version(name):
         return None
 
 
-def _deps_info(root) -> dict:
-    text = _read(root, "pyproject.toml") or ""
+def _deps_info(root, cache=None) -> dict:
+    text = _read(root, "pyproject.toml", cache) or ""
     deps = []
     data = None
     try:
@@ -763,17 +1076,20 @@ def _gh_last_run(root):
     gh = shutil.which("gh")
     if not gh:
         return None
-    repo = None
-    try:
-        remote = subprocess.run(
-            ["git", "remote", "get-url", "origin"], cwd=root, capture_output=True,
-            text=True, timeout=4, **hidden_kwargs())
-        if remote.returncode == 0:
-            match = re.search(r"github\.com[:/]([^/]+/[^/]+?)(?:\.git)?$", remote.stdout.strip())
-            if match:
-                repo = match.group(1)
-    except (OSError, subprocess.SubprocessError):
-        return None
+    repo = _REMOTE_CACHE.get(os.path.abspath(root))
+    if repo is None:
+        try:
+            remote = subprocess.run(
+                ["git", "remote", "get-url", "origin"], cwd=root, capture_output=True,
+                text=True, timeout=4, **hidden_kwargs())
+            if remote.returncode == 0:
+                match = re.search(
+                    r"github\.com[:/]([^/]+/[^/]+?)(?:\.git)?$", remote.stdout.strip())
+                if match:
+                    repo = match.group(1)
+                    _REMOTE_CACHE[os.path.abspath(root)] = repo
+        except (OSError, subprocess.SubprocessError):
+            return None
     if not repo:
         return None
     command = [gh, "run", "list", "--repo", repo, "--limit", "1", "--json",
@@ -781,7 +1097,7 @@ def _gh_last_run(root):
     try:
         done = subprocess.run(
             command, cwd=root, capture_output=True, text=True,
-            encoding="utf-8", errors="replace", timeout=6, **hidden_kwargs())
+            encoding="utf-8", errors="replace", timeout=5, **hidden_kwargs())
     except (OSError, subprocess.SubprocessError):
         return None
     if done.returncode != 0:
@@ -822,7 +1138,8 @@ def _ci_state(root, check_ci=True) -> dict:
 def observe(root=None, check_ci=True) -> dict:
     """Read the repo's real signals without opening a window or building."""
     base = os.path.abspath(root or default_root())
-    info = _version_info(base)
+    reads = {}
+    info = _version_info(base, reads)
     version = info.get("canonical")
     checks = []
 
@@ -833,7 +1150,7 @@ def observe(root=None, check_ci=True) -> dict:
         else "; ".join(info["problems"]),
     })
 
-    docs_problems = _docs_index_problems(base, info)
+    docs_problems = _docs_index_problems(base, info, reads)
     checks.append({
         "name": "docs_index",
         "ok": not docs_problems,
@@ -841,12 +1158,36 @@ def observe(root=None, check_ci=True) -> dict:
         else "; ".join(docs_problems),
     })
 
-    readme_problems, _missing, _unknown = _readme_truth_problems(base)
+    flags_by_source = _cli_flags(base, reads)
+    readme_problems, _missing, _unknown = _readme_truth_problems(base, reads, flags_by_source)
     checks.append({
         "name": "readme_truth",
         "ok": not readme_problems,
         "detail": "README flags and commands match the CLI" if not readme_problems
         else "; ".join(readme_problems),
+    })
+
+    cli_missing = _readme_cli_problems(base, reads, flags_by_source)
+    checks.append({
+        "name": "readme_cli",
+        "ok": not cli_missing,
+        "detail": ("README names all %d visible CLI flags" % len(_visible_cli_flags(flags_by_source)))
+        if not cli_missing else "README misses flags: %s" % ", ".join(cli_missing),
+    })
+
+    trailer_ok, trailer_detail = _commit_trailers_check(base)
+    checks.append({
+        "name": "commit_trailers",
+        "ok": trailer_ok,
+        "detail": trailer_detail,
+    })
+
+    ignore_problems = _agent_ignore_problems(base, reads)
+    checks.append({
+        "name": "agent_ignore",
+        "ok": not ignore_problems,
+        "detail": ".gitignore covers local agent state and keeps memory.json tracked"
+        if not ignore_problems else "; ".join(ignore_problems),
     })
 
     pin_count, pin_problems = _action_pin_problems(base)
@@ -924,7 +1265,7 @@ def observe(root=None, check_ci=True) -> dict:
         "checks": checks,
         "ci": _ci_state(base, check_ci),
         "errors": _recent_errors(base, cache, memory),
-        "deps": _deps_info(base),
+        "deps": _deps_info(base, reads),
         "timestamp": _utc_now(),
     }
 
@@ -960,6 +1301,36 @@ def available_candidates(candidates, memory) -> list:
     return [c for c in candidates if not is_blocked(memory, c.get("kind"), c.get("context"))]
 
 
+def _tries(kind, memory) -> int:
+    row = (memory.get("stats") or {}).get(kind) if isinstance(memory, dict) else None
+    return int(row.get("tries", 0) or 0) if isinstance(row, dict) else 0
+
+
+def choose_candidate(candidates, memory):
+    """Pick the next action and say whether it was an exploration.
+
+    The best available candidate wins. A blocked top candidate is skipped for
+    the next available one (`explored=True`). When the top available kind
+    already has `EXPLORE_AFTER` tries and a lower untried kind is close in
+    score (at least `EXPLORE_RATIO` of the top), the lower one is tried once
+    so its real rate can be learned instead of waiting forever.
+    """
+    ranked = [c for c in candidates if isinstance(c, dict)]
+    available = available_candidates(ranked, memory)
+    if not available:
+        return None, False
+    top = available[0]
+    explored = bool(ranked) and top is not ranked[0]
+    if _tries(top.get("kind"), memory) >= EXPLORE_AFTER:
+        for candidate in available[1:]:
+            if candidate.get("kind") == top.get("kind"):
+                continue
+            if (_tries(candidate.get("kind"), memory) == 0
+                    and candidate.get("score", 0) >= EXPLORE_RATIO * top.get("score", 0)):
+                return candidate, True
+    return top, explored
+
+
 def decide(observation, memory=None) -> list:
     """Rank safe actions from the observation and the learned success rates."""
     memory = memory if isinstance(memory, dict) else empty_memory()
@@ -977,7 +1348,7 @@ def decide(observation, memory=None) -> list:
             "title": title_for(kind, context),
             "reason": reason,
             "base": round(float(base), 4),
-            "score": round(float(base) * (0.25 + 0.75 * rate(kind, memory)), 4),
+            "score": round(float(base) * (0.25 + 0.75 * effective_rate(kind, context, memory)), 4),
             "expected": expected,
         }
 
@@ -1007,6 +1378,16 @@ def decide(observation, memory=None) -> list:
     if check and not check.get("ok") and "missing commands:" in (check.get("detail") or ""):
         add("sync_readme_commands", "readme_commands", 0.85, check.get("detail", ""),
             "README names every CLI command")
+
+    check = checks.get("readme_cli")
+    if check and not check.get("ok"):
+        add("sync_readme_flags", "readme_flags", 0.84, check.get("detail", ""),
+            "README names every visible CLI flag")
+
+    check = checks.get("agent_ignore")
+    if check and not check.get("ok"):
+        add("fix_gitignore", "agent_ignore", 0.7, check.get("detail", ""),
+            ".gitignore covers local agent state and keeps memory.json tracked")
 
     docs_check = checks.get("docs_counts")
     if (docs_check and not docs_check.get("ok")
@@ -1151,6 +1532,169 @@ def _act_sync_readme_commands(base, context, dry, options):
                 "detail": "README still misses commands: %s" % ", ".join(still)}
     return {"ok": True, "changed": ["README.md"],
             "detail": "added commands to the Helpers line: %s" % ", ".join(missing)}
+
+
+_OPTIONS_HEADING = "## Command-line options"
+
+
+def _readme_flag_missing(root, cache=None, flags_by_source=None):
+    """Missing visible flags grouped by the command that registers them."""
+    readme = _read(root, "README.md", cache) or ""
+    named = set(re.findall(r"(?<![\w-])(--[a-z][a-z0-9-]*)", readme))
+    flags = flags_by_source if isinstance(flags_by_source, dict) else _cli_flags(root, cache)
+    grouped = {}
+    order = []
+    for relative in README_SOURCES:
+        if relative in SUBCOMMAND_SOURCES:
+            continue
+        command = SOURCE_COMMANDS.get(relative, relative)
+        for flag in flags.get(relative, []):
+            if flag in named:
+                continue
+            if command not in grouped:
+                grouped[command] = []
+                order.append(command)
+            if flag not in grouped[command]:
+                grouped[command].append(flag)
+                named.add(flag)
+    return grouped, order
+
+
+def _flags_phrase(flags) -> str:
+    items = ["`%s`" % flag for flag in flags]
+    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
+
+
+def _append_flags_to_list(existing, flags) -> str:
+    existing = existing.strip()
+    if not existing:
+        return _flags_phrase(flags)
+    if " and " in existing:
+        head, _sep, tail = existing.rpartition(" and ")
+        existing = head + ", " + tail
+    if len(flags) == 1:
+        return existing + " and " + _flags_phrase(flags)
+    return existing + ", " + _flags_phrase(flags)
+
+
+def _add_flags_to_options(readme, grouped, order):
+    """Add missing flags into the Command-line options section, in place."""
+    lines = readme.replace("\r\n", "\n").split("\n")
+    start = next((i for i, line in enumerate(lines) if line.strip() == _OPTIONS_HEADING), None)
+    if start is None:
+        return None, []
+    end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith("## ")), len(lines))
+    section = lines[start:end]
+    added = []
+    helper_index = next((i for i, line in enumerate(section) if line.startswith("`setup` adds ")), None)
+    for command in order:
+        flags = grouped.get(command) or []
+        if not flags:
+            continue
+        if command.startswith("python -m "):
+            prefix = "`%s` accepts " % command
+            idx = next((i for i, line in enumerate(section) if line.startswith(prefix)), None)
+            if idx is not None:
+                line = section[idx].rstrip()
+                body = line[len(prefix):]
+                if body.endswith("."):
+                    section[idx] = line[:len(prefix)] + _append_flags_to_list(body[:-1], flags) + "."
+                else:
+                    section[idx] = line[:len(prefix)] + _append_flags_to_list(body, flags)
+                added.append("%s %s" % (command, " ".join(flags)))
+                continue
+        pattern = re.compile(r"(`%s` adds )([^.;]*)" % re.escape(command))
+        replaced = False
+        for i, line in enumerate(section):
+            match = pattern.search(line)
+            if match:
+                joined = _append_flags_to_list(match.group(2), flags)
+                section[i] = line[:match.start()] + match.group(1) + joined + line[match.end():]
+                added.append("%s %s" % (command, " ".join(flags)))
+                replaced = True
+                break
+        if replaced:
+            continue
+        sentence = "`%s` adds %s." % (command, _flags_phrase(flags))
+        if helper_index is not None:
+            section[helper_index] = section[helper_index].rstrip() + " " + sentence
+        else:
+            section.append("")
+            section.append(sentence)
+            helper_index = len(section) - 1
+        added.append("%s %s" % (command, " ".join(flags)))
+    if not added:
+        return readme, []
+    lines[start:end] = section
+    text = "\n".join(lines)
+    if not text.endswith("\n"):
+        text += "\n"
+    return text, added
+
+
+def _act_sync_readme_flags(base, context, dry, options):
+    grouped, order = _readme_flag_missing(base)
+    if not grouped:
+        return {"ok": True, "changed": [], "detail": "README names every visible CLI flag"}
+    readme = _read(base, "README.md")
+    if readme is None:
+        return {"ok": False, "changed": [], "detail": "README.md is missing"}
+    new_text, added = _add_flags_to_options(readme, grouped, order)
+    if new_text is None:
+        return {"ok": False, "changed": [],
+                "detail": "README has no Command-line options section"}
+    if dry:
+        return {"ok": True, "changed": ["README.md"],
+                "detail": "dry run: would add flags to README: %s" % ", ".join(added)}
+    try:
+        _write(base, "README.md", new_text)
+    except OSError as error:
+        return {"ok": False, "changed": [], "detail": "write failed for README.md: %s" % error}
+    remaining = _readme_cli_problems(base)
+    if remaining:
+        return {"ok": False, "changed": ["README.md"],
+                "detail": "README still misses flags: %s" % ", ".join(remaining)}
+    return {"ok": True, "changed": ["README.md"],
+            "detail": "added flags to README: %s" % ", ".join(added)}
+
+
+def _act_fix_gitignore(base, context, dry, options):
+    text = _read(base, ".gitignore")
+    if text is None:
+        text = ""
+    lines = text.replace("\r\n", "\n").split("\n")
+    while lines and lines[-1] == "":
+        lines.pop()
+    stripped = [line.strip() for line in lines]
+    broad = [line for line in stripped if line in BROAD_AGENT_IGNORES]
+    if broad:
+        lines = [line for line in lines if line.strip() not in BROAD_AGENT_IGNORES]
+    missing = [pattern for pattern in AGENT_IGNORES
+               if pattern not in [line.strip() for line in lines]]
+    if not broad and not missing:
+        return {"ok": True, "changed": [],
+                "detail": "agent state already ignored and memory stays tracked"}
+    if missing:
+        if lines and lines[-1].strip():
+            lines.append("")
+        if "# The repo agent keeps its memory in the tree" not in text:
+            lines.append("# The repo agent keeps its memory in the tree; the test cache and archives")
+            lines.append("# are local state.")
+        lines.extend(missing)
+    new_text = "\n".join(lines).rstrip("\n") + "\n"
+    change = ", ".join(missing or ["removed broad .agent ignore"])
+    if dry:
+        return {"ok": True, "changed": [".gitignore"],
+                "detail": "dry run: would update .gitignore (%s)" % change}
+    try:
+        _write(base, ".gitignore", new_text)
+    except OSError as error:
+        return {"ok": False, "changed": [], "detail": "write failed for .gitignore: %s" % error}
+    remaining = _agent_ignore_problems(base)
+    if remaining:
+        return {"ok": False, "changed": [".gitignore"], "detail": "; ".join(remaining)}
+    return {"ok": True, "changed": [".gitignore"],
+            "detail": "updated .gitignore for agent state (%s)" % change}
 
 
 def _suite_counts(root) -> dict:
@@ -1490,14 +2034,19 @@ def _compacted(memory) -> dict:
                 continue
             key = (kind, context)
             if key not in merged:
+                since = row.get("since") or _utc_now()
                 merged[key] = {"kind": kind, "context": context, "failures": failures,
-                               "since": row.get("since") or _utc_now()}
+                               "since": since,
+                               "cooldown_until": row.get("cooldown_until")
+                               or _utc_after(BLOCK_COOLDOWN_S)}
                 order.append(key)
             else:
                 merged[key]["failures"] = max(merged[key]["failures"], failures)
                 if row.get("since") and (not merged[key].get("since")
                                          or row["since"] < merged[key]["since"]):
                     merged[key]["since"] = row["since"]
+                if row.get("cooldown_until"):
+                    merged[key]["cooldown_until"] = row["cooldown_until"]
         out["blocked"] = [merged[key] for key in order]
     return out
 
@@ -1526,8 +2075,10 @@ def _act_compact_memory(base, context, dry, options):
 _ACTIONS = {
     "sync_version": _act_sync_version,
     "sync_readme_commands": _act_sync_readme_commands,
+    "sync_readme_flags": _act_sync_readme_flags,
     "sync_docs_counts": _act_sync_docs_counts,
     "fix_workflow_hygiene": _act_fix_workflow_hygiene,
+    "fix_gitignore": _act_fix_gitignore,
     "refresh_tests_cache": _act_refresh_tests_cache,
     "repair_memory": _act_repair_memory,
     "compact_memory": _act_compact_memory,
@@ -1557,7 +2108,7 @@ def act(candidate, options=None, root=None) -> dict:
 
 
 def learn(candidate, result, root=None) -> dict:
-    """Save one outcome: stats, blocked list (two failures) and history."""
+    """Save one outcome: stats, streaks, contexts, blocked list and history."""
     base = os.path.abspath(root or default_root())
     memory, state = load_memory(base)
     if state == "corrupt":
@@ -1568,9 +2119,11 @@ def learn(candidate, result, root=None) -> dict:
     ok = bool(result.get("ok"))
     detail = str(result.get("detail") or "")[:400]
     score = float(candidate.get("score") or 0.0)
+    explored = bool(result.get("explored"))
     history = [dict(row) for row in memory.get("history", []) if isinstance(row, dict)]
     history.append({"ts": now, "kind": kind, "context": context,
-                    "score": round(score, 4), "ok": ok, "detail": detail})
+                    "score": round(score, 4), "ok": ok, "explored": explored,
+                    "detail": detail})
     streak = 0
     if not ok:
         streak = 1
@@ -1587,9 +2140,25 @@ def learn(candidate, result, root=None) -> dict:
     row["tries"] = int(row.get("tries", 0) or 0) + 1
     if ok:
         row["wins"] = int(row.get("wins", 0) or 0) + 1
+        row["streak"] = 0
     else:
         row["losses"] = int(row.get("losses", 0) or 0) + 1
+        row["streak"] = streak
+    row["best_streak"] = max(int(row.get("best_streak", 0) or 0), streak)
     row["last"] = now
+    contexts = dict(row.get("contexts") or {})
+    ctx = dict(contexts.get(context) or {"wins": 0, "losses": 0, "tries": 0, "last": None})
+    ctx["tries"] = int(ctx.get("tries", 0) or 0) + 1
+    if ok:
+        ctx["wins"] = int(ctx.get("wins", 0) or 0) + 1
+        ctx["streak"] = 0
+    else:
+        ctx["losses"] = int(ctx.get("losses", 0) or 0) + 1
+        ctx["streak"] = streak
+    ctx["best_streak"] = max(int(ctx.get("best_streak", 0) or 0), streak)
+    ctx["last"] = now
+    contexts[context] = ctx
+    row["contexts"] = contexts
     stats[kind] = row
     memory["stats"] = stats
     blocked = [dict(entry) for entry in memory.get("blocked", []) if isinstance(entry, dict)]
@@ -1599,11 +2168,12 @@ def learn(candidate, result, root=None) -> dict:
         if match_index is not None:
             blocked.pop(match_index)
     elif streak >= BLOCK_AFTER:
+        entry = {"kind": kind, "context": context, "failures": streak, "since": now,
+                 "cooldown_until": _utc_after(BLOCK_COOLDOWN_S)}
         if match_index is not None:
-            blocked[match_index]["failures"] = streak
+            blocked[match_index] = entry
         else:
-            blocked.append({"kind": kind, "context": context,
-                            "failures": streak, "since": now})
+            blocked.append(entry)
     memory["blocked"] = blocked
     if not _save_memory(base, memory):
         summary = memory_summary(memory)
@@ -1643,11 +2213,12 @@ def run_cycle(options=None) -> dict:
     observation = observe(base, check_ci=check_ci)
     memory, _state = load_memory(base)
     candidates = decide(observation, memory)
-    available = available_candidates(candidates, memory)
-    chosen = available[0] if available else None
+    chosen, explored = choose_candidate(candidates, memory)
     result = None
     if chosen is not None:
         result = act(chosen, {"dryRun": dry, "root": base})
+        if explored:
+            result["explored"] = True
         if not dry:
             memory, _ = load_memory(base)
             memory["last_observation"] = _observation_digest(observation)
