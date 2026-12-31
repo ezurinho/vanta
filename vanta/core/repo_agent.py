@@ -6,9 +6,11 @@ safe actions with rules, applies the best one and saves the outcome in
 alone for a cooldown that doubles on each failed retry; a success clears the
 block. The score blends the all-time Laplace rate, the newest outcomes, the
 rate for that context, a time-decayed context rate and the kind's decayed
-rate, so the agent learns faster, reacts to stale evidence and does not
-punish a clean context for another context's failures. The memory check
-compares saved stats with the history rows and rebuilds them when they drift.
+rate, minus a small penalty for a live failure streak, so the agent learns
+faster, reacts to stale evidence and does not punish a clean context for
+another context's failures. The memory check
+compares saved stats with the history rows and rebuilds them when they drift;
+the release notes and README checks keep the six release assets named.
 When the top action already
 has enough tries, a UCB bonus picks the most promising close action to try
 once so its real rate can be learned; a blocked top action falls back to the
@@ -401,17 +403,47 @@ def context_decayed_rate(kind, context, memory, half_life_days=DECAY_HALF_LIFE_D
     return context_rate(kind, context, memory)
 
 
+def _context_streak(kind, context, memory) -> int:
+    context = str(context or "")
+    row = (memory.get("stats") or {}).get(kind) if isinstance(memory, dict) else None
+    if isinstance(row, dict):
+        contexts = row.get("contexts")
+        if isinstance(contexts, dict):
+            found = contexts.get(context)
+            if isinstance(found, dict):
+                return int(found.get("streak", 0) or 0)
+    history = memory.get("history") if isinstance(memory, dict) else None
+    streak = 0
+    if isinstance(history, list):
+        for entry in reversed(history):
+            if not isinstance(entry, dict):
+                continue
+            if entry.get("kind") != kind or str(entry.get("context") or "") != context:
+                continue
+            if entry.get("ok"):
+                break
+            streak += 1
+    return streak
+
+
+def streak_penalty(kind, context, memory) -> float:
+    """Small score penalty for a live failure streak; a success resets it."""
+    return min(0.15, 0.05 * _context_streak(kind, context, memory))
+
+
 def effective_rate(kind, context, memory) -> float:
     """Blend the kind rate, newest outcomes, context rates and decayed rate.
 
-    With one context and at most `RECENT_WINDOW` outcomes from today the
-    five values are the same, so the score matches the shared Laplace
-    formula exactly.
+    With one context and at most `RECENT_WINDOW` outcomes from today and no
+    live failure streak the values are the same, so the score matches the
+    shared Laplace formula exactly. A live failure streak subtracts a small
+    `streak_penalty` and a success clears it.
     """
-    return round(0.35 * rate(kind, memory) + 0.2 * recent_rate(kind, memory)
-                 + 0.15 * context_rate(kind, context, memory)
-                 + 0.15 * context_decayed_rate(kind, context, memory)
-                 + 0.15 * decayed_rate(kind, memory), 10)
+    blend = (0.35 * rate(kind, memory) + 0.2 * recent_rate(kind, memory)
+             + 0.15 * context_rate(kind, context, memory)
+             + 0.15 * context_decayed_rate(kind, context, memory)
+             + 0.15 * decayed_rate(kind, memory))
+    return round(max(0.0, blend - streak_penalty(kind, context, memory)), 10)
 
 
 def confidence(kind, memory) -> float:
@@ -538,8 +570,10 @@ def _context_summary(contexts, kind=None, memory=None) -> dict:
         tries = int(row.get("tries", 0) or 0)
         if kind is not None and isinstance(memory, dict):
             decayed = round(context_decayed_rate(kind, context, memory), 4)
+            penalty = round(streak_penalty(kind, context, memory), 4)
         else:
             decayed = round(_laplace(w, losses), 4)
+            penalty = 0.0
         out[str(context)] = {
             "wins": w,
             "losses": losses,
@@ -550,6 +584,7 @@ def _context_summary(contexts, kind=None, memory=None) -> dict:
             "confidence_level": confidence_level(tries),
             "streak": int(row.get("streak", 0) or 0),
             "best_streak": int(row.get("best_streak", 0) or 0),
+            "streak_penalty": penalty,
             "last": row.get("last"),
         }
     return out
@@ -739,6 +774,8 @@ def title_for(kind, context="") -> str:
         return "sync installer probe"
     if kind == "sync_release_notes_assets":
         return "sync release notes assets"
+    if kind == "sync_readme_release_assets":
+        return "sync README release assets"
     if kind == "sync_memory_stats":
         return "rebuild memory stats"
     if kind == "fix_gitignore":
@@ -1228,6 +1265,37 @@ def _release_notes_assets_check(root, cache=None):
         len(assets), version)
 
 
+def _readme_release_section(text, version):
+    match = re.search(r"^Release \[%s\]\(.*$" % re.escape(str(version)),
+                      text or "", re.MULTILINE)
+    if not match:
+        return None
+    blank = re.search(r"\n\s*\n", text[match.end():])
+    end = match.end() + blank.start() if blank else len(text)
+    return match.start(), end
+
+
+def _readme_release_assets_check(root, cache=None):
+    """The README release paragraph must name all six release assets."""
+    info = _version_info(root, cache)
+    version = info.get("canonical")
+    if not version:
+        return False, "no version to check README release assets"
+    readme = _read(root, "README.md", cache)
+    if readme is None:
+        return False, "README.md is missing"
+    span = _readme_release_section(readme, version)
+    if span is None:
+        return False, "README.md has no Release [%s] line" % version
+    section = readme[span[0]:span[1]]
+    assets = _release_assets(version)
+    missing = [asset for asset in assets if not _asset_listed(section, asset)]
+    if missing:
+        return False, "README.md release line misses assets: %s" % ", ".join(missing)
+    return True, "README.md release line lists all %d release assets for %s" % (
+        len(assets), version)
+
+
 def _action_pin_problems(root):
     tool = _load_tool(root, "tools/check_action_pins.py")
     base = Path(root)
@@ -1656,6 +1724,13 @@ def observe(root=None, check_ci=True) -> dict:
         "detail": notes_assets_detail,
     })
 
+    readme_assets_ok, readme_assets_detail = _readme_release_assets_check(base, reads)
+    checks.append({
+        "name": "readme_release_assets",
+        "ok": readme_assets_ok,
+        "detail": readme_assets_detail,
+    })
+
     pin_count, pin_problems = _action_pin_problems(base)
     checks.append({
         "name": "action_pins",
@@ -1890,6 +1965,11 @@ def decide(observation, memory=None) -> list:
     if check and not check.get("ok"):
         add("sync_release_notes_assets", "release_notes_assets", 0.82, check.get("detail", ""),
             "docs/RELEASE_NOTES.md lists every release asset")
+
+    check = checks.get("readme_release_assets")
+    if check and not check.get("ok"):
+        add("sync_readme_release_assets", "readme_release_assets", 0.83,
+            check.get("detail", ""), "README.md release line lists every release asset")
 
     docs_check = checks.get("docs_counts")
     if (docs_check and not docs_check.get("ok")
@@ -2330,6 +2410,47 @@ def _act_sync_release_notes_assets(base, context, dry, options):
             "detail": "added release assets to docs/RELEASE_NOTES.md"}
 
 
+def _act_sync_readme_release_assets(base, context, dry, options):
+    info = _version_info(base)
+    version = info.get("canonical")
+    if not version:
+        return {"ok": False, "changed": [],
+                "detail": "no version to sync README release assets"}
+    readme = _read(base, "README.md")
+    if readme is None:
+        return {"ok": False, "changed": [], "detail": "README.md is missing"}
+    span = _readme_release_section(readme, version)
+    if span is None:
+        return {"ok": False, "changed": [],
+                "detail": "README.md has no Release [%s] line" % version}
+    assets = _release_assets(version)
+    section = readme[span[0]:span[1]]
+    missing = [asset for asset in assets if not _asset_listed(section, asset)]
+    if not missing:
+        return {"ok": True, "changed": [],
+                "detail": "README.md release line already lists every release asset"}
+    sentence = "Assets: %s." % ", ".join("`%s`" % asset for asset in assets)
+    existing = re.search(r"Assets:[^\n]*", section)
+    if existing:
+        new_section = section[:existing.start()] + sentence + section[existing.end():]
+    else:
+        new_section = section.rstrip() + " " + sentence
+    new_text = readme[:span[0]] + new_section + readme[span[1]:]
+    if dry:
+        return {"ok": True, "changed": ["README.md"],
+                "detail": "dry run: would add release assets to README.md"}
+    try:
+        _write(base, "README.md", new_text)
+    except OSError as error:
+        return {"ok": False, "changed": [],
+                "detail": "write failed for README.md: %s" % error}
+    ok, detail = _readme_release_assets_check(base)
+    if not ok:
+        return {"ok": False, "changed": ["README.md"], "detail": detail}
+    return {"ok": True, "changed": ["README.md"],
+            "detail": "added release assets to README.md"}
+
+
 def _act_sync_memory_stats(base, context, dry, options):
     memory, state = load_memory(base)
     if state != "ok":
@@ -2748,6 +2869,7 @@ _ACTIONS = {
     "sync_installer_deps": _act_sync_installer_deps,
     "sync_installer_probe": _act_sync_installer_probe,
     "sync_release_notes_assets": _act_sync_release_notes_assets,
+    "sync_readme_release_assets": _act_sync_readme_release_assets,
     "sync_memory_stats": _act_sync_memory_stats,
     "sync_docs_counts": _act_sync_docs_counts,
     "fix_workflow_hygiene": _act_fix_workflow_hygiene,

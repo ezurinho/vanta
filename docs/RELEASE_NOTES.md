@@ -1,3 +1,12 @@
+# VANTA 0.9.27
+
+Repo agent v7: README release assets check and failure streak penalty.
+
+- **README release assets check and action**: `readme_release_assets` checks that the top `Release [<version>]` paragraph in `README.md` names all six release assets with exact asset-name matching. New action `sync_readme_release_assets` replaces a partial `Assets:` sentence or appends the full one at the end of the paragraph, keeps older release lines untouched, honors dry run and is idempotent. The real repo check found the 0.9.27 README release line without the assets sentence; the first real cycle added it.
+- **Failure streak penalty**: `streak_penalty(kind, context, memory)` subtracts `0.05` per live failure in a context, capped at `0.15`; `effective_rate` applies it and a success resets the streak and the penalty. Status per-context rows add `streak_penalty`.
+- **Tests**: `tests/test_round228.py` (7 checks). Docs counts updated (3958 tests, 3718 headless, 240 Tk-window).
+- Assets: VANTA.exe, VANTA-Setup-0.9.27.exe, LICENSE, SHA256SUMS.txt, release-manifest.json, release-manifest.json.sig.
+
 # VANTA 0.9.26
 
 Repo agent v6: memory consistency check and decayed context rates.

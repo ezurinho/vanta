@@ -278,13 +278,14 @@ included, live under `vanta/ui/`. The names below are basenames.
   `decide()`, `act()`, `learn()`, `run_cycle()` and `status()`. It reads the
   repo's own checks (version files, docs index, README truth and flag
   coverage, commit trailers, agent ignore rules, installer runtime
-  dependencies and runtime probe, release notes assets, memory consistency, offline action pins, workflow hygiene,
+  dependencies and runtime probe, release notes and README release assets, memory consistency, offline action pins, workflow hygiene,
   English copy, saved test cache, docs counts, dependencies, errors), reading
   each file once per cycle. It ranks safe actions with
   `base * (0.25 + 0.75 * effective_rate)`, where the rate blends the all-time
   Laplace rate (0.35), the newest eight outcomes (0.2), the exact context
   rate (0.15), a decayed context rate (0.15) and a time-decayed rate (0.15)
-  that weigh each outcome `0.5 ** (whole_days / 7)`; after four tries `choose_candidate()` scores close lower
+  that weigh each outcome `0.5 ** (whole_days / 7)`, minus a small
+  `streak_penalty` for a live failure streak (cleared by a success); after four tries `choose_candidate()` scores close lower
   actions with a UCB bonus (`0.06 * base * sqrt(2 * ln(total + 2) / (tries + 1))`)
   and tries the best one, and a blocked top action falls back to the available
   action with the best UCB score. It applies the best one and saves every
@@ -294,7 +295,7 @@ included, live under `vanta/ui/`. The names below are basenames.
   and a success clears it; compaction drops expired blocks. `agent_cli.py`
   wires `vanta agent run [--dry-run] [--json]`, `status [--json]` and
   `reset-memory`; `status` shows per-kind confidence, recent rate, decayed
-  rate, trend, streak and UCB bonus, per-context confidence, decayed rate and best streak, and blocks
+  rate, trend, streak and UCB bonus, per-context confidence, decayed rate, streak penalty and best streak, and blocks
   ready to retry, and the Settings data card shows `ui_line()` in the theme
   accent color.
 - `resources.py` — where bundled files live in development and inside the
@@ -333,7 +334,7 @@ tests on any machine with `ruff` installed (it skips otherwise, and the skip is
 itself tested). `.github/workflows/quality.yml` runs the same `ruff` gate plus
 `scripts/headless_suite.py` and the documentation checks on Windows and
 Ubuntu. It does not build Tk windows and does not need an emulator, a phone or
-a visible window. The full 3951-test suite remains a local/manual check.
+a visible window. The full 3958-test suite remains a local/manual check.
 
 Line coverage of `vanta/` measured with the full suite and `coverage.py` is
 86% (the counts move with any edit, so the percentage is the durable number).

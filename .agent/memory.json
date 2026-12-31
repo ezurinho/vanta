@@ -20,18 +20,18 @@
       }
     },
     "refresh_tests_cache": {
-      "wins": 6,
+      "wins": 7,
       "losses": 0,
-      "tries": 6,
-      "last": "2026-12-31T04:17:39Z",
+      "tries": 7,
+      "last": "2026-12-31T05:50:19Z",
       "streak": 0,
       "best_streak": 0,
       "contexts": {
         "tests_cache": {
-          "wins": 6,
+          "wins": 7,
           "losses": 0,
-          "tries": 6,
-          "last": "2026-12-31T04:17:39Z",
+          "tries": 7,
+          "last": "2026-12-31T05:50:19Z",
           "streak": 0,
           "best_streak": 0
         }
@@ -104,6 +104,24 @@
           "losses": 0,
           "tries": 1,
           "last": "2026-12-31T04:17:27Z",
+          "streak": 0,
+          "best_streak": 0
+        }
+      }
+    },
+    "sync_readme_release_assets": {
+      "wins": 1,
+      "losses": 0,
+      "tries": 1,
+      "last": "2026-12-31T05:50:10Z",
+      "streak": 0,
+      "best_streak": 0,
+      "contexts": {
+        "readme_release_assets": {
+          "wins": 1,
+          "losses": 0,
+          "tries": 1,
+          "last": "2026-12-31T05:50:10Z",
           "streak": 0,
           "best_streak": 0
         }
@@ -208,11 +226,29 @@
       "ok": true,
       "explored": false,
       "detail": "12/12 light tests passed; suite 3951 tests (3711 headless, 240 Tk-window)"
+    },
+    {
+      "ts": "2026-12-31T05:50:10Z",
+      "kind": "sync_readme_release_assets",
+      "context": "readme_release_assets",
+      "score": 0.5187,
+      "ok": true,
+      "explored": false,
+      "detail": "added release assets to README.md"
+    },
+    {
+      "ts": "2026-12-31T05:50:19Z",
+      "kind": "refresh_tests_cache",
+      "context": "tests_cache",
+      "score": 0.4983,
+      "ok": true,
+      "explored": false,
+      "detail": "12/12 light tests passed; suite 3958 tests (3718 headless, 240 Tk-window)"
     }
   ],
   "last_observation": {
-    "timestamp": "2026-12-31T04:17:56Z",
-    "version": "0.9.26",
+    "timestamp": "2026-12-31T05:50:23Z",
+    "version": "0.9.27",
     "checks": {
       "version_consistency": true,
       "docs_index": true,
@@ -223,6 +259,7 @@
       "installer_deps": true,
       "installer_probe": true,
       "release_notes_assets": true,
+      "readme_release_assets": true,
       "action_pins": true,
       "workflow_hygiene": true,
       "english_copy": true,
