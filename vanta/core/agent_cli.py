@@ -53,9 +53,11 @@ def main(argv=None, root=None) -> int:
         print(data["report_line"])
         print("memory: %s (%s)" % (data["memory_path"], data.get("memory_state", "ok")))
         for kind, row in sorted(data["per_kind"].items()):
-            print("  %-24s %d/%d wins (rate %.2f, recent %.2f, conf %.2f %s, streak %d)" % (
-                kind, row["wins"], row["tries"], row["rate"], row["recent_rate"],
-                row["confidence"], row["confidence_level"], row["streak"]))
+            print("  %-24s %d/%d wins (rate %.2f, recent %.2f, trend %s, "
+                  "conf %.2f %s, streak %d, ucb %.2f)" % (
+                      kind, row["wins"], row["tries"], row["rate"], row["recent_rate"],
+                      row["trend"], row["confidence"], row["confidence_level"],
+                      row["streak"], row["ucb_bonus"]))
         for row in data["blocked"]:
             print("  blocked: %s %s (%d failures, retry after %s)" % (
                 row["kind"], row["context"], row["failures"],

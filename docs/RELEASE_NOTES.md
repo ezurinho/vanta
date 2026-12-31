@@ -1,3 +1,14 @@
+# VANTA 0.9.23
+
+Repo agent v3: UCB exploration, trend, adaptive cooldown and installer dependency sync.
+
+- **UCB exploration**: `ucb_bonus(kind, memory)` is `sqrt(2 * ln(total + 2) / (tries + 1))`; `ucb_score` adds `UCB_WEIGHT = 0.06` times the candidate base times that bonus. When the top kind already has four tries, `choose_candidate()` looks at lower kinds that are close in score or have a higher UCB score and tries the best one once, so a lower action with a few tries can still prove its rate. The shared score formula is unchanged.
+- **Trend in status**: `trend(kind, memory)` compares the recent window rate with the all-time Laplace rate and names `up`, `down` or `steady` (`TREND_EPSILON = 0.05`). `status()` and `vanta agent status` print the trend, `trend_delta` and the UCB bonus beside confidence, recent rate and streak.
+- **Adaptive cooldown**: a blocked `(kind, context)` starts with a 7-day cooldown; each failed retry doubles it, capped at 28 days (`COOLDOWN_BACKOFF_CAP = 4`). A success still clears the block and resets the streak.
+- **Installer dependency check and action**: `installer_deps` compares the core and `live` dependencies in `pyproject.toml` with `installer-manifest.json`. The real repo check found `pillow>=10.0` missing from the manifest; `sync_installer_deps` adds missing packages, updates changed floors in place, keeps the list order, honors dry run and is idempotent.
+- **Tests**: `tests/test_round224.py` (9 checks). Docs counts updated (3928 tests, 3688 headless, 240 Tk-window).
+- Assets: VANTA.exe, VANTA-Setup-0.9.23.exe, LICENSE, SHA256SUMS.txt, release-manifest.json, release-manifest.json.sig.
+
 # VANTA 0.9.22
 
 Sharper repo agent: context-aware rates, recency, streaks, cooldown and exploration.

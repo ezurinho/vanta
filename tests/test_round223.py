@@ -24,7 +24,7 @@ from vanta.core import agent_cli, repo_agent
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 COPY_FILES = ("pyproject.toml", "README.md", "SECURITY.md", "LICENSE",
-              "CREDITS.md", "installer.py", ".gitignore")
+              "CREDITS.md", "installer.py", "installer-manifest.json", ".gitignore")
 COPY_TESTS = ("test_release_doc.py", "test_readme_flags.py", "test_brand.py")
 
 
@@ -79,13 +79,13 @@ def _candidate(kind="sync_version", context="version", score=0.6):
             "base": 0.98, "score": score, "expected": "test"}
 
 
-def _version_observation(version="0.9.22"):
+def _version_observation(version="0.9.23"):
     return {
         "version": version,
         "tests": {"total": 0, "passed": 0, "failed": 0, "skipped": 0, "command": ""},
         "checks": [
             {"name": "version_consistency", "ok": False,
-             "detail": "github_version says 0.9.21, expected 0.9.22"},
+             "detail": "github_version says 0.9.21, expected 0.9.23"},
             {"name": "readme_truth", "ok": False,
              "detail": "missing commands: agent"},
             {"name": "docs_counts", "ok": False,
@@ -150,7 +150,7 @@ class LearningV2Test(unittest.TestCase):
             self.assertTrue(repo_agent.is_blocked(memory, "fix_workflow_hygiene", a_path))
             self.assertFalse(repo_agent.is_blocked(memory, "fix_workflow_hygiene", b_path))
             ranked = repo_agent.decide({
-                "version": "0.9.22",
+                "version": "0.9.23",
                 "checks": [{"name": "workflow_hygiene", "ok": False,
                             "detail": "%s: timeout-minutes; %s: timeout-minutes" % (a_path, b_path)}],
             }, memory)
@@ -523,7 +523,8 @@ class NewChecksTest(unittest.TestCase):
         self.assertTrue(checks["commit_trailers"]["ok"], checks["commit_trailers"]["detail"])
         self.assertIn("commit(s) clean", checks["commit_trailers"]["detail"])
         self.assertTrue(checks["agent_ignore"]["ok"], checks["agent_ignore"]["detail"])
-        self.assertEqual(observation["version"], "0.9.22")
+        self.assertTrue(checks["installer_deps"]["ok"], checks["installer_deps"]["detail"])
+        self.assertEqual(observation["version"], "0.9.23")
 
     def test_real_cycle_keeps_new_checks_green(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -539,7 +540,7 @@ class NewChecksTest(unittest.TestCase):
                 third = repo_agent.run_cycle({"root": tmp, "check_ci": False})
                 self.assertIsNone(third["chosen"])
             checks = {c["name"]: c for c in third["observation"]["checks"]}
-            for name in ("readme_cli", "commit_trailers", "agent_ignore"):
+            for name in ("readme_cli", "commit_trailers", "agent_ignore", "installer_deps"):
                 with self.subTest(check=name):
                     self.assertTrue(checks[name]["ok"], checks[name]["detail"])
             memory, state = repo_agent.load_memory(tmp)

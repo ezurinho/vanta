@@ -8,18 +8,36 @@
       "last": "2026-12-29T23:14:37Z"
     },
     "refresh_tests_cache": {
-      "wins": 2,
+      "wins": 3,
       "losses": 0,
-      "tries": 2,
-      "last": "2026-12-30T16:28:31Z",
+      "tries": 3,
+      "last": "2026-12-30T21:05:42Z",
       "streak": 0,
       "best_streak": 0,
       "contexts": {
         "tests_cache": {
+          "wins": 2,
+          "losses": 0,
+          "tries": 2,
+          "last": "2026-12-30T21:05:42Z",
+          "streak": 0,
+          "best_streak": 0
+        }
+      }
+    },
+    "sync_installer_deps": {
+      "wins": 1,
+      "losses": 0,
+      "tries": 1,
+      "last": "2026-12-30T21:05:20Z",
+      "streak": 0,
+      "best_streak": 0,
+      "contexts": {
+        "installer_manifest": {
           "wins": 1,
           "losses": 0,
           "tries": 1,
-          "last": "2026-12-30T16:28:31Z",
+          "last": "2026-12-30T21:05:20Z",
           "streak": 0,
           "best_streak": 0
         }
@@ -52,11 +70,29 @@
       "ok": true,
       "explored": false,
       "detail": "12/12 light tests passed; suite 3919 tests (3679 headless, 240 Tk-window)"
+    },
+    {
+      "ts": "2026-12-30T21:05:20Z",
+      "kind": "sync_installer_deps",
+      "context": "installer_manifest",
+      "score": 0.5375,
+      "ok": true,
+      "explored": false,
+      "detail": "updated installer-manifest.json (added pillow>=10.0)"
+    },
+    {
+      "ts": "2026-12-30T21:05:42Z",
+      "kind": "refresh_tests_cache",
+      "context": "tests_cache",
+      "score": 0.4331,
+      "ok": true,
+      "explored": false,
+      "detail": "12/12 light tests passed; suite 3928 tests (3688 headless, 240 Tk-window)"
     }
   ],
   "last_observation": {
-    "timestamp": "2026-12-30T16:28:33Z",
-    "version": "0.9.22",
+    "timestamp": "2026-12-31T00:16:54Z",
+    "version": "0.9.23",
     "checks": {
       "version_consistency": true,
       "docs_index": true,
@@ -64,6 +100,7 @@
       "readme_cli": true,
       "commit_trailers": true,
       "agent_ignore": true,
+      "installer_deps": true,
       "action_pins": true,
       "workflow_hygiene": true,
       "english_copy": true,
@@ -79,7 +116,7 @@
       "skipped": 0,
       "command": "python -m unittest -q tests.test_release_doc tests.test_readme_flags tests.test_brand"
     },
-    "ci": "success",
+    "ci": "unknown",
     "deps": {
       "declared": 2,
       "missing": 0,

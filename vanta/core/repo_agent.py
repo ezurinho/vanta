@@ -3,11 +3,13 @@
 No LLM and no chatbot. One cycle reads the repository's real signals, ranks
 safe actions with rules, applies the best one and saves the outcome in
 `.agent/memory.json`. An action that fails twice on the same context is left
-alone for a cooldown; a success clears the block. The score blends the
-all-time Laplace rate, the newest outcomes and the rate for that context, so
-the agent learns faster and does not punish a clean context for another
-context's failures. When the top action already has enough tries, it tries a
-close untried action once to learn its real rate.
+alone for a cooldown that doubles on each failed retry; a success clears the
+block. The score blends the all-time Laplace rate, the newest outcomes and
+the rate for that context, so the agent learns faster and does not punish a
+clean context for another context's failures. When the top action already
+has enough tries, a UCB bonus picks the most promising close action to try
+once so its real rate can be learned. Status shows the trend between the
+recent and all-time rates.
 
 Every repo shares the same interface: `observe`, `decide`, `act`, `learn`,
 `run_cycle` and `status`.
@@ -20,6 +22,7 @@ from __future__ import annotations
 import ast
 import importlib.util
 import json
+import math
 import os
 import re
 import shutil
@@ -39,6 +42,9 @@ BLOCK_COOLDOWN_S = 7 * 24 * 3600
 RECENT_WINDOW = 8
 EXPLORE_AFTER = 4
 EXPLORE_RATIO = 0.6
+UCB_WEIGHT = 0.06
+TREND_EPSILON = 0.05
+COOLDOWN_BACKOFF_CAP = 4
 GIT_LOG_LIMIT = 50
 CACHE_MAX_AGE_S = 7 * 24 * 3600
 AGENT_IGNORES = (
@@ -369,6 +375,54 @@ def hit_rate(memory) -> float:
     return wins / tries if tries else 0.0
 
 
+def _tries(kind, memory) -> int:
+    row = (memory.get("stats") or {}).get(kind) if isinstance(memory, dict) else None
+    return int(row.get("tries", 0) or 0) if isinstance(row, dict) else 0
+
+
+def total_tries(memory) -> int:
+    """Every try recorded across all action kinds."""
+    stats = (memory.get("stats") or {}) if isinstance(memory, dict) else {}
+    return sum(int(row.get("tries", 0) or 0) for row in stats.values()
+               if isinstance(row, dict))
+
+
+def ucb_bonus(kind, memory) -> float:
+    """UCB1 uncertainty bonus: larger for kinds with fewer tries."""
+    total = total_tries(memory)
+    return math.sqrt(2.0 * math.log(total + 2) / (_tries(kind, memory) + 1))
+
+
+def ucb_score(candidate, memory) -> float:
+    """Candidate score plus a small UCB bonus weighted by its base priority."""
+    if not isinstance(candidate, dict):
+        return 0.0
+    score = float(candidate.get("score") or 0.0)
+    base = float(candidate.get("base") or 0.0)
+    return score + UCB_WEIGHT * base * ucb_bonus(candidate.get("kind"), memory)
+
+
+def trend_delta(kind, memory) -> float:
+    """How far the newest outcomes moved from the all-time rate."""
+    return round(recent_rate(kind, memory) - rate(kind, memory), 10)
+
+
+def trend(kind, memory) -> str:
+    """`up`, `down` or `steady` from the recent and all-time rates."""
+    delta = trend_delta(kind, memory)
+    if delta >= TREND_EPSILON:
+        return "up"
+    if delta <= -TREND_EPSILON:
+        return "down"
+    return "steady"
+
+
+def cooldown_seconds(failures) -> int:
+    """Cooldown for a blocked action: 7 days, doubled per failed retry, capped."""
+    extra = max(0, int(failures or 0) - BLOCK_AFTER)
+    return BLOCK_COOLDOWN_S * min(1 << extra, COOLDOWN_BACKOFF_CAP)
+
+
 def _blocked_entry(memory, kind, context):
     for row in (memory.get("blocked") or []) if isinstance(memory, dict) else []:
         if (isinstance(row, dict) and row.get("kind") == kind
@@ -397,7 +451,8 @@ def cooldown_left(entry, now=None) -> float | None:
     current = _parse_utc(now) if isinstance(now, str) else now
     if not isinstance(current, datetime):
         current = datetime.now(timezone.utc)
-    return max(0.0, BLOCK_COOLDOWN_S - max(0.0, (current - since).total_seconds()))
+    return max(0.0, cooldown_seconds(entry.get("failures"))
+               - max(0.0, (current - since).total_seconds()))
 
 
 def is_blocked(memory, kind, context, now=None) -> bool:
@@ -449,6 +504,9 @@ def memory_summary(memory, now=None) -> dict:
             "confidence_level": confidence_level(t),
             "streak": int(row.get("streak", 0) or 0),
             "best_streak": int(row.get("best_streak", 0) or 0),
+            "trend": trend(kind, memory),
+            "trend_delta": round(trend_delta(kind, memory), 4),
+            "ucb_bonus": round(ucb_bonus(kind, memory), 4),
             "contexts": _context_summary(row.get("contexts")),
             "last": row.get("last"),
         }
@@ -484,6 +542,8 @@ def title_for(kind, context="") -> str:
         return "sync README commands"
     if kind == "sync_readme_flags":
         return "sync README flags"
+    if kind == "sync_installer_deps":
+        return "sync installer deps"
     if kind == "fix_gitignore":
         return "fix agent gitignore"
     if kind == "sync_docs_counts":
@@ -530,6 +590,9 @@ def status(root=None) -> dict:
     summary["cooldown_hours"] = BLOCK_COOLDOWN_S // 3600
     summary["recent_window"] = RECENT_WINDOW
     summary["explore_after"] = EXPLORE_AFTER
+    summary["ucb_weight"] = UCB_WEIGHT
+    summary["trend_epsilon"] = TREND_EPSILON
+    summary["cooldown_backoff_cap"] = COOLDOWN_BACKOFF_CAP
     return summary
 
 
@@ -790,6 +853,88 @@ def _agent_ignore_problems(root, cache=None) -> list:
     if broad:
         problems.append(".gitignore ignores all of .agent/ and hides memory.json: %s" % broad[0])
     return problems
+
+
+def _dep_name(spec) -> str:
+    return re.split(r"[<>=!~;\[\s]", str(spec or ""), maxsplit=1)[0].strip().lower()
+
+
+def _runtime_dependencies(root, cache=None):
+    """The pyproject core and live requirements the installer runtime needs."""
+    text = _read(root, "pyproject.toml", cache) or ""
+    specs = []
+    data = None
+    try:
+        import tomllib
+        data = tomllib.loads(text)
+    except Exception:
+        data = None
+    if isinstance(data, dict):
+        project = data.get("project") if isinstance(data.get("project"), dict) else {}
+        specs.extend(item for item in (project.get("dependencies") or [])
+                     if isinstance(item, str))
+        extras = project.get("optional-dependencies")
+        if isinstance(extras, dict):
+            specs.extend(item for item in (extras.get("live") or []) if isinstance(item, str))
+    else:
+        for pattern in (r"^dependencies\s*=\s*\[(.*?)\]", r"^live\s*=\s*\[(.*?)\]"):
+            block = re.search(pattern, text, re.MULTILINE | re.DOTALL)
+            if block:
+                specs.extend(re.findall(r"[\"']([^\"']+)[\"']", block.group(1)))
+    expected = {}
+    order = []
+    for spec in specs:
+        name = _dep_name(spec)
+        if not name:
+            continue
+        marker = spec.split(";", 1)[1] if ";" in spec else ""
+        marker = marker.replace('"', "'").strip()
+        if "python_version" in marker and "< '3.11'" in marker and sys.version_info >= (3, 11):
+            continue
+        if name in expected:
+            continue
+        expected[name] = spec.strip()
+        order.append(name)
+    return expected, order
+
+
+def _installer_manifest(root, cache=None):
+    text = _read(root, "installer-manifest.json", cache)
+    if text is None:
+        return None, "installer-manifest.json is missing"
+    try:
+        data = json.loads(text)
+    except ValueError as error:
+        return None, "installer-manifest.json is not valid JSON: %s" % error
+    if not isinstance(data, dict) or not isinstance(data.get("dependencies"), list):
+        return None, "installer-manifest.json has no dependencies list"
+    return data, None
+
+
+def _installer_deps_check(root, cache=None):
+    """The installer manifest must install every pyproject runtime dependency."""
+    expected, order = _runtime_dependencies(root, cache)
+    if not expected:
+        return False, "pyproject.toml has no runtime dependencies to compare"
+    data, problem = _installer_manifest(root, cache)
+    if problem:
+        return False, problem
+    current = {}
+    for spec in data.get("dependencies") or []:
+        if isinstance(spec, str):
+            current.setdefault(_dep_name(spec), spec.strip())
+    problems = []
+    for name in order:
+        want = expected[name]
+        have = current.get(name)
+        if have is None:
+            problems.append("installer-manifest.json misses %s" % want)
+        elif have != want:
+            problems.append("installer-manifest.json has %s, expected %s" % (have, want))
+    if problems:
+        return False, "; ".join(problems)
+    return True, ("installer-manifest.json lists %d runtime dependencies matching pyproject"
+                  % len(order))
 
 
 def _action_pin_problems(root):
@@ -1199,6 +1344,13 @@ def observe(root=None, check_ci=True) -> dict:
         if not ignore_problems else "; ".join(ignore_problems),
     })
 
+    installer_ok, installer_detail = _installer_deps_check(base, reads)
+    checks.append({
+        "name": "installer_deps",
+        "ok": installer_ok,
+        "detail": installer_detail,
+    })
+
     pin_count, pin_problems = _action_pin_problems(base)
     checks.append({
         "name": "action_pins",
@@ -1310,19 +1462,15 @@ def available_candidates(candidates, memory) -> list:
     return [c for c in candidates if not is_blocked(memory, c.get("kind"), c.get("context"))]
 
 
-def _tries(kind, memory) -> int:
-    row = (memory.get("stats") or {}).get(kind) if isinstance(memory, dict) else None
-    return int(row.get("tries", 0) or 0) if isinstance(row, dict) else 0
-
-
 def choose_candidate(candidates, memory):
     """Pick the next action and say whether it was an exploration.
 
     The best available candidate wins. A blocked top candidate is skipped for
     the next available one (`explored=True`). When the top available kind
-    already has `EXPLORE_AFTER` tries and a lower untried kind is close in
-    score (at least `EXPLORE_RATIO` of the top), the lower one is tried once
-    so its real rate can be learned instead of waiting forever.
+    already has `EXPLORE_AFTER` tries, the agent looks at lower kinds: any
+    close in score (at least `EXPLORE_RATIO` of the top) or with a higher UCB
+    score is a candidate, and the one with the best UCB score is tried once
+    so its real rate can be learned.
     """
     ranked = [c for c in candidates if isinstance(c, dict)]
     available = available_candidates(ranked, memory)
@@ -1331,12 +1479,18 @@ def choose_candidate(candidates, memory):
     top = available[0]
     explored = bool(ranked) and top is not ranked[0]
     if _tries(top.get("kind"), memory) >= EXPLORE_AFTER:
+        top_score = float(top.get("score") or 0.0)
+        top_ucb = ucb_score(top, memory)
+        lower = []
         for candidate in available[1:]:
             if candidate.get("kind") == top.get("kind"):
                 continue
-            if (_tries(candidate.get("kind"), memory) == 0
-                    and candidate.get("score", 0) >= EXPLORE_RATIO * top.get("score", 0)):
-                return candidate, True
+            close = float(candidate.get("score") or 0.0) >= EXPLORE_RATIO * top_score
+            if close or ucb_score(candidate, memory) >= top_ucb:
+                lower.append(candidate)
+        if lower:
+            pick = max(lower, key=lambda c: (ucb_score(c, memory), c.get("score", 0.0)))
+            return pick, True
     return top, explored
 
 
@@ -1397,6 +1551,11 @@ def decide(observation, memory=None) -> list:
     if check and not check.get("ok"):
         add("fix_gitignore", "agent_ignore", 0.7, check.get("detail", ""),
             ".gitignore covers local agent state and keeps memory.json tracked")
+
+    check = checks.get("installer_deps")
+    if check and not check.get("ok"):
+        add("sync_installer_deps", "installer_manifest", 0.86, check.get("detail", ""),
+            "installer-manifest.json matches the pyproject runtime dependencies")
 
     docs_check = checks.get("docs_counts")
     if (docs_check and not docs_check.get("ok")
@@ -1704,6 +1863,59 @@ def _act_fix_gitignore(base, context, dry, options):
         return {"ok": False, "changed": [".gitignore"], "detail": "; ".join(remaining)}
     return {"ok": True, "changed": [".gitignore"],
             "detail": "updated .gitignore for agent state (%s)" % change}
+
+
+def _act_sync_installer_deps(base, context, dry, options):
+    expected, order = _runtime_dependencies(base)
+    if not expected:
+        return {"ok": False, "changed": [],
+                "detail": "pyproject.toml has no runtime dependencies to compare"}
+    data, problem = _installer_manifest(base)
+    if problem:
+        return {"ok": False, "changed": [], "detail": problem}
+    current = list(data.get("dependencies") or [])
+    new_list = []
+    changed_items = []
+    seen = set()
+    for spec in current:
+        if not isinstance(spec, str):
+            new_list.append(spec)
+            continue
+        name = _dep_name(spec)
+        if name in expected and name not in seen:
+            want = expected[name]
+            new_list.append(want)
+            if spec.strip() != want:
+                changed_items.append("%s -> %s" % (spec.strip(), want))
+            seen.add(name)
+        else:
+            new_list.append(spec)
+    for name in order:
+        if name not in seen:
+            new_list.append(expected[name])
+            changed_items.append("added %s" % expected[name])
+            seen.add(name)
+    if not changed_items:
+        return {"ok": True, "changed": [],
+                "detail": "installer dependencies already match pyproject"}
+    if dry:
+        return {"ok": True, "changed": ["installer-manifest.json"],
+                "detail": "dry run: would update installer-manifest.json (%s)"
+                          % ", ".join(changed_items)}
+    original = _read(base, "installer-manifest.json") or ""
+    updated = dict(data)
+    updated["dependencies"] = new_list
+    text = json.dumps(updated, indent=2) + ("\n" if original.endswith("\n") else "")
+    try:
+        _write(base, "installer-manifest.json", text)
+    except OSError as error:
+        return {"ok": False, "changed": [],
+                "detail": "write failed for installer-manifest.json: %s" % error}
+    ok, detail = _installer_deps_check(base)
+    if not ok:
+        return {"ok": False, "changed": ["installer-manifest.json"], "detail": detail}
+    return {"ok": True, "changed": ["installer-manifest.json"],
+            "detail": "updated installer-manifest.json (%s)" % ", ".join(changed_items)}
 
 
 def _suite_counts(root) -> dict:
@@ -2047,7 +2259,7 @@ def _compacted(memory) -> dict:
                 merged[key] = {"kind": kind, "context": context, "failures": failures,
                                "since": since,
                                "cooldown_until": row.get("cooldown_until")
-                               or _utc_after(BLOCK_COOLDOWN_S)}
+                               or _utc_after(cooldown_seconds(failures))}
                 order.append(key)
             else:
                 merged[key]["failures"] = max(merged[key]["failures"], failures)
@@ -2085,6 +2297,7 @@ _ACTIONS = {
     "sync_version": _act_sync_version,
     "sync_readme_commands": _act_sync_readme_commands,
     "sync_readme_flags": _act_sync_readme_flags,
+    "sync_installer_deps": _act_sync_installer_deps,
     "sync_docs_counts": _act_sync_docs_counts,
     "fix_workflow_hygiene": _act_fix_workflow_hygiene,
     "fix_gitignore": _act_fix_gitignore,
@@ -2178,7 +2391,7 @@ def learn(candidate, result, root=None) -> dict:
             blocked.pop(match_index)
     elif streak >= BLOCK_AFTER:
         entry = {"kind": kind, "context": context, "failures": streak, "since": now,
-                 "cooldown_until": _utc_after(BLOCK_COOLDOWN_S)}
+                 "cooldown_until": _utc_after(cooldown_seconds(streak))}
         if match_index is not None:
             blocked[match_index] = entry
         else:
