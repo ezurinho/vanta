@@ -4,9 +4,10 @@ No LLM and no chatbot. One cycle reads the repository's real signals, ranks
 safe actions with rules, applies the best one and saves the outcome in
 `.agent/memory.json`. An action that fails twice on the same context is left
 alone for a cooldown that doubles on each failed retry; a success clears the
-block. The score blends the all-time Laplace rate, the newest outcomes and
-the rate for that context, so the agent learns faster and does not punish a
-clean context for another context's failures. When the top action already
+block. The score blends the all-time Laplace rate, the newest outcomes, the
+rate for that context and a time-decayed rate, so the agent learns faster,
+reacts to stale evidence and does not punish a clean context for another
+context's failures. When the top action already
 has enough tries, a UCB bonus picks the most promising close action to try
 once so its real rate can be learned; a blocked top action falls back to the
 best UCB score too. Status shows the trend between the recent and all-time
@@ -42,6 +43,7 @@ HISTORY_CAP = 200
 BLOCK_AFTER = 2
 BLOCK_COOLDOWN_S = 7 * 24 * 3600
 RECENT_WINDOW = 8
+DECAY_HALF_LIFE_DAYS = 7
 EXPLORE_AFTER = 4
 EXPLORE_RATIO = 0.6
 UCB_WEIGHT = 0.06
@@ -328,6 +330,32 @@ def recent_rate(kind, memory, window=RECENT_WINDOW) -> float:
     return rate(kind, memory)
 
 
+def decayed_rate(kind, memory, half_life_days=DECAY_HALF_LIFE_DAYS) -> float:
+    """Time-weighted Laplace rate: older outcomes count less.
+
+    Each outcome weighs `0.5 ** (whole_days / half_life_days)`, so today's
+    outcomes keep full weight and a week-old outcome counts half. A row with
+    no readable timestamp counts at full weight, so old memories keep meaning.
+    """
+    history = memory.get("history") if isinstance(memory, dict) else None
+    if isinstance(history, list):
+        rows = [row for row in history if isinstance(row, dict) and row.get("kind") == kind]
+        if rows:
+            half = max(0.001, float(half_life_days))
+            weighted_wins = 0.0
+            weighted_losses = 0.0
+            for row in rows:
+                age = _age_seconds(row.get("ts"))
+                days = int(age // 86400.0) if age is not None else 0
+                weight = 0.5 ** (days / half)
+                if row.get("ok"):
+                    weighted_wins += weight
+                else:
+                    weighted_losses += weight
+            return (weighted_wins + 1.0) / (weighted_wins + weighted_losses + 2.0)
+    return rate(kind, memory)
+
+
 def context_rate(kind, context, memory) -> float:
     """Laplace rate for one `(kind, context)` pair; 0.5 when it is new."""
     context = str(context or "")
@@ -351,13 +379,15 @@ def context_rate(kind, context, memory) -> float:
 
 
 def effective_rate(kind, context, memory) -> float:
-    """Blend the kind rate, its newest outcomes and this context's own rate.
+    """Blend the kind rate, newest outcomes, context rate and decayed rate.
 
-    With one context and at most `RECENT_WINDOW` outcomes the three values
-    are the same, so the score matches the shared Laplace formula exactly.
+    With one context and at most `RECENT_WINDOW` outcomes from today the
+    four values are the same, so the score matches the shared Laplace
+    formula exactly.
     """
-    return round(0.4 * rate(kind, memory) + 0.2 * recent_rate(kind, memory)
-                 + 0.4 * context_rate(kind, context, memory), 10)
+    return round(0.35 * rate(kind, memory) + 0.2 * recent_rate(kind, memory)
+                 + 0.3 * context_rate(kind, context, memory)
+                 + 0.15 * decayed_rate(kind, memory), 10)
 
 
 def confidence(kind, memory) -> float:
@@ -514,6 +544,7 @@ def memory_summary(memory, now=None) -> dict:
             "tries": t,
             "rate": round(_laplace(w, losses), 4),
             "recent_rate": round(recent_rate(kind, memory), 4),
+            "decayed_rate": round(decayed_rate(kind, memory), 4),
             "confidence": round(confidence(kind, memory), 4),
             "confidence_level": confidence_level(t),
             "streak": int(row.get("streak", 0) or 0),
@@ -564,6 +595,8 @@ def title_for(kind, context="") -> str:
         return "sync installer deps"
     if kind == "sync_installer_probe":
         return "sync installer probe"
+    if kind == "sync_release_notes_assets":
+        return "sync release notes assets"
     if kind == "fix_gitignore":
         return "fix agent gitignore"
     if kind == "sync_docs_counts":
@@ -609,6 +642,7 @@ def status(root=None) -> dict:
     summary["block_after"] = BLOCK_AFTER
     summary["cooldown_hours"] = BLOCK_COOLDOWN_S // 3600
     summary["recent_window"] = RECENT_WINDOW
+    summary["decay_half_life_days"] = DECAY_HALF_LIFE_DAYS
     summary["explore_after"] = EXPLORE_AFTER
     summary["ucb_weight"] = UCB_WEIGHT
     summary["trend_epsilon"] = TREND_EPSILON
@@ -1008,6 +1042,46 @@ def _installer_probe_check(root, cache=None):
     if missing:
         return False, "installer.py runtime probe misses %s" % ", ".join(missing)
     return True, "installer.py runtime probe imports %d manifest packages" % len(required)
+
+
+def _release_assets(version) -> list:
+    return ["VANTA.exe", "VANTA-Setup-%s.exe" % version, "LICENSE",
+            "SHA256SUMS.txt", "release-manifest.json", "release-manifest.json.sig"]
+
+
+def _release_notes_section(text, version):
+    heading = re.search(r"^# VANTA %s\s*$" % re.escape(str(version)), text or "", re.MULTILINE)
+    if not heading:
+        return None
+    following = re.search(r"^# VANTA \d+\.\d+\.\d+\s*$", text[heading.end():], re.MULTILINE)
+    end = heading.end() + following.start() if following else len(text)
+    return heading.start(), end
+
+
+def _asset_listed(section, asset) -> bool:
+    pattern = r"(?<![\w.\-])%s(?![\w\-]|\.\w)" % re.escape(asset)
+    return re.search(pattern, section) is not None
+
+
+def _release_notes_assets_check(root, cache=None):
+    """The top release notes section must name all six release assets."""
+    info = _version_info(root, cache)
+    version = info.get("canonical")
+    if not version:
+        return False, "no version to check release notes assets"
+    notes = _read(root, "docs/RELEASE_NOTES.md", cache)
+    if notes is None:
+        return False, "docs/RELEASE_NOTES.md is missing"
+    span = _release_notes_section(notes, version)
+    if span is None:
+        return False, "docs/RELEASE_NOTES.md has no # VANTA %s section" % version
+    section = notes[span[0]:span[1]]
+    assets = _release_assets(version)
+    missing = [asset for asset in assets if not _asset_listed(section, asset)]
+    if missing:
+        return False, "docs/RELEASE_NOTES.md misses assets: %s" % ", ".join(missing)
+    return True, "docs/RELEASE_NOTES.md lists all %d release assets for %s" % (
+        len(assets), version)
 
 
 def _action_pin_problems(root):
@@ -1431,6 +1505,13 @@ def observe(root=None, check_ci=True) -> dict:
         "detail": probe_detail,
     })
 
+    notes_assets_ok, notes_assets_detail = _release_notes_assets_check(base, reads)
+    checks.append({
+        "name": "release_notes_assets",
+        "ok": notes_assets_ok,
+        "detail": notes_assets_detail,
+    })
+
     pin_count, pin_problems = _action_pin_problems(base)
     checks.append({
         "name": "action_pins",
@@ -1648,6 +1729,11 @@ def decide(observation, memory=None) -> list:
     if check and not check.get("ok"):
         add("sync_installer_probe", "installer_probe", 0.85, check.get("detail", ""),
             "installer.py runtime probe imports every manifest package")
+
+    check = checks.get("release_notes_assets")
+    if check and not check.get("ok"):
+        add("sync_release_notes_assets", "release_notes_assets", 0.82, check.get("detail", ""),
+            "docs/RELEASE_NOTES.md lists every release asset")
 
     docs_check = checks.get("docs_counts")
     if (docs_check and not docs_check.get("ok")
@@ -2044,6 +2130,50 @@ def _act_sync_installer_probe(base, context, dry, options):
             "detail": "added %s to the installer runtime probe" % ", ".join(missing)}
 
 
+def _act_sync_release_notes_assets(base, context, dry, options):
+    info = _version_info(base)
+    version = info.get("canonical")
+    if not version:
+        return {"ok": False, "changed": [],
+                "detail": "no version to sync release notes assets"}
+    notes = _read(base, "docs/RELEASE_NOTES.md")
+    if notes is None:
+        return {"ok": False, "changed": [],
+                "detail": "docs/RELEASE_NOTES.md is missing"}
+    span = _release_notes_section(notes, version)
+    if span is None:
+        return {"ok": False, "changed": [],
+                "detail": "docs/RELEASE_NOTES.md has no # VANTA %s section" % version}
+    assets = _release_assets(version)
+    section = notes[span[0]:span[1]]
+    missing = [asset for asset in assets if not _asset_listed(section, asset)]
+    if not missing:
+        return {"ok": True, "changed": [],
+                "detail": "docs/RELEASE_NOTES.md already lists every release asset"}
+    line = "- Assets: %s." % ", ".join(assets)
+    existing = re.search(r"^- Assets:.*$", section, re.MULTILINE)
+    if existing:
+        new_section = section[:existing.start()] + line + section[existing.end():]
+    else:
+        body = section.rstrip("\n")
+        tail = "\n" if span[1] < len(notes) else ""
+        new_section = body + "\n\n" + line + "\n" + tail
+    new_text = notes[:span[0]] + new_section + notes[span[1]:]
+    if dry:
+        return {"ok": True, "changed": ["docs/RELEASE_NOTES.md"],
+                "detail": "dry run: would add release assets to docs/RELEASE_NOTES.md"}
+    try:
+        _write(base, "docs/RELEASE_NOTES.md", new_text)
+    except OSError as error:
+        return {"ok": False, "changed": [],
+                "detail": "write failed for docs/RELEASE_NOTES.md: %s" % error}
+    ok, detail = _release_notes_assets_check(base)
+    if not ok:
+        return {"ok": False, "changed": ["docs/RELEASE_NOTES.md"], "detail": detail}
+    return {"ok": True, "changed": ["docs/RELEASE_NOTES.md"],
+            "detail": "added release assets to docs/RELEASE_NOTES.md"}
+
+
 def _suite_counts(root) -> dict:
     """Count the real headless and window suites, the same way the docs test does."""
     import unittest
@@ -2428,6 +2558,7 @@ _ACTIONS = {
     "sync_readme_flags": _act_sync_readme_flags,
     "sync_installer_deps": _act_sync_installer_deps,
     "sync_installer_probe": _act_sync_installer_probe,
+    "sync_release_notes_assets": _act_sync_release_notes_assets,
     "sync_docs_counts": _act_sync_docs_counts,
     "fix_workflow_hygiene": _act_fix_workflow_hygiene,
     "fix_gitignore": _act_fix_gitignore,

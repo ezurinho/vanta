@@ -8,18 +8,18 @@
       "last": "2026-12-29T23:14:37Z"
     },
     "refresh_tests_cache": {
-      "wins": 4,
+      "wins": 5,
       "losses": 0,
-      "tries": 4,
-      "last": "2026-12-31T01:23:01Z",
+      "tries": 5,
+      "last": "2026-12-31T02:53:59Z",
       "streak": 0,
       "best_streak": 0,
       "contexts": {
         "tests_cache": {
-          "wins": 3,
+          "wins": 4,
           "losses": 0,
-          "tries": 3,
-          "last": "2026-12-31T01:23:01Z",
+          "tries": 4,
+          "last": "2026-12-31T02:53:59Z",
           "streak": 0,
           "best_streak": 0
         }
@@ -56,6 +56,24 @@
           "losses": 0,
           "tries": 1,
           "last": "2026-12-31T01:22:51Z",
+          "streak": 0,
+          "best_streak": 0
+        }
+      }
+    },
+    "sync_release_notes_assets": {
+      "wins": 1,
+      "losses": 0,
+      "tries": 1,
+      "last": "2026-12-31T02:44:15Z",
+      "streak": 0,
+      "best_streak": 0,
+      "contexts": {
+        "release_notes_assets": {
+          "wins": 1,
+          "losses": 0,
+          "tries": 1,
+          "last": "2026-12-31T02:44:15Z",
           "streak": 0,
           "best_streak": 0
         }
@@ -124,11 +142,29 @@
       "ok": true,
       "explored": false,
       "detail": "12/12 light tests passed; suite 3936 tests (3696 headless, 240 Tk-window)"
+    },
+    {
+      "ts": "2026-12-31T02:44:15Z",
+      "kind": "sync_release_notes_assets",
+      "context": "release_notes_assets",
+      "score": 0.5125,
+      "ok": true,
+      "explored": false,
+      "detail": "added release assets to docs/RELEASE_NOTES.md"
+    },
+    {
+      "ts": "2026-12-31T02:53:59Z",
+      "kind": "refresh_tests_cache",
+      "context": "tests_cache",
+      "score": 0.477,
+      "ok": true,
+      "explored": false,
+      "detail": "12/12 light tests passed; suite 3944 tests (3704 headless, 240 Tk-window)"
     }
   ],
   "last_observation": {
-    "timestamp": "2026-12-31T01:23:13Z",
-    "version": "0.9.24",
+    "timestamp": "2026-12-31T02:55:07Z",
+    "version": "0.9.25",
     "checks": {
       "version_consistency": true,
       "docs_index": true,
@@ -138,6 +174,7 @@
       "agent_ignore": true,
       "installer_deps": true,
       "installer_probe": true,
+      "release_notes_assets": true,
       "action_pins": true,
       "workflow_hygiene": true,
       "english_copy": true,

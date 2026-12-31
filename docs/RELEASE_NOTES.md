@@ -1,3 +1,14 @@
+# VANTA 0.9.25
+
+Repo agent v5: time-decayed rates and the release notes assets check.
+
+- **Time-decayed rate**: `decayed_rate(kind, memory)` weights each history outcome by `0.5 ** (whole_days / half_life_days)` with `DECAY_HALF_LIFE_DAYS = 7`, so today's outcomes keep full weight, a week-old outcome counts half and a row with no readable timestamp counts at full weight. `effective_rate` now blends the all-time Laplace rate (0.35), the newest eight outcomes (0.2), the exact context rate (0.3) and the decayed rate (0.15); a short history from today still matches the shared Laplace value exactly.
+- **Decayed rate in status**: `memory_summary()` and `status()` add `decayed_rate` per kind and `decay_half_life_days`, and `vanta agent status` prints `decayed` beside the recent rate.
+- **Release notes assets check and action**: `release_notes_assets` checks that the top `# VANTA <version>` section of `docs/RELEASE_NOTES.md` lists all six release assets, matching exact asset names. New action `sync_release_notes_assets` replaces a partial `- Assets:` line or appends a full one at the end of the top section, keeps older sections untouched, honors dry run and is idempotent.
+- **Tests**: `tests/test_round226.py` (8 checks). Docs counts updated (3944 tests, 3704 headless, 240 Tk-window).
+
+- Assets: VANTA.exe, VANTA-Setup-0.9.25.exe, LICENSE, SHA256SUMS.txt, release-manifest.json, release-manifest.json.sig.
+
 # VANTA 0.9.24
 
 Repo agent v4: installer runtime probe, UCB fallback, retry-ready and context confidence.
