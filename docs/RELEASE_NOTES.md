@@ -1,3 +1,13 @@
+# VANTA 0.9.26
+
+Repo agent v6: memory consistency check and decayed context rates.
+
+- **Memory consistency check and action**: `memory_consistency` compares the saved per-kind and per-context stats with the history rows and their arithmetic. The real check found `refresh_tests_cache/tests_cache` and `repair_memory/memory` missing context counts from older entries. New action `sync_memory_stats` replays the history to rebuild stats, contexts, streaks and best streaks, preserves blocks and history, honors dry run and is idempotent. When history is capped at 200, the check verifies arithmetic only and the action refuses to rebuild all-time totals.
+- **Decayed context rate**: `context_decayed_rate()` weights one context's outcomes by `0.5 ** (whole_days / 7)`; `effective_rate` now blends the all-time rate (0.35), the newest eight outcomes (0.2), the context rate (0.15), the decayed context rate (0.15) and the kind decayed rate (0.15). A stale context fades out while fresh outcomes still match the shared Laplace value exactly.
+- **Status**: per-context rows add `decayed_rate`.
+- **Tests**: `tests/test_round227.py` (7 checks). Docs counts updated (3951 tests, 3711 headless, 240 Tk-window).
+- Assets: VANTA.exe, VANTA-Setup-0.9.26.exe, LICENSE, SHA256SUMS.txt, release-manifest.json, release-manifest.json.sig.
+
 # VANTA 0.9.25
 
 Repo agent v5: time-decayed rates and the release notes assets check.

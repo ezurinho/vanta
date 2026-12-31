@@ -5,14 +5,16 @@ safe actions with rules, applies the best one and saves the outcome in
 `.agent/memory.json`. An action that fails twice on the same context is left
 alone for a cooldown that doubles on each failed retry; a success clears the
 block. The score blends the all-time Laplace rate, the newest outcomes, the
-rate for that context and a time-decayed rate, so the agent learns faster,
-reacts to stale evidence and does not punish a clean context for another
-context's failures. When the top action already
+rate for that context, a time-decayed context rate and the kind's decayed
+rate, so the agent learns faster, reacts to stale evidence and does not
+punish a clean context for another context's failures. The memory check
+compares saved stats with the history rows and rebuilds them when they drift.
+When the top action already
 has enough tries, a UCB bonus picks the most promising close action to try
 once so its real rate can be learned; a blocked top action falls back to the
 best UCB score too. Status shows the trend between the recent and all-time
-rates, per-context confidence and blocks ready to retry. Expired blocks are
-dropped by memory compaction.
+rates, per-context confidence, decayed rate and blocks ready to retry.
+Expired blocks are dropped by memory compaction.
 
 Every repo shares the same interface: `observe`, `decide`, `act`, `learn`,
 `run_cycle` and `status`.
@@ -330,6 +332,21 @@ def recent_rate(kind, memory, window=RECENT_WINDOW) -> float:
     return rate(kind, memory)
 
 
+def _weighted_laplace(rows, half_life_days=DECAY_HALF_LIFE_DAYS) -> float:
+    half = max(0.001, float(half_life_days))
+    weighted_wins = 0.0
+    weighted_losses = 0.0
+    for row in rows:
+        age = _age_seconds(row.get("ts"))
+        days = int(age // 86400.0) if age is not None else 0
+        weight = 0.5 ** (days / half)
+        if row.get("ok"):
+            weighted_wins += weight
+        else:
+            weighted_losses += weight
+    return (weighted_wins + 1.0) / (weighted_wins + weighted_losses + 2.0)
+
+
 def decayed_rate(kind, memory, half_life_days=DECAY_HALF_LIFE_DAYS) -> float:
     """Time-weighted Laplace rate: older outcomes count less.
 
@@ -341,18 +358,7 @@ def decayed_rate(kind, memory, half_life_days=DECAY_HALF_LIFE_DAYS) -> float:
     if isinstance(history, list):
         rows = [row for row in history if isinstance(row, dict) and row.get("kind") == kind]
         if rows:
-            half = max(0.001, float(half_life_days))
-            weighted_wins = 0.0
-            weighted_losses = 0.0
-            for row in rows:
-                age = _age_seconds(row.get("ts"))
-                days = int(age // 86400.0) if age is not None else 0
-                weight = 0.5 ** (days / half)
-                if row.get("ok"):
-                    weighted_wins += weight
-                else:
-                    weighted_losses += weight
-            return (weighted_wins + 1.0) / (weighted_wins + weighted_losses + 2.0)
+            return _weighted_laplace(rows, half_life_days)
     return rate(kind, memory)
 
 
@@ -378,15 +384,33 @@ def context_rate(kind, context, memory) -> float:
     return 0.5
 
 
+def context_decayed_rate(kind, context, memory, half_life_days=DECAY_HALF_LIFE_DAYS) -> float:
+    """Time-weighted Laplace rate for one `(kind, context)` pair.
+
+    Older outcomes in that context count less with the same half life as
+    `decayed_rate`, so a clean context stays clean while a stale failure
+    fades out. A new context starts at 0.5.
+    """
+    context = str(context or "")
+    history = memory.get("history") if isinstance(memory, dict) else None
+    if isinstance(history, list):
+        rows = [row for row in history if isinstance(row, dict)
+                and row.get("kind") == kind and str(row.get("context") or "") == context]
+        if rows:
+            return _weighted_laplace(rows, half_life_days)
+    return context_rate(kind, context, memory)
+
+
 def effective_rate(kind, context, memory) -> float:
-    """Blend the kind rate, newest outcomes, context rate and decayed rate.
+    """Blend the kind rate, newest outcomes, context rates and decayed rate.
 
     With one context and at most `RECENT_WINDOW` outcomes from today the
-    four values are the same, so the score matches the shared Laplace
+    five values are the same, so the score matches the shared Laplace
     formula exactly.
     """
     return round(0.35 * rate(kind, memory) + 0.2 * recent_rate(kind, memory)
-                 + 0.3 * context_rate(kind, context, memory)
+                 + 0.15 * context_rate(kind, context, memory)
+                 + 0.15 * context_decayed_rate(kind, context, memory)
                  + 0.15 * decayed_rate(kind, memory), 10)
 
 
@@ -503,7 +527,7 @@ def is_blocked(memory, kind, context, now=None) -> bool:
     return left is None or left > 0
 
 
-def _context_summary(contexts) -> dict:
+def _context_summary(contexts, kind=None, memory=None) -> dict:
     out = {}
     if not isinstance(contexts, dict):
         return out
@@ -512,11 +536,16 @@ def _context_summary(contexts) -> dict:
         w = int(row.get("wins", 0) or 0)
         losses = int(row.get("losses", 0) or 0)
         tries = int(row.get("tries", 0) or 0)
+        if kind is not None and isinstance(memory, dict):
+            decayed = round(context_decayed_rate(kind, context, memory), 4)
+        else:
+            decayed = round(_laplace(w, losses), 4)
         out[str(context)] = {
             "wins": w,
             "losses": losses,
             "tries": tries,
             "rate": round(_laplace(w, losses), 4),
+            "decayed_rate": decayed,
             "confidence": round(tries / (tries + 2), 4) if tries else 0.0,
             "confidence_level": confidence_level(tries),
             "streak": int(row.get("streak", 0) or 0),
@@ -552,7 +581,7 @@ def memory_summary(memory, now=None) -> dict:
             "trend": trend(kind, memory),
             "trend_delta": round(trend_delta(kind, memory), 4),
             "ucb_bonus": round(ucb_bonus(kind, memory), 4),
-            "contexts": _context_summary(row.get("contexts")),
+            "contexts": _context_summary(row.get("contexts"), kind, memory),
             "last": row.get("last"),
         }
     blocked = []
@@ -582,6 +611,119 @@ def memory_summary(memory, now=None) -> dict:
     }
 
 
+def _stats_from_history(history) -> dict:
+    """Rebuild per-kind and per-context stats by replaying history rows."""
+    stats = {}
+    streaks = {}
+    for row in history if isinstance(history, list) else []:
+        if not isinstance(row, dict):
+            continue
+        kind = str(row.get("kind") or "unknown")
+        context = str(row.get("context") or "")
+        ok = bool(row.get("ok"))
+        ts = row.get("ts")
+        kind_row = stats.setdefault(kind, {
+            "wins": 0, "losses": 0, "tries": 0, "last": None,
+            "streak": 0, "best_streak": 0, "contexts": {},
+        })
+        ctx_row = kind_row["contexts"].setdefault(context, {
+            "wins": 0, "losses": 0, "tries": 0, "last": None,
+            "streak": 0, "best_streak": 0,
+        })
+        key = (kind, context)
+        if ok:
+            streak = 0
+            kind_row["wins"] += 1
+            ctx_row["wins"] += 1
+        else:
+            streak = streaks.get(key, 0) + 1
+            kind_row["losses"] += 1
+            ctx_row["losses"] += 1
+        streaks[key] = streak
+        kind_row["tries"] += 1
+        ctx_row["tries"] += 1
+        if ts is not None:
+            kind_row["last"] = ts
+            ctx_row["last"] = ts
+        kind_row["streak"] = streak
+        kind_row["best_streak"] = max(kind_row["best_streak"], streak)
+        ctx_row["streak"] = streak
+        ctx_row["best_streak"] = max(ctx_row["best_streak"], streak)
+    return stats
+
+
+def _memory_consistency_problems(memory) -> list:
+    stats = memory.get("stats") if isinstance(memory, dict) else None
+    history = memory.get("history") if isinstance(memory, dict) else None
+    if not isinstance(stats, dict) or not isinstance(history, list):
+        return []
+    problems = []
+    for kind in sorted(stats):
+        row = stats[kind] if isinstance(stats[kind], dict) else {}
+        w = int(row.get("wins", 0) or 0)
+        losses = int(row.get("losses", 0) or 0)
+        tries = int(row.get("tries", 0) or 0)
+        if w + losses != tries:
+            problems.append("%s wins+losses=%d, tries=%d" % (kind, w + losses, tries))
+        contexts = row.get("contexts") if isinstance(row.get("contexts"), dict) else {}
+        context_tries = 0
+        for context in sorted(contexts):
+            ctx = contexts[context] if isinstance(contexts[context], dict) else {}
+            cw = int(ctx.get("wins", 0) or 0)
+            cl = int(ctx.get("losses", 0) or 0)
+            ct = int(ctx.get("tries", 0) or 0)
+            context_tries += ct
+            if cw + cl != ct:
+                problems.append("%s/%s wins+losses=%d, tries=%d" % (
+                    kind, context, cw + cl, ct))
+        if context_tries > tries:
+            problems.append("%s context tries=%d, kind tries=%d" % (
+                kind, context_tries, tries))
+    if len(history) >= HISTORY_CAP:
+        return problems
+    expected = _stats_from_history(history)
+    for kind in sorted(set(stats) | set(expected)):
+        actual_row = stats.get(kind) if isinstance(stats.get(kind), dict) else {}
+        expected_row = expected.get(kind) or {}
+        for field in ("wins", "losses", "tries"):
+            actual = int(actual_row.get(field, 0) or 0)
+            want = int(expected_row.get(field, 0) or 0)
+            if actual != want:
+                problems.append("%s %s=%d, history=%d" % (kind, field, actual, want))
+        actual_contexts = (actual_row.get("contexts")
+                           if isinstance(actual_row.get("contexts"), dict) else {})
+        expected_contexts = expected_row.get("contexts") or {}
+        for context in sorted(set(actual_contexts) | set(expected_contexts)):
+            actual_ctx = (actual_contexts.get(context)
+                          if isinstance(actual_contexts.get(context), dict) else {})
+            expected_ctx = expected_contexts.get(context) or {}
+            for field in ("wins", "losses", "tries"):
+                actual = int(actual_ctx.get(field, 0) or 0)
+                want = int(expected_ctx.get(field, 0) or 0)
+                if actual != want:
+                    problems.append("%s/%s %s=%d, history=%d" % (
+                        kind, context, field, actual, want))
+    return problems
+
+
+def _memory_consistency_detail(memory, state) -> tuple:
+    if state != "ok":
+        return True, "no valid memory to compare"
+    history = memory.get("history") if isinstance(memory, dict) else []
+    problems = _memory_consistency_problems(memory)
+    if problems:
+        return False, "memory stats disagree with history: " + "; ".join(problems[:6])
+    if isinstance(history, list) and len(history) >= HISTORY_CAP:
+        return True, "memory stats are consistent (history capped at %d)" % HISTORY_CAP
+    count = len(history) if isinstance(history, list) else 0
+    return True, "memory stats match %d history entries" % count
+
+
+def _memory_consistency_check(root):
+    memory, state = load_memory(root)
+    return _memory_consistency_detail(memory, state)
+
+
 def title_for(kind, context="") -> str:
     kind = str(kind or "")
     context = str(context or "")
@@ -597,6 +739,8 @@ def title_for(kind, context="") -> str:
         return "sync installer probe"
     if kind == "sync_release_notes_assets":
         return "sync release notes assets"
+    if kind == "sync_memory_stats":
+        return "rebuild memory stats"
     if kind == "fix_gitignore":
         return "fix agent gitignore"
     if kind == "sync_docs_counts":
@@ -1553,6 +1697,13 @@ def observe(root=None, check_ci=True) -> dict:
             else "memory file is not valid",
         })
 
+    consistency_ok, consistency_detail = _memory_consistency_detail(memory, mem_state)
+    checks.append({
+        "name": "memory_consistency",
+        "ok": consistency_ok,
+        "detail": consistency_detail,
+    })
+
     cache, cache_state = _tests_cache_info(base)
     tests_info, cache_ok, cache_detail = _tests_check(cache, cache_state, version)
     checks.append({"name": "tests_cache", "ok": cache_ok, "detail": cache_detail})
@@ -1693,6 +1844,11 @@ def decide(observation, memory=None) -> list:
     if check and not check.get("ok"):
         add("repair_memory", "memory", 0.96, check.get("detail", ""),
             "a valid .agent/memory.json")
+
+    check = checks.get("memory_consistency")
+    if check and not check.get("ok"):
+        add("sync_memory_stats", "memory_consistency", 0.87, check.get("detail", ""),
+            "memory stats match the history rows")
 
     check = checks.get("workflow_hygiene")
     if check and not check.get("ok"):
@@ -2174,6 +2330,39 @@ def _act_sync_release_notes_assets(base, context, dry, options):
             "detail": "added release assets to docs/RELEASE_NOTES.md"}
 
 
+def _act_sync_memory_stats(base, context, dry, options):
+    memory, state = load_memory(base)
+    if state != "ok":
+        return {"ok": False, "changed": [], "detail": "memory file is not valid"}
+    history = memory.get("history") if isinstance(memory.get("history"), list) else []
+    problems = _memory_consistency_problems(memory)
+    if not problems:
+        if len(history) >= HISTORY_CAP:
+            detail = "memory stats already match (history capped at %d)" % HISTORY_CAP
+        else:
+            detail = "memory stats already match %d history entries" % len(history)
+        return {"ok": True, "changed": [], "detail": detail}
+    if len(history) >= HISTORY_CAP:
+        return {"ok": False, "changed": [],
+                "detail": "history is capped at %d; cannot rebuild all-time stats from it"
+                          % HISTORY_CAP}
+    reason = "; ".join(problems[:3])
+    if dry:
+        return {"ok": True, "changed": [MEMORY_REL],
+                "detail": "dry run: would rebuild memory stats from %d history entries (%s)" % (
+                    len(history), reason)}
+    updated = dict(memory)
+    updated["stats"] = _stats_from_history(history)
+    if not _save_memory(base, updated):
+        return {"ok": False, "changed": [], "detail": "write failed for %s" % MEMORY_REL}
+    ok, detail = _memory_consistency_check(base)
+    if not ok:
+        return {"ok": False, "changed": [MEMORY_REL], "detail": detail}
+    return {"ok": True, "changed": [MEMORY_REL],
+            "detail": "rebuilt memory stats from %d history entries (%s)" % (
+                len(history), reason)}
+
+
 def _suite_counts(root) -> dict:
     """Count the real headless and window suites, the same way the docs test does."""
     import unittest
@@ -2559,6 +2748,7 @@ _ACTIONS = {
     "sync_installer_deps": _act_sync_installer_deps,
     "sync_installer_probe": _act_sync_installer_probe,
     "sync_release_notes_assets": _act_sync_release_notes_assets,
+    "sync_memory_stats": _act_sync_memory_stats,
     "sync_docs_counts": _act_sync_docs_counts,
     "fix_workflow_hygiene": _act_fix_workflow_hygiene,
     "fix_gitignore": _act_fix_gitignore,

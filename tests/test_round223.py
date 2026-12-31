@@ -79,13 +79,13 @@ def _candidate(kind="sync_version", context="version", score=0.6):
             "base": 0.98, "score": score, "expected": "test"}
 
 
-def _version_observation(version="0.9.25"):
+def _version_observation(version="0.9.26"):
     return {
         "version": version,
         "tests": {"total": 0, "passed": 0, "failed": 0, "skipped": 0, "command": ""},
         "checks": [
             {"name": "version_consistency", "ok": False,
-             "detail": "github_version says 0.9.21, expected 0.9.25"},
+             "detail": "github_version says 0.9.21, expected 0.9.26"},
             {"name": "readme_truth", "ok": False,
              "detail": "missing commands: agent"},
             {"name": "docs_counts", "ok": False,
@@ -150,7 +150,7 @@ class LearningV2Test(unittest.TestCase):
             self.assertTrue(repo_agent.is_blocked(memory, "fix_workflow_hygiene", a_path))
             self.assertFalse(repo_agent.is_blocked(memory, "fix_workflow_hygiene", b_path))
             ranked = repo_agent.decide({
-                "version": "0.9.25",
+                "version": "0.9.26",
                 "checks": [{"name": "workflow_hygiene", "ok": False,
                             "detail": "%s: timeout-minutes; %s: timeout-minutes" % (a_path, b_path)}],
             }, memory)
@@ -257,7 +257,10 @@ class LearningV2Test(unittest.TestCase):
     def test_exploration_picks_a_close_untried_action(self):
         obs = _version_observation()
         memory = repo_agent.empty_memory()
-        memory["stats"]["sync_version"] = {"wins": 4, "losses": 0, "tries": 4, "last": "t"}
+        memory["stats"]["sync_version"] = {
+            "wins": 4, "losses": 0, "tries": 4, "last": "t",
+            "contexts": {"version": {"wins": 4, "losses": 0, "tries": 4, "last": "t"}},
+        }
         memory["history"] = [
             {"ts": "t", "kind": "sync_version", "context": "version",
              "score": 0.6, "ok": True, "detail": "ok"}
@@ -297,7 +300,10 @@ class LearningV2Test(unittest.TestCase):
             _write(readme_path, _read(readme_path).replace(
                 "python -m vanta agent", "python -m vanta helper"))
             memory = repo_agent.empty_memory()
-            memory["stats"]["sync_version"] = {"wins": 4, "losses": 0, "tries": 4, "last": "t"}
+            memory["stats"]["sync_version"] = {
+                "wins": 4, "losses": 0, "tries": 4, "last": "t",
+                "contexts": {"version": {"wins": 4, "losses": 0, "tries": 4, "last": "t"}},
+            }
             memory["history"] = [
                 {"ts": "t", "kind": "sync_version", "context": "version",
                  "score": 0.6, "ok": True, "detail": "ok"}
@@ -527,7 +533,9 @@ class NewChecksTest(unittest.TestCase):
         self.assertTrue(checks["installer_probe"]["ok"], checks["installer_probe"]["detail"])
         self.assertTrue(checks["release_notes_assets"]["ok"],
                         checks["release_notes_assets"]["detail"])
-        self.assertEqual(observation["version"], "0.9.25")
+        self.assertTrue(checks["memory_consistency"]["ok"],
+                        checks["memory_consistency"]["detail"])
+        self.assertEqual(observation["version"], "0.9.26")
 
     def test_real_cycle_keeps_new_checks_green(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -544,7 +552,7 @@ class NewChecksTest(unittest.TestCase):
                 self.assertIsNone(third["chosen"])
             checks = {c["name"]: c for c in third["observation"]["checks"]}
             for name in ("readme_cli", "commit_trailers", "agent_ignore", "installer_deps",
-                         "installer_probe", "release_notes_assets"):
+                         "installer_probe", "release_notes_assets", "memory_consistency"):
                 with self.subTest(check=name):
                     self.assertTrue(checks[name]["ok"], checks[name]["detail"])
             memory, state = repo_agent.load_memory(tmp)

@@ -1,4 +1,4 @@
-"""0.9.25: installer probe check, UCB fallback, retry-ready and context confidence.
+"""0.9.26: installer probe check, UCB fallback, retry-ready and context confidence.
 
 * New check `installer_probe` and action `sync_installer_probe` keep the
   runtime probe in `installer.py` importing every package in
@@ -247,7 +247,7 @@ class RealRepoTest(unittest.TestCase):
         checks = {c["name"]: c for c in observation["checks"]}
         self.assertIn("installer_probe", checks)
         self.assertTrue(checks["installer_probe"]["ok"], checks["installer_probe"]["detail"])
-        self.assertEqual(observation["version"], "0.9.25")
+        self.assertEqual(observation["version"], "0.9.26")
 
     def test_real_cycle_fixes_installer_probe_first(self):
         with tempfile.TemporaryDirectory() as tmp:

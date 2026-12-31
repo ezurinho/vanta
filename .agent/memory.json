@@ -5,21 +5,33 @@
       "wins": 1,
       "losses": 0,
       "tries": 1,
-      "last": "2026-12-29T23:14:37Z"
+      "last": "2026-12-29T23:14:37Z",
+      "streak": 0,
+      "best_streak": 0,
+      "contexts": {
+        "memory": {
+          "wins": 1,
+          "losses": 0,
+          "tries": 1,
+          "last": "2026-12-29T23:14:37Z",
+          "streak": 0,
+          "best_streak": 0
+        }
+      }
     },
     "refresh_tests_cache": {
-      "wins": 5,
+      "wins": 6,
       "losses": 0,
-      "tries": 5,
-      "last": "2026-12-31T02:53:59Z",
+      "tries": 6,
+      "last": "2026-12-31T04:17:39Z",
       "streak": 0,
       "best_streak": 0,
       "contexts": {
         "tests_cache": {
-          "wins": 4,
+          "wins": 6,
           "losses": 0,
-          "tries": 4,
-          "last": "2026-12-31T02:53:59Z",
+          "tries": 6,
+          "last": "2026-12-31T04:17:39Z",
           "streak": 0,
           "best_streak": 0
         }
@@ -74,6 +86,24 @@
           "losses": 0,
           "tries": 1,
           "last": "2026-12-31T02:44:15Z",
+          "streak": 0,
+          "best_streak": 0
+        }
+      }
+    },
+    "sync_memory_stats": {
+      "wins": 1,
+      "losses": 0,
+      "tries": 1,
+      "last": "2026-12-31T04:17:27Z",
+      "streak": 0,
+      "best_streak": 0,
+      "contexts": {
+        "memory_consistency": {
+          "wins": 1,
+          "losses": 0,
+          "tries": 1,
+          "last": "2026-12-31T04:17:27Z",
           "streak": 0,
           "best_streak": 0
         }
@@ -160,11 +190,29 @@
       "ok": true,
       "explored": false,
       "detail": "12/12 light tests passed; suite 3944 tests (3704 headless, 240 Tk-window)"
+    },
+    {
+      "ts": "2026-12-31T04:17:27Z",
+      "kind": "sync_memory_stats",
+      "context": "memory_consistency",
+      "score": 0.5437,
+      "ok": true,
+      "explored": false,
+      "detail": "rebuilt memory stats from 9 history entries (refresh_tests_cache/tests_cache wins=4, history=5; refresh_tests_cache/tests_cache tries=4, history=5; repair_memory/memory wins=0, history=1)"
+    },
+    {
+      "ts": "2026-12-31T04:17:39Z",
+      "kind": "refresh_tests_cache",
+      "context": "tests_cache",
+      "score": 0.4908,
+      "ok": true,
+      "explored": false,
+      "detail": "12/12 light tests passed; suite 3951 tests (3711 headless, 240 Tk-window)"
     }
   ],
   "last_observation": {
-    "timestamp": "2026-12-31T02:55:07Z",
-    "version": "0.9.25",
+    "timestamp": "2026-12-31T04:17:56Z",
+    "version": "0.9.26",
     "checks": {
       "version_consistency": true,
       "docs_index": true,
@@ -179,6 +227,7 @@
       "workflow_hygiene": true,
       "english_copy": true,
       "memory_validity": true,
+      "memory_consistency": true,
       "tests_cache": true,
       "docs_counts": true
     },
