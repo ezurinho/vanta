@@ -8,8 +8,10 @@ block. The score blends the all-time Laplace rate, the newest outcomes and
 the rate for that context, so the agent learns faster and does not punish a
 clean context for another context's failures. When the top action already
 has enough tries, a UCB bonus picks the most promising close action to try
-once so its real rate can be learned. Status shows the trend between the
-recent and all-time rates.
+once so its real rate can be learned; a blocked top action falls back to the
+best UCB score too. Status shows the trend between the recent and all-time
+rates, per-context confidence and blocks ready to retry. Expired blocks are
+dropped by memory compaction.
 
 Every repo shares the same interface: `observe`, `decide`, `act`, `learn`,
 `run_cycle` and `status`.
@@ -54,6 +56,14 @@ AGENT_IGNORES = (
     ".agent/*.tmp",
 )
 BROAD_AGENT_IGNORES = (".agent", ".agent/", ".agent/*", ".agent/**", ".agent/*.json")
+INSTALLER_MODULES = {
+    "numpy": "numpy",
+    "psutil": "psutil",
+    "onnxruntime": "onnxruntime",
+    "mss": "mss",
+    "opencv-python": "cv2",
+    "pillow": "PIL",
+}
 LIGHT_TESTS = ("tests.test_release_doc", "tests.test_readme_flags", "tests.test_brand")
 LIGHT_COMMAND = "python -m unittest -q " + " ".join(LIGHT_TESTS)
 DOCS = ("README.md", "docs/ARCHITECTURE.md", "docs/QUALITY.md", "docs/FEATURES.md")
@@ -471,12 +481,16 @@ def _context_summary(contexts) -> dict:
         row = contexts[context] if isinstance(contexts[context], dict) else {}
         w = int(row.get("wins", 0) or 0)
         losses = int(row.get("losses", 0) or 0)
+        tries = int(row.get("tries", 0) or 0)
         out[str(context)] = {
             "wins": w,
             "losses": losses,
-            "tries": int(row.get("tries", 0) or 0),
+            "tries": tries,
             "rate": round(_laplace(w, losses), 4),
+            "confidence": round(tries / (tries + 2), 4) if tries else 0.0,
+            "confidence_level": confidence_level(tries),
             "streak": int(row.get("streak", 0) or 0),
+            "best_streak": int(row.get("best_streak", 0) or 0),
             "last": row.get("last"),
         }
     return out
@@ -511,13 +525,16 @@ def memory_summary(memory, now=None) -> dict:
             "last": row.get("last"),
         }
     blocked = []
+    retry_ready = []
     for entry in ((memory.get("blocked") or []) if isinstance(memory, dict) else []):
         if not (isinstance(entry, dict) and int(entry.get("failures", 0) or 0) >= BLOCK_AFTER):
             continue
         left = cooldown_left(entry, now)
-        if left is not None and left <= 0:
-            continue
         item = dict(entry)
+        if left is not None and left <= 0:
+            item["cooldown_left_s"] = 0
+            retry_ready.append(item)
+            continue
         if left is not None:
             item["cooldown_left_s"] = int(round(left))
         blocked.append(item)
@@ -529,6 +546,7 @@ def memory_summary(memory, now=None) -> dict:
         "tries": tries,
         "per_kind": per_kind,
         "blocked": blocked,
+        "retry_ready": retry_ready,
         "last": dict(last) if isinstance(last, dict) else None,
     }
 
@@ -544,6 +562,8 @@ def title_for(kind, context="") -> str:
         return "sync README flags"
     if kind == "sync_installer_deps":
         return "sync installer deps"
+    if kind == "sync_installer_probe":
+        return "sync installer probe"
     if kind == "fix_gitignore":
         return "fix agent gitignore"
     if kind == "sync_docs_counts":
@@ -935,6 +955,59 @@ def _installer_deps_check(root, cache=None):
         return False, "; ".join(problems)
     return True, ("installer-manifest.json lists %d runtime dependencies matching pyproject"
                   % len(order))
+
+
+def _installer_probe_modules(text):
+    """The module list in `installer.py::_verify_runtime`'s import line."""
+    text = text or ""
+    start = text.find("def _verify_runtime(")
+    if start < 0:
+        return None, None
+    end = text.find("\ndef ", start + 1)
+    if end < 0:
+        end = len(text)
+    match = re.compile(r'code = \("import ([^;"]+);').search(text, start, end)
+    if not match:
+        return None, None
+    modules = [part.strip() for part in match.group(1).split(",") if part.strip()]
+    return modules, match
+
+
+def _installer_probe_required(root, cache=None):
+    """The module names the installer probe must import, from the manifest."""
+    data, problem = _installer_manifest(root, cache)
+    if problem:
+        return [], problem
+    required = []
+    for spec in data.get("dependencies") or []:
+        if not isinstance(spec, str):
+            continue
+        name = _dep_name(spec)
+        if not name:
+            continue
+        module = INSTALLER_MODULES.get(name, name.replace("-", "_"))
+        if module not in required:
+            required.append(module)
+    if not required:
+        return [], "installer-manifest.json has no dependencies to probe"
+    return required, None
+
+
+def _installer_probe_check(root, cache=None):
+    """The installer runtime probe must import every manifest package."""
+    text = _read(root, "installer.py", cache)
+    if text is None:
+        return False, "installer.py is missing"
+    required, problem = _installer_probe_required(root, cache)
+    if problem:
+        return False, problem
+    modules, _match = _installer_probe_modules(text)
+    if modules is None:
+        return False, "installer.py has no runtime probe import line"
+    missing = [module for module in required if module not in modules]
+    if missing:
+        return False, "installer.py runtime probe misses %s" % ", ".join(missing)
+    return True, "installer.py runtime probe imports %d manifest packages" % len(required)
 
 
 def _action_pin_problems(root):
@@ -1351,6 +1424,13 @@ def observe(root=None, check_ci=True) -> dict:
         "detail": installer_detail,
     })
 
+    probe_ok, probe_detail = _installer_probe_check(base, reads)
+    checks.append({
+        "name": "installer_probe",
+        "ok": probe_ok,
+        "detail": probe_detail,
+    })
+
     pin_count, pin_problems = _action_pin_problems(base)
     checks.append({
         "name": "action_pins",
@@ -1454,6 +1534,9 @@ def _memory_needs_compaction(memory) -> bool:
             seen.add(key)
             if int(row.get("failures", 0) or 0) < BLOCK_AFTER:
                 return True
+            left = cooldown_left(row)
+            if left is not None and left <= 0:
+                return True
     return False
 
 
@@ -1465,12 +1548,12 @@ def available_candidates(candidates, memory) -> list:
 def choose_candidate(candidates, memory):
     """Pick the next action and say whether it was an exploration.
 
-    The best available candidate wins. A blocked top candidate is skipped for
-    the next available one (`explored=True`). When the top available kind
-    already has `EXPLORE_AFTER` tries, the agent looks at lower kinds: any
-    close in score (at least `EXPLORE_RATIO` of the top) or with a higher UCB
-    score is a candidate, and the one with the best UCB score is tried once
-    so its real rate can be learned.
+    The best available candidate wins. A blocked top candidate falls back to
+    the available candidate with the best UCB score (`explored=True`). When
+    the top available kind already has `EXPLORE_AFTER` tries, the agent looks
+    at lower kinds: any close in score (at least `EXPLORE_RATIO` of the top)
+    or with a higher UCB score is a candidate, and the one with the best UCB
+    score is tried once so its real rate can be learned.
     """
     ranked = [c for c in candidates if isinstance(c, dict)]
     available = available_candidates(ranked, memory)
@@ -1478,6 +1561,10 @@ def choose_candidate(candidates, memory):
         return None, False
     top = available[0]
     explored = bool(ranked) and top is not ranked[0]
+    if explored:
+        pick = max(available, key=lambda c: (
+            ucb_score(c, memory), float(c.get("score") or 0.0)))
+        return pick, True
     if _tries(top.get("kind"), memory) >= EXPLORE_AFTER:
         top_score = float(top.get("score") or 0.0)
         top_ucb = ucb_score(top, memory)
@@ -1556,6 +1643,11 @@ def decide(observation, memory=None) -> list:
     if check and not check.get("ok"):
         add("sync_installer_deps", "installer_manifest", 0.86, check.get("detail", ""),
             "installer-manifest.json matches the pyproject runtime dependencies")
+
+    check = checks.get("installer_probe")
+    if check and not check.get("ok"):
+        add("sync_installer_probe", "installer_probe", 0.85, check.get("detail", ""),
+            "installer.py runtime probe imports every manifest package")
 
     docs_check = checks.get("docs_counts")
     if (docs_check and not docs_check.get("ok")
@@ -1918,6 +2010,40 @@ def _act_sync_installer_deps(base, context, dry, options):
             "detail": "updated installer-manifest.json (%s)" % ", ".join(changed_items)}
 
 
+def _act_sync_installer_probe(base, context, dry, options):
+    text = _read(base, "installer.py")
+    if text is None:
+        return {"ok": False, "changed": [], "detail": "installer.py is missing"}
+    required, problem = _installer_probe_required(base)
+    if problem:
+        return {"ok": False, "changed": [], "detail": problem}
+    modules, match = _installer_probe_modules(text)
+    if modules is None:
+        return {"ok": False, "changed": [],
+                "detail": "installer.py has no runtime probe import line"}
+    missing = [module for module in required if module not in modules]
+    if not missing:
+        return {"ok": True, "changed": [],
+                "detail": "installer runtime probe already imports every manifest package"}
+    if dry:
+        return {"ok": True, "changed": ["installer.py"],
+                "detail": "dry run: would add %s to the installer runtime probe"
+                          % ", ".join(missing)}
+    new_modules = modules + missing
+    start, end = match.span(1)
+    new_text = text[:start] + ", ".join(new_modules) + text[end:]
+    try:
+        _write(base, "installer.py", new_text)
+    except OSError as error:
+        return {"ok": False, "changed": [],
+                "detail": "write failed for installer.py: %s" % error}
+    ok, detail = _installer_probe_check(base)
+    if not ok:
+        return {"ok": False, "changed": ["installer.py"], "detail": detail}
+    return {"ok": True, "changed": ["installer.py"],
+            "detail": "added %s to the installer runtime probe" % ", ".join(missing)}
+
+
 def _suite_counts(root) -> dict:
     """Count the real headless and window suites, the same way the docs test does."""
     import unittest
@@ -2253,6 +2379,9 @@ def _compacted(memory) -> dict:
             failures = int(row.get("failures", 0) or 0)
             if not isinstance(kind, str) or not isinstance(context, str) or failures < BLOCK_AFTER:
                 continue
+            left = cooldown_left(row)
+            if left is not None and left <= 0:
+                continue
             key = (kind, context)
             if key not in merged:
                 since = row.get("since") or _utc_now()
@@ -2298,6 +2427,7 @@ _ACTIONS = {
     "sync_readme_commands": _act_sync_readme_commands,
     "sync_readme_flags": _act_sync_readme_flags,
     "sync_installer_deps": _act_sync_installer_deps,
+    "sync_installer_probe": _act_sync_installer_probe,
     "sync_docs_counts": _act_sync_docs_counts,
     "fix_workflow_hygiene": _act_fix_workflow_hygiene,
     "fix_gitignore": _act_fix_gitignore,

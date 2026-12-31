@@ -734,7 +734,7 @@ def _tail(text: str, lines: int = 14) -> str:
 
 
 def _verify_runtime(python: Path, paths: Paths) -> None:
-    code = ("import numpy, onnxruntime, mss, cv2, tkinter; "
+    code = ("import numpy, onnxruntime, mss, cv2, tkinter, psutil, PIL; "
             "print('numpy', numpy.__version__, 'onnxruntime', onnxruntime.__version__, "
             "'opencv', cv2.__version__, 'tk', tkinter.TkVersion)")
     code, text = _run_logged([str(python), "-c", code], paths, timeout=60.0)

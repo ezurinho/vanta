@@ -1,3 +1,14 @@
+# VANTA 0.9.24
+
+Repo agent v4: installer runtime probe, UCB fallback, retry-ready and context confidence.
+
+- **Installer probe check and action**: `installer_probe` checks that the runtime probe in `installer.py::_verify_runtime` imports every package listed in `installer-manifest.json` (`numpy`, `psutil`, `onnxruntime`, `mss`, `opencv-python -> cv2`, `pillow -> PIL`). The real repo check found `psutil` and `PIL` missing; `sync_installer_probe` adds them to the import line in place, keeps the existing order and print line, honors dry run and is idempotent.
+- **UCB fallback**: when the top ranked action is blocked, `choose_candidate()` now picks the available action with the best UCB score instead of the first available one.
+- **Retry-ready and expired blocks**: `memory_summary()` returns a `retry_ready` list for blocks whose cooldown ended and `vanta agent status` prints them. Memory compaction drops expired blocks.
+- **Per-context confidence**: per-context rows in `status()` now include `confidence`, `confidence_level` and `best_streak`.
+- **Tests**: `tests/test_round225.py` (8 checks). Docs counts updated (3936 tests, 3696 headless, 240 Tk-window).
+- Assets: VANTA.exe, VANTA-Setup-0.9.24.exe, LICENSE, SHA256SUMS.txt, release-manifest.json, release-manifest.json.sig.
+
 # VANTA 0.9.23
 
 Repo agent v3: UCB exploration, trend, adaptive cooldown and installer dependency sync.

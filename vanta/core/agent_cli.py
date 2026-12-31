@@ -62,6 +62,9 @@ def main(argv=None, root=None) -> int:
             print("  blocked: %s %s (%d failures, retry after %s)" % (
                 row["kind"], row["context"], row["failures"],
                 row.get("cooldown_until") or "?"))
+        for row in data.get("retry_ready", []):
+            print("  ready to retry: %s %s (%d failures, cooldown ended)" % (
+                row["kind"], row["context"], row["failures"]))
         return 0
     result = repo_agent.reset_memory(base)
     if args.json:
