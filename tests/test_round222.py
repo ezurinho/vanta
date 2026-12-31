@@ -1,4 +1,4 @@
-"""0.9.27: the repo agent (observe, decide, act, learn).
+"""0.9.28: the repo agent (observe, decide, act, learn).
 
 * `vanta.core.repo_agent` reads the repo's real checks, ranks safe actions
   with rules and learned success rates, applies the best one and saves the
@@ -86,7 +86,7 @@ def _docs_counts():
 
 def _fresh_cache(counts):
     return {
-        "version": "0.9.27",
+        "version": "0.9.28",
         "ts": repo_agent._utc_now(),
         "total": 12,
         "passed": 12,
@@ -103,13 +103,13 @@ def _candidate(kind="sync_version", context="version", score=0.6):
             "base": 0.98, "score": score, "expected": "test"}
 
 
-def _version_observation(version="0.9.27"):
+def _version_observation(version="0.9.28"):
     return {
         "version": version,
         "tests": {"total": 0, "passed": 0, "failed": 0, "skipped": 0, "command": ""},
         "checks": [
             {"name": "version_consistency", "ok": False,
-             "detail": "github_version says 0.9.20, expected 0.9.27"},
+             "detail": "github_version says 0.9.20, expected 0.9.28"},
             {"name": "docs_counts", "ok": False,
              "detail": "docs/QUALITY.md:12 says 1, real 2"},
         ],
@@ -131,7 +131,7 @@ class LearningTest(unittest.TestCase):
         self.assertEqual(top["score"], round(0.98 * 0.625, 4))
         self.assertEqual(set(top), {"id", "kind", "context", "title", "reason",
                                     "base", "score", "expected"})
-        self.assertIn("0.9.27", top["expected"])
+        self.assertIn("0.9.28", top["expected"])
 
     def test_success_raises_the_rate_and_changes_the_chosen_action(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -274,7 +274,7 @@ class LearningTest(unittest.TestCase):
 class RealRepoActionsTest(unittest.TestCase):
     def test_observe_reports_real_checks_on_the_repo(self):
         observation = repo_agent.observe(ROOT, check_ci=False)
-        self.assertEqual(observation["version"], "0.9.27")
+        self.assertEqual(observation["version"], "0.9.28")
         self.assertEqual(set(observation), {
             "version", "tests", "checks", "ci", "errors", "deps", "timestamp"})
         self.assertRegex(observation["timestamp"], r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
@@ -282,16 +282,17 @@ class RealRepoActionsTest(unittest.TestCase):
         self.assertEqual(set(checks), {
             "version_consistency", "docs_index", "readme_truth", "readme_cli",
             "commit_trailers", "agent_ignore", "installer_deps", "installer_probe",
-            "release_notes_assets", "readme_release_assets", "action_pins",
-            "workflow_hygiene", "english_copy", "memory_validity",
+            "release_notes_assets", "readme_release_assets", "workflow_release_assets",
+            "action_pins", "workflow_hygiene", "english_copy", "memory_validity",
             "memory_consistency", "tests_cache", "docs_counts"})
         for name in ("version_consistency", "docs_index", "readme_truth",
                      "readme_cli", "commit_trailers", "agent_ignore", "installer_deps",
                      "installer_probe", "release_notes_assets", "readme_release_assets",
-                     "action_pins", "workflow_hygiene", "english_copy"):
+                     "workflow_release_assets", "action_pins", "workflow_hygiene",
+                     "english_copy"):
             with self.subTest(check=name):
                 self.assertTrue(checks[name]["ok"], checks[name]["detail"])
-        self.assertIn("0.9.27", checks["version_consistency"]["detail"])
+        self.assertIn("0.9.28", checks["version_consistency"]["detail"])
         self.assertGreater(observation["deps"]["declared"], 0)
         self.assertEqual(observation["deps"]["missing"], 0)
         self.assertEqual(observation["deps"]["pinned"], 0)
@@ -327,20 +328,20 @@ class RealRepoActionsTest(unittest.TestCase):
             _copy_repo(tmp)
             _write(os.path.join(tmp, ".github", "version"), "0.9.0\n")
             readme = _read(os.path.join(tmp, "README.md"))
-            readme = readme.replace("Download-VANTA%200.9.27-", "Download-VANTA%200.9.0-")
+            readme = readme.replace("Download-VANTA%200.9.28-", "Download-VANTA%200.9.0-")
             readme = readme.replace(
-                "releases/latest/download/VANTA-Setup-0.9.27.exe",
+                "releases/latest/download/VANTA-Setup-0.9.28.exe",
                 "releases/latest/download/VANTA-Setup-0.9.0.exe")
             readme = readme.replace(
-                "1. Download `VANTA-Setup-0.9.27.exe` from the release page",
+                "1. Download `VANTA-Setup-0.9.28.exe` from the release page",
                 "1. Download `VANTA-Setup-0.9.0.exe` from the release page")
             _write(os.path.join(tmp, "README.md"), readme)
             _write(os.path.join(tmp, "SECURITY.md"),
                    _read(os.path.join(tmp, "SECURITY.md"))
-                   .replace("currently `v0.9.27`", "currently `v0.9.0`"))
+                   .replace("currently `v0.9.28`", "currently `v0.9.0`"))
             _write(os.path.join(tmp, "docs", "RELEASES.md"),
                    _read(os.path.join(tmp, "docs", "RELEASES.md"))
-                   .replace("is **v0.9.27**", "is **v0.9.0**"))
+                   .replace("is **v0.9.28**", "is **v0.9.0**"))
             observation = repo_agent.observe(tmp, check_ci=False)
             check = {c["name"]: c for c in observation["checks"]}["version_consistency"]
             self.assertFalse(check["ok"])
@@ -350,10 +351,10 @@ class RealRepoActionsTest(unittest.TestCase):
             self.assertTrue(result["ok"], result["detail"])
             self.assertEqual(set(result["changed"]), {
                 ".github/version", "README.md", "SECURITY.md", "docs/RELEASES.md"})
-            self.assertEqual(_read(os.path.join(tmp, ".github", "version")).strip(), "0.9.27")
-            self.assertIn("VANTA-Setup-0.9.27.exe", _read(os.path.join(tmp, "README.md")))
-            self.assertIn("currently `v0.9.27`", _read(os.path.join(tmp, "SECURITY.md")))
-            self.assertIn("is **v0.9.27**", _read(os.path.join(tmp, "docs", "RELEASES.md")))
+            self.assertEqual(_read(os.path.join(tmp, ".github", "version")).strip(), "0.9.28")
+            self.assertIn("VANTA-Setup-0.9.28.exe", _read(os.path.join(tmp, "README.md")))
+            self.assertIn("currently `v0.9.28`", _read(os.path.join(tmp, "SECURITY.md")))
+            self.assertIn("is **v0.9.28**", _read(os.path.join(tmp, "docs", "RELEASES.md")))
             # Older release lines keep their own installer name.
             self.assertIn("VANTA-Setup-0.9.20.exe", _read(os.path.join(tmp, "README.md")))
             after = repo_agent.observe(tmp, check_ci=False)
@@ -361,7 +362,7 @@ class RealRepoActionsTest(unittest.TestCase):
             again = repo_agent.act(candidate, {"root": tmp})
             self.assertTrue(again["ok"])
             self.assertEqual(again["changed"], [])
-            self.assertIn("already state 0.9.27", again["detail"])
+            self.assertIn("already state 0.9.28", again["detail"])
 
     def test_sync_version_dry_run_writes_nothing(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -545,7 +546,7 @@ class RealRepoActionsTest(unittest.TestCase):
             self.assertTrue(result["ok"], result["detail"])
             self.assertEqual(result["changed"], [".agent/tests-cache.json"])
             cache = json.loads(_read(cache_path))
-            self.assertEqual(cache["version"], "0.9.27")
+            self.assertEqual(cache["version"], "0.9.28")
             self.assertEqual(cache["failed"], 0)
             self.assertEqual(cache["passed"], cache["total"])
             self.assertGreaterEqual(cache["total"], 10)

@@ -10,13 +10,15 @@ rate, minus a small penalty for a live failure streak, so the agent learns
 faster, reacts to stale evidence and does not punish a clean context for
 another context's failures. The memory check
 compares saved stats with the history rows and rebuilds them when they drift;
-the release notes and README checks keep the six release assets named.
+the release notes, README and release workflow checks keep the six release
+assets named and published.
 When the top action already
 has enough tries, a UCB bonus picks the most promising close action to try
-once so its real rate can be learned; a blocked top action falls back to the
-best UCB score too. Status shows the trend between the recent and all-time
-rates, per-context confidence, decayed rate and blocks ready to retry.
-Expired blocks are dropped by memory compaction.
+once so its real rate can be learned; a fading top kind lowers the close
+threshold so a close alternative can be tried sooner, and a blocked top
+action falls back to the best UCB score too. Status shows the trend between
+the recent and all-time rates, per-context confidence, decayed rate and
+blocks ready to retry. Expired blocks are dropped by memory compaction.
 
 Every repo shares the same interface: `observe`, `decide`, `act`, `learn`,
 `run_cycle` and `status`.
@@ -50,11 +52,13 @@ RECENT_WINDOW = 8
 DECAY_HALF_LIFE_DAYS = 7
 EXPLORE_AFTER = 4
 EXPLORE_RATIO = 0.6
+EXPLORE_DOWN_RATIO = 0.5
 UCB_WEIGHT = 0.06
 TREND_EPSILON = 0.05
 COOLDOWN_BACKOFF_CAP = 4
 GIT_LOG_LIMIT = 50
 CACHE_MAX_AGE_S = 7 * 24 * 3600
+RELEASE_WORKFLOW_REL = ".github/workflows/windows-release.yml"
 AGENT_IGNORES = (
     ".agent/tests-cache.json",
     ".agent/memory.archive-*.json",
@@ -513,6 +517,13 @@ def trend(kind, memory) -> str:
     return "steady"
 
 
+def explore_ratio(kind, memory) -> float:
+    """Close-action ratio for exploration; lower when the kind trends down."""
+    if trend(kind, memory) == "down":
+        return EXPLORE_DOWN_RATIO
+    return EXPLORE_RATIO
+
+
 def cooldown_seconds(failures) -> int:
     """Cooldown for a blocked action: 7 days, doubled per failed retry, capped."""
     extra = max(0, int(failures or 0) - BLOCK_AFTER)
@@ -776,6 +787,8 @@ def title_for(kind, context="") -> str:
         return "sync release notes assets"
     if kind == "sync_readme_release_assets":
         return "sync README release assets"
+    if kind == "sync_workflow_release_assets":
+        return "sync workflow release assets"
     if kind == "sync_memory_stats":
         return "rebuild memory stats"
     if kind == "fix_gitignore":
@@ -825,6 +838,7 @@ def status(root=None) -> dict:
     summary["recent_window"] = RECENT_WINDOW
     summary["decay_half_life_days"] = DECAY_HALF_LIFE_DAYS
     summary["explore_after"] = EXPLORE_AFTER
+    summary["explore_down_ratio"] = EXPLORE_DOWN_RATIO
     summary["ucb_weight"] = UCB_WEIGHT
     summary["trend_epsilon"] = TREND_EPSILON
     summary["cooldown_backoff_cap"] = COOLDOWN_BACKOFF_CAP
@@ -1296,6 +1310,69 @@ def _readme_release_assets_check(root, cache=None):
         len(assets), version)
 
 
+def _release_workflow_assets(version):
+    """(asset, publish token, verify pattern aliases) for the release workflow."""
+    setup = "VANTA-Setup-%s.exe" % version
+    return [
+        ("VANTA.exe", "VANTA.exe", ("VANTA.exe",)),
+        (setup, "VANTA-Setup-$version.exe", ("VANTA-Setup-$version.exe", "$setupName")),
+        ("LICENSE", "LICENSE", ("LICENSE",)),
+        ("SHA256SUMS.txt", "SHA256SUMS.txt", ("SHA256SUMS.txt",)),
+        ("release-manifest.json", "release-manifest.json", ("release-manifest.json",)),
+        ("release-manifest.json.sig", "release-manifest.json.sig",
+         ("release-manifest.json.sig",)),
+    ]
+
+
+def _workflow_publish_block(text):
+    return re.search(r"\$files\s*=\s*@\((.*?)\)", text or "", re.DOTALL)
+
+
+def _workflow_verify_patterns(text):
+    return [token.strip("\"'") for token in re.findall(r"--pattern\s+(\S+)", text or "")]
+
+
+def _workflow_release_asset_gaps(text, version):
+    specs = _release_workflow_assets(version)
+    match = _workflow_publish_block(text)
+    patterns = _workflow_verify_patterns(text)
+    missing_publish = []
+    missing_verify = []
+    for asset, publish_token, verify_tokens in specs:
+        if match is None or not _asset_listed(match.group(1), publish_token):
+            missing_publish.append(asset)
+        if not any(token in patterns for token in verify_tokens):
+            missing_verify.append(asset)
+    return match, patterns, missing_publish, missing_verify
+
+
+def _workflow_release_assets_check(root, cache=None):
+    """The Windows release workflow must publish and verify all six assets."""
+    info = _version_info(root, cache)
+    version = info.get("canonical")
+    if not version:
+        return False, "no version to check workflow release assets"
+    text = _read(root, RELEASE_WORKFLOW_REL, cache)
+    if text is None:
+        return False, "%s is missing" % RELEASE_WORKFLOW_REL
+    match, _patterns, missing_publish, missing_verify = _workflow_release_asset_gaps(
+        text, version)
+    problems = []
+    if match is None:
+        problems.append("has no $files list")
+    elif missing_publish:
+        problems.append("misses publish assets: %s" % ", ".join(missing_publish))
+    if missing_verify:
+        if re.search(r"gh release download \$tag", text):
+            problems.append("misses verify patterns: %s" % ", ".join(missing_verify))
+        else:
+            problems.append("has no gh release download line")
+    if problems:
+        return False, "%s %s" % (RELEASE_WORKFLOW_REL, "; ".join(problems))
+    return True, "%s publishes and verifies all %d release assets" % (
+        RELEASE_WORKFLOW_REL, len(_release_workflow_assets(version)))
+
+
 def _action_pin_problems(root):
     tool = _load_tool(root, "tools/check_action_pins.py")
     base = Path(root)
@@ -1731,6 +1808,13 @@ def observe(root=None, check_ci=True) -> dict:
         "detail": readme_assets_detail,
     })
 
+    workflow_assets_ok, workflow_assets_detail = _workflow_release_assets_check(base, reads)
+    checks.append({
+        "name": "workflow_release_assets",
+        "ok": workflow_assets_ok,
+        "detail": workflow_assets_detail,
+    })
+
     pin_count, pin_problems = _action_pin_problems(base)
     checks.append({
         "name": "action_pins",
@@ -1858,9 +1942,10 @@ def choose_candidate(candidates, memory):
     The best available candidate wins. A blocked top candidate falls back to
     the available candidate with the best UCB score (`explored=True`). When
     the top available kind already has `EXPLORE_AFTER` tries, the agent looks
-    at lower kinds: any close in score (at least `EXPLORE_RATIO` of the top)
-    or with a higher UCB score is a candidate, and the one with the best UCB
-    score is tried once so its real rate can be learned.
+    at lower kinds: any close in score (at least `explore_ratio` of the top,
+    which drops when the top kind trends down) or with a higher UCB score is
+    a candidate, and the one with the best UCB score is tried once so its
+    real rate can be learned.
     """
     ranked = [c for c in candidates if isinstance(c, dict)]
     available = available_candidates(ranked, memory)
@@ -1875,11 +1960,12 @@ def choose_candidate(candidates, memory):
     if _tries(top.get("kind"), memory) >= EXPLORE_AFTER:
         top_score = float(top.get("score") or 0.0)
         top_ucb = ucb_score(top, memory)
+        ratio = explore_ratio(top.get("kind"), memory)
         lower = []
         for candidate in available[1:]:
             if candidate.get("kind") == top.get("kind"):
                 continue
-            close = float(candidate.get("score") or 0.0) >= EXPLORE_RATIO * top_score
+            close = float(candidate.get("score") or 0.0) >= ratio * top_score
             if close or ucb_score(candidate, memory) >= top_ucb:
                 lower.append(candidate)
         if lower:
@@ -1970,6 +2056,11 @@ def decide(observation, memory=None) -> list:
     if check and not check.get("ok"):
         add("sync_readme_release_assets", "readme_release_assets", 0.83,
             check.get("detail", ""), "README.md release line lists every release asset")
+
+    check = checks.get("workflow_release_assets")
+    if check and not check.get("ok"):
+        add("sync_workflow_release_assets", "workflow_release_assets", 0.81,
+            check.get("detail", ""), "windows-release.yml publishes and verifies every release asset")
 
     docs_check = checks.get("docs_counts")
     if (docs_check and not docs_check.get("ok")
@@ -2451,6 +2542,68 @@ def _act_sync_readme_release_assets(base, context, dry, options):
             "detail": "added release assets to README.md"}
 
 
+def _act_sync_workflow_release_assets(base, context, dry, options):
+    info = _version_info(base)
+    version = info.get("canonical")
+    if not version:
+        return {"ok": False, "changed": [],
+                "detail": "no version to sync workflow release assets"}
+    text = _read(base, RELEASE_WORKFLOW_REL)
+    if text is None:
+        return {"ok": False, "changed": [],
+                "detail": "%s is missing" % RELEASE_WORKFLOW_REL}
+    match, _patterns, missing_publish, missing_verify = _workflow_release_asset_gaps(
+        text, version)
+    if not missing_publish and not missing_verify:
+        return {"ok": True, "changed": [],
+                "detail": "windows-release.yml already publishes and verifies every release asset"}
+    if match is None:
+        return {"ok": False, "changed": [],
+                "detail": "windows-release.yml has no $files list"}
+    if missing_verify and not re.search(r"gh release download \$tag", text):
+        return {"ok": False, "changed": [],
+                "detail": "windows-release.yml has no gh release download line"}
+    specs = {asset: (publish_token, verify_tokens)
+             for asset, publish_token, verify_tokens in _release_workflow_assets(version)}
+    new_text = text
+    if missing_publish:
+        block = match.group(1)
+        trailing_match = re.search(r"\s*$", block)
+        trailing = trailing_match.group(0)
+        body = block[:len(block) - len(trailing)].rstrip()
+        if body and not body.endswith(","):
+            body += ","
+        indent_match = re.search(r"\n([ \t]+)\"", block)
+        indent = indent_match.group(1) if indent_match else "            "
+        tokens = [specs[asset][0] for asset in missing_publish]
+        for index, token in enumerate(tokens):
+            entry = '"%s"' % ("LICENSE" if token == "LICENSE" else "dist/" + token)
+            suffix = "," if index < len(tokens) - 1 else ""
+            body += "\n" + indent + entry + suffix
+        new_text = text[:match.start(1)] + body + trailing + text[match.end(1):]
+    if missing_verify:
+        line_match = re.search(r"^.*gh release download \$tag.*$", new_text, re.MULTILINE)
+        line = line_match.group(0)
+        for asset in missing_verify:
+            tokens = specs[asset][1]
+            token = "$setupName" if "$setupName" in tokens else tokens[0]
+            line = line.replace(" --dir ", " --pattern %s --dir " % token, 1)
+        new_text = new_text[:line_match.start()] + line + new_text[line_match.end():]
+    if dry:
+        return {"ok": True, "changed": [RELEASE_WORKFLOW_REL],
+                "detail": "dry run: would add release assets to %s" % RELEASE_WORKFLOW_REL}
+    try:
+        _write(base, RELEASE_WORKFLOW_REL, new_text)
+    except OSError as error:
+        return {"ok": False, "changed": [],
+                "detail": "write failed for %s: %s" % (RELEASE_WORKFLOW_REL, error)}
+    ok, detail = _workflow_release_assets_check(base)
+    if not ok:
+        return {"ok": False, "changed": [RELEASE_WORKFLOW_REL], "detail": detail}
+    return {"ok": True, "changed": [RELEASE_WORKFLOW_REL],
+            "detail": "added release assets to %s" % RELEASE_WORKFLOW_REL}
+
+
 def _act_sync_memory_stats(base, context, dry, options):
     memory, state = load_memory(base)
     if state != "ok":
@@ -2870,6 +3023,7 @@ _ACTIONS = {
     "sync_installer_probe": _act_sync_installer_probe,
     "sync_release_notes_assets": _act_sync_release_notes_assets,
     "sync_readme_release_assets": _act_sync_readme_release_assets,
+    "sync_workflow_release_assets": _act_sync_workflow_release_assets,
     "sync_memory_stats": _act_sync_memory_stats,
     "sync_docs_counts": _act_sync_docs_counts,
     "fix_workflow_hygiene": _act_fix_workflow_hygiene,

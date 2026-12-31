@@ -1,4 +1,4 @@
-"""0.9.27: memory consistency check and decayed context rates.
+"""0.9.28: memory consistency check and decayed context rates.
 
 * New check `memory_consistency` compares saved stats with the history rows
   and the new action `sync_memory_stats` rebuilds stats by replaying them.
@@ -301,7 +301,7 @@ class RealRepoTest(unittest.TestCase):
         self.assertTrue(checks["memory_consistency"]["ok"],
                         checks["memory_consistency"]["detail"])
         self.assertIn("memory stats match", checks["memory_consistency"]["detail"])
-        self.assertEqual(observation["version"], "0.9.27")
+        self.assertEqual(observation["version"], "0.9.28")
 
     def test_real_cycle_fixes_memory_stats_first(self):
         with tempfile.TemporaryDirectory() as tmp:

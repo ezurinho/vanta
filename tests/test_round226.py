@@ -1,4 +1,4 @@
-"""0.9.27: time-decayed rates and the release notes assets check.
+"""0.9.28: time-decayed rates and the release notes assets check.
 
 * `decayed_rate` weights older outcomes less with a 7-day half life and
   keeps today's outcomes at full weight, so short fresh histories still
@@ -96,7 +96,7 @@ def _strip_top_assets(tmp):
 
 
 def _notes_with_top(body):
-    version = "0.9.27"
+    version = "0.9.28"
     old = ("- Assets: VANTA.exe, VANTA-Setup-0.9.0.exe, LICENSE, "
            "SHA256SUMS.txt, release-manifest.json, release-manifest.json.sig.")
     return "# VANTA %s\n\n%s\n\n# VANTA 0.9.0\n\n%s\n" % (version, body, old)
@@ -186,7 +186,7 @@ class ReleaseNotesAssetsTest(unittest.TestCase):
             self.assertFalse(check["ok"])
             self.assertIn("misses assets:", check["detail"])
             self.assertIn("VANTA.exe", check["detail"])
-            self.assertIn("VANTA-Setup-0.9.27.exe", check["detail"])
+            self.assertIn("VANTA-Setup-0.9.28.exe", check["detail"])
             ranked = repo_agent.decide(repo_agent.observe(tmp, check_ci=False),
                                        repo_agent.empty_memory())
             candidate = next(c for c in ranked if c["kind"] == "sync_release_notes_assets")
@@ -199,13 +199,13 @@ class ReleaseNotesAssetsTest(unittest.TestCase):
             self.assertIn("dry run", dry["detail"])
             self.assertEqual(dry["changed"], ["docs/RELEASE_NOTES.md"])
             before = _read(notes_path)
-            span = repo_agent._release_notes_section(before, "0.9.27")
+            span = repo_agent._release_notes_section(before, "0.9.28")
             self.assertNotIn("- Assets:", before[span[0]:span[1]])
             result = repo_agent.act(candidate, {"root": tmp})
             self.assertTrue(result["ok"], result["detail"])
             self.assertEqual(result["changed"], ["docs/RELEASE_NOTES.md"])
             text = _read(notes_path)
-            line = ("- Assets: VANTA.exe, VANTA-Setup-0.9.27.exe, LICENSE, "
+            line = ("- Assets: VANTA.exe, VANTA-Setup-0.9.28.exe, LICENSE, "
                     "SHA256SUMS.txt, release-manifest.json, release-manifest.json.sig.")
             self.assertIn(line, text)
             self.assertIn(line + "\n\n# VANTA 0.9.0", text)
@@ -213,7 +213,7 @@ class ReleaseNotesAssetsTest(unittest.TestCase):
             after = {c["name"]: c for c in repo_agent.observe(
                 tmp, check_ci=False)["checks"]}["release_notes_assets"]
             self.assertTrue(after["ok"], after["detail"])
-            self.assertIn("lists all 6 release assets for 0.9.27", after["detail"])
+            self.assertIn("lists all 6 release assets for 0.9.28", after["detail"])
             again = repo_agent.act(candidate, {"root": tmp})
             self.assertTrue(again["ok"])
             self.assertEqual(again["changed"], [])
@@ -228,7 +228,7 @@ class ReleaseNotesAssetsTest(unittest.TestCase):
             check = {c["name"]: c for c in repo_agent.observe(
                 tmp, check_ci=False)["checks"]}["release_notes_assets"]
             self.assertFalse(check["ok"])
-            self.assertIn("VANTA-Setup-0.9.27.exe", check["detail"])
+            self.assertIn("VANTA-Setup-0.9.28.exe", check["detail"])
             self.assertIn("release-manifest.json", check["detail"])
             candidate = _candidate("sync_release_notes_assets", "release_notes_assets")
             result = repo_agent.act(candidate, {"root": tmp})
@@ -238,7 +238,7 @@ class ReleaseNotesAssetsTest(unittest.TestCase):
             span = repo_agent._release_notes_section(text, version)
             section = text[span[0]:span[1]]
             self.assertEqual(len(re.findall(r"^- Assets:", section, re.MULTILINE)), 1)
-            self.assertIn("- Assets: VANTA.exe, VANTA-Setup-0.9.27.exe, LICENSE, "
+            self.assertIn("- Assets: VANTA.exe, VANTA-Setup-0.9.28.exe, LICENSE, "
                           "SHA256SUMS.txt, release-manifest.json, release-manifest.json.sig.",
                           section)
             self.assertIn("- Assets: VANTA.exe, VANTA-Setup-0.9.0.exe", text)
@@ -251,11 +251,11 @@ class ReleaseNotesAssetsTest(unittest.TestCase):
             check = {c["name"]: c for c in repo_agent.observe(
                 tmp, check_ci=False)["checks"]}["release_notes_assets"]
             self.assertFalse(check["ok"])
-            self.assertIn("has no # VANTA 0.9.27 section", check["detail"])
+            self.assertIn("has no # VANTA 0.9.28 section", check["detail"])
             candidate = _candidate("sync_release_notes_assets", "release_notes_assets")
             result = repo_agent.act(candidate, {"root": tmp})
             self.assertFalse(result["ok"])
-            self.assertIn("has no # VANTA 0.9.27 section", result["detail"])
+            self.assertIn("has no # VANTA 0.9.28 section", result["detail"])
             os.remove(notes_path)
             check = {c["name"]: c for c in repo_agent.observe(
                 tmp, check_ci=False)["checks"]}["release_notes_assets"]
@@ -274,7 +274,7 @@ class RealRepoTest(unittest.TestCase):
         self.assertTrue(checks["release_notes_assets"]["ok"],
                         checks["release_notes_assets"]["detail"])
         self.assertIn("lists all 6 release assets", checks["release_notes_assets"]["detail"])
-        self.assertEqual(observation["version"], "0.9.27")
+        self.assertEqual(observation["version"], "0.9.28")
 
     def test_real_cycle_fixes_release_notes_assets_first(self):
         with tempfile.TemporaryDirectory() as tmp:

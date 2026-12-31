@@ -79,13 +79,13 @@ def _candidate(kind="sync_version", context="version", score=0.6):
             "base": 0.98, "score": score, "expected": "test"}
 
 
-def _version_observation(version="0.9.27"):
+def _version_observation(version="0.9.28"):
     return {
         "version": version,
         "tests": {"total": 0, "passed": 0, "failed": 0, "skipped": 0, "command": ""},
         "checks": [
             {"name": "version_consistency", "ok": False,
-             "detail": "github_version says 0.9.21, expected 0.9.27"},
+             "detail": "github_version says 0.9.21, expected 0.9.28"},
             {"name": "readme_truth", "ok": False,
              "detail": "missing commands: agent"},
             {"name": "docs_counts", "ok": False,
@@ -150,7 +150,7 @@ class LearningV2Test(unittest.TestCase):
             self.assertTrue(repo_agent.is_blocked(memory, "fix_workflow_hygiene", a_path))
             self.assertFalse(repo_agent.is_blocked(memory, "fix_workflow_hygiene", b_path))
             ranked = repo_agent.decide({
-                "version": "0.9.27",
+                "version": "0.9.28",
                 "checks": [{"name": "workflow_hygiene", "ok": False,
                             "detail": "%s: timeout-minutes; %s: timeout-minutes" % (a_path, b_path)}],
             }, memory)
@@ -535,9 +535,11 @@ class NewChecksTest(unittest.TestCase):
                         checks["release_notes_assets"]["detail"])
         self.assertTrue(checks["readme_release_assets"]["ok"],
                         checks["readme_release_assets"]["detail"])
+        self.assertTrue(checks["workflow_release_assets"]["ok"],
+                        checks["workflow_release_assets"]["detail"])
         self.assertTrue(checks["memory_consistency"]["ok"],
                         checks["memory_consistency"]["detail"])
-        self.assertEqual(observation["version"], "0.9.27")
+        self.assertEqual(observation["version"], "0.9.28")
 
     def test_real_cycle_keeps_new_checks_green(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -555,7 +557,7 @@ class NewChecksTest(unittest.TestCase):
             checks = {c["name"]: c for c in third["observation"]["checks"]}
             for name in ("readme_cli", "commit_trailers", "agent_ignore", "installer_deps",
                          "installer_probe", "release_notes_assets", "readme_release_assets",
-                         "memory_consistency"):
+                         "workflow_release_assets", "memory_consistency"):
                 with self.subTest(check=name):
                     self.assertTrue(checks[name]["ok"], checks[name]["detail"])
             memory, state = repo_agent.load_memory(tmp)

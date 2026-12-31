@@ -1,4 +1,4 @@
-"""0.9.27: README release assets check and the failure streak penalty.
+"""0.9.28: README release assets check and the failure streak penalty.
 
 * New check `readme_release_assets` and action `sync_readme_release_assets`
   keep the top README release line naming all six release assets.
@@ -246,7 +246,7 @@ class RealRepoTest(unittest.TestCase):
                         checks["release_notes_assets"]["detail"])
         self.assertTrue(checks["memory_consistency"]["ok"],
                         checks["memory_consistency"]["detail"])
-        self.assertEqual(observation["version"], "0.9.27")
+        self.assertEqual(observation["version"], "0.9.28")
 
     def test_real_cycle_fixes_readme_release_assets_first(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -20,18 +20,18 @@
       }
     },
     "refresh_tests_cache": {
-      "wins": 7,
+      "wins": 8,
       "losses": 0,
-      "tries": 7,
-      "last": "2026-12-31T05:50:19Z",
+      "tries": 8,
+      "last": "2026-12-31T20:19:04Z",
       "streak": 0,
       "best_streak": 0,
       "contexts": {
         "tests_cache": {
-          "wins": 7,
+          "wins": 8,
           "losses": 0,
-          "tries": 7,
-          "last": "2026-12-31T05:50:19Z",
+          "tries": 8,
+          "last": "2026-12-31T20:19:04Z",
           "streak": 0,
           "best_streak": 0
         }
@@ -122,6 +122,24 @@
           "losses": 0,
           "tries": 1,
           "last": "2026-12-31T05:50:10Z",
+          "streak": 0,
+          "best_streak": 0
+        }
+      }
+    },
+    "sync_workflow_release_assets": {
+      "wins": 1,
+      "losses": 0,
+      "tries": 1,
+      "last": "2026-12-31T20:18:13Z",
+      "streak": 0,
+      "best_streak": 0,
+      "contexts": {
+        "workflow_release_assets": {
+          "wins": 1,
+          "losses": 0,
+          "tries": 1,
+          "last": "2026-12-31T20:18:13Z",
           "streak": 0,
           "best_streak": 0
         }
@@ -244,11 +262,29 @@
       "ok": true,
       "explored": false,
       "detail": "12/12 light tests passed; suite 3958 tests (3718 headless, 240 Tk-window)"
+    },
+    {
+      "ts": "2026-12-31T20:18:13Z",
+      "kind": "sync_workflow_release_assets",
+      "context": "workflow_release_assets",
+      "score": 0.5063,
+      "ok": true,
+      "explored": false,
+      "detail": "added release assets to .github/workflows/windows-release.yml"
+    },
+    {
+      "ts": "2026-12-31T20:19:04Z",
+      "kind": "refresh_tests_cache",
+      "context": "tests_cache",
+      "score": 0.5039,
+      "ok": true,
+      "explored": false,
+      "detail": "12/12 light tests passed; suite 3965 tests (3725 headless, 240 Tk-window)"
     }
   ],
   "last_observation": {
-    "timestamp": "2026-12-31T05:50:23Z",
-    "version": "0.9.27",
+    "timestamp": "2026-12-31T20:19:29Z",
+    "version": "0.9.28",
     "checks": {
       "version_consistency": true,
       "docs_index": true,
@@ -260,6 +296,7 @@
       "installer_probe": true,
       "release_notes_assets": true,
       "readme_release_assets": true,
+      "workflow_release_assets": true,
       "action_pins": true,
       "workflow_hygiene": true,
       "english_copy": true,

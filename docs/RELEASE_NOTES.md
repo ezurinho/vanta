@@ -1,3 +1,12 @@
+# VANTA 0.9.28
+
+Repo agent v8: release workflow assets check and fading-kind exploration.
+
+- **Release workflow assets check and action**: `workflow_release_assets` checks that `.github/workflows/windows-release.yml` publishes and verifies all six release assets with exact names (the setup asset may use `$version` or `$setupName`). New action `sync_workflow_release_assets` adds missing entries to the `$files` list and missing `--pattern` arguments to the download line, honors dry run and is idempotent. The real repo check found the workflow without the `release-manifest.json.sig` and `LICENSE` entries; the first real cycle added them.
+- **Fading-kind exploration**: `explore_ratio(kind, memory)` drops the close-action threshold from `0.6` to `0.5` when the top kind trends down, so `choose_candidate` tries a close alternative sooner. Status adds `explore_down_ratio`.
+- **Tests**: `tests/test_round229.py` (7 checks). Docs counts updated (3965 tests, 3725 headless, 240 Tk-window).
+- Assets: VANTA.exe, VANTA-Setup-0.9.28.exe, LICENSE, SHA256SUMS.txt, release-manifest.json, release-manifest.json.sig.
+
 # VANTA 0.9.27
 
 Repo agent v7: README release assets check and failure streak penalty.

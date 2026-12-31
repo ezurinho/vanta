@@ -275,7 +275,7 @@ class InstallerDepsTest(unittest.TestCase):
         checks = {c["name"]: c for c in observation["checks"]}
         self.assertIn("installer_deps", checks)
         self.assertTrue(checks["installer_deps"]["ok"], checks["installer_deps"]["detail"])
-        self.assertEqual(observation["version"], "0.9.27")
+        self.assertEqual(observation["version"], "0.9.28")
 
     def test_real_cycle_fixes_installer_deps_first(self):
         with tempfile.TemporaryDirectory() as tmp:
